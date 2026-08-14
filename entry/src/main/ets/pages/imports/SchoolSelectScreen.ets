@@ -115,7 +115,9 @@ export struct SchoolSelectScreen {
   }
 
   // ─── 计算属性 ──────────────────────────────────────────────────────
-  private get safeColors(): WakeUpColorScheme {
+  // 注意：ArkTS 编译器会剥离 @Component struct 上的 get 访问器（编译产物中
+  // 定义消失，调用点残留 → undefined 崩溃）。因此全部用普通方法替代。
+  private safeColors(): WakeUpColorScheme {
     const candidate = SleepyThemeContext.colors;
     // Previewer 的主题上下文可能在页面首次渲染时尚未完成初始化。
     // 不能让颜色对象为空导致整个导入页渲染崩溃。
@@ -141,22 +143,22 @@ export struct SchoolSelectScreen {
     });
   }
 
-  private get filtered(): JwSchoolInfo[] { return this.getFiltered(); }
-  private get isUrl(): boolean { return looksLikeUrl(this.query); }
+  private filtered(): JwSchoolInfo[] { return this.getFiltered(); }
+  private isUrl(): boolean { return looksLikeUrl(this.query); }
 
   // 完整保留 Kotlin urlProtocol (detectProtocolFromUrl)
-  private get urlProtocol(): string | null {
-    if (this.isUrl) return this.viewModel.detectProtocolFromUrl(this.query);
+  private urlProtocol(): string | null {
+    if (this.isUrl()) return this.viewModel.detectProtocolFromUrl(this.query);
     return null;
   }
 
   // 按字母分组（仅无搜索时显示分组+索引栏）— 完整保留 Kotlin sections
-  private get sections(): SchoolSection[] {
-    return groupByLetter(this.filtered);
+  private sections(): SchoolSection[] {
+    return groupByLetter(this.filtered());
   }
 
-  private get showIndexBar(): boolean {
-    return !this.query.trim() && this.sections.length > 1;
+  private showIndexBar(): boolean {
+    return !this.query.trim() && this.sections().length > 1;
   }
 
   // section letter → list index 映射 — 完整保留 Kotlin letterToIndex
@@ -164,7 +166,7 @@ export struct SchoolSelectScreen {
   private getLetterToIndex(): Map<string, number> {
     const map = new Map<string, number>();
     let idx = 0;
-    for (const sec of this.sections) {
+    for (const sec of this.sections()) {
       map.set(sec.letter, idx);
       idx++; // header
       idx += sec.schools.length; // schools
@@ -199,7 +201,7 @@ export struct SchoolSelectScreen {
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.chevron_left'))
             .fontSize(22)
-            .fontColor([this.safeColors.onBackground])
+            .fontColor([this.safeColors().onBackground])
         }
         .width(40).height(40)
         .backgroundColor(Color.Transparent)
@@ -208,7 +210,7 @@ export struct SchoolSelectScreen {
         Text("选择学校")
           .fontSize(SleepyTypography.titleMedium.fontSize)
           .fontWeight(FontWeight.Bold)
-          .fontColor(this.safeColors.onBackground)
+          .fontColor(this.safeColors().onBackground)
           .layoutWeight(1)
           .textAlign(TextAlign.Start)
           .margin({ left: 8 })
@@ -223,18 +225,18 @@ export struct SchoolSelectScreen {
         TextInput({ placeholder: "搜索学校名称/拼音首字母/URL", text: this.query })
           .width('100%')
           .height(48)
-          .backgroundColor(this.safeColors.surfaceContainerHigh)
+          .backgroundColor(this.safeColors().surfaceContainerHigh)
           .borderRadius(12)
           .padding({ left: 12, right: 12 })
-          .fontColor(this.safeColors.onSurface)
-          .placeholderColor(this.safeColors.onSurfaceVariant)
+          .fontColor(this.safeColors().onSurface)
+          .placeholderColor(this.safeColors().onSurfaceVariant)
           .onChange((value: string) => {
             this.query = value;
           })
 
         Text("支持中文、拼音、缩写搜索，也可直接粘贴教务网址")
           .fontSize(SleepyTypography.labelSmall.fontSize)
-          .fontColor(this.safeColors.onSurfaceVariant)
+          .fontColor(this.safeColors().onSurfaceVariant)
           .padding({ left: 4, top: 4 })
       }
       .width('100%')
@@ -244,12 +246,12 @@ export struct SchoolSelectScreen {
       Row() {
         Text(`共 ${this.schools.length} 所学校`)
           .fontSize(SleepyTypography.bodySmall.fontSize)
-          .fontColor(this.safeColors.onSurfaceVariant)
+          .fontColor(this.safeColors().onSurfaceVariant)
 
         if (this.query.trim()) {
-          Text(`匹配 ${this.filtered.length}`)
+          Text(`匹配 ${this.filtered().length}`)
             .fontSize(SleepyTypography.bodySmall.fontSize)
-            .fontColor(this.safeColors.primary)
+            .fontColor(this.safeColors().primary)
         }
       }
       .width('100%')
@@ -257,12 +259,12 @@ export struct SchoolSelectScreen {
       .padding({ left: 20, right: 20, top: 4, bottom: 4 })
 
       // ── URL 直接登录行（完整保留 Kotlin UrlDirectRow）────────────
-      if (this.isUrl) {
-        this.UrlDirectRowBuilder(this.query.trim(), this.urlProtocol, () => {
+      if (this.isUrl()) {
+        this.UrlDirectRowBuilder(this.query.trim(), this.urlProtocol(), () => {
           const school = createJwSchoolInfo(
             '', '自定义教务',
             normalizeUrl(this.query.trim()),
-            this.urlProtocol,
+            this.urlProtocol(),
             JwSchoolInfoConstants.STATUS_SUPPORTED
           );
           this.onSchoolSelected(school);
@@ -270,14 +272,14 @@ export struct SchoolSelectScreen {
       }
 
       // ── 空状态 / 列表（完整保留 Kotlin EmptyState / LazyColumn）───
-      if (this.filtered.length === 0 && !this.isUrl) {
+      if (this.filtered().length === 0 && !this.isUrl()) {
         this.EmptyStateBuilder(this.schools.length === 0)
-      } else if (!this.isUrl || this.filtered.length > 0) {
+      } else if (!this.isUrl() || this.filtered().length > 0) {
         // ── 学校列表 + 字母索引栏 ──────────────────────────────────
         Row() {
           // 学校列表（完整保留 Kotlin LazyColumn with sections + items）
           List({ scroller: this.scroller }) {
-            ForEach(this.sections, (section: SchoolSection) => {
+            ForEach(this.sections(), (section: SchoolSection) => {
               // Section header
               ListItem() {
                 this.SectionHeaderBuilder(section.letter)
@@ -292,7 +294,7 @@ export struct SchoolSelectScreen {
                     })
                     Divider()
                       .strokeWidth(0.5)
-                      .color(this.safeColors.outlineVariant)
+                      .color(this.safeColors().outlineVariant)
                   }
                 }
               }, (school: JwSchoolInfo) => `${school.sortKey}_${school.name}`)
@@ -304,9 +306,9 @@ export struct SchoolSelectScreen {
           .scrollBar(BarState.Off)
 
           // 字母索引栏（完整保留 Kotlin AlphabetIndexBar + 触摸滑动）
-          if (this.showIndexBar) {
+          if (this.showIndexBar()) {
             this.AlphabetIndexBarBuilder(
-              this.sections.map(s => s.letter)
+              this.sections().map(s => s.letter)
             )
           }
         }
@@ -317,7 +319,7 @@ export struct SchoolSelectScreen {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(this.safeColors.background)
+    .backgroundColor(this.safeColors().background)
   }
 
   // ── SectionHeader Builder（完整保留 Kotlin SectionHeader）────────
@@ -327,8 +329,8 @@ export struct SchoolSelectScreen {
       Text(letter)
         .fontSize(SleepyTypography.titleSmall.fontSize)
         .fontWeight(FontWeight.Bold)
-        .fontColor(this.safeColors.primary)
-        .backgroundColor(this.safeColors.primaryContainer)
+        .fontColor(this.safeColors().primary)
+        .backgroundColor(this.safeColors().primaryContainer)
         .borderRadius(6)
         .padding({ left: 10, right: 10, top: 2, bottom: 2 })
     }
@@ -345,9 +347,9 @@ export struct SchoolSelectScreen {
       ForEach(letters, (letter: string) => {
         Text(letter)
           .fontSize(SleepyTypography.labelSmall.fontSize)
-          .fontColor(this.activeLetter === letter ? this.safeColors.primary : this.safeColors.onSurfaceVariant)
+          .fontColor(this.activeLetter === letter ? this.safeColors().primary : this.safeColors().onSurfaceVariant)
           .fontWeight(this.activeLetter === letter ? FontWeight.Bold : FontWeight.Normal)
-          .backgroundColor(this.activeLetter === letter ? this.safeColors.primaryContainer : Color.Transparent)
+          .backgroundColor(this.activeLetter === letter ? this.safeColors().primaryContainer : Color.Transparent)
           .borderRadius(4)
           .padding({ left: 4, right: 4, top: 1, bottom: 1 })
           .width('100%')
@@ -392,12 +394,12 @@ export struct SchoolSelectScreen {
       Row() {
         SymbolGlyph($r('sys.symbol.book'))
           .fontSize(20)
-          .fontColor([this.safeColors.onPrimaryContainer])
+          .fontColor([this.safeColors().onPrimaryContainer])
       }
       .width(36)
       .height(36)
       .borderRadius(10)
-      .backgroundColor(this.safeColors.primaryContainer)
+      .backgroundColor(this.safeColors().primaryContainer)
       .justifyContent(FlexAlign.Center)
 
       // School info（完整保留 Kotlin column with name + url subtitle）
@@ -405,12 +407,12 @@ export struct SchoolSelectScreen {
         Text(school.name)
           .fontSize(SleepyTypography.bodyLarge.fontSize)
           .fontWeight(FontWeight.Medium)
-          .fontColor(this.safeColors.onSurface)
+          .fontColor(this.safeColors().onSurface)
 
         if (school.url) {
           Text(`${JwProtocol.displayName(school.type)} · ${school.url.replace('https://', '').replace('http://', '').replace(/\/$/, '')}`)
             .fontSize(SleepyTypography.bodySmall.fontSize)
-            .fontColor(this.safeColors.onSurfaceVariant)
+            .fontColor(this.safeColors().onSurfaceVariant)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
@@ -431,12 +433,12 @@ export struct SchoolSelectScreen {
       Row() {
         SymbolGlyph($r('sys.symbol.link'))
           .fontSize(20)
-          .fontColor([this.safeColors.onPrimary])
+          .fontColor([this.safeColors().onPrimary])
       }
       .width(36)
       .height(36)
       .borderRadius(10)
-      .backgroundColor(this.safeColors.primary)
+      .backgroundColor(this.safeColors().primary)
       .justifyContent(FlexAlign.Center)
 
       // Info（完整保留 Kotlin column with url + protocol detection）
@@ -444,11 +446,11 @@ export struct SchoolSelectScreen {
         Text("URL 直接登录")
           .fontSize(SleepyTypography.bodyLarge.fontSize)
           .fontWeight(FontWeight.Medium)
-          .fontColor(this.safeColors.primary)
+          .fontColor(this.safeColors().primary)
 
         Text(url)
           .fontSize(SleepyTypography.bodySmall.fontSize)
-          .fontColor(this.safeColors.onSurfaceVariant)
+          .fontColor(this.safeColors().onSurfaceVariant)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 
@@ -456,11 +458,11 @@ export struct SchoolSelectScreen {
         if (protocolType) {
           Text(`已检测: ${JwProtocol.displayName(protocolType || "")}`)
             .fontSize(SleepyTypography.labelSmall.fontSize)
-            .fontColor(this.safeColors.primary)
+            .fontColor(this.safeColors().primary)
         } else {
           Text("自动检测协议")
             .fontSize(SleepyTypography.labelSmall.fontSize)
-            .fontColor(this.safeColors.onSurfaceVariant)
+            .fontColor(this.safeColors().onSurfaceVariant)
         }
       }
       .layoutWeight(1)
@@ -477,7 +479,7 @@ export struct SchoolSelectScreen {
     Column() {
       Text(isLoading ? "加载中..." : "未找到学校")
         .fontSize(SleepyTypography.bodyMedium.fontSize)
-        .fontColor(this.safeColors.onSurfaceVariant)
+        .fontColor(this.safeColors().onSurfaceVariant)
     }
     .width('100%')
     .layoutWeight(1)
