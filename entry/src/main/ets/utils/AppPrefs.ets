@@ -23,6 +23,7 @@ export const KEY_LANG = 'language';
 export const KEY_BEFORE_CLASS_BANNER = 'before_class_banner';         // bool default true
 export const KEY_BEFORE_CLASS_FLUID = 'before_class_fluid';           // bool default false
 export const KEY_BEFORE_CLASS_FLUID_PRIMARY = 'before_class_fluid_primary'; // name/time/room
+export const KEY_BEFORE_CLASS_FLUID_FIELDS = 'before_class_fluid_fields'; // "name,time,room,teacher"
 export const KEY_DISPLAY_MODE = 'display_mode'; // "node" or "time"
 export const KEY_SHOW_DATE = 'show_date';       // boolean
 export const KEY_VISIBLE_DAYS = 'visible_days'; // "1,2,3,4,5,6,7"
@@ -90,6 +91,15 @@ export function isBeforeClassFluidEnabled(context: Context): boolean { return re
 export function setBeforeClassFluidEnabled(context: Context, v: boolean): void { writePref(context, KEY_BEFORE_CLASS_FLUID, v); }
 export function getBeforeClassFluidPrimary(context: Context): string { return readPref(context, KEY_BEFORE_CLASS_FLUID_PRIMARY, 'room') || 'room'; }
 export function setBeforeClassFluidPrimary(context: Context, value: string): void { writePref(context, KEY_BEFORE_CLASS_FLUID_PRIMARY, value); }
+/** Android getBeforeClassFluidFields — 逗号分隔多字段,默认全选 */
+export function getBeforeClassFluidFields(context: Context): string[] {
+  const raw: string = readPref(context, KEY_BEFORE_CLASS_FLUID_FIELDS, 'name,time,room,teacher')
+    || 'name,time,room,teacher';
+  return raw.split(',').filter((s: string): boolean => s !== '');
+}
+export function setBeforeClassFluidFields(context: Context, fields: string[]): void {
+  writePref(context, KEY_BEFORE_CLASS_FLUID_FIELDS, fields.join(','));
+}
 
 // ─── Language ──────────────────────────────────────────────
 export function getLanguage(context: Context): string { return readPref(context, KEY_LANG, 'zh-CN') || 'zh-CN'; }
@@ -154,6 +164,8 @@ export class AppPrefs {
   static setBeforeClassFluidEnabled(v: boolean): void { setBeforeClassFluidEnabled(AppPrefs.ctx(), v); }
   static getBeforeClassFluidPrimary(): string { return getBeforeClassFluidPrimary(AppPrefs.ctx()); }
   static setBeforeClassFluidPrimary(v: string): void { setBeforeClassFluidPrimary(AppPrefs.ctx(), v); }
+  static getBeforeClassFluidFields(): string[] { return getBeforeClassFluidFields(AppPrefs.ctx()); }
+  static setBeforeClassFluidFields(v: string[]): void { setBeforeClassFluidFields(AppPrefs.ctx(), v); }
   static getLanguage(): string { return getLanguage(AppPrefs.ctx()); }
   static setLanguage(v: string): void { setLanguage(AppPrefs.ctx(), v); }
   static getDisplayMode(): string { return getDisplayMode(AppPrefs.ctx()); }

@@ -16,6 +16,9 @@ import {
   STR, AppPrefs, todayDate, parseDate, dayOfWeek,
   currentWeek, todayDayOfWeek
 } from './WidgetData';
+import {
+  isBeforeClassFluidEnabled, isBeforeClassBannerEnabled, getBeforeClassFluidFields
+} from '../utils/AppPrefs';
 import { WidgetTableResolver } from './WidgetTableResolver';
 
 const TAG = 'CourseNotificationScheduler';
@@ -254,17 +257,50 @@ export class CourseNotificationScheduler {
       if (notifyTime.getTime() <= now) continue;
 
       try {
+        // ── 忠实翻译 Android BeforeClassNotifyReceiver (line 418-446) ──
+        const fluid: boolean = isBeforeClassFluidEnabled(app);
+        const banner: boolean = isBeforeClassBannerEnabled(app);
+        // Android line 420: if (!banner && !fluid) return
+        if (!banner && !fluid) continue;
+
+        const courseName: string = course.courseName;
+        const startTime: string = startTimeStr;
+        const roomStr: string = course.room ? course.room : '未知教室';
+        const teacher: string = course.teacher ? course.teacher : '';
+
+        // Android: banner 标准通知文本
+        let contentText: string;
+        if (teacher === '') {
+          contentText = `下节课 ${courseName} 于 ${startTime} 在 ${roomStr} 上课`;
+        } else {
+          contentText = `下节课 ${courseName} 于 ${startTime} 在 ${roomStr} 上课，老师：${teacher}`;
+        }
+
+        // Android: fluid 文本由 fields 组装 (name,time,room,teacher · 分隔)
+        let fluidText: string = courseName;
+        if (fluid) {
+          const fields: string[] = getBeforeClassFluidFields(app);
+          const parts: string[] = [];
+          if (fields.indexOf('name') >= 0) parts.push(courseName);
+          if (fields.indexOf('time') >= 0) parts.push(startTime);
+          if (fields.indexOf('room') >= 0 && course.room !== '') parts.push(roomStr);
+          if (fields.indexOf('teacher') >= 0 && teacher !== '') parts.push(teacher);
+          fluidText = (parts.length > 0 ? parts : [courseName]).join('  ·  ');
+        }
+
         // One-shot timer alarm (matching Android alarmManager.set() — NOT repeating)
         const reminder = new AlarmRequest();
         reminder.reminderType = reminderAgentManager.ReminderType.REMINDER_TYPE_TIMER;
         reminder.triggerTimeInSeconds = Math.floor(notifyTime.getTime() / 1000);
         reminder.ringDuration = 30;
-        reminder.title = STR.notif_before_class_title;
-        // Match Android BeforeClassNotifyReceiver: courseName · startTime · room · teacher
-        const parts: string[] = [course.courseName, startTimeStr];
-        if (course.room) parts.push(course.room);
-        if (course.teacher) parts.push(course.teacher);
-        reminder.content = parts.join(' · ');
+        // Android line 472-473: fluid → title=courseName, text=fluidText; banner → title=固定, text=正文
+        if (fluid) {
+          reminder.title = courseName;
+          reminder.content = fluidText;
+        } else {
+          reminder.title = STR.notif_before_class_title;
+          reminder.content = contentText;
+        }
         // Android uses single NOTIFY_BEFORE_CLASS_BASE (2000) for all — notifications replace
         reminder.notificationId = 2000;
         await reminderAgentManager.publishReminder(reminder);
