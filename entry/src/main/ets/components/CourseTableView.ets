@@ -1,6 +1,6 @@
 import { CourseEntity, TimeSlotRow, pickCourseColor } from '../model/ScheduleData';
 import { SleepyTypography, colors } from '../theme/Theme';
-import { courseTimeString } from '../utils/TimeTableUtils';
+import { courseTimeString, courseTimeParts } from '../utils/TimeTableUtils';
 import { DateUtils } from '../utils/DateUtils';
 
 // ─── Layout constants (mirror Android, all in vp) ────────
@@ -46,6 +46,11 @@ export struct CardsGridView {
 
   private maxNode(): number {
     return this.slots.length > 0 ? this.slots[this.slots.length - 1].node : 12;
+  }
+
+  /** Android: steps = course.step.coerceAtLeast(1).coerceAtMost(maxNode - startNode + 1) */
+  private stepsOf(course: CourseEntity): number {
+    return Math.max(1, Math.min(course.step, this.maxNode() - course.startNode + 1));
   }
 
   private dayCourses(day: number): CourseEntity[] {
@@ -106,10 +111,11 @@ export struct CardsGridView {
               }
               .width('100%');
 
-              // 课程卡片
+              // 课程卡片 — 忠实翻译 Android CourseOverlayCard 调用点
+              // steps clamp 逻辑移入 builder 侧的 stepsOf() (UI 语法内不能声明 const)
               ForEach(this.dayCourses(day), (course: CourseEntity) => {
                 if (course.startNode >= 1 && course.startNode <= this.maxNode()) {
-                  this.CourseOverlayCard(course);
+                  this.CourseOverlayCard(course, this.stepsOf(course));
                 }
               }, (course: CourseEntity) => `course-${day}-${course.id}`);
             }
@@ -180,25 +186,26 @@ export struct CardsGridView {
   }
 
   // ── 课程卡片 (Android CourseOverlayCard) ──
+  // steps 由调用点 clamp 后传入(忠实 Android:cardH = rowH*steps - gapH)
   // position.y 绝对定位到正确的节次行；x 由所在列的 Stack 决定
   @Builder
-  CourseOverlayCard(course: CourseEntity) {
+  CourseOverlayCard(course: CourseEntity, steps: number) {
     Column() {
       Text(course.courseName)
-        .fontSize(11)
-        .fontWeight(FontWeight.Bold)
+        .fontSize(10)
+        .fontWeight(FontWeight.Medium)
         .fontColor(colors(this.isDark).onSurface)
         .maxLines(6)
         .textOverflow({ overflow: TextOverflow.Ellipsis });
-      if (course.step > 1) {
-        Text(this.cardTimeLabel(course))
+      if (steps > 1) {
+        Text(this.cardTimeLabel(course, steps))
           .fontSize(9)
           .fontColor(colors(this.isDark).onSurface + 'A6') // 65% alpha
           .maxLines(1);
       }
     }
     .width('92%')
-    .height(Math.max(44, course.step * ROW_H - GAP_H))
+    .height(steps * ROW_H - GAP_H)
     .padding(4)
     .borderRadius(12)
     .backgroundColor(pickCourseColor(course, this.isDark))
@@ -207,8 +214,8 @@ export struct CardsGridView {
     .onClick(() => { if (this.onCourseClick) { this.onCourseClick(course); } });
   }
 
-  private cardTimeLabel(course: CourseEntity): string {
-    const nodeFallback: string = `${course.startNode}-${course.startNode + course.step - 1}`;
+  private cardTimeLabel(course: CourseEntity, steps: number): string {
+    const nodeFallback: string = `${course.startNode}-${course.startNode + steps - 1}`;
     if (this.displayMode === 'time' && this.timeJson) {
       const t: string | null = courseTimeString(
         course.startNode, course.step, this.timeJson, course.ownTime, course.startTime, course.endTime);
@@ -349,14 +356,24 @@ export struct FullWeekView {
   }
 
   // ── 课程行 (Android LessonRow) ──
+  // time 模式侧栏显示「08:00-\n09:35」两行 — 忠实 Android timeParts 折行
   @Builder
   LessonRow(course: CourseEntity) {
     Row({ space: 8 }) {
-      Text(this.sideLabel(course))
-        .fontSize(12)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(colors(this.isDark).onSurface)
-        .width(42);
+      if (this.hasTimeParts(course)) {
+        Text(this.sideTimeLabel(course))
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).onSurface)
+          .width(42);
+      } else {
+        Text(this.sideNodeLabel(course))
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).onSurface)
+          .width(42)
+          .maxLines(1);
+      }
       Column() {
         Text(course.courseName)
           .fontSize(13)
@@ -382,15 +399,32 @@ export struct FullWeekView {
     .onClick(() => { if (this.onCourseClick) { this.onCourseClick(course); } });
   }
 
-  private sideLabel(course: CourseEntity): string {
+  /** Android: timeParts = TimeTableUtils.courseTimeParts(...); null → 节次标签 */
+  private sideTimeParts(course: CourseEntity): [string, string] | null {
     if (this.displayMode === 'time' && this.timeJson) {
-      const t: string | null = courseTimeString(
+      return courseTimeParts(
         course.startNode, course.step, this.timeJson, course.ownTime, course.startTime, course.endTime);
-      if (t) {
-        // "08:00-09:35" → split
-        const parts: string[] = t.split('-');
-        if (parts.length === 2) return `${parts[0]}`;
-      }
+    }
+    return null;
+  }
+
+  private hasTimeParts(course: CourseEntity): boolean {
+    return this.sideTimeParts(course) !== null;
+  }
+
+  /** 「08:00-\n09:35」 — 连字符后折行,行距收紧读成一个整体 (Android 原版) */
+  private sideTimeLabel(course: CourseEntity): string {
+    const parts = this.sideTimeParts(course);
+    if (parts !== null) {
+      return `${parts[0]}-\n${parts[1]}`;
+    }
+    return '';
+  }
+
+  /** Android: course.shortNodeString(context) — ownTime 显示起止时间,否则「起-止」 */
+  private sideNodeLabel(course: CourseEntity): string {
+    if (course.ownTime && (course.startTime ?? '') !== '' && (course.endTime ?? '') !== '') {
+      return `${course.startTime}-${course.endTime}`;
     }
     return `${course.startNode}-${course.startNode + course.step - 1}`;
   }

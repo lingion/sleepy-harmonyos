@@ -102,8 +102,23 @@ export function courseTimeString(
   startTime: string = '',
   endTime: string = ''
 ): string | null {
+  const parts = courseTimeParts(courseStartNode, courseStep, timeJson, ownTime, startTime, endTime);
+  return parts ? `${parts[0]}-${parts[1]}` : null;
+}
+
+/** 课程的 [开始时间, 结束时间]，用于需要分行渲染的场景。
+ * 忠实翻译 Android TimeTableUtils.courseTimeParts (返回 Pair)。
+ * 逻辑同 courseTimeString，但返回拆分后的两部分，避免外层再 split。 */
+export function courseTimeParts(
+  courseStartNode: number,
+  courseStep: number,
+  timeJson: string,
+  ownTime: boolean = false,
+  startTime: string = '',
+  endTime: string = ''
+): [string, string] | null {
   if (ownTime && startTime !== '' && endTime !== '') {
-    return `${startTime}-${endTime}`;
+    return [startTime, endTime];
   }
   const nodes = parseNodes(timeJson);
   if (nodes.length === 0) {
@@ -115,7 +130,7 @@ export function courseTimeString(
   if (!first || !last) {
     return null;
   }
-  return `${first.start}-${last.end}`;
+  return [first.start, last.end];
 }
 
 // ─── Time → Node mapping ──────────────────────────────────
