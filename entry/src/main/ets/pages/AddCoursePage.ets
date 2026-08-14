@@ -118,42 +118,42 @@ function validateCourseDraft(
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
-  // Kotlin line 576: courseName blank check
+  // Kotlin line 576: courseName blank check — course_name_empty
   if (courseName.trim().length === 0) {
-    issues.push({ blockId: null, message: '请输入课程名称' });
+    issues.push({ blockId: null, message: '课程名不能为空' });
   }
-  // Kotlin line 577: positive week check
+  // Kotlin line 577: positive week check — week_must_be_positive
   if (startWeek <= 0 || endWeek <= 0) {
-    issues.push({ blockId: null, message: '周数必须为正数' });
+    issues.push({ blockId: null, message: '周次必须大于 0' });
   }
 
   // Kotlin lines 579-598: per-block validation
   blocks.forEach((block: MeetingBlockDraft, i: number): void => {
     const idx: number = i + 1;
-    // Kotlin line 580-582: at least one day
+    // Kotlin line 580-582: at least one day — slot_at_least_one_day
     if (block.days.length === 0) {
-      issues.push({ blockId: block.id, message: `时段${idx}: 至少选择一天` });
+      issues.push({ blockId: block.id, message: `时段 ${idx} 至少选择一天` });
     }
     // Kotlin lines 583-597: mode-specific
     if (block.mode === 0) {
-      // ByNode
+      // ByNode — slot_start_node_positive / slot_step_positive
       if (block.startNode <= 0) {
-        issues.push({ blockId: block.id, message: `时段${idx}: 开始节次必须为正数` });
+        issues.push({ blockId: block.id, message: `时段 ${idx} 的开始节必须大于 0` });
       }
       if (block.step <= 0) {
-        issues.push({ blockId: block.id, message: `时段${idx}: 节数必须为正数` });
+        issues.push({ blockId: block.id, message: `时段 ${idx} 的连上节数必须大于 0` });
       }
     } else {
-      // ByClock
+      // ByClock — slot_time_format / slot_time_order
       const startParsed: [number, number] | null = parseHm(block.startTime);
       const endParsed: [number, number] | null = parseHm(block.endTime);
       if (startParsed === null || endParsed === null) {
-        issues.push({ blockId: block.id, message: `时段${idx}: 时间格式错误（应为 HH:mm）` });
+        issues.push({ blockId: block.id, message: `时段 ${idx} 的开始/结束时间格式应为 HH:mm` });
       } else {
         const startMin: number = startParsed[0] * 60 + startParsed[1];
         const endMin: number = endParsed[0] * 60 + endParsed[1];
         if (startMin >= endMin) {
-          issues.push({ blockId: block.id, message: `时段${idx}: 开始时间必须早于结束时间` });
+          issues.push({ blockId: block.id, message: `时段 ${idx} 的开始时间必须早于结束时间` });
         }
       }
     }
@@ -181,7 +181,7 @@ function validateCourseDraft(
           .join(' / ');
         issues.push({
           blockId: second.id,
-          message: `时段${i + 1} 与时段${j + 1} 在 ${dayText} 时间重叠`
+          message: `时段 ${i + 1} 与时段 ${j + 1} 在 ${dayText} 存在时间重叠`
         });
       }
     }
