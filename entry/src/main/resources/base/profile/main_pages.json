@@ -1,0 +1,9 @@
+{
+  "src": [
+    "pages/MainPage",
+    "pages/AllTablesPage",
+    "pages/AddCoursePage",
+    "pages/EditTablePage",
+    "pages/imports/JwImportPage"
+  ]
+}

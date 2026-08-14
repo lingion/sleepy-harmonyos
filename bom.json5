@@ -1,0 +1,54 @@
+{
+  "name": "@sleepy/bom",
+  "version": "1.0.23",
+  "description": "Sleepy HarmonyOS BOM (Bill of Materials) - version alignment manifest",
+  "modelVersion": "5.0.0",
+  "sdk": {
+    "compatibleSdkVersion": "6.0.1(21)",
+    "targetSdkVersion": "6.0.1(21)",
+    "compileSdkVersion": "6.0.1.112",
+    "runtimeOS": "HarmonyOS"
+  },
+  "project": {
+    "bundleName": "com.lingion.sleepy",
+    "versionCode": 1000023,
+    "versionName": "1.0.23",
+    "moduleName": "entry",
+    "apiType": "stageMode",
+    "deviceTypes": ["phone", "tablet", "2in1"]
+  },
+  "dependencies": {
+  },
+  "components": {
+    "pages": [
+      "MainPage", "SchedulePage", "TodayPage", "ManagementPage", "MinePage",
+      "AddCoursePage", "EditTablePage", "AllTablesPage",
+      "JwImportPage", "JwWebViewLoginScreen", "SchoolSelectScreen"
+    ],
+    "components": [
+      "ImportSheet", "CourseTableView", "CourseDetailSheet",
+      "DateTimePickers", "PillNavigationBar", "SegmentedSwitcher",
+      "TimeSlotEditor", "SmartPeriodEditor", "NavigationComponents"
+    ],
+    "widgets": [
+      "ScheduleWidget", "WidgetCards", "WidgetData",
+      "WidgetBitmapRenderers", "WidgetUpdater", "WidgetTableResolver",
+      "CourseNotificationScheduler", "WeekGridFormAbility", "TodayFormAbility",
+      "WeekListFormAbility", "TwoDayFormAbility"
+    ],
+    "parsers": [
+      "JwCourse", "ScheduleParser", "ScheduleExporter", "DebugImportReceiver"
+    ],
+    "data": [
+      "ScheduleData", "SleepyDatabase", "ScheduleRepository", "EntryAbility"
+    ],
+    "theme": ["Theme", "ThemePresets", "ColorScheme"],
+    "utils": ["PinyinMatcher", "DateUtils", "TimeTableUtils", "AppPrefs", "SimpleHtml"]
+  },
+  "sourceStats": {
+    "totalEtsFiles": 66,
+    "totalCodeLines": 17723,
+    "androidOriginalFiles": 70,
+    "androidOriginalLines": 17397
+  }
+}

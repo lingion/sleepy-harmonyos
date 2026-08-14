@@ -1,0 +1,11 @@
+{
+  "modelVersion": "5.0.0",
+  "description": "Sleepy - HarmonyOS Edition",
+  "dependencies": {
+    "@sleepy/bom": "file:./bom.json5"
+  },
+  "devDependencies": {
+  },
+  "overrides": {
+  }
+}

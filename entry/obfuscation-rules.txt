@@ -1,0 +1,8 @@
+# Obfuscation rules for HarmonyOS release build
+# Enable property obfuscation
+-enable-property-obfuscation
+# Enable string property obfuscation
+-enable-string-property-obfuscation
+# Keep file names and property names for files under specific directories
+-keep-file-name
+-keep-property-name

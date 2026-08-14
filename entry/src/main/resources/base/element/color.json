@@ -1,0 +1,16 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#FFFAF8F2"
+    },
+    {
+      "name": "brand_primary",
+      "value": "#FF6750A4"
+    },
+    {
+      "name": "brand_on_primary",
+      "value": "#FFFFFFFF"
+    }
+  ]
+}

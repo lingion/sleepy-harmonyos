@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+
+# ----------------------------------------------------------------------------
+#  Hvigor startup script for Sleepy project
+#  Points to DevEco Studio's hvigor installation
+# ----------------------------------------------------------------------------
+
+HVIGOR_APP_HOME="/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin"
+HVIGOR_WRAPPER_SCRIPT="${HVIGOR_APP_HOME}/hvigorw.js"
+
+warn() {
+	echo ""
+	echo -e "\033[1;33m`date '+[%Y-%m-%d %H:%M:%S]'`$@\033[0m"
+}
+
+error() {
+	echo ""
+	echo -e "\033[1;31m`date '+[%Y-%m-%d %H:%M:%S]'`$@\033[0m"
+}
+
+fail() {
+	error "$@"
+	exit 1
+}
+
+# Use DevEco Studio's bundled Node
+EXECUTABLE_NODE="/Applications/DevEco-Studio.app/Contents/tools/node/bin/node"
+if [ ! -x "$EXECUTABLE_NODE" ]; then
+	EXECUTABLE_NODE="node"
+	which ${EXECUTABLE_NODE} > /dev/null 2>&1 || fail "ERROR: NODE_HOME is not set and no 'node' command found in your path"
+fi
+
+# Check hvigor wrapper script
+if [ ! -r "$HVIGOR_WRAPPER_SCRIPT" ]; then
+	fail "ERROR: Couldn't find hvigorw.js in ${HVIGOR_APP_HOME}"
+fi
+
+if [ -z "${NODE_OPTS}" ]; then
+  NODE_OPTS="--max-old-space-size=8192 --expose-gc"
+fi
+
+# start hvigor-wrapper script
+exec "${EXECUTABLE_NODE}" ${NODE_OPTS} \
+	"${HVIGOR_WRAPPER_SCRIPT}" "$@"

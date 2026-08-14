@@ -1,0 +1,25 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "Sleepy 课程表 - 简洁高效的课程管理" },
+    { "name": "EntryAbility_desc", "value": "Sleepy Main" },
+    { "name": "EntryAbility_label", "value": "Sleepy" },
+    { "name": "app_name", "value": "Sleepy 课程表" },
+    { "name": "course_node_format", "value": "第%d节" },
+    { "name": "course_node_range", "value": "第%d-%d节" },
+    { "name": "short_node_range", "value": "%d-%d节" },
+    { "name": "course_period_range", "value": "%s-%s" },
+    { "name": "course_name_required", "value": "课程名不能为空" },
+    { "name": "teacher", "value": "教师" },
+    { "name": "room", "value": "教室" },
+    { "name": "note", "value": "备注" },
+    { "name": "color", "value": "颜色" },
+    { "name": "week_range", "value": "第%d-%d周" },
+    { "name": "meeting_slots", "value": "节次" },
+    { "name": "add_slot", "value": "添加节次" },
+    { "name": "delete", "value": "删除" },
+    { "name": "cancel", "value": "取消" },
+    { "name": "save", "value": "保存" },
+    { "name": "ok", "value": "确定" },
+    { "name": "back", "value": "返回" }
+  ]
+}
