@@ -146,9 +146,14 @@ export function pickCourseColor(course: CourseEntity, isDark: boolean): string {
     // ARGB → RGB: strip alpha prefix
     return `#${userColor.slice(userColor.length - 6)}`;
   }
-  // golden-ratio hue from course id
-  const id = course.id % 360;
-  const hue = ((id * 137.508) % 360 + 360) % 360;
+  // golden-ratio hue from groupId (same course → same color across time blocks)
+  const gid = course.groupId || String(course.id);
+  let hash = 0;
+  for (let i = 0; i < gid.length; i++) {
+    hash = ((hash << 5) - hash + gid.charCodeAt(i)) | 0;
+  }
+  const stableId = Math.abs(hash);
+  const hue = ((stableId * 137.508) % 360 + 360) % 360;
   const s = isDark ? 0.40 : 0.55;
   const l = isDark ? 0.28 : 0.82;
   return hslToHex(hue, s, l);
