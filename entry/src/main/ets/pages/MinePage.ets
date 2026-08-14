@@ -156,20 +156,7 @@ export struct MinePage {
                 this.applyNotifications();
               }, this.dailyReminder);
               this.Divider();
-              this.SettingsItem('clock', '提醒时间', () => { this.editingTime = true; }, false, this.dailyTime);
-              if (this.editingTime) {
-                Row() {
-                  TextInput({ text: this.dailyTime, placeholder: 'HH:mm' })
-                    .width(100)
-                    .onChange((value: string) => { this.dailyTime = value; });
-                  Text('保存').fontColor(colors(this.darkMode).primary).margin({ left: 12 })
-                    .onClick(() => {
-                      AppPrefs.setDailyReminderTime(this.dailyTime);
-                      this.editingTime = false;
-                      this.applyNotifications();
-                    });
-                }.padding({ left: 72, bottom: 8 });
-              }
+              this.SettingsItem('clock', '提醒时间', () => { this.openDailyTimePicker(); }, false, this.dailyTime);
               this.Divider();
                 this.SettingsItem('plus', '课前提醒', () => {
                 this.beforeClass = !this.beforeClass;
@@ -450,6 +437,27 @@ export struct MinePage {
     }
     .width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
     .onClick(onClick);
+  }
+
+  /** Android ReminderScreen showTimePicker — TimePickerDialog 24h,确认写 pref + 重排 */
+  private openDailyTimePicker(): void {
+    const parts: string[] = this.dailyTime.split(':');
+    const now = new Date();
+    const h: number = parts.length > 0 && parts[0] !== '' ? Number(parts[0]) : 7;
+    const m: number = parts.length > 1 && parts[1] !== '' ? Number(parts[1]) : 0;
+    TimePickerDialog.show({
+      selected: new Date(now.getFullYear(), now.getMonth(), now.getDate(),
+        Number.isNaN(h) ? 7 : h, Number.isNaN(m) ? 0 : m),
+      useMilitaryTime: true,
+      onAccept: (result: TimePickerResult) => {
+        const hh: number = result.hour || 0;
+        const mm: number = result.minute || 0;
+        const p = (n: number): string => n < 10 ? `0${n}` : `${n}`;
+        this.dailyTime = `${p(hh)}:${p(mm)}`;
+        AppPrefs.setDailyReminderTime(this.dailyTime);
+        this.applyNotifications();
+      }
+    });
   }
 
   private async applyNotifications(): Promise<void> {
