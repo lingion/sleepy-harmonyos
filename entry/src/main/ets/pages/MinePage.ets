@@ -15,6 +15,18 @@ import { exportWakeUpJson, exportWakeUpShareText, exportIcs } from '../parser/Sc
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { pasteboard } from '@kit.BasicServicesKit';
+import { fileIo } from '@kit.CoreFileKit';
+import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
+
+/** 导出快照 — Android: state.currentTable / state.courses */
+class ExportSnapshot {
+  table: TimeTableEntity;
+  courses: CourseEntity[];
+  constructor(table: TimeTableEntity, courses: CourseEntity[]) {
+    this.table = table;
+    this.courses = courses;
+  }
+}
 
 @Component
 export struct MinePage {
@@ -28,6 +40,9 @@ export struct MinePage {
   @State showExport: boolean = false;
   @State exportText: string = '';
   @State exportFormat: string = 'json'; // 'json' or 'ics'
+  @State exportTableName: string = '';
+  @State exportCourseCount: number = 0;
+  @State exportStartDate: string = '';
   @State displayMode: string = 'node';
   @State showDate: boolean = false;
   @State visibleDays: Set<number> = new Set([1, 2, 3, 4, 5, 6, 7]);
@@ -283,12 +298,58 @@ export struct MinePage {
     const tables = await this.repo.getAllTables();
     const table = tables.find(t => t.isDefault) ?? tables[0];
     if (!table) {
-      promptAction.showToast({ message: '请先创建课表' });
+      promptAction.showToast({ message: '暂无可导出的课表' });
       return;
     }
     const courses = await this.repo.getCourses(table.id);
+    this.exportTableName = table.name;
+    this.exportCourseCount = new Set(courses.map(c => c.courseName)).size;
+    this.exportStartDate = table.startDate;
+    this.exportSnapshot = new ExportSnapshot(table, courses);
     this.exportText = exportWakeUpJson(table, courses);
     this.showExport = true;
+  }
+
+  /** 导出视图用:当前表+课程 快照 (Android: state.currentTable / state.courses) */
+  private currentExportTable(): ExportSnapshot | null {
+    return this.exportSnapshot;
+  }
+
+  private exportSnapshot: ExportSnapshot | null = null;
+
+  /** Android ExportScreen stamp() — yyyyMMddHHmmss */
+  private exportStamp(): string {
+    const d = new Date();
+    const p = (n: number): string => n < 10 ? `0${n}` : `${n}`;
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  }
+
+  /** 保存导出文件 — 对齐 Android exportAndShare (HarmonyOS 无系统 chooser,保存到用户下载目录) */
+  private async saveExportFile(fileName: string, content: string): Promise<void> {
+    try {
+      const ctx = getContext(this) as common.UIAbilityContext;
+      const downloads = ctx.filesDir; // app 沙箱目录 (HarmonyOS 无公共 Download 直写)
+      const path = `${downloads}/Sleepy_${fileName}`;
+      const file = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      fileIo.writeSync(file.fd, content);
+      fileIo.closeSync(file.fd);
+      promptAction.showToast({ message: `已保存: Sleepy_${fileName}` });
+    } catch (e) {
+      console.error('MinePage: saveExportFile failed', e);
+      promptAction.showToast({ message: `保存失败: ${e instanceof Error ? e.message : '未知错误'}` });
+    }
+  }
+
+  /** 复制到剪贴板 — Android shareText 的 HarmonyOS 等价 */
+  private copyExportText(content: string): void {
+    try {
+      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, content);
+      pasteboard.getSystemPasteboard().setData(data);
+      promptAction.showToast({ message: '已复制，可粘贴到任何聊天工具' });
+    } catch (e) {
+      console.error('MinePage: copy to clipboard failed', e);
+      promptAction.showToast({ message: `复制失败: ${e instanceof Error ? e.message : '未知错误'}` });
+    }
   }
 
   @Builder ExportView() {
@@ -301,54 +362,94 @@ export struct MinePage {
           .fontColor(colors(this.darkMode).onBackground).margin({ left: 8 });
       }.width('100%').padding(16);
 
-      Row() {
-        Text('WakeUp JSON').fontSize(14)
-          .fontColor(this.exportFormat === 'json' ? colors(this.darkMode).primary : colors(this.darkMode).onSurfaceVariant)
-          .onClick(() => { this.exportFormat = 'json'; this.refreshExport(); });
-        Text(' | ').fontSize(14).fontColor(colors(this.darkMode).outlineVariant);
-        Text('分享文本').fontSize(14)
-          .fontColor(this.exportFormat === 'share' ? colors(this.darkMode).primary : colors(this.darkMode).onSurfaceVariant)
-          .onClick(() => { this.exportFormat = 'share'; this.refreshExport(); });
-        Text(' | ').fontSize(14).fontColor(colors(this.darkMode).outlineVariant);
-        Text('ICS 日历').fontSize(14)
-          .fontColor(this.exportFormat === 'ics' ? colors(this.darkMode).primary : colors(this.darkMode).onSurfaceVariant)
-          .onClick(() => { this.exportFormat = 'ics'; this.refreshExport(); });
-      }.padding({ left: 16, right: 16, bottom: 8 });
-
       Scroll() {
-        Text(this.exportText).fontSize(12).fontColor(colors(this.darkMode).onSurface)
-          .width('100%').padding(16);
-      }.layoutWeight(1).width('100%');
+        Column({ space: 12 }) {
+          // 顶部信息卡 — Android: table.name + 课程数·开学日期
+          Column() {
+            Text(this.exportTableName).fontSize(16).fontWeight(FontWeight.Bold)
+              .fontColor(colors(this.darkMode).onPrimaryContainer);
+            Text(`${this.exportCourseCount} 门课程 · 开学 ${this.exportStartDate}`)
+              .fontSize(14).fontColor(colors(this.darkMode).onPrimaryContainer)
+              .margin({ top: 4 });
+          }
+          .width('100%').padding(20).borderRadius(20)
+          .backgroundColor(colors(this.darkMode).primaryContainer)
+          .alignItems(HorizontalAlign.Start);
 
-      Row() {
-        Text('复制').fontSize(14).fontColor(colors(this.darkMode).primary).padding({ left: 8, right: 16, top: 8, bottom: 8 })
-          .onClick(() => {
-            try {
-              const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.exportText);
-              pasteboard.getSystemPasteboard().setData(data);
-              promptAction.showToast({ message: '已复制到剪贴板' });
-            } catch (e) {
-              console.error('MinePage: copy to clipboard failed', e);
-              promptAction.showToast({ message: `复制失败: ${e instanceof Error ? e.message : '未知错误'}` });
-            }
-          });
-      }.width('100%').justifyContent(FlexAlign.End).padding(16);
+          // 格式选项卡 — Android: 3 ExportItem
+          Column() {
+            this.ExportItem('code', 'WakeUp 兼容 JSON',
+              '完整课表结构，可被 WakeUp 课表等同类 App 直接导入',
+              () => {
+                const t = this.currentExportTable();
+                if (t) {
+                  this.saveExportFile(`${t.table.name}_${this.exportStamp()}.json`, exportWakeUpJson(t.table, t.courses));
+                }
+              });
+            Row().width('100%').height(0.5).backgroundColor(colors(this.darkMode).outlineVariant).opacity(0.5);
+            this.ExportItem('share', '分享文本',
+              '短文本格式，可粘贴到任何聊天工具',
+              () => {
+                const t = this.currentExportTable();
+                if (t) {
+                  this.copyExportText(exportWakeUpShareText(t.table, t.courses));
+                }
+              });
+            Row().width('100%').height(0.5).backgroundColor(colors(this.darkMode).outlineVariant).opacity(0.5);
+            this.ExportItem('calendar', 'ICS 日历',
+              '标准 iCalendar 格式，可导入系统日历 / Google / Apple Calendar',
+              () => {
+                const t = this.currentExportTable();
+                if (t) {
+                  this.saveExportFile(`${t.table.name}_${this.exportStamp()}.ics`, exportIcs(t.table, t.courses));
+                }
+              });
+          }
+          .width('100%').borderRadius(20)
+          .backgroundColor(colors(this.darkMode).surfaceContainer);
+
+          // 预览 — Android 无此区;HarmonyOS 保留文本预览便于核对
+          Column() {
+            Text('内容预览').fontSize(12).fontColor(colors(this.darkMode).onSurfaceVariant).margin({ bottom: 4 });
+            Text(this.exportText).fontSize(11).fontColor(colors(this.darkMode).onSurface)
+              .maxLines(8).textOverflow({ overflow: TextOverflow.Ellipsis })
+              .width('100%');
+          }
+          .width('100%').padding(16).borderRadius(20)
+          .backgroundColor(colors(this.darkMode).surfaceContainer)
+          .alignItems(HorizontalAlign.Start);
+        }
+        .width('100%').padding({ left: 16, right: 16, bottom: 32 });
+      }
+      .layoutWeight(1).width('100%').scrollBar(BarState.Off);
     }.width('100%').height('100%').backgroundColor(colors(this.darkMode).background);
   }
 
-  private async refreshExport(): Promise<void> {
-    if (!this.repo) return;
-    const tables = await this.repo.getAllTables();
-    const table = tables.find(t => t.isDefault) ?? tables[0];
-    if (!table) return;
-    const courses = await this.repo.getCourses(table.id);
-    if (this.exportFormat === 'ics') {
-      this.exportText = exportIcs(table, courses);
-    } else if (this.exportFormat === 'share') {
-      this.exportText = exportWakeUpShareText(table, courses);
-    } else {
-      this.exportText = exportWakeUpJson(table, courses);
+  @Builder
+  ExportItem(icon: string, title: string, subtitle: string, onClick: () => void) {
+    Row() {
+      Row() {
+        if (icon === 'code') {
+          Image($r('sys.symbol.doc_text')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+        } else if (icon === 'share') {
+          Image($r('sys.symbol.share')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+        } else {
+          Image($r('sys.symbol.calendar')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+        }
+      }.width(40).height(40).borderRadius(12)
+       .backgroundColor(colors(this.darkMode).primaryContainer)
+       .justifyContent(FlexAlign.Center);
+
+      Column() {
+        Text(title).fontSize(15).fontColor(colors(this.darkMode).onSurface);
+        Text(subtitle).fontSize(12).fontColor(colors(this.darkMode).onSurfaceVariant).margin({ top: 2 });
+      }.layoutWeight(1).margin({ left: 14 }).alignItems(HorizontalAlign.Start);
+
+      Image($r('sys.symbol.chevron_right')).width(16).height(16)
+        .fillColor(colors(this.darkMode).outlineVariant);
     }
+    .width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
+    .onClick(onClick);
   }
 
   private async applyNotifications(): Promise<void> {
