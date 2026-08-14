@@ -147,13 +147,15 @@ export function pickCourseColor(course: CourseEntity, isDark: boolean): string {
     return `#${userColor.slice(userColor.length - 6)}`;
   }
   // golden-ratio hue from groupId (same course → same color across time blocks)
+  // Java String.hashCode() 可为负 — Android 原式 ((id*137.508f)%360f+360f)%360f
+  // 靠双 % 折回正角,不能取 abs(负 hash 会得到不同色相)
   const gid = course.groupId || String(course.id);
   let hash = 0;
   for (let i = 0; i < gid.length; i++) {
     hash = ((hash << 5) - hash + gid.charCodeAt(i)) | 0;
   }
-  const stableId = Math.abs(hash);
-  const hue = ((stableId * 137.508) % 360 + 360) % 360;
+  // JS % 与 Java % 同为保号取余 → 直接复刻原式
+  const hue = ((hash * 137.508) % 360 + 360) % 360;
   const s = isDark ? 0.40 : 0.55;
   const l = isDark ? 0.28 : 0.82;
   return hslToHex(hue, s, l);
