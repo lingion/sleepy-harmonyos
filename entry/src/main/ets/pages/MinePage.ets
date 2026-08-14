@@ -11,7 +11,7 @@ import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STO
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { DateUtils } from '../utils/DateUtils';
-import { exportWakeUpJson, exportIcs } from '../parser/ScheduleExporter';
+import { exportWakeUpJson, exportWakeUpShareText, exportIcs } from '../parser/ScheduleExporter';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -37,6 +37,13 @@ export struct MinePage {
   @State beforeClass: boolean = false;
   @State beforeClassMins: number = 10;
   @State editingTime: boolean = false;
+  @State bannerEnabled: boolean = true;
+  @State fluidEnabled: boolean = false;
+  @State fluidPrimary: string = 'room';
+  @State showFluidPicker: boolean = false;
+  @State vertPunct: boolean = false;
+  @State widgetColorless: boolean = false;
+  @State widgetSeparator: boolean = false;
   @StorageLink(STORAGE_KEY_THEME) currentThemeKey: string = 'default';
   @State showColorPalette: boolean = false;
   @State errorMessage: string = '';
@@ -58,6 +65,12 @@ export struct MinePage {
     this.dailyTime = AppPrefs.getDailyReminderTime();
     this.beforeClass = AppPrefs.isBeforeClassEnabled();
     this.beforeClassMins = AppPrefs.getBeforeClassMinutes();
+    this.bannerEnabled = AppPrefs.isBeforeClassBannerEnabled();
+    this.fluidEnabled = AppPrefs.isBeforeClassFluidEnabled();
+    this.fluidPrimary = AppPrefs.getBeforeClassFluidPrimary();
+    this.vertPunct = AppPrefs.isVertPunctReplace();
+    this.widgetColorless = AppPrefs.isWidgetColorless();
+    this.widgetSeparator = AppPrefs.isWidgetSeparator();
     this.language = AppPrefs.getLanguage();
       const db = await SleepyDatabase.init(getContext(this));
       this.repo = new ScheduleRepository(db);
@@ -167,6 +180,43 @@ export struct MinePage {
                     });
                   Text('分钟前提醒').fontSize(14).fontColor(colors(this.darkMode).onSurfaceVariant).margin({ left: 8 });
                 }.padding({ left: 0, right: 16, bottom: 8 });
+                this.Divider();
+                this.SettingsItem('bell', '横幅通知', () => {
+                  this.bannerEnabled = !this.bannerEnabled;
+                  AppPrefs.setBeforeClassBannerEnabled(this.bannerEnabled);
+                  this.applyNotifications();
+                }, this.bannerEnabled);
+                this.Divider();
+                this.SettingsItem('water', '灵动通知', () => {
+                  this.fluidEnabled = !this.fluidEnabled;
+                  AppPrefs.setBeforeClassFluidEnabled(this.fluidEnabled);
+                  this.applyNotifications();
+                }, this.fluidEnabled);
+                if (this.fluidEnabled) {
+                  this.Divider();
+                  this.SettingsItem('text_alignleft', '灵动优先字段', () => {
+                    this.showFluidPicker = !this.showFluidPicker;
+                  }, false, this.fluidPrimaryLabel());
+                  if (this.showFluidPicker) {
+                    Row() {
+                      ForEach(['name', 'time', 'room'], (key: string) => {
+                        Text(this.fluidPrimaryDisplay(key))
+                          .fontSize(13)
+                          .fontColor(this.fluidPrimary === key ? colors(this.darkMode).primary : colors(this.darkMode).onSurfaceVariant)
+                          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                          .borderRadius(16)
+                          .backgroundColor(this.fluidPrimary === key ? colors(this.darkMode).primaryContainer : colors(this.darkMode).surface)
+                          .margin({ right: 8 })
+                          .onClick(() => {
+                            this.fluidPrimary = key;
+                            AppPrefs.setBeforeClassFluidPrimary(key);
+                            this.showFluidPicker = false;
+                            this.applyNotifications();
+                          });
+                      }, (key: string) => key);
+                    }.padding({ left: 72, bottom: 8 });
+                  }
+                }
               }
             }
             this.Divider();
@@ -178,6 +228,21 @@ export struct MinePage {
             this.Divider();
             this.SettingsItem('palette', '主题色', () => { this.showColorPalette = !this.showColorPalette; }, false, this.presetLabel());
             if (this.showColorPalette) {
+              // 跟随系统选项
+              Row() {
+                Row()
+                  .width(32).height(32).borderRadius(16)
+                  .backgroundColor(colors(this.darkMode).primaryContainer)
+                  .border({ width: this.currentThemeKey === 'system' ? 3 : 1,
+                    color: this.currentThemeKey === 'system' ? colors(this.darkMode).primary : colors(this.darkMode).outlineVariant })
+                  .justifyContent(FlexAlign.Center)
+                  .onClick(() => {
+                    this.currentThemeKey = 'system';
+                    AppPrefs.setThemeKey('system');
+                    SleepyThemeContext.fromPrefs(this.darkMode, this.currentThemeKey);
+                  });
+                Text('跟随系统').fontSize(12).fontColor(colors(this.darkMode).onSurfaceVariant).margin({ left: 6 });
+              }.padding({ left: 72, bottom: 8 });
               Row() {
                 ForEach(ALL_PRESETS, (p: ThemePreset) => {
                   Row()
@@ -241,6 +306,10 @@ export struct MinePage {
           .fontColor(this.exportFormat === 'json' ? colors(this.darkMode).primary : colors(this.darkMode).onSurfaceVariant)
           .onClick(() => { this.exportFormat = 'json'; this.refreshExport(); });
         Text(' | ').fontSize(14).fontColor(colors(this.darkMode).outlineVariant);
+        Text('分享文本').fontSize(14)
+          .fontColor(this.exportFormat === 'share' ? colors(this.darkMode).primary : colors(this.darkMode).onSurfaceVariant)
+          .onClick(() => { this.exportFormat = 'share'; this.refreshExport(); });
+        Text(' | ').fontSize(14).fontColor(colors(this.darkMode).outlineVariant);
         Text('ICS 日历').fontSize(14)
           .fontColor(this.exportFormat === 'ics' ? colors(this.darkMode).primary : colors(this.darkMode).onSurfaceVariant)
           .onClick(() => { this.exportFormat = 'ics'; this.refreshExport(); });
@@ -275,6 +344,8 @@ export struct MinePage {
     const courses = await this.repo.getCourses(table.id);
     if (this.exportFormat === 'ics') {
       this.exportText = exportIcs(table, courses);
+    } else if (this.exportFormat === 'share') {
+      this.exportText = exportWakeUpShareText(table, courses);
     } else {
       this.exportText = exportWakeUpJson(table, courses);
     }
@@ -302,7 +373,18 @@ export struct MinePage {
     if (key === 'ocean') return '海蓝';
     if (key === 'peach') return '蜜桃';
     if (key === 'slate') return '石板';
+    if (key === 'system') return '跟随系统';
     return '默认';
+  }
+
+  private fluidPrimaryLabel(): string {
+    return this.fluidPrimaryDisplay(this.fluidPrimary);
+  }
+
+  private fluidPrimaryDisplay(key: string): string {
+    if (key === 'name') return '课程名';
+    if (key === 'time') return '时间';
+    return '教室';
   }
 
   @Builder StatsCard() {
@@ -422,6 +504,20 @@ export struct MinePage {
             Row().height(4);
             this.SettingToggleRow('显示日期', '在网格顶部显示具体日期', this.showDate,
               (v: boolean) => { this.showDate = v; AppPrefs.setShowDate(v); });
+            Row().width('100%').height(0.5).backgroundColor(colors(this.darkMode).outlineVariant).opacity(0.3);
+            this.SettingToggleRow('标点压缩', '全角标点压缩为半角', this.vertPunct,
+              (v: boolean) => { this.vertPunct = v; AppPrefs.setVertPunctReplace(v); });
+          }.width('100%').padding(16).borderRadius(20).backgroundColor(colors(this.darkMode).surfaceContainer).margin({ bottom: 16 });
+
+          // 小组件
+          Column() {
+            Text('小组件').fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.darkMode).onSurface);
+            Row().height(4);
+            this.SettingToggleRow('不染色', '小组件使用无色背景', this.widgetColorless,
+              (v: boolean) => { this.widgetColorless = v; AppPrefs.setWidgetColorless(v); this.refreshWidgets(); });
+            Row().width('100%').height(0.5).backgroundColor(colors(this.darkMode).outlineVariant).opacity(0.3);
+            this.SettingToggleRow('显示分隔线', '每节课之间显示分隔线', this.widgetSeparator,
+              (v: boolean) => { this.widgetSeparator = v; AppPrefs.setWidgetSeparator(v); this.refreshWidgets(); });
           }.width('100%').padding(16).borderRadius(20).backgroundColor(colors(this.darkMode).surfaceContainer).margin({ bottom: 16 });
 
           // 可见天数

@@ -26,6 +26,9 @@ export const KEY_BEFORE_CLASS_FLUID_PRIMARY = 'before_class_fluid_primary'; // n
 export const KEY_DISPLAY_MODE = 'display_mode'; // "node" or "time"
 export const KEY_SHOW_DATE = 'show_date';       // boolean
 export const KEY_VISIBLE_DAYS = 'visible_days'; // "1,2,3,4,5,6,7"
+export const KEY_VERT_PUNCT = 'vert_punct_replace'; // bool: 全角→半角标点压缩
+export const KEY_WIDGET_COLORLESS = 'widget_colorless'; // bool: 小组件不染色
+export const KEY_WIDGET_SEPARATOR = 'widget_separator'; // bool: 小组件显示分隔线
 
 // ─── Internal helpers ─────────────────────────────────────
 
@@ -111,6 +114,16 @@ export function setVisibleDays(context: Context, days: Set<number>): void {
   writePref(context, KEY_VISIBLE_DAYS, Array.from(days).sort((a, b) => a - b).join(','));
 }
 
+// ─── Vertical punctuation replace ──────────────────────────
+export function isVertPunctReplace(context: Context): boolean { return readPref(context, KEY_VERT_PUNCT, false); }
+export function setVertPunctReplace(context: Context, v: boolean): void { writePref(context, KEY_VERT_PUNCT, v); }
+
+// ─── Widget options ────────────────────────────────────────
+export function isWidgetColorless(context: Context): boolean { return readPref(context, KEY_WIDGET_COLORLESS, false); }
+export function setWidgetColorless(context: Context, v: boolean): void { writePref(context, KEY_WIDGET_COLORLESS, v); }
+export function isWidgetSeparator(context: Context): boolean { return readPref(context, KEY_WIDGET_SEPARATOR, false); }
+export function setWidgetSeparator(context: Context, v: boolean): void { writePref(context, KEY_WIDGET_SEPARATOR, v); }
+
 // ─── Preference change listener ────────────────────────────
 
 /**
@@ -149,4 +162,10 @@ export class AppPrefs {
   static setShowDate(v: boolean): void { setShowDate(AppPrefs.ctx(), v); }
   static getVisibleDays(): Set<number> { return getVisibleDays(AppPrefs.ctx()); }
   static setVisibleDays(v: Set<number>): void { setVisibleDays(AppPrefs.ctx(), v); }
+  static isVertPunctReplace(): boolean { return isVertPunctReplace(AppPrefs.ctx()); }
+  static setVertPunctReplace(v: boolean): void { setVertPunctReplace(AppPrefs.ctx(), v); }
+  static isWidgetColorless(): boolean { return isWidgetColorless(AppPrefs.ctx()); }
+  static setWidgetColorless(v: boolean): void { setWidgetColorless(AppPrefs.ctx(), v); }
+  static isWidgetSeparator(): boolean { return isWidgetSeparator(AppPrefs.ctx()); }
+  static setWidgetSeparator(v: boolean): void { setWidgetSeparator(AppPrefs.ctx(), v); }
 }
