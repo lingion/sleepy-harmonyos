@@ -1,11 +1,36 @@
-﻿import { CourseEntity, TimeSlotRow, pickCourseColor } from '../model/ScheduleData';
+import { CourseEntity, TimeSlotRow, pickCourseColor } from '../model/ScheduleData';
 import { SleepyTypography, colors } from '../theme/Theme';
+import { courseTimeString } from '../utils/TimeTableUtils';
+import { DateUtils } from '../utils/DateUtils';
+
+// ─── Layout constants (mirror Android, all in vp) ────────
+const HEAD_H: number = 52;
+const TIME_W: number = 68;
+const SLOT_H: number = 52;
+const GAP_H: number = 4;
+const GAP_W: number = 5;
+const ROW_H: number = SLOT_H + GAP_H; // 56
 
 function dayName(day: number): string {
   const names: string[] = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
   return day >= 1 && day <= 7 ? names[day] : '';
 }
 
+/** dateOfWeek short label for a given visible-day; '' if unavailable */
+function dateLabelForDay(startDate: string, week: number, day: number): string {
+  if (!startDate) return '';
+  try {
+    const d: Date = DateUtils.dateOfWeek(startDate, week, day);
+    return d ? DateUtils.shortDate(d) : '';
+  } catch (_e) {
+    return '';
+  }
+}
+
+// =====================================================================================
+//  CardsGridView — 网格视图 (Android CardsGridView)
+//  架构: Stack 绝对定位卡片，Scroll 纵向滚动，节次栏与卡片同 Box 滚动同步
+// =====================================================================================
 @Component
 export struct CardsGridView {
   @Prop courses: CourseEntity[] = [];
@@ -27,83 +52,73 @@ export struct CardsGridView {
     return this.courses.filter((course: CourseEntity) => course.day === day);
   }
 
+  private today(): number {
+    return DateUtils.todayDayOfWeek();
+  }
+
+  private colWidthPx: number = 0;
+
   build() {
     Column() {
+      // ── 表头 ──
       Row() {
         Text('节次')
-          .width(58)
-          .height(42)
+          .width(TIME_W)
+          .height(HEAD_H)
           .textAlign(TextAlign.Center)
           .fontSize(11)
           .fontColor(colors(this.isDark).onSurfaceVariant);
         ForEach(this.visibleDays, (day: number) => {
-          Column() {
-            Text(dayName(day)).fontSize(13).fontWeight(FontWeight.Bold)
-              .fontColor(colors(this.isDark).onSurface);
-            if (this.showDate && this.startDate) {
-              Text(`${this.currentWeek}周`).fontSize(10)
-                .fontColor(colors(this.isDark).onSurfaceVariant);
-            }
-          }
-          .layoutWeight(1)
-          .height(42)
-          .justifyContent(FlexAlign.Center);
+          this.DayHeadCell(day, day === this.today(),
+            this.dayCourses(day).length,
+            this.showDate ? dateLabelForDay(this.startDate, this.currentWeek, day) : '');
         }, (day: number) => `head-${day}`);
       }
       .width('100%')
-      .backgroundColor(colors(this.isDark).surface);
+      .backgroundColor(colors(this.isDark).surface)
+      .padding({ left: 8, right: 8, top: 4 });
 
+      // ── 网格主体 (可滚动) ──
+      // 结构: Row { 时间栏 Column + 每天一列 Stack }，每列内卡片用 position.y 绝对定位
       Scroll() {
         Row() {
+          // 时间栏 (每节)
           Column() {
             ForEach(this.slots, (slot: TimeSlotRow) => {
-              Text(`${slot.node}`)
-                .width(58)
-                .height(52)
-                .textAlign(TextAlign.Center)
-                .fontSize(11)
-                .fontColor(colors(this.isDark).onSurfaceVariant);
+              this.SingleTimeHead(slot.node, slot.start, slot.end);
             }, (slot: TimeSlotRow) => `time-${slot.node}`);
           }
+          .width(TIME_W)
+          .height(this.maxNode() * ROW_H)
           .backgroundColor(colors(this.isDark).surfaceContainerHigh);
+
+          // 每天一列
           ForEach(this.visibleDays, (day: number) => {
-            Stack() {
+            Stack({ alignContent: Alignment.TopStart }) {
+              // 背景横线
               Column() {
                 ForEach(this.slots, (slot: TimeSlotRow) => {
-                  Row().width('100%').height(52)
-                    .border({ width: { bottom: 0.5 }, color: colors(this.isDark).outline + '25' });
+                  Row()
+                    .width('100%')
+                    .height(SLOT_H)
+                    .border({ width: { bottom: 0.5 }, color: colors(this.isDark).outline + '20' });
                 }, (slot: TimeSlotRow) => `line-${day}-${slot.node}`);
               }
-              .width('100%')
-              .height(this.maxNode() * 52);
+              .width('100%');
+
+              // 课程卡片
               ForEach(this.dayCourses(day), (course: CourseEntity) => {
-                Column() {
-                  Text(course.courseName)
-                    .fontSize(12)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(colors(this.isDark).onSurface)
-                    .maxLines(3)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis });
-                  if (course.room) {
-                    Text(course.room).fontSize(10)
-                      .fontColor(colors(this.isDark).onSurfaceVariant)
-                      .maxLines(1);
-                  }
+                if (course.startNode >= 1 && course.startNode <= this.maxNode()) {
+                  this.CourseOverlayCard(course);
                 }
-                .width('96%')
-                .height(Math.max(44, course.step * 52 - 4))
-                .padding(6)
-                .borderRadius(10)
-                .backgroundColor(pickCourseColor(course, this.isDark))
-                .position({ top: (course.startNode - 1) * 52, left: '2%' })
-                .onClick(() => { if (this.onCourseClick) { this.onCourseClick(course); } });
-              }, (course: CourseEntity) => `course-${course.id}`);
+              }, (course: CourseEntity) => `course-${day}-${course.id}`);
             }
             .layoutWeight(1)
-            .height(this.maxNode() * 52);
+            .height(this.maxNode() * ROW_H);
           }, (day: number) => `grid-${day}`);
         }
-        .width('100%');
+        .width('100%')
+        .padding({ left: 8, right: 8 });
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off);
@@ -114,8 +129,99 @@ export struct CardsGridView {
     .backgroundColor(colors(this.isDark).surfaceContainerHigh)
     .borderRadius(18);
   }
+
+  // ── 表头单元格 (Android DayHeadCell) ──
+  @Builder
+  DayHeadCell(day: number, isToday: boolean, courseCount: number, dateStr: string) {
+    Column() {
+      Text(dayName(day))
+        .fontSize(14)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(isToday ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface);
+      if (dateStr) {
+        Text(dateStr)
+          .fontSize(10)
+          .fontColor(isToday ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
+          .margin({ top: 2 });
+      } else {
+        Text(courseCount === 0 ? '无课' : `${courseCount}节`)
+          .fontSize(10)
+          .fontColor(isToday ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
+          .margin({ top: 2 });
+      }
+    }
+    .layoutWeight(1)
+    .height(HEAD_H)
+    .justifyContent(FlexAlign.Center)
+    .borderRadius(16)
+    .backgroundColor(isToday ? colors(this.isDark).primaryContainer : colors(this.isDark).surface)
+    .margin({ left: day > 1 ? GAP_W : 0 });
+  }
+
+  // ── 时间栏单元格 (Android SingleTimeHeadCell) ──
+  @Builder
+  SingleTimeHead(node: number, start: string, end: string) {
+    Column() {
+      Text(`${node}节`)
+        .fontSize(11)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(colors(this.isDark).onSurface)
+        .maxLines(1);
+      Text(`${start}-${end}`)
+        .fontSize(9)
+        .fontColor(colors(this.isDark).onSurfaceVariant)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis });
+    }
+    .width(TIME_W)
+    .height(SLOT_H)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center);
+  }
+
+  // ── 课程卡片 (Android CourseOverlayCard) ──
+  // position.y 绝对定位到正确的节次行；x 由所在列的 Stack 决定
+  @Builder
+  CourseOverlayCard(course: CourseEntity) {
+    Column() {
+      Text(course.courseName)
+        .fontSize(11)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(colors(this.isDark).onSurface)
+        .maxLines(6)
+        .textOverflow({ overflow: TextOverflow.Ellipsis });
+      if (course.step > 1) {
+        Text(this.cardTimeLabel(course))
+          .fontSize(9)
+          .fontColor(colors(this.isDark).onSurface + 'A6') // 65% alpha
+          .maxLines(1);
+      }
+    }
+    .width('92%')
+    .height(Math.max(44, course.step * ROW_H - GAP_H))
+    .padding(4)
+    .borderRadius(12)
+    .backgroundColor(pickCourseColor(course, this.isDark))
+    .border({ width: 0.5, color: colors(this.isDark).outline + '20' })
+    .position({ x: '4%', y: (course.startNode - 1) * ROW_H })
+    .onClick(() => { if (this.onCourseClick) { this.onCourseClick(course); } });
+  }
+
+  private cardTimeLabel(course: CourseEntity): string {
+    const nodeFallback: string = `${course.startNode}-${course.startNode + course.step - 1}`;
+    if (this.displayMode === 'time' && this.timeJson) {
+      const t: string | null = courseTimeString(
+        course.startNode, course.step, this.timeJson, course.ownTime, course.startTime, course.endTime);
+      return t ?? nodeFallback;
+    }
+    return nodeFallback;
+  }
 }
 
+// =====================================================================================
+//  FullWeekView — 全周列表视图 (Android FullWeekView)
+//  上方 WeekStrip (7天摘要) + 下方 DetailPanel (逐天详情)
+// =====================================================================================
 @Component
 export struct FullWeekView {
   @Prop courses: CourseEntity[] = [];
@@ -124,45 +230,199 @@ export struct FullWeekView {
   @Prop timeJson: string = '';
   @Prop isDark: boolean = false;
   onCourseClick?: (course: CourseEntity) => void;
+
+  private today(): number {
+    return DateUtils.todayDayOfWeek();
+  }
+
+  private dayCourses(day: number): CourseEntity[] {
+    return this.courses.filter((c: CourseEntity) => c.day === day)
+      .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
+  }
+
   build() {
-    Column() {
-      Scroll() {
+    Scroll() {
+      Column({ space: 10 }) {
+        // ── WeekStrip: 7天摘要 ──
+        Row({ space: 6 }) {
+          ForEach(this.visibleDays, (day: number) => {
+            this.DaySummaryCell(day);
+          }, (day: number) => `strip-${day}`);
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 6, bottom: 6 });
+
+        // ── DetailPanel: 逐天详情 ──
         Column({ space: 10 }) {
           ForEach(this.visibleDays, (day: number) => {
-            Column({ space: 6 }) {
-              Text(dayName(day)).fontSize(SleepyTypography.titleSmall.fontSize).fontColor(colors(this.isDark).onSurface);
-              ForEach(this.courses.filter((course: CourseEntity) => course.day === day).sort((a, b) => a.startNode - b.startNode), (course: CourseEntity) => {
-                Row() {
-                  Text(`${course.startNode}-${course.startNode + course.step - 1}节`).width(52).fontColor(colors(this.isDark).onSurfaceVariant);
-                  Text(course.courseName).layoutWeight(1).fontColor(colors(this.isDark).onSurface);
-                }
-                .width('100%').padding(8).backgroundColor(pickCourseColor(course, this.isDark))
-                .onClick(() => { if (this.onCourseClick) { this.onCourseClick(course); } });
-              }, (course: CourseEntity) => course.id.toString());
-            }
-            .width('100%');
-          }, (day: number) => day.toString());
+            this.DetailDayCard(day);
+          }, (day: number) => `detail-${day}`);
         }
-        .width('100%').padding(10);
+        .width('100%')
+        .padding(12)
+        .borderRadius(18)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh);
       }
-      .layoutWeight(1).scrollBar(BarState.Off);
+      .width('100%');
     }
-    .width('100%').height('100%');
+    .width('100%')
+    .height('100%')
+    .scrollBar(BarState.Off);
+  }
+
+  // ── 摘要卡 (Android DaySummaryCell, 132dp) ──
+  @Builder
+  DaySummaryCell(day: number) {
+    Column() {
+      Text(dayName(day))
+        .fontSize(15)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(day === this.today() ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface)
+        .margin({ top: 4 });
+
+      if (this.dayCourses(day).length > 0) {
+        Text(`${this.dayCourses(day).length}节`)
+          .fontSize(11)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).onSurfaceVariant)
+          .borderRadius(50)
+          .backgroundColor(colors(this.isDark).surfaceVariant)
+          .padding({ left: 7, top: 2, right: 7, bottom: 2 })
+          .margin({ top: 6 });
+      } else {
+        Blank().height(20);
+      }
+
+      // mini-list 前5门课名
+      Column({ space: 2 }) {
+        ForEach(this.dayCourses(day).slice(0, 5), (c: CourseEntity) => {
+          Text(c.courseName)
+            .fontSize(10)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .fontColor(day === this.today()
+              ? colors(this.isDark).onPrimaryContainer
+              : colors(this.isDark).onSurfaceVariant);
+        }, (c: CourseEntity) => `mini-${day}-${c.id}`);
+      }
+      .width('100%')
+      .margin({ top: 4 });
+    }
+    .layoutWeight(1)
+    .height(132)
+    .padding({ left: 6, right: 6, top: 8, bottom: 8 })
+    .borderRadius(14)
+    .backgroundColor(day === this.today() ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer);
+  }
+
+  // ── 详情日卡 (Android DetailDayCard) ──
+  @Builder
+  DetailDayCard(day: number) {
+    Column({ space: 8 }) {
+      Row() {
+        Text(dayName(day) + (day === this.today() ? ' 今天' : ''))
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).onSurface);
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.SpaceBetween);
+
+      if (this.dayCourses(day).length === 0) {
+        Text(dayName(day) + '没有课程')
+          .fontSize(12)
+          .fontColor(colors(this.isDark).onSurfaceVariant);
+      } else {
+        ForEach(this.dayCourses(day), (c: CourseEntity) => {
+          this.LessonRow(c);
+        }, (c: CourseEntity) => `lesson-${day}-${c.id}`);
+      }
+    }
+    .width('100%')
+    .padding(10)
+    .borderRadius(14)
+    .backgroundColor(this.dayCourses(day).length === 0 ? 'transparent' : colors(this.isDark).surface)
+    .border({
+      width: this.dayCourses(day).length === 0 ? 1 : 0,
+      color: colors(this.isDark).outlineVariant
+    });
+  }
+
+  // ── 课程行 (Android LessonRow) ──
+  @Builder
+  LessonRow(course: CourseEntity) {
+    Row({ space: 8 }) {
+      Text(this.sideLabel(course))
+        .fontSize(12)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(colors(this.isDark).onSurface)
+        .width(42);
+      Column() {
+        Text(course.courseName)
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).onSurface)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis });
+        if ((course.teacher ?? '') !== '' || (course.room ?? '') !== '') {
+          Text(this.teacherRoom(course))
+            .fontSize(11)
+            .fontColor(colors(this.isDark).onSurface + 'B8') // 72% alpha
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis });
+        }
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start);
+    }
+    .width('100%')
+    .padding(9)
+    .borderRadius(12)
+    .backgroundColor(pickCourseColor(course, this.isDark))
+    .onClick(() => { if (this.onCourseClick) { this.onCourseClick(course); } });
+  }
+
+  private sideLabel(course: CourseEntity): string {
+    if (this.displayMode === 'time' && this.timeJson) {
+      const t: string | null = courseTimeString(
+        course.startNode, course.step, this.timeJson, course.ownTime, course.startTime, course.endTime);
+      if (t) {
+        // "08:00-09:35" → split
+        const parts: string[] = t.split('-');
+        if (parts.length === 2) return `${parts[0]}`;
+      }
+    }
+    return `${course.startNode}-${course.startNode + course.step - 1}`;
+  }
+
+  private teacherRoom(course: CourseEntity): string {
+    const parts: string[] = [];
+    if ((course.teacher ?? '') !== '') parts.push(course.teacher!);
+    if ((course.room ?? '') !== '') parts.push(course.room!);
+    return parts.join(' · ');
   }
 }
 
+// =====================================================================================
+//  SectionHead (Android SectionHead)
+// =====================================================================================
 @Component
 export struct SectionHead {
   @Prop title: string = '';
   @Prop action: string = '';
   @Prop isDark: boolean = false;
   build() {
-    Stack() {
-      Row() {
-        Text(this.title).fontSize(SleepyTypography.sectionHead.fontSize).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
-        if (this.action) { Text(this.action).fontSize(SleepyTypography.smallMeta.fontSize).fontColor(colors(this.isDark).primary); }
+    Row() {
+      Text(this.title)
+        .fontSize(15)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(colors(this.isDark).onSurface)
+        .layoutWeight(1);
+      if (this.action) {
+        Text(this.action)
+          .fontSize(12)
+          .fontColor(colors(this.isDark).primary);
       }
-      .width('100%');
     }
     .width('100%');
   }
