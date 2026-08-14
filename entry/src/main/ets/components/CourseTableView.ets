@@ -16,6 +16,13 @@ function dayName(day: number): string {
   return day >= 1 && day <= 7 ? names[day] : '';
 }
 
+// ── 文案对齐 Android strings.xml (values/ 默认=zh) ──
+// period_format_node: 第%1$s节 | no_course: 无课 | course_count_format: %1$d 门
+// today_suffix: ' · 今天' | no_course_today: ' · 无课程' | course_period_range: %1$d-%2$d节
+function periodLabel(label: string): string { return `第${label}节`; }
+function courseCountLabel(n: number): string { return `${n} 门`; }
+function periodRangeLabel(a: number, b: number): string { return `${a}-${b}节`; }
+
 /** dateOfWeek short label for a given visible-day; '' if unavailable */
 function dateLabelForDay(startDate: string, week: number, day: number): string {
   if (!startDate) return '';
@@ -150,14 +157,14 @@ export struct CardsGridView {
           .fontColor(isToday ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
           .margin({ top: 2 });
       } else {
-        Text(courseCount === 0 ? '无课' : `${courseCount}节`)
+        Text(courseCount === 0 ? '无课' : courseCountLabel(courseCount))
           .fontSize(10)
           .fontColor(isToday ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
           .margin({ top: 2 });
       }
     }
     .layoutWeight(1)
-    .height(HEAD_H)
+    .height(dateStr ? 56 : HEAD_H)  // Android: height(if (dateStr != null) 56.dp else 52.dp)
     .justifyContent(FlexAlign.Center)
     .borderRadius(16)
     .backgroundColor(isToday ? colors(this.isDark).primaryContainer : colors(this.isDark).surface)
@@ -168,7 +175,7 @@ export struct CardsGridView {
   @Builder
   SingleTimeHead(node: number, start: string, end: string) {
     Column() {
-      Text(`${node}节`)
+      Text(periodLabel(`${node}`))
         .fontSize(11)
         .fontWeight(FontWeight.Medium)
         .fontColor(colors(this.isDark).onSurface)
@@ -215,7 +222,7 @@ export struct CardsGridView {
   }
 
   private cardTimeLabel(course: CourseEntity, steps: number): string {
-    const nodeFallback: string = `${course.startNode}-${course.startNode + steps - 1}`;
+    const nodeFallback: string = periodRangeLabel(course.startNode, course.startNode + steps - 1);
     if (this.displayMode === 'time' && this.timeJson) {
       const t: string | null = courseTimeString(
         course.startNode, course.step, this.timeJson, course.ownTime, course.startTime, course.endTime);
@@ -288,7 +295,7 @@ export struct FullWeekView {
         .margin({ top: 4 });
 
       if (this.dayCourses(day).length > 0) {
-        Text(`${this.dayCourses(day).length}节`)
+        Text(courseCountLabel(this.dayCourses(day).length))
           .fontSize(11)
           .fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSurfaceVariant)
@@ -327,8 +334,8 @@ export struct FullWeekView {
   DetailDayCard(day: number) {
     Column({ space: 8 }) {
       Row() {
-        Text(dayName(day) + (day === this.today() ? ' 今天' : ''))
-          .fontSize(15)
+        Text(dayName(day) + (day === this.today() ? ' · 今天' : ''))
+          .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSurface);
       }
@@ -336,7 +343,7 @@ export struct FullWeekView {
       .justifyContent(FlexAlign.SpaceBetween);
 
       if (this.dayCourses(day).length === 0) {
-        Text(dayName(day) + '没有课程')
+        Text(dayName(day) + ' · 无课程')
           .fontSize(12)
           .fontColor(colors(this.isDark).onSurfaceVariant);
       } else {
@@ -421,12 +428,12 @@ export struct FullWeekView {
     return '';
   }
 
-  /** Android: course.shortNodeString(context) — ownTime 显示起止时间,否则「起-止」 */
+  /** Android: course.shortNodeString(context) — ownTime 显示起止时间,否则「起-止」节 */
   private sideNodeLabel(course: CourseEntity): string {
     if (course.ownTime && (course.startTime ?? '') !== '' && (course.endTime ?? '') !== '') {
       return `${course.startTime}-${course.endTime}`;
     }
-    return `${course.startNode}-${course.startNode + course.step - 1}`;
+    return periodRangeLabel(course.startNode, course.startNode + course.step - 1);
   }
 
   private teacherRoom(course: CourseEntity): string {
