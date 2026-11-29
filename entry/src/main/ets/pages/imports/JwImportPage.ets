@@ -13,7 +13,7 @@
  * 数据来源：schools.json 从 rawfile 加载，由 JwImportViewModel 解析
  */
 
-import { JwSchoolInfo } from '../../jw/JwSchoolInfo';
+import { JwSchoolInfo, isSchoolUnverified, schoolCanImport } from '../../jw/JwSchoolInfo';
 import { JwCourse } from '../../jw/JwCourse';
 import { JwImportViewModel } from '../../jw/JwImportViewModel';
 import { PeriodInfo } from './JwWebViewLoginScreen';
@@ -66,6 +66,7 @@ struct JwImportPage {
   @State errorMsg: string = "";
   @State statusMsg: string = "";
   @State importFinished: boolean = false;
+  @State catalogNoticeSchool: JwSchoolInfo | null = null;
 
   // 数据库实例（由 initDatabaseAndSchools 初始化）
   private db: SleepyDatabase | null = null;
@@ -126,15 +127,28 @@ struct JwImportPage {
 
   // ─── 学校选择回调（完整保留 Kotlin onSchoolSelected）───
   private onSchoolSelected = (school: JwSchoolInfo): void => {
-    if (!school.url) {
-      this.errorMsg = "该学校暂未配置教务 URL";
-      promptAction.showToast({ message: this.errorMsg });
+    const protocolSupported = this.jwViewModel.supportsProtocol(school.type);
+    if (!schoolCanImport(school, protocolSupported) || isSchoolUnverified(school)) {
+      this.catalogNoticeSchool = school;
       return;
     }
     this.selectedSchool = school;
     this.stage = Stage.WebViewLogin;
     this.errorMsg = "";
   };
+
+  private confirmCatalogNotice(): void {
+    const school = this.catalogNoticeSchool;
+    if (!school) {
+      return;
+    }
+    this.catalogNoticeSchool = null;
+    if (isSchoolUnverified(school) && schoolCanImport(school, this.jwViewModel.supportsProtocol(school.type))) {
+      this.selectedSchool = school;
+      this.stage = Stage.WebViewLogin;
+      this.errorMsg = "";
+    }
+  }
 
   // ─── WebView HTML 抓取回调（完整保留 Kotlin onHtmlCaptured）───
   private onHtmlCaptured = (html: string, school: JwSchoolInfo, periods: PeriodInfo[]): void => {
@@ -535,6 +549,53 @@ struct JwImportPage {
         .width('100%')
         .padding({ left: 16, right: 16 })
         .position({ bottom: 16, left: 0 })
+      }
+
+      // ── 目录门控提示（对齐 Android catalogNotice AlertDialog）────
+      if (this.catalogNoticeSchool) {
+        Column() {
+          Column() {
+            Text(this.catalogNoticeSchool.name)
+              .fontSize(SleepyTypography.titleMedium.fontSize)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(IMPORT_PAGE_COLORS.onSurface)
+            Text(this.catalogNoticeSchool && isSchoolUnverified(this.catalogNoticeSchool)
+              && schoolCanImport(this.catalogNoticeSchool, this.jwViewModel.supportsProtocol(this.catalogNoticeSchool.type))
+              ? "此入口和协议尚未在该校验证。你可以先尝试登录，结果可能不完整或无法导入。"
+              : "此学校尚无可尝试的已核实入口。可稍后再试或申请适配。")
+              .fontSize(SleepyTypography.bodyMedium.fontSize)
+              .fontColor(IMPORT_PAGE_COLORS.onSurfaceVariant)
+              .margin({ top: 8 })
+            Row() {
+              Text("关闭")
+                .fontSize(SleepyTypography.bodyMedium.fontSize)
+                .fontColor(IMPORT_PAGE_COLORS.onSurfaceVariant)
+                .onClick(() => { this.catalogNoticeSchool = null; })
+              if (this.catalogNoticeSchool && isSchoolUnverified(this.catalogNoticeSchool)
+                && schoolCanImport(this.catalogNoticeSchool, this.jwViewModel.supportsProtocol(this.catalogNoticeSchool.type))) {
+                Text("仍要尝试")
+                  .fontSize(SleepyTypography.bodyMedium.fontSize)
+                  .fontColor(IMPORT_PAGE_COLORS.primary)
+                  .fontWeight(FontWeight.Bold)
+                  .margin({ left: 24 })
+                  .onClick(() => this.confirmCatalogNotice())
+              }
+            }
+            .margin({ top: 16 })
+            .justifyContent(FlexAlign.End)
+            .width('100%')
+          }
+          .padding(20)
+          .borderRadius(16)
+          .backgroundColor(IMPORT_PAGE_COLORS.surfaceContainerHigh)
+          .width('86%')
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .alignItems(HorizontalAlign.Center)
+        .backgroundColor('#99000000')
+        .onClick(() => { this.catalogNoticeSchool = null; })
       }
     }
     .width('100%')

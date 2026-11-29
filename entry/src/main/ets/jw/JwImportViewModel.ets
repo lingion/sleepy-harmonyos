@@ -40,8 +40,10 @@ type SchoolsListener = (schools: JwSchoolInfo[]) => void;
 type ImportStateListener = (state: ImportState) => void;
 
 interface SchoolJsonRecord {
-  sortKey?: string; name?: string; url?: string; type?: string;
+  sortKey?: string; name?: string; url?: string; type?: string | null;
   status?: string; aliases?: string[]; sortKeyFull?: string;
+  enableFetch?: boolean; catalogId?: string; cities?: string[];
+  _source?: string;
 }
 
 // ─── JwImportViewModel ────────────────────────────────────
@@ -73,10 +75,16 @@ export class JwImportViewModel {
       const arr: SchoolJsonRecord[] = JSON.parse(jsonText) as SchoolJsonRecord[];
       const list: JwSchoolInfo[] = [];
       for (const obj of arr) {
+        if (obj._source !== undefined) {
+          continue;
+        }
         list.push({
           sortKey: obj.sortKey ?? '', name: obj.name ?? '', url: obj.url ?? '',
-          type: nullIfBlank(obj.type ?? ''), status: obj.status ?? JwSchoolInfoConstants.STATUS_SUPPORTED,
-          aliases: obj.aliases ?? [], sortKeyFull: obj.sortKeyFull ?? ''
+          type: nullIfBlank(obj.type ?? ''),
+          status: JwSchoolInfoConstants.normalizeStatus(obj.status ?? ''),
+          aliases: obj.aliases ?? [], sortKeyFull: obj.sortKeyFull ?? '',
+          enableFetch: obj.enableFetch === true, catalogId: obj.catalogId ?? '',
+          cities: obj.cities ?? []
         });
       }
       this._schools = list;
@@ -128,6 +136,29 @@ export class JwImportViewModel {
     }
     const parser = createParser(html, trimmed);
     return parser.generateCourseList();
+  }
+
+  /** Check registration without constructing a parser (aligned with JwParserRegistry.supports). */
+  supportsProtocol(type: string | null): boolean {
+    if (type === null || type.trim().length === 0) {
+      return false;
+    }
+    switch (type.trim()) {
+      case JwProtocol.TYPE_QZ:
+      case JwProtocol.TYPE_QZ_OLD:
+      case JwProtocol.TYPE_QZ_BR:
+      case JwProtocol.TYPE_QZ_WITH_NODE:
+      case JwProtocol.TYPE_QZ_CRAZY:
+      case JwProtocol.TYPE_URP:
+      case JwProtocol.TYPE_URP_NEW:
+      case JwProtocol.TYPE_WISEDU:
+      case JwProtocol.TYPE_ZF:
+      case JwProtocol.TYPE_ZF_NEW:
+      case JwProtocol.TYPE_ZF_1:
+        return true;
+      default:
+        return false;
+    }
   }
 
   // ─── 协议检测（对齐 Kotlin detectProtocolFromUrl）────────────────────

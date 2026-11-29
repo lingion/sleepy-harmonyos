@@ -1,7 +1,7 @@
 ﻿/**
  * 学校选择页 — 教务直连第一步 — 重写自 SchoolSelectScreen.kt (522L)
  *
- * 数据来自 rawfile/schools.json（145 所带真 URL+type）
+ * 数据来自 rawfile/schools.json（与 Android 目录完全一致：4140 条）
  * 右侧字母索引栏可点击/滑动跳转到对应分组
  *
  * 所有函数完整保留：
@@ -11,7 +11,7 @@
  *   - SectionHeader / AlphabetIndexBar / SchoolRow / UrlDirectRow / EmptyState
  */
 
-import { JwSchoolInfo, createJwSchoolInfo, JwSchoolInfoConstants } from '../../jw/JwSchoolInfo';
+import { JwSchoolInfo, createJwSchoolInfo, JwSchoolInfoConstants, isSchoolSupported, isSchoolUnverified, isSchoolPending, isSchoolGrad, schoolStableKey } from '../../jw/JwSchoolInfo';
 import { JwProtocol } from '../../jw/JwProtocol';
 import { JwImportViewModel } from '../../jw/JwImportViewModel';
 import { match as pinyinMatch } from '../../utils/PinyinMatcher';
@@ -244,7 +244,7 @@ export struct SchoolSelectScreen {
 
       // ── 计数行（完整保留 Kotlin Row with school count）───────────
       Row() {
-        Text(`共 ${this.schools.length} 所学校`)
+        Text(`目录 ${this.schools.length} · 已支持 ${this.schools.filter((s: JwSchoolInfo) => isSchoolSupported(s)).length} · 待验证 ${this.schools.filter((s: JwSchoolInfo) => isSchoolUnverified(s)).length}`)
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .fontColor(this.safeColors().onSurfaceVariant)
 
@@ -297,7 +297,7 @@ export struct SchoolSelectScreen {
                       .color(this.safeColors().outlineVariant)
                   }
                 }
-              }, (school: JwSchoolInfo) => `${school.sortKey}_${school.name}`)
+              }, (school: JwSchoolInfo) => schoolStableKey(school))
             }, (section: SchoolSection) => `header_${section.letter}`)
           }
           .layoutWeight(1)
@@ -404,10 +404,21 @@ export struct SchoolSelectScreen {
 
       // School info（完整保留 Kotlin column with name + url subtitle）
       Column() {
-        Text(school.name)
-          .fontSize(SleepyTypography.bodyLarge.fontSize)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.safeColors().onSurface)
+        Row() {
+          if (school.status !== JwSchoolInfoConstants.STATUS_SUPPORTED && !isSchoolUnverified(school)) {
+            Text(isSchoolPending(school) ? "待适配" : isSchoolGrad(school) ? "研究生" : "旧版")
+              .fontSize(SleepyTypography.labelSmall.fontSize)
+              .fontColor(this.safeColors().onSurfaceVariant)
+              .backgroundColor(this.safeColors().surfaceContainerHigh)
+              .borderRadius(4)
+              .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+              .margin({ right: 6 })
+          }
+          Text(school.name)
+            .fontSize(SleepyTypography.bodyLarge.fontSize)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.safeColors().onSurface)
+        }
 
         if (school.url) {
           Text(`${JwProtocol.displayName(school.type)} · ${school.url.replace('https://', '').replace('http://', '').replace(/\/$/, '')}`)

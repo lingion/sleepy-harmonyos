@@ -23,27 +23,77 @@ export interface JwSchoolInfo {
   status: string;
   aliases: string[];
   sortKeyFull: string;
+  enableFetch: boolean;
+  catalogId: string;
+  cities: string[];
 }
 
 /** 学校状态常量（对齐 Kotlin JwSchoolInfo.companion object） */
 export class JwSchoolInfoConstants {
+  static readonly STATUS_UNVERIFIED: string = "unverified";
+  static readonly STATUS_GRAD_UNVERIFIED: string = "grad_unverified";
   static readonly STATUS_SUPPORTED: string = "supported";
   static readonly STATUS_PENDING: string = "pending";
   static readonly STATUS_GRAD_SUPPORTED: string = "grad_supported";
   static readonly STATUS_GRAD_PENDING: string = "grad_pending";
   static readonly STATUS_LEGACY: string = "legacy";
+
+  /** Missing status keeps old assets compatible; unknown values never enable import. */
+  static normalizeStatus(raw: string | null): string {
+    if (raw === null || raw.length === 0 || raw === JwSchoolInfoConstants.STATUS_SUPPORTED) {
+      return JwSchoolInfoConstants.STATUS_SUPPORTED;
+    }
+    switch (raw) {
+      case JwSchoolInfoConstants.STATUS_GRAD_SUPPORTED:
+      case JwSchoolInfoConstants.STATUS_GRAD_PENDING:
+      case JwSchoolInfoConstants.STATUS_UNVERIFIED:
+      case JwSchoolInfoConstants.STATUS_GRAD_UNVERIFIED:
+      case JwSchoolInfoConstants.STATUS_LEGACY:
+        return raw;
+      default:
+        return JwSchoolInfoConstants.STATUS_PENDING;
+    }
+  }
 }
 
-/** 学校是否已支持导入（对齐 Kotlin isSupported 属性） */
+export function isSchoolUnverified(info: JwSchoolInfo): boolean {
+  return info.status === JwSchoolInfoConstants.STATUS_UNVERIFIED ||
+    info.status === JwSchoolInfoConstants.STATUS_GRAD_UNVERIFIED;
+}
+
 export function isSchoolSupported(info: JwSchoolInfo): boolean {
   return info.status === JwSchoolInfoConstants.STATUS_SUPPORTED ||
     info.status === JwSchoolInfoConstants.STATUS_GRAD_SUPPORTED;
 }
 
+export function isSchoolPending(info: JwSchoolInfo): boolean {
+  return info.status === JwSchoolInfoConstants.STATUS_PENDING ||
+    info.status === JwSchoolInfoConstants.STATUS_GRAD_PENDING;
+}
+
 /** 是否为研究生条目（对齐 Kotlin isGrad 属性） */
 export function isSchoolGrad(info: JwSchoolInfo): boolean {
   return info.status === JwSchoolInfoConstants.STATUS_GRAD_SUPPORTED ||
-    info.status === JwSchoolInfoConstants.STATUS_GRAD_PENDING;
+    info.status === JwSchoolInfoConstants.STATUS_GRAD_PENDING ||
+    info.status === JwSchoolInfoConstants.STATUS_GRAD_UNVERIFIED;
+}
+
+export function hasSchoolUrl(info: JwSchoolInfo): boolean {
+  const lower = info.url.toLowerCase();
+  if (!lower.startsWith('http://') && !lower.startsWith('https://')) {
+    return false;
+  }
+  const rest = info.url.substring(lower.indexOf('://') + 3);
+  const host = rest.split(/[/?#]/)[0];
+  return host.length > 0 && !host.includes('@');
+}
+
+export function schoolStableKey(info: JwSchoolInfo): string {
+  return info.catalogId.length > 0 ? info.catalogId : `${info.sortKey}_${info.name}`;
+}
+
+export function schoolCanImport(info: JwSchoolInfo, protocolSupported: boolean): boolean {
+  return (isSchoolSupported(info) || (isSchoolUnverified(info) && protocolSupported)) && hasSchoolUrl(info);
 }
 
 /** 创建 JwSchoolInfo 的工厂函数 */
@@ -54,15 +104,21 @@ export function createJwSchoolInfo(
   type: string | null = null,
   status: string = JwSchoolInfoConstants.STATUS_SUPPORTED,
   aliases: string[] = [],
-  sortKeyFull: string = ''
+  sortKeyFull: string = '',
+  enableFetch: boolean = false,
+  catalogId: string = '',
+  cities: string[] = []
 ): JwSchoolInfo {
   return {
     sortKey: sortKey,
     name: name,
     url: url,
     type: type,
-    status: status,
+    status: JwSchoolInfoConstants.normalizeStatus(status),
     aliases: aliases,
-    sortKeyFull: sortKeyFull
+    sortKeyFull: sortKeyFull,
+    enableFetch: enableFetch,
+    catalogId: catalogId,
+    cities: cities
   };
 }
