@@ -4,6 +4,11 @@
     "pages/AllTablesPage",
     "pages/AddCoursePage",
     "pages/EditTablePage",
+    "pages/ExportPage",
+    "pages/ReminderPage",
+    "pages/AppearancePage",
+    "pages/GeneralSettingsPage",
+    "pages/AboutPage",
     "pages/imports/JwImportPage"
   ]
 }

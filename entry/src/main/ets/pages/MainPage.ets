@@ -57,7 +57,9 @@ struct MainPage {
     Column() {
       Stack() {
         if (this.selectedIndex === 0) {
-          SchedulePage();
+          SchedulePage({
+            onGoManage: () => { this.selectedIndex = 2; }
+          });
         } else if (this.selectedIndex === 1) {
           TodayPage();
         } else if (this.selectedIndex === 2) {

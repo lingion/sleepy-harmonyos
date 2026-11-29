@@ -20,6 +20,7 @@ import { JwSchoolInfo } from '../../jw/JwSchoolInfo';
 import { JwProtocol } from '../../jw/JwProtocol';
 import { webview } from '@kit.ArkWeb';
 import { promptAction } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { SleepyThemeContext, WakeUpColorScheme, SleepyTypography } from '../../theme/Theme';
 
 // ─── Period 类型 ────────────────────────────────────
@@ -27,6 +28,31 @@ export interface PeriodInfo {
   node: number;
   start: string;
   end: string;
+}
+
+// ─── SSL 错误处理器（AttributeModifier 版）──────────
+// 对应 Android onReceivedSslError { handler.proceed() }（教务网站常过期证书）。
+// 不能直接链 .onSslErrorEvent()：模拟器 ArkWeb 的 WebAttribute shim 缺这个
+// API-12 方法 → 运行时 undefined is not callable（实测 2026-08-14 crash）。
+// 用 attributeModifier（API-11 通用属性，模拟器必有）拿到 WebAttribute 实例后：
+// 模拟器跳过、真机直接调 onSslErrorEvent → handleConfirm()（=proceed）。
+class SslProceedWebModifier implements AttributeModifier<WebAttribute> {
+  private isEmulator: boolean;
+  constructor(isEmulator: boolean) {
+    this.isEmulator = isEmulator;
+  }
+  applyNormalAttribute(instance: WebAttribute): void {
+    if (this.isEmulator) {
+      // 模拟器 shim 无 onSslErrorEvent，跳过 SSL proceed
+      return;
+    }
+    instance.onSslErrorEvent((event: SslErrorEvent) => {
+      if (event && event.handler) {
+        // 完整保留 Kotlin: handler.proceed() → 信任教务站点证书继续加载
+        event.handler.handleConfirm();
+      }
+    });
+  }
 }
 
 // ─── Wisedu Fetch JS（完整保留原 Kotlin 逻辑）───────
@@ -134,13 +160,12 @@ export struct JwWebViewLoginScreen {
   @State progress: number = 0;
   @State isWebReady: boolean = false;
   @State webError: string = '';
+  private isEmulator: boolean = false;
   private webController: webview.WebviewController = new webview.WebviewController();
 
-  private get colors(): WakeUpColorScheme {
-    return SleepyThemeContext.colors;
-  }
-
   aboutToAppear(): void {
+    // 模拟器/预览器 ArkWeb 的 WebAttribute shim 缺 API-12 onSslErrorEvent（实测 crash）
+    this.isEmulator = deviceInfo.productModel === 'emulator';
     // 注册 JS 桥回调 — 必须在 Web 加载前注册
     // SDK 验证: registerJavaScriptProxy(object, name, methodList, asyncMethodList?, permission?)
     try {
@@ -172,7 +197,7 @@ export struct JwWebViewLoginScreen {
       if (obj['ok'] === true) {
         const data = (obj['data'] as string) || "";
         if (!data) {
-          promptAction.showToast({ message: '抓取失败：无响应数据' });
+          promptAction.showToast({ message: '抓取失败：网页无响应（可能还在加载）' });
         } else {
           const periods: PeriodInfo[] = [];
           const periodsArr = obj['periods'] as PeriodInfo[] | undefined;
@@ -190,11 +215,11 @@ export struct JwWebViewLoginScreen {
         }
       } else {
         const err = (obj['err'] as string) || "";
-        promptAction.showToast({ message: `抓取失败: ${err || '页面未加载完成'}` });
+        promptAction.showToast({ message: `抓取失败: ${err || '页面尚未完全加载'}` });
       }
     } catch (e) {
       console.error('[JwWebView] parse wisedu result failed: ' + e);
-      promptAction.showToast({ message: '抓取格式错误' });
+      promptAction.showToast({ message: '抓取返回格式异常' });
     }
   }
 
@@ -205,7 +230,7 @@ export struct JwWebViewLoginScreen {
       return;
     }
 
-    promptAction.showToast({ message: '正在抓取...' });
+    promptAction.showToast({ message: '正在抓取课表…' });
 
     // wisedu (金智 jwapp)：课表数据在 JSON API 不在页面 HTML，改用 fetch 拿 JSON
     if (this.school.type === JwProtocol.TYPE_WISEDU) {
@@ -224,7 +249,7 @@ export struct JwWebViewLoginScreen {
         .then((result: string) => {
           console.log(`[JwWebView] evaluateJavascript returned len=${result ? result.length : 0}`);
           if (!result || result === 'null' || result === '') {
-            promptAction.showToast({ message: '抓取失败：无响应数据' });
+            promptAction.showToast({ message: '抓取失败：网页无响应（可能还在加载）' });
             return;
           }
           try {
@@ -232,7 +257,7 @@ export struct JwWebViewLoginScreen {
             const ok = parsed['ok'] === true;
             if (!ok || !parsed['html']) {
               const err = (parsed['err'] as string) || "";
-              promptAction.showToast({ message: `抓取失败: ${err || '页面未加载完成'}` });
+              promptAction.showToast({ message: `抓取失败: ${err || '页面尚未完全加载'}` });
               return;
             }
             const html = parsed['html'] as string;
@@ -240,7 +265,7 @@ export struct JwWebViewLoginScreen {
             this.onHtmlCaptured(html, this.school, []);
           } catch (parseErr) {
             console.error('[JwWebView] parse capture JSON failed: ' + parseErr);
-            promptAction.showToast({ message: '抓取格式错误' });
+            promptAction.showToast({ message: '抓取返回格式异常' });
           }
         })
         .catch((err: Error) => {
@@ -322,12 +347,8 @@ export struct JwWebViewLoginScreen {
           })
           // SDK 验证: onSslErrorEvent(callback: OnSslErrorEventCallback)
           // SslErrorEvent.handler 是 SslErrorHandler，有 handleConfirm() 和 handleCancel()
-          .onSslErrorEvent((event) => {
-            if (event && event.handler) {
-              event.handler.handleCancel();
-              this.webError = '教务网站证书验证失败，已停止加载';
-            }
-          })
+          // ⚠ 挂到 attributeModifier 里注册（见 SslProceedWebModifier）：模拟器
+          // WebAttribute shim 缺 API-12 onSslErrorEvent，直接链会崩。
           // SDK 验证: onConsole(callback: Callback<OnConsoleEvent, boolean>)
           // OnConsoleEvent.message 是 ConsoleMessage，有 getMessage(): string
           .onConsole((event) => {
@@ -336,6 +357,7 @@ export struct JwWebViewLoginScreen {
             }
             return true;
           })
+          .attributeModifier(new SslProceedWebModifier(this.isEmulator))
 
         // ── Progress Bar ───────────────────────────
         if (this.progress > 0 && this.progress < 100) {
@@ -363,10 +385,10 @@ export struct JwWebViewLoginScreen {
       // ── Capture Bar（完整保留 Kotlin CaptureBar）──
       Row() {
         Column() {
-          Text("登录后导航到课表页面")
+          Text("完成登录后")
             .fontSize(SleepyTypography.bodySmall.fontSize)
             .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
-          Text("然后点击「导入此页」")
+          Text("导航到「个人课表」页，再点右侧按钮")
             .fontSize(SleepyTypography.bodyMedium.fontSize)
             .fontWeight(FontWeight.Medium)
             .fontColor(SleepyThemeContext.colors.onSurface)

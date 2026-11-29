@@ -127,7 +127,7 @@ struct JwImportPage {
   // ─── 学校选择回调（完整保留 Kotlin onSchoolSelected）───
   private onSchoolSelected = (school: JwSchoolInfo): void => {
     if (!school.url) {
-      this.errorMsg = "该学校暂无教务入口 URL";
+      this.errorMsg = "该学校暂未配置教务 URL";
       promptAction.showToast({ message: this.errorMsg });
       return;
     }
@@ -139,7 +139,7 @@ struct JwImportPage {
   // ─── WebView HTML 抓取回调（完整保留 Kotlin onHtmlCaptured）───
   private onHtmlCaptured = (html: string, school: JwSchoolInfo, periods: PeriodInfo[]): void => {
     console.log(`[JwImport] onHtmlCaptured htmlLen=${html.length} type=${school.type} periods=${periods.length}`);
-    this.statusMsg = "正在解析课表...";
+    this.statusMsg = "解析中…";
     this.errorMsg = "";
 
     try {
@@ -147,7 +147,7 @@ struct JwImportPage {
       console.log(`[JwImport] parseHtml returned ${courses.length} courses`);
 
       if (courses.length === 0) {
-        this.errorMsg = "解析结果为空，请确认已到达课表页面并包含完整课表数据";
+        this.errorMsg = "解析结果为空，请确认已到达「个人课表」页（而非首页/登录页）";
         this.statusMsg = "";
         return;
       }
@@ -187,7 +187,7 @@ struct JwImportPage {
       this.showConfigDialog();
     } catch (e) {
       console.error(`[JwImport] parseHtml failed: ${e}`);
-      this.errorMsg = `解析失败: ${(e as Error).message} 可尝试其他方式导入`;
+      this.errorMsg = `解析失败: ${(e as Error).message}`;
       this.statusMsg = "";
     }
   };
@@ -209,7 +209,7 @@ struct JwImportPage {
     Column() {
       // 标题区域
       Column() {
-        Text("导入配置")
+        Text("确认课表节次")
           .fontSize(SleepyTypography.titleLarge.fontSize)
           .fontWeight(FontWeight.Bold)
           .fontColor(IMPORT_PAGE_COLORS.onSurface)
@@ -227,7 +227,7 @@ struct JwImportPage {
         Column() {
           // 学期起始日输入
           Column() {
-            Text("学期第一周周一")
+            Text("第一周从哪天开始")
               .fontSize(SleepyTypography.bodySmall.fontSize)
               .fontColor(IMPORT_PAGE_COLORS.onSurfaceVariant)
               .padding({ bottom: 4 })
@@ -353,14 +353,14 @@ struct JwImportPage {
   private confirmImport(): void {
     // 验证起始日期格式
     if (!this.configStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(this.configStartDate)) {
-      this.confirmError = "请输入正确的学期起始日期 (yyyy-MM-dd)";
+      this.confirmError = "日期格式应为YYYY-MM-DD";
       return;
     }
 
     // 验证节次时间完整性
     const emptyRows = this.configRows.filter(r => !r.start || !r.end);
     if (emptyRows.length > 0) {
-      this.confirmError = `第 ${emptyRows[0].node} 节时间未填写完整`;
+      this.confirmError = `第 ${emptyRows[0].node} 节时间不能为空`;
       return;
     }
 
@@ -371,13 +371,13 @@ struct JwImportPage {
       return !startValid || !endValid || r.start >= r.end;
     });
     if (invalidRows.length > 0) {
-      this.confirmError = `第 ${invalidRows[0].node} 节时间格式不正确或开始时间>=结束时间`;
+      this.confirmError = `第 ${invalidRows[0].node} 节时间无效（开始须早于结束）`;
       return;
     }
 
     this.confirmError = "";
     this.configTimeJson = buildTimeJsonFromRows(this.configRows);
-    this.statusMsg = "正在导入...";
+    this.statusMsg = "解析中…";
 
     if (this.dialogController) this.dialogController.close();
 
@@ -410,7 +410,7 @@ struct JwImportPage {
       this.repo = new ScheduleRepository(this.db);
 
       // 创建课表 → 插入课程（对应 Kotlin jwViewModel.importAsNewTable）
-      const tableName = this.selectedSchool?.name || '导入课表';
+      const tableName = `教务导入 - ${this.selectedSchool?.name || ''}`;
       const tableId = await this.repo.insertTable(new TimeTableEntity({
         name: tableName,
         startDate: this.configStartDate,

@@ -6,7 +6,7 @@
 import { CourseEntity, TimeTableEntity, TimeSlotRow } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
-import { DateUtils } from '../utils/DateUtils';
+import { DateUtils, SemesterStatus } from '../utils/DateUtils';
 import { TimeTableUtils } from '../utils/TimeTableUtils';
 import { AppPrefs } from '../utils/AppPrefs';
 import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
@@ -46,6 +46,8 @@ export struct SchedulePage {
   // 标记：是否正在由程序驱动 Swiper（防止双向同步打架）
   private syncingFromState: boolean = false;
   private manualSelectDone: boolean = false;
+  // ── 导航回调 (对应 Kotlin onGoImport → currentTab = Tab.Manage) ──
+  onGoManage?: () => void;
 
 
   private repo: ScheduleRepository | null = null;
@@ -184,10 +186,10 @@ export struct SchedulePage {
     try {
       const existingNames = this.tables.map(t => t.name);
     let index = this.tables.length + 1;
-    let name = `课表 ${index}`;
+    let name = `默认${index}`;
     while (existingNames.includes(name)) {
       index++;
-      name = `课表 ${index}`;
+      name = `默认${index}`;
     }
     const now = new Date();
     // 上周一
@@ -298,6 +300,12 @@ export struct SchedulePage {
     return start ? DateUtils.currentWeek(start) : 1;
   }
 
+  /** 学期状态 — 对应 Kotlin DateUtils.semesterStatus(startDate, maxWeek) */
+  get semesterStatusValue(): SemesterStatus {
+    const start = this.currentTable?.startDate ?? '';
+    return start ? DateUtils.semesterStatus(start, this.maxWeek) : SemesterStatus.IN_RANGE;
+  }
+
   getPagerPages(): number[] {
     const pages: number[] = [];
     for (let index = 0; index < this.pagerMaxWeek; index++) {
@@ -364,7 +372,7 @@ export struct SchedulePage {
       } else {
         this.TopBar();
         SegmentedSwitcher({
-          labels: ['完整', '卡片'],
+          labels: ['周视图', '网格'],
           selectedIndex: this.viewMode as number,
           isDark: this.isDark,
           onSelect: (index: number) => { this.viewMode = index as ViewMode; }
@@ -453,7 +461,7 @@ export struct SchedulePage {
 
       // 第 N 周 标签 + 下拉菜单
       Stack() {
-        Text(`第 ${this.selectedWeek} 周`)
+        Text(this.semesterStatusValue === SemesterStatus.IN_RANGE ? `第 ${this.selectedWeek} 周` : '当前不在学期范围内')
           .fontSize(14)
           .fontWeight(FontWeight.Bold)
           .fontColor(this.selectedWeek === this.actualWeek ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).primary)
@@ -627,7 +635,7 @@ export struct SchedulePage {
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .margin({ top: 8 });
 
-          Button('手动添加第一门课')
+          Button('手动创建第一门课')
             .width('100%')
             .height(48)
             .fontSize(15)
@@ -639,7 +647,7 @@ export struct SchedulePage {
               router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: this.selectedTableId } });
             });
 
-          Button('导入课表')
+          Button('前往课表管理')
             .width('100%')
             .height(48)
             .fontSize(15)
@@ -648,13 +656,7 @@ export struct SchedulePage {
             .borderRadius(18)
             .margin({ top: 8 })
             .onClick(() => {
-              console.info('[SchedulePage] empty-table import clicked');
-              router.pushUrl({ url: 'pages/imports/JwImportPage' }, (err) => {
-                if (err) {
-                  console.error(`[SchedulePage] import route failed: ${JSON.stringify(err)}`);
-                  promptAction.showToast({ message: '打开导入页面失败' });
-                }
-              });
+              if (this.onGoManage) { this.onGoManage(); }
             });
         }
         .width('100%')
@@ -681,12 +683,12 @@ export struct SchedulePage {
             .fontSize(22)
             .fontWeight(FontWeight.Bold)
             .fontColor(colors(this.isDark).onSurface);
-          Text('导入学校课表或手动创建一张空课表')
+          Text('前往「课表管理」导入，或手动创建第一门课。')
             .fontSize(14)
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .margin({ top: 8 });
 
-          Button('从学校导入')
+          Button('前往课表管理')
             .width('100%')
             .height(48)
             .fontSize(15)
@@ -695,10 +697,10 @@ export struct SchedulePage {
             .borderRadius(18)
             .margin({ top: 16 })
             .onClick(() => {
-              router.pushUrl({ url: 'pages/imports/JwImportPage' });
+              if (this.onGoManage) { this.onGoManage(); }
             });
 
-          Button('手动创建')
+          Button('手动创建第一门课')
             .width('100%')
             .height(48)
             .fontSize(15)
@@ -707,20 +709,17 @@ export struct SchedulePage {
             .borderRadius(18)
             .margin({ top: 8 })
             .onClick(async () => {
-              console.info('[SchedulePage] empty-table create clicked');
+              // 对应 Kotlin addEmptyCourse: 无表则先建表再加课
               if (!this.repo || !this.isReady) {
-                const message = '课表数据尚未加载完成';
-                this.error = message;
-                promptAction.showToast({ message });
+                promptAction.showToast({ message: '课表数据尚未加载完成' });
                 return;
               }
               try {
-                await this.createEmptyTable();
-                promptAction.showToast({ message: '已创建空课表' });
+                const newId = await this.createEmptyTable();
+                router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: newId } });
               } catch (e) {
-                console.error('SchedulePage: createEmptyTable failed', e);
-                this.error = e instanceof Error ? e.message : String(e);
-                promptAction.showToast({ message: this.error });
+                console.error('[SchedulePage] createEmptyTable failed', e);
+                promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
               }
             });
         }

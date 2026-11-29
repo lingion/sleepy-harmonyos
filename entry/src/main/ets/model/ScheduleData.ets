@@ -140,14 +140,16 @@ export function hslToHex(h: number, s: number, l: number): string {
  * - 用户自定义颜色 (非默认 #FF6750A4) → 取 RGB 部分
  * - 否则用 golden-ratio hue 生成 stable pastel 色
  */
-export function pickCourseColor(course: CourseEntity, isDark: boolean): string {
+export function pickCourseColor(course: CourseEntity, isDark: boolean, colorless: boolean = false, neutralColor: string = ''): string {
   const userColor = course.color;
   if (userColor && userColor !== '#FF6750A4' && /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/.test(userColor)) {
-    // ARGB → RGB: strip alpha prefix
+    // ARGB → RGB: strip alpha prefix（对应 hasCustomColor: 自定义色优先，colorless 不覆盖）
     return `#${userColor.slice(userColor.length - 6)}`;
   }
+  // colorless → 中性灰 surfaceVariant（对应 pickCourseColorCompose: colorless 返回 neutralColor）
+  if (colorless) return neutralColor;
   // golden-ratio hue from groupId (same course → same color across time blocks)
-  // Java String.hashCode() 可为负 — Android 原式 ((id*137.508f)%360f+360f)%360f
+  // Java String.hashCode() 可为负 — Android 原式 ((groupId.hashCode()*137.508f)%360f+360f)%360f
   // 靠双 % 折回正角,不能取 abs(负 hash 会得到不同色相)
   const gid = course.groupId || String(course.id);
   let hash = 0;

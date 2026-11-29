@@ -81,8 +81,8 @@ struct AllTablesPage {
       // 避免名称冲突 — 等同 Android createEmptyTable 中的 while 循环
       const existingNames = this.tables.map(t => t.name);
       let idx = this.tables.length + 1;
-      let name = `课表 ${idx}`;
-      while (existingNames.includes(name)) { idx++; name = `课表 ${idx}`; }
+      let name = `默认${idx}`;
+      while (existingNames.includes(name)) { idx++; name = `默认${idx}`; }
       const lastMonday = lastMondayDate();
       const newTable = new TimeTableEntity({
         name: name,

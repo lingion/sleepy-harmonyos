@@ -16,6 +16,27 @@ export function currentWeek(startDate: string, today?: Date): number {
   }
 }
 
+/** 学期状态 — 对应 Kotlin DateUtils.SemesterStatus */
+export enum SemesterStatus { BEFORE_START = 0, IN_RANGE = 1, AFTER_END = 2 }
+
+/** 判断今天相对学期的状态 — 对应 Kotlin semesterStatus(startDate, maxWeek, today) */
+export function semesterStatus(startDate: string, maxWeek: number, today?: Date): SemesterStatus {
+  try {
+    const start = parseDate(startDate);
+    const now = today ?? new Date();
+    if (now.getTime() < start.getTime()) {
+      return SemesterStatus.BEFORE_START;
+    }
+    const days = Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+    if (Math.floor(days / 7) + 1 > maxWeek) {
+      return SemesterStatus.AFTER_END;
+    }
+    return SemesterStatus.IN_RANGE;
+  } catch (e) {
+    return SemesterStatus.IN_RANGE;
+  }
+}
+
 /** Day of week today (1=Monday, 7=Sunday) */
 export function todayDayOfWeek(today?: Date): number {
   const d = today ?? new Date();
@@ -115,6 +136,7 @@ function parseDate(yyyyMMdd: string): Date {
 
 export class DateUtils {
   static currentWeek(startDate: string, today?: Date): number { return currentWeek(startDate, today); }
+  static semesterStatus(startDate: string, maxWeek: number, today?: Date): SemesterStatus { return semesterStatus(startDate, maxWeek, today); }
   static todayDayOfWeek(today?: Date): number { return todayDayOfWeek(today); }
   static dateOfWeek(startDate: string, week: number, day: number): Date { return dateOfWeek(startDate, week, day); }
   static dateOfWeekDay(ref: Date, day: number): Date { return dateOfWeekDay(ref, day); }

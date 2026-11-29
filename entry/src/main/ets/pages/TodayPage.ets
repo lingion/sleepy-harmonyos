@@ -171,7 +171,7 @@ export struct TodayPage {
                   .fontWeight(FontWeight.Bold)
                   .fontColor(colors(this.isDark).onSurface);
                 Blank();
-                Text(`${this.courses.length} 门课`)
+                Text(`${this.courses.length} 节课`)
                   .fontSize(12)
                   .fontColor(colors(this.isDark).onSurfaceVariant);
               }
@@ -189,13 +189,6 @@ export struct TodayPage {
         .scrollBar(BarState.Off)
         .width('100%')
         .layoutWeight(1);
-        Button('添加课程')
-          .width('90%').height(44).margin({ bottom: 12 })
-          .fontColor(colors(this.isDark).onPrimary).backgroundColor(colors(this.isDark).primary)
-          .borderRadius(16)
-          .onClick(() => {
-            router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: this.table?.id ?? 0 } });
-          });
       }
     }
     .width('100%')
@@ -220,7 +213,7 @@ export struct TodayPage {
       Row({ space: 12 }) {
         this.Stat(`第 ${this.todayWeek} 周`, colors(this.isDark).primaryContainer, colors(this.isDark).onPrimaryContainer);
         this.Stat(
-          this.courses.length === 0 ? '今天没课' : `${this.courses.length} 门课`,
+          this.courses.length === 0 ? '无课' : `${this.courses.length} 节课程`,
           colors(this.isDark).tertiaryContainer,
           colors(this.isDark).onTertiaryContainer
         );
@@ -242,10 +235,12 @@ export struct TodayPage {
   // ── EmptyToday (Kotlin: EmptyToday composable) ──
   @Builder EmptyToday() {
     Column({ space: 12 }) {
-      Text('🕐').fontSize(48);
-      Text('今天没有课')
+      SymbolGlyph($r('sys.symbol.clock'))
+        .fontSize(48)
+        .fontColor([colors(this.isDark).onSurfaceVariant]);
+      Text('今天没有课哦')
         .fontSize(16).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
-      Text('好好休息吧')
+      Text('今日无课程')
         .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
     }
     .width('90%').padding(32).borderRadius(20)
