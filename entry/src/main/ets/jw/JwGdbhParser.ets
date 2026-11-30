@@ -9,6 +9,10 @@ import { parseJsonObject, jsonOptArray, asJsonObject, jsonOptString, jsonOptText
  * The week field is the weekday; seq is a two-period slot, not a period number.
  */
 export class JwGdbhParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwGdbhParser';
+  }
   override generateCourseList(): JwCourse[] {
     const output: JwCourseRecord[] = [];
     const root: Record<string, Object> = parseJsonObject(this.source);

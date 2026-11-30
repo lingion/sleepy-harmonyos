@@ -11,6 +11,10 @@ import {
  * ResponseData carries explicit week bounds; absent bounds do not mean week one.
  */
 export class JwCcibeParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwCcibeParser';
+  }
   override generateCourseList(): JwCourse[] {
     const output: JwCourseRecord[] = [];
     const root: Record<string, Object> = parseJsonObject(this.source);

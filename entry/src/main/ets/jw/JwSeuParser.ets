@@ -32,6 +32,10 @@ interface WeekTriple {
 
 export class JwSeuParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwSeuParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const root: Object | null = parseJsonOrNull(this.source.trim());
     if (root === null) {

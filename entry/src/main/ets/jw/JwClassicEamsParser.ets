@@ -46,6 +46,10 @@ export interface EamsActivity {
 }
 
 export class JwClassicEamsParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwClassicEamsParser';
+  }
   private script: JwScriptSource | null = null;
 
   private scriptSource(): JwScriptSource {

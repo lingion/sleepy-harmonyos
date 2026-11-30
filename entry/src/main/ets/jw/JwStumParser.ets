@@ -15,6 +15,10 @@ import {
 const STUM_DAYS: string[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
 export class JwStumParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwStumParser';
+  }
   override generateCourseList(): JwCourse[] {
     const output: JwCourseRecord[] = [];
     const pages: Object[] = parseJsonArray(this.source);

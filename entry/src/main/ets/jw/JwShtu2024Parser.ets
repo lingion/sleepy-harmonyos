@@ -17,6 +17,10 @@ const SHTU_PERIODS: string[][] = [
 ];
 
 export class JwShtu2024Parser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwShtu2024Parser';
+  }
   override generateCourseList(): JwCourse[] {
     const output: JwCourseRecord[] = [];
     for (const course of WakeUpCompat.parseJzPost(this.source)) {

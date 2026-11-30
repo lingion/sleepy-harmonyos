@@ -19,6 +19,10 @@ const CTGU_WEEKDAY_LABELS: string[] = ['周一', '周二', '周三', '周四', '
   '星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
 
 export class JwCtguParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwCtguParser';
+  }
   private table: SimpleHtmlElement | null = null;
   private resolved: boolean = false;
 

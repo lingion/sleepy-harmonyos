@@ -38,6 +38,10 @@ const DEFAULT_WEEK_COUNT: number = 20;
 
 export class JwEcuplParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwEcuplParser';
+  }
+
   private scriptSource: JwScriptSource | null = null;
   private annualMarshal: number[] | null = null;
   private annualLoaded: boolean = false;

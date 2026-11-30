@@ -70,6 +70,10 @@ function identityKey(value: Identity): string {
 
 export class JwSimcParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwSimcParser';
+  }
+
   private script: JwScriptSource | null = null;
   private marshalCache: number[] | null = null;
   private marshalLoaded: boolean = false;

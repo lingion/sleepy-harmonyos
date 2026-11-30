@@ -20,6 +20,10 @@ export interface CdutCourseMetadata {
 }
 
 export class JwCdutParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwCdutParser';
+  }
   private document: SimpleHtmlElement | null = null;
   private table: SimpleHtmlElement | null = null;
   private tableResolved: boolean = false;

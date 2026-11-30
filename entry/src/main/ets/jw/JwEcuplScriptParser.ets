@@ -73,6 +73,10 @@ const LONG_MAX_TEXT: string = '9223372036854775807';
 
 export class JwEcuplScriptParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwEcuplScriptParser';
+  }
+
   /**
    * The declared periods of the CourseTable time matrix.
    * Each entry carries the node number plus the start and end clock.

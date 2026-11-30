@@ -11,6 +11,10 @@ import { mergeCourseWeeks, asJsonArray, asJsonObject, jsonContent, parseJsonOrNu
  */
 export class JwXbellsoftParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwXbellsoftParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const parsed: Object | null = parseJsonOrNull(this.source);
     const rows: Object[] | null = parsed === null ? null : asJsonArray(parsed);

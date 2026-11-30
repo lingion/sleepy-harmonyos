@@ -35,6 +35,10 @@ interface ParityText {
 
 export class JwScuParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwScuParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const parsed: Object | null = parseJsonOrNull(this.source);
     const root: Record<string, Object> | null = parsed === null ? null : asJsonObject(parsed);

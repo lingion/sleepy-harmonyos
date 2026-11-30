@@ -22,6 +22,10 @@ interface Plan {
  * Source of truth: app/src/main/java/com/lingion/sleepy/data/jw/JwUndergradBHtmlParser.kt
  */
 export class JwUndergradBHtmlParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwUndergradBHtmlParser';
+  }
   private readonly protocol: string;
   private doc: SimpleHtmlElement | null = null;
 

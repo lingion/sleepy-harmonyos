@@ -14,6 +14,10 @@ import { asJsonArray, asJsonObject, jsonContent, jsonOptInt, jsonOptText } from 
  */
 export class JwKustParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwKustParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const root: Record<string, Object> | null = jsonRoot(this.source);
     if (root === null) {

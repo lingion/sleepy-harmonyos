@@ -14,6 +14,10 @@ import {
  * Factory type ahmu uses AHNUInfo fields; skcd is a length and jsz is inclusive.
  */
 export class JwAhmuParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwAhmuParser';
+  }
   override generateCourseList(): JwCourse[] {
     const output: JwCourseRecord[] = [];
     const rows: Object[] = parseJsonArray(this.source);

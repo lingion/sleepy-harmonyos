@@ -9,6 +9,10 @@
  * 源仓库：https://github.com/dIT8Zv/WakeupSchedule_BUPT/blob/master/app/src/main/java/com/suda/yzune/wakeupschedule/schedule_import/parser/qz/QzCrazyParser.kt
  */
 export class JwQzCrazyParser extends JwQzParser {
+
+  override nameForDiag(): string {
+    return 'JwQzCrazyParser';
+  }
   constructor(source: string) {
     super(source);
   }

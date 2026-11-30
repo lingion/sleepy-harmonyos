@@ -10,6 +10,10 @@ import { jsoupText, substringBefore } from './JwExplicitScheduleBounds';
  */
 export class JwQzSchoolParser extends JwQzSharedBase {
 
+  override nameForDiag(): string {
+    return 'JwQzSchoolParser';
+  }
+
   constructor(source: string, schoolType: string) {
     super(source, true, schoolType);
   }

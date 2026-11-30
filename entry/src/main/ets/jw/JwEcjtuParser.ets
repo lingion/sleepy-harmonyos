@@ -13,6 +13,10 @@ import { legacyDhuEcjtuRows, DhuEcjtuCell } from './JwDhuParser';
  * The declared table_border layout allows explicit period lists with gaps.
  */
 export class JwEcjtuParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwEcjtuParser';
+  }
   private table: SimpleHtmlElement | null = null;
   private resolved: boolean = false;
 

@@ -3,12 +3,13 @@ import { JwCourse } from './JwCourse';
 import { parseHtml, SimpleHtmlElement } from './SimpleHtml';
 import {
   createCourse, JwCourseRecord, distinctCourses, EXPLICIT_SCHEDULE_RESOURCE_BOUND, explicitScheduleEnd,
-  schoolWeekRanges, schoolNodeRanges, NodeRange, WeekRange, ClockWindow, JwScriptSource, ScriptMatch,
+  schoolWeekRanges, schoolNodeRanges, NodeRange, WeekRange, ClockWindow,
   parseIntOrNull, parseFloatOrNull, isBlank, substringBefore, substringAfter, substringAfterLast,
   substringBeforeLast, substringAfterOrElse, removePrefix, removeSuffix, regexFirst, regexAll, regexEntire, regexContains,
   splitBr, elementText, ownText, selectAll, selectFirstOf, selectTables, attr, hasAttr,
   elementChildren, closestTable, courseTableCandidates
 } from './JwExplicitScheduleBounds';
+import { JwScriptSource } from './JwParserSupport';
 
 /** Grid geometry of one table cell. */
 interface GridCell {
@@ -21,6 +22,10 @@ interface GridCell {
 
 /** A declared schedule layout from the fixed 6.6.2 baseline. */
 export class JwPostgradSchoolParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwPostgradSchoolParser';
+  }
   private readonly protocol: string;
   private doc: SimpleHtmlElement | null = null;
 
@@ -1035,7 +1040,8 @@ export class JwPostgradSchoolParser extends JwParser {
     const tasks = script.matches(/new\s+TaskActivity\s*\(/);
     for (let index = 0; index < tasks.length; index++) {
       const task = tasks[index];
-      const parsed = script.arguments(task.end);
+      const taskEnd: number = task.index + task[0].length - 1;
+      const parsed = script.argumentsWithClose(taskEnd);
       if (parsed === null) {
         continue;
       }
@@ -1044,20 +1050,20 @@ export class JwPostgradSchoolParser extends JwParser {
       if (args.length < 5) {
         continue;
       }
-      const nextTask = index + 1 < tasks.length ? tasks[index + 1].start : script.text.length;
+      const nextTask = index + 1 < tasks.length ? tasks[index + 1].index : script.text.length;
       let receiver = '';
       for (const assignment of script.assignments) {
-        if (assignment.start < task.start && regexContains(assignment.expression, /^new\s+TaskActivity\s*\(/)) {
+        if (assignment.start < task.index && regexContains(assignment.expression, /^new\s+TaskActivity\s*\(/)) {
           receiver = assignment.target;
         }
       }
       const insertions = script.matches(
         new RegExp('(' + JS_IDENTIFIER_PATH + ')\\s*\\.\\s*activities\\s*\\[\\s*(' +
           JS_IDENTIFIER_PATH + ')\\s*](?:\\s*\\[[^]\\r\\n]*])*\\s*=\\s*(' + JS_IDENTIFIER_PATH + ')'))
-        .filter((match: ScriptMatch): boolean => match.start >= close + 1 && match.start < nextTask);
+        .filter((match: RegExpExecArray): boolean => match.index >= close + 1 && match.index < nextTask);
       const tables: string[] = [];
       for (const match of insertions) {
-        const value = this.compact(match.groups[3]);
+        const value = this.compact(match[3]);
         if (value === receiver && tables.indexOf(value) < 0) {
           tables.push(value);
         }
@@ -1065,15 +1071,15 @@ export class JwPostgradSchoolParser extends JwParser {
       let until = nextTask;
       for (const match of script.matches(
         new RegExp('(' + JS_IDENTIFIER_PATH + ')\\s*\\.\\s*marshalTable\\s*\\('))) {
-        if (match.start >= close + 1 && match.start < nextTask &&
-          (tables.length === 0 || tables.indexOf(this.compact(match.groups[1])) >= 0)) {
-          until = match.start;
+        if (match.index >= close + 1 && match.index < nextTask &&
+          (tables.length === 0 || tables.indexOf(this.compact(match[1])) >= 0)) {
+          until = match.index;
           break;
         }
       }
       const value = (expression: string): string | null => {
         const direct = script.string(expression);
-        return direct !== null ? direct : script.resolveString(expression, task.start, until);
+        return direct !== null ? direct : script.resolveString(expression, task.index, until);
       };
       const bitmap = value(args[4]);
       if (bitmap === null) {
@@ -1102,8 +1108,8 @@ export class JwPostgradSchoolParser extends JwParser {
       if (script.string(args[1]) === null) {
         declaredName = value(args[1]) ?? '';
       } else {
-        const from = (index > 0 ? tasks[index - 1].start : -1) + 1;
-        declaredName = this.legacyStringAccumulator(script, from, task.start) ?? '';
+        const from = (index > 0 ? tasks[index - 1].index : -1) + 1;
+        declaredName = this.legacyStringAccumulator(script, from, task.index) ?? '';
       }
       let name = substringBefore(
         substringBefore(isBlank(declaredName) ? (value(args[1]) ?? '') : declaredName, '('), '[');
@@ -1121,7 +1127,7 @@ export class JwPostgradSchoolParser extends JwParser {
       }
       let teacher = '';
       for (const assignment of script.assignments) {
-        if (assignment.start >= task.start) {
+        if (assignment.start >= task.index) {
           continue;
         }
         const array = this.parseJsonArray(assignment.expression);
@@ -1150,8 +1156,8 @@ export class JwPostgradSchoolParser extends JwParser {
       }
       const indices: string[] = [];
       for (const match of insertions) {
-        if (match.start < until && this.compact(match.groups[3]) === receiver) {
-          const value2 = match.groups[2];
+        if (match.index < until && this.compact(match[3]) === receiver) {
+          const value2 = match[2];
           if (indices.indexOf(value2) < 0) {
             indices.push(value2);
           }

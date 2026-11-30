@@ -38,6 +38,10 @@ interface WeekTriple {
 
 export class JwQzAppParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwQzAppParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const parsed: Object | null = parseJsonLoose(this.source);
     const root: Record<string, Object> | null = parsed === null ? null : asJsonObject(parsed);

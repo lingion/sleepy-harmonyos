@@ -13,6 +13,10 @@ import { weekIntList2WeekBeanList } from './JwParserSupport';
  * The declared grid has a label column and two periods per data row.
  */
 export class JwSeigParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwSeigParser';
+  }
   private tables: SimpleHtmlElement[] = [];
   private resolved: boolean = false;
 

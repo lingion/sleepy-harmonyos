@@ -13,6 +13,10 @@ import {
  * period ranges in the fourth column.
  */
 export class JwBfaParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwBfaParser';
+  }
   private document: SimpleHtmlElement | null = null;
   private parsed: boolean = false;
   private courses: JwCourseRecord[] = [];

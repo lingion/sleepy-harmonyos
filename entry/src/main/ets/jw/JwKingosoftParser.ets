@@ -15,6 +15,10 @@ import {
 const KINGOSOFT_NODE_PATTERN: RegExp = /^([0-9]+)(?:\s*-\s*([0-9]+))?$/;
 
 export class JwKingosoftParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwKingosoftParser';
+  }
   override generateCourseList(): JwCourse[] {
     let buckets: Object[];
     try {

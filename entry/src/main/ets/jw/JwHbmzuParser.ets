@@ -12,6 +12,10 @@ import {
  * The grid starts at Monday and periods 1-2 without a header offset.
  */
 export class JwHbmzuParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwHbmzuParser';
+  }
   private table: SimpleHtmlElement | null = null;
   private resolved: boolean = false;
 

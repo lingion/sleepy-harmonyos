@@ -7,6 +7,10 @@ import { WakeUpMarkerParser } from './JwKingoParser';
  * The Jinzhi (强智) family shares the WakeUp compatibility chain.
  */
 export class JwJzParser extends WakeUpMarkerParser {
+
+  override nameForDiag(): string {
+    return 'JwJzParser';
+  }
   constructor(source: string) {
     super(source, ['jzsdk', 'kbQuery', 'courseTable', 'jwgl', 'kcxz', 'xkkq']);
   }

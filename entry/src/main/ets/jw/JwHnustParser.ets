@@ -14,6 +14,11 @@ import { selectAll, elementChildren, splitBr } from './JwExplicitScheduleBounds'
  */
 export class JwHnustParser extends JwParser {
 
+  /** 对齐 Android JwParserRegistry.nameForDiag 扩展: "JwHnustParser(oldQzType=N)"。 */
+  override nameForDiag(): string {
+    return 'JwHnustParser(oldQzType=' + this.oldQzType.toString() + ')';
+  }
+
   private readonly oldQzType: number;
 
   constructor(source: string, oldQzType: number = -1) {

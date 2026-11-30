@@ -12,6 +12,10 @@ import {
  * There is an extra midday period between the printed period numbers 4 and 5.
  */
 export class JwNuaParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwNuaParser';
+  }
   private document: SimpleHtmlElement | null = null;
   private parsed: boolean = false;
   private courses: JwCourseRecord[] = [];

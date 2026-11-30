@@ -19,6 +19,10 @@ import {
  * starts its week on Sunday, while this model starts on Monday.
  */
 export class JwFduParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwFduParser';
+  }
   private document: SimpleHtmlElement | null = null;
   private resolved: boolean = false;
 

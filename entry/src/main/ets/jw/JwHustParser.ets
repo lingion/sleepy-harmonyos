@@ -12,6 +12,10 @@ import {
  * Detail cards bind each time, teacher and classroom to its own course target.
  */
 export class JwHustParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwHustParser';
+  }
   private root: SimpleHtmlElement | null = null;
   private resolved: boolean = false;
 

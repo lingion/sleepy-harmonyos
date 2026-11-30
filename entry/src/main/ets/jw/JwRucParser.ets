@@ -15,6 +15,10 @@ import { isValidTimeRange } from './JwParserSupport';
  */
 export class JwRucParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwRucParser';
+  }
+
   private found: ScriptLiteral | null = null;
   private searched: boolean = false;
 

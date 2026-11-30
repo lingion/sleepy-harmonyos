@@ -28,6 +28,10 @@ import { JwCourse, createJwCourse } from './JwCourse';
  */
 export class JwWiseduParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwWiseduParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     // 解析 JSON
     let root: Record<string, Object>;

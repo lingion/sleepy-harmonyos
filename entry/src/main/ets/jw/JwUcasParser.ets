@@ -137,6 +137,10 @@ const RE_ID: RegExp = /\/course\/coursetime\/(\d+)/;
 
 export class JwUcasParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwUcasParser';
+  }
+
   /**
    * 从网格 HTML 提取详情页 URL 列表 (绝对 + 相对, 去重保序)。
    * 抓取器 [UcasDetailFetch] 用它决定要抓哪些详情页。

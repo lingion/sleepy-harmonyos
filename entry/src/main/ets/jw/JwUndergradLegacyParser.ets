@@ -12,6 +12,10 @@ import {
  * Port of the Android JwUndergradLegacyParser.kt.
  */
 export class JwUndergradLegacyParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwUndergradLegacyParser';
+  }
   private protocol: string;
 
   constructor(source: string, protocol: string) {

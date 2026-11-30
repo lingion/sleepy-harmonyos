@@ -34,6 +34,10 @@ export const SHSMU_REFERENCE_DATE: CalendarDate = { year: 2025, month: 9, day: 1
 const DATE_TIME_PATTERN: RegExp = /\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/;
 
 export class JwUndergradClockParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwUndergradClockParser';
+  }
   private protocol: string;
 
   constructor(source: string, protocol: string) {

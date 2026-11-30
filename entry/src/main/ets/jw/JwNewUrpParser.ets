@@ -42,6 +42,10 @@ import { JwCourse, createJwCourse } from './JwCourse';
  */
 export class JwNewUrpParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwNewUrpParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const result: JwCourse[] = [];
 

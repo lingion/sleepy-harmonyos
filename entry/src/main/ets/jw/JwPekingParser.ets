@@ -25,6 +25,10 @@ interface JwPekingCell {
 
 export class JwPekingParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwPekingParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const result: JwCourseRecord[] = [];
     const doc = parseHtml(this.source);

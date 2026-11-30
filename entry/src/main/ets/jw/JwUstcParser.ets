@@ -26,6 +26,10 @@ interface WeekTriple {
 
 export class JwUstcParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwUstcParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const parsed: Object | null = parseJsonLoose(this.source);
     const root: Record<string, Object> | null = parsed === null ? null : asJsonObject(parsed);

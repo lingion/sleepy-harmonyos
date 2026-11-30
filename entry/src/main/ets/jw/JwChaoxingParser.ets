@@ -62,6 +62,10 @@ interface WeekNodes {
 
 export class JwChaoxingParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwChaoxingParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const parsed: Object | null = parseJsonLoose(this.source);
     if (parsed === null) {

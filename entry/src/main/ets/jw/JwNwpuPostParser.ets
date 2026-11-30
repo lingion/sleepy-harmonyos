@@ -42,6 +42,10 @@ const RE_NODE_RANGE: RegExp = /([上中下晚])?(\d+)(?:-(\d+))?节?/;
 
 export class JwNwpuPostParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwNwpuPostParser';
+  }
+
   override confidence(): number {
     let score: number = 0;
     if (this.source.indexOf('id="sample-table-1"') >= 0 ||

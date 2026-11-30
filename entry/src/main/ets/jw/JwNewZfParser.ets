@@ -21,6 +21,10 @@ import { JwQzParser } from './JwQzParser';
  */
 export class JwNewZfParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwNewZfParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     // 1. 尝试从页面提取嵌入的 JSON
     const embedded = this.parseEmbeddedJson();

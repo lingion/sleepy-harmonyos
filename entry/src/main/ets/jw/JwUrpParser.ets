@@ -17,6 +17,10 @@ import { parseHtml } from './SimpleHtml';
  */
 export class JwUrpParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwUrpParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const result: JwCourse[] = [];
     const doc = parseHtml(this.source);

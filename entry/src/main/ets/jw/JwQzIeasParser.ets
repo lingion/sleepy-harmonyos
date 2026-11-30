@@ -31,6 +31,10 @@ interface NodePair {
 
 export class JwQzIeasParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwQzIeasParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const doc: SimpleHtmlElement = parseHtml(this.source);
     const table: SimpleHtmlElement | null = selectFirstOf(doc, 'table#queryGrkb') ??

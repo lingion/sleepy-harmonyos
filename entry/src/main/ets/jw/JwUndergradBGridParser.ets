@@ -14,6 +14,10 @@ import { JwUndergradBHtmlParser } from './JwUndergradBHtmlParser';
  * Source of truth: app/src/main/java/com/lingion/sleepy/data/jw/JwUndergradBGridParser.kt
  */
 export class JwUndergradBGridParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwUndergradBGridParser';
+  }
   private readonly protocol: string;
   private doc: SimpleHtmlElement | null = null;
 

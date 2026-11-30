@@ -34,6 +34,10 @@ interface NodePair {
 
 export class JwEams5Parser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwEams5Parser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const parsed: Object | null = parseJsonLoose(this.source);
     const root: Record<string, Object> | null = parsed === null ? null : asJsonObject(parsed);

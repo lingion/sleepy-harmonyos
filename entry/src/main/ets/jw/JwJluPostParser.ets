@@ -11,6 +11,10 @@ import { parseJsonObject, jsonOptObject, jsonOptArray, asJsonObject, jsonOptStri
 const JLU_MEETING_PATTERN: RegExp = /\[?(.+?)\]?\s*星期([一二三四五六日七])\s*\[?([^\[\]]+)节\](.*)/;
 
 export class JwJluPostParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwJluPostParser';
+  }
   override generateCourseList(): JwCourse[] {
     const output: JwCourseRecord[] = [];
     const root: Record<string, Object> = parseJsonObject(this.source);

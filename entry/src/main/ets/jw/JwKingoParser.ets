@@ -2905,6 +2905,10 @@ export abstract class WakeUpMarkerParser extends JwParser {
  * Kingosoft specific confidence rules and the fallback chain.
  */
 export class JwKingoParser extends WakeUpMarkerParser {
+
+  override nameForDiag(): string {
+    return 'JwKingoParser';
+  }
   constructor(source: string) {
     super(source, ['kingosoft', 'courseTableForStd', 'courseTableStudent', 'new TaskActivity',
       'CourseTableForStd', 'ScheduleTaskBean', 'xkinfo', 'kbDiv']);

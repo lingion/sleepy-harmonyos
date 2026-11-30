@@ -15,6 +15,10 @@ import { mergeCourseWeeks, parentChain } from './JwParserSupport';
 const CNU_TIMING_PATTERN: RegExp = /^(.+)周\[([^\[\]]+)节]$/;
 
 export class JwCnuParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwCnuParser';
+  }
   private tables: SimpleHtmlElement[] = [];
   private resolved: boolean = false;
 

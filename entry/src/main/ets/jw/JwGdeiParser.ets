@@ -13,6 +13,10 @@ import {
  * Row periods are defaults only for that row; each course may override them.
  */
 export class JwGdeiParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwGdeiParser';
+  }
   private document: SimpleHtmlElement | null = null;
   private parsed: boolean = false;
   private courses: JwCourseRecord[] = [];

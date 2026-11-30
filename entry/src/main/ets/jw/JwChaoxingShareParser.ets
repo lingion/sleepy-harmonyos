@@ -11,6 +11,10 @@ import { mergeCourseWeeks } from './JwParserSupport';
  * academic rows API.
  */
 export class JwChaoxingShareParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwChaoxingShareParser';
+  }
   override generateCourseList(): JwCourse[] {
     let rows: Object[];
     try {

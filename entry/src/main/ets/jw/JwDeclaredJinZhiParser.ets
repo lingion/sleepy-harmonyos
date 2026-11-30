@@ -3,7 +3,7 @@ import { JwCourse } from './JwCourse';
 import { parseHtml, SimpleHtmlElement } from './SimpleHtml';
 import {
   createCourse, JwCourseRecord, distinctCourses, EXPLICIT_SCHEDULE_RESOURCE_BOUND, schoolWeekRanges,
-  JwScriptSource, findScriptJsonLiterals, parseIntOrNull, parseFloatOrNull, isBlank, substringBefore,
+  findScriptJsonLiterals, parseIntOrNull, parseFloatOrNull, isBlank, substringBefore,
   substringAfter, substringAfterLast, removePrefix, removeSuffix, regexFirst, regexAll, regexEntire, substringAfterLastOrEmpty,
   splitBr, elementText, ownText, selectAll, selectFirstOf, attr, elementChildren, OccupiedSpan, NodeRange, WeekRange
 } from './JwExplicitScheduleBounds';
@@ -18,6 +18,10 @@ import {
  * the same behaviour without touching any other file.
  */
 export class JwDeclaredJinZhiParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwDeclaredJinZhiParser';
+  }
   private readonly protocol: string;
 
   constructor(source: string, protocol: string) {

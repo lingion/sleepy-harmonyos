@@ -10,6 +10,10 @@ import { asJsonArray, asJsonObject, jsonContent, parseJsonOrNull } from './JwPar
  */
 export class JwNuitParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwNuitParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const root: Record<string, Object> | null = jsonRoot(this.source);
     if (root === null) {

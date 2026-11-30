@@ -12,6 +12,10 @@ import { JwEcuplScriptParser } from './JwEcuplScriptParser';
  */
 export class JwEcuplSuperParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwEcuplSuperParser';
+  }
+
   private mainParserImpl: JwParser;
   private scriptParserImpl: JwParser;
 

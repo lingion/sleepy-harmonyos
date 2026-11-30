@@ -16,6 +16,10 @@ const NYIST_TIME_PATTERN: RegExp =
   /^(.+?)\s+(周[一二三四五六日])\s+([0-9,，\-]+)节\s+([0-9]{2}:[0-9]{2})\s*[~～-]\s*([0-9]{2}:[0-9]{2})$/;
 
 export class JwNyistParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwNyistParser';
+  }
   private document: SimpleHtmlElement | null = null;
   private resolved: boolean = false;
 

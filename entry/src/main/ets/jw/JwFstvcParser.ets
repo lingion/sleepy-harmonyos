@@ -10,6 +10,10 @@ import { parseJsonArray, asJsonObject, jsonOptString, jsonOptText } from './JwPa
  * is one week.
  */
 export class JwFstvcParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwFstvcParser';
+  }
   override generateCourseList(): JwCourse[] {
     const output: JwCourseRecord[] = [];
     const rows: Object[] = parseJsonArray(this.source);

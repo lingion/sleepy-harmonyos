@@ -31,6 +31,10 @@ interface WeekTriple {
 
 export class JwNewUrpSuperParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwNewUrpSuperParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const result: JwCourseRecord[] = [];
 

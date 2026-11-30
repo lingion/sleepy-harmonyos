@@ -18,6 +18,10 @@ const ZPTC_BRACKET_PATTERN: RegExp = /\[([^\[\]]*)]/g;
 const ZPTC_META_PATTERN: RegExp = /【([^【】]*)】/g;
 
 export class JwZptcParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwZptcParser';
+  }
   private tables: SimpleHtmlElement[] = [];
   private resolved: boolean = false;
 

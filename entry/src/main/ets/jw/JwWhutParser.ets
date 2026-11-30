@@ -52,6 +52,10 @@ const SECTION_DM_TO_NODE: Map<number, number> = new Map<number, number>([
 
 export class JwWhutParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwWhutParser';
+  }
+
   /** The legacy table of the xqkb page, when present. */
   private legacyTable(): SimpleHtmlElement | null {
     return selectFirstOf(parseHtml(this.source), LEGACY_SELECTOR);

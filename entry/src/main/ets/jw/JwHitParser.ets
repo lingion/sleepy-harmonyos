@@ -15,6 +15,10 @@ const ARRANGEMENT_PATTERN: RegExp = /([^，\[\]]*)\[([0-9,，\-单双周()]+)](?
 const NODE_PATTERN: RegExp = /第([0-9,，\-]+)节/;
 
 export class JwHitParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwHitParser';
+  }
   override generateCourseList(): JwCourse[] {
     const fragments: string[] = this.source.split(/<\/?head[^>]*>/i);
     for (const fragment of fragments) {

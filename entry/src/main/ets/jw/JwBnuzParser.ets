@@ -48,6 +48,10 @@ const MODERN_WEEK: RegExp = /^第?\s*([0-9]+)(?:\s*-\s*([0-9]+))?\s*(单|双)?$/
 
 export class JwBnuzParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwBnuzParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const result: JwCourseRecord[] = [];
     const doc = parseHtml(this.source);

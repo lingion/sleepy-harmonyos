@@ -20,6 +20,10 @@ const BRACKET_PATTERN: RegExp = /\[([^]]*)]/;
  * Source of truth: app/src/main/java/com/lingion/sleepy/data/jw/JwUndergradHtmlParser.kt
  */
 export class JwUndergradHtmlParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwUndergradHtmlParser';
+  }
   private readonly protocol: string;
 
   constructor(source: string, protocol: string) {

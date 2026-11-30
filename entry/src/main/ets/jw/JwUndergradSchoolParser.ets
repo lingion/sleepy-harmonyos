@@ -13,6 +13,10 @@ import {
  * Source of truth: app/src/main/java/com/lingion/sleepy/data/jw/JwUndergradSchoolParser.kt
  */
 export class JwUndergradSchoolParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwUndergradSchoolParser';
+  }
   private readonly protocol: string;
 
   constructor(source: string, protocol: string) {

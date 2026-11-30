@@ -16,6 +16,10 @@ import { htmlToText, jsoupText } from './JwExplicitScheduleBounds';
  */
 export class JwQzUstbParser extends JwQzSharedBase {
 
+  override nameForDiag(): string {
+    return 'JwQzUstbParser';
+  }
+
   constructor(source: string) {
     super(source, true);
   }

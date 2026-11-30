@@ -16,6 +16,10 @@ import {
  * Source of truth: app/src/main/java/com/lingion/sleepy/data/jw/JwSchoolTableParser.kt
  */
 export class JwSchoolTableParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwSchoolTableParser';
+  }
   private readonly protocol: string;
 
   constructor(source: string, protocol: string) {

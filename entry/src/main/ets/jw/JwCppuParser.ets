@@ -12,6 +12,10 @@ import {
  * CPPU supplies actual lesson dates and a two-period block number before @.
  */
 export class JwCppuParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwCppuParser';
+  }
   override generateCourseList(): JwCourse[] {
     const output: JwCourseRecord[] = [];
     const root: Record<string, Object> = parseJsonObject(this.source);

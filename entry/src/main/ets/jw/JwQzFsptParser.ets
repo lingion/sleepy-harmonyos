@@ -13,6 +13,10 @@ import { jsoupText } from './JwExplicitScheduleBounds';
  */
 export class JwQzFsptParser extends JwQzSharedBase {
 
+  override nameForDiag(): string {
+    return 'JwQzFsptParser';
+  }
+
   constructor(source: string) {
     super(source, true);
   }

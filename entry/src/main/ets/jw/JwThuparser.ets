@@ -1125,6 +1125,10 @@ export class JwThuCapturePayload {
  */
 export class JwThuparser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwThuparser';
+  }
+
   private semesterDataJson: string | null = null;
   private skipped: number = 0;
 

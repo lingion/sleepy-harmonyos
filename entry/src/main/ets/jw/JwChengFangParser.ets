@@ -11,6 +11,10 @@ import {
  * The page embeds `var kbxx = [{kcmc,teaxms,jxcdmcs,xq,jcdm2,zcs},...]`.
  */
 export class JwChengFangParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwChengFangParser';
+  }
   private literal: ScriptLiteral | null = null;
   private resolved: boolean = false;
 

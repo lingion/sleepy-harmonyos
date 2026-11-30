@@ -12,6 +12,10 @@ import {
  * The ysjddDataTableId table lists single-period teaching arrangements.
  */
 export class JwSduParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwSduParser';
+  }
   private document: SimpleHtmlElement | null = null;
   private parsed: boolean = false;
   private courses: JwCourseRecord[] = [];

@@ -11,6 +11,10 @@ import { JwScriptJson, ScriptLiteral, asJsonArray, asJsonObject, jsonContent } f
  */
 export class JwShccParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwShccParser';
+  }
+
   private found: ScriptLiteral | null = null;
   private searched: boolean = false;
 

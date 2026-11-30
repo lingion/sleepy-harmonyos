@@ -14,6 +14,10 @@ import { mergeCourseWeeks } from './JwParserSupport';
  * The row label, not the number of preceding rows, supplies the period.
  */
 export class JwDhuParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwDhuParser';
+  }
   private document: SimpleHtmlElement | null = null;
   private parsed: boolean = false;
   private courses: JwCourseRecord[] = [];

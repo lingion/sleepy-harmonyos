@@ -16,6 +16,10 @@ import { mergeCourseWeeks, parentChain } from './JwParserSupport';
 const GZHU_TIME_PATTERN: RegExp = /^(.+?周(?:[（(][单双]周?[）)])?)\s*(.+?)\s*小节$/;
 
 export class JwGzhuyjsParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwGzhuyjsParser';
+  }
   private table: SimpleHtmlElement | null = null;
   private resolved: boolean = false;
 

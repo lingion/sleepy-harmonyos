@@ -27,6 +27,10 @@ export interface OldQzForm {
 }
 
 export class JwOldQzSuperParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwOldQzSuperParser';
+  }
   /** The declared layout forms, mirroring the Android nested enum. */
   static readonly Form: OldQzForm = { JLICT: 0, CCUT: 1, CCSU: 2, BASE: 3 };
 

@@ -9,6 +9,10 @@ import { JwOldQzSuperParser } from './JwOldQzSuperParser';
  * Stable qz_old entry point; the super parser carries the actual layout.
  */
 export class JwOldQzParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwOldQzParser';
+  }
   private delegate: JwOldQzSuperParser | null = null;
 
   private delegateParser(): JwOldQzSuperParser {

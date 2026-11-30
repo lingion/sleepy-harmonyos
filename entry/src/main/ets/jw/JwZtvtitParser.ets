@@ -13,6 +13,10 @@ import {
  * attribute.
  */
 export class JwZtvtitParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwZtvtitParser';
+  }
   private tables: SimpleHtmlElement[] = [];
   private resolved: boolean = false;
 

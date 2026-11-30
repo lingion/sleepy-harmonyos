@@ -30,6 +30,10 @@ interface WeekPair {
 
 export class JwSgAssetParser extends JwParser {
 
+  override nameForDiag(): string {
+    return 'JwSgAssetParser';
+  }
+
   override generateCourseList(): JwCourse[] {
     const trimmed: string = this.source.trim();
     let parsed: Object | null = null;

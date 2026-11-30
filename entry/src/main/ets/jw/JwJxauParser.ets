@@ -12,6 +12,10 @@ import { mergeCourseWeeks } from './JwParserSupport';
  * Port of the Android JwJxauParser.kt.
  */
 export class JwJxauParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwJxauParser';
+  }
   private document: SimpleHtmlElement | null = null;
   private parsed: boolean = false;
   private courses: JwCourseRecord[] = [];

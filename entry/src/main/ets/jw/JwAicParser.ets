@@ -13,6 +13,10 @@ import {
  * looked for inside the source segment that belongs to the table.
  */
 export class JwAicParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwAicParser';
+  }
   private table: SimpleHtmlElement | null = null;
   private tableResolved: boolean = false;
 

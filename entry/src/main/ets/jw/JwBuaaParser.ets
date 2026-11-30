@@ -24,6 +24,10 @@ interface BuaaSegment {
 }
 
 export class JwBuaaParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwBuaaParser';
+  }
   override generateCourseList(): JwCourse[] {
     const output: JwCourseRecord[] = [];
     let datas: Record<string, Object> | null = null;

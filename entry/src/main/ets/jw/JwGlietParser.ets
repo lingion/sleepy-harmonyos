@@ -14,6 +14,10 @@ import { parentChain } from './JwParserSupport';
  * row index 6 is period 13.
  */
 export class JwGlietParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwGlietParser';
+  }
   private tables: SimpleHtmlElement[] = [];
   private resolved: boolean = false;
 

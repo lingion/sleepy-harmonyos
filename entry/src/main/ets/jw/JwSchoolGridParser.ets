@@ -13,6 +13,10 @@ import {
  * Source of truth: app/src/main/java/com/lingion/sleepy/data/jw/JwSchoolGridParser.kt
  */
 export class JwSchoolGridParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwSchoolGridParser';
+  }
   private readonly protocol: string;
 
   constructor(source: string, protocol: string) {

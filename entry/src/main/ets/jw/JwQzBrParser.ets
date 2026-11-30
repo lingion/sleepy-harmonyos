@@ -21,6 +21,10 @@ import { jsoupText, substringBefore } from './JwExplicitScheduleBounds';
  */
 export class JwQzBrParser extends JwQzSharedBase {
 
+  override nameForDiag(): string {
+    return 'JwQzBrParser';
+  }
+
   constructor(source: string) {
     super(source);
   }

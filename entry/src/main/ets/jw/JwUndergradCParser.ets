@@ -14,6 +14,10 @@ import {
  * Source of truth: app/src/main/java/com/lingion/sleepy/data/jw/JwUndergradCParser.kt
  */
 export class JwUndergradCParser extends JwParser {
+
+  override nameForDiag(): string {
+    return 'JwUndergradCParser';
+  }
   private readonly layout: string;
   private doc: SimpleHtmlElement | null = null;
 
