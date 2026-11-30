@@ -5,7 +5,7 @@
 #  Points to DevEco Studio's hvigor installation
 # ----------------------------------------------------------------------------
 
-HVIGOR_APP_HOME="/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin"
+HVIGOR_APP_HOME="/Users/lingion_k/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin"
 HVIGOR_WRAPPER_SCRIPT="${HVIGOR_APP_HOME}/hvigorw.js"
 
 warn() {
@@ -24,7 +24,8 @@ fail() {
 }
 
 # Use DevEco Studio's bundled Node
-EXECUTABLE_NODE="/Applications/DevEco-Studio.app/Contents/tools/node/bin/node"
+# 本地 SSD 副本优先；/Applications 下的那个是指向外置盘的软链，外置盘慢且会掉线。
+EXECUTABLE_NODE="/Users/lingion_k/Applications/DevEco-Studio.app/Contents/tools/node/bin/node"
 if [ ! -x "$EXECUTABLE_NODE" ]; then
 	EXECUTABLE_NODE="node"
 	which ${EXECUTABLE_NODE} > /dev/null 2>&1 || fail "ERROR: NODE_HOME is not set and no 'node' command found in your path"
