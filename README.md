@@ -1,8 +1,12 @@
-<h1 align="center">Sleepy · 轻课表</h1>
+<p align="center">
+  <img src="docs/logo.png" width="120">
+</p>
+
+<h1 align="center">Sleepy · 轻课表 HarmonyOS</h1>
 
 <p align="center">
-  A clean, Material You schedule/timetable app, ported to HarmonyOS NEXT with ArkTS + ArkUI.<br>
-  Sleepy 课程表的鸿蒙版 — 与 Android 版同源对齐 · 教务直连 · 桌面卡片 · 6 语言
+  Sleepy is a free, ad-free, open-source university timetable app. This repository provides the native HarmonyOS version, built with ArkTS + ArkUI on StageModel, with local-first timetable storage.<br>
+  Sleepy 轻课表是一款免费、无广告的开源大学生课程表。本仓库提供独立发布的 HarmonyOS 原生版，课表本地优先保存，支持课程管理、教务导入与桌面卡片。
 </p>
 
 <p align="center">
@@ -11,23 +15,23 @@
   <img src="https://img.shields.io/badge/UI-ArkUI-0A59F7?style=flat-square" alt="ArkUI">
   <img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License">
   <img src="https://img.shields.io/badge/SDK-6.0.1%2821%29-green?style=flat-square" alt="SDK">
+  <img src="https://img.shields.io/badge/QQ群-1063407652-12B7F5?style=flat-square&logo=tencentqq&logoColor=white" alt="QQ 群">
 </p>
 
 <p align="center">
-  <a href="README.md">中文</a> · <a href="https://github.com/lingion/sleepy">Android 版</a> · <a href="https://github.com/lingion/sleepy/wiki">Wiki 手册</a> · <a href="#构建--安装">构建安装</a> · <a href="#与-android-版的平台差异如实">平台差异</a> · <a href="#社区">社区</a>
+  <a href="https://sleepy.is-my.app/">中文官网</a> · <a href="https://sleepy.is-my.app/en/">English website</a> · <a href="https://sleepy.is-my.app/preview">在线体验</a> · <a href="https://github.com/lingion/sleepy">Android 版</a> · <a href="https://github.com/lingion/sleepy-ios">iOS 版</a>
 </p>
 
 ---
 
-> **Keywords (SEO):** HarmonyOS schedule app, 鸿蒙 课程表, 鸿蒙课表, ArkTS timetable, university schedule, NEXT, home screen widget, 服务卡片, 教务直连, 教务导入, 强智教务, 正方教务, 金智教务, 开源课表, 离线课表, 无广告课表, 大学课表, 高校课表, WakeUp 替代, 课程格子 替代, 超级课程表 替代, class timetable, course schedule
+> [!IMPORTANT]
+> **安装渠道**：Sleepy HarmonyOS 版未上架应用市场，通过源码构建侧载安装，见下方[构建 & 安装](#构建--安装)。包名 `com.lingion.sleepy`，要求 HarmonyOS NEXT（SDK 6.0.1(21) 起，phone / tablet / 2in1）。
+
+> **同属一个产品**：本仓库是 Sleepy 的 HarmonyOS 原生实现。Android 原生版在独立仓库 [lingion/sleepy](https://github.com/lingion/sleepy) 维护（Kotlin + Jetpack Compose），iOS 原生版在 [lingion/sleepy-ios](https://github.com/lingion/sleepy-ios)（Swift + SwiftUI + WidgetKit），网页版在 [lingion/sleepy-web](https://github.com/lingion/sleepy-web)。跨平台迁移可选择双方版本支持的 WakeUp JSON / ICS 等交换格式，并核对导入结果；本仓版本号跟随 Android 线上最新发布对齐。
 
 ---
 
 ## 概要
-
-这是 [Sleepy](https://github.com/lingion/sleepy) 的鸿蒙版。课表、今日、我的三个主页签和全部二三四级页面都照着 Android 版逐一移植，教务协议、提醒排程、桌面卡片、导入导出、调休映射、主题系统同源，289 个 ArkTS 源文件约十万行。
-
-课表数据全部存本地，日常查看和编辑离线可用。教务导入会访问学校站点，节假日数据与更新检查需要联网；工程零第三方依赖，`oh-package.json5` 里唯一的依赖是仓库自带的版本对齐清单，未集成任何分析或崩溃上报 SDK。
 
 | 项 | 值 |
 |---|---|
@@ -35,126 +39,201 @@
 | SDK | `6.0.1(21)`，StageModel，ArkTS 严格模式 |
 | 设备 | phone · tablet · 2in1 |
 | 语言 | zh-CN · zh-TW · en · ja · es |
-| 当前版本 | 1.0.23 (1000023) |
-| 许可 | GPL-3.0，与 Android 版相同 |
+| 当前版本 | 1.0.68 (10068)，跟随 Android 线上最新 |
+| 许可 | GPL-3.0，与 Android / iOS 版相同 |
 
-功能导航：[三主页签](#三主页签) · [教务导入](#教务导入) · [课程编辑与冲突](#课程编辑与冲突) · [提醒](#课程通知--提醒) · [桌面卡片](#桌面卡片) · [导入导出](#导入导出) · [节假日与调休](#节假日与调休) · [备份与 WebDAV](#备份与-webdav) · [主题外观](#主题外观) · [语言切换](#语言切换) · [平台差异](#与-android-版的平台差异如实) · [构建安装](#构建--安装)
+课表以本地优先方式保存在设备上的 relationalStore 数据库，日常查看与编辑可离线使用，无需注册账号。教务导入会访问学校站点，节假日数据与更新检查需要联网；工程零第三方依赖，未集成任何分析或崩溃上报 SDK。
 
-## 三主页签
+---
 
-底栏三个页签加卡片拉起，对应 Android 的三入口结构。
+## 三视图
 
-**课表页** 周视图与网格视图顶部切换，左右滑或 Swiper 换周，实时算周次。课程按起止周、单双周、起止节自动过滤当前周。同一时间多门课走冲突簇渲染，点簇卡弹出择课浮层，可轮换可择定持久化；网格晚间无课自动收起，捏合缩放行高，午晚餐时段自动出分隔带。顶栏撤回/重做一体胶囊。EdgePeek 边缘翻页：长按拖到屏幕左右缘出预览条，驻留 50 毫秒翻页。
+课表页提供周视图和网格视图，顶部 SegmentedSwitcher 切换；今日课程在底部「今日」标签页。
 
-**今日页** 当天课程列表，区分无课、学期未开始、学期已结束三种状态。开「没课时显示最近有课的一天」后，今天空则自动跳到最近有课的那天，课表页同步跳周。
-
-**我的页** 顶部统计卡进全部课表与课程清单。课程清单把同一门课在不同星期、节次、周次的全部安排归组展示。
-
-课表可建多张，分别设名称、开学日期、最大周数并绑定作息表；作息表独立管理可共用，手动逐节设置或按每节时长、总节数、首节时间、大小课间模板自动推算。「我的」还有外观、导出、备份、提醒、通用设置、节假日、小组件管理入口，下方二三四级页面共 32 个页面文件。
-
-## 教务导入
-
-入口在「课表管理」→「导入课表」。协议解析层 `jw/` 有 149 个源文件，与 Android 端同一套注册器和解析器逐文件移植，协议族与学校目录同源。已收录学校直接选择；不在目录的学校可以在搜索框直接输入教务 URL，按 URL 识别协议后拉起应用内 WebView 登录并抓取课表，先预览确认再导入。
-
-支持的外部导入入口：
-
-| 入口 | 流程 |
+| 视图 | 说明 |
 |---|---|
-| **教务直连** | 选学校或输入教务 URL → WebView 登录 → 自动抓取 → 预览 → 导入 |
-| **粘贴文本** | 粘贴任意格式文本 → 自动识别格式 → 预览 → 导入 |
-| **从文件导入** | 选择 `.json` / `.ics` / `.csv` / `.html` 文件 → 预览 → 导入 |
-| **分享拉起** | 在 QQ、邮件等应用里「分享/打开」课表文本或文件 → 直接推导入页 |
+| **周视图**（按天归组的课程列表） | 横向时间轴，展示整周课程 |
+| **网格视图**（时间网格 · 课程色块） | 经典课程表布局，冲突课程叠层轮换 |
+| **今日**（底部 Tab） | 只看今天有哪些课 |
 
-导入草稿在流程中途退出时保留，之后从课表管理继续。学校选择支持搜索、手输 URL，还有定位找同城学校（点击定位时才申请位置信息，坐标不保存）。导入冲突预览提供替换当前表、导入新课表、仅追加不冲突课程、合并新课表、连冲突一起追加五种处理方式。
+特性：
 
-## 课程编辑与冲突
+- 左/右滑周切换器，实时算周次
+- 课程按「起止周 + 单双周 + 起止节」自动过滤当前周
+- 点击课程卡片弹出详情底部弹窗
+- 网格晚间无课自动收起，双指捏合缩放行高，午晚餐时段自动出分隔带
+- 长按拖到屏幕左右缘出预览条，驻留翻页（EdgePeek）
 
-同一课程可加多个上课时段，每时段独立设教师、教室、备注、星期、起止节、周次和单双周类型。支持原名加可选别名、整组配色和每时段配色，周视图、网格和每张卡片可分别决定用不用别名。保存前校验输入：与已有课程冲突时弹对话框列出冲突详情，返回修改则不写入。
+---
 
-课程内容预览与保存相关的对话框统一走系统 `promptAction`，不另造弹窗。
+## 多课表管理
+
+可同时管理多张独立课表，每张表拥有自己的节次时间表、开学日期和最大周数。作息表（节次时间表）独立管理，可被多张课表共用。
+
+「我的」顶部统计卡可进入全部课表或课程清单；课程清单把同一课程的地点和上课安排归组展示，便于查看一门课在不同星期、节次、周次的全部安排。
+
+---
+
+## 节次配置
+
+「我的 → 作息表」管理多套作息表：手动模式逐节设置起止时间，节次头部信息可自定义；自动模式按每节时长、总节数、首节时间和大小课间模板自动推算全部时间。查看每套作息表被多少课表绑定，也可复制一份再编辑。
+
+---
+
+## 教务系统导入
+
+入口在「课表管理」→「导入课表」。教务协议解析层 `jw/` 与 Android 端同一套注册器逐文件移植，149 个源文件覆盖 40+ 协议解析器：
+
+| 协议族 | 说明 |
+|---|---|
+| 金智 | `wisedu` JSON API 直连 |
+| 强智 | `qz` / `qz_old` / `qz_crazy` / `qz_br` / `qz_with_node` 等变体 |
+| 正方 | `zf` / `zf_1` / `zf_new` 变体 |
+| URP | `urp` / `urp_new` |
+| 青果/乘方 | CF（`cf`）教务，HTML 内嵌课表数据解析 |
+| 单校定制 | 北京大学、北京航空航天大学、重庆大学、东南大学、浙江大学、湖南科技大学、东北大学、西南交通大学、燕山大学等 |
+
+学校目录与 Android 端同源；已收录学校直接选择，不在目录的学校可在搜索框输入教务 URL 尝试按协议识别。导入凭据只在设备上使用，不落第三方。
+
+入口还有：粘贴任意格式文本自动识别、`.json` / `.ics` / `.csv` / `.html` 文件导入、在 QQ / 邮件里「分享/打开」课表直接推导入页、学校定位找同城学校（点击定位时才申请位置权限，坐标不保存、不发送第三方）。所有导入路径都先生成预览，确认后才写入。
+
+---
+
+## 手动添加课程
+
+入口在底栏「课表管理」→「添加课程」。
+
+字段：课名 · 别名 · 教师 · 教室 · 备注 · 星期 · 起止节 · 起止周 · 单双周类型 · 课程色。同一课程可加多个上课时段，每时段独立配置；可把周次设置应用到所有时段。保存前校验输入，与已有课程冲突时弹对话框列出冲突详情，返回修改则不写入。
+
+---
+
+## 冲突课程和撤回
+
+同一时间有多门课程时，网格视图以冲突簇呈现，右上角计数徽章，不会静默丢失；点簇卡弹出择课浮层，可轮换可择定，择定持久化。手动添加或编辑课程遇到冲突时，提示会列出重叠的课程和周次，确认后才保存。
+
+课表数据修改支持撤回/重做一体胶囊（顶栏）。
+
+---
 
 ## 课程通知 & 提醒
 
-入口在「我的」→「提醒」。master toggle 默认关闭，开启时向系统申请通知代理权限。三类提醒：
+入口在「我的」→「提醒」。总开关默认关闭，开启时请求通知代理权限。
 
-| 子功能 | 触发时机 | 内容 |
+| 子功能 | 触发时机 | 内容（动态生成） |
 |---|---|---|
-| **每日摘要** | 每天指定时间 | 「今天有 3 次课，首课 高等数学 08:00 · 教学楼A101」；没课就「今天没有课」 |
-| **明日预告** | 单独设定时间 | 「明天有 N 次课」或「明天没有课」，提前一天看次日安排 |
-| **课前提醒** | 每节课前 N 分钟 | 「下节课 高等数学 08:00 教学楼A101」 |
+| **每日摘要** | 每天指定时间 | 今日节数、第一节课的课名、时间与教室；没课推「今天没有课」 |
+| **明日摘要** | 单独设置每天提醒时间 | 提前查看明天的课程安排 |
+| **每节课前提醒** | 每节课前 N 分钟 | 下节课的课名、时间与教室 |
+| **上课自动勿扰** | 上课期间 | 授予勿扰访问权限后，上课开启勿扰、下课恢复 |
 
-- 分钟数自由输入（1–999），课前提醒走 `reminderAgentManager` 代理通知，通知 id 分三段管理：每日摘要、明日预告、课前段各自独立，与日历闹钟互不干扰
-- 开「上课自动勿扰」并授予勿扰访问权限后，上课期间系统进入勿扰，下课恢复
-- 节假日放假日当天，每日摘要与明日预告一并拦截，调休补班日按映射后的课程推送
-- 排程在启动与回前台时重新对账，重启后提醒自动恢复
+- 课前分钟数自由输入（1–999），提醒内容动态查询当天课表，页面提供当前课表的动态内容预览
+- 节假日放假日当天，每日摘要与明日摘要一并拦截，调休补班日按映射后的课程推送
 - 第 1 节课闹钟提醒为实验能力，写入系统日历后由系统日历触发
 
-## 桌面卡片
+---
 
-服务卡片 4 类：**Today**（今日课程）、**TwoDay**（今天加明天双栏）、**WeekGrid**（时间网格加课程块）、**WeekList**（七日课程统计）。四类共用一个 `FormExtensionAbility` 注册，卡片点击直接深链到对应课程详情或对应页面。
+## 导出课表与备份
 
-逐卡可配置：绑定某张课表或跟随当前表、课程原名或别名、竖排课名、竖排标点替换、分隔线开关、深浅色跟随系统。上课下课边界触发刷新，跨过节次边界卡片内容自动更新；「没课时显示最近有课的一天」打开后卡片内容日同步切换。配色与 app 主题实时同步。
+入口在「我的」→「导出课表」。四种格式：
 
-## 导入导出
-
-`parser/` 五个文件承载全部格式进出。导入识别七种格式：
-
-| 格式 | 识别特征 |
+| 格式 | 用途 |
 |---|---|
-| **WakeUp 分享文本** | 以 `【来自WakeUp课程表】` 开头 |
-| **WakeUp JSON** | Sleepy / WakeUp 导出的 `.json` |
-| **ICS 日历** | 标准 iCalendar，可从学校教务处导出 |
-| **CSV 文件** | 含表头的 `.csv` |
-| **HTML 表格** | `<table>` 形式，识别表头后逐行解析 |
-| **纯文本** | 一行一课，制表符分隔 |
-| **sleepy-v1** | Sleepy 原生纯文本格式，带 `chk` 完整性字段 |
+| WakeUp JSON | 供 WakeUp / Sleepy 各端导入 |
+| 分享文本 | 直接分享课表内容 |
+| ICS | 导入系统日历、Apple Calendar 等日历应用 |
+| Sleepy 原生（sleepy-v1） | 跨设备迁移 / 备份 |
 
-所有导入路径都先生成预览，确认后才写入。导出支持 WakeUp 兼容 JSON、分享文本、ICS、sleepy-v1 四种，可直接添加到系统日历（`calendarManager`），选范围、应用调休映射、设置日历提醒，预览确认后写入。
+导出页可直接把课程添加到系统日历（`calendarManager`）：选范围、应用调休映射、设置日历提醒，预览确认后写入。
 
-## 节假日与调休
+「通用设置 → 数据迁移」把全部课表、作息表、偏好和卡片配置打包为 `.sleepybackup`，恢复时选合并导入或覆盖导入；另支持 WebDAV 云备份，目录探测与建目录走 HMS rcp 协议栈。
 
-「通用设置 → 节假日调休设置」里切换年份、刷新法定节假日数据，设置节假日灰显、周末灰显、补班日豁免，也能添加、编辑、删除自定义日期段。灰显样式可选降透明度或删除线。
+---
 
-学校调休按当前课表设日期映射：放假日指定采用哪天的课程，补班日取源日课程。映射影响课表页、今日页、提醒推送、日历导入、灰显预览和全部卡片；删课表时映射一并清除。
+## 桌面卡片（4 类）
 
-## 备份与 WebDAV
+服务卡片通过单个 `FormExtensionAbility` 注册，卡片点击直接深链到对应课程详情。
 
-「通用设置 → 数据迁移」把全部课表、作息表、偏好和卡片配置打包为 `.sleepybackup`（上限 100MB），恢复时选合并导入或覆盖导入。另有 WebDAV 云备份（与 Android 端 `WebDavClient.kt` 同源）：配好服务器、目录、账号后可上传下载备份，目录探测与建目录走 HMS rcp 协议栈，字段口径与 Android 一致。
+| 卡片 | 尺寸 | 用途 |
+|---|---|---|
+| **Today** | 2×2 | 今日课程列表 |
+| **TwoDay** | 2×4 | 今天 + 明天双栏 |
+| **WeekGrid** | 4×4、2×4 | 完整时间网格 + 课程块 |
+| **WeekList** | 4×4 | 本周课程统计 + 名称缩略 |
 
-## 主题外观
+逐卡可配置：绑定某张课表或跟随当前表、课程原名或别名、竖排课名、分隔线开关、深浅色跟随系统。上课下课边界触发刷新，跨过节次边界卡片内容自动更新；配色与 app 主题实时同步。
 
-主题预设加自定义主题编辑器：可随机生成、从主色派生、或逐一设主交互色、次级强调、第三强调、表面中性色，实时预览，支持保存、重命名、删除。深浅模式可跟随系统或强制。周视图与网格的课程块缩放圆角、冲突样式（叠层/折角/侧栏）、节次表头三样式、文字显示与悬挂偏移都在「我的 → 外观与主题」调。主题变更同步刷新全部卡片。
+---
 
-## 语言切换
+## 课表管理与通用设置
 
-简中、繁中、英、日、西五种语言（六个资源目录，base 975 条、五个语言目录各 961 条文案，另有星期名等字符串数组）。设置页语言行切换即写偏好，提示重启后生效——ArkTS SDK 没有运行时热切换语义，这是平台限制；不选则跟随系统语言。
+「我的 → 所有课表」集中管理课表；「通用设置」收敛全局行为与外观以外的开关。
 
-## 与 Android 版的平台差异（如实）
+### 节假日与调休
 
-以 Android 为真源，以下差异全部有代码注释或台账在案：
+「通用设置 → 节假日调休设置」按教学周管理放假日段：切换年份、刷新法定节假日数据，设置节假日灰显、周末灰显、补班日豁免，可添加、编辑、删除自定义日期段。学校调休按当前课表设日期映射：放假日指定采用哪天的课程，补班日取源日课程；映射影响课表页、今日页、提醒、日历导入、灰显预览和全部卡片，删课表时映射一并清除。
 
-- 桌面卡片 4 类。Android 有 5 类，其中 WeekView 纯色网格缩略卡在鸿蒙端未单独成卡
+### 深色模式与自定义主题
+
+浅色 / 深色 / 跟随系统三种模式（「我的」→「外观与主题」），每套含 Light/Dark 配色。
+
+- **自定义主题编辑器**：随机生成、从主色派生、或逐一设主交互色、次级强调、第三强调、表面中性色，实时预览，支持保存、重命名、删除
+- **课表显示设置**：课程块缩放圆角、冲突样式（叠层/折角/侧栏）、节次表头三样式、文字显示与悬挂偏移
+
+---
+
+## 与 Android 版对齐边界
+
+以 Android 为行为真源。以下差异全部有代码注释或移植台账在案：
+
+### 平台能力差异
+
+- 桌面卡片 4 类；Android 的 WeekView 纯色网格缩略卡在鸿蒙端未单独成卡
 - 课前实况卡降级为持续通知形态（Android `FluidOutputStream` 实况在鸿蒙无对应物）
 - 周视图行高滑杆用数字步进器（鸿蒙无 RangeSlider 控件形态）
 - 快捷加课用底部弹层 QuickAddSheet，替代 Android 预填加课页的形态，功能等价
-- 语言切换需重启生效（SDK 无热切换语义）
-- 冲突择课浮层关闭无退出动画，横幅出现时整页内容下压一条横幅高度
-- 通知由 `reminderAgentManager` 排程时预计算，启动/回前台重排（Android 用 AlarmManager 运行时回调，鸿蒙代理通知无触发回调）
+- 语言切换重启后生效（SDK 无运行时热切换语义）
+- 冲突择课浮层关闭无退出动画，更新横幅出现时整页内容下压一条横幅高度
+- 通知由 `reminderAgentManager` 排程时预计算，启动/回前台重排；Android 用 AlarmManager 运行时回调，鸿蒙代理通知无触发回调
+- 大屏（tablet / 2in1）使用侧边导航与双栏布局，未复刻 Android 平板 master-detail 全形态
+
+### 明确不移植的 Android 专属能力
+
+- console / 调试子系统（用户裁决不移植）
+- OPPO 流体云、厂商授权链路
+- AlarmManager 精确提醒与 BootReceiver（由 reminderAgentManager 排程 + 启动对账替代）
+
+---
+
+## 关于
+
+入口在「我的」→「关于」，集中展示版本、作者与开源信息。
+
+| 区块 | 内容 |
+|---|---|
+| **版本信息** | 版本号 + 构建号（当前 1.0.68 / 10068），手动「获取更新」入口 |
+| **作者** | Lingion，点击跳 GitHub 主页 |
+| **开源地址** | github.com/lingion/sleepy-harmonyos，点击可跳转 |
+| **开源声明** | GPL-3.0 协议说明与教务协议研究的参考范围 |
+
+关于页提供手动更新检查；检查会访问更新服务，检查到新版本时先展示完整更新说明。
 
 ---
 
 ## 技术栈
 
 ```
-language        = ArkTS（严格模式：显式类型、禁 any/解构）
-ui              = ArkUI 声明式 + 服务卡片（ArkTS 卡片）
-runtime         = StageModel
-build           = hvigor (modelVersion 5.0.0) + hvigorw wrapper
-sdk             = 6.0.1(21)，编译用 6.0.1.112
-system_api      = relationalStore / preferences / reminderAgentManager /
-                  calendarManager / form_provider / form_extension_ability /
-                  webview / rcp (HMS RemoteCommunicationKit) / i18n
-third_party     = 零（oh-package 唯一依赖是仓内版本对齐清单 bom.json5）
+language        = ArkTS（严格模式）
+ui              = ArkUI 声明式 + ArkTS 服务卡片
+runtime         = StageModel (modelVersion 5.0.0)
+sdk             = 6.0.1(21)，编译 6.0.1.112
+storage         = relationalStore + preferences
+widgets         = form_provider / FormExtensionAbility
+notifications   = reminderAgentManager
+calendar        = calendarManager
+network         = rcp (HMS RemoteCommunicationKit, WebDAV PROPFIND/MKCOL)
+webview         = ArkWeb（教务登录）
+i18n            = 六语言目录（base 976 条，五个语言目录各 962 条）
+third_party     = 零
 ```
 
 ## 项目结构
@@ -164,41 +243,37 @@ Sleepy/                                      # 仓库根目录
 ├── AppScope/                                # 应用级配置 (app.json5 / 应用图标)
 ├── entry/src/main/
 │   ├── ets/
-│   │   ├── entryability/                    # EntryAbility 入口 (3 文件, 冷启动语言应用、外部分享深链)
-│   │   ├── pages/                           # 32 个页面文件 (MainPage 三页签壳层 + 全部设置页)
-│   │   │   └── imports/                     # 教务导入域 4 文件 (导入页/WebView 登录/学校选择/外部分享承接)
-│   │   ├── components/                      # 29 个共享组件 (CourseTableView / 各编辑器 / 卡片组件)
-│   │   ├── jw/                              # 149 个教务协议文件 (注册器 + 105 个解析器 + 支持层)
-│   │   ├── widgets/                         # 20 个文件 (ScheduleWidget + 4 类卡片 + 提醒排程 + 勿扰调度)
-│   │   ├── utils/                           # 30 个工具 (AppPrefs / HolidayGrey / WeekDisplayResolver / 系统日历…)
-│   │   ├── parser/                          # 5 个文件 (七格式识别 + 四格式导出 + sleepy-v1)
-│   │   ├── database/                        # 6 个文件 (relationalStore 数据库与 DAO)
-│   │   ├── model/                           # 9 个数据模型
-│   │   └── theme/                           # 6 个主题文件 (预设 / 自定义主题 / 色板)
+│   │   ├── entryability/                    # EntryAbility 入口（冷启动语言应用、外部分享深链）
+│   │   ├── pages/                           # 32 个页面文件（MainPage 三页签壳层 + 全部设置页）
+│   │   │   └── imports/                     # 教务导入域（导入页 / WebView 登录 / 学校选择 / 分享承接）
+│   │   ├── components/                      # 29 个共享组件（CourseTableView / 各编辑器）
+│   │   ├── jw/                              # 149 个教务协议文件（注册器 + 解析器 + 支持层）
+│   │   ├── widgets/                         # ScheduleWidget + 4 类卡片 + 提醒排程 + 勿扰调度
+│   │   ├── utils/                           # 30 个工具（AppPrefs / HolidayGrey / WeekDisplayResolver…）
+│   │   ├── parser/                          # 七格式识别 + 四格式导出 + sleepy-v1
+│   │   ├── database/                        # relationalStore 数据库与 DAO
+│   │   ├── model/                           # 数据模型
+│   │   └── theme/                           # 主题预设 / 自定义主题 / 色板
 │   ├── resources/
-│   │   ├── base/                            # 默认资源 (简体中文, string.json 975 条)
-│   │   ├── en_US es_ES ja_JP zh_CN zh_TW/   # 五个语言目录 (各 961 条 + 星期名数组)
-│   │   └── rawfile/                         # 打包资源
-│   └── module.json5                         # 模块清单: 权限 / 卡片注册 / 外部分享深链
-├── bom.json5                                # 版本对齐清单 (模块/页面/组件账目与源码统计)
-├── PLAN_code_alignment.md                   # 移植对齐计划 (分批任务与验收标准)
-├── build-profile.json5                      # 工程配置 (产品/模块/SDK)
-├── oh-package.json5                         # 包清单 (依赖仅 bom)
+│   │   ├── base/                            # 默认资源（简体中文）
+│   │   ├── en_US es_ES ja_JP zh_CN zh_TW/   # 五个语言目录
+│   │   └── rawfile/                         # 学校目录与城市边界数据
+│   └── module.json5                         # 权限 / 卡片注册 / 外部分享深链
+├── bom.json5                                # 版本对齐清单（模块账目与源码统计）
+├── PLAN_code_alignment.md                   # 移植对齐计划（分批任务与验收标准）
 ├── hvigorfile.ts + hvigorw                  # 构建脚本与 wrapper
-├── material/                                # 本地签名材料 (gitignore, 不入库)
 └── LICENSE                                  # GPL-3.0
 ```
+
+---
 
 ## 构建 & 安装
 
 ### 前置
 
-- DevEco Studio 6（含 SDK 6.0.1(21) 与内置 Node.js），或命令行 hvigor 环境
-- 一台 HarmonyOS NEXT 真机（API 21 起）与 `hdc`（DevEco 自带）
+安装 DevEco Studio 6（含 SDK 6.0.1(21) 与内置 Node.js）。真机安装需要 `hdc`（DevEco 自带）。
 
 ### 编译
-
-Linux / macOS：
 
 ```bash
 git clone https://github.com/lingion/sleepy-harmonyos.git
@@ -211,27 +286,39 @@ cd sleepy-harmonyos
 
 ### 安装
 
+在 DevEco Studio 里 File → Project Structure → Signing Configs 勾选 Automatically generate certificate 做本地调试签名，然后：
+
 ```bash
 hdc app install entry/build/default/outputs/default/entry-default-unsigned.hap
 ```
 
-签名：在 DevEco Studio 里 File → Project Structure → Signing Configs 勾选 Automatically generate certificate 做本地调试签名；本仓 `material/` 的调试证书仅本机使用，不入库。
-
-## 与 Android 版的关系
-
-Android 版仓库 [lingion/sleepy](https://github.com/lingion/sleepy) 是行为真源，鸿蒙版按文件对齐移植，对齐范围与验收口径见 [PLAN_code_alignment.md](PLAN_code_alignment.md)。功能取舍原则：能用 ArkUI 原生控件实现就用原生控件，不自绘 WebView、不自建对话框与滚动容器轮子。
+---
 
 ## 社区
 
-Bug 反馈和学校适配请开 [Issues](https://github.com/lingion/sleepy-harmonyos/issues)；鸿蒙端问题优先发这里，教务协议与学校目录问题也可以发到 [Android 版 Issues](https://github.com/lingion/sleepy/issues)。
+Bug 反馈和新学校适配请提交到 [Issues](https://github.com/lingion/sleepy-harmonyos/issues)；鸿蒙端问题优先发这里，教务协议与学校目录问题也可以发到 [Android 版 Issues](https://github.com/lingion/sleepy/issues)。
 
-即时聊天 QQ 群：`1063407652`（QQ 搜索群号 → 申请加入），与 Android 版同一个群。
+想聊天、提建议、第一时间了解新版本，可以加入 QQ 交流群（与 Android / iOS 版同群）：
 
-## License
+**QQ 群：`1063407652`**（在 QQ 中搜索群号 → 申请加入）
+
+不方便加群也没关系，[Discussions](https://github.com/lingion/sleepy-harmonyos/discussions) 里同样会认真回复。
+
+---
+
+## 文档
+
+- **[中文官网](https://sleepy.is-my.app/) / [English website](https://sleepy.is-my.app/en/)** — 产品介绍、学校目录与各平台入口
+- **[在线体验](https://sleepy.is-my.app/preview)** — 浏览器中体验网页版课表
+- **[Android 版](https://github.com/lingion/sleepy)** / **[iOS 版](https://github.com/lingion/sleepy-ios)** — 行为真源与 App Store 渠道
+
+---
+
+## 许可证
 
 [GPL-3.0](LICENSE)
 
-与 Android 版相同，以 GPL-3.0 发布。教务协议研究参考过的开源项目名单见 Android 版应用内「我的」→「关于」→「开源声明」。
+Sleepy 使用 GPL-3.0 发布。教务导入适配、协议研究和课表格式工作参考了多个开源项目，项目名称、许可证和参考范围见 Android 版应用内「我的 → 关于 → 开源声明」。
 
 ---
 
