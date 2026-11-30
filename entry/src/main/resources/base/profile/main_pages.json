@@ -4,11 +4,24 @@
     "pages/AllTablesPage",
     "pages/AddCoursePage",
     "pages/EditTablePage",
+    "pages/PeriodTablesPage",
+    "pages/PeriodTableEditPage",
     "pages/ExportPage",
     "pages/ReminderPage",
     "pages/AppearancePage",
+    "pages/CustomThemeEditorPage",
     "pages/GeneralSettingsPage",
     "pages/AboutPage",
-    "pages/imports/JwImportPage"
+    "pages/CourseListPage",
+    "pages/ScheduleDisplayPage",
+    "pages/PeriodHeaderSettingsPage",
+    "pages/HolidaySettingsPage",
+    "pages/BackupPage",
+    "pages/WidgetSettingsPage",
+    "pages/TableReminderPage",
+    "pages/DailyAgendaPage",
+    "pages/imports/JwImportPage",
+    "pages/imports/ExternalImportPage",
+    "pages/WidgetGalleryPage"
   ]
 }
