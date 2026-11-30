@@ -961,6 +961,7 @@
     {"name": "holiday_transfer_orphan_title", "value": "無効な振替設定"},
     {"name": "holiday_transfer_orphan_hint", "value": "対応する休日が存在しなくなりました（年切り替えや期間削除の残り）。手動で削除できます。"},
     {"name": "holiday_transfer_clear", "value": "削除"},
-    {"name": "location_permission_reason", "value": "「定位」をタップしたときに同じ都市の学校を検索するために使います。座標は保存されず、第三者に送信されません。"}
-  ]
+    {"name": "location_permission_reason", "value": "「定位」をタップしたときに同じ都市の学校を検索するために使います。座標は保存されず、第三者に送信されません。"},
+    {"name": "export_share_title", "value": "共有テキスト"},
+    {"name": "export_share_subtitle", "value": "短いテキスト形式、チャットツールに貼り付け可能"}  ]
 }

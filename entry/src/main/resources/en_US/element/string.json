@@ -961,6 +961,7 @@
     {"name": "holiday_transfer_orphan_title", "value": "Expired mappings"},
     {"name": "holiday_transfer_orphan_hint", "value": "The holiday day no longer exists (left over after a year switch or segment deletion). Clear manually."},
     {"name": "holiday_transfer_clear", "value": "Clear"},
-    {"name": "location_permission_reason", "value": "Used to find nearby schools when you tap Locate; coordinates are never stored or sent to third parties."}
-  ]
+    {"name": "location_permission_reason", "value": "Used to find nearby schools when you tap Locate; coordinates are never stored or sent to third parties."},
+    {"name": "export_share_title", "value": "Share as Text"},
+    {"name": "export_share_subtitle", "value": "Short text format, pasteable into any chat app"}  ]
 }

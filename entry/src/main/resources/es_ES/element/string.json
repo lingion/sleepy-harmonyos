@@ -961,6 +961,7 @@
     {"name": "holiday_transfer_orphan_title", "value": "Asignaciones caducadas"},
     {"name": "holiday_transfer_orphan_hint", "value": "El día festivo ya no existe (residuo tras cambiar de año o eliminar un tramo). Borra manualmente."},
     {"name": "holiday_transfer_clear", "value": "Borrar"},
-    {"name": "location_permission_reason", "value": "Se usa para buscar escuelas de la misma ciudad al tocar Localizar; las coordenadas no se guardan ni se envían a terceros."}
-  ]
+    {"name": "location_permission_reason", "value": "Se usa para buscar escuelas de la misma ciudad al tocar Localizar; las coordenadas no se guardan ni se envían a terceros."},
+    {"name": "export_share_title", "value": "Compartir como texto"},
+    {"name": "export_share_subtitle", "value": "Formato de texto breve, se puede pegar en cualquier app de chat"}  ]
 }

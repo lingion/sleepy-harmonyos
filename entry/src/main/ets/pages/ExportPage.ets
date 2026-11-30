@@ -6,8 +6,8 @@
  * 保留:
  *   - 选表(课表 / 独立作息表)
  *   - Sleepy 原生格式文件导出(sleepy-v1 文本, 走 parser/SleepyNativeExporter.ets)
- *   - Sleepy 原生格式分享文本(复制到剪贴板)
- *   - WakeUp 兼容 JSON 文件导出 / 分享文本
+ *   - 分享文本 = sleepy-v1 分享文本(复制到剪贴板, Android #180 同口径)
+ *   - WakeUp 兼容 JSON 文件导出
  *   - ICS 日历文件导出
  *   - 作息表单独导出(原生分享文本 / JSON 文件)
  *   - 添加到系统日历(选日历 / 选时间范围 / 提醒 / 第 1 节闹钟 / 预览 / 删除已导入日程)
@@ -34,7 +34,7 @@ import {
   SystemCalendarManager,
   hasCalendarPermissions
 } from '../utils/SystemCalendarManager';
-import { exportWakeUpJson, exportWakeUpShareText, exportIcs } from '../parser/ScheduleExporter';
+import { exportWakeUpJson, exportIcs } from '../parser/ScheduleExporter';
 import {
   exportNativeFile,
   exportNativeShareText,
@@ -275,12 +275,6 @@ struct ExportPage {
     await this.saveExportFile(fileName, exportWakeUpJson(table, this.courses));
   }
 
-  private doShareWakeUpText(): void {
-    const table: TimeTableEntity | null = this.currentTable();
-    if (table === null) return;
-    this.copyExportText(exportWakeUpShareText(table, this.courses));
-  }
-
   private async doExportIcsFile(): Promise<void> {
     const table: TimeTableEntity | null = this.currentTable();
     if (table === null) return;
@@ -424,19 +418,14 @@ struct ExportPage {
             this.doExportNativeFile();
           });
         Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.5);
-        this.ExportItem('share', $r('app.string.pg_native_share_title'),
-          $r('app.string.pg_native_share_sub'), () => {
-            this.doShareNativeText();
-          });
-        Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.5);
         this.ExportItem('code', $r('app.string.export_json_title'),
           $r('app.string.pg_wakeup_json_sub'), () => {
             this.doExportWakeUpFile();
           });
         Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.5);
-        this.ExportItem('share', $r('app.string.format_wakeup_share'),
-          $r('app.string.pg_wakeup_share_sub'), () => {
-            this.doShareWakeUpText();
+        this.ExportItem('share', $r('app.string.export_share_title'),
+          $r('app.string.export_share_subtitle'), () => {
+            this.doShareNativeText();
           });
         Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.5);
         this.ExportItem('calendar', $r('app.string.export_ics_title'),

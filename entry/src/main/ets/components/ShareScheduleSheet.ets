@@ -3,10 +3,10 @@
  * 对齐 Android ui/component/ShareScheduleSheet.kt (157L)
  *
  * 四个条目（Android 同款顺序）：
- *   1. Sleepy 原生格式 —— 分享文本，marker 包裹，接收方粘贴导入
- *   2. 分享文本 —— 同上（同源文本，最小体积）
- *   3. WakeUp JSON —— 文件导出
- *   4. ICS 日历 —— 文件导出
+ *   1. WakeUp JSON —— 文件导出
+ *   2. 分享文本 —— sleepy-v1 分享文本(复制到剪贴板)
+ *   3. ICS 日历 —— 文件导出
+ *   4. Sleepy 原生格式 —— sleepy-v1 分享文本(复制到剪贴板)
  */
 import { promptAction } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -15,7 +15,7 @@ import { common } from '@kit.AbilityKit';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { colors } from '../theme/Theme';
 import { exportWakeUpJson, exportIcs } from '../parser/ScheduleExporter';
-import { exportNativeShareTextFromTable, exportNativeFileFromTable } from '../parser/SleepyNativeExporter';
+import { exportNativeShareTextFromTable } from '../parser/SleepyNativeExporter';
 
 @Component
 export struct ShareScheduleSheet {
@@ -126,16 +126,6 @@ export struct ShareScheduleSheet {
     await this.saveFile(`sleepy_${this.tableName()}_${this.stamp()}.ics`, content);
   }
 
-  /** 原生格式文件导出（与分享文本同内容，文件形态带 crc32 校验行） */
-  private async exportNativeFile(): Promise<void> {
-    if (!this.table) {
-      return;
-    }
-    const content: string = exportNativeFileFromTable(
-      this.table, this.courses, this.table.importSourceJson, this.table.jwSchoolSourceJson);
-    await this.saveFile(`sleepy_${this.tableName()}_${this.stamp()}.txt`, content);
-  }
-
   build() {
     Stack() {
       if (!this.visible) {
@@ -151,17 +141,14 @@ export struct ShareScheduleSheet {
               .onClick(() => { this.hide(); });
           }.padding(20);
 
-          this.ExportItem($r('sys.symbol.star'), getContext(this).resourceManager.getStringSync($r('app.string.export_native_title')),
-            getContext(this).resourceManager.getStringSync($r('app.string.cmp_share_native_sub')), () => { this.shareNative(); });
-          this.Divider();
-          this.ExportItem($r('sys.symbol.doc_text'), getContext(this).resourceManager.getStringSync($r('app.string.cmp_native_file_title')),
-            getContext(this).resourceManager.getStringSync($r('app.string.cmp_native_file_sub')), () => { this.exportNativeFile(); });
-          this.Divider();
           this.ExportItem($r('sys.symbol.code'), 'WakeUp JSON',
             getContext(this).resourceManager.getStringSync($r('app.string.cmp_wakeup_json_sub')), () => { this.exportJson(); });
-          this.Divider();
+          this.ExportItem($r('sys.symbol.share'), getContext(this).resourceManager.getStringSync($r('app.string.export_share_title')),
+            getContext(this).resourceManager.getStringSync($r('app.string.export_share_subtitle')), () => { this.shareText(); });
           this.ExportItem($r('sys.symbol.calendar'), getContext(this).resourceManager.getStringSync($r('app.string.export_ics_title')),
             getContext(this).resourceManager.getStringSync($r('app.string.cmp_ics_sub')), () => { this.exportIcsFile(); });
+          this.ExportItem($r('sys.symbol.star'), getContext(this).resourceManager.getStringSync($r('app.string.export_native_title')),
+            getContext(this).resourceManager.getStringSync($r('app.string.cmp_share_native_sub')), () => { this.shareNative(); });
         }
         .width('100%')
         .backgroundColor(colors(this.isDark).surface)
