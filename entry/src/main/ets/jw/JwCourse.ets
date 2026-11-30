@@ -23,6 +23,12 @@ export interface JwCourse {
   endWeek: number;
   /** 0=每周 1=单周 2=双周 */
   type: number;
+  /** Actual clock times supplied by the school; empty for period-only schedules. */
+  startTime?: string;
+  endTime?: string;
+  /** 学分 — Android Float; undefined 与 Android 默认 0f 等价。 */
+  credit?: number;
+  note?: string;
 }
 
 /**
@@ -38,7 +44,11 @@ export function createJwCourse(
   endWeek: number,
   type: number = 0,
   room: string = '',
-  teacher: string = ''
+  teacher: string = '',
+  startTime: string = '',
+  endTime: string = '',
+  credit: number = 0,
+  note: string = ''
 ): JwCourse {
   return {
     name: name,
@@ -49,8 +59,27 @@ export function createJwCourse(
     endNode: endNode,
     startWeek: startWeek,
     endWeek: endWeek,
-    type: type
+    type: type,
+    startTime: startTime,
+    endTime: endTime,
+    credit: credit,
+    note: note
   };
+}
+
+/** Android JwCourse.hasActualTime 等价。 */
+export function jwCourseHasActualTime(course: JwCourse): boolean {
+  const startTime: string = course.startTime === undefined ? '' : course.startTime;
+  const endTime: string = course.endTime === undefined ? '' : course.endTime;
+  return startTime.length > 0 && endTime.length > 0;
+}
+
+/** Android JwCourse.isValidTimeRange 逐字符同 regex (matchEntire → ^...$ 锚定)。 */
+const CLOCK_TIME_SRC: string = '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$';
+
+export function jwCourseIsValidTimeRange(start: string, end: string): boolean {
+  const clockTime: RegExp = new RegExp(CLOCK_TIME_SRC);
+  return clockTime.test(start) && clockTime.test(end) && start < end;
 }
 
 /**

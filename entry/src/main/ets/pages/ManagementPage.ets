@@ -41,13 +41,13 @@ export struct ManagementPage {
       console.error('ManagementPage: init failed', e);
       const msg = e instanceof Error ? e.message : String(e);
       this.errorMessage = msg;
-      promptAction.showToast({ message: `初始化失败: ${msg}` });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_init_failed', msg)) });
     }
   }
 
   async reload(): Promise<void> {
     try {
-      if (!this.repo) throw new Error('课表数据尚未加载');
+      if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
       this.tables = await this.repo.getAllTables();
       this.currentTable = this.tables.find((table: TimeTableEntity) => table.isDefault) ?? this.tables[0] ?? null;
       if (this.currentTable) {
@@ -61,7 +61,7 @@ export struct ManagementPage {
       console.error('ManagementPage: reload failed', e);
       const msg = e instanceof Error ? e.message : String(e);
       this.errorMessage = msg;
-      promptAction.showToast({ message: `加载失败: ${msg}` });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_load_failed', msg)) });
     }
   }
 
@@ -69,13 +69,13 @@ export struct ManagementPage {
   // 名称用 default_table_with_num="默认%1$d"，重名则自增；startDate=上周一；仅当无表时 isDefault=true
   private async createTable(): Promise<void> {
     try {
-      if (!this.repo) throw new Error('课表数据尚未加载');
+      if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
       const existingNames = this.tables.map((t: TimeTableEntity): string => t.name);
       let index = this.tables.length + 1;
-      let name = `默认${index}`;
+      let name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num', index));
       while (existingNames.includes(name)) {
         index++;
-        name = `默认${index}`;
+        name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num', index));
       }
       const table = new TimeTableEntity();
       table.name = name;
@@ -87,13 +87,13 @@ export struct ManagementPage {
     } catch (e) {
       console.error('ManagementPage: createTable failed', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
-      promptAction.showToast({ message: `创建失败: ${this.errorMessage}` });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_create_failed', this.errorMessage)) });
     }
   }
 
   private openManualAdd(): void {
     if (!this.currentTable) {
-      promptAction.showToast({ message: '请先新建或导入一张课表' });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_no_table_yet')) });
       return;
     }
     if (this.onManualAddRequested) this.onManualAddRequested(this.currentTable.id);
@@ -101,7 +101,7 @@ export struct ManagementPage {
 
   private openEdit(): void {
     if (!this.currentTable) {
-      promptAction.showToast({ message: '请先新建或导入一张课表' });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_no_table_yet')) });
       return;
     }
     if (this.onEditRequested) this.onEditRequested(this.currentTable.id);
@@ -111,7 +111,7 @@ export struct ManagementPage {
     Stack() {
       Column() {
         // 标题 (对齐 Android headlineMedium)
-        Text('课表管理')
+        Text($r('app.string.manage_title'))
           .fontSize(26)
           .fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onBackground)
@@ -123,7 +123,7 @@ export struct ManagementPage {
             // ── 当前课表摘要卡 ──
             if (this.currentTable) {
               Column() {
-                Text('当前课表')
+                Text($r('app.string.manage_current_table'))
                   .fontSize(14)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(colors(this.isDark).primary);
@@ -132,7 +132,7 @@ export struct ManagementPage {
                   .fontWeight(FontWeight.Bold)
                   .fontColor(colors(this.isDark).onSurface)
                   .margin({ top: 6 });
-                Text(`开始日期: ${this.currentTable.startDate}  |  第${this.currentWeek}周  |  ${this.courseCount}门课`)
+                Text($r('app.string.pg_table_info_hm', this.currentTable.startDate, this.currentWeek, this.courseCount))
                   .fontSize(12)
                   .fontColor(colors(this.isDark).onSurfaceVariant)
                   .margin({ top: 6 });
@@ -145,10 +145,10 @@ export struct ManagementPage {
 
             // ── 4 个 ManageCard (整行可点击, 图标方块 + 标题/副标题) ──
             Column({ space: 12 }) {
-              this.ManageCard('square_and_arrow_up', '导入课表', '从文件 / 文本 / CSV 导入课表', () => { this.showImportSheet = true; });
-              this.ManageCard('sparkles', '新建课表', '创建一张空白课表，手动添加课程', () => { this.createTable(); });
-              this.ManageCard('plus', '手动添加课程', '直接添加一门课程到当前课表', () => { this.openManualAdd(); });
-              this.ManageCard('square_and_pencil', '编辑当前课表', '编辑当前课表名称、日期、节次时间', () => { this.openEdit(); });
+              this.ManageCard('square_and_arrow_up', $r('app.string.pg_import_card'), $r('app.string.pg_import_card_sub'), () => { this.showImportSheet = true; });
+              this.ManageCard('sparkles', $r('app.string.manage_new_table'), $r('app.string.manage_new_table_sub'), () => { this.createTable(); });
+              this.ManageCard('plus', $r('app.string.add_course_manual'), $r('app.string.pg_manual_add_sub'), () => { this.openManualAdd(); });
+              this.ManageCard('square_and_pencil', $r('app.string.manage_edit_current'), $r('app.string.manage_edit_current_sub'), () => { this.openEdit(); });
             }
 
             if (this.errorMessage) {
@@ -169,6 +169,9 @@ export struct ManagementPage {
         ImportSheet({
           visible: true,
           isDark: this.isDark,
+          // 新建课表语义 — 对齐 Android AddTableScreen 的 addingCourses = false
+          // (鸿蒙端当前没有"向指定课表加课"的入口, 保持新建课表模式)
+          addingCourses: false,
           onDismiss: () => { this.showImportSheet = false; },
           onJwImport: () => {
             this.showImportSheet = false;
@@ -188,7 +191,7 @@ export struct ManagementPage {
 
   // ManageCard: 44dp 圆角图标方块(primaryContainer底) + 标题/副标题, 整行 onClick
   @Builder
-  ManageCard(symbol: string, title: string, subtitle: string, onClick: () => void) {
+  ManageCard(symbol: string, title: ResourceStr, subtitle: ResourceStr, onClick: () => void) {
     Row() {
       Row() {
         SymbolGlyph($r(`sys.symbol.${symbol}`))

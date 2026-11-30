@@ -19,9 +19,12 @@ import { JwImportViewModel } from '../../jw/JwImportViewModel';
 import { PeriodInfo } from './JwWebViewLoginScreen';
 import { SchoolSelectScreen } from './SchoolSelectScreen';
 import { JwWebViewLoginScreen } from './JwWebViewLoginScreen';
-import { TimeTableEntity, DEFAULT_TIME_JSON } from '../../model/ScheduleData';
+import { TimeTableEntity, DEFAULT_TIME_JSON, CourseEntity } from '../../model/ScheduleData';
 import { SleepyDatabase } from '../../database/SleepyDatabase';
 import { ScheduleRepository } from '../../model/ScheduleRepository';
+import { CourseSelectionSheet, CourseSelectionResult } from '../../components/CourseSelectionSheet';
+import { STORAGE_KEY_IS_DARK } from '../../theme/Theme';
+import { touchRecentJwSchool } from '../../jw/RecentJwSchoolsPrefs';
 import { promptAction } from '@kit.ArkUI';
 import { router } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
@@ -67,6 +70,8 @@ struct JwImportPage {
   @State statusMsg: string = "";
   @State importFinished: boolean = false;
   @State catalogNoticeSchool: JwSchoolInfo | null = null;
+  // 深色模式 — 勾选弹窗要跟随全局主题
+  @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
 
   // 数据库实例（由 initDatabaseAndSchools 初始化）
   private db: SleepyDatabase | null = null;
@@ -79,6 +84,14 @@ struct JwImportPage {
   private configTimeJson: string = "";
   @State configRows: ImportTimeSlotRow[] = [];
   @State confirmError: string = "";
+
+  // 逐组勾选 — 对齐 Android JwImportActivity.kt 的 courseSelectionDone / CourseSelectionSheet 分支
+  // 解析成功后先弹勾选界面, 用户确认挑出的课程后才进落库流程。
+  @State showCourseSelection: boolean = false;
+  /** 待勾选的课程(解析后的全部课程, 未过滤) */
+  @State selectionCourses: CourseEntity[] = [];
+  /** 勾选确认后的课程集合(过滤结果), 落库只用这一份 */
+  @State selectedCourses: CourseEntity[] = [];
 
   // 配置对话框控制器
   private dialogController: CustomDialogController | null = null;
@@ -121,7 +134,7 @@ struct JwImportPage {
       console.info(`[JwImport] schools loaded: ${this.jwViewModel.schools.length}`);
     } catch (e) {
       console.error(`[JwImport] initDatabaseAndSchools failed: ${e}`);
-      this.errorMsg = '初始化失败，请检查 schools.json 资源文件';
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.pg_schools_init_failed'));
     }
   }
 
@@ -153,7 +166,7 @@ struct JwImportPage {
   // ─── WebView HTML 抓取回调（完整保留 Kotlin onHtmlCaptured）───
   private onHtmlCaptured = (html: string, school: JwSchoolInfo, periods: PeriodInfo[]): void => {
     console.log(`[JwImport] onHtmlCaptured htmlLen=${html.length} type=${school.type} periods=${periods.length}`);
-    this.statusMsg = "解析中…";
+    this.statusMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_parsing'));
     this.errorMsg = "";
 
     try {
@@ -161,7 +174,7 @@ struct JwImportPage {
       console.log(`[JwImport] parseHtml returned ${courses.length} courses`);
 
       if (courses.length === 0) {
-        this.errorMsg = "解析结果为空，请确认已到达「个人课表」页（而非首页/登录页）";
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.jw_parse_empty'));
         this.statusMsg = "";
         return;
       }
@@ -198,10 +211,12 @@ struct JwImportPage {
       this.confirmError = "";
       this.stage = Stage.ConfigureConfirm;
       this.statusMsg = "";
-      this.showConfigDialog();
+      // 2026-10-26 用户定令: 解析成功后先逐组勾选, 用户确认挑出的课程后才进导入确认。
+      // 对齐 Android JwImportActivity.kt 的 courseSelectionDone 分支。
+      this.openCourseSelection();
     } catch (e) {
       console.error(`[JwImport] parseHtml failed: ${e}`);
-      this.errorMsg = `解析失败: ${(e as Error).message}`;
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.pg_parse_failed_hm', (e as Error).message));
       this.statusMsg = "";
     }
   };
@@ -223,11 +238,11 @@ struct JwImportPage {
     Column() {
       // 标题区域
       Column() {
-        Text("确认课表节次")
+        Text($r('app.string.pg_confirm_periods'))
           .fontSize(SleepyTypography.titleLarge.fontSize)
           .fontWeight(FontWeight.Bold)
           .fontColor(IMPORT_PAGE_COLORS.onSurface)
-        Text(`${this.parsedCourses.length} 门课程`)
+        Text($r('app.string.export_course_count', this.selectedCourses.length))
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .fontColor(IMPORT_PAGE_COLORS.onSurfaceVariant)
           .margin({ top: 4 })
@@ -241,11 +256,11 @@ struct JwImportPage {
         Column() {
           // 学期起始日输入
           Column() {
-            Text("第一周从哪天开始")
+            Text($r('app.string.import_week_start'))
               .fontSize(SleepyTypography.bodySmall.fontSize)
               .fontColor(IMPORT_PAGE_COLORS.onSurfaceVariant)
               .padding({ bottom: 4 })
-            TextInput({ placeholder: "yyyy-MM-dd 如 2025-02-24", text: this.configStartDate })
+            TextInput({ placeholder: $r('app.string.pg_date_placeholder'), text: this.configStartDate })
               .width('100%')
               .height(40)
               .backgroundColor(IMPORT_PAGE_COLORS.surfaceContainerHigh)
@@ -261,7 +276,7 @@ struct JwImportPage {
           .margin({ bottom: 12 })
 
           // 节次时间编辑标题
-          Text("节次时间表")
+          Text($r('app.string.pg_periods_table_title'))
             .fontSize(SleepyTypography.titleSmall.fontSize)
             .fontWeight(FontWeight.Medium)
             .fontColor(IMPORT_PAGE_COLORS.onSurface)
@@ -335,17 +350,17 @@ struct JwImportPage {
 
       // 按钮区（完整保留 Kotlin confirmButton + dismissButton）
       Row() {
-        Button("返回")
+        Button($r('app.string.back'))
           .type(ButtonType.Normal)
           .backgroundColor(Color.Transparent)
           .fontColor(IMPORT_PAGE_COLORS.primary)
           .onClick(() => {
+            // 勾选在导入确认之前, "返回"退回勾选界面重新挑课程(不是丢弃整次导入)
             if (this.dialogController) this.dialogController.close();
-            this.stage = Stage.WebViewLogin;
-            this.parsedCourses = [];
+            this.openCourseSelection();
           })
 
-        Button("确认导入")
+        Button($r('app.string.jw_config_confirm'))
           .type(ButtonType.Normal)
           .backgroundColor(IMPORT_PAGE_COLORS.primary)
           .fontColor(IMPORT_PAGE_COLORS.onPrimary)
@@ -367,14 +382,14 @@ struct JwImportPage {
   private confirmImport(): void {
     // 验证起始日期格式
     if (!this.configStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(this.configStartDate)) {
-      this.confirmError = "日期格式应为YYYY-MM-DD";
+      this.confirmError = getContext(this).resourceManager.getStringSync($r('app.string.start_date_format'));
       return;
     }
 
     // 验证节次时间完整性
     const emptyRows = this.configRows.filter(r => !r.start || !r.end);
     if (emptyRows.length > 0) {
-      this.confirmError = `第 ${emptyRows[0].node} 节时间不能为空`;
+      this.confirmError = getContext(this).resourceManager.getStringSync($r('app.string.slot_time_required', emptyRows[0].node));
       return;
     }
 
@@ -385,18 +400,51 @@ struct JwImportPage {
       return !startValid || !endValid || r.start >= r.end;
     });
     if (invalidRows.length > 0) {
-      this.confirmError = `第 ${invalidRows[0].node} 节时间无效（开始须早于结束）`;
+      this.confirmError = getContext(this).resourceManager.getStringSync($r('app.string.slot_time_invalid', invalidRows[0].node));
       return;
     }
 
     this.confirmError = "";
     this.configTimeJson = buildTimeJsonFromRows(this.configRows);
-    this.statusMsg = "解析中…";
+    this.statusMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_parsing'));
 
     if (this.dialogController) this.dialogController.close();
 
-    // 执行导入（完整保留 Kotlin importAsNewTable 逻辑）
+    // 勾选已在解析成功后完成(见 onHtmlCaptured), 这里直接落库
     this.performImport();
+  }
+
+  // ─── 打开逐组勾选界面 ───
+  private openCourseSelection(): void {
+    // 课程实体在勾选前先建好(tableId 落库时才补), 保证 groupId 与落库一致
+    const entities: CourseEntity[] = this.jwViewModel.toCourseEntities(this.parsedCourses, 0, '#FF6750A4');
+    this.selectionCourses = entities;
+    this.showCourseSelection = true;
+    this.statusMsg = "";
+  }
+
+  // ─── 勾选确认 → 用过滤后的课程进导入确认 ───
+  // 对齐 Android JwImportActivity.kt 682-710 的 onConfirm 分支:
+  //   filtered = preview.parseResult.courses.filter { importCourseGroupKey(it) in selectedKeys }
+  //   filtered 为空 → 提示 import_selection_empty, 不进导入确认
+  private onCourseSelectionConfirmed(result: CourseSelectionResult): void {
+    this.showCourseSelection = false;
+    if (result.courses.length === 0) {
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_selection_empty'));
+      this.statusMsg = "";
+      return;
+    }
+    this.selectedCourses = result.courses;
+    this.showConfigDialog();
+  }
+
+  // ─── 勾选关闭 → 放弃本次导入 ───
+  private onCourseSelectionDismissed(): void {
+    this.showCourseSelection = false;
+    this.statusMsg = "";
+    this.stage = Stage.SelectSchool;
+    this.parsedCourses = [];
+    this.selectedCourses = [];
   }
 
   // ─── 执行实际导入操作（完整保留 Kotlin scope.launch 导入逻辑）───
@@ -409,13 +457,13 @@ struct JwImportPage {
 
       const school = this.parsedSchool;
       if (!school) {
-        this.errorMsg = "学校信息丢失";
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.pg_school_lost'));
         this.statusMsg = "";
         return;
       }
 
       if (!this.db) {
-        this.errorMsg = "数据库未初始化，请返回重试";
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.pg_db_not_init'));
         this.statusMsg = "";
         return;
       }
@@ -424,7 +472,7 @@ struct JwImportPage {
       this.repo = new ScheduleRepository(this.db);
 
       // 创建课表 → 插入课程（对应 Kotlin jwViewModel.importAsNewTable）
-      const tableName = `教务导入 - ${this.selectedSchool?.name || ''}`;
+      const tableName = getContext(this).resourceManager.getStringSync($r('app.string.jw_import_title', this.selectedSchool?.name || ''));
       const tableId = await this.repo.insertTable(new TimeTableEntity({
         name: tableName,
         startDate: this.configStartDate,
@@ -434,11 +482,29 @@ struct JwImportPage {
         isDefault: false
       }));
 
-      const entities = this.jwViewModel.toCourseEntities(this.parsedCourses, tableId, '#FF6750A4');
+      // 只落库用户勾选确认过的课程(过滤后的集合), 未勾选的课程不进库
+      // ArkTS 不支持结构化类型, 逐字段复制(与 ScheduleRepository.insertCoursesKeepingGroups 同写法)
+      const entities: CourseEntity[] = this.selectedCourses.map(
+        (c: CourseEntity): CourseEntity => {
+          const tagged: CourseEntity = new CourseEntity({
+            id: c.id, groupId: c.groupId, tableId: tableId, courseName: c.courseName,
+            teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
+            startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
+            type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+            isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
+            startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
+            fixedDate: c.fixedDate
+          });
+          return tagged;
+        });
       await this.repo.insertCourses(entities);
 
       console.log(`[JwImport] importAsNewTable tableId=${tableId} courses=${entities.length}`);
-      this.statusMsg = `成功导入 ${entities.length} 门课程`;
+      // Android JwImportActivity.kt:302 — 成功导入后把 stableKey 提进最近学校。
+      if (school) {
+        touchRecentJwSchool(school);
+      }
+      this.statusMsg = getContext(this).resourceManager.getStringSync($r('app.string.jw_import_success', entities.length));
       this.importFinished = true;
 
       // 延迟后自动返回（对应 Kotlin LaunchedEffect → finish()）
@@ -448,7 +514,7 @@ struct JwImportPage {
       }, 1500);
     } catch (e) {
       console.error(`[JwImport] import failed: ${e}`);
-      this.errorMsg = `导入失败: ${(e as Error).message}`;
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.pg_import_failed_hm', (e as Error).message));
       this.statusMsg = "";
     }
   }
@@ -463,7 +529,7 @@ struct JwImportPage {
             .fontSize(48)
             .fontColor(['#4CAF50'])
             .margin({ bottom: 12 })
-          Text("导入完成")
+          Text($r('app.string.pg_import_done'))
             .fontSize(SleepyTypography.titleLarge.fontSize)
             .fontWeight(FontWeight.Bold)
             .fontColor('#4CAF50')
@@ -497,7 +563,7 @@ struct JwImportPage {
         } else {
           // 回退：无选中学校时返回选择页
           Column() {
-            Text("加载中...")
+            Text($r('app.string.pg_loading_ascii'))
               .fontSize(SleepyTypography.bodyMedium.fontSize)
               .fontColor(IMPORT_PAGE_COLORS.onSurfaceVariant)
           }
@@ -561,19 +627,19 @@ struct JwImportPage {
               .fontColor(IMPORT_PAGE_COLORS.onSurface)
             Text(this.catalogNoticeSchool && isSchoolUnverified(this.catalogNoticeSchool)
               && schoolCanImport(this.catalogNoticeSchool, this.jwViewModel.supportsProtocol(this.catalogNoticeSchool.type))
-              ? "此入口和协议尚未在该校验证。你可以先尝试登录，结果可能不完整或无法导入。"
-              : "此学校尚无可尝试的已核实入口。可稍后再试或申请适配。")
+              ? $r('app.string.jw_catalog_unverified_message')
+              : $r('app.string.jw_catalog_pending_message'))
               .fontSize(SleepyTypography.bodyMedium.fontSize)
               .fontColor(IMPORT_PAGE_COLORS.onSurfaceVariant)
               .margin({ top: 8 })
             Row() {
-              Text("关闭")
+              Text($r('app.string.action_close'))
                 .fontSize(SleepyTypography.bodyMedium.fontSize)
                 .fontColor(IMPORT_PAGE_COLORS.onSurfaceVariant)
                 .onClick(() => { this.catalogNoticeSchool = null; })
               if (this.catalogNoticeSchool && isSchoolUnverified(this.catalogNoticeSchool)
                 && schoolCanImport(this.catalogNoticeSchool, this.jwViewModel.supportsProtocol(this.catalogNoticeSchool.type))) {
-                Text("仍要尝试")
+                Text($r('app.string.jw_catalog_try'))
                   .fontSize(SleepyTypography.bodyMedium.fontSize)
                   .fontColor(IMPORT_PAGE_COLORS.primary)
                   .fontWeight(FontWeight.Bold)
@@ -596,6 +662,17 @@ struct JwImportPage {
         .alignItems(HorizontalAlign.Center)
         .backgroundColor('#99000000')
         .onClick(() => { this.catalogNoticeSchool = null; })
+      }
+
+      // ── 逐组勾选弹窗 (对齐 Android JwImportActivity.kt CourseSelectionSheet 分支) ──
+      if (this.showCourseSelection) {
+        CourseSelectionSheet({
+          visible: true,
+          courses: this.selectionCourses,
+          isDark: this.isDark,
+          onConfirm: (result: CourseSelectionResult) => { this.onCourseSelectionConfirmed(result); },
+          onDismiss: () => { this.onCourseSelectionDismissed(); }
+        });
       }
     }
     .width('100%')

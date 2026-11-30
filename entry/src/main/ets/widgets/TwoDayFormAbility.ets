@@ -19,7 +19,7 @@ import {
   AppPrefs, resolveSchemePublic, courseColor,
   todayDayOfWeek, currentWeek,
   parseDate, formatDate, plusDays, dayOfWeek,
-  STR,
+  STR, initStr, widgetNodeText,
 } from './WidgetData';
 import { WidgetTableResolver } from './WidgetTableResolver';
 
@@ -29,6 +29,7 @@ const DOMAIN = 0x0001;
 export default class TwoDayFormAbility extends FormExtensionAbility {
   onAddForm(want: Want): formBindingData.FormBindingData {
     hilog.info(DOMAIN, TAG, 'onAddForm');
+    initStr(this.context);
     const context = this.context;
     const isDark = AppPrefs.isDarkMode(context);
     const themeKey = AppPrefs.getThemeKey(context);
@@ -41,6 +42,7 @@ export default class TwoDayFormAbility extends FormExtensionAbility {
   async onUpdateForm(formId: string): Promise<void> {
     hilog.info(DOMAIN, TAG, `onUpdateForm: ${formId}`);
     try {
+      initStr(this.context);
       const data = await this.loadTwoDayData(this.context);
       const scheme = resolveSchemePublic(data.themeKey, data.isDark);
 
@@ -58,7 +60,7 @@ export default class TwoDayFormAbility extends FormExtensionAbility {
           'startNode': c.startNode,
           'step': c.step,
           'timeStr': courseTimeString(c.startNode, c.step, d.timeJson, c.ownTime, c.startTime, c.endTime)
-            || `第${c.startNode}节`,
+            || widgetNodeText(c.startNode),
           'bgColor': courseColor(c.courseName, scheme),
         })),
       }));

@@ -26,6 +26,9 @@
 
 import { CourseEntity } from '../model/ScheduleData';
 import { DateUtils } from '../utils/DateUtils';
+import { detectVersion, parseNative, NativeParseResult, ParsedPeriodTable } from './SleepyNativeParser';
+import { Context } from '@kit.AbilityKit';
+import { prefsContextOrNull } from '../utils/AppPrefs';
 
 interface ParsedCourse {
   name?: string;
@@ -54,6 +57,23 @@ export interface ParseResult {
   tableName: string;
   startDate: string;
   courses: CourseEntity[];
+  /** 作息 JSON(ICS/sleepy-v1 收割时非空) */
+  timeJson?: string;
+  /** timeJson 覆盖的最大节次; 无 → 0 */
+  nodesPerDay?: number;
+  /** 输入里非空但没解析成功的行(前 40 字符) */
+  droppedLines?: string[];
+  /** 表级提示 */
+  warnings?: string[];
+  /** 总周数; 0 = 未声明 */
+  maxWeek?: number;
+  /** groupId 已由解析端权威生成, 落库必须绕过再分配 */
+  groupIdsAuthoritative?: boolean;
+  /** sleepy-v1 P 区块解析出的独立时间节次表 */
+  periodTable?: ParsedPeriodTable | null;
+  importSourceJson?: string;
+  comboScheduleJson?: string;
+  jwSchoolSourceJson?: string;
 }
 
 // ─── 入口 ─────────────────────────────────────────────────
@@ -76,6 +96,36 @@ export function parseSchedule(
   const body = (!trimmed.startsWith('{') && trimmed.includes('{'))
     ? trimmed.substring(trimmed.indexOf('{'))
     : trimmed;
+
+  // sleepy-v1 原生格式 (§6.2: 分派链最顶 — magic 行首锚定, 与其他 5 路判别子串零交集)
+  // 显式拒绝 v2: 用户的 "丢 v2 专有字段" 应有升级决策依据, 不静默尽力导入
+  const nativeVersion: number = detectVersion(trimmed);
+  if (nativeVersion > 1) {
+    // 用户可见错误走资源 (wc_native_version_too_new); Android 同位有近似文案但标点不同, 不复用其键
+    const ctx: Context | null = prefsContextOrNull();
+    throw new Error(ctx !== null
+      ? ctx.resourceManager.getStringByNameSync('wc_native_version_too_new', nativeVersion)
+      : 'nativeVersion=' + nativeVersion);
+  }
+  if (nativeVersion === 1) {
+    const native: NativeParseResult = parseNative(trimmed, defaultTableId, defaultColor, text);
+    const result: ParseResult = {
+      tableName: native.tableName,
+      startDate: native.startDate,
+      courses: native.courses,
+      timeJson: native.timeJson,
+      nodesPerDay: native.nodesPerDay,
+      droppedLines: native.droppedLines,
+      warnings: native.warnings,
+      maxWeek: native.maxWeek,
+      groupIdsAuthoritative: native.groupIdsAuthoritative,
+      periodTable: native.periodTable,
+      importSourceJson: native.importSourceJson,
+      comboScheduleJson: native.comboScheduleJson,
+      jwSchoolSourceJson: native.jwSchoolSourceJson
+    };
+    return result;
+  }
 
   if (body.includes('"courseDetailJson"')) {
     return parseWakeUpShareText(body, defaultTableId);

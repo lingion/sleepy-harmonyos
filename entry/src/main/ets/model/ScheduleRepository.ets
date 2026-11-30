@@ -1,5 +1,5 @@
 ﻿/**
- * ScheduleRepository — 1:1 翻译自 Kotlin ScheduleRepository.kt (130 lines)
+ * ScheduleRepository — 1:1 翻译自 Kotlin ScheduleRepository.kt (915 lines)
  *
  * 课表仓库 — 业务数据访问的唯一入口。
  * UI 层只调这个类，不直接碰 DAO。
@@ -11,8 +11,26 @@
  */
 
 import { SleepyDatabase, CourseDao, TimeTableDao } from '../database/SleepyDatabase';
+import { PeriodTableDao } from '../database/PeriodTableDao';
+import { ImportDraftDao } from '../database/ImportDraftDao';
+import { CalendarImportRecordDao } from '../database/CalendarImportRecordDao';
+import { CourseColorDao } from '../database/CourseColorDao';
 import { CourseEntity, TimeTableEntity } from './ScheduleData';
+import { PeriodTableEntity } from './PeriodTableData';
+import { ImportDraftEntity } from './ImportDraftData';
+import { CalendarImportRecordEntity } from './CalendarImportRecordData';
+import { CourseColorEntity, GLOBAL_TABLE_KEY } from './CourseColorData';
+import { UndoManager, UndoSnapshot } from './UndoManager';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
+import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
+import { Context } from '@kit.AbilityKit';
+import { knownNameToGroupId, normalizedImportGroups } from '../utils/ImportGroupPolicy';
+import * as CourseColorUtil from '../utils/CourseColorUtil';
+import { resolveThemeScheme } from '../theme/ThemeResolver';
+import {
+  getCourseColorModeWithoutContext, getCourseColorSeedHueWithoutContext,
+  getThemeKeyWithoutContext, isDarkModeWithoutContext, prefsContextOrNull
+} from '../utils/AppPrefs';
 
 /**
  * 简易 UUID 生成器 (等同 java.util.UUID.randomUUID())
@@ -28,6 +46,10 @@ function randomUUID(): string {
 export class ScheduleRepository {
   private courseDao: CourseDao;
   private tableDao: TimeTableDao;
+  private periodTableDao: PeriodTableDao;
+  private importDraftDao: ImportDraftDao;
+  private calendarImportRecordDao: CalendarImportRecordDao;
+  private courseColorDao: CourseColorDao;
 
   // 观察者注册表必须跨页面/跨 Repository 实例共享：
   // 添加课程页、导入页和课表页通常各自创建 Repository；如果使用实例字段，
@@ -48,6 +70,113 @@ export class ScheduleRepository {
   constructor(db: SleepyDatabase) {
     this.courseDao = db.courseDao!;
     this.tableDao = db.timeTableDao!;
+    this.periodTableDao = db.periodTableDao!;
+    this.importDraftDao = db.importDraftDao!;
+    this.calendarImportRecordDao = db.calendarImportRecordDao!;
+    this.courseColorDao = db.courseColorDao!;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  // 撤回 / 取消撤回 (对齐 Android ScheduleRepository.kt 第 29-103 行)
+  // ═══════════════════════════════════════════════════════════════════
+
+  /** 有可撤回的操作 — 对齐 Kotlin `val canUndo: Boolean get() = UndoManager.hasSnapshot` */
+  get canUndo(): boolean { return UndoManager.hasSnapshot; }
+
+  /** 有可取消的撤回 — 对齐 Kotlin `val canRedo: Boolean get() = UndoManager.hasRedoSnapshot` */
+  get canRedo(): boolean { return UndoManager.hasRedoSnapshot; }
+
+  /**
+   * 公开写方法执行前调用 — 拍下改动前的全库状态。
+   * 复合动作(如导入)入口先 `UndoManager.beginBatch()`, 批内只保首个快照=动作前时点。
+   *
+   * 对齐 Kotlin `private suspend fun captureForUndo()`。
+   */
+  private async captureForUndo(): Promise<void> {
+    UndoManager.capture(
+      await this.tableDao.getAll(),
+      await this.courseDao.getAll(),
+      (await this.tableDao.getDefault())?.id ?? null,
+      await this.periodTableDao.getAll()
+    );
+  }
+
+  /** 取一份当前库态 — 内部用: 给 undo / redo 的反向槽用。 */
+  private async snapshotCurrent(): Promise<UndoSnapshot> {
+    return new UndoSnapshot(
+      await this.periodTableDao.getAll(),
+      await this.tableDao.getAll(),
+      await this.courseDao.getAll(),
+      (await this.tableDao.getDefault())?.id ?? null
+    );
+  }
+
+  /**
+   * 把快照整库写回。
+   *
+   * 恢复顺序 period_tables → time_tables → courses(issue#40)。
+   * time_tables.periodTableId 指向 period_tables.id — 先插 periodTables
+   * 保证引用目标先存在; 先课程后课表会触发外键约束闪退。
+   *
+   * 对齐 Kotlin `private suspend fun applySnapshot(snap)`(Room 的 withTransaction
+   * 在鸿蒙端没有等价物 — 按顺序写, 中途失败不回滚, 但每张表的清空+重插
+   * 各自是独立语句, 失败时库处于中间态; 撤回是本地恢复动作, 风险可接受)。
+   */
+  private async applySnapshot(snap: UndoSnapshot): Promise<void> {
+    await this.courseDao.deleteAll();
+    await this.tableDao.deleteAll();
+    await this.periodTableDao.deleteAll();
+    await this.periodTableDao.insertAll(snap.periodTables);
+    await this.tableDao.insertAll(snap.tables);
+    await this.courseDao.insertAllKeepingIds(snap.courses);
+    if (snap.defaultTableId !== null) {
+      await this.tableDao.setDefault(snap.defaultTableId);
+    }
+  }
+
+  /**
+   * 撤回最近一次改动: 清三表→按外键顺序重插快照→恢复 default→刷 widget/通知。
+   * false = 无可撤回。
+   *
+   * 对齐 Kotlin `suspend fun restoreLastSnapshot(): Boolean`。
+   */
+  async restoreLastSnapshot(): Promise<boolean> {
+    const undoSnap: UndoSnapshot | null = UndoManager.poll();
+    if (undoSnap === null) return false;
+    // 把「撤回前」库态(=当前库态)落入 redo 槽, 用户点取消撤回时再恢复回去。
+    const redoSnap: UndoSnapshot = await this.snapshotCurrent();
+    UndoManager.restoring = true;
+    try {
+      await this.applySnapshot(undoSnap);
+    } finally {
+      UndoManager.restoring = false;
+    }
+    UndoManager.recordRedo(redoSnap);
+    this.onDataChanged();
+    return true;
+  }
+
+  /**
+   * 取消最近一次撤回: redo 槽快照恢复回库, undo 槽收回当前库态。
+   * false = 无可取消。
+   *
+   * 对齐 Kotlin `suspend fun redoLastUndo(): Boolean`。
+   */
+  async redoLastUndo(): Promise<boolean> {
+    const redoSnap: UndoSnapshot | null = UndoManager.pollRedo();
+    if (redoSnap === null) return false;
+    const undoSnap: UndoSnapshot = await this.snapshotCurrent();
+    UndoManager.restoring = true;
+    try {
+      await this.applySnapshot(redoSnap);
+    } finally {
+      UndoManager.restoring = false;
+    }
+    // 把「刚恢复到的 redo 起点之前那一刻」重新填回 undo 槽,
+    // 用户再次点撤回应能回到「被我们撤回来的那次修改之前的库态」。
+    UndoManager.reinsertForRedoSymmetry(undoSnap);
+    this.onDataChanged();
+    return true;
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -111,6 +240,8 @@ export class ScheduleRepository {
    * 若 isDefault=true 或这是第一个课表，自动设为默认
    */
   async insertTable(table: TimeTableEntity): Promise<number> {
+    // 建表前拍快照 — 撤回后这张表不该存在(对齐 Android insertTable 的 captureForUndo)
+    await this.captureForUndo();
     const databaseId = await this.tableDao.insert(table);
     // Previewer mock may return 0 and not persist rows. Use a positive local id
     // and mirror the row so UI navigation can still be tested end-to-end.
@@ -136,14 +267,22 @@ export class ScheduleRepository {
       this.notifyTable(id);
       this.notifyWidget();
     } catch (e) {
-      console.error(`[ScheduleRepository] insertTable post-ops failed: ${e instanceof Error ? e.message : String(e)}`);
-      throw new Error(`课表创建后设置失败 (id=${id}): ${e instanceof Error ? e.message : String(e)}`);
+      const detail: string = e instanceof Error ? e.message : String(e);
+      console.error(`[ScheduleRepository] insertTable post-ops failed: ${detail}`);
+      // 用户可见的错误文案走资源 (wc_repo_insert_post_failed), 按当前语言取;
+      // 资源上下文不可用时只抛原始错误信息, 不再拼旧中文模板
+      const ctx: Context | null = prefsContextOrNull();
+      throw new Error(ctx !== null
+        ? ctx.resourceManager.getStringByNameSync('wc_repo_insert_post_failed', id, detail)
+        : detail);
     }
     return id;
   }
 
   /** 等同 Kotlin: suspend fun updateTable(table: TimeTableEntity) */
   async updateTable(table: TimeTableEntity): Promise<void> {
+    // 改课表前拍快照 — 撤回后课表回到改之前(对齐 Android updateTable 的 captureForUndo)
+    await this.captureForUndo();
     await this.tableDao.update(table);
     this.notifyAllTables();
     this.notifyTable(table.id);
@@ -152,13 +291,21 @@ export class ScheduleRepository {
 
   /** 等同 Kotlin: suspend fun deleteTable(id: Long) */
   async deleteTable(id: number): Promise<void> {
+    // 删表前拍快照 — 撤回后这张表连同它的课一起回来(对齐 Android deleteTable)
+    await this.captureForUndo();
     await this.tableDao.deleteById(id);
     this.notifyAllTables();
     this.notifyTable(id);
     this.notifyWidget();
   }
 
-  /** 等同 Kotlin: suspend fun setDefault(id: Long) */
+  /**
+   * 等同 Kotlin: suspend fun setDefault(id: Long)
+   *
+   * v7.10.16i 不捕获快照: 切表(选择哪个表是当前表)是导航动作, 不是课表数据改动 —
+   * 捕获会让撤回键亮起、点了把用户切回原表(用户 2026-09-03「撤回键不是返回键」)。
+   * 导入建新表路径的快照由同批内的 insertTable/insertCourses 捕获, 不受影响。
+   */
   async setDefault(id: number): Promise<void> {
     await this.tableDao.setDefault(id);
     this.notifyAllTables();
@@ -223,11 +370,25 @@ export class ScheduleRepository {
   }
 
   /**
+   * 全库课程 — 等同 Kotlin `ScheduleRepository.getAllCourses()` (courseDao.getAll())。
+   *
+   * 用途: 课程配色重排要按全库 groupId (不分课表) 编排色相 —— 色相跟课程身份走,
+   * 与课表无关 (course_colors 表键恒为 __global__)。
+   */
+  async getAllCourses(): Promise<CourseEntity[]> {
+    const courses: CourseEntity[] = await this.courseDao.getAll();
+    return courses.length > 0 ? courses : ScheduleRepository.previewCourses.slice();
+  }
+
+  /**
    * 等同 Kotlin: suspend fun insertCourse(course: CourseEntity): Long
    * 插入后通知 Widget 更新
    */
   async insertCourse(course: CourseEntity): Promise<number> {
+    // 加课前拍快照 — 撤回后这门课不该存在(对齐 Android insertCourse 的 captureForUndo)
+    await this.captureForUndo();
     const id = await this.courseDao.insert(course);
+    await this.persistNewGroupHuesForNewRows([course]);
     this.notifyWidget();
     this.notifyCoursesForTable(course.tableId);
     return id;
@@ -238,7 +399,10 @@ export class ScheduleRepository {
    * 自动给每门课分配 groupId：同名+同tableId 的课程共享一个 groupId
    */
   async insertCourses(courses: CourseEntity[]): Promise<number[]> {
-    const withGroupIds = this.assignGroupIds(courses);
+    // 批量加课前拍快照 — 对齐 Android insertCourses 的 captureForUndo
+    await this.captureForUndo();
+    const roster: Map<string, string> = await this.knownNameRoster();
+    const withGroupIds: CourseEntity[] = this.assignGroupIds(courses, roster);
     const ids = await this.courseDao.insertAll(withGroupIds);
     const finalIds: number[] = [];
     for (let i = 0; i < withGroupIds.length; i++) {
@@ -250,6 +414,7 @@ export class ScheduleRepository {
         ScheduleRepository.previewCourses.push(withGroupIds[i]);
       }
     }
+    await this.persistNewGroupHuesForNewRows(withGroupIds);
     this.notifyWidget();
     const tableIds = new Set(courses.map(c => c.tableId));
     for (const tid of tableIds) {
@@ -258,8 +423,62 @@ export class ScheduleRepository {
     return finalIds;
   }
 
+  /**
+   * 等同 Kotlin: suspend fun insertCoursesKeepingGroups(courses: List<CourseEntity>)
+   * 绕过认亲与 groupId 再分配 — 行自带 groupId 原样落库。
+   * 权威分区(sleepy-v1 token 分区)必须走这条路, 否则分区会被静默合并。
+   */
+  async insertCoursesKeepingGroups(courses: CourseEntity[]): Promise<number[]> {
+    // 批量加课前拍快照 — 对齐 Android insertCoursesKeepingGroups 的 captureForUndo
+    await this.captureForUndo();
+    const rows: CourseEntity[] = courses.map((c: CourseEntity): CourseEntity => {
+      const copy: CourseEntity = new CourseEntity({
+        id: c.id, groupId: c.groupId, tableId: c.tableId, courseName: c.courseName,
+        teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
+        startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
+        type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+        isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
+        startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
+        fixedDate: c.fixedDate
+      });
+      if (copy.groupId.trim().length === 0) {
+        copy.groupId = randomUUID();
+      }
+      return copy;
+    });
+    const ids = await this.courseDao.insertAll(rows);
+    const finalIds: number[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const databaseId = ids[i];
+      const id = databaseId > 0 ? databaseId : ScheduleRepository.previewNextCourseId++;
+      rows[i].id = id;
+      finalIds.push(id);
+      if (databaseId <= 0) {
+        ScheduleRepository.previewCourses.push(rows[i]);
+      }
+    }
+    // 权威分区导入同样会产生新组 → 也要补持久色相 (spec §2.3 时机4 / §2.4)
+    await this.persistNewGroupHuesForNewRows(rows);
+    this.notifyWidget();
+    const tableIds = new Set(courses.map(c => c.tableId));
+    for (const tid of tableIds) {
+      this.notifyCoursesForTable(tid);
+    }
+    return finalIds;
+  }
+
+  /**
+   * 全库同名课 → 旧 groupId 名册 — 认亲(spec §2.4)。
+   * 同名冲突取首个(按 id 升序), 结果确定。
+   */
+  async knownNameRoster(): Promise<Map<string, string>> {
+    return knownNameToGroupId(await this.courseDao.getAll());
+  }
+
   /** 等同 Kotlin: suspend fun updateCourse(course: CourseEntity) */
   async updateCourse(course: CourseEntity): Promise<void> {
+    // 改课前拍快照 — 撤回后课程回到改之前(对齐 Android updateCourse 的 captureForUndo)
+    await this.captureForUndo();
     await this.courseDao.update(course);
     this.notifyWidget();
     this.notifyCoursesForTable(course.tableId);
@@ -279,6 +498,9 @@ export class ScheduleRepository {
    */
   async updateCourseGroup(tableId: number, groupId: string, newCourses: CourseEntity[]): Promise<void> {
     try {
+      // 改课组前拍快照 — 撤回后整组课回到改之前
+      // (对齐 Android saveCourseDraft 事务内的 captureForUndo)
+      await this.captureForUndo();
       await this.courseDao.deleteByGroupId(tableId, groupId);
       await this.courseDao.insertAll(newCourses);
       this.notifyWidget();
@@ -286,13 +508,19 @@ export class ScheduleRepository {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error(`[ScheduleRepository] updateCourseGroup failed: ${msg}`);
-      // 重新抛出，让调用方 ViewModel 的 try/catch 捕获并展示错误
-      throw new Error(`更新课程组失败: ${msg}`);
+      // 重新抛出，让调用方 ViewModel 的 try/catch 捕获并展示错误;
+      // 展示文案走资源 (wc_repo_update_group_failed), 按当前语言取
+      const ctx: Context | null = prefsContextOrNull();
+      throw new Error(ctx !== null
+        ? ctx.resourceManager.getStringByNameSync('wc_repo_update_group_failed', msg)
+        : msg);
     }
   }
 
   /** 等同 Kotlin: suspend fun deleteCourse(id: Long) */
   async deleteCourse(id: number): Promise<void> {
+    // 删课前拍快照 — 撤回后这门课回来(对齐 Android deleteCourse 的 captureForUndo)
+    await this.captureForUndo();
     const course = await this.courseDao.getById(id);
     await this.courseDao.deleteById(id);
     this.notifyWidget();
@@ -301,6 +529,8 @@ export class ScheduleRepository {
 
   /** 等同 Kotlin: suspend fun deleteCourseGroup(tableId: Long, groupId: String) */
   async deleteCourseGroup(tableId: number, groupId: string): Promise<void> {
+    // 删课组前拍快照 — 撤回后整组课回来(对齐 Android deleteCourseGroup 的 captureForUndo)
+    await this.captureForUndo();
     await this.courseDao.deleteByGroupId(tableId, groupId);
     this.notifyWidget();
     this.notifyCoursesForTable(tableId);
@@ -315,12 +545,417 @@ export class ScheduleRepository {
   /**
    * 等同 Kotlin: suspend fun replaceCourses(tableId: Long, courses: List<CourseEntity>)
    * 覆盖式导入（先删后插）
+   *
+   * authoritativeGroups = true 时保留解析端已生成的 groupId(sleepy-v1 token 分区)。
    */
-  async replaceCourses(tableId: number, courses: CourseEntity[]): Promise<void> {
-    const withGroupIds = this.assignGroupIds(courses);
+  async replaceCourses(tableId: number, courses: CourseEntity[], authoritativeGroups: boolean = false): Promise<void> {
+    // 覆盖导入前拍快照 — 撤回后目标表回到覆盖前
+    // (对齐 Android updateImportedCourses 事务内的 captureForUndo)
+    await this.captureForUndo();
+    const withGroupIds: CourseEntity[] = authoritativeGroups
+      ? courses.map((c: CourseEntity): CourseEntity => {
+        const copy: CourseEntity = new CourseEntity({
+          id: c.id, groupId: c.groupId, tableId: c.tableId, courseName: c.courseName,
+          teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
+          startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
+          type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+          isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
+          startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
+          fixedDate: c.fixedDate
+        });
+        if (copy.groupId.trim().length === 0) {
+          copy.groupId = randomUUID();
+        }
+        return copy;
+      })
+      : this.assignGroupIds(courses, await this.knownNameRoster());
     await this.courseDao.replaceAll(tableId, withGroupIds);
+    // 覆盖导入会产生新组 → 也要补持久色相 (spec §2.3 时机4 / §2.4)
+    await this.persistNewGroupHuesForNewRows(withGroupIds);
     this.notifyWidget();
     this.notifyCoursesForTable(tableId);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  // PeriodTable (issue#40 独立时间节次表)
+  // ═══════════════════════════════════════════════════════════════════
+
+  /** 等同 Kotlin: suspend fun getAllPeriodTables(): List<PeriodTableEntity> */
+  async getAllPeriodTables(): Promise<PeriodTableEntity[]> {
+    return this.periodTableDao.getAll();
+  }
+
+  /** 等同 Kotlin: suspend fun getPeriodTable(id: Long): PeriodTableEntity? */
+  async getPeriodTable(id: number): Promise<PeriodTableEntity | null> {
+    return this.periodTableDao.getById(id);
+  }
+
+  /** 等同 Kotlin: fun observeAllPeriodTables(): Flow<List<PeriodTableEntity>> */
+  observeAllPeriodTables(onChange: (tables: PeriodTableEntity[]) => void): () => void {
+    return this.periodTableDao.observeAll(onChange);
+  }
+
+  /**
+   * 有效时间节次表解析 — 绑定表存在 → 返回它;
+   * 绑定指向已删除的 id 或未绑定 → null, 调用方回退自身兼容列。
+   */
+  async effectivePeriodTable(tableId: number): Promise<PeriodTableEntity | null> {
+    const table: TimeTableEntity | null = await this.tableDao.getById(tableId);
+    if (table === null) return null;
+    const boundId: number | null = table.periodTableId;
+    if (boundId === null) return null;
+    return this.periodTableDao.getById(boundId);
+  }
+
+  /** 新建时间节次表, 返回新 id */
+  async insertPeriodTable(table: PeriodTableEntity): Promise<number> {
+    // 建作息表前拍快照 — 撤回后这张作息表不该存在
+    // (对齐 Android insertPeriodTable 的 captureForUndo)
+    await this.captureForUndo();
+    const now: number = Date.now();
+    if (table.createdAt === 0) {
+      table.createdAt = now;
+      table.updatedAt = now;
+    }
+    return this.periodTableDao.insert(table);
+  }
+
+  /** 复制时间节次表 — 原表与原绑定关系零改动, 返回新副本 id。源不存在返回 -1 */
+  async copyPeriodTable(sourceId: number): Promise<number> {
+    return this.copyPeriodTableAs(sourceId, '');
+  }
+
+  /** 按指定名复制时间节次表 — 返回新副本 id, 源不存在返回 -1 */
+  async copyPeriodTableAs(sourceId: number, newName: string): Promise<number> {
+    const src: PeriodTableEntity | null = await this.periodTableDao.getById(sourceId);
+    if (src === null) return -1;
+    // 复制前拍快照 — 撤回后副本消失, 原表原样
+    // (对齐 Android copyPeriodTable / copyPeriodTableAs 的 captureForUndo)
+    await this.captureForUndo();
+    const copy: PeriodTableEntity = new PeriodTableEntity({
+      id: 0,
+      name: newName === '' ? src.name : newName,
+      nodesPerDay: src.nodesPerDay,
+      timeJson: src.timeJson,
+      smartConfigJson: src.smartConfigJson,
+      comboScheduleJson: src.comboScheduleJson,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
+    return this.periodTableDao.insert(copy);
+  }
+
+  /** 修改时间节次表内容 — 更新实体 + updatedAt */
+  async updatePeriodTable(table: PeriodTableEntity): Promise<void> {
+    // 改作息表前拍快照 — 撤回后作息回到改之前
+    // (对齐 Android updatePeriodTable / savePeriodTable 的 captureForUndo)
+    await this.captureForUndo();
+    table.updatedAt = Date.now();
+    await this.periodTableDao.update(table);
+  }
+
+  /** 删除时间节次表 — 返回是否真的删掉了 */
+  async deletePeriodTable(id: number): Promise<boolean> {
+    const existing: PeriodTableEntity | null = await this.periodTableDao.getById(id);
+    if (existing === null) return false;
+    // 删作息表前拍快照 — 撤回后作息表回来
+    // (对齐 Android deletePeriodTable 的 captureUndo)
+    await this.captureForUndo();
+    await this.periodTableDao.deleteById(id);
+    return true;
+  }
+
+  /** 引用此时间节次表的课表数量 */
+  async boundTableCount(periodTableId: number): Promise<number> {
+    return this.periodTableDao.boundTableCount(periodTableId);
+  }
+
+  /** 绑定到指定作息表的全部课表 */
+  async getTablesBoundTo(periodTableId: number): Promise<TimeTableEntity[]> {
+    return this.tableDao.getAllBoundTo(periodTableId);
+  }
+
+  /**
+   * 绑定/解绑独立作息表 — 绑定是单向指针, 不改本课表的兼容列。
+   * 首次绑定(null → 非 null)时把兼容列存入 preBindSnapshotJson;
+   * 解绑时恢复首次绑定前的兼容列并清空快照。
+   */
+  async bindPeriodTable(timeTableId: number, periodTableId: number | null): Promise<void> {
+    const table: TimeTableEntity | null = await this.tableDao.getById(timeTableId);
+    if (table === null) return;
+    if (periodTableId !== null) {
+      const target: PeriodTableEntity | null = await this.periodTableDao.getById(periodTableId);
+      if (target === null) return;
+    }
+    if (table.periodTableId === periodTableId) return;
+    // 绑定/解绑前拍快照 — 撤回后绑定关系回到绑之前
+    // (对齐 Android bindPeriodTable 的 captureForUndo)
+    await this.captureForUndo();
+    let next: TimeTableEntity;
+    if (table.periodTableId === null && periodTableId !== null) {
+      next = TimeTableEntity.snapshotForBind(table, periodTableId);
+    } else if (table.periodTableId !== null && periodTableId === null) {
+      next = TimeTableEntity.restoredForUnbind(table);
+    } else {
+      next = new TimeTableEntity({
+        id: table.id, name: table.name, startDate: table.startDate, maxWeek: table.maxWeek,
+        nodesPerDay: table.nodesPerDay, timeJson: table.timeJson, color: table.color,
+        isDefault: table.isDefault, smartConfigJson: table.smartConfigJson, createdAt: table.createdAt,
+        periodTableId: periodTableId, preBindSnapshotJson: table.preBindSnapshotJson,
+        reminderEnabled: table.reminderEnabled, reminderOverride: table.reminderOverride,
+        importSourceJson: table.importSourceJson, jwSchoolSourceJson: table.jwSchoolSourceJson,
+        jwSchoolSourceVerified: table.jwSchoolSourceVerified
+      });
+    }
+    await this.tableDao.update(next);
+    this.notifyAllTables();
+    this.notifyTable(timeTableId);
+    this.notifyWidget();
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  // ImportDraft (issue#39 导入草稿)
+  // ═══════════════════════════════════════════════════════════════════
+
+  /** 等同 Kotlin: suspend fun get(id: String): ImportDraftEntity? */
+  async getImportDraft(id: string): Promise<ImportDraftEntity | null> {
+    return this.importDraftDao.getById(id);
+  }
+
+  /** 等同 Kotlin: suspend fun getAll(): List<ImportDraftEntity> */
+  async getAllImportDrafts(): Promise<ImportDraftEntity[]> {
+    return this.importDraftDao.getAll();
+  }
+
+  /** 保存草稿 — id 由调用方提供, 同一 id 重试幂等 */
+  async saveImportDraft(draft: ImportDraftEntity): Promise<void> {
+    await this.importDraftDao.upsert(draft);
+  }
+
+  /** 更新草稿内容 */
+  async updateImportDraft(draft: ImportDraftEntity): Promise<void> {
+    await this.importDraftDao.update(draft);
+  }
+
+  /** 删除草稿 */
+  async deleteImportDraft(id: string): Promise<void> {
+    await this.importDraftDao.deleteById(id);
+  }
+
+  /** 清空全部草稿 */
+  async clearAllImportDrafts(): Promise<void> {
+    await this.importDraftDao.deleteAll();
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  // CalendarImportRecord (系统日历导入记录)
+  // ═══════════════════════════════════════════════════════════════════
+
+  /** 某课表下由 Sleepy 管理的全部日历事件记录 */
+  async getCalendarImportRecords(tableId: number): Promise<CalendarImportRecordEntity[]> {
+    return this.calendarImportRecordDao.forTable(tableId);
+  }
+
+  /** 按 (课表, 课程, 日期, 日历) 四元组查唯一记录 */
+  async findCalendarImportRecord(
+    tableId: number, courseId: number, eventDate: string, calendarId: number
+  ): Promise<CalendarImportRecordEntity | null> {
+    return this.calendarImportRecordDao.find(tableId, courseId, eventDate, calendarId);
+  }
+
+  /** 写入/覆盖一条日历导入记录 */
+  async upsertCalendarImportRecord(record: CalendarImportRecordEntity): Promise<number> {
+    return this.calendarImportRecordDao.upsert(record);
+  }
+
+  /** 删除一条日历导入记录 */
+  async deleteCalendarImportRecord(id: number): Promise<void> {
+    await this.calendarImportRecordDao.deleteById(id);
+  }
+
+  /** 清空某课表的全部日历导入记录 */
+  async deleteCalendarImportRecordsForTable(tableId: number): Promise<void> {
+    await this.calendarImportRecordDao.deleteForTable(tableId);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  // CourseColor (课程持久色相)
+  // ═══════════════════════════════════════════════════════════════════
+
+  /**
+   * 刷新渲染用持久色相快照 — 对齐 Android `CourseHueStore.refresh(ctx)`。
+   *
+   * CLASSIC 档 → 空快照 (红线: 渲染零变化, 走 stableHue 老路径);
+   * 其它档 → 直读 course_colors 表并写入进程级快照, 订阅方 (@StorageProp
+   * STORAGE_KEY_COURSE_HUE_VERSION) 随之重渲染。
+   *
+   * 失败语义: 读表失败 → 空快照 → 全线回落 stableHue。配色是增值数据,
+   * 任何异常不得影响课程渲染主流程。
+   */
+  async refreshCourseHueSnapshot(): Promise<Map<string, number>> {
+    try {
+      const mode: number = getCourseColorModeWithoutContext();
+      if (mode === CourseColorUtil.COURSE_COLOR_MODE_CLASSIC) {
+        CourseColorUtil.CourseHueStore.clear();
+        return new Map<string, number>();
+      }
+      const map: Map<string, number> = await this.courseColorDao.getHueMap(GLOBAL_TABLE_KEY);
+      CourseColorUtil.CourseHueStore.setHueMap(map);
+      return map;
+    } catch (e) {
+      console.error('ScheduleRepository: refreshCourseHueSnapshot failed', e);
+      return new Map<string, number>();
+    }
+  }
+
+  /** 渲染取色: groupId → hue 全量映射 */
+  async getCourseHueMap(tableKey: string = GLOBAL_TABLE_KEY): Promise<Map<string, number>> {
+    return this.courseColorDao.getHueMap(tableKey);
+  }
+
+  /** 渲染兜底查单值 — 查无返回 null, 调用方按 safeArcHue 实时算 */
+  async getCourseHue(groupId: string, tableKey: string = GLOBAL_TABLE_KEY): Promise<number | null> {
+    return this.courseColorDao.getHue(tableKey, groupId);
+  }
+
+  /** 全表重算落库 — 同 (tableKey, groupId) 覆盖 */
+  async upsertCourseColors(rows: CourseColorEntity[]): Promise<void> {
+    await this.courseColorDao.upsertAll(rows);
+  }
+
+  /** 单课补色 — 幂等 */
+  async upsertCourseColor(row: CourseColorEntity): Promise<void> {
+    await this.courseColorDao.upsert(row);
+  }
+
+  /** 清理某维度的全部配色行 */
+  async clearCourseColors(tableKey: string = GLOBAL_TABLE_KEY): Promise<void> {
+    await this.courseColorDao.clear(tableKey);
+  }
+
+  /**
+   * 全表重算 (spec §2.3 时机 1/2/3/6 — 模式切换/主题变化/种子变化/手动重排)。
+   * 移植自 Android `util/CourseColorWriteGlue.kt` 的 recalcWithAnchor。
+   *
+   * 语义钉死:
+   *   - anchor=null (CLASSIC 或解析失败) → 零写 — 表不动, 渲染走 stableHue;
+   *   - 换 anchor 重排**所有**组 (与 persistNewGroupHues 的「钉死既有组」相反);
+   *   - 顺序 = 调用方传入序 (显式排序保确定性);
+   *   - 异常吞掉返回已写部分 (配色是增值数据红线)。
+   *
+   * @param anchor anchor 色相; null = CLASSIC (零写)
+   * @param gids 全部非空白 groupId (调用方保证顺序)
+   * @return 实际写入的组数
+   */
+  async recalcCourseColors(anchor: number | null, gids: string[]): Promise<number> {
+    if (anchor === null) return 0;
+    try {
+      const distinct: string[] = [];
+      const seen: Set<string> = new Set<string>();
+      for (let i = 0; i < gids.length; i++) {
+        const gid: string = gids[i];
+        if (gid.trim().length === 0 || seen.has(gid)) continue;
+        seen.add(gid);
+        distinct.push(gid);
+      }
+      const plan: Map<string, number> = CourseColorUtil.planHuesForGroups(anchor, [], distinct);
+      if (plan.size === 0) return 0;
+      const rows: CourseColorEntity[] = [];
+      plan.forEach((hue: number, gid: string): void => {
+        rows.push(new CourseColorEntity({ tableKey: GLOBAL_TABLE_KEY, groupId: gid, hue: hue }));
+      });
+      await this.courseColorDao.upsertAll(rows);
+      // 写侧提交后刷新渲染快照 (对齐 Android CourseColorWriteGlue 的 CourseHueStore.invalidate)
+      await this.refreshCourseHueSnapshot();
+      return rows.length;
+    } catch (e) {
+      console.error('ScheduleRepository: recalcCourseColors failed', e);
+      return 0;
+    }
+  }
+
+  /**
+   * 为新组补持久色相 (spec §2.4「新课只增不改」)。
+   * 移植自 Android `util/CourseColorWriteGlue.kt` 的 persistNewGroupHues。
+   *
+   * 红线:
+   *   - anchor=null (CLASSIC 档) 绝不写表 — 升级零变化;
+   *   - 钉死性: 既有组 hue 永不被本方法移动, 只给「表中查无」的新组补色;
+   *   - 异常吞掉降级为不写 (查无 hue → 渲染回落 stableHue 老路径)。
+   *
+   * @param anchor anchor 色相; null = CLASSIC (零写)
+   * @param entities 本批课程实体 (取其 groupId)
+   * @return 本次写入的 gid→hue
+   */
+  async persistNewGroupHues(anchor: number | null, entities: CourseEntity[]): Promise<Map<string, number>> {
+    const written: Map<string, number> = new Map<string, number>();
+    if (anchor === null) return written;
+    try {
+      const persisted: Map<string, number> = await this.courseColorDao.getHueMap(GLOBAL_TABLE_KEY);
+      const newGids: string[] = [];
+      const seen: Set<string> = new Set<string>();
+      for (let i = 0; i < entities.length; i++) {
+        const gid: string = entities[i].groupId;
+        if (gid.trim().length === 0 || persisted.has(gid) || seen.has(gid)) continue;
+        seen.add(gid);
+        newGids.push(gid);
+      }
+      if (newGids.length === 0) return written;
+      const existing: number[] = [];
+      persisted.forEach((hue: number): void => { existing.push(hue); });
+      const plan: Map<string, number> = CourseColorUtil.planHuesForGroups(anchor, existing, newGids);
+      if (plan.size === 0) return written;
+      const rows: CourseColorEntity[] = [];
+      plan.forEach((hue: number, gid: string): void => {
+        rows.push(new CourseColorEntity({ tableKey: GLOBAL_TABLE_KEY, groupId: gid, hue: hue }));
+        written.set(gid, hue);
+      });
+      await this.courseColorDao.upsertAll(rows);
+      // 写侧提交后刷新渲染快照 (对齐 Android CourseColorWriteGlue 的 CourseHueStore.invalidate)
+      await this.refreshCourseHueSnapshot();
+      return written;
+    } catch (e) {
+      console.error('ScheduleRepository: persistNewGroupHues failed', e);
+      return written;
+    }
+  }
+
+  /**
+   * 插入路径自动补色 — 对齐 Android `CourseColorWriteGlue.persistNewGroupHues`
+   * 在 insertCourses / replaceCourses / 导入路线的调用点。
+   *
+   * anchor 从当前偏好解析 (FOLLOW_THEME → 主题 primary 色相; CUSTOM → 种子色相),
+   * CLASSIC 档 → anchor=null → 零写 (升级零变化红线)。
+   *
+   * 红线: 配色是增值数据 — 任何异常一律吞掉降级为不写, 绝不阻断课程落库主流程。
+   */
+  private async persistNewGroupHuesForNewRows(entities: CourseEntity[]): Promise<void> {
+    try {
+      const anchor: number | null = this.resolveAnchorFromPrefs();
+      if (anchor === null) return;
+      await this.persistNewGroupHues(anchor, entities);
+    } catch (e) {
+      console.error('ScheduleRepository: persistNewGroupHuesForNewRows failed', e);
+    }
+  }
+
+  /**
+   * 当前 anchor 解析 — 对齐 Android `CourseColorWriteGlue.resolveAnchor(ctx, mode)`。
+   *
+   * CLASSIC → null (不派生); FOLLOW_THEME → 主题 primary 的色相;
+   * CUSTOM → 种子色相 (未初始化回落主题色相)。
+   *
+   * 主题色板与 App 端渲染同源 (theme/ThemeResolver.resolveThemeScheme) — 保证
+   * 写侧 anchor 与读侧渲染的 primary 完全一致。
+   */
+  private resolveAnchorFromPrefs(): number | null {
+    const mode: number = getCourseColorModeWithoutContext();
+    if (mode === CourseColorUtil.COURSE_COLOR_MODE_CLASSIC) return null;
+    const seed: number = getCourseColorSeedHueWithoutContext();
+    const themeKey: string = getThemeKeyWithoutContext();
+    const isDark: boolean = isDarkModeWithoutContext();
+    const primary: string = resolveThemeScheme(themeKey, isDark, null).primary;
+    return CourseColorUtil.resolveAnchorFromTheme(primary, mode, seed);
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -328,30 +963,66 @@ export class ScheduleRepository {
   // ═══════════════════════════════════════════════════════════════════
 
   /**
-   * 给列表中的课程分配 groupId（等同 Kotlin assignGroupIds）：
-   *   - groupId 为空的按 courseName 分组，每组生成一个 UUID
-   *   - groupId 非空的保持不变（手动编辑时已有 groupId）
+   * 给列表中的课程分配 groupId（等同 Kotlin assignGroupIds → normalizedImportGroups）：
+   *   - 认亲优先: 全库同名课继承旧 groupId, 颜色跨导入/跨表不变
+   *   - 其次行自带 gid: 解析端已生成的分组(sleepy-v1 token 分区)原样保留
+   *   - 最后按规范化课名分组, 每组生成一个 UUID
    */
-  private assignGroupIds(courses: CourseEntity[]): CourseEntity[] {
-    const nameToGroupId = new Map<string, string>();
-    return courses.map(c => {
-      if (c.groupId !== '') return c;
-      let gid = nameToGroupId.get(c.courseName);
-      if (!gid) {
-        gid = randomUUID();
-        nameToGroupId.set(c.courseName, gid);
-      }
-      return new CourseEntity({
-        id: c.id, groupId: gid, tableId: c.tableId, courseName: c.courseName,
-        teacher: c.teacher, room: c.room, note: c.note, day: c.day,
-        startNode: c.startNode, step: c.step, startWeek: c.startWeek,
-        endWeek: c.endWeek, type: c.type, color: c.color, ownTime: c.ownTime,
-        startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level
-      });
-    });
+  private assignGroupIds(courses: CourseEntity[], roster: Map<string, string> = new Map<string, string>()): CourseEntity[] {
+    return normalizedImportGroups(courses, roster, randomUUID);
   }
 
   // ── 通知 helpers ────────────────────────────────────────────────
+
+  /**
+   * 全库数据变更后的统一收尾 — 对齐 Android `private suspend fun onDataChanged()`。
+   *
+   * Android 做两件事: 刷 widget + 重排提醒通知(ReminderRescheduler.request())。
+   * 鸿蒙端对应: 刷 widget(WidgetUpdater.refreshAll)+ 重排课程提醒
+   * (CourseNotificationScheduler.scheduleAll)。
+   *
+   * 撤回/取消撤回走这条路径 —— 恢复后课表内容变了, 提醒必须按新课表重排,
+   * 否则还按撤回前的课程表响铃(Android 同样在 restoreLastSnapshot 里调 onDataChanged)。
+   */
+  private onDataChanged(): void {
+    this.notifyAllTables();
+    this.notifyAllCourses();
+    this.notifyWidget();
+    this.rescheduleNotifications();
+  }
+
+  /** 通知所有已注册的课程观察者 — 撤回是整库改动, 所有表的课都要刷新 */
+  private notifyAllCourses(): void {
+    const tableIds: Set<number> = new Set<number>();
+    for (const tid of ScheduleRepository.coursesCallbacks.keys()) tableIds.add(tid);
+    for (const tid of ScheduleRepository.coursesByDayCallbacks.keys()) {
+      const parsed: number = parseInt(tid.split('-')[0]);
+      if (!isNaN(parsed)) tableIds.add(parsed);
+    }
+    for (const tid of tableIds) {
+      this.notifyCoursesForTable(tid);
+    }
+  }
+
+  /**
+   * 重排课程提醒通知 — 对齐 Android `ReminderRescheduler.request()`。
+   *
+   * 提醒调度器需要 context, 这里走 AppPrefs 存的 app context 兜底
+   * (prefsContextOrNull — 与 theme/ThemeResolver.appContext() 同款);
+   * 取不到 context 就跳过 — 提醒重排失败不应影响撤回本身。
+   */
+  private rescheduleNotifications(): void {
+    try {
+      const ctx: Context | null = prefsContextOrNull();
+      if (ctx === null) return;
+      const scheduler: CourseNotificationScheduler = new CourseNotificationScheduler(ctx);
+      scheduler.scheduleAll().catch((e: Error): void => {
+        console.error(`[ScheduleRepository] rescheduleNotifications failed: ${e.message}`);
+      });
+    } catch (e) {
+      console.error(`[ScheduleRepository] rescheduleNotifications failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
 
   private notifyAllTables(): void {
     this.tableDao.getAll().then(tables => {

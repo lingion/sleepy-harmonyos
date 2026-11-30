@@ -6,17 +6,23 @@
  *   MultiDayPicker / NumberField / TimeField / AutoColorDot / CustomColorDot /
  *   ColorPickerDialog / SVPanel / HueSlider
  */
-import { router } from '@kit.ArkUI';
-import { CourseEntity } from '../model/ScheduleData';
+import { router, promptAction } from '@kit.ArkUI';
+import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
+import { CourseOccurrences } from '../model/CourseOccurrence';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { AppPrefs } from "../utils/AppPrefs";
+import { DateUtils } from '../utils/DateUtils';
 import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { TimeTableUtils } from '../utils/TimeTableUtils';
 
 interface ImportTimeSlotRow { node: number; start: string; end: string; }
 
-const WEEK_DAYS_SHORT: string[] = ['一', '二', '三', '四', '五', '六', '日'];
+// 本地化星期全名(周一..周日/Mon..) — 读 day_names 数组资源, 对齐 Android DateUtils.localizedDay
+function localDayNames(ctx: Context): string[] {
+  return ctx.resourceManager.getStringArrayValueSync($r('app.strarray.day_names').id);
+}
+
 const DEFAULT_TIME_JSON: string = TimeTableUtils.DEFAULT_TIME_JSON;
 
 // ─── MeetingBlockDraft ──────────────────────────────────
@@ -88,13 +94,14 @@ function initialMeetingBlock(course: CourseEntity | null): MeetingBlockDraft {
 function buildCourseEntity(
   tableId: number, groupId: string, courseName: string, teacher: string, room: string,
   note: string, day: number, block: MeetingBlockDraft, startWeek: number, endWeek: number,
-  courseColor: string
+  courseColor: string, alias: string
 ): CourseEntity {
   const ownTime: boolean = block.mode === 1;
   return new CourseEntity({
     groupId: groupId,
     tableId: tableId,
     courseName: courseName,
+    alias: alias,
     teacher: teacher,
     room: room,
     note: note,
@@ -114,17 +121,17 @@ function buildCourseEntity(
 /** Kotlin validateCourseDraft (line 567) */
 function validateCourseDraft(
   courseName: string, blocks: MeetingBlockDraft[],
-  startWeek: number, endWeek: number, timeJson: string
+  startWeek: number, endWeek: number, timeJson: string, ctx: Context
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
   // Kotlin line 576: courseName blank check — course_name_empty
   if (courseName.trim().length === 0) {
-    issues.push({ blockId: null, message: '课程名不能为空' });
+    issues.push({ blockId: null, message: ctx.resourceManager.getStringByNameSync('course_name_empty') });
   }
   // Kotlin line 577: positive week check — week_must_be_positive
   if (startWeek <= 0 || endWeek <= 0) {
-    issues.push({ blockId: null, message: '周次必须大于 0' });
+    issues.push({ blockId: null, message: ctx.resourceManager.getStringByNameSync('week_must_be_positive') });
   }
 
   // Kotlin lines 579-598: per-block validation
@@ -132,28 +139,28 @@ function validateCourseDraft(
     const idx: number = i + 1;
     // Kotlin line 580-582: at least one day — slot_at_least_one_day
     if (block.days.length === 0) {
-      issues.push({ blockId: block.id, message: `时段 ${idx} 至少选择一天` });
+      issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('slot_at_least_one_day', idx) });
     }
     // Kotlin lines 583-597: mode-specific
     if (block.mode === 0) {
       // ByNode — slot_start_node_positive / slot_step_positive
       if (block.startNode <= 0) {
-        issues.push({ blockId: block.id, message: `时段 ${idx} 的开始节必须大于 0` });
+        issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('slot_start_node_positive', idx) });
       }
       if (block.step <= 0) {
-        issues.push({ blockId: block.id, message: `时段 ${idx} 的连上节数必须大于 0` });
+        issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('slot_step_positive', idx) });
       }
     } else {
       // ByClock — slot_time_format / slot_time_order
       const startParsed: [number, number] | null = parseHm(block.startTime);
       const endParsed: [number, number] | null = parseHm(block.endTime);
       if (startParsed === null || endParsed === null) {
-        issues.push({ blockId: block.id, message: `时段 ${idx} 的开始/结束时间格式应为 HH:mm` });
+        issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('pg_slot_time_format', idx) });
       } else {
         const startMin: number = startParsed[0] * 60 + startParsed[1];
         const endMin: number = endParsed[0] * 60 + endParsed[1];
         if (startMin >= endMin) {
-          issues.push({ blockId: block.id, message: `时段 ${idx} 的开始时间必须早于结束时间` });
+          issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('pg_slot_time_order', idx) });
         }
       }
     }
@@ -175,13 +182,14 @@ function validateCourseDraft(
       }
       // Kotlin line 609: overlap check
       if (firstRange[0] < secondRange[1] && secondRange[0] < firstRange[1]) {
-        const dayText: string = overlapDays
+        const dayNamesArr: string[] = localDayNames(ctx);
+      const dayText: string = overlapDays
           .sort((a: number, b: number): number => a - b)
-          .map((d: number): string => WEEK_DAYS_SHORT[d - 1])
+          .map((d: number): string => dayNamesArr[d - 1])
           .join(' / ');
         issues.push({
           blockId: second.id,
-          message: `时段 ${i + 1} 与时段 ${j + 1} 在 ${dayText} 存在时间重叠`
+          message: ctx.resourceManager.getStringByNameSync('slot_time_overlap', i + 1, j + 1, dayText)
         });
       }
     }
@@ -258,6 +266,27 @@ function ifBlank(s: string, fallback: string): string {
   return s.trim().length > 0 ? s : fallback;
 }
 
+/**
+ * 单次课紧凑表单的排课摘要行 — 对齐 Android AddCourseScreen:!showFullEditor 分支
+ * (日期 · 星期 · 节次)。返回空串 = 课表未就绪。星期与节次文案走资源 (day_names /
+ * course_node_format), 对齐 Android localizedDay + R.string.course_node_format。
+ */
+function singleOccurrenceSummary(table: TimeTableEntity | null, startWeek: number,
+  block: MeetingBlockDraft | null, ctx: Context): string {
+  if (table === null || block === null || block.days.length === 0) {
+    return '';
+  }
+  const day: number = block.days[0];
+  const date: Date = DateUtils.dateOfWeek(table.startDate, startWeek, day);
+  const nodes: string = block.step === 1
+    ? `${block.startNode}`
+    : `${block.startNode}-${block.startNode + block.step - 1}`;
+  const dayNames: string[] = localDayNames(ctx);
+  const dayLabel: string = (day >= 1 && day <= 7) ? dayNames[day - 1] : '';
+  const nodeLabel: string = ctx.resourceManager.getStringByNameSync('course_node_format', nodes);
+  return `${DateUtils.fullDate(date)} · ${dayLabel} · ${nodeLabel}`;
+}
+
 /** UUID v4 生成 */
 function randomUUID(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c: string): string => {
@@ -313,6 +342,8 @@ function hexToHsv(hex: string): [number, number, number] {
 struct AddCoursePage {
   // ── Kotlin state variables (lines 130-143) ──
   @State courseName: string = '';
+  /** 别名(可选) — 展示名, 空 = 原名; 不参与身份/匹配。对齐 Android course_alias */
+  @State courseAlias: string = '';
   @State teacher: string = '';
   @State room: string = '';
   @State note: string = '';
@@ -339,6 +370,10 @@ struct AddCoursePage {
   private tableId: number = 0;
   private timeJson: string = DEFAULT_TIME_JSON;
   private nextBlockId: number = 2;
+  /** 单次课紧凑表单 (对齐 Android showFullEditor: 新建无初始槽位 → 紧凑态) */
+  @State showFullEditor: boolean = true;
+  /** 所属课表 (摘要行取 startDate 用) */
+  private table: TimeTableEntity | null = null;
 
   // ── Kotlin LaunchedEffect (line 149) → aboutToAppear ──
   async aboutToAppear(): Promise<void> {
@@ -354,6 +389,12 @@ struct AddCoursePage {
       const db: SleepyDatabase = await SleepyDatabase.init(getContext(this));
       this.repo = new ScheduleRepository(db);
       this.nextBlockId = 2;
+      if (this.tableId > 0) {
+        this.table = await this.repo.getTable(this.tableId);
+        if (this.table !== null) {
+          this.timeJson = this.table.timeJson;
+        }
+      }
 
       const editingId: number = (params?.['editingCourseId'] as number) ?? 0;
       if (editingId > 0) {
@@ -361,6 +402,7 @@ struct AddCoursePage {
       if (this.editingCourse) {
         // Kotlin lines 132-138: init from editing course
         this.courseName = this.editingCourse.courseName;
+        this.courseAlias = this.editingCourse.alias;
         this.teacher = this.editingCourse.teacher;
         this.room = this.editingCourse.room;
         this.note = this.editingCourse.note;
@@ -422,6 +464,9 @@ struct AddCoursePage {
     if (this.meetingBlocks.length === 0) {
       this.meetingBlocks = [initialMeetingBlock(this.editingCourse)];
     }
+    // 对齐 Android showFullEditor = initialSlot == null || editingCourse != null:
+    // 鸿蒙端无初始槽位参数 → 新建 = 紧凑单次课表单, 编辑 = 完整编辑器。
+    this.showFullEditor = this.editingCourse !== null;
     } catch (e) {
       console.error('AddCoursePage: error', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
@@ -432,7 +477,7 @@ struct AddCoursePage {
   async save(): Promise<void> {
     try {
       const issues: ValidationIssue[] = validateCourseDraft(
-      this.courseName, this.meetingBlocks, this.startWeek, this.endWeek, this.timeJson
+      this.courseName, this.meetingBlocks, this.startWeek, this.endWeek, this.timeJson, getContext(this)
     );
     this.validationIssues = issues;
     if (issues.length > 0) {
@@ -451,14 +496,35 @@ struct AddCoursePage {
         drafts.push(buildCourseEntity(
           this.tableId, '', this.courseName.trim(), this.teacher.trim(),
           this.room.trim(), this.note.trim(), day, block,
-          normalizedStart, normalizedEnd, this.courseColor || '#FF6750A4'
+          normalizedStart, normalizedEnd, this.courseColor || '#FF6750A4',
+          this.courseAlias.trim()
         ));
       }
     }
 
     if (!this.repo) {
-      this.errorMessage = '数据库未初始化，请返回重试';
+      this.errorMessage = getContext(this).resourceManager.getStringSync($r('app.string.pg_db_not_init'));
       return;
+    }
+
+    // 冲突闸门 — 对齐 Android AddCourseScreen.kt:536-541: 保存前 CourseOccurrences.conflictDetails
+    // (整学期日历口径, 无调休退化), 有冲突先弹「仍然保存 / 返回修改」, 返回修改即中断。
+    if (this.table !== null) {
+      const existing: CourseEntity[] = await this.repo.getCourses(this.tableId);
+      const lines: string[] = CourseOccurrences.conflictDetails(drafts, existing, this.table);
+      if (lines.length > 0) {
+        const res: promptAction.ShowDialogSuccessResponse = await promptAction.showDialog({
+          title: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_title')),
+          message: lines.join('\n'),
+          buttons: [
+            { text: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_go_back')), color: colors(this.isDark).primary },
+            { text: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway')), color: colors(this.isDark).primary }
+          ]
+        });
+        if (res.index !== 1) {
+          return;
+        }
+      }
     }
 
     // Kotlin lines 416-438: save to DB
@@ -491,7 +557,7 @@ struct AddCoursePage {
   // ── Kotlin delete logic (lines 452-489) ──
   async deleteCourse(): Promise<void> {
     try {
-      if (!this.editingCourse || !this.repo) throw new Error('当前课程不可删除');
+      if (!this.editingCourse || !this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_course_not_deletable')));
       await this.repo.deleteCourseGroup(this.tableId, this.editingCourse.groupId);
       router.back();
     } catch (e) {
@@ -529,6 +595,11 @@ struct AddCoursePage {
   // ═══════════════════════════════════════════════════════
   build() {
     Stack() {
+      if (!this.showFullEditor) {
+        // 单次课紧凑表单 — 对齐 Android SingleOccurrenceCourseForm
+        // (新建默认态: 摘要 + 基础字段 + 保存/更多; 完整编辑器走「更多」)
+        this.SingleOccurrenceLayout();
+      } else {
       Column() {
       if (this.errorMessage) {
         Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
@@ -540,7 +611,7 @@ struct AddCoursePage {
           .fillColor(colors(this.isDark).onBackground)
           .onClick(() => { this.handleBack(); });
 
-        Text(this.editingCourse ? '编辑课程' : '添加课程')
+        Text(this.editingCourse ? $r('app.string.edit_course') : $r('app.string.add_course_title'))
           .fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onBackground)
           .margin({ left: 8 })
@@ -569,18 +640,18 @@ struct AddCoursePage {
           }
 
           // Kotlin lines 215-289: 基本信息卡片
-          this.CardSection('基本信息', '课程名称、教师、教室、备注');
+          this.CardSection(0, $r('app.string.pg_basic_info'), $r('app.string.pg_basic_info_sub'));
 
           // Kotlin lines 291-320: 周范围卡片
-          this.CardSection('周范围', '设置课程起止周数');
+          this.CardSection(1, $r('app.string.pg_week_range'), $r('app.string.pg_week_range_desc'));
 
           // Kotlin lines 323-339: 上课时段标题
           Column() {
-            Text('上课时段')
+          Text($r('app.string.meeting_slots'))
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor(colors(this.isDark).onSurface);
-            Text('可添加多个时段，每个时段可选择不同星期')
+            Text($r('app.string.pg_meeting_slots_hint'))
               .fontSize(12)
               .fontColor(colors(this.isDark).onSurfaceVariant)
               .margin({ top: 2 });
@@ -595,7 +666,7 @@ struct AddCoursePage {
           }, (block: MeetingBlockDraft) => block.id.toString());
 
           // Kotlin lines 356-379: 新增时段按钮
-          Button('＋ 新增时段')
+          Button($r('app.string.pg_add_slot'))
             .width('100%')
             .height(46)
             .fontSize(14)
@@ -619,7 +690,7 @@ struct AddCoursePage {
             });
 
           // Kotlin lines 381-450: 保存按钮
-          Button(this.editingCourse ? '保存修改' : '创建课程')
+          Button(this.editingCourse ? $r('app.string.pg_save_changes') : $r('app.string.create_course_btn'))
             .width('100%')
             .height(54)
             .fontSize(16)
@@ -633,7 +704,7 @@ struct AddCoursePage {
 
           // Kotlin lines 452-489: 删除按钮（编辑模式）
           if (this.editingCourse) {
-            Button('删除课程')
+            Button($r('app.string.delete_course'))
               .width('100%')
               .height(48)
               .fontSize(15)
@@ -656,6 +727,7 @@ struct AddCoursePage {
       .width('100%')
       .height('100%')
       .backgroundColor(colors(this.isDark).background);
+      } // ── else (完整编辑器) ──
 
     // ── Kotlin ColorPickerDialog (lines 494-503) ──
     if (this.showColorPicker) {
@@ -678,6 +750,156 @@ struct AddCoursePage {
 
   // ── 删除确认状态 ──
   @State showDeleteDialog: boolean = false;
+
+  /**
+   * 单次课紧凑表单 — 对齐 Android SingleOccurrenceCourseForm (128L):
+   * 摘要行 + 校验红字 + 名称/别名/教师/教室/备注/颜色, 底部「保存课程」+
+   * 「更多」(展开完整编辑器)。保存走与完整编辑器同一条 save() 管线。
+   */
+  @Builder
+  SingleOccurrenceLayout() {
+    Column() {
+      // TopAppBar — 标题对齐 Android occurrence_add_title「添加单次课」
+      Row() {
+        Image($r('sys.symbol.chevron_left'))
+          .width(24).height(24)
+          .fillColor(colors(this.isDark).onBackground)
+          .onClick(() => { this.handleBack(); });
+        Text($r('app.string.pg_add_single_course'))
+          .fontSize(18).fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onBackground)
+          .margin({ left: 8 })
+          .layoutWeight(1);
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+      .backgroundColor(colors(this.isDark).background);
+
+      Scroll() {
+        Column() {
+          Blank().height(2);
+          if (this.validationIssues.length > 0) {
+            this.ValidationCard(this.validationIssues);
+          }
+          Column() {
+            Text(singleOccurrenceSummary(this.table, this.startWeek,
+              this.meetingBlocks.length > 0 ? this.meetingBlocks[0] : null, getContext(this)))
+              .fontSize(13)
+              .fontColor(colors(this.isDark).onSurfaceVariant);
+            if (this.errorMessage.length > 0) {
+              Text(this.errorMessage)
+                .fontSize(13)
+                .fontColor(colors(this.isDark).error)
+                .margin({ top: 6 });
+            }
+            TextInput({ text: this.courseName, placeholder: $r('app.string.pg_course_name_placeholder') })
+              .width('100%')
+              .height(48)
+              .borderRadius(18)
+              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+              .margin({ top: 12 })
+              .onChange((value: string): void => { this.courseName = value; this.hasChanges = true; });
+            TextInput({ text: this.courseAlias, placeholder: $r('app.string.pg_course_alias_optional') })
+              .width('100%')
+              .height(48)
+              .borderRadius(18)
+              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+              .margin({ top: 10 })
+              .onChange((value: string): void => { this.courseAlias = value; this.hasChanges = true; });
+            TextInput({ text: this.teacher, placeholder: $r('app.string.settings_grid_sub_teacher') })
+              .width('100%')
+              .height(48)
+              .borderRadius(18)
+              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+              .margin({ top: 10 })
+              .onChange((value: string): void => { this.teacher = value; this.hasChanges = true; });
+            TextInput({ text: this.room, placeholder: $r('app.string.settings_grid_sub_room') })
+              .width('100%')
+              .height(48)
+              .borderRadius(18)
+              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+              .margin({ top: 10 })
+              .onChange((value: string): void => { this.room = value; this.hasChanges = true; });
+            TextInput({ text: this.note, placeholder: $r('app.string.course_field_note') })
+              .width('100%')
+              .height(80)
+              .borderRadius(18)
+              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+              .margin({ top: 10 })
+              .maxLines(4)
+              .onChange((value: string): void => { this.note = value; this.hasChanges = true; });
+            Row() {
+              Text($r('app.string.course_field_color'))
+                .fontSize(13)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .margin({ right: 10 });
+              this.AutoColorDot(this.courseColor.length === 0, (): void => {
+                this.courseColor = '';
+              });
+              this.CustomColorDot(
+                this.courseColor.length > 0 ? this.courseColor : null,
+                (): void => {
+                  if (this.courseColor) {
+                    const hsv: [number, number, number] = hexToHsv(this.courseColor);
+                    this.hue = hsv[0];
+                    this.saturation = hsv[1];
+                    this.valueLevel = hsv[2];
+                  }
+                  this.showColorPicker = true;
+                }
+              );
+              if (this.courseColor.length > 0) {
+                Text(this.courseColor)
+                  .fontSize(11)
+                  .fontColor(colors(this.isDark).onSurfaceVariant)
+                  .margin({ left: 6 });
+              }
+            }
+            .width('100%')
+            .margin({ top: 12 })
+            .alignItems(VerticalAlign.Center);
+          }
+          .width('100%')
+          .padding(16)
+          .borderRadius(24)
+          .backgroundColor(colors(this.isDark).surfaceContainer);
+          Blank().height(16);
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16 });
+      }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off);
+
+      // 底部动作区 — 对齐 SingleOccurrenceCourseForm bottomBar
+      Column() {
+        Button($r('app.string.save_course'))
+          .width('100%')
+          .height(50)
+          .fontSize(16)
+          .fontColor('#FFFFFF')
+          .backgroundColor('#FF6750A4')
+          .borderRadius(18)
+          .enabled(this.courseName.trim().length > 0 && this.meetingBlocks.length > 0)
+          .opacity(this.courseName.trim().length > 0 && this.meetingBlocks.length > 0 ? 1 : 0.5)
+          .onClick(() => { this.save(); });
+        Button($r('app.string.pg_more'))
+          .width('100%')
+          .height(46)
+          .fontSize(14)
+          .fontColor(colors(this.isDark).onSecondaryContainer)
+          .backgroundColor(colors(this.isDark).secondaryContainer)
+          .borderRadius(18)
+          .margin({ top: 8 })
+          .onClick(() => { this.showFullEditor = true; });
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 8, bottom: 12 });
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(colors(this.isDark).background);
+  }
 
   deleteCourseConfirm(): void {
     this.showDeleteDialog = true;
@@ -706,25 +928,25 @@ struct AddCoursePage {
   @Builder DiscardConfirmDialog() {
     Column() {
       Column() {
-        Text('放弃更改')
+        Text($r('app.string.pg_discard_changes'))
           .fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onSurface)
           .padding({ top: 24, left: 24, right: 24 });
 
-        Text('您有未保存的更改，确定要放弃并返回吗？')
+        Text($r('app.string.pg_discard_confirm_body'))
           .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
           .padding({ top: 12, left: 24, right: 24 })
           .maxLines(3);
 
         Row({ space: 12 }) {
-          Button('继续编辑')
+          Button($r('app.string.pg_keep_editing'))
             .fontSize(14).fontColor(colors(this.isDark).onSurface)
             .backgroundColor(colors(this.isDark).surfaceContainerHigh)
             .borderRadius(12)
             .layoutWeight(1)
             .onClick(() => { this.showDiscardConfirm = false; });
 
-          Button('放弃')
+          Button($r('app.string.pg_discard'))
             .fontSize(14).fontColor('#FFF')
             .backgroundColor(colors(this.isDark).error)
             .borderRadius(12)
@@ -756,7 +978,7 @@ struct AddCoursePage {
   @Builder
   ValidationCard(issues: ValidationIssue[]) {
     Column() {
-      Text('请修正以下问题')
+      Text($r('app.string.pg_fix_issues'))
         .fontSize(14)
         .fontWeight(FontWeight.Bold)
         .fontColor(colors(this.isDark).onErrorContainer);
@@ -770,7 +992,7 @@ struct AddCoursePage {
 
       // Kotlin line 682: more indicator
       if (issues.length > 4) {
-        Text(`还有 ${issues.length - 4} 个问题未显示`)
+        Text($r('app.string.pg_more_issues', issues.length - 4))
           .fontSize(11)
           .fontColor(colors(this.isDark).onErrorContainer)
           .margin({ top: 2 });
@@ -795,22 +1017,20 @@ struct AddCoursePage {
 
   // ── Kotlin CardSection (line 692) ──
   @Builder
-  CardSection(title: string, subtitle: string) {
+  CardSection(kind: number, title: Resource, subtitle: Resource) {
     Column() {
       Column() {
         Text(title)
           .fontSize(15)
           .fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onSurface);
-        if (subtitle.length > 0) {
-          Text(subtitle)
-            .fontSize(12)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ top: 2 });
-        }
+        Text(subtitle)
+          .fontSize(12)
+          .fontColor(colors(this.isDark).onSurfaceVariant)
+          .margin({ top: 2 });
       }.margin({ bottom: 8 });
 
-      if (title === '基本信息') {
+      if (kind === 0) {
         this.BasicInfoFields();
       } else {
         this.WeekRangeRow();
@@ -828,15 +1048,25 @@ struct AddCoursePage {
   BasicInfoFields() {
     Column() {
       // Kotlin lines 221-229: 课程名称
-      TextInput({ text: this.courseName, placeholder: '课程名称（必填）' })
+      TextInput({ text: this.courseName, placeholder: $r('app.string.pg_course_name_placeholder') })
         .width('100%')
         .height(48)
         .borderRadius(18)
         .backgroundColor(colors(this.isDark).surfaceContainerLowest)
         .onChange((value: string): void => { this.courseName = value; this.hasChanges = true; });
 
+      // issue#26: 别名输入(可选) — 空 = 原名; 语义是"展示名", 不参与身份/匹配。
+      // 位置对齐 Android: 紧跟课程名称输入框之后。
+      TextInput({ text: this.courseAlias, placeholder: $r('app.string.pg_course_alias_optional') })
+        .width('100%')
+        .height(48)
+        .borderRadius(18)
+        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+        .margin({ top: 10 })
+        .onChange((value: string): void => { this.courseAlias = value; this.hasChanges = true; });
+
       // Kotlin lines 230-238: 教师
-      TextInput({ text: this.teacher, placeholder: '教师' })
+      TextInput({ text: this.teacher, placeholder: $r('app.string.settings_grid_sub_teacher') })
         .width('100%')
         .height(48)
         .borderRadius(18)
@@ -845,7 +1075,7 @@ struct AddCoursePage {
         .onChange((value: string): void => { this.teacher = value; this.hasChanges = true; });
 
       // Kotlin lines 239-247: 教室
-      TextInput({ text: this.room, placeholder: '教室' })
+      TextInput({ text: this.room, placeholder: $r('app.string.settings_grid_sub_room') })
         .width('100%')
         .height(48)
         .borderRadius(18)
@@ -854,7 +1084,7 @@ struct AddCoursePage {
         .onChange((value: string): void => { this.room = value; this.hasChanges = true; });
 
       // Kotlin lines 248-257: 备注
-      TextInput({ text: this.note, placeholder: '备注' })
+      TextInput({ text: this.note, placeholder: $r('app.string.course_field_note') })
         .width('100%')
         .height(80)
         .borderRadius(18)
@@ -865,7 +1095,7 @@ struct AddCoursePage {
 
       // Kotlin lines 259-286: 颜色选择器行
       Row() {
-        Text('颜色')
+        Text($r('app.string.course_field_color'))
           .fontSize(13)
           .fontColor(colors(this.isDark).onSurfaceVariant)
           .margin({ right: 10 });
@@ -909,7 +1139,7 @@ struct AddCoursePage {
     Row() {
       // Kotlin NumberField startWeek (line 300)
       NumberStepper({
-        label: '起始周',
+        label: getContext(this).resourceManager.getStringSync($r('app.string.pg_week_start_label')),
         value: this.startWeek,
         min: 1,
         max: 30,
@@ -919,7 +1149,7 @@ struct AddCoursePage {
 
       // Kotlin NumberField endWeek (line 309)
       NumberStepper({
-        label: '结束周',
+        label: getContext(this).resourceManager.getStringSync($r('app.string.pg_week_end_label')),
         value: this.endWeek,
         min: 1,
         max: 30,
@@ -939,17 +1169,17 @@ struct AddCoursePage {
       // Kotlin lines 748-770: Title row with close button
       Row() {
         Column() {
-          Text(`时段 ${index + 1}`)
+          Text($r('app.string.slot_n', index + 1))
             .fontSize(14)
             .fontWeight(FontWeight.Bold)
             .fontColor(colors(this.isDark).onSurface);
           // Kotlin line 760: selected days text
           if (block.days.length === 0) {
-            Text('至少选择一天')
+            Text($r('app.string.pg_at_least_one_day'))
               .fontSize(11)
               .fontColor(colors(this.isDark).onSurfaceVariant);
           } else {
-            Text(`已选: ${this.formatSelectedDays(block)}`)
+            Text($r('app.string.pg_selected_days', this.formatSelectedDays(block)))
               .fontSize(11)
               .fontColor(colors(this.isDark).onSurfaceVariant);
           }
@@ -981,7 +1211,7 @@ struct AddCoursePage {
         // Kotlin lines 779-797: ByNode - NumberField × 2
         Row() {
           NumberStepper({
-            label: '开始节次',
+            label: getContext(this).resourceManager.getStringSync($r('app.string.pg_start_node_label')),
             value: block.startNode,
             min: 1,
             max: 12,
@@ -990,7 +1220,7 @@ struct AddCoursePage {
           });
 
           NumberStepper({
-            label: '持续节数',
+            label: getContext(this).resourceManager.getStringSync($r('app.string.pg_step_count_label')),
             value: block.step,
             min: 1,
             max: 8,
@@ -1003,7 +1233,7 @@ struct AddCoursePage {
       } else {
         // Kotlin lines 799-817: ByClock - TimeField × 2
         Row() {
-          this.TimeField('开始时间', block.startTime, (v: string): void => {
+          this.TimeField($r('app.string.start_time'), block.startTime, (v: string): void => {
             this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.startTime = v; });
           });
 
@@ -1012,7 +1242,7 @@ struct AddCoursePage {
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .margin({ left: 6, right: 6 });
 
-          this.TimeField('结束时间', block.endTime, (v: string): void => {
+          this.TimeField($r('app.string.end_time'), block.endTime, (v: string): void => {
             this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.endTime = v; });
           });
         }
@@ -1046,12 +1276,18 @@ struct AddCoursePage {
   }
 
   private formatSelectedDays(block: MeetingBlockDraft): string {
+    const names: string[] = localDayNames(getContext(this));
     const sortedDays: number[] = block.days.slice().sort((a: number, b: number): number => a - b);
     const labels: string[] = [];
     for (const day of sortedDays) {
-      labels.push(`周${WEEK_DAYS_SHORT[day - 1]}`);
+      labels.push(names[day - 1]);
     }
     return labels.join(' / ');
+  }
+
+  /** 多日选择器的星期标签 — day_names 数组资源, 对齐 Android MultiDayPicker */
+  private multiDayLabels(): string[] {
+    return localDayNames(getContext(this));
   }
 
   // ── Kotlin ModePicker (line 834) + ModeChip (line 864) ──
@@ -1059,7 +1295,7 @@ struct AddCoursePage {
   ModePicker(block: MeetingBlockDraft) {
     Row() {
       // ModeChip: 按节次
-      Text('按节次')
+      Text($r('app.string.mode_by_node'))
         .fontSize(13)
         .fontWeight(FontWeight.Medium)
         .fontColor(block.mode === 0 ? colors(this.isDark).onPrimary : colors(this.isDark).onSurfaceVariant)
@@ -1071,7 +1307,7 @@ struct AddCoursePage {
         .onClick(() => { this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.mode = 0; }); });
 
       // ModeChip: 按时间
-      Text('按时间')
+      Text($r('app.string.mode_by_time'))
         .fontSize(13)
         .fontWeight(FontWeight.Medium)
         .fontColor(block.mode === 1 ? colors(this.isDark).onPrimary : colors(this.isDark).onSurfaceVariant)
@@ -1096,8 +1332,8 @@ struct AddCoursePage {
     Column() {
       // Kotlin line 894: row 1: days 1-4
       Row() {
-        ForEach(WEEK_DAYS_SHORT.slice(0, 4), (dayLabel: string, di: number) => {
-          Text(`周${dayLabel}`)
+        ForEach(this.multiDayLabels().slice(0, 4), (dayLabel: string, di: number) => {
+          Text(dayLabel)
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
             .fontColor(block.days.includes(di + 1) ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
@@ -1119,8 +1355,8 @@ struct AddCoursePage {
 
       // Kotlin line 894: row 2: days 5-7
       Row() {
-        ForEach(WEEK_DAYS_SHORT.slice(4, 7), (dayLabel: string, di: number) => {
-          Text(`周${dayLabel}`)
+        ForEach(this.multiDayLabels().slice(4, 7), (dayLabel: string, di: number) => {
+          Text(dayLabel)
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
             .fontColor(block.days.includes(di + 5) ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
@@ -1155,7 +1391,7 @@ struct AddCoursePage {
 
   // ── Kotlin TimeField (line 974) ──
   @Builder
-  TimeField(label: string, value: string, onChange: (v: string) => void) {
+  TimeField(label: Resource, value: string, onChange: (v: string) => void) {
     Column() {
       Text(label)
         .fontSize(11)
@@ -1180,7 +1416,7 @@ struct AddCoursePage {
   @Builder
   AutoColorDot(selected: boolean, onClick: () => void) {
     Row() {
-      Text('自')
+      Text($r('app.string.pg_auto_short'))
         .fontSize(11)
         .fontColor(colors(this.isDark).onSurfaceVariant);
     }
@@ -1230,7 +1466,7 @@ struct AddCoursePage {
     Column() {
       Column() {
         // Kotlin line 1082-1084: title
-        Text('选择颜色')
+        Text($r('app.string.pg_select_color'))
           .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onSurface)
@@ -1266,13 +1502,13 @@ struct AddCoursePage {
 
           // Kotlin lines 1136-1145: buttons
           Row() {
-            Button('取消')
+            Button($r('app.string.cancel'))
               .fontSize(14)
               .fontColor(colors(this.isDark).onSurfaceVariant)
               .backgroundColor('transparent')
               .onClick(() => { this.showColorPicker = false; });
 
-            Button('确定')
+            Button($r('app.string.ok'))
               .fontSize(14)
               .fontColor(colors(this.isDark).onPrimary)
               .backgroundColor(colors(this.isDark).primary)
@@ -1438,25 +1674,25 @@ struct AddCoursePage {
   DeleteConfirmDialog() {
     Column() {
       Column() {
-        Text('确认删除')
+        Text($r('app.string.confirm_delete'))
           .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onSurface)
           .padding({ left: 20, right: 20, top: 20, bottom: 8 });
 
-        Text(`确定要删除课程「${this.courseName}」吗？此操作不可撤销。`)
+        Text($r('app.string.delete_course_confirm', this.courseName))
           .fontSize(14)
           .fontColor(colors(this.isDark).onSurfaceVariant)
           .padding({ left: 20, right: 20, bottom: 16 });
 
         Row() {
-          Button('取消')
+          Button($r('app.string.cancel'))
             .fontSize(14)
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .backgroundColor('transparent')
             .onClick(() => { this.showDeleteDialog = false; });
 
-          Button('删除')
+          Button($r('app.string.delete'))
             .fontSize(14)
             .fontColor(colors(this.isDark).error)
             .backgroundColor('transparent')

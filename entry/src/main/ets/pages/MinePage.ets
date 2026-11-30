@@ -1,7 +1,7 @@
 /**
  * MinePage — "我的" 页
  * 完整翻译 MineScreen.kt (194L)
- * 结构: Header(我的 + 副标题) + StatsCard + 6 个导航项扁平列表 + 刷新所有小组件按钮
+ * 结构: Header(我的 + 副标题) + StatsCard + 导航项扁平列表 + 刷新所有小组件按钮
  * 每个导航项跳转独立子页(与 Android 一致), 不再内联所有设置。
  */
 import { router, promptAction } from '@kit.ArkUI';
@@ -47,7 +47,7 @@ export struct MinePage {
 
   private async refreshWidgets(): Promise<void> {
     await WidgetUpdater.refreshAll();
-    promptAction.showToast({ message: '已刷新全部小组件' });
+    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.mine_refresh_widgets_done')) });
   }
 
   build() {
@@ -56,10 +56,10 @@ export struct MinePage {
         Column({ space: 16 }) {
           // ── Header: 我的 + 副标题 ──
           Column() {
-            Text('我的')
+            Text($r('app.string.mine_title'))
               .fontSize(28).fontWeight(FontWeight.Bold)
               .fontColor(colors(this.darkMode).onBackground);
-            Text('管理你的课表与设置')
+            Text($r('app.string.mine_subtitle'))
               .fontSize(14)
               .fontColor(colors(this.darkMode).onSurfaceVariant)
               .margin({ top: 4 });
@@ -73,30 +73,62 @@ export struct MinePage {
             Text(this.errorMessage).fontSize(13).fontColor(colors(this.darkMode).error).padding(12);
           }
 
-          // ── 设置项: 6 个导航项扁平列表 ──
+          // ── 设置项: 导航项扁平列表 ──
           Column() {
-            this.NavItem('book', '所有课表', () => {
+            this.NavItem('book', $r('app.string.all_tables'), () => {
               router.pushUrl({ url: 'pages/AllTablesPage' });
             });
             this.Divider();
-            this.NavItem('share', '导出课表', () => {
+            this.NavItem('clock', $r('app.string.mine_period_tables'), () => {
+              router.pushUrl({ url: 'pages/PeriodTablesPage' });
+            });
+            this.Divider();
+            this.NavItem('share', $r('app.string.pg_export_title_short'), () => {
               router.pushUrl({ url: 'pages/ExportPage' });
             });
             this.Divider();
-            this.NavItem('bell', '提醒', () => {
+            this.NavItem('bell', $r('app.string.reminder_title'), () => {
               router.pushUrl({ url: 'pages/ReminderPage' });
             });
             this.Divider();
-            this.NavItem('palette', '外观与显示', () => {
+            this.NavItem('palette', $r('app.string.pg_appearance_title'), () => {
               router.pushUrl({ url: 'pages/AppearancePage' });
             });
             this.Divider();
-            this.NavItem('settings', '通用', () => {
+            this.NavItem('settings', $r('app.string.mine_general'), () => {
               router.pushUrl({ url: 'pages/GeneralSettingsPage' });
             });
             this.Divider();
-            this.NavItem('info', '关于', () => {
+            this.NavItem('info', $r('app.string.about_title'), () => {
               router.pushUrl({ url: 'pages/AboutPage' });
+            });
+            this.Divider();
+            this.NavItem('book', $r('app.string.pg_course_list_nav'), () => {
+              router.pushUrl({ url: 'pages/CourseListPage' });
+            });
+            this.Divider();
+            this.NavItem('palette', $r('app.string.pg_display_settings'), () => {
+              router.pushUrl({ url: 'pages/ScheduleDisplayPage' });
+            });
+            this.Divider();
+            this.NavItem('settings', $r('app.string.pg_period_header_title'), () => {
+              router.pushUrl({ url: 'pages/PeriodHeaderSettingsPage' });
+            });
+            this.Divider();
+            this.NavItem('bell', $r('app.string.pg_holiday_title'), () => {
+              router.pushUrl({ url: 'pages/HolidaySettingsPage' });
+            });
+            this.Divider();
+            this.NavItem('share', $r('app.string.pg_backup_title'), () => {
+              router.pushUrl({ url: 'pages/BackupPage' });
+            });
+            this.Divider();
+            this.NavItem('settings', $r('app.string.pg_widget_settings'), () => {
+              router.pushUrl({ url: 'pages/WidgetSettingsPage' });
+            });
+            this.Divider();
+            this.NavItem('bell', $r('app.string.table_reminder_title'), () => {
+              router.pushUrl({ url: 'pages/TableReminderPage' });
             });
           }
           .width('100%').borderRadius(20)
@@ -106,7 +138,7 @@ export struct MinePage {
           Row() {
             Image($r('sys.symbol.arrow_clockwise'))
               .width(20).height(20).fillColor(colors(this.darkMode).onSecondaryContainer);
-            Text('刷新所有小组件')
+            Text($r('app.string.mine_refresh_widgets'))
               .fontSize(15).fontWeight(FontWeight.Medium)
               .fontColor(colors(this.darkMode).onSecondaryContainer)
               .margin({ left: 8 });
@@ -126,11 +158,11 @@ export struct MinePage {
 
   @Builder StatsCard() {
     Row() {
-      this.StatItem(`${this.tableCount}`, '课表数');
+      this.StatItem(`${this.tableCount}`, $r('app.string.mine_stat_tables'));
       this.VerticalDivider();
-      this.StatItem(`${this.courseCount}`, '课程数');
+      this.StatItem(`${this.courseCount}`, $r('app.string.mine_stat_courses'));
       this.VerticalDivider();
-      this.StatItem(`${this.currentWeek}`, '当前周');
+      this.StatItem(`${this.currentWeek}`, $r('app.string.pg_stat_week'));
     }
     .width('100%')
     .justifyContent(FlexAlign.SpaceEvenly)
@@ -139,7 +171,7 @@ export struct MinePage {
     .backgroundColor(colors(this.darkMode).surfaceContainer);
   }
 
-  @Builder StatItem(value: string, label: string) {
+  @Builder StatItem(value: string, label: ResourceStr) {
     Column() {
       Text(value).fontSize(24).fontWeight(FontWeight.Bold).fontColor(colors(this.darkMode).primary);
       Text(label).fontSize(11).fontColor(colors(this.darkMode).onSurfaceVariant);
@@ -150,7 +182,7 @@ export struct MinePage {
     Row().width(1).height(36).backgroundColor(colors(this.darkMode).outline).opacity(0.18);
   }
 
-  @Builder NavItem(icon: string, label: string, onClick: () => void) {
+  @Builder NavItem(icon: string, label: ResourceStr, onClick: () => void) {
     Row() {
       Row() {
         this.IconFor(icon);
@@ -169,6 +201,8 @@ export struct MinePage {
   @Builder IconFor(name: string) {
     if (name === 'book') {
       Image($r('sys.symbol.book')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+    } else if (name === 'clock') {
+      Image($r('sys.symbol.clock')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
     } else if (name === 'share') {
       Image($r('sys.symbol.share')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
     } else if (name === 'bell') {

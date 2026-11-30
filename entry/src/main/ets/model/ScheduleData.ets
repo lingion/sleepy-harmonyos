@@ -9,6 +9,23 @@
  * ArkTS API 12 验证语法。所有字段、函数、算法与原 Kotlin 完全一致。
  */
 
+import * as CourseColorUtil from '../utils/CourseColorUtil';
+import { Context } from '@kit.AbilityKit';
+import { prefsContextOrNull } from '../utils/AppPrefs';
+
+/** model 层资源取值: 上下文或资源缺失时返回空串, 不抛异常 */
+function resText(name: string): string {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) {
+    return '';
+  }
+  try {
+    return ctx.resourceManager.getStringByNameSync(name);
+  } catch (e) {
+    return '';
+  }
+}
+
 // ─── 默认时间表 JSON (12节) ──────────────────────────────────────────
 // 来源: TimeTableUtils.DEFAULT_TIME_JSON
 export const DEFAULT_TIME_JSON = `[
@@ -135,32 +152,95 @@ export function hslToHex(h: number, s: number, l: number): string {
 }
 
 /**
- * 课程卡片背景色算法 (等同 Kotlin pickCourseColor)
+ * 课程卡片背景色算法 (等同 Kotlin pickCourseColorComposeWithGroupRows)
  *
- * - 用户自定义颜色 (非默认 #FF6750A4) → 取 RGB 部分
- * - 否则用 golden-ratio hue 生成 stable pastel 色
+ * 移植自 Android `util/CourseColorUtil.kt` + 三档模式 spec §5。
+ * 决策树 (优先级红线不变):
+ *   ① 用户自定义颜色 (非哨兵 #FF6750A4) → 取 RGB 部分 (colorless 不覆盖手动设色)
+ *   ② colorless=true → 返回 neutralColor (当前主题 secondaryContainer)
+ *   ③ 否则 → 三档模式决定 hue:
+ *        CLASSIC      → stableHue(groupId) 黄金角 137.508°
+ *        FOLLOW_THEME → persistedHue (course_colors 表), 查无回落 stableHue
+ *        CUSTOM       → persistedHue (course_colors 表), 查无回落 stableHue
+ *
+ * 算法本体在 utils/CourseColorUtil.ets (纯函数, 与 Android 逐值一致)。
+ *
+ * @param course 目标课程
+ * @param isDark 当前主题是否深色
+ * @param colorless 是否统一底色
+ * @param neutralColor colorless 时的中性底色
+ * @param persistedHue 派生档持久色相 (null = CLASSIC 档或查无)
  */
-export function pickCourseColor(course: CourseEntity, isDark: boolean, colorless: boolean = false, neutralColor: string = ''): string {
-  const userColor = course.color;
-  if (userColor && userColor !== '#FF6750A4' && /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/.test(userColor)) {
-    // ARGB → RGB: strip alpha prefix（对应 hasCustomColor: 自定义色优先，colorless 不覆盖）
-    return `#${userColor.slice(userColor.length - 6)}`;
+export function pickCourseColor(
+  course: CourseEntity,
+  isDark: boolean,
+  colorless: boolean = false,
+  neutralColor: string = '',
+  persistedHue: number | null = null
+): string {
+  const gid: string = course.groupId || String(course.id);
+  return CourseColorUtil.pickCourseColorHex(
+    gid, course.color, course.colorMode, isDark, neutralColor, colorless, persistedHue);
+}
+
+/**
+ * 同名课程多地点的逐行取色 (AUTO 模式) — 等同 Kotlin
+ * pickCourseColorComposeWithGroupRows 的 AUTO 分支。
+ *
+ * AUTO 模式按同 groupId 内行的 id 升序序号推进黄金角, 让同名课程的不同地点
+ * 拿到不同色相; 其余模式走 [pickCourseColor]。
+ *
+ * @param course 目标课程行
+ * @param groupRows 同 groupId 所有行 (含 course 自身)
+ * @param isDark 当前主题是否深色
+ * @param colorless 是否统一底色
+ * @param neutralColor colorless 时的中性底色
+ * @param persistedHue 派生档持久色相 (组级基色)
+ */
+export function pickCourseColorWithGroupRows(
+  course: CourseEntity,
+  groupRows: CourseEntity[],
+  isDark: boolean,
+  colorless: boolean = false,
+  neutralColor: string = '',
+  persistedHue: number | null = null
+): string {
+  const gid: string = course.groupId || String(course.id);
+  // CUSTOM 模式与 GROUP 模式不随行号变化 → 直接走通用入口
+  if (course.colorMode !== CourseColorUtil.COURSE_COLOR_MODE_AUTO) {
+    return CourseColorUtil.pickCourseColorHex(
+      gid, course.color, course.colorMode, isDark, neutralColor, colorless, persistedHue);
   }
-  // colorless → 中性灰 surfaceVariant（对应 pickCourseColorCompose: colorless 返回 neutralColor）
+  // AUTO 模式: colorless 优先返回中性底 (Android: colorless 先于 hue 计算)
   if (colorless) return neutralColor;
-  // golden-ratio hue from groupId (same course → same color across time blocks)
-  // Java String.hashCode() 可为负 — Android 原式 ((groupId.hashCode()*137.508f)%360f+360f)%360f
-  // 靠双 % 折回正角,不能取 abs(负 hash 会得到不同色相)
-  const gid = course.groupId || String(course.id);
-  let hash = 0;
-  for (let i = 0; i < gid.length; i++) {
-    hash = ((hash << 5) - hash + gid.charCodeAt(i)) | 0;
+  // 目标行在同组内的序号 (按 id 升序) — Android: sorted.indexOfFirst { it.id == row.id }
+  const sorted: CourseEntity[] = groupRows.slice().sort((a: CourseEntity, b: CourseEntity): number => a.id - b.id);
+  let idx: number = -1;
+  for (let i = 0; i < sorted.length; i++) {
+    if (sorted[i].id === course.id) { idx = i; break; }
   }
-  // JS % 与 Java % 同为保号取余 → 直接复刻原式
-  const hue = ((hash * 137.508) % 360 + 360) % 360;
-  const s = isDark ? 0.40 : 0.55;
-  const l = isDark ? 0.28 : 0.82;
-  return hslToHex(hue, s, l);
+  const safeIdx: number = idx < 0 ? 0 : idx;
+  // 组色源 = 同组内 colorMode=GROUP 中 id 最小的行的 color
+  const source: CourseEntity | null = pickGroupSource(groupRows);
+  const sourceHex: string = source !== null ? source.color : '';
+  return CourseColorUtil.pickCourseColorAutoHex(
+    safeIdx, sourceHex, isDark, neutralColor, false, persistedHue);
+}
+
+/** 组色源 — 同 groupId 内 colorMode=GROUP 中 id 最小的行; 无则取组内 id 最小的行 */
+function pickGroupSource(groupRows: CourseEntity[]): CourseEntity | null {
+  let source: CourseEntity | null = null;
+  for (let i = 0; i < groupRows.length; i++) {
+    if (groupRows[i].colorMode === CourseColorUtil.COURSE_COLOR_MODE_GROUP) {
+      if (source === null || groupRows[i].id < source.id) source = groupRows[i];
+    }
+  }
+  if (source === null) {
+    for (let i = 0; i < groupRows.length; i++) {
+      if (source === null || groupRows[i].id < source.id) source = groupRows[i];
+    }
+  }
+  return source;
 }
 
 interface TimeTableInit {
@@ -174,6 +254,13 @@ interface TimeTableInit {
   isDefault?: boolean;
   smartConfigJson?: string;
   createdAt?: number;
+  periodTableId?: number | null;
+  preBindSnapshotJson?: string;
+  reminderEnabled?: boolean;
+  reminderOverride?: boolean | null;
+  importSourceJson?: string;
+  jwSchoolSourceJson?: string;
+  jwSchoolSourceVerified?: boolean;
 }
 
 interface CourseInit {
@@ -184,6 +271,7 @@ interface CourseInit {
   teacher?: string;
   room?: string;
   note?: string;
+  alias?: string;
   day?: number;
   startNode?: number;
   step?: number;
@@ -191,11 +279,15 @@ interface CourseInit {
   endWeek?: number;
   type?: number;
   color?: string;
+  colorMode?: number;
   ownTime?: boolean;
+  isIrregularNode?: boolean;
+  isIrregularTime?: boolean;
   startTime?: string;
   endTime?: string;
   credit?: number;
   level?: number;
+  fixedDate?: string | null;
 }
 
 interface BreakOptionInit {
@@ -236,6 +328,20 @@ export class TimeTableEntity {
   smartConfigJson: string = '';
   /** 创建时间戳 (毫秒) */
   createdAt: number = Date.now();
+  /** 绑定的独立时间节次表 id (period_tables.id)。null = 未绑定 */
+  periodTableId: number | null = null;
+  /** 换绑前本表作息快照 JSON ({t,n,s})。空串 = 无快照 */
+  preBindSnapshotJson: string = '';
+  /** 是否参与提醒 */
+  reminderEnabled: boolean = true;
+  /** 提醒手动覆盖。null = 未做选择 */
+  reminderOverride: boolean | null = null;
+  /** 导入来源描述 JSON */
+  importSourceJson: string = '';
+  /** 创建本表的教务学校来源 JSON */
+  jwSchoolSourceJson: string = '';
+  /** 是否经由应用内教务导入流程创建 */
+  jwSchoolSourceVerified: boolean = false;
 
   constructor(init?: TimeTableInit) {
     if (init) {
@@ -249,11 +355,21 @@ export class TimeTableEntity {
       if (init.isDefault !== undefined) this.isDefault = init.isDefault;
       if (init.smartConfigJson !== undefined) this.smartConfigJson = init.smartConfigJson;
       if (init.createdAt !== undefined) this.createdAt = init.createdAt;
+      if (init.periodTableId !== undefined) this.periodTableId = init.periodTableId;
+      if (init.preBindSnapshotJson !== undefined) this.preBindSnapshotJson = init.preBindSnapshotJson;
+      if (init.reminderEnabled !== undefined) this.reminderEnabled = init.reminderEnabled;
+      if (init.reminderOverride !== undefined) this.reminderOverride = init.reminderOverride;
+      if (init.importSourceJson !== undefined) this.importSourceJson = init.importSourceJson;
+      if (init.jwSchoolSourceJson !== undefined) this.jwSchoolSourceJson = init.jwSchoolSourceJson;
+      if (init.jwSchoolSourceVerified !== undefined) this.jwSchoolSourceVerified = init.jwSchoolSourceVerified;
     }
   }
 
   /** 从关系型数据库行构造 (SQLite INTEGER → number, TEXT → string) */
   static fromRow(row: Record<string, Object>): TimeTableEntity {
+    const rawPeriodTableId: Object = row['periodTableId'];
+    const rawReminderOverride: Object = row['reminderOverride'];
+    const rawFixedDate: Object = row['fixedDate'];
     return new TimeTableEntity({
       id: row['id'] as number,
       name: row['name'] as string,
@@ -264,8 +380,72 @@ export class TimeTableEntity {
       color: (row['color'] as string) || '#FF6750A4',
       isDefault: Number(row['isDefault']) === 1,
       smartConfigJson: (row['smartConfigJson'] as string) || '',
-      createdAt: row['createdAt'] as number ?? Date.now()
+      createdAt: row['createdAt'] as number ?? Date.now(),
+      periodTableId: rawPeriodTableId === null || rawPeriodTableId === undefined
+        ? null : (rawPeriodTableId as number),
+      preBindSnapshotJson: (row['preBindSnapshotJson'] as string) || '',
+      reminderEnabled: row['reminderEnabled'] === undefined || row['reminderEnabled'] === null
+        ? true : Number(row['reminderEnabled']) === 1,
+      reminderOverride: rawReminderOverride === null || rawReminderOverride === undefined
+        ? null : Number(rawReminderOverride) === 1,
+      importSourceJson: (row['importSourceJson'] as string) || '',
+      jwSchoolSourceJson: (row['jwSchoolSourceJson'] as string) || '',
+      jwSchoolSourceVerified: Number(row['jwSchoolSourceVerified']) === 1
     });
+  }
+
+  /**
+   * C2: 首次绑定(null → 非 null)时产出的新实体 — 兼容列不变,
+   * 只写 periodTableId 并把绑定前的 {t,n,s} 三元组存进快照列。
+   */
+  static snapshotForBind(table: TimeTableEntity, targetId: number): TimeTableEntity {
+    const snapshot: TimeTableEntity = new TimeTableEntity({
+      id: table.id, name: table.name, startDate: table.startDate, maxWeek: table.maxWeek,
+      nodesPerDay: table.nodesPerDay, timeJson: table.timeJson, color: table.color,
+      isDefault: table.isDefault, smartConfigJson: table.smartConfigJson, createdAt: table.createdAt,
+      periodTableId: targetId, preBindSnapshotJson: table.preBindSnapshotJson,
+      reminderEnabled: table.reminderEnabled, reminderOverride: table.reminderOverride,
+      importSourceJson: table.importSourceJson, jwSchoolSourceJson: table.jwSchoolSourceJson,
+      jwSchoolSourceVerified: table.jwSchoolSourceVerified
+    });
+    snapshot.preBindSnapshotJson = JSON.stringify({
+      t: table.timeJson,
+      n: table.nodesPerDay,
+      s: table.smartConfigJson
+    });
+    return snapshot;
+  }
+
+  /**
+   * C2: 解绑(非 null → null)时的新实体 — 快照存在则恢复绑定前兼容列再清空;
+   * 快照缺失(空/损坏)按原样解绑。
+   */
+  static restoredForUnbind(table: TimeTableEntity): TimeTableEntity {
+    const restored: TimeTableEntity = new TimeTableEntity({
+      id: table.id, name: table.name, startDate: table.startDate, maxWeek: table.maxWeek,
+      nodesPerDay: table.nodesPerDay, timeJson: table.timeJson, color: table.color,
+      isDefault: table.isDefault, smartConfigJson: table.smartConfigJson, createdAt: table.createdAt,
+      periodTableId: null, preBindSnapshotJson: '',
+      reminderEnabled: table.reminderEnabled, reminderOverride: table.reminderOverride,
+      importSourceJson: table.importSourceJson, jwSchoolSourceJson: table.jwSchoolSourceJson,
+      jwSchoolSourceVerified: table.jwSchoolSourceVerified
+    });
+    if (table.preBindSnapshotJson.trim() === '') return restored;
+    let snapshot: Object;
+    try {
+      snapshot = JSON.parse(table.preBindSnapshotJson) as Object;
+    } catch (e) {
+      console.error('[TimeTableEntity] restoredForUnbind: broken snapshot ignored');
+      return restored;
+    }
+    const bag: Record<string, Object> = snapshot as Record<string, Object>;
+    const rawNodes: Object = bag['n'];
+    const rawTime: Object = bag['t'];
+    const rawSmart: Object = bag['s'];
+    if (rawNodes !== undefined && rawNodes !== null) restored.nodesPerDay = rawNodes as number;
+    if (rawTime !== undefined && rawTime !== null) restored.timeJson = rawTime as string;
+    if (rawSmart !== undefined && rawSmart !== null) restored.smartConfigJson = rawSmart as string;
+    return restored;
   }
 }
 
@@ -288,6 +468,8 @@ export class CourseEntity {
   room: string = '';
   /** 备注 */
   note: string = '';
+  /** 课程别名 (issue#26)。空串 = 处处显示原名。组级属性 */
+  alias: string = '';
   /** 周几 1-7 (周一=1) */
   day: number = 1;
   /** 开始节次 (1-based, 1 = 第 1 节) */
@@ -302,8 +484,14 @@ export class CourseEntity {
   type: number = 0;
   /** 颜色 (ARGB Hex, 例如 "#FF6750A4") */
   color: string = '#FF6750A4';
+  /** 颜色模式: 0=GROUP 组色, 1=AUTO 自动色, 2=CUSTOM 自定义色 */
+  colorMode: number = 0;
   /** 是否自定义时间 (ownTime=true 时使用 startTime/endTime 而非节次) */
   ownTime: boolean = false;
+  /** 本卡片是否勾选「非常规节次」(绑定边缘节次槽位) */
+  isIrregularNode: boolean = false;
+  /** 本卡片是否勾选「非常规时间」(startTime/endTime 为该卡覆盖值) */
+  isIrregularTime: boolean = false;
   /** 自定义开始时间 (HH:mm) */
   startTime: string = '';
   /** 自定义结束时间 (HH:mm) */
@@ -312,6 +500,8 @@ export class CourseEntity {
   credit: number = 0;
   /** 等级 */
   level: number = 0;
+  /** 直接排定的具体日期 (yyyy-MM-dd)。null = 无 */
+  fixedDate: string | null = null;
 
   constructor(init?: CourseInit) {
     if (init) {
@@ -322,6 +512,7 @@ export class CourseEntity {
       if (init.teacher !== undefined) this.teacher = init.teacher;
       if (init.room !== undefined) this.room = init.room;
       if (init.note !== undefined) this.note = init.note;
+      if (init.alias !== undefined) this.alias = init.alias;
       if (init.day !== undefined) this.day = init.day;
       if (init.startNode !== undefined) this.startNode = init.startNode;
       if (init.step !== undefined) this.step = init.step;
@@ -329,11 +520,15 @@ export class CourseEntity {
       if (init.endWeek !== undefined) this.endWeek = init.endWeek;
       if (init.type !== undefined) this.type = init.type;
       if (init.color !== undefined) this.color = init.color;
+      if (init.colorMode !== undefined) this.colorMode = init.colorMode;
       if (init.ownTime !== undefined) this.ownTime = init.ownTime;
+      if (init.isIrregularNode !== undefined) this.isIrregularNode = init.isIrregularNode;
+      if (init.isIrregularTime !== undefined) this.isIrregularTime = init.isIrregularTime;
       if (init.startTime !== undefined) this.startTime = init.startTime;
       if (init.endTime !== undefined) this.endTime = init.endTime;
       if (init.credit !== undefined) this.credit = init.credit;
       if (init.level !== undefined) this.level = init.level;
+      if (init.fixedDate !== undefined) this.fixedDate = init.fixedDate;
     }
   }
 
@@ -344,17 +539,20 @@ export class CourseEntity {
 
   /**
    * 第 week 周是否上这门课
-   * 完全保留原 Kotlin inWeek() 算法:
+   * 对齐 Android CourseEntity.inWeek (commit e46c3a889 已移除起止周强制纳入):
    *   - type=0 (每周): startWeek≤week≤endWeek 即 true
-   *   - type=1 (单周): 奇数周 OR 边界周
-   *   - type=2 (双周): 偶数周 OR 边界周
+   *   - type=1 (单周): 奇数周
+   *   - type=2 (双周): 偶数周
+   *   - type=3 (按周次列实际指定的周): 区间内全部周
+   *   - 其他非法 type: 按每周兜底, 不丢课
    */
   inWeek(week: number): boolean {
     if (week < this.startWeek || week > this.endWeek) return false;
     switch (this.type) {
       case 0: return true;
-      case 1: return week % 2 === 1 || week === this.startWeek || week === this.endWeek;
-      case 2: return week % 2 === 0 || week === this.startWeek || week === this.endWeek;
+      case 1: return week % 2 === 1;
+      case 2: return week % 2 === 0;
+      case 3: return true;
       default: return true;
     }
   }
@@ -362,28 +560,32 @@ export class CourseEntity {
   /**
    * "第 3-4 节" 或 "18:30-20:55" — 等同 Kotlin nodeString(context)
    *
-   * 在 ArkTS 中，资源字符串不适合在 model 层直接使用，改为参数化格式。
-   * @param nodeRangeFmt 节点范围格式，默认 "第%d-%d节"
-   * @param timeRangeFmt 时间范围格式，默认 "%s-%s"
+   * 默认节点范围格式经资源系统按当前语言取 (base 现有键 course_node_range),
+   * 传入非空 nodeRangeFmt 时按传入值走。资源不可用时返回空串。
+   * @param nodeRangeFmt 节点范围格式, 默认空串表示走资源 course_node_range
+   * @param timeRangeFmt 时间范围格式, 默认 "%s-%s" (纯格式代码, 非文案)
    */
-  nodeString(nodeRangeFmt: string = '第%d-%d节', timeRangeFmt: string = '%s-%s'): string {
+  nodeString(nodeRangeFmt: string = '', timeRangeFmt: string = '%s-%s'): string {
     if (this.ownTime && this.startTime.trim() !== '' && this.endTime.trim() !== '') {
       return timeRangeFmt.replace('%s', this.startTime).replace('%s', this.endTime);
     }
-    return nodeRangeFmt.replace('%d', String(this.startNode)).replace('%d', String(this.endNode));
+    const fmt: string = (nodeRangeFmt !== '' ? nodeRangeFmt : resText('course_node_range'));
+    return fmt.replace('%d', String(this.startNode)).replace('%d', String(this.endNode));
   }
 
   /**
    * "3-4节" 或 "18:30-20:55" — 等同 Kotlin shortNodeString(context)
    *
-   * @param nodeRangeFmt 节点范围格式，默认 "%d-%d节"
-   * @param timeRangeFmt 时间范围格式，默认 "%s-%s"
+   * 默认节点范围格式经资源系统按当前语言取 (base 现有键 short_node_range)。
+   * @param nodeRangeFmt 节点范围格式, 默认空串表示走资源 short_node_range
+   * @param timeRangeFmt 时间范围格式, 默认 "%s-%s" (纯格式代码, 非文案)
    */
-  shortNodeString(nodeRangeFmt: string = '%d-%d节', timeRangeFmt: string = '%s-%s'): string {
+  shortNodeString(nodeRangeFmt: string = '', timeRangeFmt: string = '%s-%s'): string {
     if (this.ownTime && this.startTime.trim() !== '' && this.endTime.trim() !== '') {
       return timeRangeFmt.replace('%s', this.startTime).replace('%s', this.endTime);
     }
-    return nodeRangeFmt.replace('%d', String(this.startNode)).replace('%d', String(this.endNode));
+    const fmt: string = (nodeRangeFmt !== '' ? nodeRangeFmt : resText('short_node_range'));
+    return fmt.replace('%d', String(this.startNode)).replace('%d', String(this.endNode));
   }
 
   /**
@@ -394,16 +596,20 @@ export class CourseEntity {
    * 内部调用 timeToNode() (等同 Kotlin TimeTableUtils.timeToNode)
    */
   normalizeNode(timeJson: string): CourseEntity {
+    // 边缘槽位卡的网格位置 = 槽位编号本身, 禁止按时间重映射
+    if (this.isIrregularNode) return this;
     if (!this.ownTime || this.startTime.trim() === '' || this.endTime.trim() === '') return this;
     const mapped = timeToNode(this.startTime, this.endTime, timeJson);
     if (!mapped) return this;
     const c = new CourseEntity({
       id: this.id, groupId: this.groupId, tableId: this.tableId,
       courseName: this.courseName, teacher: this.teacher, room: this.room,
-      note: this.note, day: this.day, startNode: this.startNode, step: this.step,
+      note: this.note, alias: this.alias, day: this.day, startNode: this.startNode, step: this.step,
       startWeek: this.startWeek, endWeek: this.endWeek, type: this.type,
-      color: this.color, ownTime: this.ownTime, startTime: this.startTime,
-      endTime: this.endTime, credit: this.credit, level: this.level
+      color: this.color, colorMode: this.colorMode, ownTime: this.ownTime,
+      isIrregularNode: this.isIrregularNode, isIrregularTime: this.isIrregularTime,
+      startTime: this.startTime,
+      endTime: this.endTime, credit: this.credit, level: this.level, fixedDate: this.fixedDate
     });
     c.startNode = mapped[0];
     c.step = mapped[1];
@@ -414,6 +620,7 @@ export class CourseEntity {
 
   /** 从关系型数据库行构造 (SQLite INTEGER → number, TEXT → string, REAL → number) */
   static fromRow(row: Record<string, Object>): CourseEntity {
+    const rawFixedDate: Object = row['fixedDate'];
     return new CourseEntity({
       id: row['id'] as number,
       groupId: (row['groupId'] as string) || '',
@@ -422,6 +629,7 @@ export class CourseEntity {
       teacher: (row['teacher'] as string) || '',
       room: (row['room'] as string) || '',
       note: (row['note'] as string) || '',
+      alias: (row['alias'] as string) || '',
       day: row['day'] as number ?? 1,
       startNode: row['startNode'] as number ?? 1,
       step: row['step'] as number ?? 1,
@@ -429,11 +637,16 @@ export class CourseEntity {
       endWeek: row['endWeek'] as number ?? 16,
       type: (row['type'] as number) ?? 0,
       color: (row['color'] as string) || '#FF6750A4',
+      colorMode: (row['colorMode'] as number) ?? 0,
       ownTime: Number(row['ownTime']) === 1,
+      isIrregularNode: Number(row['isIrregularNode']) === 1,
+      isIrregularTime: Number(row['isIrregularTime']) === 1,
       startTime: (row['startTime'] as string) || '',
       endTime: (row['endTime'] as string) || '',
       credit: (row['credit'] as number) ?? 0,
-      level: (row['level'] as number) ?? 0
+      level: (row['level'] as number) ?? 0,
+      fixedDate: rawFixedDate === null || rawFixedDate === undefined
+        ? null : (rawFixedDate as string)
     });
   }
 }

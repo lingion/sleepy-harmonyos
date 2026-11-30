@@ -5,7 +5,7 @@
  * 包含：
  * - WakeUpColorScheme: 28 色完整 M3 palette
  * - CoursePalette: 课程卡片 10 色
- * - LightScheme / DarkScheme: 默认淡紫 light/dark
+ * - LightScheme / DarkScheme: 默认淡紫 light/dark(真源在 theme/DefaultScheme.ets, 此处转出)
  * - LightCoursePalette / DarkCoursePalette: 课程色
  * - Typography 样式常量 + Shape 圆角
  * - SleepyThemeContext: 全局主题上下文
@@ -14,8 +14,12 @@
  */
 
 import { WakeUpColorScheme } from './ColorScheme';
-import { THEME_PRESETS, ThemePreset } from './ThemePresets';
+import { resolveThemeScheme } from './ThemeResolver';
 export { WakeUpColorScheme };
+/** 默认淡紫配色的真源在 theme/DefaultScheme.ets(对齐 Android Theme.kt 只有一份) */
+export { LightScheme, DarkScheme } from './DefaultScheme';
+/** 分段页签/底栏共享的选中色语义 (Android SelectionColors.kt:15-20 的映射, 主题应用路径接线) */
+export { SelectionColors, selectionColors } from './SelectionColors';
 
 // ═══════════════════════════════════════════════════════════════
 // CoursePalette — 课程卡片 10 色
@@ -32,90 +36,6 @@ export interface CoursePalette {
   readonly psychology: string;
   readonly practice: string;
 }
-
-// ═══════════════════════════════════════════════════════════════
-// LightScheme — 默认淡紫 Light
-// ═══════════════════════════════════════════════════════════════
-export const LightScheme: WakeUpColorScheme = {
-  primary: '#FF6750A4',
-  onPrimary: '#FFFFFFFF',
-  primaryContainer: '#FFEADDFF',
-  onPrimaryContainer: '#FF21005D',
-
-  secondary: '#FF625B71',
-  onSecondary: '#FFFFFFFF',
-  secondaryContainer: '#FFE8DEF8',
-  onSecondaryContainer: '#FF1D192B',
-
-  tertiary: '#FF7D5260',
-  onTertiary: '#FFFFFFFF',
-  tertiaryContainer: '#FFFFD8E4',
-  onTertiaryContainer: '#FF31111D',
-
-  background: '#FFFEF7FF',
-  onBackground: '#FF1D1B20',
-  surface: '#FFFFFBFE',
-  onSurface: '#FF1D1B20',
-  surfaceVariant: '#FFE7E0EC',
-  onSurfaceVariant: '#FF49454F',
-
-  surfaceContainerLowest: '#FFFFFFFF',
-  surfaceContainerLow: '#FFF7F2FA',
-  surfaceContainer: '#FFF3EDF7',
-  surfaceContainerHigh: '#FFECE6F0',
-  surfaceContainerHighest: '#FFE6E0E9',
-
-  outline: '#FF79747E',
-  outlineVariant: '#FFCAC4D0',
-  scrim: '#FF000000',
-
-  error: '#FFB3261E',
-  onError: '#FFFFFFFF',
-  errorContainer: '#FFF9DEDC',
-  onErrorContainer: '#FF410E0B',
-};
-
-// ═══════════════════════════════════════════════════════════════
-// DarkScheme — 默认淡紫 Dark
-// ═══════════════════════════════════════════════════════════════
-export const DarkScheme: WakeUpColorScheme = {
-  primary: '#FFD0BCFF',
-  onPrimary: '#FF2D165C',
-  primaryContainer: '#FF564092',
-  onPrimaryContainer: '#FFF2E8FF',
-
-  secondary: '#FFD8CEE8',
-  onSecondary: '#FF2C2638',
-  secondaryContainer: '#FF524B61',
-  onSecondaryContainer: '#FFF0E7FF',
-
-  tertiary: '#FFF4C3D2',
-  onTertiary: '#FF472230',
-  tertiaryContainer: '#FF6E4452',
-  onTertiaryContainer: '#FFFFEAF1',
-
-  background: '#FF141218',
-  onBackground: '#FFF4EEF4',
-  surface: '#FF161419',
-  onSurface: '#FFF4EEF4',
-  surfaceVariant: '#FF4F4A55',
-  onSurfaceVariant: '#FFE4DCE8',
-
-  surfaceContainerLowest: '#FF100E13',
-  surfaceContainerLow: '#FF1D1A22',
-  surfaceContainer: '#FF25212B',
-  surfaceContainerHigh: '#FF302C36',
-  surfaceContainerHighest: '#FF3B3641',
-
-  outline: '#FFA9A2AE',
-  outlineVariant: '#FF5C5661',
-  scrim: '#FF000000',
-
-  error: '#FFFFB4AB',
-  onError: '#FF690005',
-  errorContainer: '#FF93000A',
-  onErrorContainer: '#FFFFDAD6',
-};
 
 // ═══════════════════════════════════════════════════════════════
 // LightCoursePalette
@@ -195,10 +115,12 @@ export const SleepyShapes: SleepyShapesData = {
 // ═══════════════════════════════════════════════════════════════
 // themeColors — 获取当前主题 + 预设的颜色方案
 // 组件中统一使用此函数替代 (this.isDark ? DarkScheme : LightScheme)
+//
+// themeKey 为 "custom:<id>" 时走 CustomSchemeDeriver 派生(对齐 Android
+// SleepyThemeProvider), 由 ThemeResolver 统一解析, App 与小组件同源。
 // ═══════════════════════════════════════════════════════════════
 export function themeColors(isDark: boolean): WakeUpColorScheme {
-  const preset: ThemePreset = THEME_PRESETS.byKey(SleepyThemeContext.themeKey);
-  return isDark ? preset.dark : preset.light;
+  return resolveThemeScheme(SleepyThemeContext.themeKey, isDark, null);
 }
 
 /**

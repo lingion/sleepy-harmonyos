@@ -13,6 +13,246 @@
  * Visuals 1:1 from Kotlin WidgetContent.kt / TodayWidget.kt / WeekListWidget.kt / etc.
  */
 
+import { textColorOnHex } from '../utils/CourseColorUtil';
+import { displayNameOf } from '../utils/CourseDisplayUtil';
+import { UIContext, MeasureUtils } from '@ohos.arkui.UIContext';
+import {
+  tokenizeName, unifiedFontSizePx, layoutVerticalName,
+  TextMeasurer, NameToken, VerticalCardSpec, VerticalLayout, VerticalItem,
+  TT_CJK, ELLIPSIS_VERTICAL, ELLIPSIS_HORIZONTAL
+} from '../utils/VerticalText';
+
+// ═══════════════════════════════════════════════════════
+// 卡片点击路由
+//
+// 对齐 Android WidgetRoutes.kt: 小组件点击 → 打开 app (MainActivity)。
+// 鸿蒙用 FormKit 的 FormLink 组件做这件事:
+//   - action 'router' : 直接拉起目标 UIAbility(系统处理, 不依赖扩展进程回调)
+//   - action 'message' : 事件送到 FormExtensionAbility.onFormEvent, 由扩展侧带参拉起 app
+//
+// API 查证:
+//   /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/ets/component/form_link.d.ts
+//     - FormLinkOptions { action: string('router'|'message'), bundleName?, moduleName?,
+//                         abilityName?, uri?, params?: Object }
+//   /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/ets/api/@ohos.app.form.FormExtensionAbility.d.ts
+//     - onFormEvent(formId: string, message: string)
+// ═══════════════════════════════════════════════════════
+
+/** 卡片点击跳转目标 */
+export const CARD_TARGET_TODAY: string = 'today';
+export const CARD_TARGET_SCHEDULE: string = 'schedule';
+
+/** 拉起 app 用的 Ability 标识 — 对齐 module.json5 / AppScope/app.json5 */
+export const FORM_BUNDLE_NAME: string = 'com.lingion.sleepy';
+export const FORM_MODULE_NAME: string = 'entry';
+export const FORM_ABILITY_NAME: string = 'EntryAbility';
+
+/** 卡片点击携带的参数 */
+export class CardLinkParams {
+  /** CARD_TARGET_TODAY / CARD_TARGET_SCHEDULE */
+  target: string = '';
+  /** 课程 id, -1 = 无具体课程 */
+  courseId: number = -1;
+  /** 星期几 1=周一, 0 = 无 */
+  day: number = 0;
+  /** 开始节次, 0 = 无 */
+  startNode: number = 0;
+}
+
+/** 解析卡片点击参数; 非法输入 → null */
+export function parseCardEvent(message: string): CardLinkParams | null {
+  if (!message) return null;
+  try {
+    const obj: Record<string, Object> = JSON.parse(message) as Record<string, Object>;
+    const target: string = (obj['target'] as string) || '';
+    if (target !== CARD_TARGET_TODAY && target !== CARD_TARGET_SCHEDULE) return null;
+    const p = new CardLinkParams();
+    p.target = target;
+    p.courseId = (obj['courseId'] as number) ?? -1;
+    p.day = (obj['day'] as number) ?? 0;
+    p.startNode = (obj['startNode'] as number) ?? 0;
+    return p;
+  } catch (e) {
+    console.error('WidgetCards: parseCardEvent failed', e);
+    return null;
+  }
+}
+
+/** 构造卡片点击参数(JSON 字符串, 便于 onFormEvent 侧解析) */
+export function buildCardParams(target: string, courseId: number, day: number, startNode: number): string {
+  const p = new CardLinkParams();
+  p.target = target;
+  p.courseId = courseId;
+  p.day = day;
+  p.startNode = startNode;
+  return JSON.stringify(p);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 课程块文字色 — 按底色亮度自适应
+//
+// 对齐 Android CourseColorUtil.textColorOn (决策 D5-13):
+//   深色底 (BT.601 亮度 < 0.5) → 白字;
+//   浅色底 + 深色主题 → 黑字;
+//   浅色底 + 浅色主题 → onSurface。
+//
+// 鸿蒙小组件此前固定用 scheme.onSurface —— 派生档把课色推到深色区间后,
+// 浅色字会糊在深色课程块上 (Android 的 Canvas 渲染路径有做亮度自适应)。
+//
+// 注: 周网格卡片用的是另一条规则 (Android isDarkOn, 阈值 0.55),
+//     在 ScheduleWidget 装载点算好随 isDarkOn 字段下发, 不走本函数。
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * 课程块文字色 — 底色深 → 白字; 底色浅 → 主题 onSurface。
+ * @param bg 课程块底色 (hex)
+ * @param isDark 当前是否深色主题
+ * @param onSurface 主题 onSurface
+ */
+export function widgetCourseTextColor(bg: string, isDark: boolean, onSurface: string): string {
+  return textColorOnHex(bg, isDark, onSurface);
+}
+
+/** 卡片跳转 action 的 params — 结构对齐 SDK FormLinkOptions.params */
+export class CardActionParams {
+  target: string = '';
+  courseId: number = -1;
+  day: number = 0;
+  startNode: number = 0;
+}
+
+/** postCardAction 的 action 对象 */
+export class CardAction {
+  action: string = 'router';
+  bundleName: string = FORM_BUNDLE_NAME;
+  moduleName: string = FORM_MODULE_NAME;
+  abilityName: string = FORM_ABILITY_NAME;
+  params: CardActionParams = new CardActionParams();
+}
+
+/**
+ * 发起卡片跳转。
+ *
+ * 用 ArkUI 全局函数 postCardAction(component, action):
+ *   /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/ets/component/common.d.ts:1436
+ *     declare function postCardAction(component: Object, action: Object): void;
+ *   注释: "@param { Object } component - indicate the card entry component."
+ *
+ * action 对象结构与 FormLinkOptions 一致:
+ *   /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/ets/component/form_link.d.ts
+ *     { action: 'router', bundleName, moduleName, abilityName, params }
+ *
+ * 'router' 由系统直接拉起目标 UIAbility, 不依赖扩展进程是否存活, 这是卡片点击的主路径。
+ *
+ * @param component 发起点击的卡片组件上下文(在 @Component 里传 this.getUIContext())
+ */
+export function postCardRoute(
+  component: Object,
+  target: string,
+  courseId: number,
+  day: number,
+  startNode: number
+): void {
+  try {
+    const params = new CardActionParams();
+    params.target = target;
+    params.courseId = courseId;
+    params.day = day;
+    params.startNode = startNode;
+    const action = new CardAction();
+    action.params = params;
+    postCardAction(component, action);
+  } catch (e) {
+    console.error('WidgetCards: postCardRoute failed', e);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// WeekGrid 竖排课名(直书) — 纯逻辑在 utils/VerticalText, 这里做 ArkUI 接线
+//
+// 对齐 Android WeekGridWidgetProvider v21「竖排直书」:
+//   - 课名每字直立纵排(SDK 无 writingStyle 竖排属性 → Column + 逐字 Text)
+//   - 拉丁字母组(≥2)整组顺时针旋转 90° 横过来占位
+//   - 标点由「竖排标点优化」开关(vert_punct_replace)决定:
+//       开 = 替换为 Unicode Vertical Forms(（→︵）《→︽》→︾【→︻】→︼…)后直立 (方案B)
+//       关 = 保持原样, 逐个顺时针旋转 90°                             (方案A', Android 默认)
+//   - 全表统一字号(每卡算理想字号取全表最小) + 字符级贪心截断 + 省略号
+//   - 省略号形态: 开 = ︙ ; 关 = …
+// 开关经小组件 payload 的 vertPunct 字段下发(通道对齐 useAlias, 数值 0/1),
+// 由 ScheduleWidget 的 updateWeekGrid 写入(与 Android AppPrefs.isVertPunctReplace 同义)。
+// 单位约定: 竖排管线一律 vp(字号也用 vp, 对齐 Android px 不随系统字体缩放)。
+// ═══════════════════════════════════════════════════════════════
+
+/** WeekGrid 竖排整卡状态 — 全表统一字号 + 每课布局(构建期一次性算好, 按 key 记忆化) */
+class VerticalTableState {
+  /** 全表统一字号(vp) — 对齐 Android unifiedCharSize */
+  unifiedSize: number = 11;
+  /** 方案B 开关 — payload vertPunct === 1 */
+  useVertForms: boolean = false;
+  /** 省略号字符 — 开 = ︙ ; 关 = … */
+  ellipsisChar: string = ELLIPSIS_HORIZONTAL;
+  /** 每课竖排布局, key = 课程 id */
+  layouts: Map<number, VerticalLayout> = new Map<number, VerticalLayout>();
+}
+
+/** 竖排管线中间量 — 一门课的 token 化课名与可用高度 */
+class CourseVerticalBudget {
+  id: number = 0;
+  availHeightPx: number = 0;
+  tokens: NameToken[] = [];
+}
+
+/** 测量回退估算 — MeasureUtils 不可用时按 CJK≈1.0em / ASCII≈0.55em 估宽(vp) */
+function estimateTextWidthVp(text: string, fontSizeVp: number): number {
+  let w: number = 0;
+  const units: string[] = text.split('');
+  for (let i = 0; i < units.length; i++) {
+    w += units[i].charCodeAt(0) < 128 ? 0.55 : 1.0;
+  }
+  return w * fontSizeVp;
+}
+
+/**
+ * ArkUI MeasureUtils → VerticalText.TextMeasurer 适配器。
+ * 入参字号 vp; measureText 返回 px, 除以密度换算回 vp。
+ * 初始化或测量失败(卡片渲染进程异常)时逐次回退估算, 保证卡片不白屏。
+ */
+class CardTextMeasurer implements TextMeasurer {
+  private mu: MeasureUtils | null = null;
+  private density: number = 1;
+
+  constructor(ui: UIContext) {
+    try {
+      this.mu = ui.getMeasureUtils();
+      const d: number = ui.vp2px(1);
+      if (d > 0) {
+        this.density = d;
+      }
+    } catch (e) {
+      console.error('WidgetCards: CardTextMeasurer init failed', e);
+    }
+  }
+
+  measureWidthPx(text: string, fontSizePx: number): number {
+    if (text.length === 0 || fontSizePx <= 0) {
+      return 0;
+    }
+    if (this.mu !== null) {
+      try {
+        const px: number = this.mu.measureText({
+          textContent: text,
+          fontSize: `${fontSizePx}vp`,
+          fontWeight: 'bold'
+        });
+        return px / this.density;
+      } catch (e) {
+        console.error('WidgetCards: measureText failed', e);
+      }
+    }
+    return estimateTextWidthVp(text, fontSizePx);
+  }
+}
+
 // ═══════════════════════════════════════════════════════
 // TodayWidgetCard — 今日课程 (2×2)
 // 复刻 WidgetContent.kt: WidgetContent / CourseRow / EmptyTableState / NoCourseState
@@ -23,7 +263,7 @@
 export struct TodayWidgetCard {
   @LocalStorageProp('loading') loading: number = 1;
   @LocalStorageProp('date') date: string = '';
-  @LocalStorageProp('dayName') dayName: string = '周一';
+  @LocalStorageProp('dayName') dayName: string = '';
   @LocalStorageProp('dateLabel') dateLabel: string = '1/1';
   @LocalStorageProp('hasTable') hasTable: number = 0;
   @LocalStorageProp('isDark') isDark: number = 0;
@@ -36,13 +276,22 @@ export struct TodayWidgetCard {
   @LocalStorageProp('schemeOnPrimaryContainer') schemeOnPrimaryContainer: string = '#1C1B1F';
   @LocalStorageProp('schemeSurfaceContainer') schemeSurfaceContainer: string = '#F3EDF7';
   @LocalStorageProp('schemeSurfaceVariant') schemeSurfaceVariant: string = '#E7E0EC';
+  /** 小组件显示别名 — 1 = 用别名, 0 = 用原名 (对齐 Android AppPrefs.isWidgetUseAlias) */
+  @LocalStorageProp('useAlias') useAlias: number = 0;
+  /**
+   * 今日卡标题覆盖 — 对齐 Android TodayWidget.kt:495 + WidgetBitmapRenderers.kt:268
+   * (weekDisplayStatus = NEAREST_BUSY_DAY 时 statusText「最近有课的一天」顶掉默认标题)。
+   * 非空 = 显示 payload 下发的完整标题「最近有课的一天 · 周X」; 空 = 维持「今天 · 周X」。
+   * 与 FormBindingPayload.todayTitle 成对出现 (ScheduleWidget.updateToday 写入)。
+   */
+  @LocalStorageProp('todayTitle') todayTitle: string = '';
 
   build() {
     Column() {
       Column() {
-        // Title row: 今天 · 周X    M/d
+        // Title row: 今天 · 周X    M/d — 跳转态标题换成「最近有课的一天 · 周X」, 日期行随 targetDate
         Row() {
-          Text(`今天 · ${this.dayName}`)
+          Text(this.todayTitle !== '' ? this.todayTitle : $r('app.string.wc_today_day_title', this.dayName))
             .fontSize('13fp')
             .fontWeight(FontWeight.Medium)
             .fontColor(this.schemePrimary)
@@ -71,6 +320,10 @@ export struct TodayWidgetCard {
       .backgroundColor(this.schemeBg)
       .borderRadius('20vp')
       .padding('14vp')
+      // 今日卡片整卡点击 → 今日页
+      .onClick(() => {
+        postCardRoute(this.getUIContext(), CARD_TARGET_TODAY, -1, 0, 0);
+      })
     }
     .width('100%')
     .height('100%')
@@ -92,12 +345,12 @@ export struct TodayWidgetCard {
 
   @Builder EmptyTableState() {
     Column() {
-      Text('请先创建课表')
+      Text($r('app.string.widget_create_schedule'))
         .fontSize('15fp')
         .fontWeight(FontWeight.Medium)
         .fontColor(this.schemeOnSurface)
       Blank(4)
-      Text('打开 Sleepy 创建课表')
+      Text($r('app.string.wc_widget_open_sleepy'))
         .fontSize('12fp')
         .fontColor(this.schemeOnSurfaceVariant)
     }
@@ -109,12 +362,12 @@ export struct TodayWidgetCard {
 
   @Builder NoCourseState() {
     Column() {
-      Text('今天没有课')
+      Text($r('app.string.wc_today_no_course'))
         .fontSize('16fp')
         .fontWeight(FontWeight.Medium)
         .fontColor(this.schemeOnSurface)
       Blank(4)
-      Text('好好休息吧')
+      Text($r('app.string.wc_today_rest'))
         .fontSize('12fp')
         .fontColor(this.schemeOnSurfaceVariant)
     }
@@ -134,7 +387,7 @@ export struct TodayWidgetCard {
       }, (course: CourseCardData) => `${course.id}`)
 
       ListItem() {
-        Text('上下滑动查看更多课程')
+        Text($r('app.string.wc_widget_scroll_hint'))
           .fontSize('10fp')
           .fontColor(this.schemeOnSurfaceVariant)
       }
@@ -147,16 +400,17 @@ export struct TodayWidgetCard {
   @Builder CourseRow(course: CourseCardData) {
     Row() {
       Column() {
-        Text(course.courseName)
+        Text(displayNameOf(course.courseName, course.alias, this.useAlias === 1))
           .fontSize('13fp')
           .fontWeight(FontWeight.Medium)
-          .fontColor(this.schemeOnSurface)
+          .fontColor(this.courseTextColor(course.bgColor))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Blank(2)
         Text(course.metaText)
           .fontSize('10fp')
-          .fontColor(this.schemeOnSurfaceVariant)
+          .fontColor(this.courseTextColor(course.bgColor))
+          .opacity(0.72)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
@@ -167,6 +421,15 @@ export struct TodayWidgetCard {
     .borderRadius('10vp')
     .padding('8vp')
     .alignItems(VerticalAlign.Center)
+    // 单个课程块点击 → 课表页(带课程定位参数)
+    .onClick(() => {
+      postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, course.id, course.day, course.startNode);
+    })
+  }
+
+  /** 课程块文字色 — 按底色亮度自适应 (对齐 Android CourseColorUtil.textColorOn) */
+  private courseTextColor(bg: string): string {
+    return widgetCourseTextColor(bg, this.isDark === 1, this.schemeOnSurface);
   }
 
   private parseCourses(): CourseCardData[] {
@@ -175,9 +438,12 @@ export struct TodayWidgetCard {
       return arr.map((c: CourseCardJson): CourseCardData => ({
         id: c.id,
         courseName: c.courseName,
+        alias: c.alias,
         timeStr: c.timeStr,
         bgColor: c.bgColor,
         metaText: this.buildMeta(c),
+        day: c.day,
+        startNode: c.startNode,
       }));
     } catch (e) {
       console.error('WidgetCards: TodayCard parseCourses failed', e);
@@ -205,6 +471,12 @@ export struct WeekListWidgetCard {
   @LocalStorageProp('isDark') isDark: number = 0;
   @LocalStorageProp('daysJson') daysJson: string = '[]';
   @LocalStorageProp('schemeJson') schemeJson: string = '{}';
+  /** 小组件显示别名 — 1 = 用别名, 0 = 用原名 (对齐 Android AppPrefs.isWidgetUseAlias) */
+  @LocalStorageProp('useAlias') useAlias: number = 0;
+  /** 课程名之间是否画分隔线 — 对齐 Android AppPrefs.isWidgetSeparator */
+  @LocalStorageProp('showSeparator') showSeparator: number = 0;
+  /** 强制滚动 — payload.scrollEnabled (合并接线: List 滚动闸) */
+  @LocalStorageProp('scrollEnabled') scrollEnabled: number = 0;
 
   build() {
     Column() {
@@ -222,6 +494,10 @@ export struct WeekListWidgetCard {
       .backgroundColor(this.schemeBg())
       .borderRadius('20vp')
       .padding('6vp')
+      // 周列表卡片整卡点击 → 课表页
+      .onClick(() => {
+        postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, -1, 0, 0);
+      })
     }
     .width('100%')
     .height('100%')
@@ -243,7 +519,7 @@ export struct WeekListWidgetCard {
 
   @Builder EmptyTableState() {
     Column() {
-      Text('请先创建课表')
+      Text($r('app.string.widget_create_schedule'))
         .fontSize('15fp')
         .fontWeight(FontWeight.Medium)
         .fontColor(this.schemeOnSurface())
@@ -267,7 +543,7 @@ export struct WeekListWidgetCard {
 
           if (day.courseCount > 0) {
             // Count chip
-            Text(`${day.courseCount}门`)
+            Text($r('app.string.wc_n_courses', day.courseCount))
               .fontSize('9fp')
               .fontWeight(FontWeight.Bold)
               .fontColor(this.schemeOnSurfaceVariant())
@@ -276,25 +552,45 @@ export struct WeekListWidgetCard {
               .padding({ left: '6vp', right: '6vp', top: '2vp', bottom: '2vp' })
             Blank(4)
 
-            // Course names
-            ForEach(day.courses, (course: WeekListCourseItem, idx: number) => {
+            // Course names — Scroll 容器 (scrollEnabled 开才可滚, 关 = FIXED 固定窗口)。
+            // 用 Scroll 不用 List: 本 SDK(API 21) ListAttribute 无 scrollable 成员
+            // (d.ts 全文 grep 实证), Scroll.scrollable(ScrollDirection) 是唯一滚动态开关。
+            Scroll() {
               Column() {
-                Text(course.courseName)
+              ForEach(day.courses, (course: WeekListCourseItem, idx: number) => {
+              Column() {
+                Text(displayNameOf(course.courseName, course.alias, this.useAlias === 1))
                   .fontSize('9fp')
                   .fontColor(day.isToday ? this.schemeOnPrimaryContainer() : this.schemeOnSurfaceVariant())
                   .maxLines(2)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
 
+                // 课程间分隔线 — 对齐 Android: 开关 ON → 1dp@40% 线; OFF → 纯留白
                 if (idx < day.courses.length - 1) {
-                  Blank(1)
-                  Divider()
-                    .width('100%')
-                    .height('1vp')
-                    .color('#5979747E')
-                  Blank(1)
+                  if (this.showSeparator === 1) {
+                    Blank(1)
+                    Divider()
+                      .width('100%')
+                      .height('1vp')
+                      .color('#5979747E')
+                    Blank(1)
+                  } else {
+                    Blank(3)
+                  }
                 }
               }
-            }, (course: WeekListCourseItem) => `wlc-${course.id}`)
+              // 单个课程块点击 → 课表页(带课程定位参数)
+              .onClick(() => {
+                postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, course.id, day.dayOfWeek, course.startNode);
+              })
+              }, (course: WeekListCourseItem) => `wlc-${course.id}`)
+              }
+              .width('100%')
+            }
+            .width('100%')
+            .layoutWeight(1)
+            .scrollable(this.scrollEnabled === 1 ? ScrollDirection.Vertical : ScrollDirection.None)
+            .scrollBar(BarState.Off)
           }
         }
         .layoutWeight(1)
@@ -363,6 +659,14 @@ export struct WeekGridWidgetCard {
   @LocalStorageProp('schemeJson') schemeJson: string = '{}';
   @LocalStorageProp('daysJson') daysJson: string = '[]';
   @LocalStorageProp('slotsJson') slotsJson: string = '[]';
+  /** 小组件显示别名 — 1 = 用别名, 0 = 用原名 (对齐 Android AppPrefs.isWidgetUseAlias) */
+  @LocalStorageProp('useAlias') useAlias: number = 0;
+  /**
+   * 竖排标点优化 — 1 = 方案B(（）《》替换为竖排形态直立), 0 = 方案A'(标点旋转)。
+   * 通道对齐 useAlias: payload key = 'vertPunct' (0/1),
+   * 语义对齐 Android AppPrefs.isVertPunctReplace(默认 false → 0)。
+   */
+  @LocalStorageProp('vertPunct') vertPunct: number = 0;
 
   build() {
     Column() {
@@ -380,6 +684,10 @@ export struct WeekGridWidgetCard {
       .backgroundColor(this.schemeSurfaceContainer())
       .borderRadius('18vp')
       .padding('6vp')
+      // 周网格卡片整卡点击 → 课表页
+      .onClick(() => {
+        postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, -1, 0, 0);
+      })
     }
     .width('100%')
     .height('100%')
@@ -401,7 +709,7 @@ export struct WeekGridWidgetCard {
 
   @Builder EmptyTableState() {
     Column() {
-      Text('请先创建课表')
+      Text($r('app.string.widget_create_schedule'))
         .fontSize('15fp')
         .fontWeight(FontWeight.Medium)
         .fontColor(this.schemeOnSurface())
@@ -478,12 +786,7 @@ export struct WeekGridWidgetCard {
             Stack() {
               ForEach(this.buildCourseCards(day), (card: WeekGridCardItem) => {
                 Column() {
-                  Text(card.courseName)
-                    .fontSize(`${this.autoFontSize(card.courseName, card.step)}fp`)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(card.isDarkOn ? '#FFFFFF' : '#1D1B20')
-                    .maxLines(card.step * 2)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  this.VerticalNameBlock(card, this.verticalLayoutOf(card), this.verticalState())
                 }
                 .width(`${this.dayW - 2}vp`)
                 .height(`${card.cardHeight}vp`)
@@ -493,6 +796,10 @@ export struct WeekGridWidgetCard {
                 .padding('2vp')
                 .justifyContent(FlexAlign.Center)
                 .alignItems(HorizontalAlign.Center)
+                // 单个课程块点击 → 课表页(带课程定位参数)
+                .onClick(() => {
+                  postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, card.id, day.dow, card.startNode);
+                })
               }, (card: WeekGridCardItem) => `wgc-${card.id}`)
             }
             .width('100%')
@@ -509,19 +816,146 @@ export struct WeekGridWidgetCard {
     }
   }
 
-  private autoFontSize(name: string, step: number): number {
-    const len = name.length;
-    if (len === 0) return 7;
-    let asciiCount = 0;
-    for (const ch of name) if (ch.charCodeAt(0) < 128) asciiCount++;
-    const charEm = (len - asciiCount) === len ? len : (asciiCount === len ? len * 0.55 : asciiCount * 0.55 + (len - asciiCount));
-    let baseSp: number;
-    if (charEm <= 2.5) baseSp = 11; else if (charEm <= 3.5) baseSp = 10;
-    else if (charEm <= 5.0) baseSp = 9; else if (charEm <= 7.0) baseSp = 8;
-    else if (charEm <= 10.0) baseSp = 7; else if (charEm <= 14.0) baseSp = 6; else baseSp = 5;
-    const boost = Math.min(Math.max(step - 1, 0), 2);
-    const unitCap = Math.max(Math.floor(this.slotH * 0.7), 6);
-    return Math.min(Math.max(baseSp + boost, 6), Math.min(unitCap, 12));
+  /** 竖排管线测量器(懒建) — MeasureUtils 适配, 失败自动退回估算 */
+  private vertMeasurer: TextMeasurer | null = null;
+  /** 竖排状态记忆化 key — payload/几何变化时重算 */
+  private vertKey: string = '';
+  private vertHasState: boolean = false;
+  private vertState: VerticalTableState | null = null;
+
+  /** 竖排管线测量器 — MeasureUtils 适配, 失败自动退回估算 */
+  private ensureMeasurer(): TextMeasurer {
+    if (this.vertMeasurer === null) {
+      this.vertMeasurer = new CardTextMeasurer(this.getUIContext());
+    }
+    return this.vertMeasurer;
+  }
+
+  /**
+   * 全表统一字号 + 每课布局 — 对齐 Android WeekGridWidgetProvider 第 668-707 行:
+   *   每卡按 课名可用高度/token 单位高度 算理想字号 → 全表取最小 → 所有卡同一字号;
+   *   下限 11(可读下限), 上限 = min(表头字号 cap, 列内宽×0.92)。
+   * 预算遍历全部课程(不筛冲突被遮的课, 与 Android 一致)。
+   */
+  private verticalState(): VerticalTableState {
+    const useVertForms: boolean = this.vertPunct === 1;
+    const key: string = `${this.daysJson}|${useVertForms}|${this.useAlias}|${this.dayW}|${this.slotH}|${this.headerH}|${this.maxNode}`;
+    if (this.vertHasState && this.vertKey === key && this.vertState !== null) {
+      return this.vertState;
+    }
+
+    const measurer: TextMeasurer = this.ensureMeasurer();
+    const nameMin: number = 11;   // Android nameMinDp = 11dp 可读下限
+    const nameMaxDp: number = Math.min(this.headerH * 0.24, 13);  // 不超表头「周一」字号
+    // 列内卡宽 = dayW - 列 padding 1vp×2 - 卡 padding 2vp×2 (Android 用 dayW-8, 本卡实际盒宽是 dayW-6)
+    const dayAvailW: number = Math.max(this.dayW - 6, 8);
+    const nameCeil: number = Math.min(nameMaxDp, dayAvailW * 0.92);
+
+    // 预算阶段: 每课的 token 化课名与可用高度
+    const budgets: CourseVerticalBudget[] = [];
+    const days: WeekGridDayItem[] = this.parseDays();
+    for (let i = 0; i < days.length; i++) {
+      const courses: WeekGridCourseItem[] = days[i].courses;
+      for (let j = 0; j < courses.length; j++) {
+        const c: WeekGridCourseItem = courses[j];
+        const startIdx: number = Math.max(c.startNode - 1, 0);
+        const step: number = Math.min(Math.max(c.step, 1), Math.max(this.maxNode - startIdx, 1));
+        const cardH: number = this.slotH * step;
+        // 卡内 padding 2vp×2; 鸿蒙周网格卡不画教室角标 → 不预留(Android 有教室才预留底部小字高度)
+        const availCardH: number = Math.max(cardH - 4, 0);
+        const budget = new CourseVerticalBudget();
+        budget.id = c.id;
+        budget.availHeightPx = availCardH;
+        budget.tokens = tokenizeName(displayNameOf(c.courseName, c.alias, this.useAlias === 1), useVertForms);
+        budgets.push(budget);
+      }
+    }
+
+    const specs: VerticalCardSpec[] = [];
+    for (let i = 0; i < budgets.length; i++) {
+      const spec = new VerticalCardSpec();
+      spec.availHeightPx = budgets[i].availHeightPx;
+      spec.tokens = budgets[i].tokens;
+      specs.push(spec);
+    }
+    const size: number = unifiedFontSizePx(specs, measurer, nameMin, nameCeil);
+
+    const state: VerticalTableState = new VerticalTableState();
+    state.unifiedSize = size;
+    state.useVertForms = useVertForms;
+    state.ellipsisChar = useVertForms ? ELLIPSIS_VERTICAL : ELLIPSIS_HORIZONTAL;
+    for (let i = 0; i < budgets.length; i++) {
+      state.layouts.set(budgets[i].id, layoutVerticalName(
+        budgets[i].tokens, budgets[i].availHeightPx, size, measurer, useVertForms));
+    }
+
+    this.vertKey = key;
+    this.vertState = state;
+    this.vertHasState = true;
+    return state;
+  }
+
+  /** 单卡布局 — 缓存恰好缺失时现场补算(正常路径全部来自 verticalState 缓存) */
+  private verticalLayoutOf(card: WeekGridCardItem): VerticalLayout {
+    const state: VerticalTableState = this.verticalState();
+    const found: VerticalLayout | undefined = state.layouts.get(card.id);
+    if (found !== undefined) {
+      return found;
+    }
+    return layoutVerticalName(
+      tokenizeName(this.cardDisplayName(card), state.useVertForms),
+      Math.max(card.cardHeight - 4, 0),
+      state.unifiedSize,
+      this.ensureMeasurer(),
+      state.useVertForms);
+  }
+
+  /**
+   * 竖排课名块 — CJK/替换后标点直立逐字纵排(行高=字号, 步进与 Android drawText 逐字推进一致);
+   * 拉丁组≥2 与未替换标点整块顺时针旋转 90°(盒高 = 旋转后的视觉高度 = 文本横向宽度)。
+   * 块在卡内居中(Android nameBlockTop 居中同义); 截断省略号由布局期决定。
+   */
+  @Builder
+  VerticalNameBlock(card: WeekGridCardItem, layout: VerticalLayout, state: VerticalTableState) {
+    Column() {
+      ForEach(layout.items, (item: VerticalItem) => {
+        if (item.type === TT_CJK) {
+          Text(item.text)
+            .fontSize(`${item.sizePx}vp`)
+            .lineHeight(`${item.sizePx}vp`)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(card.isDarkOn ? '#FFFFFF' : '#1D1B20')
+        } else {
+          // 旋转项: 盒宽略大于字高防裁切, 盒高 = 文本宽度(旋转后即视觉高度)
+          Stack() {
+            Text(item.text)
+              .fontSize(`${item.sizePx}vp`)
+              .maxLines(1)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(card.isDarkOn ? '#FFFFFF' : '#1D1B20')
+              .rotate({ x: 0, y: 0, z: 1, angle: 90 })
+          }
+          .width(`${item.sizePx * 1.4}vp`)
+          .height(`${item.heightPx}vp`)
+        }
+      }, (item: VerticalItem, idx: number) => `vni-${idx}-${item.text}`)
+      if (layout.showEllipsis) {
+        Text(state.ellipsisChar)
+          .fontSize(`${state.unifiedSize}vp`)
+          .lineHeight(`${state.unifiedSize}vp`)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(card.isDarkOn ? '#FFFFFF' : '#1D1B20')
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  /** 卡片上的课程展示名 — 别名开关开时用别名, 否则原名 (对齐 Android displayName) */
+  private cardDisplayName(card: WeekGridCardItem): string {
+    return displayNameOf(card.courseName, card.alias, this.useAlias === 1);
   }
 
   private buildCourseCards(day: WeekGridDayItem): WeekGridCardItem[] {
@@ -540,6 +974,7 @@ export struct WeekGridWidgetCard {
       cards.push({
         id: c.id,
         courseName: c.courseName,
+        alias: c.alias,
         startNode: c.startNode,
         step: step,
         cardHeight: cardHeight,
@@ -613,11 +1048,13 @@ export struct TwoDayWidgetCard {
   @LocalStorageProp('isDark') isDark: number = 0;
   @LocalStorageProp('daysJson') daysJson: string = '[]';
   @LocalStorageProp('schemeJson') schemeJson: string = '{}';
+  /** 小组件显示别名 — 1 = 用别名, 0 = 用原名 (对齐 Android AppPrefs.isWidgetUseAlias) */
+  @LocalStorageProp('useAlias') useAlias: number = 0;
 
   build() {
     Column() {
       Column() {
-        Text('今明两天')
+        Text($r('app.string.wc_widget_twoday_label'))
           .fontSize('13fp')
           .fontWeight(FontWeight.Medium)
           .fontColor(this.schemePrimary())
@@ -636,6 +1073,10 @@ export struct TwoDayWidgetCard {
       .backgroundColor(this.schemeBg())
       .borderRadius('20vp')
       .padding('12vp')
+      // 两日卡片整卡点击 → 课表页
+      .onClick(() => {
+        postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, -1, 0, 0);
+      })
     }
     .width('100%')
     .height('100%')
@@ -657,12 +1098,12 @@ export struct TwoDayWidgetCard {
 
   @Builder EmptyTableState() {
     Column() {
-      Text('请先创建课表')
+      Text($r('app.string.widget_create_schedule'))
         .fontSize('15fp')
         .fontWeight(FontWeight.Medium)
         .fontColor(this.schemeOnSurface())
       Blank(4)
-      Text('打开 Sleepy 创建课表')
+      Text($r('app.string.wc_widget_open_sleepy'))
         .fontSize('12fp')
         .fontColor(this.schemeOnSurfaceVariant())
     }
@@ -674,6 +1115,8 @@ export struct TwoDayWidgetCard {
 
   @Builder DayContent() {
     List() {
+      // ForEach key 用日期标签 (M/d, 两列日期必不同): 跳转最近有课日时两列都非今天/明天,
+      // 旧键 (isToday ? 'today' : 'tomorrow') 会撞成重复键导致渲染异常。
       ForEach(this.parseDays(), (day: TwoDayItem, dayIdx: number) => {
         ListItem() {
           Column() {
@@ -693,21 +1136,22 @@ export struct TwoDayWidgetCard {
 
             if (day.courses.length === 0) {
               Blank(2)
-              Text('无课')
+              Text($r('app.string.no_course'))
                 .fontSize('11fp')
                 .fontColor(this.schemeOnSurfaceVariant())
             } else {
               ForEach(day.courses, (course: TwoDayCourseItem) => {
                 Row() {
                   Column() {
-                    Text(course.courseName)
+                    Text(displayNameOf(course.courseName, course.alias, this.useAlias === 1))
                       .fontSize('11fp')
                       .fontWeight(FontWeight.Medium)
-                      .fontColor(this.schemeOnSurface())
+                      .fontColor(this.courseTextColor(course.bgColor))
                       .maxLines(1)
                     Text(course.timeStr + (course.room ? `  ·  ${course.room}` : ''))
                       .fontSize('9fp')
-                      .fontColor(this.schemeOnSurfaceVariant())
+                      .fontColor(this.courseTextColor(course.bgColor))
+                      .opacity(0.72)
                       .maxLines(1)
                   }
                   .layoutWeight(1)
@@ -718,6 +1162,10 @@ export struct TwoDayWidgetCard {
                 .padding('5vp')
                 .margin({ top: '3vp' })
                 .alignItems(VerticalAlign.Center)
+                // 单个课程块点击 → 课表页(带课程定位参数)
+                .onClick(() => {
+                  postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, course.id, day.dayOfWeek, course.startNode);
+                })
               }, (course: TwoDayCourseItem) => `wtdc-${course.id}`)
             }
           }
@@ -732,7 +1180,7 @@ export struct TwoDayWidgetCard {
               .margin({ top: '6vp', bottom: '6vp' })
           }
         }
-      }, (day: TwoDayItem) => `wtd-${day.isToday ? 'today' : 'tomorrow'}`)
+      }, (day: TwoDayItem) => `wtd-${day.dayLabel}`)
     }
     .width('100%')
     .layoutWeight(1)
@@ -747,6 +1195,7 @@ export struct TwoDayWidgetCard {
         dayLabel: d.dayLabel,
         isToday: d.isToday === 1,
         isTomorrow: d.isTomorrow === 1,
+        dayOfWeek: d.dayOfWeek,
         courses: d.courses
       }));
     } catch (e) {
@@ -763,29 +1212,45 @@ export struct TwoDayWidgetCard {
   private schemePrimary(): string { return this.parseScheme()['primary'] || '#6750A4'; }
   private schemeOnSurface(): string { return this.parseScheme()['onSurface'] || '#1C1B1F'; }
   private schemeOnSurfaceVariant(): string { return this.parseScheme()['onSurfaceVariant'] || '#79747E'; }
+
+  /** 课程块文字色 — 按底色亮度自适应 (对齐 Android CourseColorUtil.textColorOn) */
+  private courseTextColor(bg: string): string {
+    return widgetCourseTextColor(bg, this.isDark === 1, this.schemeOnSurface());
+  }
 }
 
 // ═══════════════════════════════════════════════════════
 // Interfaces
 // ═══════════════════════════════════════════════════════
 
-interface CourseCardJson { id: number; courseName: string; room: string; timeStr: string; bgColor: string; }
+interface CourseCardJson {
+  id: number; courseName: string; room: string; timeStr: string; bgColor: string;
+  day: number; startNode: number; alias: string;
+}
 interface WeekListDayJson { dayOfWeek: number; dayLabel: string; isToday: number; courseCount: number; coursesJson: string; }
-interface TwoDayJson { title: string; dayLabel: string; isToday: number; isTomorrow: number; courses: TwoDayCourseItem[]; }
+interface TwoDayJson {
+  title: string; dayLabel: string; isToday: number; isTomorrow: number;
+  dayOfWeek: number; courses: TwoDayCourseItem[];
+}
 
 class CourseCardData {
   id: number = 0;
   courseName: string = '';
+  alias: string = '';
   timeStr: string = '';
   bgColor: string = '';
   metaText: string = '';
+  day: number = 0;
+  startNode: number = 0;
 }
 class WeekListCourseItem {
   id: number = 0;
   courseName: string = '';
+  alias: string = '';
   room: string = '';
   startNode: number = 0;
   step: number = 0;
+  day: number = 0;
 }
 class WeekListDayItem {
   dayOfWeek: number = 0;
@@ -797,15 +1262,19 @@ class WeekListDayItem {
 class TwoDayCourseItem {
   id: number = 0;
   courseName: string = '';
+  alias: string = '';
   room: string = '';
   timeStr: string = '';
   bgColor: string = '';
+  day: number = 0;
+  startNode: number = 0;
 }
 class TwoDayItem {
   title: string = '';
   dayLabel: string = '';
   isToday: boolean = false;
   isTomorrow: boolean = false;
+  dayOfWeek: number = 0;
   courses: TwoDayCourseItem[] = [];
 }
 
@@ -814,11 +1283,11 @@ interface WeekGridDayItem {
   courseCount: number; courses: WeekGridCourseItem[];
 }
 interface WeekGridCourseItem {
-  id: number; courseName: string; room: string; startNode: number; step: number;
+  id: number; courseName: string; alias: string; room: string; startNode: number; step: number;
   bgColor: string; isDarkOn: number;
 }
 interface WeekGridCardItem {
-  id: number; courseName: string; startNode: number; step: number;
+  id: number; courseName: string; alias: string; startNode: number; step: number;
   cardHeight: number; topOffset: number; bgColor: string; isDarkOn: boolean;
 }
 interface WeekGridSlotItem { node: number; start: string; period: number; }

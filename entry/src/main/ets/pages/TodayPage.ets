@@ -3,13 +3,19 @@
  * 完整翻译 TodayScreen.kt (277L)
  * 保留：TodayHeader + EmptyToday + TodayCourseCard + Stat + pickCourseColor
  */
-import { CourseEntity, TimeTableEntity, pickCourseColor, courseTimeString } from '../model/ScheduleData';
+import { CourseEntity, TimeTableEntity, pickCourseColorWithGroupRows, courseTimeString } from '../model/ScheduleData';
 import { router } from '@kit.ArkUI';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
-import { DateUtils } from '../utils/DateUtils';
+import { DateUtils, SemesterStatus } from '../utils/DateUtils';
 import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { AppPrefs } from '../utils/AppPrefs';
+import { KEY_NEAREST_BUSY_DAY, readPrefWithoutContext } from '../utils/AppPrefs';
+import { WeekDisplayContext, WeekDisplayResolver } from '../utils/WeekDisplayResolver';
+import { CourseHueStore, STORAGE_KEY_COURSE_HUE_VERSION, COURSE_COLOR_MODE_CLASSIC, textColorOnHex } from '../utils/CourseColorUtil';
+import {
+  STORAGE_KEY_COURSE_COLORLESS, STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED
+} from '../utils/AppPrefs';
 
 @Reusable
 @Component
@@ -17,12 +23,20 @@ export struct TodayPage {
   @State courses: CourseEntity[] = [];
   @State todayWeek: number = 1;
   @State todayDay: number = 1;
+  // ── WeekDisplayResolver 上下文 — 周次/学期状态 chip 的单一来源 (Android weekDisplayContext 同位) ──
+  @State displayWeek: number = 1;
+  @State weekStatus: SemesterStatus = SemesterStatus.IN_RANGE;
   @State todayDate: Date = new Date();
   @State timeJson: string = '';
   @State table: TimeTableEntity | null = null;
   @State errorMessage: string = '';
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  // ── 课程配色三档 (spec §5) — 与 Android TodayScreen 同源 ──
+  @StorageProp(STORAGE_KEY_COURSE_COLOR_MODE) courseColorMode: number = 0;
+  @StorageProp(STORAGE_KEY_COURSE_COLOR_SEED) courseColorSeed: number = -1;
+  @StorageProp(STORAGE_KEY_COURSE_COLORLESS) courseColorless: boolean = false;
+  @StorageProp(STORAGE_KEY_COURSE_HUE_VERSION) hueVersion: number = 0;
   private currentThemeKey: string = 'default';
 
 
@@ -70,6 +84,9 @@ export struct TodayPage {
           // 仅当 tableId 变化或 unsubscribeCourses 为 null（已被解绑）时才重新订阅
           if (newTableId !== this.observedTableId || !this.unsubscribeCourses) {
             this.unsubscribeCourses = this.repo!.observeCourses(this.table.id, (allCourses: CourseEntity[]) => {
+              if (this.table !== null) {
+                this.refreshWeekDisplay(this.table, allCourses);
+              }
               this.courses = allCourses
                 .filter(c => c.day === this.todayDay && c.inWeek(this.todayWeek))
                 .sort((a, b) => a.startNode - b.startNode);
@@ -90,6 +107,8 @@ export struct TodayPage {
       this.currentThemeKey = AppPrefs.getThemeKey();
       SleepyThemeContext.fromPrefs(this.isDark, this.currentThemeKey);
       this.repo = new ScheduleRepository(db);
+      // 冷启动刷新持久色相快照 (对齐 Android CourseHueStore.start 的首载)
+      await this.repo.refreshCourseHueSnapshot();
       const tables = await this.repo.getAllTables();
       this.table = tables.find(t => t.isDefault) ?? tables[0] ?? null;
       if (!this.table) return;
@@ -117,6 +136,9 @@ export struct TodayPage {
             this.todayWeek = DateUtils.currentWeek(this.table.startDate, this.todayDate);
             // observeCourses 内部立即推送一次当前数据 — 无需额外调用 refreshTodayCourses
             this.unsubscribeCourses = this.repo!.observeCourses(this.table.id, (allCourses: CourseEntity[]) => {
+              if (this.table !== null) {
+                this.refreshWeekDisplay(this.table, allCourses);
+              }
               this.courses = allCourses
                 .filter(c => c.day === this.todayDay && c.inWeek(this.todayWeek))
                 .sort((a, b) => a.startNode - b.startNode);
@@ -132,12 +154,36 @@ export struct TodayPage {
     }
   }
 
+  /**
+   * 重算 WeekDisplayResolver 上下文 — 对齐 Android ScheduleViewModel.loadCourses /
+   * recalculateWeekDisplay 的 resolve 调用。
+   * enabled 走 AppPrefs 已导出的 readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false)
+   * (AppPrefs.ets 尚无 getNearestBusyDay 具名函数, 本任务一行不改 AppPrefs)。
+   */
+  /** 本地化星期名 — day_names 数组资源, 对齐 Android DateUtils.localizedDay */
+  private localDayName(day: number): string {
+    if (day < 1 || day > 7) {
+      return '';
+    }
+    const names: string[] = getContext(this).resourceManager.getStringArrayValueSync($r('app.strarray.day_names').id);
+    return names[day - 1];
+  }
+
+  private refreshWeekDisplay(table: TimeTableEntity, allCourses: CourseEntity[]): void {
+    const enabled: boolean = readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false);
+    const context: WeekDisplayContext = WeekDisplayResolver.resolve(
+      table.startDate, table.maxWeek, new Date(), allCourses, this.timeJson, enabled);
+    this.displayWeek = context.actualWeek;
+    this.weekStatus = context.semesterStatus;
+  }
+
   private async refreshTodayCourses(): Promise<void> {
     if (!this.repo || !this.table) {
       this.courses = [];
       return;
     }
     const allCourses = await this.repo.getCourses(this.table.id);
+    this.refreshWeekDisplay(this.table, allCourses);
     this.courses = allCourses
       .filter(c => c.day === this.todayDay && c.inWeek(this.todayWeek))
       .sort((a, b) => a.startNode - b.startNode);
@@ -151,7 +197,7 @@ export struct TodayPage {
       if (!this.table) {
         Column() {
           Text('📭').fontSize(48);
-          Text('还没有课').fontSize(15)
+          Text($r('app.string.pg_no_course_yet')).fontSize(15)
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .margin({ top: 12 });
         }
@@ -166,12 +212,12 @@ export struct TodayPage {
               this.EmptyToday();
             } else {
               Row() {
-                Text('今日课程')
+                Text($r('app.string.pg_today_courses'))
                   .fontSize(14)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(colors(this.isDark).onSurface);
                 Blank();
-                Text(`${this.courses.length} 节课`)
+                Text($r('app.string.n_periods', this.courses.length))
                   .fontSize(12)
                   .fontColor(colors(this.isDark).onSurfaceVariant);
               }
@@ -199,21 +245,28 @@ export struct TodayPage {
   // ── TodayHeader (Kotlin: TodayHeader composable) ──
   @Builder TodayHeader() {
     Column() {
-      Text('今天')
+      Text($r('app.string.today_today'))
         .fontSize(12).fontWeight(FontWeight.Medium)
         .fontColor(colors(this.isDark).onSurfaceVariant);
       Row() {
-        Text(`${this.todayDate.getMonth() + 1}月${this.todayDate.getDate()}日`)
+        Text($r('app.string.month_day_format', this.todayDate.getMonth() + 1, this.todayDate.getDate()))
           .fontSize(24).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
-        Text(DateUtils.chineseDay(this.todayDay))
+        Text(this.localDayName(this.todayDay))
           .fontSize(16).fontColor(colors(this.isDark).onSurfaceVariant)
           .margin({ left: 8, bottom: 4 });
       }.margin({ top: 6 });
 
       Row({ space: 12 }) {
-        this.Stat(`第 ${this.todayWeek} 周`, colors(this.isDark).primaryContainer, colors(this.isDark).onPrimaryContainer);
+        // 学期外: 周次 chip 换学期状态, 不再显示误导性的"第 1 周" (Android TodayHeader 同款)
+        if (this.weekStatus === SemesterStatus.BEFORE_START) {
+          this.Stat($r('app.string.semester_not_started'), colors(this.isDark).secondaryContainer, colors(this.isDark).onSecondaryContainer);
+        } else if (this.weekStatus === SemesterStatus.AFTER_END) {
+          this.Stat($r('app.string.semester_ended'), colors(this.isDark).secondaryContainer, colors(this.isDark).onSecondaryContainer);
+        } else {
+          this.Stat($r('app.string.schedule_week_prefix', this.displayWeek), colors(this.isDark).primaryContainer, colors(this.isDark).onPrimaryContainer);
+        }
         this.Stat(
-          this.courses.length === 0 ? '无课' : `${this.courses.length} 节课程`,
+          this.courses.length === 0 ? $r('app.string.no_course') : $r('app.string.n_course_periods', this.courses.length),
           colors(this.isDark).tertiaryContainer,
           colors(this.isDark).onTertiaryContainer
         );
@@ -225,7 +278,7 @@ export struct TodayPage {
   }
 
   // ── Stat chip (Kotlin: Stat composable) ──
-  @Builder Stat(label: string, bg: string, fg: string) {
+  @Builder Stat(label: ResourceStr, bg: string, fg: string) {
     Text(label)
       .fontSize(12).fontWeight(FontWeight.Medium).fontColor(fg)
       .padding({ left: 12, right: 12, top: 6, bottom: 6 })
@@ -238,9 +291,9 @@ export struct TodayPage {
       SymbolGlyph($r('sys.symbol.clock'))
         .fontSize(48)
         .fontColor([colors(this.isDark).onSurfaceVariant]);
-      Text('今天没有课哦')
+      Text($r('app.string.schedule_no_course_today'))
         .fontSize(16).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
-      Text('今日无课程')
+      Text($r('app.string.today_no_course'))
         .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
     }
     .width('90%').padding(32).borderRadius(20)
@@ -255,16 +308,44 @@ export struct TodayPage {
     ) ?? '';
   }
 
+  // ── 课程配色 (spec §5) — 统一取色入口 (决策 D3) ──
+
+  /** 持久色相 — CLASSIC 档或查无 → null (走 stableHue 老路径, 渲染零变化) */
+  private persistedHueOf(course: CourseEntity): number | null {
+    const version: number = this.hueVersion;
+    if (version < 0) return null;
+    if (this.courseColorMode === COURSE_COLOR_MODE_CLASSIC) return null;
+    return CourseHueStore.hueFor(course.groupId);
+  }
+
+  /** 同 groupId 的全部课程行 — AUTO 模式按行号散色用 */
+  private groupRowsOf(course: CourseEntity): CourseEntity[] {
+    return this.courses.filter((c: CourseEntity) => c.groupId === course.groupId);
+  }
+
+  /** 课程卡底色 */
+  private courseBg(course: CourseEntity): string {
+    const neutral: string = colors(this.isDark).secondaryContainer;
+    return pickCourseColorWithGroupRows(
+      course, this.groupRowsOf(course), this.isDark,
+      this.courseColorless, neutral, this.persistedHueOf(course));
+  }
+
+  /** 课程卡文字色 — 按底色亮度自适应 (决策 D5-13, 对齐 Android textColorOn) */
+  private courseFg(course: CourseEntity): string {
+    return textColorOnHex(this.courseBg(course), this.isDark, colors(this.isDark).onSurface);
+  }
+
   // ── TodayCourseCard (Kotlin: TodayCourseCard composable) ──
   @Builder TodayCourseCard(course: CourseEntity) {
     Row({ space: 12 }) {
       // 时间槽 — 固定宽度 76vp
       Column() {
         Text(course.shortNodeString())
-          .fontSize(16).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+          .fontSize(16).fontWeight(FontWeight.Bold).fontColor(this.courseFg(course));
         if (this.courseDisplayTime(course).length > 0) {
           Text(this.courseDisplayTime(course))
-            .fontSize(11).fontColor(colors(this.isDark).onSurface).opacity(0.72)
+            .fontSize(11).fontColor(this.courseFg(course)).opacity(0.72)
             .maxLines(1);
         }
       }.width(76).alignItems(HorizontalAlign.Start);
@@ -272,19 +353,19 @@ export struct TodayPage {
       // 课程信息
       Column() {
         Text(course.courseName)
-          .fontSize(16).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface)
+          .fontSize(16).fontWeight(FontWeight.Medium).fontColor(this.courseFg(course))
           .maxLines(2);
         if (course.teacher.length > 0 || course.room.length > 0) {
           Text(course.teacher.length > 0 && course.room.length > 0
             ? `${course.teacher} · ${course.room}`
             : course.teacher.length > 0 ? course.teacher : course.room)
-            .fontSize(12).fontColor(colors(this.isDark).onSurface).opacity(0.72)
+            .fontSize(12).fontColor(this.courseFg(course)).opacity(0.72)
             .margin({ top: 4 });
         }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start);
     }
     .width('90%').padding(12).borderRadius(16)
-    .backgroundColor(pickCourseColor(course, this.isDark))
+    .backgroundColor(this.courseBg(course))
     .onClick(() => {
       router.pushUrl({ url: 'pages/AddCoursePage', params: { editingCourseId: course.id, tableId: course.tableId } });
     });

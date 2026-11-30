@@ -12,24 +12,30 @@
  * No stub classes — resolveSchemePublic() returns actual user-selected colors.
  */
 
-import { CourseEntity, DEFAULT_TIME_JSON, courseTimeString, parseNodes } from '../model/ScheduleData';
+import { CourseEntity, DEFAULT_TIME_JSON, courseTimeString, parseNodes, pickCourseColorWithGroupRows } from '../model/ScheduleData';
 import { THEME_PRESETS, ThemePreset, KEY_DEFAULT } from '../theme/ThemePresets';
+import { resolveThemeScheme } from '../theme/ThemeResolver';
 import {
   WakeUpColorScheme, LightCoursePalette, DarkCoursePalette, CoursePalette
 } from '../theme/Theme';
 import { Context } from '@kit.AbilityKit';
+import { prefsContextOrNull } from '../utils/AppPrefs';
 import {
   isDarkMode, getThemeKey, getDisplayMode, isShowDate, getVisibleDays,
   isReminderEnabled, isDailyReminderEnabled, isBeforeClassEnabled,
-  getDailyReminderTime, getBeforeClassMinutes
+  getDailyReminderTime, getBeforeClassMinutes,
+  isWidgetUseAlias, isWidgetColorless, isWidgetSeparator
 } from '../utils/AppPrefs';
+import * as CourseColorUtil from '../utils/CourseColorUtil';
 
 export class WidgetContext { id: string = ''; }
 export interface TimeSlotData { node: number; start: string; end: string; }
 export class CourseJsonData {
   id: number = 0; courseName: string = ''; room: string = ''; startNode: number = 0; step: number = 0;
   startTime: string = ''; endTime: string = ''; ownTime: number = 0; timeStr: string = ''; bgColor: string = '';
-  constructor() { this.id=0; this.courseName=''; this.room=''; this.startNode=0; this.step=0; this.startTime=''; this.endTime=''; this.ownTime=0; this.timeStr=''; this.bgColor=''; }
+  /** 课程别名(可选)— 展示名, 空 = 原名。对齐 Android widget_use_alias 语义 */
+  alias: string = '';
+  constructor() { this.id=0; this.courseName=''; this.room=''; this.startNode=0; this.step=0; this.startTime=''; this.endTime=''; this.ownTime=0; this.timeStr=''; this.bgColor=''; this.alias=''; }
 }
 export class SchemeJsonDataModel {
   bg: string = ''; primary: string = ''; onSurface: string = ''; onSurfaceVariant: string = '';
@@ -49,7 +55,72 @@ export class WidgetBindingData {
 // ═══════════════════════════════════════════════════════
 export class StringResources {
   today_today: string = ''; today_no_course: string = ''; today_rest: string = ''; today_text: string = ''; tomorrow: string = ''; no_course: string = ''; widget_create_schedule: string = ''; widget_open_sleepy: string = ''; widget_scroll_hint: string = ''; widget_twoday_label: string = ''; section_single: string = ''; n_courses: string = ''; course_node_format: string = ''; day_short_1: string = ''; day_short_2: string = ''; day_short_3: string = ''; day_short_4: string = ''; day_short_5: string = ''; day_short_6: string = ''; day_short_7: string = ''; notif_channel_daily: string = ''; notif_channel_daily_desc: string = ''; notif_channel_before_class: string = ''; notif_channel_before_class_desc: string = ''; notif_daily_title_no_course: string = ''; notif_daily_text_no_course: string = ''; notif_daily_title: string = ''; notif_daily_text_first: string = ''; notif_before_class_title: string = ''; notif_before_class_text: string = ''; notif_room_unknown: string = '';
-  constructor() { this.today_today='今天'; this.today_no_course='今天没有课'; this.today_rest='好好休息吧'; this.today_text='今天'; this.tomorrow='明天'; this.no_course='无课'; this.widget_create_schedule='请先创建课表'; this.widget_open_sleepy='打开 Sleepy 创建课表'; this.widget_scroll_hint='上下滑动查看更多课程'; this.widget_twoday_label='今明两天'; this.section_single='第%s节'; this.n_courses='%d门'; this.course_node_format='第%d节'; this.day_short_1='周一'; this.day_short_2='周二'; this.day_short_3='周三'; this.day_short_4='周四'; this.day_short_5='周五'; this.day_short_6='周六'; this.day_short_7='周日'; this.notif_channel_daily='课程提醒'; this.notif_channel_daily_desc='每日课程摘要提醒'; this.notif_channel_before_class='课前提醒'; this.notif_channel_before_class_desc='每节课前提醒'; this.notif_daily_title_no_course='今日 %d 号 今日无课'; this.notif_daily_text_no_course='好好休息吧'; this.notif_daily_title='今日 %d 号 您有 %d 节课'; this.notif_daily_text_first='第一节课 %s 于 %s 在 %s 上课'; this.notif_before_class_title='课程提醒'; this.notif_before_class_text='下节课 %s 于 %s 在 %s 上课'; this.notif_room_unknown='未知教室'; }
+  constructor() {
+    // 全部字段默认空串 — 运行时值由 initStr(context) 从资源按当前语言载入
+    // (base 已有 course_node_format / day_names 由整合波次落库)。
+    this.today_today=''; this.today_no_course=''; this.today_rest=''; this.today_text=''; this.tomorrow=''; this.no_course=''; this.widget_create_schedule=''; this.widget_open_sleepy=''; this.widget_scroll_hint=''; this.widget_twoday_label=''; this.section_single=''; this.n_courses=''; this.course_node_format=''; this.day_short_1=''; this.day_short_2=''; this.day_short_3=''; this.day_short_4=''; this.day_short_5=''; this.day_short_6=''; this.day_short_7=''; this.notif_channel_daily=''; this.notif_channel_daily_desc=''; this.notif_channel_before_class=''; this.notif_channel_before_class_desc=''; this.notif_daily_title_no_course=''; this.notif_daily_text_no_course=''; this.notif_daily_title=''; this.notif_daily_text_first=''; this.notif_before_class_title=''; this.notif_before_class_text=''; this.notif_room_unknown='';
+  }
+}
+
+/**
+ * 载入小组件/通知用的字符串资源 — 六语言支持的数据层入口。
+ *
+ * 有 context 的调用方(FormExtensionAbility / 调度器)直接传 context;
+ * 没有的一律走 utils/AppPrefs.prefsContextOrNull 兜底(页面进程读 AppPrefs.context,
+ * 小组件扩展进程走 AbilityDelegator 的 app context)。
+ * 资源键缺失时保留空串默认值, 不抛异常(小组件渲染不能因此崩)。
+ */
+export function initStr(context?: Context): void {
+  const ctx: Context | null = (context !== undefined ? context : prefsContextOrNull());
+  if (ctx === null) {
+    console.warn('WidgetData: initStr skipped, no context available');
+    return;
+  }
+  const rm = ctx.resourceManager;
+  try {
+    STR.today_today = rm.getStringByNameSync('today_today');
+    STR.today_no_course = rm.getStringByNameSync('wc_today_no_course');
+    STR.today_rest = rm.getStringByNameSync('wc_today_rest');
+    STR.today_text = rm.getStringByNameSync('today_today');
+    STR.tomorrow = rm.getStringByNameSync('tomorrow');
+    STR.no_course = rm.getStringByNameSync('no_course');
+    STR.widget_create_schedule = rm.getStringByNameSync('widget_create_schedule');
+    STR.widget_open_sleepy = rm.getStringByNameSync('wc_widget_open_sleepy');
+    STR.widget_scroll_hint = rm.getStringByNameSync('wc_widget_scroll_hint');
+    STR.widget_twoday_label = rm.getStringByNameSync('wc_widget_twoday_label');
+    STR.section_single = rm.getStringByNameSync('wc_section_single');
+    STR.n_courses = rm.getStringByNameSync('wc_n_courses');
+    STR.course_node_format = rm.getStringByNameSync('course_node_format');
+    // 星期短名走 day_short_1..7 字符串资源 (一..日/M..S), 对齐 Android R.string.day_short_N;
+    // 不再用 day_names 全名数组冒充短名
+    STR.day_short_1 = rm.getStringByNameSync('day_short_1');
+    STR.day_short_2 = rm.getStringByNameSync('day_short_2');
+    STR.day_short_3 = rm.getStringByNameSync('day_short_3');
+    STR.day_short_4 = rm.getStringByNameSync('day_short_4');
+    STR.day_short_5 = rm.getStringByNameSync('day_short_5');
+    STR.day_short_6 = rm.getStringByNameSync('day_short_6');
+    STR.day_short_7 = rm.getStringByNameSync('day_short_7');
+    STR.notif_channel_daily = rm.getStringByNameSync('wc_notif_channel_daily');
+    STR.notif_channel_daily_desc = rm.getStringByNameSync('wc_notif_channel_daily_desc');
+    STR.notif_channel_before_class = rm.getStringByNameSync('notif_channel_before_class');
+    STR.notif_channel_before_class_desc = rm.getStringByNameSync('wc_notif_channel_before_class_desc');
+    STR.notif_daily_title_no_course = rm.getStringByNameSync('wc_notif_daily_title_no_course');
+    STR.notif_daily_text_no_course = rm.getStringByNameSync('wc_notif_daily_text_no_course');
+    STR.notif_daily_title = rm.getStringByNameSync('wc_notif_daily_title');
+    STR.notif_daily_text_first = rm.getStringByNameSync('notif_daily_text_first');
+    STR.notif_before_class_title = rm.getStringByNameSync('wc_notif_before_class_title');
+    STR.notif_before_class_text = rm.getStringByNameSync('notif_before_class_text');
+    STR.notif_room_unknown = rm.getStringByNameSync('notif_room_unknown');
+  } catch (e) {
+    console.warn('WidgetData: initStr failed, keep empty defaults', e);
+  }
+}
+
+/** 课程节次文案兜底 — courseTimeString 取不到时按 course_node_format 格式化 (base 现有键) */
+export function widgetNodeText(node: number): string {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return '';
+  return ctx.resourceManager.getStringByNameSync('course_node_format', node);
 }
 
 export const STR: StringResources = new StringResources();
@@ -101,10 +172,11 @@ export function shortDate(date: Date): string {
   return `${date.getMonth() + 1}/${date.getDate()}`;
 }
 
-/** 本地化星期名 — 复刻 Kotlin DateUtils.localizedDay */
+/** 本地化星期名 — initStr 载入 day_names 资源数组后按星期几返回; 未初始化返回空串 */
 export function localizedDay(dow: number): string {
-  const labels: string[] = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-  return labels[dow] || '';
+  const labels: string[] = ['', STR.day_short_1, STR.day_short_2, STR.day_short_3,
+    STR.day_short_4, STR.day_short_5, STR.day_short_6, STR.day_short_7];
+  return (dow >= 1 && dow <= 7) ? labels[dow] : '';
 }
 
 /** 当前周次 — 复刻 Kotlin DateUtils.currentWeek */
@@ -143,6 +215,9 @@ export class AppPrefs {
   static isBeforeClassEnabled(context: Context): boolean { return isBeforeClassEnabled(context); }
   static getDailyReminderTime(context: Context): string { return getDailyReminderTime(context); }
   static getBeforeClassMinutes(context: Context): number { return getBeforeClassMinutes(context); }
+  static isWidgetUseAlias(context: Context): boolean { return isWidgetUseAlias(context); }
+  static isWidgetColorless(context: Context): boolean { return isWidgetColorless(context); }
+  static isWidgetSeparator(context: Context): boolean { return isWidgetSeparator(context); }
 }
 
 // ═══════════════════════════════════════════════════════
@@ -156,6 +231,8 @@ export class WidgetScheme {
   surface: string = '#FFFFFBFE';
   primary: string = '#6750A4';
   primaryContainer: string = '#EADDFF';
+  /** 统一底色时的中性底 — 对齐 Android WidgetScheme.secondaryContainer */
+  secondaryContainer: string = '#E8DEF8';
   onPrimaryContainer: string = '#1C1B1F';
   onSurface: string = '#1C1B1F';
   onSurfaceVariant: string = '#79747E';
@@ -181,16 +258,18 @@ export class WidgetScheme {
  * Uses real ThemePresets (from theme/ThemePresets.ets) for the
  * M3 surface/primary/onSurface colors, and LightCoursePalette /
  * DarkCoursePalette for course colors (global, not per-theme).
+ *
+ * "custom:<id>" 主题走 CustomSchemeDeriver 派生(与 App 端同一个
+ * ThemeResolver.resolveThemeScheme), 与 Android 的 App/小组件同源一致。
  */
-export function resolveSchemePublic(themeKey: string, isDark: boolean): WidgetScheme {
-  const preset: ThemePreset = THEME_PRESETS.byKey(themeKey);
-  const s = isDark ? preset.dark : preset.light;
+export function resolveSchemePublic(themeKey: string, isDark: boolean): WidgetScheme {  const s = resolveThemeScheme(themeKey, isDark, null);
   const palette = isDark ? DarkCoursePalette : LightCoursePalette;
   const result: WidgetScheme = new WidgetScheme();
   result.bg = s.surface;
   result.surface = s.surface;
   result.primary = s.primary;
   result.primaryContainer = s.primaryContainer;
+  result.secondaryContainer = s.secondaryContainer;
   result.onPrimaryContainer = s.onPrimaryContainer;
   result.onSurface = s.onSurface;
   result.onSurfaceVariant = s.onSurfaceVariant;
@@ -269,6 +348,77 @@ export function courseColor(name: string, scheme: WidgetScheme): string {
   }
   const idx: number = ((hash & 0x7FFFFFFF) >>> 0) % hashPalette.length;
   return hashPalette[idx](scheme);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// 课程配色三档 · 小组件取色 (spec §5)
+// ═══════════════════════════════════════════════════════════════════
+//
+// Android 端小组件已废弃「按课名关键词分类 + hash 调色板」的老模型
+// (widget/WidgetBitmapRenderers.kt 注释: 之前用 resolveCourseColorKey 关键词分类
+//  → 与首页/WeekGrid 色系不一致, 已废弃), 统一走
+// CourseColorUtil.pickCourseColorIntWithGroupRows(course, groupRows, ...) +
+// CourseHueStore.hueFor(groupId)。
+//
+// 鸿蒙端小组件此前仍在用 courseColor(name, scheme) 老模型 —— 与 App 端不一致。
+// 本段把小组件取色收敛到与 App 端同一条决策树:
+//
+//   ① 用户自定义色 (非哨兵 #FF6750A4) → 直接用
+//   ② 统一底色 (course_colorless) → 主题 secondaryContainer
+//   ③ 三档模式决定 hue:
+//        CLASSIC      → stableHue(groupId) 黄金角 137.508°
+//        FOLLOW_THEME → 持久表值 (course_colors 表), 查无回落 stableHue
+//        CUSTOM       → 持久表值 (course_colors 表), 查无回落 stableHue
+//
+// 持久 hue 快照由小组件装载点从 course_colors 表直读 (对齐 Android
+// WidgetWeekDataLoader 的 CourseHueStore.refresh(app))。
+
+/** 小组件取色上下文 — 三档模式 + 持久 hue 快照 + 统一底色 */
+export class WidgetColorContext {
+  /** 档位: 0=CLASSIC 1=FOLLOW_THEME 2=CUSTOM */
+  mode: number = CourseColorUtil.COURSE_COLOR_MODE_CLASSIC;
+  /** 持久 hue 快照 (groupId → hue) */
+  hueMap: Map<string, number> = new Map<string, number>();
+  /** 统一底色开关 (course_colorless) */
+  colorless: boolean = false;
+  /** 主题 secondaryContainer — 统一底色时的中性底 */
+  neutralColor: string = '#E8DEF8';
+  /** 当前是否深色 (决定 S/L 档) */
+  isDark: boolean = false;
+
+  constructor() {
+    this.mode = CourseColorUtil.COURSE_COLOR_MODE_CLASSIC;
+    this.hueMap = new Map<string, number>();
+    this.colorless = false;
+    this.neutralColor = '#E8DEF8';
+    this.isDark = false;
+  }
+}
+
+/**
+ * 小组件课程底色 — 对齐 Android pickCourseColorIntWithGroupRows 的取色语义。
+ *
+ * @param course 目标课程行
+ * @param groupRows 同 groupId 全部行 (AUTO 模式按行号散色用)
+ * @param ctx 小组件取色上下文
+ */
+export function widgetCourseColor(
+  course: CourseEntity,
+  groupRows: CourseEntity[],
+  ctx: WidgetColorContext
+): string {
+  const persisted: number | undefined = ctx.hueMap.get(course.groupId);
+  const persistedHue: number | null = persisted === undefined ? null : persisted;
+  return pickCourseColorWithGroupRows(
+    course, groupRows, ctx.isDark, ctx.colorless, ctx.neutralColor, persistedHue);
+}
+
+/**
+ * 小组件文字色 — 按背景亮度自适应 (对齐 Android CourseColorUtil.textColorOn)。
+ * 浅色底 + 浅色主题 → onSurface; 浅色底 + 深色主题 → 黑; 深色底 → 白。
+ */
+export function widgetTextColor(bg: string, ctx: WidgetColorContext, onSurface: string): string {
+  return CourseColorUtil.textColorOnHex(bg, ctx.isDark, onSurface);
 }
 
 /** Integer-color variant — for Canvas rendering (WeekGrid bitmap path). */
@@ -400,8 +550,8 @@ export class WidgetData {
     for (const c of this.courses) {
       const item = new CourseJsonData(); item.id=c.id; item.courseName=c.courseName; item.room=c.room;
       item.startNode=c.startNode; item.step=c.step; item.startTime=c.startTime; item.endTime=c.endTime; item.ownTime=c.ownTime ? 1 : 0;
-      item.timeStr=courseTimeString(c.startNode,c.step,this.timeJson,c.ownTime,c.startTime,c.endTime) || `第${c.startNode}节`;
-      item.bgColor=courseColor(c.courseName,scheme); result.push(item);
+      item.timeStr=courseTimeString(c.startNode,c.step,this.timeJson,c.ownTime,c.startTime,c.endTime) || widgetNodeText(c.startNode);
+      item.bgColor=courseColor(c.courseName,scheme); item.alias=c.alias; result.push(item);
     }
     return result;
   }
@@ -490,7 +640,7 @@ export class WeekData {
       const dayCourseData: CourseJsonData[] = [];
       for (const c of d.courses) {
         const item = new CourseJsonData(); item.id=c.id; item.courseName=c.courseName; item.room=c.room; item.startNode=c.startNode; item.step=c.step;
-        item.timeStr=courseTimeString(c.startNode,c.step,d.timeJson,c.ownTime,c.startTime,c.endTime) || `第${c.startNode}节`; item.bgColor=courseColor(c.courseName,scheme); dayCourseData.push(item);
+        item.timeStr=courseTimeString(c.startNode,c.step,d.timeJson,c.ownTime,c.startTime,c.endTime) || widgetNodeText(c.startNode); item.bgColor=courseColor(c.courseName,scheme); item.alias=c.alias; dayCourseData.push(item);
       }
       const item = new WeekDayJsonData(d.dayOfWeek, dayLabels[d.dayOfWeek], d.dayOfWeek === todayDow ? 1 : 0, d.courses.length, JSON.stringify(dayCourseData));
       daysJson.push(item);
@@ -535,7 +685,7 @@ export class TwoDayData {
       const courseData: CourseJsonData[] = [];
       for (const c of d.courses) {
         const courseItem = new CourseJsonData(); courseItem.id=c.id; courseItem.courseName=c.courseName; courseItem.room=c.room; courseItem.startNode=c.startNode; courseItem.step=c.step;
-        courseItem.timeStr=courseTimeString(c.startNode,c.step,d.timeJson,c.ownTime,c.startTime,c.endTime) || `第${c.startNode}节`; courseItem.bgColor=courseColor(c.courseName,scheme); courseData.push(courseItem);
+        courseItem.timeStr=courseTimeString(c.startNode,c.step,d.timeJson,c.ownTime,c.startTime,c.endTime) || widgetNodeText(c.startNode); courseItem.bgColor=courseColor(c.courseName,scheme); courseItem.alias=c.alias; courseData.push(courseItem);
       }
       item.coursesJson = JSON.stringify(courseData);
       daysJson.push(item);

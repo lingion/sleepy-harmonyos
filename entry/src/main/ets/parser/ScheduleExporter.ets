@@ -12,7 +12,7 @@
  *   - parseLocalDate / addDays / addWeeks / formatDateCompact / icsTimestamp / hashCode
  */
 
-import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
+import { BreakOption, CourseEntity, SmartPeriodConfig, TimeSlotRow, TimeTableEntity } from '../model/ScheduleData';
 
 class ExportCourseData {
   name: string = '';

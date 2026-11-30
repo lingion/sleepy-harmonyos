@@ -6,6 +6,7 @@
 
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
+import abilityDelegatorRegistry from '@ohos.app.ability.abilityDelegatorRegistry';
 import { KEY_DEFAULT } from '../theme/ThemePresets';
 
 const FILE = 'sleepy_prefs';
@@ -29,7 +30,92 @@ export const KEY_SHOW_DATE = 'show_date';       // boolean
 export const KEY_VISIBLE_DAYS = 'visible_days'; // "1,2,3,4,5,6,7"
 export const KEY_VERT_PUNCT = 'vert_punct_replace'; // bool: 全角→半角标点压缩
 export const KEY_WIDGET_COLORLESS = 'widget_colorless'; // bool: 小组件不染色
-export const KEY_WIDGET_SEPARATOR = 'widget_separator'; // bool: 小组件显示分隔线
+export const KEY_WIDGET_SEPARATOR = 'widget_separator'; // bool: 小组件显示分隔线 — 默认 true (对齐 Android AppPrefs.isWidgetSeparator)
+export const KEY_WEEK_USE_ALIAS = 'week_use_alias';   // bool: 周视图显示别名
+export const KEY_GRID_USE_ALIAS = 'grid_use_alias';   // bool: 网格视图显示别名
+export const KEY_WIDGET_USE_ALIAS = 'widget_use_alias'; // bool: 全部小组件显示别名
+
+// ─── Android parity keys ───────────────────────────────────
+// 键名与 Android AppPrefs.kt 完全一致，便于两端偏好数据互通。
+export const KEY_TOMORROW_REMINDER_ENABLED = 'tomorrow_reminder';
+export const KEY_TOMORROW_REMINDER_TIME = 'tomorrow_reminder_time';
+export const KEY_TODAY_REMINDER_ENABLED = 'today_reminder';
+export const DEFAULT_TODAY_REMINDER_ENABLED = true;
+export const DEFAULT_TOMORROW_REMINDER_ENABLED = false;
+export const DEFAULT_TOMORROW_REMINDER_TIME = '22:00';
+export const KEY_CLASS_DND_ENABLED = 'class_dnd_enabled';
+export const KEY_CALENDAR_TARGET_ID = 'calendar_import_target_id';
+export const KEY_CALENDAR_IMPORT_RANGE = 'calendar_import_range';
+export const KEY_CALENDAR_APPLY_TRANSFERS = 'calendar_import_apply_transfers';
+export const KEY_CALENDAR_REMINDER_MINUTES = 'calendar_import_reminder_minutes';
+export const KEY_CALENDAR_FIRST_ALARM = 'calendar_import_first_alarm';
+export const KEY_CALENDAR_FIRST_ALARM_MINUTES = 'calendar_import_first_alarm_minutes';
+export const KEY_BEFORE_CLASS_MODE = 'before_class_mode';
+export const BEFORE_CLASS_MODE_BANNER = 'banner';
+export const BEFORE_CLASS_MODE_FLUID = 'fluid';
+export const KEY_START_VIEW = 'start_view';
+export const KEY_SHOW_VIEW_SWITCHER = 'show_view_switcher';
+export const KEY_COMPACT_WINDOW_TODAY_FIRST = 'compact_window_today_first';
+export const KEY_COURSE_COLORLESS = 'course_colorless';
+export const KEY_UNDO_DEPTH = 'undo_depth';
+export const KEY_COURSE_COLOR_MODE = 'course_color_mode';
+export const KEY_COURSE_COLOR_SEED_HUE = 'course_color_seed_hue';
+export const COURSE_COLOR_MODE_CLASSIC = 0;
+export const COURSE_COLOR_MODE_FOLLOW_THEME = 1;
+export const COURSE_COLOR_MODE_CUSTOM = 2;
+export const COURSE_COLOR_SEED_UNSET = -1;
+export const KEY_GRID_SUB_INFO = 'grid_sub_info';
+export const KEY_CONFLICT_STYLE = 'conflict_style';
+export const KEY_CONFLICT_TOP_INSET = 'conflict_top_inset';
+export const CONFLICT_TOP_INSET_DEFAULT = 7;
+export const KEY_CONFLICT_STACK_INSET = 'conflict_stack_inset';
+export const KEY_CONFLICT_RAIL_INSET = 'conflict_rail_inset';
+export const KEY_CONFLICT_FOLD_SIZE = 'conflict_fold_size';
+export const CONFLICT_FOLD_SIZE_DEFAULT = 16;
+export const KEY_CONFLICT_DEFAULT_TOP = 'conflict_default_top';
+export const KEY_GRID_SCALE = 'grid_scale';
+export const KEY_GRID_AUTO_HIDE_EMPTY_EVENING = 'grid_auto_hide_empty_evening';
+export const KEY_GRID_ADAPTIVE_HEIGHT = 'grid_adaptive_height';
+export const KEY_GRID_EVENING_START = 'grid_evening_start';
+export const KEY_GRID_ROW_SCALE = 'grid_row_scale';
+export const KEY_GRID_PINCH_ZOOM = 'grid_pinch_zoom';
+export const KEY_GRID_SHOW_SEPARATORS = 'grid_show_separators';
+export const KEY_GRID_LONG_BREAK_SPACING = 'grid_long_break_spacing';
+export const KEY_NEAREST_BUSY_DAY = 'nearest_busy_day';
+export const KEY_WEEK_SCALE = 'week_scale';
+export const KEY_GRID_CORNER_RATIO = 'grid_corner_ratio';
+export const KEY_WEEK_TWO_COLUMN = 'week_two_column';
+export const KEY_WEEK_TWO_COLUMN_MODE = 'week_two_column_mode';
+export const KEY_WEEK_HIDE_EMPTY_DAYS = 'week_hide_empty_days';
+export const KEY_WIDGET_SCROLL_ENABLED = 'widget_scroll_enabled';
+export const KEY_UPDATE_CHECK_ENABLED = 'update_check_enabled';
+export const KEY_UPDATE_NOTICE_DISMISSED_VERSION = 'update_notice_dismissed_version';
+export const KEY_HIGH_REFRESH = 'high_refresh_rate';
+export const KEY_NAV_DOCK = 'nav_dock';
+export const KEY_UI_STYLE = 'ui_style';
+export const KEY_DOCK_THEME = 'dock_theme';
+export const KEY_PERIOD_HEADER_LAYOUT = 'period_header_layout';
+export const KEY_PERIOD_HEADER_STYLE = 'period_header_style';
+export const KEY_PERIOD_HEADER_HANGING = 'period_header_hanging';
+export const KEY_PERIOD_HEADER_SHOW_X = 'period_header_show_x';
+export const KEY_PERIOD_HEADER_HIDE_TIME = 'period_header_hide_time';
+export const KEY_PERIOD_HEADER_TIME_ALIGNMENT = 'period_header_time_alignment';
+export const KEY_THEME_MODE = 'theme_mode';
+export const THEME_MODE_LIGHT = 'light';
+export const THEME_MODE_DARK = 'dark';
+export const THEME_MODE_SYSTEM = 'system';
+export const KEY_CURRENT_TABLE_ID = 'current_selected_table_id';
+export const KEY_HOLIDAY_GREY_HOLIDAY = 'holiday_grey_holiday';
+export const KEY_HOLIDAY_GREY_WEEKEND = 'holiday_grey_weekend';
+export const KEY_HOLIDAY_STYLE = 'holiday_style';
+export const KEY_HOLIDAY_IGNORE_WORKDAY = 'holiday_ignore_workday';
+export const KEY_HOLIDAY_OVERRIDES = 'holiday_overrides';
+export const KEY_HOLIDAY_REMINDER_RULES_ENABLED = 'holiday_reminder_rules_enabled';
+export const KEY_HOLIDAY_REMINDER_PUBLIC_HOLIDAY = 'holiday_reminder_public_holiday';
+export const KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY = 'holiday_reminder_transfer_holiday';
+export const KEY_HOLIDAY_REMINDER_MAKEUP_WORKDAY = 'holiday_reminder_makeup_workday';
+export const KEY_HOLIDAY_REMINDER_ORDINARY_WEEKEND = 'holiday_reminder_ordinary_weekend';
+export const KEY_RECENT_JW_SCHOOLS = 'recent_jw_schools';
 
 // ─── Internal helpers ─────────────────────────────────────
 
@@ -42,7 +128,7 @@ function getPrefs(context: Context): preferences.Preferences | undefined {
   }
 }
 
-function readPref<T>(context: Context, key: string, fallback: T): T {
+export function readPref<T>(context: Context, key: string, fallback: T): T {
   const prefs = getPrefs(context);
   if (!prefs) return fallback;
   try {
@@ -54,7 +140,7 @@ function readPref<T>(context: Context, key: string, fallback: T): T {
   }
 }
 
-function writePref(context: Context, key: string, value: preferences.ValueType): void {
+export function writePref(context: Context, key: string, value: preferences.ValueType): void {
   const prefs = getPrefs(context);
   if (!prefs) return;
   try {
@@ -131,8 +217,402 @@ export function setVertPunctReplace(context: Context, v: boolean): void { writeP
 // ─── Widget options ────────────────────────────────────────
 export function isWidgetColorless(context: Context): boolean { return readPref(context, KEY_WIDGET_COLORLESS, false); }
 export function setWidgetColorless(context: Context, v: boolean): void { writePref(context, KEY_WIDGET_COLORLESS, v); }
-export function isWidgetSeparator(context: Context): boolean { return readPref(context, KEY_WIDGET_SEPARATOR, false); }
+export function isWidgetSeparator(context: Context): boolean { return readPref(context, KEY_WIDGET_SEPARATOR, true); }
 export function setWidgetSeparator(context: Context, v: boolean): void { writePref(context, KEY_WIDGET_SEPARATOR, v); }
+
+// ─── 高刷新率 (对齐 Android AppPrefs.isHighRefresh — 默认 true) ───
+// Android 用窗口级 preferredDisplayModeId 钉屏幕最高刷率;
+// 鸿蒙没有对应 API, 改由 utils/HighRefreshRate.ets 用 displaySync 声明期望帧率。
+export function isHighRefresh(context: Context): boolean { return readPref(context, KEY_HIGH_REFRESH, true); }
+export function setHighRefresh(context: Context, v: boolean): void { writePref(context, KEY_HIGH_REFRESH, v); }
+
+// ─── 课程配色三档模式 + 种子色相 (Android AppPrefs spec-course-color-harmony §2.1) ───
+// 默认 CLASSIC=0 — 不切档则渲染零变化 (stableHue 老路径, 不读 course_colors 表)。
+//
+// AppStorage 广播键 — 外观页改了档位/种子/统一底色后, 课表页/今日页/小组件
+// 必须立刻跟着变 (Android 用 AppPrefs.changeBus + Flow 做同一件事)。
+// 鸿蒙没有 Flow, 用 AppStorage 当「变更通知 + 值载体」: 写入即广播。
+export const STORAGE_KEY_COURSE_COLOR_MODE = 'sleepy_course_color_mode';
+export const STORAGE_KEY_COURSE_COLOR_SEED = 'sleepy_course_color_seed';
+export const STORAGE_KEY_COURSE_COLORLESS = 'sleepy_course_colorless';
+
+export function isCourseColorless(context: Context): boolean { return readPref(context, KEY_COURSE_COLORLESS, false); }
+export function setCourseColorless(context: Context, v: boolean): void {
+  writePref(context, KEY_COURSE_COLORLESS, v);
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_COURSE_COLORLESS, v);
+}
+
+/**
+ * 课程配色档位 — 0=CLASSIC 不跟随主题 / 1=FOLLOW_THEME 跟随主题 / 2=CUSTOM 自定义种子色。
+ * 对齐 Android AppPrefs.getCourseColorMode(ctx)。
+ */
+export function getCourseColorMode(context: Context): number {
+  const v: number = readPref(context, KEY_COURSE_COLOR_MODE, COURSE_COLOR_MODE_CLASSIC);
+  // 只接受合法档位, 非法值回落 CLASSIC (Android require() 抛异常的等价降级)
+  if (v === COURSE_COLOR_MODE_CLASSIC || v === COURSE_COLOR_MODE_FOLLOW_THEME || v === COURSE_COLOR_MODE_CUSTOM) {
+    return v;
+  }
+  return COURSE_COLOR_MODE_CLASSIC;
+}
+
+/**
+ * 设置课程配色档位 — 对齐 Android AppPrefs.setCourseColorMode(ctx, v)。
+ * 非法档位忽略 (Android require() 抛异常, 鸿蒙端降级为不写, 效果一致: 值不变)。
+ */
+export function setCourseColorMode(context: Context, v: number): void {
+  if (v !== COURSE_COLOR_MODE_CLASSIC && v !== COURSE_COLOR_MODE_FOLLOW_THEME && v !== COURSE_COLOR_MODE_CUSTOM) {
+    console.warn('AppPrefs: setCourseColorMode 忽略非法值 ' + v);
+    return;
+  }
+  writePref(context, KEY_COURSE_COLOR_MODE, v);
+  AppStorage.setOrCreate<number>(STORAGE_KEY_COURSE_COLOR_MODE, v);
+}
+
+/**
+ * 用户种子色相 (0..360), -1 = 未初始化 (CUSTOM 档回落主题色相)。
+ * 对齐 Android AppPrefs.getCourseColorSeedHue(ctx)。
+ *
+ * 精度说明: preferences 存 number 是 double; Android 存 Float (32 位)。
+ * 读取时用 Math.fround 收敛到 float32, 避免两端色相末位漂移。
+ */
+export function getCourseColorSeedHue(context: Context): number {
+  const v: number = readPref(context, KEY_COURSE_COLOR_SEED_HUE, COURSE_COLOR_SEED_UNSET);
+  if (v === COURSE_COLOR_SEED_UNSET) return COURSE_COLOR_SEED_UNSET;
+  return Math.fround(v);
+}
+
+/**
+ * 设置用户种子色相 — 对齐 Android AppPrefs.setCourseColorSeedHue(ctx, hue)。
+ * 合法范围 0..360 或 -1 (未初始化); 越界忽略 (Android require() 抛异常的等价降级)。
+ */
+export function setCourseColorSeedHue(context: Context, hue: number): void {
+  if (hue < 0 || hue > 360) {
+    console.warn('AppPrefs: setCourseColorSeedHue 忽略越界值 ' + hue);
+    return;
+  }
+  // 收敛到 float32 精度, 与 Android Float 存储一致
+  const v: number = Math.fround(hue);
+  writePref(context, KEY_COURSE_COLOR_SEED_HUE, v);
+  AppStorage.setOrCreate<number>(STORAGE_KEY_COURSE_COLOR_SEED, v);
+}
+
+/**
+ * 冷启动发布课程配色相关偏好到 AppStorage — 必须在首个页面 build 前调用
+ * (EntryAbility.onCreate), 否则 @StorageProp 订阅者拿不到初值。
+ * 写入路径 (setCourseColorMode / setCourseColorSeedHue / setCourseColorless)
+ * 已自带发布, 这里只负责冷启动时补一次初值。
+ */
+export function publishCourseColorPrefs(context: Context): void {
+  AppStorage.setOrCreate<number>(STORAGE_KEY_COURSE_COLOR_MODE, getCourseColorMode(context));
+  AppStorage.setOrCreate<number>(STORAGE_KEY_COURSE_COLOR_SEED, getCourseColorSeedHue(context));
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_COURSE_COLORLESS, isCourseColorless(context));
+}
+
+/**
+ * 课程配色档位 — 无 context 版 (小组件扩展进程用)。
+ * 取不到 context → CLASSIC (渲染回落 stableHue 老路径, 零变化)。
+ */
+export function getCourseColorModeWithoutContext(): number {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return COURSE_COLOR_MODE_CLASSIC;
+  return getCourseColorMode(ctx);
+}
+
+/**
+ * 用户种子色相 — 无 context 版 (小组件扩展进程用)。
+ * 取不到 context → UNSET (-1)。
+ */
+export function getCourseColorSeedHueWithoutContext(): number {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return COURSE_COLOR_SEED_UNSET;
+  return getCourseColorSeedHue(ctx);
+}
+
+/**
+ * 统一底色开关 — 无 context 版 (小组件扩展进程用)。
+ * 取不到 context → false。
+ */
+export function isCourseColorlessWithoutContext(): boolean {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return false;
+  return isCourseColorless(ctx);
+}
+
+/**
+ * 小组件统一课程底色开关 — 无 context 版 (小组件扩展进程用)。
+ *
+ * 与 isCourseColorlessWithoutContext 是两个独立的键, 作用域不同:
+ *   widget_colorless — 只管小组件 (对齐 Android AppPrefs.isWidgetColorless,
+ *                       Android 的 widget/ 目录只读它)
+ *   course_colorless — 只管 App 内课程胶囊 (对齐 Android AppPrefs.isCourseColorless,
+ *                       Android 的 CourseTableView / TodayScreen 只读它)
+ */
+export function isWidgetColorlessWithoutContext(): boolean {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return false;
+  return isWidgetColorless(ctx);
+}
+
+// ─── 别名显示开关 (Android AppPrefs) ─────────────────────────
+// AppStorage 广播键 — 设置页改了开关后, 课表页/今日页的 @StorageProp 订阅者
+// 必须立刻跟着变 (Android 用 AppPrefs.changeBus 做同一件事)。
+// 鸿蒙没有 Flow, 用 AppStorage 当「变更通知 + 值载体」: 写入即广播。
+export const STORAGE_KEY_WEEK_USE_ALIAS = 'sleepy_week_use_alias';
+export const STORAGE_KEY_GRID_USE_ALIAS = 'sleepy_grid_use_alias';
+export const STORAGE_KEY_WIDGET_USE_ALIAS = 'sleepy_widget_use_alias';
+
+export function isWeekUseAlias(context: Context): boolean { return readPref(context, KEY_WEEK_USE_ALIAS, false); }
+export function setWeekUseAlias(context: Context, v: boolean): void {
+  writePref(context, KEY_WEEK_USE_ALIAS, v);
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_WEEK_USE_ALIAS, v);
+}
+export function isGridUseAlias(context: Context): boolean { return readPref(context, KEY_GRID_USE_ALIAS, false); }
+export function setGridUseAlias(context: Context, v: boolean): void {
+  writePref(context, KEY_GRID_USE_ALIAS, v);
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_GRID_USE_ALIAS, v);
+}
+export function isWidgetUseAlias(context: Context): boolean { return readPref(context, KEY_WIDGET_USE_ALIAS, false); }
+export function setWidgetUseAlias(context: Context, v: boolean): void {
+  writePref(context, KEY_WIDGET_USE_ALIAS, v);
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_WIDGET_USE_ALIAS, v);
+}
+
+// ─── 节假日灰显 (对齐 Android util/AppPrefs.kt「===== 节假日灰显 =====」段) ───
+//
+// 四个键与 Android 完全同名, 默认值也照抄 Android AppPrefs.kt:
+//   holiday_grey_holiday      法定节假日课程灰显开关  — Android 默认 true
+//   holiday_grey_weekend      周末课程灰显开关        — Android 默认 true
+//   holiday_style             灰显样式 grey/strikethrough — Android 默认 "grey"
+//   holiday_ignore_workday    忽略补班日开关          — Android 默认 true
+//
+// Android 出处(逐条核对过):
+//   AppPrefs.kt:961  isHolidayGreyHoliday(ctx)  = getBoolean(KEY, true)
+//   AppPrefs.kt:969  isHolidayGreyWeekend(ctx)  = getBoolean(KEY, true)
+//   AppPrefs.kt:977  getHolidayStyle(ctx)       = getString(KEY, "grey")
+//   AppPrefs.kt:991  isHolidayIgnoreWorkday(ctx)= getBoolean(KEY, true)
+//
+// AppStorage 广播键 — 设置页改了开关后, 课表渲染层(CourseTableView / 小组件)
+// 的 @StorageProp 订阅者必须立刻跟着变 (Android 用 AppPrefs.changeBus 做同一件事)。
+// 鸿蒙没有 Flow, 用 AppStorage 当「变更通知 + 值载体」: 写入即广播。
+export const STORAGE_KEY_HOLIDAY_GREY_HOLIDAY = 'sleepy_holiday_grey_holiday';
+export const STORAGE_KEY_HOLIDAY_GREY_WEEKEND = 'sleepy_holiday_grey_weekend';
+export const STORAGE_KEY_HOLIDAY_STYLE = 'sleepy_holiday_style';
+export const STORAGE_KEY_HOLIDAY_IGNORE_WORKDAY = 'sleepy_holiday_ignore_workday';
+
+/** 灰显样式取值 — 对齐 Android 「grey」/「strikethrough」两档 */
+export const HOLIDAY_STYLE_GREY: string = 'grey';
+export const HOLIDAY_STYLE_STRIKETHROUGH: string = 'strikethrough';
+
+/**
+ * 法定节假日课程灰显开关 — 对齐 Android AppPrefs.isHolidayGreyHoliday(ctx)。
+ * Android 默认 true (AppPrefs.kt:961)。
+ */
+export function isHolidayGreyHoliday(context: Context): boolean {
+  return readPref(context, KEY_HOLIDAY_GREY_HOLIDAY, true);
+}
+export function setHolidayGreyHoliday(context: Context, v: boolean): void {
+  writePref(context, KEY_HOLIDAY_GREY_HOLIDAY, v);
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_HOLIDAY_GREY_HOLIDAY, v);
+}
+
+/**
+ * 周末课程灰显开关 — 对齐 Android AppPrefs.isHolidayGreyWeekend(ctx)。
+ * Android 默认 true (AppPrefs.kt:969)。
+ */
+export function isHolidayGreyWeekend(context: Context): boolean {
+  return readPref(context, KEY_HOLIDAY_GREY_WEEKEND, true);
+}
+export function setHolidayGreyWeekend(context: Context, v: boolean): void {
+  writePref(context, KEY_HOLIDAY_GREY_WEEKEND, v);
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_HOLIDAY_GREY_WEEKEND, v);
+}
+
+/**
+ * 灰显样式 — 对齐 Android AppPrefs.getHolidayStyle(ctx)。
+ * Android 默认 "grey" (AppPrefs.kt:977), 只接受 grey / strikethrough 两档。
+ */
+export function getHolidayStyle(context: Context): string {
+  const raw: string = readPref(context, KEY_HOLIDAY_STYLE, HOLIDAY_STYLE_GREY) || HOLIDAY_STYLE_GREY;
+  if (raw === HOLIDAY_STYLE_GREY || raw === HOLIDAY_STYLE_STRIKETHROUGH) return raw;
+  // 非法值回落 grey (Android getString 拿到脏数据时也走不到 strikethrough 分支)
+  return HOLIDAY_STYLE_GREY;
+}
+export function setHolidayStyle(context: Context, style: string): void {
+  // Android setHolidayStyle 用 require() 限制只接受这两个值, 非法值直接抛异常。
+  // 鸿蒙端忽略非法值而不抛 — 崩溃换来的约束没有价值, 效果与 Android 一致(值不变)。
+  if (style !== HOLIDAY_STYLE_GREY && style !== HOLIDAY_STYLE_STRIKETHROUGH) {
+    console.warn('AppPrefs: setHolidayStyle 忽略非法值 ' + style);
+    return;
+  }
+  writePref(context, KEY_HOLIDAY_STYLE, style);
+  AppStorage.setOrCreate<string>(STORAGE_KEY_HOLIDAY_STYLE, style);
+}
+
+/**
+ * 忽略补班日开关 — 对齐 Android AppPrefs.isHolidayIgnoreWorkday(ctx)。
+ * Android 默认 true (AppPrefs.kt:991)。语义: 开启周末灰显时, 补班的周六周日不灰显。
+ */
+export function isHolidayIgnoreWorkday(context: Context): boolean {
+  return readPref(context, KEY_HOLIDAY_IGNORE_WORKDAY, true);
+}
+export function setHolidayIgnoreWorkday(context: Context, v: boolean): void {
+  writePref(context, KEY_HOLIDAY_IGNORE_WORKDAY, v);
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_HOLIDAY_IGNORE_WORKDAY, v);
+}
+
+/**
+ * 冷启动发布节假日灰显偏好到 AppStorage — 必须在首个页面 build 前调用
+ * (EntryAbility.onCreate), 否则 @StorageProp 订阅者拿不到初值。
+ * 写入路径 (setHolidayGreyHoliday / setHolidayGreyWeekend / setHolidayStyle /
+ * setHolidayIgnoreWorkday) 已自带发布, 这里只负责冷启动时补一次初值。
+ */
+export function publishHolidayGreyPrefs(context: Context): void {
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_HOLIDAY_GREY_HOLIDAY, isHolidayGreyHoliday(context));
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_HOLIDAY_GREY_WEEKEND, isHolidayGreyWeekend(context));
+  AppStorage.setOrCreate<string>(STORAGE_KEY_HOLIDAY_STYLE, getHolidayStyle(context));
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_HOLIDAY_IGNORE_WORKDAY, isHolidayIgnoreWorkday(context));
+}
+
+/**
+ * 节假日灰显开关 — 无 context 版 (小组件扩展进程用)。
+ * 取不到 context → 回落 Android 出厂默认 (两个开关都 true, 样式 grey)。
+ */
+export function getHolidayGreyHolidayWithoutContext(): boolean {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return true;
+  return isHolidayGreyHoliday(ctx);
+}
+export function getHolidayGreyWeekendWithoutContext(): boolean {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return true;
+  return isHolidayGreyWeekend(ctx);
+}
+export function getHolidayStyleWithoutContext(): string {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return HOLIDAY_STYLE_GREY;
+  return getHolidayStyle(ctx);
+}
+export function getHolidayIgnoreWorkdayWithoutContext(): boolean {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return true;
+  return isHolidayIgnoreWorkday(ctx);
+}
+
+/**
+ * 冷启动发布三个别名开关到 AppStorage — 必须在首个页面 build 前调用
+ * (EntryAbility.onCreate), 否则 @StorageProp 订阅者拿不到初值。
+ * 写入路径 (setWeekUseAlias / setGridUseAlias / setWidgetUseAlias) 已自带发布,
+ * 这里只负责冷启动时补一次初值。
+ */
+export function publishAliasPrefs(context: Context): void {
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_WEEK_USE_ALIAS, isWeekUseAlias(context));
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_GRID_USE_ALIAS, isGridUseAlias(context));
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_WIDGET_USE_ALIAS, isWidgetUseAlias(context));
+}
+
+/**
+ * 无 context 的偏好读取 — 小组件渲染进程没有页面 context,
+ * 用 AbilityDelegator 的 app context 兜底(与 theme/ThemeResolver.appContext() 同款)。
+ * 取不到 context 或读取失败 → 返回 fallback(不抛异常, 小组件渲染不能因此崩)。
+ */
+export function readPrefWithoutContext(key: string, fallback: boolean): boolean {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return fallback;
+  return readPref(ctx, key, fallback);
+}
+
+/**
+ * 兜底 context — 优先用 AppPrefs.init 传进来的页面 context,
+ * 没有则用 AbilityDelegator 的 app context (小组件扩展进程走这条路)。
+ * 两条路都取不到 → null (调用方必须自己降级, 不要抛异常)。
+ */
+export function prefsContextOrNull(): Context | null {
+  if (AppPrefs.context !== null) return AppPrefs.context;
+  try {
+    return abilityDelegatorRegistry.getAbilityDelegator().getAppContext();
+  } catch (e) {
+    console.error('AppPrefs: prefsContextOrNull failed', e);
+    return null;
+  }
+}
+
+/**
+ * 无 context 的数值型偏好读取 (number 型 key 用; 小组件扩展进程用)。
+ */
+export function readNumberPrefWithoutContext(key: string, fallback: number): number {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return fallback;
+  return readPref(ctx, key, fallback);
+}
+
+/**
+ * 主题键 — 无 context 版 (小组件扩展进程 / 后台写侧用)。
+ * 取不到 context → 默认主题键。
+ */
+export function getThemeKeyWithoutContext(): string {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return KEY_DEFAULT;
+  return getThemeKey(ctx);
+}
+
+/**
+ * 深浅模式 — 无 context 版 (小组件扩展进程 / 后台写侧用)。
+ * 取不到 context → false (浅色, 与出厂默认一致)。
+ */
+export function isDarkModeWithoutContext(): boolean {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return false;
+  return isDarkMode(ctx);
+}
+
+// ─── 启动默认视图 (Android AppPrefs.KEY_START_VIEW) ────────
+/** "full" = 完整课表 / "cards" = 卡片课表 / "today" = 今日。出厂默认 cards */
+export const START_VIEW_FULL: string = 'full';
+export const START_VIEW_CARDS: string = 'cards';
+export const START_VIEW_TODAY: string = 'today';
+
+/**
+ * AppStorage 键 — 启动视图相关的两项需要跨页实时同步:
+ * 设置页改了 start_view / show_view_switcher → 底栏页签顺序与课表视图切换器
+ * 必须立刻跟着变 (Android 用 AppPrefs.startViewFlow + changeBus 做同一件事)。
+ * 鸿蒙没有 Flow, 用 AppStorage 当「变更通知 + 值载体」: 写入即广播。
+ */
+export const STORAGE_KEY_START_VIEW = 'sleepy_start_view';
+export const STORAGE_KEY_SHOW_VIEW_SWITCHER = 'sleepy_show_view_switcher';
+
+export function getStartView(context: Context): string {
+  return readPref(context, KEY_START_VIEW, START_VIEW_CARDS) || START_VIEW_CARDS;
+}
+export function setStartView(context: Context, value: string): void {
+  // Android setStartView 用 require() 限制只接受这三个值, 非法值直接抛异常。
+  // 鸿蒙端忽略非法值而不抛 — 崩溃换来的约束没有价值, 效果与 Android 一致(值不变)。
+  if (value !== START_VIEW_FULL && value !== START_VIEW_CARDS && value !== START_VIEW_TODAY) {
+    console.warn('AppPrefs: setStartView 忽略非法值 ' + value);
+    return;
+  }
+  writePref(context, KEY_START_VIEW, value);
+  AppStorage.setOrCreate<string>(STORAGE_KEY_START_VIEW, value);
+}
+
+/** 课表顶部是否显示视图切换器 (完整课表 / 卡片课表) */
+export function isShowViewSwitcher(context: Context): boolean {
+  return readPref(context, KEY_SHOW_VIEW_SWITCHER, true);
+}
+export function setShowViewSwitcher(context: Context, v: boolean): void {
+  writePref(context, KEY_SHOW_VIEW_SWITCHER, v);
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_SHOW_VIEW_SWITCHER, v);
+}
+
+/**
+ * 把两项启动视图偏好发布到 AppStorage。
+ * 必须在首个页面 build 之前调用 (EntryAbility.onCreate), 否则 @StorageProp
+ * 订阅者拿不到初值。写入路径 (setStartView / setShowViewSwitcher) 已自带发布,
+ * 这里只负责冷启动时补一次初值。
+ */
+export function publishViewPrefs(context: Context): void {
+  AppStorage.setOrCreate<string>(STORAGE_KEY_START_VIEW, getStartView(context));
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_SHOW_VIEW_SWITCHER, isShowViewSwitcher(context));
+}
 
 // ─── Preference change listener ────────────────────────────
 
@@ -141,9 +621,12 @@ export function setWidgetSeparator(context: Context, v: boolean): void { writePr
  * Returns an unsubscribe function. Useful as a lightweight replacement for Kotlin Flow.
  */
 export class AppPrefs {
-  private static context: Context | null = null;
-  static async init(context: Context): Promise<void> { AppPrefs.context = context; }
-  private static ctx(): Context { if (AppPrefs.context === null) throw new Error('AppPrefs not initialized'); return AppPrefs.context; }
+  static context: Context | null = null;
+  static async init(context: Context): Promise<void> {
+    AppPrefs.context = context;
+  }
+  /** 进程内 Context 访问器 — 供数据层文件取资源字符串(未初始化时抛错) */
+  static ctx(): Context { if (AppPrefs.context === null) throw new Error('AppPrefs not initialized'); return AppPrefs.context; }
   static isDarkMode(): boolean { return isDarkMode(AppPrefs.ctx()); }
   static setDarkMode(v: boolean): void { setDarkMode(AppPrefs.ctx(), v); }
   static getThemeKey(): string { return getThemeKey(AppPrefs.ctx()); }
@@ -168,6 +651,8 @@ export class AppPrefs {
   static setBeforeClassFluidFields(v: string[]): void { setBeforeClassFluidFields(AppPrefs.ctx(), v); }
   static getLanguage(): string { return getLanguage(AppPrefs.ctx()); }
   static setLanguage(v: string): void { setLanguage(AppPrefs.ctx(), v); }
+  static isHighRefresh(): boolean { return isHighRefresh(AppPrefs.ctx()); }
+  static setHighRefresh(v: boolean): void { setHighRefresh(AppPrefs.ctx(), v); }
   static getDisplayMode(): string { return getDisplayMode(AppPrefs.ctx()); }
   static setDisplayMode(v: string): void { setDisplayMode(AppPrefs.ctx(), v); }
   static isShowDate(): boolean { return isShowDate(AppPrefs.ctx()); }
@@ -180,4 +665,97 @@ export class AppPrefs {
   static setWidgetColorless(v: boolean): void { setWidgetColorless(AppPrefs.ctx(), v); }
   static isWidgetSeparator(): boolean { return isWidgetSeparator(AppPrefs.ctx()); }
   static setWidgetSeparator(v: boolean): void { setWidgetSeparator(AppPrefs.ctx(), v); }
+  static isWeekUseAlias(): boolean { return isWeekUseAlias(AppPrefs.ctx()); }
+  static setWeekUseAlias(v: boolean): void { setWeekUseAlias(AppPrefs.ctx(), v); }
+  static isGridUseAlias(): boolean { return isGridUseAlias(AppPrefs.ctx()); }
+  static setGridUseAlias(v: boolean): void { setGridUseAlias(AppPrefs.ctx(), v); }
+  static isWidgetUseAlias(): boolean { return isWidgetUseAlias(AppPrefs.ctx()); }
+  static setWidgetUseAlias(v: boolean): void { setWidgetUseAlias(AppPrefs.ctx(), v); }
+  // 节假日灰显 — 对齐 Android AppPrefs 的同名静态入口
+  static isHolidayGreyHoliday(): boolean { return isHolidayGreyHoliday(AppPrefs.ctx()); }
+  static setHolidayGreyHoliday(v: boolean): void { setHolidayGreyHoliday(AppPrefs.ctx(), v); }
+  static isHolidayGreyWeekend(): boolean { return isHolidayGreyWeekend(AppPrefs.ctx()); }
+  static setHolidayGreyWeekend(v: boolean): void { setHolidayGreyWeekend(AppPrefs.ctx(), v); }
+  static getHolidayStyle(): string { return getHolidayStyle(AppPrefs.ctx()); }
+  static setHolidayStyle(v: string): void { setHolidayStyle(AppPrefs.ctx(), v); }
+  static isHolidayIgnoreWorkday(): boolean { return isHolidayIgnoreWorkday(AppPrefs.ctx()); }
+  static setHolidayIgnoreWorkday(v: boolean): void { setHolidayIgnoreWorkday(AppPrefs.ctx(), v); }
+  static getStartView(): string { return getStartView(AppPrefs.ctx()); }
+  static setStartView(v: string): void { setStartView(AppPrefs.ctx(), v); }
+  static isShowViewSwitcher(): boolean { return isShowViewSwitcher(AppPrefs.ctx()); }
+  static setShowViewSwitcher(v: boolean): void { setShowViewSwitcher(AppPrefs.ctx(), v); }
+
+  // 冲突簇默认置顶 — JSON 地图 {clusterKey: layerRepId} (Android AppPrefs.kt:534-577 同款)
+  static getConflictDefaultTop(): Map<string, number> { return getConflictDefaultTop(AppPrefs.ctx()); }
+  static setConflictDefaultTop(v: Map<string, number>): void { setConflictDefaultTop(AppPrefs.ctx(), v); }
+
+  // 最近忙碌日 — Android AppPrefs.kt:791-797 同款具名读写
+  static isNearestBusyDay(): boolean { return isNearestBusyDay(AppPrefs.ctx()); }
+  static setNearestBusyDay(v: boolean): void { setNearestBusyDay(AppPrefs.ctx(), v); }
+}
+// ─── 合并阶段补齐 (2026-11-30): 最近忙碌日 / 更新检查开关 读写层 ───
+// Android 真源: util/AppPrefs.kt:791-797 (nearest_busy_day) / :136 (update_check_enabled)。
+// 关闭忙碌日代理报告的「AppPrefs 缺口」: 写侧此前无导出函数可写该键。
+
+export function isNearestBusyDay(context: Context): boolean {
+  return readPref(context, KEY_NEAREST_BUSY_DAY, false);
+}
+
+export function setNearestBusyDay(context: Context, v: boolean): void {
+  writePref(context, KEY_NEAREST_BUSY_DAY, v);
+}
+
+export function isUpdateCheckEnabled(context: Context): boolean {
+  return readPref(context, KEY_UPDATE_CHECK_ENABLED, true);
+}
+
+export function setUpdateCheckEnabled(context: Context, v: boolean): void {
+  writePref(context, KEY_UPDATE_CHECK_ENABLED, v);
+}
+
+// ─── 冲突簇默认置顶 (merge stage) — Android AppPrefs.kt:534-577 同款 ───
+// KEY_CONFLICT_DEFAULT_TOP='conflict_default_top' 存 JSON 地图 {"day:startNode:step": layerRepId}。
+// ArkTS 无索引签名, 解析用 Record<string, number> 官方模式。
+
+export function getConflictDefaultTop(context: Context): Map<string, number> {
+  const raw: string = readPref(context, KEY_CONFLICT_DEFAULT_TOP, '{}');
+  const out: Map<string, number> = new Map<string, number>();
+  try {
+    const obj = JSON.parse(raw.length > 0 ? raw : '{}') as Record<string, number>;
+    const keys: string[] = Object.keys(obj);
+    for (let i = 0; i < keys.length; i++) {
+      const v = obj[keys[i]];
+      if (typeof v === 'number') {
+        out.set(keys[i], v);
+      }
+    }
+  } catch (e) {
+    console.error('AppPrefs: getConflictDefaultTop parse failed');
+  }
+  return out;
+}
+
+export function setConflictDefaultTop(context: Context, map: Map<string, number>): void {
+  let raw: string = '{';
+  let first = true;
+  map.forEach((v: number, k: string) => {
+    if (!first) {
+      raw += ',';
+    }
+    first = false;
+    const esc: string = k.replace(/"/g, '\\"');
+    raw += '"' + esc + '":' + v.toString();
+  });
+  raw += '}';
+  writePref(context, KEY_CONFLICT_DEFAULT_TOP, raw);
+}
+
+export function putConflictDefaultTop(context: Context, clusterKey: string, layerRepId: number | null): void {
+  const current: Map<string, number> = getConflictDefaultTop(context);
+  if (layerRepId === null) {
+    current.delete(clusterKey);
+  } else {
+    current.set(clusterKey, layerRepId);
+  }
+  setConflictDefaultTop(context, current);
 }

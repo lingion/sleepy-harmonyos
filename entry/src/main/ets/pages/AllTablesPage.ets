@@ -47,7 +47,7 @@ struct AllTablesPage {
 
   async loadTables(): Promise<void> {
     try {
-      if (!this.repo) throw new Error('课表数据尚未加载');
+      if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
       this.tables = await this.repo.getAllTables();
       // 确定当前选中的课表
       const current = this.tables.find(t => t.isDefault) ?? this.tables[0];
@@ -63,7 +63,7 @@ struct AllTablesPage {
 
   async selectTable(id: number): Promise<void> {
     try {
-      if (!this.repo) throw new Error('课表数据尚未加载');
+      if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
       await this.repo.setDefault(id);
       this.selectedTableId = id;
       const t = this.tables.find(tbl => tbl.id === id);
@@ -77,12 +77,12 @@ struct AllTablesPage {
 
   async createAndEdit(): Promise<void> {
     try {
-      if (!this.repo) throw new Error('课表数据尚未加载');
+      if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
       // 避免名称冲突 — 等同 Android createEmptyTable 中的 while 循环
       const existingNames = this.tables.map(t => t.name);
       let idx = this.tables.length + 1;
-      let name = `默认${idx}`;
-      while (existingNames.includes(name)) { idx++; name = `默认${idx}`; }
+      let name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num', idx));
+      while (existingNames.includes(name)) { idx++; name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num', idx)); }
       const lastMonday = lastMondayDate();
       const newTable = new TimeTableEntity({
         name: name,
@@ -110,7 +110,7 @@ struct AllTablesPage {
         Image($r('sys.symbol.chevron_left'))
           .width(24).height(24).fillColor(colors(this.isDark).onBackground)
           .onClick(() => router.back());
-        Text('所有课表')
+        Text($r('app.string.all_tables'))
           .fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onBackground)
           .margin({ left: 8 });
@@ -130,7 +130,7 @@ struct AllTablesPage {
         ListItem() {
           Row() {
             Text('+').fontSize(20).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Bold);
-            Text('  新建课表').fontSize(15).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Medium);
+            Text($r('app.string.all_tables_new')).fontSize(15).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Medium);
           }
           .width('100%').height(52)
           .justifyContent(FlexAlign.Center)
@@ -170,8 +170,8 @@ struct AllTablesPage {
           .fontColor(colors(this.isDark).onSurface);
         Text(
           table.id === this.selectedTableId
-            ? `当前第 ${this.activeWeek} 周`
-            : `起始日期: ${table.startDate}`
+            ? getContext(this).resourceManager.getStringSync($r('app.string.pg_current_week_short', this.activeWeek))
+            : getContext(this).resourceManager.getStringSync($r('app.string.pg_table_start_date_long', table.startDate))
         )
           .fontSize(12)
           .fontColor(colors(this.isDark).onSurfaceVariant);

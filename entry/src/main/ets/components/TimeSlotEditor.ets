@@ -8,12 +8,15 @@
  *
  * 保留：ModeTabSwitch、add/remove/renumber row、HH:mm 时间验证、
  *       ManualOnly 简化包装
+ *
+ * ArkTS 说明：ArkUI 的 build()/@Builder 体内只允许 UI 语法，
+ * 不能写 const 声明 —— 取色/派生值一律走私有方法。
  */
 
 import { TimeTableUtils } from '../utils/TimeTableUtils';
 import { TimeSlotRow, SmartPeriodConfig } from '../model/ScheduleData';
 import { SmartPeriodEditor } from './SmartPeriodEditor';
-import { LightScheme, colors } from '../theme/Theme';
+import { WakeUpColorScheme, colors } from '../theme/Theme';
 
 enum Mode { Manual, Auto }
 
@@ -44,6 +47,17 @@ export struct TimeSlotEditor {
     }
   }
 
+  /** 当前主题色 */
+  private palette(): WakeUpColorScheme {
+    return colors(this.isDark);
+  }
+
+  /** 手动模式标签 */
+  private modeLabels(): string[] {
+    const rm = getContext(this).resourceManager;
+    return [rm.getStringSync($r('app.string.mode_manual')), rm.getStringSync($r('app.string.mode_auto'))];
+  }
+
   private onModeChange(newMode: Mode): void {
     this.mode = newMode;
     if (newMode === Mode.Auto) {
@@ -55,41 +69,51 @@ export struct TimeSlotEditor {
     }
   }
 
+  /** 行内起止时间编辑 — 生成新的行数组回传 */
+  private updateRowStart(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
+    const updated = this.rows.slice();
+    updated[index] = new TimeSlotRow(node, value, currentEnd);
+    this.rows = updated;
+    if (this.onRowsChange) this.onRowsChange(updated);
+  }
+
+  private updateRowEnd(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
+    const updated = this.rows.slice();
+    updated[index] = new TimeSlotRow(node, currentStart, value);
+    this.rows = updated;
+    if (this.onRowsChange) this.onRowsChange(updated);
+  }
+
+  private addRow(): void {
+    const newRows = TimeTableUtils.appendEmptyRow(this.rows);
+    this.rows = newRows;
+    if (this.onRowsChange) this.onRowsChange(newRows);
+  }
+
+  private removeRow(node: number): void {
+    const updated = TimeTableUtils.removeAndRenumber(this.rows, node);
+    this.rows = updated;
+    if (this.onRowsChange) this.onRowsChange(updated);
+  }
+
   build() {
     Column() {
-      const colors = colors(this.isDark);
-
       // ── Mode Tab Switch ──
       Row() {
-        const labels = ['手动模式', '自动模式'];
-        ForEach(labels, (label: string, idx: number) => {
-          const selected = (idx === 0 && this.mode === Mode.Manual) ||
-                           (idx === 1 && this.mode === Mode.Auto);
-          Text(label)
-            .fontSize(14)
-            .fontWeight(selected ? FontWeight.Bold : FontWeight.Normal)
-            .fontColor(selected ? colors.onPrimary : colors.onSurfaceVariant)
-            .textAlign(TextAlign.Center)
-            .height(40)
-            .borderRadius(10)
-            .backgroundColor(selected ? colors.primary : '#00000000')
-            .layoutWeight(1)
-            .onClick(() => {
-              const m = idx === 0 ? Mode.Manual : Mode.Auto;
-              this.onModeChange(m);
-            });
+        ForEach(this.modeLabels(), (label: string, idx: number) => {
+          this.ModeTabBuilder(label, idx);
         }, (label: string) => label);
       }
       .width('100%')
       .borderRadius(12)
-      .backgroundColor(colors.surfaceContainerLow)
+      .backgroundColor(this.palette().surfaceContainerLow)
       .padding(4);
 
       Blank().height(8);
 
       // ── Mode content ──
       if (this.mode === Mode.Manual) {
-        this.ManualEditorBuilder(colors);
+        this.ManualEditorBuilder();
       } else {
         SmartPeriodEditor({
           config: $localConfig,
@@ -107,25 +131,41 @@ export struct TimeSlotEditor {
   }
 
   @Builder
-  ManualEditorBuilder(colors: typeof LightScheme) {
+  ModeTabBuilder(label: string, idx: number) {
+    Text(label)
+      .fontSize(14)
+      .fontWeight(this.isModeSelected(idx) ? FontWeight.Bold : FontWeight.Normal)
+      .fontColor(this.isModeSelected(idx) ? this.palette().onPrimary : this.palette().onSurfaceVariant)
+      .textAlign(TextAlign.Center)
+      .height(40)
+      .borderRadius(10)
+      .backgroundColor(this.isModeSelected(idx) ? this.palette().primary : '#00000000')
+      .layoutWeight(1)
+      .onClick(() => {
+        this.onModeChange(idx === 0 ? Mode.Manual : Mode.Auto);
+      });
+  }
+
+  private isModeSelected(idx: number): boolean {
+    return (idx === 0 && this.mode === Mode.Manual) || (idx === 1 && this.mode === Mode.Auto);
+  }
+
+  @Builder
+  ManualEditorBuilder() {
     Column() {
       // Header
       Row() {
-        Text(`共 ${this.rows.length} 节`)
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.cmp_total_periods', this.rows.length)))
           .fontSize(12)
-          .fontColor(colors.onSurfaceVariant);
+          .fontColor(this.palette().onSurfaceVariant);
         Blank();
-        Button('+ 添加一节')
+        Button($r('app.string.cmp_add_one_period'))
           .fontSize(13)
           .height(36)
           .borderRadius(12)
-          .backgroundColor(colors.secondaryContainer)
-          .fontColor(colors.onSecondaryContainer)
-          .onClick(() => {
-            const newRows = TimeTableUtils.appendEmptyRow(this.rows);
-            this.rows = newRows;
-            if (this.onRowsChange) this.onRowsChange(newRows);
-          });
+          .backgroundColor(this.palette().secondaryContainer)
+          .fontColor(this.palette().onSecondaryContainer)
+          .onClick(() => { this.addRow(); });
       }
       .width('100%')
       .padding({ left: 12, right: 12, bottom: 6 });
@@ -133,69 +173,64 @@ export struct TimeSlotEditor {
       // Rows
       Column({ space: 10 }) {
         ForEach(this.rows, (row: TimeSlotRow, index: number) => {
-          Row({ space: 8 }) {
-            // 节次标签
-            Text(`第${row.node}节`)
-              .fontSize(14)
-              .fontColor(colors.onSurface)
-              .width(44);
-
-            // 开始时间
-            TextInput({ text: row.start, placeholder: '08:00' })
-              .width(80)
-              .fontSize(13)
-              .textAlign(TextAlign.Center)
-              .backgroundColor(colors.surfaceContainerHighest)
-              .borderRadius(8)
-              .onChange((v: string) => {
-                const updated = [...this.rows];
-                updated[index] = { node: row.node, start: v, end: row.end };
-                this.rows = updated;
-                if (this.onRowsChange) this.onRowsChange(updated);
-              });
-
-            Text('~')
-              .fontSize(13)
-              .fontColor(colors.onSurfaceVariant);
-
-            // 结束时间
-            TextInput({ text: row.end, placeholder: '08:45' })
-              .width(80)
-              .fontSize(13)
-              .textAlign(TextAlign.Center)
-              .backgroundColor(colors.surfaceContainerHighest)
-              .borderRadius(8)
-              .onChange((v: string) => {
-                const updated = [...this.rows];
-                updated[index] = { node: row.node, start: row.start, end: v };
-                this.rows = updated;
-                if (this.onRowsChange) this.onRowsChange(updated);
-              });
-
-            Blank();
-
-            // 删除按钮
-            if (this.rows.length > 1) {
-              Image($r('sys.symbol.minus_circle'))
-                .width(20).height(20)
-                .fillColor(colors.error)
-                .onClick(() => {
-                  const updated = TimeTableUtils.removeAndRenumber(this.rows, row.node);
-                  this.rows = updated;
-                  if (this.onRowsChange) this.onRowsChange(updated);
-                });
-            } else {
-              Blank().width(32);
-            }
-          }
-          .width('100%');
+          this.ManualRowBuilder(row, index);
         }, (row: TimeSlotRow) => row.node.toString());
       }
       .width('100%')
       .borderRadius(16)
-      .backgroundColor(colors.surfaceContainerLow)
+      .backgroundColor(this.palette().surfaceContainerLow)
       .padding(10);
     }
+  }
+
+  @Builder
+  ManualRowBuilder(row: TimeSlotRow, index: number) {
+    Row({ space: 8 }) {
+      // 节次标签
+      Text($r('app.string.course_node_format', row.node))
+        .fontSize(14)
+        .fontColor(this.palette().onSurface)
+        .width(44);
+
+      // 开始时间
+      TextInput({ text: row.start, placeholder: '08:00' })
+        .width(80)
+        .fontSize(13)
+        .textAlign(TextAlign.Center)
+        .backgroundColor(this.palette().surfaceContainerHighest)
+        .borderRadius(8)
+        .onChange((v: string) => {
+          this.updateRowStart(index, row.node, row.start, row.end, v);
+        });
+
+      Text('~')
+        .fontSize(13)
+        .fontColor(this.palette().onSurfaceVariant);
+
+      // 结束时间
+      TextInput({ text: row.end, placeholder: '08:45' })
+        .width(80)
+        .fontSize(13)
+        .textAlign(TextAlign.Center)
+        .backgroundColor(this.palette().surfaceContainerHighest)
+        .borderRadius(8)
+        .onChange((v: string) => {
+          this.updateRowEnd(index, row.node, row.start, row.end, v);
+        });
+
+      Blank();
+
+      // 删除按钮
+      if (this.rows.length > 1) {
+        Image($r('sys.symbol.minus_circle'))
+          .width(20).height(20)
+          .fillColor(this.palette().error)
+          .onClick(() => { this.removeRow(row.node); });
+      } else {
+        Blank().width(32);
+      }
+    }
+    .width('100%');
   }
 }
 
@@ -208,90 +243,109 @@ export struct TimeSlotEditorManualOnly {
   @Prop isDark: boolean = false;
   onRowsChange?: (rows: TimeSlotRow[]) => void;
 
+  private palette(): WakeUpColorScheme {
+    return colors(this.isDark);
+  }
+
+  private updateRowStart(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
+    const updated = this.rows.slice();
+    updated[index] = new TimeSlotRow(node, value, currentEnd);
+    this.rows = updated;
+    if (this.onRowsChange) this.onRowsChange(updated);
+  }
+
+  private updateRowEnd(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
+    const updated = this.rows.slice();
+    updated[index] = new TimeSlotRow(node, currentStart, value);
+    this.rows = updated;
+    if (this.onRowsChange) this.onRowsChange(updated);
+  }
+
+  private addRow(): void {
+    const newRows = TimeTableUtils.appendEmptyRow(this.rows);
+    this.rows = newRows;
+    if (this.onRowsChange) this.onRowsChange(newRows);
+  }
+
+  private removeRow(node: number): void {
+    const updated = TimeTableUtils.removeAndRenumber(this.rows, node);
+    this.rows = updated;
+    if (this.onRowsChange) this.onRowsChange(updated);
+  }
+
   build() {
     Column({ space: 10 }) {
-      const colors = colors(this.isDark);
-
       // Header
       Row() {
-        Text(`共 ${this.rows.length} 节`)
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.cmp_total_periods', this.rows.length)))
           .fontSize(12)
-          .fontColor(colors.onSurfaceVariant);
+          .fontColor(this.palette().onSurfaceVariant);
         Blank();
-        Button('+ 添加一节')
+        Button($r('app.string.cmp_add_one_period'))
           .fontSize(13)
           .height(36)
           .borderRadius(12)
-          .backgroundColor(colors.secondaryContainer)
-          .fontColor(colors.onSecondaryContainer)
-          .onClick(() => {
-            const newRows = TimeTableUtils.appendEmptyRow(this.rows);
-            this.rows = newRows;
-            if (this.onRowsChange) this.onRowsChange(newRows);
-          });
+          .backgroundColor(this.palette().secondaryContainer)
+          .fontColor(this.palette().onSecondaryContainer)
+          .onClick(() => { this.addRow(); });
       }
       .width('100%')
       .padding({ left: 12, right: 12, bottom: 6 });
 
       // Rows
       ForEach(this.rows, (row: TimeSlotRow, index: number) => {
-        Row({ space: 8 }) {
-          Text(`第${row.node}节`)
-            .fontSize(14)
-            .fontColor(colors.onSurface)
-            .width(44);
-
-          TextInput({ text: row.start, placeholder: '08:00' })
-            .width(80)
-            .fontSize(13)
-            .textAlign(TextAlign.Center)
-            .backgroundColor(colors.surfaceContainerHighest)
-            .borderRadius(8)
-            .onChange((v: string) => {
-              const updated = [...this.rows];
-              updated[index] = { node: row.node, start: v, end: row.end };
-              this.rows = updated;
-              if (this.onRowsChange) this.onRowsChange(updated);
-            });
-
-          Text('~')
-            .fontSize(13)
-            .fontColor(colors.onSurfaceVariant);
-
-          TextInput({ text: row.end, placeholder: '08:45' })
-            .width(80)
-            .fontSize(13)
-            .textAlign(TextAlign.Center)
-            .backgroundColor(colors.surfaceContainerHighest)
-            .borderRadius(8)
-            .onChange((v: string) => {
-              const updated = [...this.rows];
-              updated[index] = { node: row.node, start: row.start, end: v };
-              this.rows = updated;
-              if (this.onRowsChange) this.onRowsChange(updated);
-            });
-
-          Blank();
-
-          if (this.rows.length > 1) {
-            Image($r('sys.symbol.minus_circle'))
-              .width(20).height(20)
-              .fillColor(colors.error)
-              .onClick(() => {
-                const updated = TimeTableUtils.removeAndRenumber(this.rows, row.node);
-                this.rows = updated;
-                if (this.onRowsChange) this.onRowsChange(updated);
-              });
-          } else {
-            Blank().width(32);
-          }
-        }
-        .width('100%');
+        this.ManualRowBuilder(row, index);
       }, (row: TimeSlotRow) => row.node.toString());
     }
     .width('100%')
     .borderRadius(16)
-    .backgroundColor(colors.surfaceContainerLow)
+    .backgroundColor(this.palette().surfaceContainerLow)
     .padding(10);
+  }
+
+  @Builder
+  ManualRowBuilder(row: TimeSlotRow, index: number) {
+    Row({ space: 8 }) {
+      Text($r('app.string.course_node_format', row.node))
+        .fontSize(14)
+        .fontColor(this.palette().onSurface)
+        .width(44);
+
+      TextInput({ text: row.start, placeholder: '08:00' })
+        .width(80)
+        .fontSize(13)
+        .textAlign(TextAlign.Center)
+        .backgroundColor(this.palette().surfaceContainerHighest)
+        .borderRadius(8)
+        .onChange((v: string) => {
+          this.updateRowStart(index, row.node, row.start, row.end, v);
+        });
+
+      Text('~')
+        .fontSize(13)
+        .fontColor(this.palette().onSurfaceVariant);
+
+      TextInput({ text: row.end, placeholder: '08:45' })
+        .width(80)
+        .fontSize(13)
+        .textAlign(TextAlign.Center)
+        .backgroundColor(this.palette().surfaceContainerHighest)
+        .borderRadius(8)
+        .onChange((v: string) => {
+          this.updateRowEnd(index, row.node, row.start, row.end, v);
+        });
+
+      Blank();
+
+      if (this.rows.length > 1) {
+        Image($r('sys.symbol.minus_circle'))
+          .width(20).height(20)
+          .fillColor(this.palette().error)
+          .onClick(() => { this.removeRow(row.node); });
+      } else {
+        Blank().width(32);
+      }
+    }
+    .width('100%');
   }
 }

@@ -1,0 +1,139 @@
+/**
+ * ExternalImportPage — 外部 app 打开课表文件时的落地页(对齐 Android ImportReceiverActivity)
+ *
+ * Android 通路:
+ *   外部 app(文件管理器 / 邮件附件 / 别的课表 app)用 ACTION_VIEW 打开 json 课表
+ *   → ImportReceiverActivity 读 URI 内容 → 挂到 MainActivity.pendingImportText
+ *   → MainActivity 里的 ImportSheet 读到文本就自动弹导入预览 → 用户一键确认
+ *
+ * 鸿蒙通路:
+ *   外部 app 用 ohos.want.action.viewData 打开课表文件 → want.uri 进 entryability/ExternalImport.ets
+ *   的 URI 槽; 系统分享面板用 ohos.want.action.sendData 分享课表文本 → Share Kit SharedRecord
+ *   的 content/uri 进同一模块的文本槽/URI 槽(两条通道见 ExternalImport.ets 头注释)。
+ *   → EntryAbility 推本页 → 本页按「文本优先、URI 其次」取走内容 → 交给 ImportSheet 弹导入预览
+ *
+ * 读文件/读分享的活儿在 ExternalImport.ets 里(对应 Android ImportReceiverActivity 读 URI),
+ * 本页只负责: 取内容 → (URI 时读文本) → 交给 ImportSheet → 处理完成/失败后的导航。
+ */
+import { common } from '@kit.AbilityKit';
+import { router, promptAction } from '@kit.ArkUI';
+import { ImportSheet } from '../../components/ImportSheet';
+import { STORAGE_KEY_IS_DARK } from '../../theme/Theme';
+import { WidgetUpdater } from '../../widgets/WidgetUpdater';
+import { takePendingExternalImportText, takePendingExternalImportUri, readExternalImportText } from '../../entryability/ExternalImport';
+import { WakeUpShareClient } from '../../jw/WakeUpShareClient';
+
+/** 教务直连页的路由地址 — 外部导入弹窗里点「教务直连」要跳过去 */
+const JW_IMPORT_PAGE_URL: string = 'pages/imports/JwImportPage';
+
+@Entry
+@Component
+struct ExternalImportPage {
+  /** 深色模式 — 导入弹窗要跟随全局主题 */
+  @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
+  /** 读到的课表文本 — 交给 ImportSheet 后由它弹导入预览 */
+  @State externalText: string = '';
+  /** 读文件失败时的提示 */
+  @State errorMsg: string = '';
+  /** 是否还在读文件 */
+  @State reading: boolean = true;
+
+  async aboutToAppear(): Promise<void> {
+    try {
+      // 分享面板直接送来的文本优先, 其次「打开方式」给到的文件 URI
+      const sharedText: string = takePendingExternalImportText();
+      if (sharedText.length > 0) {
+        // Android ImportSheet.kt:1653-1663 — WakeUP 分享口令窄窗判别 + 在线拉取:
+        // looksLikeShareCode(JSON/ICS/HTML 等离线形态不可能命中) → 两段官方请求 →
+        // WakeUp JSON → 喂既有 ScheduleParser.parseWakeUpJson 离线分支。
+        // 口令、签名与 token 不落日志。
+        if (WakeUpShareClient.looksLikeShareCode(sharedText)) {
+          try {
+            const resolvedJson: string = await WakeUpShareClient.fetchScheduleJson(sharedText);
+            this.externalText = resolvedJson;
+          } catch (e) {
+            this.errorMsg = e instanceof Error ? e.message : String(e);
+          }
+          return;
+        }
+        this.externalText = sharedText;
+        return;
+      }
+      const uri: string = takePendingExternalImportUri();
+      if (uri.length === 0) {
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.pg_no_import_content'));
+        this.reading = false;
+        return;
+      }
+      const text: string = await readExternalImportText(uri);
+      this.externalText = text;
+    } catch (e) {
+      console.error('[ExternalImportPage] read external file failed: ' + String(e));
+      this.errorMsg = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.reading = false;
+    }
+  }
+
+  /** 返回上一页 — 回到课表首页 */
+  private goBack(): void {
+    try {
+      this.getUIContext().getRouter().back();
+    } catch (e) {
+      console.error('[ExternalImportPage] go back failed: ' + String(e));
+    }
+  }
+
+  /** 导入完成 — 刷新小组件后回上一页(课表页靠数据观察者自动刷新) */
+  private onImported(): void {
+    WidgetUpdater.refreshAll().catch((e: Error): void => {
+      console.error('[ExternalImportPage] refresh widgets failed: ' + e.message);
+    });
+    this.goBack();
+  }
+
+  /** 弹窗里点了「教务直连」 — 关掉本页, 去教务直连页 */
+  private onJwImport(): void {
+    this.goBack();
+    setTimeout(() => {
+      router.pushUrl({ url: JW_IMPORT_PAGE_URL }).catch((e: Error): void => {
+        console.error('[ExternalImportPage] open jw import page failed: ' + e.message);
+      });
+    }, 100);
+  }
+
+  build() {
+    Column() {
+      if (this.reading) {
+        Column({ space: 12 }) {
+          LoadingProgress().width(48).height(48).color('#FF6750A4');
+          Text($r('app.string.pg_reading_file')).fontSize(14).fontColor('#66000000');
+        }.width('100%').height('100%').justifyContent(FlexAlign.Center);
+      } else if (this.errorMsg.length > 0) {
+        // 读不出来就不弹任何导入框, 只提示一句(对齐 Android ImportReceiverActivity 的容错姿态)
+        Column({ space: 16 }) {
+          Text($r('app.string.pg_cannot_open_file')).fontSize(17).fontWeight(FontWeight.Bold)
+            .fontColor(this.isDark ? '#FFFFFFFF' : '#FF000000');
+          Text(this.errorMsg).fontSize(13)
+            .fontColor(this.isDark ? '#99FFFFFF' : '#66000000');
+          Button($r('app.string.back')).backgroundColor('#FF6750A4').fontColor('#FFFFFFFF')
+            .onClick(() => { this.goBack(); });
+        }.width('100%').height('100%').justifyContent(FlexAlign.Center).padding(24);
+      } else {
+        // 文本交给 ImportSheet — 它读到 externalText 变化就自动弹导入预览
+        ImportSheet({
+          visible: true,
+          isDark: this.isDark,
+          externalText: this.externalText,
+          // 新建课表语义 — 对齐 Android AddTableScreen 的 addingCourses = false
+          addingCourses: false,
+          onDismiss: () => { this.goBack(); },
+          onJwImport: () => { this.onJwImport(); },
+          onImported: () => { this.onImported(); }
+        });
+      }
+    }
+    .width('100%')
+    .height('100%');
+  }
+}

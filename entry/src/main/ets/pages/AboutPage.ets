@@ -2,14 +2,58 @@
  * AboutPage — 关于
  * 完整翻译 AboutScreen.kt (367L)
  * 保留: App 名 + 版本 + 版本信息卡 + 作者卡 + 源码卡 + 许可卡
- * 平台差异: Android 的「获取更新」卡依赖 APK 下载(UpdateManager 下载 GitHub/镜像 APK),
- *           HarmonyOS 无 APK 分发(经 AppGallery 更新), 故省略该卡。
+ *
+ * 「获取更新」区 (Android AboutScreen §362-399):
+ *   状态机 Idle → Checking → UpdateAvailable / NoUpdate / Failed → Downloading → Installing
+ *
+ * 平台差异(必须说清):
+ *   Android 的 Downloading/Installing 来自「下载 APK → 拉起系统安装器」。
+ *   HarmonyOS 无 APK 分发(经 AppGallery 更新), 鸿蒙端没有真正的下载通道,
+ *   所以 Downloading/Installing 由组件保留但按钮流程不走 —
+ *   鸿蒙端只做「检查更新」: 通过 GitHub Releases API 查最新版本。
+ *     - 有新版本 → 弹 UpdateChangelogDialog(UPDATE_AVAILABLE)
+ *     - 已是最新 → toast「当前已是最新版本 vX」(对齐 Android NoUpdate 提示)
+ *     - 网络失败 → 弹 UpdateChangelogDialog(FAILED), 失败文案 + 「重试」再查
  */
-import { router } from '@kit.ArkUI';
+import { router, promptAction, display } from '@kit.ArkUI';
 import { common, Want } from '@kit.AbilityKit';
-import { AppPrefs } from '../utils/AppPrefs';
-import { getVersionName, getVersionCode } from '../utils/VersionUtils';
+import { http } from '@kit.NetworkKit';
+import { pasteboard, deviceInfo, BusinessError } from '@kit.BasicServicesKit';
+import { i18n } from '@kit.LocalizationKit';
+import { AppPrefs, isUpdateCheckEnabled, setUpdateCheckEnabled } from '../utils/AppPrefs';
+import { clearUpdateCache } from '../utils/UpdateNotifier';
+import { getVersionName, getVersionCode, compareVersion } from '../utils/VersionUtils';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { UpdateChangelogDialog, UpdateDialogPhase, EMBEDDED_CHANGELOG } from '../components/UpdateChangelogDialog';
+
+/** GitHub Releases API — 与 Android util/UpdateManager.kt 的 GITHUB_API 同址 */
+const GITHUB_RELEASES_LATEST: string = 'https://api.github.com/repos/lingion/sleepy/releases/latest';
+
+/**
+ * 镜像回退 — 与 Android util/UpdateManager.kt 的 MIRROR_RELEASE 同址。
+ * GitHub 主站不可用时用镜像页面取版本号 (镜像不暴露 API, 只有 release 页面)。
+ */
+const MIRROR_RELEASE_LATEST: string = 'https://gh.qdp.qzz.io/lingion/sleepy/releases/latest';
+
+/**
+ * 仓库地址来源: 本文件源码卡已用 github.com/lingion/sleepy, Android UpdateManager 用同一仓库。
+ * 上面的两个 URL 都指向 lingion/sleepy。
+ */
+
+/** 从镜像 release 页面 HTML 里取 tag — 对齐 Android UpdateManager 的正则取 tag */
+const MIRROR_TAG_RE: RegExp = new RegExp('/lingion/sleepy/releases/tag/(v[0-9A-Za-z.+_-]+)');
+
+/**
+ * 强制更新标记 — 对齐 Android util/UpdateInfo.kt 的 FORCE_FLAG。
+ * release body 里含此串时, 即使版本号没变也提示有新版。
+ */
+const FORCE_UPDATE_FLAG: string = 'SLEEPY_FORCE_UPDATE=true';
+
+/** QQ 群号 — 与 Android strings.xml 的 about_qq_group_number 同源 */
+const QQ_GROUP_NUMBER: string = '1063407652';
+
+/** QQ 加群兜底页 — 对齐 Android util/QqJoin.kt 的 webFallbackUri (浏览器打开 qm.qq.com 加群页) */
+const QQ_WEB_FALLBACK_PREFIX: string = 'https://qm.qq.com/cgi-bin/qm/qr?from=app&jump_from=webapi&href=';
 
 @Entry
 @Component
@@ -17,10 +61,26 @@ struct AboutPage {
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
 
+  /** 更新状态机 — 对齐 Android sealed class UpdateUiState */
+  @State updatePhase: UpdateDialogPhase = UpdateDialogPhase.IDLE;
+  /** 新版本号 */
+  @State updateVersion: string = '';
+  /** 更新日志正文 (markdown) */
+  @State updateChangelog: string = EMBEDDED_CHANGELOG;
+  /** 检查失败原因 */
+  @State updateFailMessage: string = '';
+  /** 正在检查更新 */
+  @State updateChecking: boolean = false;
+  /** 自动检查更新开关 — 对齐 Android AboutScreen.updateCheckEnabled (AppPrefs update_check_enabled) */
+  @State updateCheckEnabled: boolean = true;
+  /** release body 带强制更新标记 (对齐 Android parseReleaseJson 的 force 分支) */
+  private forceUpdate: boolean = false;
+
   async aboutToAppear(): Promise<void> {
     await AppPrefs.init(getContext(this));
     this.isDark = AppPrefs.isDarkMode();
     SleepyThemeContext.fromPrefs(this.isDark, AppPrefs.getThemeKey());
+    this.updateCheckEnabled = isUpdateCheckEnabled(getContext(this));
   }
 
   private openLink(url: string): void {
@@ -33,14 +93,290 @@ struct AboutPage {
     ctx.startAbility(want);
   }
 
+  /** 尝试用系统浏览器/对应应用打开 URI, 失败返回 false — 供反馈与 QQ 链路做真实降级 */
+  private async tryOpenUri(uri: string): Promise<boolean> {
+    const ctx = getContext(this) as common.UIAbilityContext;
+    const want: Want = {
+      action: 'ohos.want.action.viewData',
+      entities: ['entity.system.default'],
+      uri: uri
+    };
+    try {
+      await ctx.startAbility(want);
+      return true;
+    } catch (e) {
+      const err = e as BusinessError;
+      console.info(`[AboutPage] tryOpenUri failed: code=${err.code} uri=${uri}`);
+      return false;
+    }
+  }
+
+  // ── 反馈 (Android util/FeedbackComposer.kt) ─────────────────
+
+  /** Markdown 特殊字符转义 — 对齐 FeedbackComposer.escapeMd (仅转义 * _ ` [ ] ( )) */
+  private escapeMd(s: string): string {
+    let out: string = '';
+    for (let i = 0; i < s.length; i++) {
+      const c: string = s.charAt(i);
+      if (c === '*' || c === '_' || c === '`' || c === '[' || c === ']' || c === '(' || c === ')') {
+        out += '\\';
+      }
+      out += c;
+    }
+    return out;
+  }
+
+  /**
+   * 诊断信息块 — 对齐 FeedbackComposer.formatDiagnostic。
+   * 平台差异: Android 采集 Android 版本/分辨率(dp)/locale/Debug 标记;
+   * 鸿蒙端采集 osFullName / brand+productModel / 分辨率(px) / 系统语言,
+   * 无 Debug/Release 标记可读, 省略 Android 的 Build 行。
+   */
+  private async formatDiagnostic(): Promise<string> {
+    const disp = display.getDefaultDisplaySync();
+    let locale: string = '';
+    try {
+      locale = i18n.System.getSystemLanguage();
+    } catch (e) {
+      locale = '';
+    }
+    const osName: string = deviceInfo.osFullName !== ''
+      ? deviceInfo.osFullName
+      : `HarmonyOS API ${deviceInfo.sdkApiVersion}`;
+    return '---\n' +
+      `**Version:** ${this.escapeMd(getVersionName())}\n` +
+      `**VersionCode:** ${getVersionCode()}\n` +
+      `**System:** ${this.escapeMd(osName)}\n` +
+      `**Device:** ${this.escapeMd(deviceInfo.brand)} ${this.escapeMd(deviceInfo.productModel)}\n` +
+      `**Resolution:** ${this.escapeMd(`${disp.width}x${disp.height}`)}\n` +
+      `**Locale:** ${this.escapeMd(locale)}`;
+  }
+
+  /** GitHub 新 Issue URL — 对齐 FeedbackComposer.githubIssueUrl (参数顺序 template → title → body) */
+  private githubIssueUrl(title: string, body: string, diag: string, template: string): string {
+    const params: string[] = [];
+    if (template !== '') {
+      params.push(`template=${encodeURIComponent(template)}`);
+    }
+    params.push(`title=${encodeURIComponent(title)}`);
+    params.push(`body=${encodeURIComponent(`${body}\n\n${diag}`)}`);
+    return `https://github.com/lingion/sleepy/issues/new?${params.join('&')}`;
+  }
+
+  /** mailto 链接 — 对齐 FeedbackComposer.mailtoUri (收件 lingion@hrbeu.edu.cn) */
+  private mailtoUri(subject: string, body: string, diag: string): string {
+    return `mailto:lingion@hrbeu.edu.cn?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${body}\n\n${diag}`)}`;
+  }
+
+  /** GitHub Issue 反馈入口 — 对齐 AboutScreen.openGitHubFeedback */
+  private async openGitHubFeedback(): Promise<void> {
+    const diag = await this.formatDiagnostic();
+    const url = this.githubIssueUrl('[Sleepy] ', getContext(this).resourceManager.getStringSync($r('app.string.pg_feedback_issue_body')), diag, 'bug_report.yml');
+    this.openLink(url);
+  }
+
+  /** 邮件反馈入口 — 对齐 AboutScreen.openEmailFeedback (无邮件应用时 toast 提示) */
+  private async openEmailFeedback(): Promise<void> {
+    const diag = await this.formatDiagnostic();
+    const uri = this.mailtoUri(getContext(this).resourceManager.getStringSync($r('app.string.about_feedback_email_subject')), getContext(this).resourceManager.getStringSync($r('app.string.about_feedback_email_body')), diag);
+    const ok = await this.tryOpenUri(uri);
+    if (!ok) {
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.about_feedback_no_mail_app')) });
+    }
+  }
+
+  /**
+   * QQ 群入口 — 对齐 AboutScreen.joinQqGroup: 复制群号 + 拉起降级链。
+   * 平台差异: Android 链为 mqqapi 群资料卡 → 官方加群组件(缺 key 跳过) → TIM → QQ → 浏览器加群页;
+   * 鸿蒙端无公开的「检测第三方应用是否安装」API, TIM/QQ 直拉分支不可用;
+   * mqqapi scheme 能否解析取决于设备端 QQ 是否注册该 scheme, 失败即回退浏览器加群页。
+   */
+  private async joinQqGroup(): Promise<void> {
+    // 1. 复制群号 — 对齐 Android: 无论拉起成败都先复制
+    try {
+      const data: pasteboard.PasteData = pasteboard.createPlainTextData(QQ_GROUP_NUMBER);
+      await pasteboard.getSystemPasteboard().setData(data);
+    } catch (e) {
+      console.error(`[AboutPage] copy qq group failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    // 2. 拉起降级链: mqqapi 群资料卡主形态 → 备选形态 → 浏览器加群页
+    let launched: boolean = false;
+    launched = await this.tryOpenUri(`mqqapi://card/show_pslcard?src_type=internal&version=1&card_type=group&uin=${QQ_GROUP_NUMBER}`);
+    if (!launched) {
+      launched = await this.tryOpenUri(`mqqapi://card/show_pslg?src_type=internal&version=1&groupuin=${QQ_GROUP_NUMBER}`);
+    }
+    if (!launched) {
+      launched = await this.tryOpenUri(`${QQ_WEB_FALLBACK_PREFIX}${QQ_GROUP_NUMBER}`);
+    }
+    // 3. 结果反馈 — 对齐 Android about_qq_copied / about_qq_no_qq
+    promptAction.showToast({
+      message: launched
+        ? getContext(this).resourceManager.getStringSync($r('app.string.about_qq_copied'))
+        : getContext(this).resourceManager.getStringSync($r('app.string.about_qq_no_qq'))
+    });
+  }
+
+  // ── 更新检查 ─────────────────────────────────────────────────
+
+  /**
+   * 拉 GitHub Releases API 的最新 release, 解析出版本号与更新日志正文。
+   *
+   * 对齐 Android UpdateManager.fetchUpdateInfo + parseReleaseJson:
+   *   - tag_name 去掉前缀 'v' = 版本号
+   *   - body = 更新日志正文 (为空时回退组件内嵌的 EMBEDDED_CHANGELOG)
+   *   - isUpdateAvailable = 版本号 > 当前版本
+   *
+   * GitHub 主站不通时回退镜像 release 页面取版本号
+   * (对齐 Android UpdateManager 的镜像回退: 镜像不暴露 API, 只有 release 页面)。
+   */
+  private async fetchLatestRelease(): Promise<string> {
+    try {
+      return await this.fetchFromGitHubApi();
+    } catch (apiError) {
+      console.error(`[AboutPage] GitHub Releases API failed: ${apiError}`);
+      return await this.fetchFromMirrorPage();
+    }
+  }
+
+  /** GitHub Releases API — 主通道 */
+  private async fetchFromGitHubApi(): Promise<string> {
+    const request = http.createHttp();
+    try {
+      const response = await request.request(GITHUB_RELEASES_LATEST, {
+        method: http.RequestMethod.GET,
+        header: {
+          'Accept': 'application/vnd.github+json',
+          'User-Agent': 'Sleepy-HarmonyOS'
+        } as Record<string, string>,
+        expectDataType: http.HttpDataType.STRING,
+        connectTimeout: 8000,
+        readTimeout: 8000,
+        usingCache: false
+      });
+      if (response.responseCode !== 200) {
+        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_api_error', response.responseCode)));
+      }
+      const raw: Object = response.result;
+      if (typeof raw !== 'string') {
+        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_api_not_text')));
+      }
+      const payload = JSON.parse(raw as string) as Record<string, Object>;
+      const tag = this.optString(payload, 'tag_name');
+      const body = this.optString(payload, 'body');
+      const version = tag.startsWith('v') ? tag.substring(1) : tag;
+      if (version.trim() === '') {
+        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_no_version')));
+      }
+      this.updateChangelog = body.trim() === '' ? EMBEDDED_CHANGELOG : body;
+      // 强制更新标记 (对齐 Android parseReleaseJson 的 force 分支)
+      this.forceUpdate = body.indexOf(FORCE_UPDATE_FLAG) >= 0;
+      return version;
+    } finally {
+      request.destroy();
+    }
+  }
+
+  /**
+   * 镜像回退 — 从镜像 release 页面 HTML 取 tag 名。
+   * 镜像页面不暴露 release body → 更新日志正文用组件内嵌的 EMBEDDED_CHANGELOG。
+   */
+  private async fetchFromMirrorPage(): Promise<string> {
+    const request = http.createHttp();
+    try {
+      const response = await request.request(MIRROR_RELEASE_LATEST, {
+        method: http.RequestMethod.GET,
+        header: {
+          'User-Agent': 'Sleepy-HarmonyOS'
+        } as Record<string, string>,
+        expectDataType: http.HttpDataType.STRING,
+        connectTimeout: 8000,
+        readTimeout: 8000,
+        usingCache: false
+      });
+      if (response.responseCode !== 200) {
+        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_mirror_error', response.responseCode)));
+      }
+      const raw: Object = response.result;
+      if (typeof raw !== 'string') {
+        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_mirror_not_text')));
+      }
+      const matched = MIRROR_TAG_RE.exec(raw as string);
+      if (matched === null) {
+        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_no_version')));
+      }
+      const tag = matched[1];
+      const version = tag.startsWith('v') ? tag.substring(1) : tag;
+      this.updateChangelog = EMBEDDED_CHANGELOG;
+      // 镜像页面不暴露 release body → 无法判定强制更新标记
+      this.forceUpdate = false;
+      return version;
+    } finally {
+      request.destroy();
+    }
+  }
+
+  /** org.json 的 optString 语义: 取不到 → 空串 */
+  private optString(payload: Record<string, Object>, key: string): string {
+    const value: Object = payload[key];
+    if (value === undefined || value === null) {
+      return '';
+    }
+    if (typeof value === 'string') {
+      return value as string;
+    }
+    return '';
+  }
+
+  /**
+   * 「获取更新」按钮 — 对齐 Android AboutScreen.checkUpdate。
+   *
+   * 状态机: Checking → UpdateAvailable / NoUpdate / Failed
+   *   - UpdateAvailable → 弹 UpdateChangelogDialog
+   *   - NoUpdate       → toast「当前已是最新版本 vX」(Android 用 Snackbar)
+   *   - Failed         → toast 失败原因
+   */
+  private async checkUpdate(): Promise<void> {
+    if (this.updateChecking) {
+      return;
+    }
+    this.updateChecking = true;
+    this.updatePhase = UpdateDialogPhase.CHECKING;
+    try {
+      const version = await this.fetchLatestRelease();
+      const current = getVersionName();
+      if (this.forceUpdate || compareVersion(version, current) > 0) {
+        this.updateVersion = version;
+        this.updatePhase = UpdateDialogPhase.UPDATE_AVAILABLE;
+      } else {
+        this.updateVersion = version;
+        this.updatePhase = UpdateDialogPhase.NO_UPDATE;
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.about_update_latest', version)) });
+        this.updatePhase = UpdateDialogPhase.IDLE;
+      }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      console.error(`[AboutPage] checkUpdate failed: ${message}`);
+      this.updateFailMessage = message;
+      // 对齐 Android AboutScreen.checkUpdate 的失败分支:
+      // uiState = UpdateUiState.Failed(msg, isCheckFailure = true)
+      // → version/changelog/url 全空 → 弹窗只渲染失败文案 + 「取消」/「重试」
+      this.updateVersion = '';
+      this.updateChangelog = '';
+      this.updatePhase = UpdateDialogPhase.FAILED;
+    } finally {
+      this.updateChecking = false;
+    }
+  }
+
   build() {
+    Stack() {
     Column() {
       // ── TopAppBar ──
       Row() {
         Image($r('sys.symbol.chevron_left'))
           .width(24).height(24).fillColor(colors(this.isDark).onBackground)
           .onClick(() => router.back());
-        Text('关于')
+        Text($r('app.string.about_title'))
           .fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onBackground)
           .margin({ left: 8 });
@@ -50,7 +386,7 @@ struct AboutPage {
         Column({ space: 12 }) {
           // ── App 名 + 版本 ──
           Column() {
-            Text('Sleepy 课程表')
+            Text($r('app.string.app_name'))
               .fontSize(24).fontWeight(FontWeight.Bold)
               .fontColor(colors(this.isDark).onSurface);
             Text(`v${getVersionName()}`)
@@ -63,9 +399,9 @@ struct AboutPage {
             Row() {
               Image($r('sys.symbol.exclamationmark_circle')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
-                Text('版本信息')
+                Text($r('app.string.about_version'))
                   .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
-                Text(`版本 ${getVersionName()}（构建 ${getVersionCode()}）`)
+                Text($r('app.string.about_version_detail', getVersionName(), getVersionCode()))
                   .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 });
             }
@@ -74,14 +410,114 @@ struct AboutPage {
           .backgroundColor(colors(this.isDark).surfaceContainer)
           .alignItems(HorizontalAlign.Start);
 
+          // ── 获取更新卡 (Android AboutScreen §362-399) ──
+          Column({ space: 12 }) {
+            Row() {
+              Image($r('sys.symbol.arrow_clockwise')).width(24).height(24).fillColor(colors(this.isDark).primary);
+              Column() {
+                Text($r('app.string.about_update'))
+                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.pg_about_update_desc'))
+                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+              }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
+            }
+
+            Row() {
+              // 对齐 Android AboutScreen §394-396 的按钮文案切换
+              Text(this.updateChecking ? $r('app.string.about_update_checking') : $r('app.string.about_update'))
+                .fontSize(14).fontColor(colors(this.isDark).onPrimary)
+                .fontWeight(FontWeight.Medium);
+            }
+            .width('100%').height(44)
+            .justifyContent(FlexAlign.Center)
+            .borderRadius(18)
+            .backgroundColor(colors(this.isDark).primary)
+            .opacity(this.updateChecking ? 0.6 : 1.0)
+            .onClick(() => {
+              if (!this.updateChecking) {
+                this.checkUpdate();
+              }
+            });
+          }
+          .width('100%').padding(20).borderRadius(20)
+          .backgroundColor(colors(this.isDark).surfaceContainer)
+          .alignItems(HorizontalAlign.Start);
+
+          // ── 自动检查更新开关行 (Android AboutScreen §403-433) ──
+          // 关闭 = 写偏好 + clearUpdateCache(): 冷启动不再拉远端, 高亮/横幅立即消失。
+          // 开启 = 只写偏好, 检查动作仍由下次冷启动 maybeCheckOnStart 执行。
+          // 手动「获取更新」按钮不受本开关影响(与 Android 一致, 检查卡在上, 开关卡在下)。
+          Column() {
+            Row() {
+              Column() {
+                Text($r('app.string.about_update_check'))
+                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.about_update_check_detail'))
+                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+              }.layoutWeight(1).alignItems(HorizontalAlign.Start);
+              Toggle({ type: ToggleType.Switch, isOn: this.updateCheckEnabled })
+                .selectedColor(colors(this.isDark).primary)
+                .onChange((isOn: boolean) => {
+                  this.updateCheckEnabled = isOn;
+                  setUpdateCheckEnabled(getContext(this), isOn);
+                  if (!isOn) {
+                    clearUpdateCache();
+                  }
+                });
+            }.width('100%');
+          }
+          .width('100%').padding(20).borderRadius(20)
+          .backgroundColor(colors(this.isDark).surfaceContainer);
+
+          // ── 反馈卡 (Android AboutScreen §440-476) ──
+          Column() {
+            Row() {
+              Image($r('sys.symbol.square_and_pencil')).width(24).height(24).fillColor(colors(this.isDark).primary);
+              Column() {
+                Text($r('app.string.about_feedback'))
+                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.about_feedback_detail'))
+                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+              }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
+              Image($r('sys.symbol.arrow_up_right')).width(20).height(20)
+                .fillColor(colors(this.isDark).primary)
+                .onClick(() => { this.openGitHubFeedback(); });
+              Image($r('sys.symbol.envelope')).width(20).height(20)
+                .fillColor(colors(this.isDark).primary)
+                .margin({ left: 12 })
+                .onClick(() => { this.openEmailFeedback(); });
+            }
+          }
+          .width('100%').padding(20).borderRadius(20)
+          .backgroundColor(colors(this.isDark).surfaceContainer);
+
+          // ── QQ 群入口 (Android AboutScreen §478-524): 点卡复制群号并尝试拉起 QQ ──
+          Column() {
+            Row() {
+              Image($r('sys.symbol.person_2')).width(24).height(24).fillColor(colors(this.isDark).primary);
+              Column() {
+                Text($r('app.string.about_qq_title'))
+                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.about_qq_detail', QQ_GROUP_NUMBER))
+                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+              }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
+              Image($r('sys.symbol.square_on_square_fill')).width(20).height(20)
+                .fillColor(colors(this.isDark).primary)
+                .onClick(() => { this.joinQqGroup(); });
+            }
+          }
+          .width('100%').padding(20).borderRadius(20)
+          .backgroundColor(colors(this.isDark).surfaceContainer)
+          .onClick(() => { this.joinQqGroup(); });
+
           // ── 作者卡 ──
           Column() {
             Row() {
               Image($r('sys.symbol.person')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
-                Text('作者')
+                Text($r('app.string.about_author'))
                   .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
-                Text('Lingion')
+                Text($r('app.string.about_author_name'))
                   .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
               Image($r('sys.symbol.arrow_up_right')).width(20).height(20)
@@ -97,9 +533,9 @@ struct AboutPage {
             Row() {
               Image($r('sys.symbol.list_bullet')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
-                Text('开源地址')
+                Text($r('app.string.about_source'))
                   .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
-                Text('github.com/lingion/sleepy')
+                Text($r('app.string.about_source_url'))
                   .fontSize(13).fontColor(colors(this.isDark).primary).decoration({ type: TextDecorationType.Underline });
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
               Image($r('sys.symbol.arrow_up_right')).width(20).height(20)
@@ -112,9 +548,9 @@ struct AboutPage {
 
           // ── 许可卡 ──
           Column() {
-            Text('开源声明')
+            Text($r('app.string.about_license_title'))
               .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
-            Text('Sleepy 是一款开源的智能课表应用，源代码基于 GNU General Public License v3.0 协议发布。任何人都可以自由使用、修改和分发本软件。欢迎通过 GitHub 参与贡献。')
+            Text($r('app.string.pg_about_license_detail'))
               .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 8 })
               .lineHeight(20);
           }
@@ -127,5 +563,27 @@ struct AboutPage {
       .layoutWeight(1).scrollBar(BarState.Off);
     }
     .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+
+    // ── 更新日志对话框 (Android AboutScreen §584-594) ──
+    // Downloading / Installing 状态在鸿蒙端不触发(无 APK 分发通道),
+    // 组件保留这两个分支以备后续接应用市场跳转。
+    // 失败态的「重试」= 再查一次(对齐 Android: isCheckFailure → checkUpdate)。
+    UpdateChangelogDialog({
+      phase: this.updatePhase,
+      version: this.updateVersion,
+      changelog: this.updateChangelog,
+      downloadUrl: '',
+      progress: -1,
+      failMessage: this.updateFailMessage,
+      isDark: this.isDark,
+      onDismiss: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
+      onDownload: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
+      onCancelDownload: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
+      onRetry: () => {
+        this.updatePhase = UpdateDialogPhase.IDLE;
+        this.checkUpdate();
+      }
+    });
+    }
   }
 }

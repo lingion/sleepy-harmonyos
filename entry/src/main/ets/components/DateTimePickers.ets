@@ -42,13 +42,21 @@ function pad2(n: number): string {
 @Component
 export struct DatePickerField {
   @Link value: string;
-  @Prop label: string = '日期';
+  @Prop label: string = '';
   @Prop isError: boolean = false;
   @Prop isDark: boolean = false;
 
+  /** 标签解析: 调用方传空时回退到默认资源文案。 */
+  private resolvedLabel(): string | Resource {
+    if (this.label === '') {
+      return $r('app.string.cmp_date_label');
+    }
+    return this.label;
+  }
+
   build() {
     Row() {
-      Text(this.label)
+      Text(this.resolvedLabel())
         .fontSize(13)
         .fontColor(colors(this.isDark).onSurfaceVariant)
         .width(56);
@@ -92,13 +100,21 @@ export struct DatePickerField {
 @Component
 export struct TimePickerField {
   @Link value: string;
-  @Prop label: string = '时间';
+  @Prop label: string = '';
   @Prop isDark: boolean = false;
+
+  /** 标签解析: 调用方传空时回退到默认资源文案。 */
+  private resolvedLabel(): string | Resource {
+    if (this.label === '') {
+      return $r('app.string.course_field_week');
+    }
+    return this.label;
+  }
 
   build() {
     Column() {
       Row() {
-        Text(this.label)
+        Text(this.resolvedLabel())
           .fontSize(11)
           .fontColor(colors(this.isDark).onSurfaceVariant)
           .margin({ bottom: 2 })

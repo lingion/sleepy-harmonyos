@@ -1,38 +1,94 @@
 ﻿/**
- * CourseNotificationScheduler — 完整翻译 CourseNotificationScheduler.kt
- * 课程通知调度器 — 支持每日提醒 + 每节课前提醒。
+ * CourseNotificationScheduler — 课程提醒调度器
  *
- * 每日提醒：在用户指定时间发送今日课程摘要。
- * 课前提醒：每天凌晨调度当天每节课前 N 分钟的通知。
+ * 移植自 Android 真源:
+ *   app/src/main/java/com/lingion/sleepy/widget/notification/CourseNotificationScheduler.kt
+ *   app/src/main/java/com/lingion/sleepy/widget/notification/DailyAgendaLoader.kt
  *
- * HarmonyOS 使用 @ohos.reminderAgentManager 代替 AlarmManager
- * 使用 @ohos.notificationManager 代替 NotificationCompat
+ * 与旧版鸿蒙实现的差别(本次补齐的差距):
+ *   1. 通知 id 唯一化: 旧版所有课前提醒都用 notificationId = 2000, 互相覆盖。
+ *      现在按 (课表, 课程, 日期) 算稳定唯一 id, 见 beforeClassNotificationId。
+ *   2. 7 天前瞻窗口: 旧版只排当天。现在排未来 7 个日历天(含今天)的每节课。
+ *   3. 节假日静音: 按 HolidayReminderPolicy 判定, 节假日(默认不提醒)不排。
+ *   4. 上课勿扰: 按 ClassDndScheduler 判定, 落在上课区间内的提醒不排。
+ *   5. 重排幂等: 本地账本记录已排的 reminderId, 重排时先撤旧的再排新的。
+ *
+ * HarmonyOS 用 reminderAgentManager 代替 AlarmManager:
+ *   定时器提醒 = REMINDER_TYPE_TIMER (triggerTimeInSeconds, 一次性)
+ *   每日重复   = REMINDER_TYPE_ALARM (hour/minute/daysOfWeek)
+ *   API 查证: /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/ets/api/@ohos.reminderAgentManager.d.ts
+ *     - publishReminder(reminderReq: ReminderRequest): Promise<number>
+ *     - cancelReminder(reminderId: number): Promise<void>
+ *     - getAllValidReminders(): Promise<Array<ReminderInfo>>(ReminderInfo 带 reminderId)
+ *     - ReminderRequestTimer.triggerTimeInSeconds / ReminderRequestAlarm.hour|minute|daysOfWeek
+ *     - ReminderRequest.notificationId / title / content / expiredContent / wantAgent / tapDismissed / ringDuration
  */
 
 import reminderAgentManager from '@ohos.reminderAgentManager';
-import { CourseEntity, TimeTableEntity, parseNodes, courseTimeString } from '../model/ScheduleData';
+import { preferences } from '@kit.ArkData';
+import { Context } from '@kit.AbilityKit';
+import { CourseEntity, parseNodes } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
+import { STR, initStr } from './WidgetData';
 import {
-  STR, AppPrefs, todayDate, parseDate, dayOfWeek,
-  currentWeek, todayDayOfWeek
-} from './WidgetData';
-import {
-  isBeforeClassFluidEnabled, isBeforeClassBannerEnabled, getBeforeClassFluidFields
+  isBeforeClassFluidEnabled, isBeforeClassBannerEnabled, getBeforeClassFluidFields,
+  isBeforeClassEnabled, getBeforeClassMinutes, isDailyReminderEnabled,
+  getDailyReminderTime, isReminderEnabled
 } from '../utils/AppPrefs';
+import { isTomorrowReminderEnabled, getTomorrowReminderTime, isTodayReminderEnabled } from '../utils/ReminderPrefs';
 import { WidgetTableResolver } from './WidgetTableResolver';
+import { coursesForDate, courseStartTime } from './ReminderPreview';
+import { CourseReminderWindow, ReminderSlot, REMINDER_WINDOW_DAYS } from './CourseReminderWindow';
+import { HolidayReminderPolicy } from './HolidayReminderPolicy';
+import { ClassDndScheduler, ClassInterval } from './ClassDndScheduler';
+import {
+  DEEP_LINK_TARGET_AGENDA, AGENDA_PARAM_DATE, AGENDA_URI_PREFIX
+} from '../entryability/CardDeepLink';
 
 const TAG = 'CourseNotificationScheduler';
 
-// 通知渠道常量
-const CHANNEL_DAILY = 'sleepy_daily';
-const CHANNEL_BEFORE_CLASS = 'sleepy_before_class';
+// 通知 id 常量 — 对齐 Android CourseNotificationScheduler
 const NOTIFY_DAILY = 1001;
-class WantAgentInfo {
+/**
+ * 明日预告通知 id — 对齐 Android NOTIFY_TOMORROW_DAILY = 1002。
+ * Android 侧: 今日摘要用 1001, 前一天晚上的明日预览用 1002, 两条通知并存不互相覆盖。
+ * 鸿蒙端同理: 每日提醒排 NOTIFY_DAILY, 明日预告排 NOTIFY_TOMORROW_DAILY。
+ */
+const NOTIFY_TOMORROW_DAILY = 1002;
+/** 课前提醒通知 id 基址 — 对齐 Android NOTIFY_BEFORE_CLASS_BASE = 2000 */
+const NOTIFY_BEFORE_CLASS_BASE = 2000;
+/** 课前提醒 id 的哈希空间大小(2000 + [0, 900000) 之内) */
+const BEFORE_CLASS_ID_SPACE = 900000;
+
+const LEDGER_FILE = 'sleepy_reminder_ledger';
+const LEDGER_KEY = 'before_class_reminder_ids';
+
+/** WantAgent 信息 — 对齐 SDK reminderAgentManager.WantAgent */
+class ReminderWantAgent {
   pkgName: string = 'com.lingion.sleepy';
-  abilityName: string = 'MainAbility';
+  abilityName: string = 'EntryAbility';
 }
 
-class AlarmRequest {
+/**
+ * 带议程深链的 WantAgent — 对齐 Android DailyAgendaActivity.pendingIntent:
+ *   Intent(context, DailyAgendaActivity::class.java).apply {
+ *     data = Uri.parse(DailyAgendaRoute.identity(date))   // sleepy://daily-agenda/<date>
+ *     putExtra(DailyAgendaRoute.EXTRA_DATE, date.toString())
+ *   }
+ *
+ * 鸿蒙对应 SDK reminderAgentManager.WantAgent 的 uri / parameters 两个字段
+ * (两者都是 @since 12; 本项目 compatibleSdkVersion 是 6.0.1(21), 可用)。
+ *
+ * 不带 uri 的 ReminderWantAgent = 只打开 app — 对齐 Android openAppIntent(context)
+ * (课前提醒走这条, 不进议程)。
+ */
+class AgendaWantAgent extends ReminderWantAgent {
+  uri: string = '';
+  parameters: Record<string, Object> = {};
+}
+
+/** 每日重复提醒 — 对齐 SDK ReminderRequestAlarm */
+class DailyAlarmRequest {
   reminderType: reminderAgentManager.ReminderType = reminderAgentManager.ReminderType.REMINDER_TYPE_ALARM;
   hour: number = 0;
   minute: number = 0;
@@ -40,10 +96,27 @@ class AlarmRequest {
   ringDuration: number = 30;
   title: string = '';
   content: string = '';
-  wantAgent: WantAgentInfo = new WantAgentInfo();
   notificationId: number = 0;
-  // For REMINDER_TYPE_TIMER (one-shot): seconds since epoch
+  tapDismissed: boolean = true;
+  expiredContent: string = '';
+  wantAgent: AgendaWantAgent = new AgendaWantAgent();
+}
+
+/** 一次性定时提醒 — 对齐 SDK ReminderRequestTimer */
+class BeforeClassTimerRequest {
+  reminderType: reminderAgentManager.ReminderType = reminderAgentManager.ReminderType.REMINDER_TYPE_TIMER;
   triggerTimeInSeconds: number = 0;
+  ringDuration: number = 30;
+  title: string = '';
+  content: string = '';
+  expiredContent: string = '';
+  notificationId: number = 0;
+  tapDismissed: boolean = true;
+  /**
+   * 课前提醒的 wantAgent — 对齐 Android BeforeClassNotifyReceiver 的
+   * setContentIntent(openAppIntent(context)): 只打开 app, 不带议程参数。
+   */
+  wantAgent: ReminderWantAgent = new ReminderWantAgent();
 }
 
 export class CourseNotificationScheduler {
@@ -58,15 +131,26 @@ export class CourseNotificationScheduler {
    * 原 Kotlin: scheduleAll()
    */
   async scheduleAll(): Promise<void> {
+    // 六语言支持: 排程前先载入当前语言的字符串资源 (STR 字段 + 通知文案)
+    initStr(this.context);
     await this.cancelAll();
 
-    if (!AppPrefs.isReminderEnabled(this.context)) return;
+    if (!isReminderEnabled(this.context)) return;
 
-    if (AppPrefs.isDailyReminderEnabled(this.context)) {
-      await this.scheduleDaily();
+    if (isDailyReminderEnabled(this.context)) {
+      // 对齐 Android CourseNotificationScheduler.scheduleAll() 第 132-136 行:
+      //   isDailyReminderEnabled 为真时, 再看两个子开关分别排今日摘要与明日预告。
+      //   今日摘要 = KEY_TODAY_REMINDER_ENABLED(默认开),
+      //   明日预告 = KEY_TOMORROW_REMINDER_ENABLED(默认关)。
+      if (isTodayReminderEnabled(this.context)) {
+        await this.scheduleDaily();
+      }
+      if (isTomorrowReminderEnabled(this.context)) {
+        await this.scheduleTomorrowReminder();
+      }
     }
-    if (AppPrefs.isBeforeClassEnabled(this.context)) {
-      await this.scheduleBeforeClassDaily();
+    if (isBeforeClassEnabled(this.context)) {
+      await this.scheduleBeforeClassWindow();
     }
   }
 
@@ -76,16 +160,16 @@ export class CourseNotificationScheduler {
    */
   async cancelAll(): Promise<void> {
     try {
-      // 取消所有 reminderAgent 的定时提醒
       const reminders = await reminderAgentManager.getAllValidReminders();
       for (const r of reminders) {
         try {
           await reminderAgentManager.cancelReminder(r.reminderId);
         } catch (error) {
           console.error(`${TAG}: cancel reminder ${r.reminderId} failed`, error);
-          // Continue canceling remaining reminders instead of aborting
+          // 继续撤其余的, 不因单条失败中断
         }
       }
+      await this.saveLedger([]);
       console.info(`${TAG}: all reminders cancelled`);
     } catch (e) {
       console.error(`${TAG}: cancelAll failed`, e);
@@ -95,7 +179,7 @@ export class CourseNotificationScheduler {
   // ═══════════ 每日提醒 ═══════════
 
   /**
-   * 构建今日每日提醒的动态内容。
+   * 构建每日提醒的动态内容。
    * 复刻 Android DailyNotifyReceiver: 查当天课表生成
    *   有课: "今日 X 号 您有 N 节课 第一节课 <课名> 于 HH:mm 在 <教室> 上课"
    *   无课: "今日 X 号 今日无课"
@@ -103,41 +187,40 @@ export class CourseNotificationScheduler {
    * 鸿蒙 reminderAgent 触发时不执行代码(无 BroadcastReceiver 回调),
    * 因此在调度时刻预计算当天内容; EntryAbility.onForeground 每次 reschedule
    * 会让用户每天打开 app 时内容刷新为当天实际课程。
+   *
+   * @param targetDate 内容对应的日期 — 必须与通知点击深链的 agendaDate 同源,
+   *                    否则"今日 30 号"的正文会点开 29 号的议程。
+   * @param dayWord 日期前缀 — "今日" 或 "明日"
    */
-  private async buildDailyContent(): Promise<string> {
+  private async buildDailyContent(targetDate: Date, dayWord: string): Promise<string> {
     try {
+      const rm = this.context.resourceManager;
       const table = await WidgetTableResolver.resolveCurrentTable();
-      if (!table) return '今日还没有课表，快去创建吧';
-
-      const today = new Date();
-      const dow = todayDayOfWeek(today);
-      const week = currentWeek(table.startDate, today);
+      if (!table) return rm.getStringByNameSync('wc_notif_no_table_content');
 
       const db = SleepyDatabase.getInstance();
-      if (!db) return '今日还没有课表，快去创建吧';
+      if (!db) return rm.getStringByNameSync('wc_notif_no_table_content');
 
-      const all = await db.courseDao.getByTableAndDayOnce(table.id, dow);
-      const visible = all.filter((c: CourseEntity) => c.inWeek(week))
-        .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
+      const nodes = parseNodes(table.timeJson);
+      const all = await db.courseDao.getByTable(table.id);
+      // 与提醒页预览走同一个取课函数, 保证"预览里写的"和"通知里发的"是同一批课。
+      const visible = coursesForDate(targetDate, table, all, nodes);
 
-      const dayOfMonth: number = today.getDate();
+      const dayOfMonth: number = targetDate.getDate();
       if (visible.length === 0) {
-        return `今日 ${dayOfMonth} 号 今日无课`;
+        return rm.getStringByNameSync('wc_notif_daily_no_course', dayWord, dayOfMonth, dayWord);
       }
 
       const first = visible[0];
-      const nodes = parseNodes(table.timeJson);
       // 取第一节课开始时间 (优先 ownTime, 否则按节次查 timeJson)
-      let startTime: string = first.startTime;
-      if (!first.ownTime || !startTime) {
-        const node = nodes.find(n => n.node === first.startNode);
-        startTime = node ? node.start : '';
-      }
-      const parts: string[] = [`今日 ${dayOfMonth} 号 您有 ${visible.length} 节课`];
-      if (startTime) {
-        parts.push(`第一节 ${first.courseName} 于 ${startTime}`);
-        if (first.room) parts.push(`在 ${first.room}`);
-        parts.push('上课');
+      const startTime = courseStartTime(first, nodes);
+      const courseName = first.courseName.trim() === ''
+        ? rm.getStringByNameSync('default_course_name')
+        : first.courseName;
+      const room = first.room.trim() === '' ? STR.notif_room_unknown : first.room;
+      const parts: string[] = [rm.getStringByNameSync('wc_notif_daily_title', dayWord, dayOfMonth, visible.length)];
+      if (startTime !== '') {
+        parts.push(rm.getStringByNameSync('wc_notif_daily_first', courseName, startTime, room));
       }
       return parts.join(' ');
     } catch (e) {
@@ -147,12 +230,16 @@ export class CourseNotificationScheduler {
   }
 
   /**
-   * 每日提醒。
+   * 每日提醒(今日摘要)。
    * 原 Kotlin: scheduleDaily() — 内容在触发时由 DailyNotifyReceiver 动态生成。
    * 鸿蒙无触发回调, 改为调度时预计算当天动态内容。
+   *
+   * 点击行为对齐 Android:
+   *   Android 每日摘要通知的 contentIntent = DailyAgendaActivity.pendingIntent(context, targetDate)
+   *   鸿蒙 wantAgent 带 uri + parameters, 点击后进 EntryAbility → 深链 → 议程页
    */
   private async scheduleDaily(): Promise<void> {
-    const timeStr = AppPrefs.getDailyReminderTime(this.context);
+    const timeStr = getDailyReminderTime(this.context);
     const parts = timeStr.split(':');
     const hourRaw = parseInt(parts[0]);
     const hour = isNaN(hourRaw) ? 7 : hourRaw;
@@ -160,154 +247,322 @@ export class CourseNotificationScheduler {
     const minute = isNaN(minuteRaw) ? 0 : minuteRaw;
 
     try {
-      const content = await this.buildDailyContent();
-      const reminder = new AlarmRequest();
-      reminder.hour = hour;
-      reminder.minute = minute;
-      reminder.daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
-      reminder.ringDuration = 30;
-      reminder.title = STR.notif_channel_daily;
-      reminder.content = content;
-      reminder.notificationId = NOTIFY_DAILY;
-      await reminderAgentManager.publishReminder(reminder);
+      // 目标日期 = 今天 — 对齐 Android DailyNotifyReceiver 的 LocalDate.now(AppClock)。
+      // 正文与深链日期共用同一个 Date 实例, 保证"正文说的那天"和"点开的议程那天"一致。
+      const targetDate: Date = new Date();
+      const content = await this.buildDailyContent(targetDate, this.context.resourceManager.getStringByNameSync('tab_today'));
+      const request = new DailyAlarmRequest();
+      request.hour = hour;
+      request.minute = minute;
+      request.daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
+      request.ringDuration = 30;
+      request.title = STR.notif_channel_daily;
+      request.content = content;
+      request.notificationId = NOTIFY_DAILY;
+      request.expiredContent = content;
+      request.wantAgent = this.buildAgendaWantAgent(targetDate);
+      await reminderAgentManager.publishReminder(request);
       console.info(`${TAG}: daily reminder scheduled at ${hour}:${String(minute).padStart(2, '0')} content="${content}"`);
     } catch (e) {
       console.error(`${TAG}: scheduleDaily failed`, e);
-      throw new Error('每日提醒调度失败');
     }
   }
 
-  // ═══════════ 课前提醒调度器 ═══════════
-
   /**
-   * 每天 00:05 触发的课前提醒调度。
-   * 原 Kotlin: scheduleBeforeClassDaily()
+   * 明日预告提醒(前一天晚上推送明日课程摘要)。
+   *
+   * 对齐 Android 真源:
+   *   widget/notification/CourseNotificationScheduler.kt
+   *     - 第 200-207 行 scheduleTomorrowReminder(): 用明日预告时间排一个
+   *       每天重复的闹钟(AlarmManager.INTERVAL_DAY)
+   *     - 第 609-627 行 TomorrowNotifyReceiver: 触发时 targetDate =
+   *       LocalDate.now(AppClock).plusDays(1), 正文用 sendScheduleSummary 的
+   *       明日分支(notif_tomorrow_title / notif_tomorrow_text_no_course)
+   *     - 通知 id = NOTIFY_TOMORROW_DAILY = 1002, 与今日摘要的 1001 并存
+   *
+   * 平台差异(鸿蒙 reminderAgent 没有触发回调):
+   *   Android 在闹钟触发时现算明天的课; 鸿蒙只能在排程时预计算内容。
+   *   排程形态与 Android 一致(每天重复), 内容在每次重排(启动/回前台/改设置)时刷新。
+   *   为了让"下一次触发"看到的是正确的明天, 目标日期取"下一次触发日 + 1 天"。
    */
-  private async scheduleBeforeClassDaily(): Promise<void> {
+  private async scheduleTomorrowReminder(): Promise<void> {
+    const timeStr = getTomorrowReminderTime(this.context);
+    const parts = timeStr.split(':');
+    const hourRaw = parseInt(parts[0]);
+    // 兜底 22:00 — 对齐 Android scheduleTomorrowReminder 的 fallbackHour = 22
+    const hour = isNaN(hourRaw) ? 22 : Math.max(0, Math.min(23, hourRaw));
+    const minuteRaw = parseInt(parts[1]);
+    const minute = isNaN(minuteRaw) ? 0 : Math.max(0, Math.min(59, minuteRaw));
+
     try {
-      const reminder = new AlarmRequest();
-      reminder.hour = 0;
-      reminder.minute = 5;
-      reminder.daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
-      reminder.ringDuration = 10;
-      reminder.title = '课程调度';
-      reminder.content = '每日课前提醒调度';
-      reminder.notificationId = 1002;
-      await reminderAgentManager.publishReminder(reminder);
-      console.info(`${TAG}: before-class daily scheduler set at 00:05`);
-    } catch (e) {
-      console.error(`${TAG}: scheduleBeforeClassDaily failed`, e);
-      throw new Error('课前提醒调度失败');
-    }
+      // 下一次触发日: 今天还没到点 → 今天; 已过点 → 明天。
+      const now: Date = new Date();
+      const today: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const notYet: boolean = now.getHours() < hour ||
+        (now.getHours() === hour && now.getMinutes() < minute);
+      const nextFiring: Date = new Date(today.getTime());
+      if (!notYet) nextFiring.setDate(nextFiring.getDate() + 1);
+      // 目标日期 = 下一次触发日的次日 — 对齐 Android TomorrowNotifyReceiver 的
+      // LocalDate.now(AppClock).plusDays(1)(在触发那一刻算的"明天")。
+      const targetDate: Date = new Date(nextFiring.getTime());
+      targetDate.setDate(targetDate.getDate() + 1);
 
-    // 立即调度今天的课前提醒
-    await this.scheduleTodayBeforeClassAlarms();
+      // 节假日闸门 — 对齐 Android sendScheduleSummary 的 loaded.suppressed 提前返回
+      // (DailyAgendaLoader: enabledTables 非空且全部 allowReminder=false → suppressed → 不发通知)。
+      // Android 在触发时刻判定; 鸿蒙没有触发回调, 在排程时刻预判同一条件:
+      // 当前课表存在且目标日期(下一次触发日的次日)被 HolidayReminderPolicy 判定为
+      // 不允许提醒(法定节假日/调休放假日按子开关、普通周末按子开关)时, 不发布这条明日预告。
+      // 闹钟本体是每天重复的, 下一次 app 启动/回前台/改设置的重排会按新目标日期重新判定。
+      const gateTable = await WidgetTableResolver.resolveCurrentTable();
+      if (gateTable !== null && !HolidayReminderPolicy.allowsReminder(this.context, targetDate)) {
+        console.info(`${TAG}: tomorrow reminder suppressed by holiday policy for ` +
+          `${CourseReminderWindow.formatDate(targetDate)}`);
+        return;
+      }
+
+      const content = await this.buildDailyContent(targetDate, this.context.resourceManager.getStringByNameSync('wc_notif_day_tomorrow'));
+      const request = new DailyAlarmRequest();
+      request.hour = hour;
+      request.minute = minute;
+      request.daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
+      request.ringDuration = 30;
+      request.title = this.context.resourceManager.getStringByNameSync('reminder_tomorrow_toggle_title');
+      request.content = content;
+      request.notificationId = NOTIFY_TOMORROW_DAILY;
+      request.expiredContent = content;
+      request.wantAgent = this.buildAgendaWantAgent(targetDate);
+      await reminderAgentManager.publishReminder(request);
+      console.info(`${TAG}: tomorrow reminder scheduled at ${hour}:${String(minute).padStart(2, '0')} ` +
+        `target=${CourseReminderWindow.formatDate(targetDate)} content="${content}"`);
+    } catch (e) {
+      console.error(`${TAG}: scheduleTomorrowReminder failed`, e);
+    }
   }
 
   /**
-   * 查询今天的课程并调度每节课前 N 分钟的提醒。
-   * 原 Kotlin: scheduleTodayBeforeClassAlarms()
+   * 构造带议程深链的 WantAgent — 对齐 Android DailyAgendaActivity.pendingIntent。
+   *
+   * uri        = "sleepy://daily-agenda/<yyyy-MM-dd>"  (对齐 DailyAgendaRoute.identity)
+   * parameters = { target: 'agenda', agendaDate: '<yyyy-MM-dd>' }
+   *              (对齐 Intent 的 EXTRA_DATE + 深链 target)
+   *
+   * 日期用调度当天的"今天"。Android 侧每日摘要通知在触发时刻才算出 targetDate,
+   * 鸿蒙没有触发回调, 只能在排程时算好; 排程在每次 app 启动/回前台时重跑,
+   * 所以日期会随重排刷新到当天。
+   *
+   * Android 用绝对日期而不是"今天+N", 是为了让旧通知的点击仍然指向那个具体日期
+   * (DailyAgendaRoute 注释: "Calendar dates, rather than relative day offsets,
+   * keep old notification taps stable")。鸿蒙同样用绝对日期。
    */
-  async scheduleTodayBeforeClassAlarms(): Promise<void> {
-    const app = this.context;
-    if (!AppPrefs.isBeforeClassEnabled(app)) return;
+  private buildAgendaWantAgent(targetDate: Date): AgendaWantAgent {
+    const dateText: string = CourseReminderWindow.formatDate(targetDate);
+    const params: Record<string, Object> = {};
+    params['target'] = DEEP_LINK_TARGET_AGENDA;
+    params[AGENDA_PARAM_DATE] = dateText;
+    const agent = new AgendaWantAgent();
+    agent.uri = `${AGENDA_URI_PREFIX}${dateText}`;
+    agent.parameters = params;
+    return agent;
+  }
 
-    const minutes = AppPrefs.getBeforeClassMinutes(app);
-    const today = new Date();
-    const dow = todayDayOfWeek(today);
+  // ═══════════ 课前提醒(7 天窗口) ═══════════
+
+  /**
+   * 排未来 7 天(含今天)的每节课前 N 分钟提醒。
+   *
+   * 对齐 Android scheduleNext7DaysExactAlarms / resyncBeforeClassLocked:
+   *   - 枚举窗口内 7 天, 逐天取课
+   *   - 学期范围外的天整段跳过
+   *   - 节假日策略不允许的日子不排
+   *   - 已过触发点的不排
+   *   - 同一次课次只排一条
+   */
+  async scheduleBeforeClassWindow(): Promise<void> {
+    if (!isBeforeClassEnabled(this.context)) return;
+
+    // 先撤掉上次排下的(账本), 保证重排幂等
+    const previous: number[] = await this.loadLedger();
+    for (const id of previous) {
+      try {
+        await reminderAgentManager.cancelReminder(id);
+      } catch (e) {
+        // 已失效的 reminderId 撤不掉是正常的
+      }
+    }
+    await this.saveLedger([]);
 
     const table = await WidgetTableResolver.resolveCurrentTable();
-    if (!table) return;
+    if (!table) {
+      console.info(`${TAG}: no table, skip before-class scheduling`);
+      return;
+    }
 
-    const week = currentWeek(table.startDate, today);
     const db = SleepyDatabase.getInstance();
     if (!db) return;
 
-    const allCourses = await db.courseDao.getByTableAndDayOnce(table.id, dow);
-    const visible = allCourses.filter(c => c.inWeek(week)).sort((a, b) => a.startNode - b.startNode);
-
-    const nodes = parseNodes(table.timeJson);
-    const now = Date.now();
-
-    for (let index = 0; index < visible.length; index++) {
-      const course = visible[index];
-
-      // 获取开始时间
-      let startTimeStr: string | null = null;
-      if (course.ownTime && course.startTime) {
-        startTimeStr = course.startTime;
-      } else {
-        const node = nodes.find(n => n.node === course.startNode);
-        if (node) {
-          const timeParts: string[] = node.start.split(':');
-          const h: number = Number(timeParts[0]);
-          const m: number = Number(timeParts[1]);
-          startTimeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-        }
-      }
-      if (!startTimeStr) continue;
-
-      const timeParts: string[] = startTimeStr.split(':');
-      const h: number = Number(timeParts[0]);
-      const m: number = Number(timeParts[1]);
-      const classStart = new Date(today.getFullYear(), today.getMonth(), today.getDate(), h, m);
-      const notifyTime = new Date(classStart.getTime() - minutes * 60 * 1000);
-
-      // 只调度未来的提醒
-      if (notifyTime.getTime() <= now) continue;
-
-      try {
-        // ── 忠实翻译 Android BeforeClassNotifyReceiver (line 418-446) ──
-        const fluid: boolean = isBeforeClassFluidEnabled(app);
-        const banner: boolean = isBeforeClassBannerEnabled(app);
-        // Android line 420: if (!banner && !fluid) return
-        if (!banner && !fluid) continue;
-
-        const courseName: string = course.courseName;
-        const startTime: string = startTimeStr;
-        const roomStr: string = course.room ? course.room : '未知教室';
-        const teacher: string = course.teacher ? course.teacher : '';
-
-        // Android: banner 标准通知文本
-        let contentText: string;
-        if (teacher === '') {
-          contentText = `下节课 ${courseName} 于 ${startTime} 在 ${roomStr} 上课`;
-        } else {
-          contentText = `下节课 ${courseName} 于 ${startTime} 在 ${roomStr} 上课，老师：${teacher}`;
-        }
-
-        // Android: fluid 文本由 fields 组装 (name,time,room,teacher · 分隔)
-        let fluidText: string = courseName;
-        if (fluid) {
-          const fields: string[] = getBeforeClassFluidFields(app);
-          const parts: string[] = [];
-          if (fields.indexOf('name') >= 0) parts.push(courseName);
-          if (fields.indexOf('time') >= 0) parts.push(startTime);
-          if (fields.indexOf('room') >= 0 && course.room !== '') parts.push(roomStr);
-          if (fields.indexOf('teacher') >= 0 && teacher !== '') parts.push(teacher);
-          fluidText = (parts.length > 0 ? parts : [courseName]).join('  ·  ');
-        }
-
-        // One-shot timer alarm (matching Android alarmManager.set() — NOT repeating)
-        const reminder = new AlarmRequest();
-        reminder.reminderType = reminderAgentManager.ReminderType.REMINDER_TYPE_TIMER;
-        reminder.triggerTimeInSeconds = Math.floor(notifyTime.getTime() / 1000);
-        reminder.ringDuration = 30;
-        // Android line 472-473: fluid → title=courseName, text=fluidText; banner → title=固定, text=正文
-        if (fluid) {
-          reminder.title = courseName;
-          reminder.content = fluidText;
-        } else {
-          reminder.title = STR.notif_before_class_title;
-          reminder.content = contentText;
-        }
-        // Android uses single NOTIFY_BEFORE_CLASS_BASE (2000) for all — notifications replace
-        reminder.notificationId = 2000;
-        await reminderAgentManager.publishReminder(reminder);
-      } catch (e) {
-        console.warn(`${TAG}: failed to schedule alarm for ${course.courseName}`, e);
-      }
+    const allCourses: CourseEntity[] = await db.courseDao.getByTable(table.id);
+    const coursesByDow: Map<number, CourseEntity[]> = new Map<number, CourseEntity[]>();
+    for (const c of allCourses) {
+      if (!coursesByDow.has(c.day)) coursesByDow.set(c.day, []);
+      const bucket: CourseEntity[] = coursesByDow.get(c.day) as CourseEntity[];
+      bucket.push(c);
     }
-    console.info(`${TAG}: scheduled ${visible.length} before-class alarms for today`);
+
+    const minutes: number = getBeforeClassMinutes(this.context);
+    const nowMs: number = Date.now();
+
+    // 节假日闸门(与 Android HolidayReminderPolicyAdapter 同一口径)
+    const allowDate = (date: Date): boolean => {
+      try {
+        return HolidayReminderPolicy.allowsReminder(this.context, date);
+      } catch (e) {
+        console.error(`${TAG}: holiday policy failed`, e);
+        return true;
+      }
+    };
+
+    const slots: ReminderSlot[] = CourseReminderWindow.buildSlots(
+      table, coursesByDow, minutes, nowMs, allowDate);
+
+    // 上课勿扰: 落在上课区间内的提醒不排(平台差异, 见 ClassDndScheduler 头注释)
+    const dndEnabled: boolean = ClassDndScheduler.isEnabled(this.context);
+    let intervals: ClassInterval[] = [];
+    if (dndEnabled) {
+      intervals = ClassDndScheduler.buildIntervals(table, coursesByDow, allowDate);
+    }
+
+    const published: number[] = [];
+    let suppressed: number = 0;
+
+    for (const slot of slots) {
+      if (dndEnabled && ClassDndScheduler.isSuppressed(intervals, slot.notifyEpochMs)) {
+        suppressed++;
+        continue;
+      }
+      const reminderId: number = await this.publishBeforeClass(slot);
+      if (reminderId > 0) published.push(reminderId);
+    }
+
+    await this.saveLedger(published);
+    console.info(`${TAG}: before-class window scheduled: slots=${slots.length}, ` +
+      `published=${published.length}, dndSuppressed=${suppressed}, ` +
+      `windowDays=${REMINDER_WINDOW_DAYS}`);
+  }
+
+  /**
+   * 排一条课前提醒。
+   * 返回 reminderId(>0 表示已发布, -1 表示失败)。
+   */
+  private async publishBeforeClass(slot: ReminderSlot): Promise<number> {
+    const app = this.context;
+
+    // Android line 420: banner / fluid 两个形态都关 → 不排
+    const fluid: boolean = isBeforeClassFluidEnabled(app);
+    const banner: boolean = isBeforeClassBannerEnabled(app);
+    if (!banner && !fluid) return -1;
+
+    const courseName: string = slot.courseName;
+    const startTime: string = slot.startTime;
+    const roomStr: string = slot.room ? slot.room : STR.notif_room_unknown;
+    const teacher: string = slot.teacher ? slot.teacher : '';
+
+    // Android: banner 标准通知文本 (Android 同名资源 notif_before_class_text[_with_teacher])
+    const rm = app.resourceManager;
+    let contentText: string;
+    if (teacher === '') {
+      contentText = rm.getStringByNameSync('notif_before_class_text', courseName, startTime, roomStr);
+    } else {
+      contentText = rm.getStringByNameSync('notif_before_class_text_with_teacher', courseName, startTime, roomStr, teacher);
+    }
+
+    // Android: fluid 文本由 fields 组装 (name,time,room,teacher · 分隔)
+    let fluidText: string = courseName;
+    if (fluid) {
+      const fields: string[] = getBeforeClassFluidFields(app);
+      const parts: string[] = [];
+      if (fields.indexOf('name') >= 0) parts.push(courseName);
+      if (fields.indexOf('time') >= 0) parts.push(startTime);
+      if (fields.indexOf('room') >= 0 && slot.room !== '') parts.push(roomStr);
+      if (fields.indexOf('teacher') >= 0 && teacher !== '') parts.push(teacher);
+      fluidText = (parts.length > 0 ? parts : [courseName]).join('  ·  ');
+    }
+
+    try {
+      const request = new BeforeClassTimerRequest();
+      request.triggerTimeInSeconds = Math.floor(slot.notifyEpochMs / 1000);
+      request.ringDuration = 30;
+      // Android line 472-473: fluid → title=courseName, text=fluidText; banner → title=固定, text=正文
+      request.title = fluid ? courseName : STR.notif_before_class_title;
+      request.content = fluid ? fluidText : contentText;
+      request.expiredContent = rm.getStringByNameSync('wc_notif_before_class_expired', courseName);
+      request.notificationId = this.beforeClassNotificationId(slot);
+      const reminderId: number = await reminderAgentManager.publishReminder(request);
+      return reminderId;
+    } catch (e) {
+      console.warn(`${TAG}: failed to schedule before-class reminder for ${slot.courseName}`, e);
+      return -1;
+    }
+  }
+
+  /**
+   * 课前提醒通知 id —— 稳定唯一映射。
+   *
+   * Android 规则: requestCode = NOTIFY_BEFORE_CLASS_BASE(2000) + course.id,
+   *   同一课程共用一个 requestCode, 后排的闹钟原地覆盖先排的(每课程只保留最早一次)。
+   *
+   * 鸿蒙规则: reminderAgent 的 notificationId 是"通知本身"的 id, 同 id 互相覆盖;
+   *   而我们要的是同一课程的每一次课都独立成一条通知, 所以 id 必须带上课次信息。
+   *
+   * 映射方式: notificationId = 2000 + hash(tableId | courseId | dateKey) % 900000,
+   *   其中 hash 是 FNV-1a 32 位。同一课次在多次重排之间算出同一个 id(稳定),
+   *   不同课次几乎必然不同(900000 个槽位)。
+   */
+  private beforeClassNotificationId(slot: ReminderSlot): number {
+    const key: string = `${slot.tableId}|${slot.courseId}|${slot.dateKey}`;
+    return NOTIFY_BEFORE_CLASS_BASE +
+      (CourseNotificationScheduler.stableHash(key) % BEFORE_CLASS_ID_SPACE);
+  }
+
+  /** FNV-1a 32 位哈希 — 稳定、无依赖、跨进程一致 */
+  private static stableHash(text: string): number {
+    let hash: number = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      hash = hash ^ text.charCodeAt(i);
+      // 32 位乘法用 Math.imul 保持一致
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash >>> 0;
+  }
+
+  // ═══════════ 账本 ═══════════
+
+  /**
+   * 已排提醒的 reminderId 账本。
+   * 重排时先撤旧的, 保证幂等(Android 用 armedCodes 账本做同一件事)。
+   */
+  private async loadLedger(): Promise<number[]> {
+    try {
+      const prefs = preferences.getPreferencesSync(this.context, { name: LEDGER_FILE });
+      const raw = prefs.getSync(LEDGER_KEY, '[]') as string;
+      const arr: number[] = [];
+      const parsed: number[] = JSON.parse(raw) as number[];
+      for (const id of parsed) {
+        if (!isNaN(id)) arr.push(id);
+      }
+      return arr;
+    } catch (e) {
+      console.error(`${TAG}: loadLedger failed`, e);
+      return [];
+    }
+  }
+
+  private async saveLedger(ids: number[]): Promise<void> {
+    try {
+      const prefs = preferences.getPreferencesSync(this.context, { name: LEDGER_FILE });
+      prefs.putSync(LEDGER_KEY, JSON.stringify(ids));
+      prefs.flush();
+    } catch (e) {
+      console.error(`${TAG}: saveLedger failed`, e);
+    }
   }
 }

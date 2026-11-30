@@ -3,12 +3,19 @@
  * 功能：教务直连 / 文本导入 / 文件导入 / 预览(含冲突检测) / 三模式导入确认 / 节次时间编辑
  */
 import { CourseEntity, TimeTableEntity, TimeSlotRow } from '../model/ScheduleData';
+import { PeriodTableEntity } from '../model/PeriodTableData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
+import { UndoManager } from '../model/UndoManager';
 import { DateUtils } from '../utils/DateUtils';
-import { TimeTableUtils, parseTimeSlotRows } from '../utils/TimeTableUtils';
+import { TimeTableUtils, parseTimeSlotRows, parseNodes, firstMissingCourseNode } from '../utils/TimeTableUtils';
+import { conflicts as policyConflicts, selectIncoming, timeJsonForAppend } from '../utils/CourseImportPolicy';
+import { remapImportedGroups } from '../utils/ImportGroupPolicy';
+import { validateSchedule } from '../model/EffectivePeriodResolver';
 import { WakeUpColorScheme, SleepyThemeContext, colors } from '../theme/Theme';
-import { parseSchedule } from '../parser/ScheduleParser';
+import { parseSchedule, ParseResult } from '../parser/ScheduleParser';
+import { ParsedPeriodTable } from '../parser/SleepyNativeParser';
+import { CourseSelectionSheet, CourseSelectionResult } from './CourseSelectionSheet';
 import { picker, fileIo } from '@kit.CoreFileKit';
 
 /** 导入模式 — 对齐 Android ImportApplyMode */
@@ -26,17 +33,34 @@ interface ImportPreview {
   targetTableId: number;
   targetTableName: string;
   conflicts: CourseConflict[];
+  /** sleepy-v1: 解析端声明的总周数；0 = 未声明 */
+  maxWeek: number;
+  /** sleepy-v1: groupId 已由解析端权威生成，落库必须绕过再分配 */
+  groupIdsAuthoritative: boolean;
+  /** sleepy-v1: P 区块解析出的独立时间节次表 */
+  periodTable: ParsedPeriodTable | null;
+  /** sleepy-v1: 导入来源描述 JSON */
+  importSourceJson: string;
+  /** sleepy-v1: 按日期生效的组合作息 JSON */
+  comboScheduleJson: string;
+  /** sleepy-v1: 教务学校来源 JSON */
+  jwSchoolSourceJson: string;
+  /** 防呆：输入里非空但没解析成功的行 */
+  droppedLines: string[];
+  /** 表级提示 */
+  warnings: string[];
+  /** 合并后的节次数 */
+  nodesPerDay: number;
+  /** 目标课表绑定的共享作息表 id；null = 未绑定 */
+  boundPeriodTableId: number | null;
 }
 
-/** 两课是否冲突 — 对齐 Android coursesConflict(a, b) */
-function coursesConflict(a: CourseEntity, b: CourseEntity): boolean {
-  if (a.day !== b.day) return false;
-  if (a.endWeek < b.startWeek || b.endWeek < a.startWeek) return false;
-  const aStart: number = a.startNode;
-  const aEnd: number = a.startNode + a.step - 1;
-  const bStart: number = b.startNode;
-  const bEnd: number = b.startNode + b.step - 1;
-  return aStart <= bEnd && bStart <= aEnd;
+/** 导入时新生成的 groupId — 等同 java.util.UUID.randomUUID() */
+function randomUUIDForImport(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c: string): string => {
+    const r: number = Math.random() * 16 | 0;
+    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+  });
 }
 
 @Component
@@ -54,6 +78,24 @@ export struct ImportSheet {
   @State confirmedTableName: string = '';
   @State confirmedTimeRows: TimeSlotRow[] = [];
   @State confirmError: string = '';
+  /**
+   * 加课模式 — 对齐 Android AddTableScreen.addingCourses。
+   * true = 向已有课表加课, 解析后先逐组勾选; false = 新建课表, 直接进预览。
+   * 当前鸿蒙端没有加课入口, ManagementPage 保持 false(新建课表语义)。
+   */
+  @Prop addingCourses: boolean = false;
+  /**
+   * 外部导入文本通道 — pages/imports/ExternalImportPage 把读出的课表文本经此传入。
+   * 赋值即自动解析进导入预览(对齐 Android ImportSheet 的 LaunchedEffect(pendingImportText))。
+   * ManagementPage 等其他使用方不传此属性, 默认空串, 行为不变。
+   */
+  @Prop @Watch('onExternalTextChange') externalText: string = '';
+  /** 待勾选的解析结果 — 对齐 Android pendingSelection */
+  @State pendingSelection: ParseResult | null = null;
+  /** 交给勾选弹窗的课程(引用在勾选期间保持稳定, 避免重渲染重置勾选) */
+  @State pendingSelectionCourses: CourseEntity[] = [];
+  /** 是否显示逐组勾选弹窗 — 对齐 Android pendingSelection != null */
+  @State showCourseSelection: boolean = false;
   @Prop isDark: boolean = false;
   onImported?: () => void;
   onJwImport?: () => void;
@@ -70,58 +112,229 @@ export struct ImportSheet {
     this.textExpanded = false;
     this.loading = false;
     this.showConfirm = false;
+    this.pendingSelection = null;
+    this.pendingSelectionCourses = [];
+    this.showCourseSelection = false;
   }
 
   aboutToAppear(): void {
     try { this.resetState(); } catch (e) { console.error(`[ImportSheet] aboutToAppear failed: ${e}`); }
+    if (this.externalText.trim().length > 0) {
+      // 页面创建时就带着外部文本(@Watch 不触发初始值, 这里补一次) → 直接解析进导入预览
+      this.buildPreview(this.externalText);
+    }
   }
 
-  /** 构建预览(含冲突检测) — 对齐 buildImportPreview */
+  /**
+   * 外部文本变化 → 自动解析进导入预览。
+   * 对齐 Android ImportSheet.kt 的 LaunchedEffect(MainActivity.pendingImportText):
+   * ImportReceiverActivity 塞进来的文本一到位就解析, 不要求用户手动输入。
+   */
+  onExternalTextChange(): void {
+    if (this.externalText.trim().length > 0) {
+      this.buildPreview(this.externalText);
+    }
+  }
+
+  /**
+   * 文本 → 解析 → 预览入口 — 对齐 Android buildImportPreview(text, ...) + acceptPreview(p)。
+   */
   async buildPreview(text: string): Promise<void> {
     this.loading = true;
     this.errorMsg = '';
     try {
-      if (!text.trim()) { this.errorMsg = '内容为空'; return; }
+      if (!text.trim()) { this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_content_empty')); return; }
       const result = parseSchedule(text, 0, '#FF6750A4');
+      await this.acceptPreview(result);
+    } catch (e) {
+      console.error('ImportSheet: buildPreview failed', e);
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed', e instanceof Error ? e.message : String(e)));
+      this.preview = null;
+    } finally { this.loading = false; }
+  }
+
+  /**
+   * 解析结果 → 预览 — 对齐 Android acceptPreview(value)。
+   *
+   * Android:
+   *   - addingCourses 且解析出的课程为空 → 报错 import_content_empty, 不进预览
+   *   - addingCourses → 暂存 pendingSelection, 先弹逐组勾选; 用户确认后才进预览
+   *   - 非加课模式 → 直接 commitPreview 进预览
+   */
+  private async acceptPreview(result: ParseResult): Promise<void> {
+    if (this.addingCourses && result.courses.length === 0) {
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_content_empty'));
+      return;
+    }
+    if (this.addingCourses) {
+      this.pendingSelection = result;
+      this.pendingSelectionCourses = result.courses;
+      this.showCourseSelection = true;
+      return;
+    }
+    await this.commitPreview(result);
+  }
+
+  /**
+   * 勾选确认 → 用过滤后的课程重建预览 — 对齐 Android ImportSheet.kt 663-681。
+   *
+   * Android: filtered = parseResult.courses.filter { importCourseGroupKey(it) in selectedKeys }
+   * 勾选为空(全不选) → 提示 import_selection_empty, 不静默打开空预览。
+   * 重建后的预览里 courses / 冲突检测 / 统计指标都基于过滤后的课程列表。
+   */
+  private async onCourseSelectionConfirmed(result: CourseSelectionResult): Promise<void> {
+    this.showCourseSelection = false;
+    const staged: ParseResult | null = this.pendingSelection;
+    this.pendingSelection = null;
+    if (staged === null) {
+      return;
+    }
+    if (result.courses.length === 0) {
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_selection_empty'));
+      return;
+    }
+    await this.commitPreview(this.withCourses(staged, result.courses));
+  }
+
+  /** 勾选界面关闭 → 丢弃暂存, 不进预览(对齐 Android pendingSelection = null) */
+  private onCourseSelectionDismissed(): void {
+    this.showCourseSelection = false;
+    this.pendingSelection = null;
+    this.pendingSelectionCourses = [];
+  }
+
+  /** 用新课程列表复制解析结果 — 对齐 Android parseResult.copy(courses = filtered) */
+  private withCourses(base: ParseResult, courses: CourseEntity[]): ParseResult {
+    const copy: ParseResult = {
+      tableName: base.tableName,
+      startDate: base.startDate,
+      courses: courses,
+      timeJson: base.timeJson,
+      nodesPerDay: base.nodesPerDay,
+      droppedLines: base.droppedLines,
+      warnings: base.warnings,
+      maxWeek: base.maxWeek,
+      groupIdsAuthoritative: base.groupIdsAuthoritative,
+      periodTable: base.periodTable,
+      importSourceJson: base.importSourceJson,
+      comboScheduleJson: base.comboScheduleJson,
+      jwSchoolSourceJson: base.jwSchoolSourceJson
+    };
+    return copy;
+  }
+
+  /**
+   * 构建预览(含冲突检测) — 对齐 Android buildImportPreview(parseResult, tableId, context)。
+   *
+   * Android 的 preview 携带整个 parseResult, 落库时再取 maxWeek / groupIdsAuthoritative /
+   * periodTable / importSourceJson 等字段。这里把同样的字段摊平进 ImportPreview。
+   *
+   * 作息合并口径(Android CourseImportPolicy.timeJsonForAppend):
+   *   - 目标表绑定了共享作息表 → 共享表原样不动
+   *   - 否则 → 合并目标表作息与导入源作息, 取更完整的一份
+   */
+  private async commitPreview(result: ParseResult): Promise<void> {
+    try {
       const repo = new ScheduleRepository(await SleepyDatabase.init(getContext(this)));
 
       const def = await repo.getDefaultTable();
       const targetTableId: number = def?.id ?? 0;
-      const targetTableName: string = def?.name ?? '当前课表';
+      const targetTableName: string = def?.name ?? getContext(this).resourceManager.getStringSync($r('app.string.manage_current_table'));
 
-      // 冲突检测(仅当有目标课表时)
+      // 有效作息: 目标表绑了共享作息表就用共享表的, 否则用兼容列
+      const bound = targetTableId > 0 ? await repo.effectivePeriodTable(targetTableId) : null;
+      const effectiveTimeJson: string = bound !== null
+        ? bound.timeJson
+        : (def?.timeJson ?? '');
+      const effectiveNodesPerDay: number = bound !== null ? bound.nodesPerDay : (def?.nodesPerDay ?? 12);
+
+      // 导入源声明的节次数与课程实际占用的最大节次, 取大
+      const importedNodes: number = result.nodesPerDay ?? 0;
+      let courseMaxNode: number = 0;
+      for (const c of result.courses) {
+        const end: number = c.startNode + c.step - 1;
+        if (end > courseMaxNode) courseMaxNode = end;
+      }
+      const requiredNodes: number = Math.max(importedNodes, courseMaxNode);
+      const mergedTimeJson: string = timeJsonForAppend(
+        effectiveTimeJson, result.timeJson ?? '', requiredNodes, bound !== null);
+
+      // 冲突检测(仅当有目标课表时) — 用合并后的作息判定, 与落库口径一致
       let conflicts: CourseConflict[] = [];
       if (targetTableId > 0) {
         const existing: CourseEntity[] = await repo.getCourses(targetTableId);
         conflicts = result.courses.map((incoming: CourseEntity): CourseConflict | null => {
           for (const ex of existing) {
-            if (coursesConflict(incoming, ex)) return { incoming, existing: ex };
+            if (policyConflicts(incoming, ex, mergedTimeJson)) return { incoming, existing: ex };
           }
           return null;
         }).filter((c: CourseConflict | null): boolean => c !== null) as CourseConflict[];
       }
+
+      // 多地点提示(issue#22): 同 groupId 的课有 ≥2 个不同地点时给一句提示
+      const multiLocationWarnings: string[] = this.collectMultiLocationWarnings(result.courses);
 
       // Android: startDate.ifBlank { existingTable?.startDate ?: LocalDate.now() }
       const importedDate: string = result.startDate
         || (def && def.startDate ? def.startDate : DateUtils.fullDate(new Date()));
       this.preview = {
         courses: result.courses,
-        sourceName: result.tableName || '导入',
-        timeJson: def?.timeJson || TimeTableUtils.DEFAULT_TIME_JSON,
+        sourceName: result.tableName || getContext(this).resourceManager.getStringSync($r('app.string.cmp_source_name_fallback')),
+        timeJson: mergedTimeJson.length > 0 ? mergedTimeJson : TimeTableUtils.DEFAULT_TIME_JSON,
         startDate: importedDate,
         targetTableId,
         targetTableName,
-        conflicts
+        conflicts,
+        maxWeek: result.maxWeek ?? 0,
+        groupIdsAuthoritative: result.groupIdsAuthoritative === true,
+        periodTable: result.periodTable ?? null,
+        importSourceJson: result.importSourceJson ?? '',
+        comboScheduleJson: result.comboScheduleJson ?? '',
+        jwSchoolSourceJson: result.jwSchoolSourceJson ?? '',
+        droppedLines: result.droppedLines ?? [],
+        warnings: (result.warnings ?? []).concat(multiLocationWarnings),
+        nodesPerDay: Math.max(effectiveNodesPerDay, requiredNodes),
+        boundPeriodTableId: bound !== null ? bound.id : null
       };
       this.confirmedStartDate = importedDate;
       // Android: tableName.ifBlank { existingTable?.name ?: 默认 }
-      this.confirmedTableName = result.tableName || (def?.name ?? '默认');
+      this.confirmedTableName = result.tableName || (def?.name ?? getContext(this).resourceManager.getStringSync($r('app.string.default_table_name')));
       this.confirmedTimeRows = parseTimeSlotRows(this.preview.timeJson);
     } catch (e) {
-      console.error('ImportSheet: buildPreview failed', e);
-      this.errorMsg = `导入失败：${e instanceof Error ? e.message : String(e)}`;
+      console.error('ImportSheet: commitPreview failed', e);
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed', e instanceof Error ? e.message : String(e)));
       this.preview = null;
-    } finally { this.loading = false; }
+    }
+  }
+
+  /**
+   * 同 groupId 多地点提示 — 对齐 Android buildImportPreview 的 multiLocWarnings。
+   * 导入后同一门课的不同地点会作为独立节次展示。
+   */
+  private collectMultiLocationWarnings(courses: CourseEntity[]): string[] {
+    const warnings: string[] = [];
+    const byGroup: Map<string, CourseEntity[]> = new Map<string, CourseEntity[]>();
+    for (const c of courses) {
+      if (c.groupId.trim().length === 0) continue;
+      const list: CourseEntity[] | undefined = byGroup.get(c.groupId);
+      if (list === undefined) {
+        byGroup.set(c.groupId, [c]);
+      } else {
+        list.push(c);
+      }
+    }
+    for (const entry of Array.from(byGroup.entries())) {
+      const list: CourseEntity[] = entry[1];
+      const rooms: string[] = [];
+      for (const c of list) {
+        const room: string = c.room.trim();
+        if (room.length > 0 && rooms.indexOf(room) < 0) rooms.push(room);
+      }
+      if (rooms.length >= 2) {
+        warnings.push(getContext(this).resourceManager.getStringSync($r('app.string.import_multi_location_warning_detail', list[0].courseName, rooms.length)));
+      }
+    }
+    return warnings;
   }
 
   async importFile(): Promise<void> {
@@ -149,17 +362,24 @@ export struct ImportSheet {
     this.showConfirm = true;
   }
 
-  /** 确认对话框校验 + 执行导入 — 对齐 ImportConfirmDialog.onConfirm + applyImportPreview */
+  /**
+   * 确认对话框校验 + 执行导入 — 对齐 Android ImportConfirmDialog.onConfirm + applyImportPreview。
+   *
+   * 三种模式:
+   *   - NEW_TABLE          → applyNewTableImport: 新建课表, 可带作息表, 保留来源元数据
+   *   - REPLACE_CURRENT    → 覆盖目标表的课程, 保留课表自身设置
+   *   - APPEND_NON_CONFLICT → appendImportedCourses: 只加不冲突的, 并扩展目标表作息
+   */
   async applyImport(): Promise<void> {
     // 校验 — 文案对齐 strings.xml
-    if (!this.confirmedStartDate.trim()) { this.confirmError = '请填写学期开始日期'; return; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(this.confirmedStartDate)) { this.confirmError = '日期格式应为YYYY-MM-DD'; return; }
+    if (!this.confirmedStartDate.trim()) { this.confirmError = getContext(this).resourceManager.getStringSync($r('app.string.import_start_date_required')); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(this.confirmedStartDate)) { this.confirmError = getContext(this).resourceManager.getStringSync($r('app.string.start_date_format')); return; }
     const emptyRow: TimeSlotRow | undefined = this.confirmedTimeRows.find(
       (r: TimeSlotRow): boolean => r.start.trim() === '' || r.end.trim() === '');
-    if (emptyRow) { this.confirmError = `第 ${emptyRow.node} 节时间不能为空`; return; }
+    if (emptyRow) { this.confirmError = getContext(this).resourceManager.getStringSync($r('app.string.slot_time_required', emptyRow.node)); return; }
     const invalidRow: TimeSlotRow | undefined = this.confirmedTimeRows.find(
       (r: TimeSlotRow): boolean => !/^\d{2}:\d{2}$/.test(r.start) || !/^\d{2}:\d{2}$/.test(r.end) || r.start >= r.end);
-    if (invalidRow) { this.confirmError = `第 ${invalidRow.node} 节时间无效（开始须早于结束）`; return; }
+    if (invalidRow) { this.confirmError = getContext(this).resourceManager.getStringSync($r('app.string.slot_time_invalid', invalidRow.node)); return; }
     this.confirmError = '';
 
     if (!this.preview) return;
@@ -169,6 +389,15 @@ export struct ImportSheet {
       const timeJson: string = TimeTableUtils.buildTimeJsonFromRows(this.confirmedTimeRows);
       const p = this.preview;
 
+      // 纯作息导入(只有作息没有课程): 只建一张作息表, 不建空课表
+      if (p.courses.length === 0 && p.periodTable !== null) {
+        await this.applyPurePeriodImport(repo, p);
+        if (this.onImported) this.onImported();
+        this.preview = null;
+        this.showConfirm = false;
+        return;
+      }
+
       if (this.pendingMode === ImportApplyMode.REPLACE_CURRENT) {
         // Android ReplaceCurrent: name = confirmedTableName.ifBlank { parseResult.tableName }
         const existing = await repo.getTable(p.targetTableId);
@@ -176,36 +405,15 @@ export struct ImportSheet {
           existing.name = this.confirmedTableName.trim() || p.sourceName;
           existing.startDate = this.confirmedStartDate;
           existing.timeJson = timeJson;
+          existing.nodesPerDay = Math.max(existing.nodesPerDay, p.nodesPerDay);
           await repo.updateTable(existing);
         }
         const tagged = p.courses.map((c: CourseEntity): CourseEntity => { c.tableId = p.targetTableId; return c; });
-        await repo.replaceCourses(p.targetTableId, tagged);
+        await repo.replaceCourses(p.targetTableId, tagged, p.groupIdsAuthoritative);
       } else if (this.pendingMode === ImportApplyMode.NEW_TABLE) {
-        // Android ImportAsNew: maxWeek/nodesPerDay/color 继承 base(目标表),缺省 20/12/#FF6750A4
-        const base = await repo.getTable(p.targetTableId);
-        const tables = await repo.getAllTables();
-        const t = new TimeTableEntity({
-          name: this.uniqueName(
-            this.confirmedTableName.trim() || p.sourceName,
-            tables.map((x: TimeTableEntity): string => x.name)),
-          startDate: this.confirmedStartDate,
-          maxWeek: base ? base.maxWeek : 20,
-          nodesPerDay: base ? base.nodesPerDay : 12,
-          timeJson,
-          color: base ? base.color : '#FF6750A4',
-          isDefault: false
-        });
-        const newId = await repo.insertTable(t);
-        const tagged = p.courses.map((c: CourseEntity): CourseEntity => { c.tableId = newId; return c; });
-        await repo.insertCourses(tagged);
-        await repo.setDefault(newId);
+        await this.applyNewTableImport(repo, p, timeJson);
       } else { // APPEND_NON_CONFLICT
-        const existing = await repo.getCourses(p.targetTableId);
-        const clean = p.courses.filter((inc: CourseEntity): boolean =>
-          !existing.some((ex: CourseEntity): boolean => coursesConflict(inc, ex)));
-        if (clean.length === 0) { this.errorMsg = '没有可追加课程，全部与现有课表冲突'; return; }
-        const tagged = clean.map((c: CourseEntity): CourseEntity => { c.tableId = p.targetTableId; return c; });
-        await repo.insertCourses(tagged);
+        await this.applyAppendImport(repo, p, timeJson);
       }
       if (this.onImported) this.onImported();
       this.preview = null;
@@ -216,10 +424,184 @@ export struct ImportSheet {
     } finally { this.loading = false; }
   }
 
+  /**
+   * 纯作息导入 — 对齐 Android applyPurePeriodImport。
+   * 只有作息没有课程时, 只建一张作息表, 不建一张空课表。
+   */
+  private async applyPurePeriodImport(repo: ScheduleRepository, p: ImportPreview): Promise<void> {
+    // 全程 UndoManager 批内 = 单撤回单元 — 对齐 Android applyPurePeriodImport
+    // 的 beginBatch/endBatch(finally 保证异常路径也退出批)。
+    UndoManager.beginBatch();
+    try {
+      const pt: ParsedPeriodTable = p.periodTable as ParsedPeriodTable;
+      const courseNames: string[] = (await repo.getAllTables()).map((t: TimeTableEntity): string => t.name);
+      const periodNames: string[] = (await repo.getAllPeriodTables()).map((t: PeriodTableEntity): string => t.name);
+      const unique: string = this.uniqueName(pt.name || getContext(this).resourceManager.getStringSync($r('app.string.cmp_pure_period_name_fallback')), courseNames.concat(periodNames));
+      await repo.insertPeriodTable(new PeriodTableEntity({
+        name: unique,
+        nodesPerDay: Math.max(pt.nodesPerDay, 1),
+        timeJson: pt.timeJson,
+        comboScheduleJson: this.usableComboScheduleJson(pt.timeJson, p.comboScheduleJson)
+      }));
+    } finally {
+      UndoManager.endBatch();
+    }
+  }
+
+  /**
+   * 导入为新课表 — 对齐 Android applyNewTableImport。
+   *
+   * 关键口径:
+   *   - maxWeek = max(解析端声明, 课程最大结束周), 缺省 20
+   *   - nodesPerDay = 确认后的作息行数
+   *   - importSourceJson / jwSchoolSourceJson 落到新表
+   *   - P 区块的作息表单独建一张并绑到新表
+   *   - groupIdsAuthoritative 时保留解析端分区, 不按课名归并
+   */
+  private async applyNewTableImport(repo: ScheduleRepository, p: ImportPreview, timeJson: string): Promise<void> {
+    const base = p.targetTableId > 0 ? await repo.getTable(p.targetTableId) : null;
+    const tables = await repo.getAllTables();
+    const periodTables = await repo.getAllPeriodTables();
+
+    // 节次数 = 确认后的作息行数(Android: parseTimeSlotRows(confirmedTimeJson).maxOfOrNull { it.node })
+    const rows: TimeSlotRow[] = parseTimeSlotRows(timeJson);
+    let nodes: number = 0;
+    for (const r of rows) {
+      if (r.node > nodes) nodes = r.node;
+    }
+    if (nodes <= 0) nodes = Math.max(p.nodesPerDay, 1);
+
+    // 总周数 = max(解析端声明, 课程最大结束周), 缺省 20
+    let courseMaxEndWeek: number = 0;
+    for (const c of p.courses) {
+      if (c.endWeek > courseMaxEndWeek) courseMaxEndWeek = c.endWeek;
+    }
+    const maxWeek: number = Math.max(p.maxWeek, courseMaxEndWeek, base ? base.maxWeek : 20);
+
+    const tableName: string = this.confirmedTableName.trim() || getContext(this).resourceManager.getStringSync($r('app.string.default_table_name'));
+    const t = new TimeTableEntity({
+      name: this.uniqueName(tableName, tables.map((x: TimeTableEntity): string => x.name)
+        .concat(periodTables.map((x: PeriodTableEntity): string => x.name))),
+      startDate: this.confirmedStartDate,
+      maxWeek: maxWeek,
+      nodesPerDay: nodes,
+      timeJson,
+      color: base ? base.color : '#FF6750A4',
+      isDefault: false,
+      importSourceJson: p.importSourceJson,
+      jwSchoolSourceJson: p.jwSchoolSourceJson
+    });
+
+    // P 区块的作息表: 单独建一张并绑定到新课表
+    let periodTableId: number | null = null;
+    if (p.periodTable !== null) {
+      const pt: ParsedPeriodTable = p.periodTable;
+      const periodName: string = pt.name.trim().length > 0 ? pt.name : tableName;
+      const created: number = await repo.insertPeriodTable(new PeriodTableEntity({
+        name: this.uniqueName(periodName, tables.map((x: TimeTableEntity): string => x.name)
+          .concat(periodTables.map((x: PeriodTableEntity): string => x.name))),
+        nodesPerDay: nodes,
+        timeJson,
+        comboScheduleJson: this.usableComboScheduleJson(timeJson, p.comboScheduleJson)
+      }));
+      periodTableId = created;
+      t.periodTableId = created;
+    }
+
+    const newId = await repo.insertTable(t);
+    const tagged = p.courses.map((c: CourseEntity): CourseEntity => { c.tableId = newId; return c; });
+    // 权威分区走 insertCoursesKeepingGroups, 不再按课名归并
+    if (p.groupIdsAuthoritative) {
+      await repo.insertCoursesKeepingGroups(tagged);
+    } else {
+      await repo.insertCourses(tagged);
+    }
+    await repo.setDefault(newId);
+  }
+
+  /**
+   * 追加到目标课表 — 对齐 Android appendImportedCourses。
+   *
+   * 只加不冲突的课程; 目标表没绑共享作息表时, 作息扩展到能容纳所有导入课程。
+   */
+  private async applyAppendImport(repo: ScheduleRepository, p: ImportPreview, confirmedTimeJson: string): Promise<void> {
+    const existing = await repo.getCourses(p.targetTableId);
+    const clean: CourseEntity[] = selectIncoming(p.courses, existing, false, confirmedTimeJson);
+    if (clean.length === 0) {
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_all_conflict'));
+      return;
+    }
+    const target = await repo.getTable(p.targetTableId);
+    if (target === null) {
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.cmp_target_table_missing'));
+      return;
+    }
+    const bound = await repo.effectivePeriodTable(p.targetTableId);
+    const effectiveTimeJson: string = bound !== null ? bound.timeJson : target.timeJson;
+
+    // 扩展后的作息: 目标表没绑共享作息表才写回兼容列
+    let maxNode: number = 0;
+    for (const r of parseNodes(confirmedTimeJson)) {
+      if (r.node > maxNode) maxNode = r.node;
+    }
+    let courseMaxNode: number = 0;
+    for (const c of clean) {
+      const end: number = c.startNode + c.step - 1;
+      if (end > courseMaxNode) courseMaxNode = end;
+    }
+    const requiredNodes: number = Math.max(p.nodesPerDay, courseMaxNode);
+    const extended: string = timeJsonForAppend(effectiveTimeJson, p.timeJson, requiredNodes, bound !== null);
+
+    // 所有导入课程都要有对应的作息行, 否则拒绝导入
+    const missingNode: number | null = firstMissingCourseNode(clean, parseTimeSlotRows(extended));
+    if (missingNode !== null) {
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.cmp_missing_node_time', missingNode));
+      return;
+    }
+
+    // 导入进来的组不能和目标表里已有的组合并
+    const remapped: CourseEntity[] = remapImportedGroups(clean, randomUUIDForImport);
+    const tagged = remapped.map((c: CourseEntity): CourseEntity => { c.tableId = p.targetTableId; return c; });
+    if (p.groupIdsAuthoritative) {
+      await repo.insertCoursesKeepingGroups(tagged);
+    } else {
+      await repo.insertCourses(tagged);
+    }
+
+    // 更新目标课表的周数与作息(绑定共享作息表时不动共享表)
+    if (bound === null) {
+      let maxWeek: number = target.maxWeek;
+      for (const c of clean) {
+        if (c.endWeek > maxWeek) maxWeek = c.endWeek;
+      }
+      target.maxWeek = maxWeek;
+      target.timeJson = extended;
+      target.nodesPerDay = Math.max(maxNode, requiredNodes);
+      await repo.updateTable(target);
+    }
+  }
+
+  /**
+   * 组合作息 JSON 是否可用 — 对齐 Android usableComboScheduleJson。
+   * 组合规则与确认后的作息不兼容时丢弃组合(课程仍按基准作息导入), 不阻断整个导入。
+   */
+  private usableComboScheduleJson(confirmedTimeJson: string, comboScheduleJson: string): string {
+    if (comboScheduleJson.trim().length === 0) return '';
+    try {
+      validateSchedule(confirmedTimeJson, comboScheduleJson);
+      return comboScheduleJson;
+    } catch (e) {
+      console.warn('[ImportSheet] combo schedule unusable, dropped: ' + String(e));
+      return '';
+    }
+  }
+
   /** 唯一表名 — 对齐 uniqueImportedTableName (base.ifBlank { 默认 }) */
   private uniqueName(base: string, existing: string[]): string {
-    const effective = base.trim() || '默认';
-    if (existing.indexOf(effective) < 0) return effective || '默认1';
+    const rm = getContext(this).resourceManager;
+    const fallbackName: string = rm.getStringSync($r('app.string.default_table_name'));
+    const effective = base.trim() || fallbackName;
+    if (existing.indexOf(effective) < 0) return effective || fallbackName;
     let idx = 2;
     while (existing.indexOf(`${effective}${idx}`) >= 0 || existing.indexOf(`${effective}(${idx})`) >= 0) idx++;
     return `${effective}${idx}`;
@@ -241,6 +623,16 @@ export struct ImportSheet {
         if (this.preview) { this.PreviewDialog(); }
         // 二次确认对话框
         if (this.showConfirm) { this.ConfirmDialog(); }
+        // 逐组勾选弹窗 — 对齐 Android ImportSheet.kt 663-681 的 pendingSelection 分支
+        if (this.showCourseSelection) {
+          CourseSelectionSheet({
+            visible: true,
+            courses: this.pendingSelectionCourses,
+            isDark: this.isDark,
+            onConfirm: (result: CourseSelectionResult) => { this.onCourseSelectionConfirmed(result); },
+            onDismiss: () => { this.onCourseSelectionDismissed(); }
+          });
+        }
       }
     }
     .width('100%').height('100%').backgroundColor('#40000000').alignContent(Alignment.Bottom);
@@ -250,23 +642,28 @@ export struct ImportSheet {
   @Builder
   SheetBody() {
     Column() {
-      // Header — import_title + import_preview_sub
+      // Header — cmp_import_sheet_title + cmp_import_flow_hint
       Row() {
-        Text('导入课表').fontSize(20).fontWeight(FontWeight.Bold)
+        Text($r('app.string.cmp_import_sheet_title')).fontSize(20).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
         Image($r('sys.symbol.xmark')).width(24).height(24).fillColor(colors(this.isDark).onSurfaceVariant)
           .onClick(() => { if (this.onDismiss) this.onDismiss(); });
       }.padding(20);
-      Text('先预览，再导入，不让课表被一把覆盖').fontSize(13)
+      Text($r('app.string.cmp_import_flow_hint')).fontSize(13)
         .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 20, bottom: 12 });
 
+      // 全局错误位 — 对齐 Android errorMsg 弹窗(导入内容为空 / 未选择任何课程 / 解析失败)
+      if (this.errorMsg) {
+        Text(this.errorMsg).fontSize(12).fontColor('#FF5252').padding({ left: 20, right: 20, bottom: 8 });
+      }
+
       // 教务直连 — import_jw
-      this.MethodRow($r('sys.symbol.book'), '教务直连', () => { if (this.onJwImport) this.onJwImport(); });
+      this.MethodRow($r('sys.symbol.book'), $r('app.string.import_jw'), () => { if (this.onJwImport) this.onJwImport(); });
 
       // 文本导入(可展开) — import_paste
       Row() {
         SymbolGlyph($r('sys.symbol.list_bullet')).fontSize(20).fontColor([colors(this.isDark).primary]);
-        Text('粘贴课表文本').fontSize(15).fontWeight(FontWeight.Medium)
+        Text($r('app.string.import_paste')).fontSize(15).fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSurface).layoutWeight(1).margin({ left: 10 });
         Image(this.textExpanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
           .width(16).height(16).fillColor(colors(this.isDark).outlineVariant);
@@ -274,14 +671,11 @@ export struct ImportSheet {
 
       if (this.textExpanded) {
         Column() {
-          TextArea({ text: this.inputText, placeholder: '粘贴课表文本…' })
+          TextArea({ text: this.inputText, placeholder: $r('app.string.import_paste_hint') })
             .height(120).fontSize(13).padding(12)
             .backgroundColor(colors(this.isDark).surfaceContainerLow).borderRadius(12)
             .onChange((v: string) => { this.inputText = v; }).margin({ left: 16, right: 16 });
-          if (this.errorMsg) {
-            Text(this.errorMsg).fontSize(12).fontColor('#FF5252').padding({ left: 16, right: 16, top: 4 });
-          }
-          Button(this.loading ? '解析中…' : '预览导入')
+          Button(this.loading ? $r('app.string.import_parsing') : $r('app.string.import_preview'))
             .width('90%').height(40).borderRadius(12).margin({ top: 8, bottom: 8 })
             .backgroundColor(colors(this.isDark).primary).fontColor('#FFF')
             .enabled(!this.loading && this.inputText.trim().length > 0)
@@ -290,18 +684,18 @@ export struct ImportSheet {
       }
 
       // 文件导入 — import_file
-      this.MethodRow($r('sys.symbol.folder'), '从文件导入', () => { this.importFile(); });
+      this.MethodRow($r('sys.symbol.folder'), $r('app.string.import_file'), () => { this.importFile(); });
 
       // 支持格式说明 — import_supported_formats + 6 FormatRow
       Column() {
-        Text('支持格式').fontSize(13).fontWeight(FontWeight.Medium)
+        Text($r('app.string.import_supported_formats')).fontSize(13).fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSurface).margin({ bottom: 6 });
-        this.FormatRow('WakeUp 分享文本', '【来自WakeUp课程表】开头');
-        this.FormatRow('WakeUp JSON', '导出文件 .json');
-        this.FormatRow('ICS 日历', '可从学校教务处导出');
-        this.FormatRow('CSV 文件', '含表头的 .csv，逗号分隔');
-        this.FormatRow('HTML 表格', '<table> 形式，识别表头后逐行解析');
-        this.FormatRow('纯文本', '一行一课，制表符分隔');
+        this.FormatRow($r('app.string.format_wakeup_share'), $r('app.string.cmp_wakeup_hint'));
+        this.FormatRow('WakeUp JSON', $r('app.string.format_json_desc'));
+        this.FormatRow($r('app.string.format_ics'), $r('app.string.format_ics_desc'));
+        this.FormatRow($r('app.string.format_csv'), $r('app.string.format_csv_desc'));
+        this.FormatRow($r('app.string.format_html'), $r('app.string.format_html_desc'));
+        this.FormatRow($r('app.string.format_plain'), $r('app.string.cmp_plain_format_hint'));
       }
       .width('100%').padding(14).margin(16).borderRadius(16)
       .backgroundColor(colors(this.isDark).surfaceContainer);
@@ -309,7 +703,7 @@ export struct ImportSheet {
   }
 
   @Builder
-  MethodRow(icon: Resource, label: string, onClick: () => void) {
+  MethodRow(icon: Resource, label: ResourceStr, onClick: () => void) {
     Row() {
       SymbolGlyph(icon).fontSize(20).fontColor([colors(this.isDark).primary]);
       Text(label).fontSize(15).fontWeight(FontWeight.Medium)
@@ -319,7 +713,7 @@ export struct ImportSheet {
   }
 
   @Builder
-  FormatRow(name: string, desc: string) {
+  FormatRow(name: ResourceStr, desc: ResourceStr) {
     Row() {
       Text('•').fontSize(12).fontColor(colors(this.isDark).primary).margin({ right: 8 });
       Text(name).fontSize(12).fontWeight(FontWeight.Medium)
@@ -333,35 +727,35 @@ export struct ImportSheet {
   PreviewDialog() {
     Column() {
       Column() {
-        Text('导入预览').fontSize(18).fontWeight(FontWeight.Bold).padding(16);
+        Text($r('app.string.import_preview_title')).fontSize(18).fontWeight(FontWeight.Bold).padding(16);
         if (this.preview!.targetTableId === 0) {
-          Text('（将作为新课表创建）').fontSize(12).fontColor(colors(this.isDark).primary).padding({ left: 16, bottom: 8 });
+          Text($r('app.string.import_new_table_hint')).fontSize(12).fontColor(colors(this.isDark).primary).padding({ left: 16, bottom: 8 });
         } else {
-          Text(`目标课表：${this.preview!.targetTableName}`).fontSize(12)
+          Text($r('app.string.import_target_table', this.preview!.targetTableName)).fontSize(12)
             .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, bottom: 8 });
         }
 
         // 指标卡行 — import_courses / import_conflicts / import_appendable
         Row({ space: 8 }) {
-          this.MetricCard('导入课程', `${this.preview!.courses.length}`,
+          this.MetricCard($r('app.string.import_courses'), `${this.preview!.courses.length}`,
             colors(this.isDark).primaryContainer, colors(this.isDark).onPrimaryContainer);
           if (this.preview!.targetTableId > 0) {
-            this.MetricCard('冲突课程', `${this.preview!.conflicts.length}`,
+            this.MetricCard($r('app.string.import_conflicts'), `${this.preview!.conflicts.length}`,
               this.preview!.conflicts.length > 0 ? '#FFE1DE' : colors(this.isDark).secondaryContainer,
               this.preview!.conflicts.length > 0 ? '#8C1D18' : colors(this.isDark).onSecondaryContainer);
-            this.MetricCard('可追加', `${this.preview!.courses.length - this.preview!.conflicts.length}`,
+            this.MetricCard($r('app.string.import_appendable'), `${this.preview!.courses.length - this.preview!.conflicts.length}`,
               colors(this.isDark).tertiaryContainer, colors(this.isDark).onTertiaryContainer);
           }
         }.width('100%').padding({ left: 16, right: 16 });
 
         // 信息卡 — 表名/日期/建议 (import_table_name / import_start_date / import_suggestion)
         Column() {
-          this.InfoRow('导入后课表名', this.preview!.sourceName);
-          this.InfoRow('学期开始日期', this.preview!.startDate);
+          this.InfoRow($r('app.string.import_table_name'), this.preview!.sourceName);
+          this.InfoRow($r('app.string.import_start_date'), this.preview!.startDate);
           if (this.preview!.targetTableId > 0) {
-            this.InfoRow('建议', this.preview!.conflicts.length === 0
-              ? '没有冲突，可直接追加或覆盖'
-              : `发现 ${this.preview!.conflicts.length} 门冲突课程。建议导入为新课表，或仅追加无冲突部分。`);
+            this.InfoRow($r('app.string.import_suggestion'), this.preview!.conflicts.length === 0
+              ? getContext(this).resourceManager.getStringSync($r('app.string.import_no_conflict'))
+              : getContext(this).resourceManager.getStringSync($r('app.string.import_conflict_count', this.preview!.conflicts.length)));
           }
         }.width('100%').padding(14).margin({ left: 16, right: 16, top: 8 }).borderRadius(16)
          .backgroundColor(colors(this.isDark).surfaceContainer);
@@ -369,14 +763,46 @@ export struct ImportSheet {
         // 冲突详情 — take(3) + import_conflict_more
         if (this.preview!.conflicts.length > 0) {
           Column() {
-            Text('冲突课程').fontSize(13).fontWeight(FontWeight.Medium)
+            Text($r('app.string.import_conflicts')).fontSize(13).fontWeight(FontWeight.Medium)
               .fontColor(colors(this.isDark).onSurface).margin({ bottom: 4 });
             ForEach(this.preview!.conflicts.slice(0, 3), (cf: CourseConflict, idx: number) => {
-              Text(`• ${cf.incoming.courseName} ↔ ${cf.existing.courseName}（${DateUtils.chineseDay(cf.incoming.day)} ${this.conflictNodeLabel(cf.incoming)}）`)
+              Text(`• ${cf.incoming.courseName} ↔ ${cf.existing.courseName}（${this.localDay(cf.incoming.day)} ${this.conflictNodeLabel(cf.incoming)}）`)
                 .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
             }, (cf: CourseConflict, idx: number) => `cf-${idx}-${cf.incoming.id}`);
             if (this.preview!.conflicts.length > 3) {
-              Text(`还有 ${this.preview!.conflicts.length - 3} 条冲突未展开`).fontSize(11)
+              Text(getContext(this).resourceManager.getStringSync($r('app.string.import_conflict_more', this.preview!.conflicts.length - 3))).fontSize(11)
+                .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+            }
+          }.width('100%').padding(14).margin({ left: 16, right: 16, top: 8 }).borderRadius(16)
+           .backgroundColor(colors(this.isDark).surfaceContainer);
+        }
+
+        // 丢弃的行 — import_dropped_title + 前 3 条
+        if (this.preview!.droppedLines.length > 0) {
+          Column() {
+            Text(getContext(this).resourceManager.getStringSync($r('app.string.cmp_dropped_rows_title', this.preview!.droppedLines.length))).fontSize(13).fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).error).margin({ bottom: 4 });
+            ForEach(this.preview!.droppedLines.slice(0, 3), (line: string, idx: number) => {
+              Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+            }, (line: string, idx: number) => `dropped-${idx}`);
+            if (this.preview!.droppedLines.length > 3) {
+              Text(getContext(this).resourceManager.getStringSync($r('app.string.cmp_rows_unexpanded_more', this.preview!.droppedLines.length - 3))).fontSize(11)
+                .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+            }
+          }.width('100%').padding(14).margin({ left: 16, right: 16, top: 8 }).borderRadius(16)
+           .backgroundColor(colors(this.isDark).surfaceContainer);
+        }
+
+        // 提示 — import_warnings_title + 前 4 条
+        if (this.preview!.warnings.length > 0) {
+          Column() {
+            Text($r('app.string.import_warnings_title')).fontSize(13).fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSurface).margin({ bottom: 4 });
+            ForEach(this.preview!.warnings.slice(0, 4), (line: string, idx: number) => {
+              Text(`• ${line}`).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+            }, (line: string, idx: number) => `warn-${idx}`);
+            if (this.preview!.warnings.length > 4) {
+              Text(getContext(this).resourceManager.getStringSync($r('app.string.cmp_warnings_unexpanded_more', this.preview!.warnings.length - 4))).fontSize(11)
                 .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
             }
           }.width('100%').padding(14).margin({ left: 16, right: 16, top: 8 }).borderRadius(16)
@@ -386,29 +812,29 @@ export struct ImportSheet {
         // 操作按钮 — import_as_new / import_append_only / import_overwrite
         Column({ space: 8 }) {
           if (this.preview!.targetTableId === 0) {
-            Button('导入为新课表')
+            Button($r('app.string.import_as_new'))
               .width('100%').height(42).borderRadius(14)
               .backgroundColor(colors(this.isDark).primary).fontColor('#FFF')
               .onClick(() => this.chooseMode(ImportApplyMode.NEW_TABLE));
           } else {
             Row({ space: 8 }) {
-              Button('仅追加无冲突')
+              Button($r('app.string.import_append_only'))
                 .layoutWeight(1).height(42).borderRadius(14)
                 .backgroundColor(colors(this.isDark).primary).fontColor('#FFF')
                 .onClick(() => this.chooseMode(ImportApplyMode.APPEND_NON_CONFLICT));
-              Button('导入为新课表')
+              Button($r('app.string.import_as_new'))
                 .layoutWeight(1).height(42).borderRadius(14)
                 .backgroundColor(colors(this.isDark).primary).fontColor('#FFF')
                 .onClick(() => this.chooseMode(ImportApplyMode.NEW_TABLE));
             }.width('100%');
-            Button('⚠ 覆盖当前（谨慎）')
+            Button($r('app.string.import_overwrite'))
               .width('100%').height(42).borderRadius(14)
               .fontColor(colors(this.isDark).error)
               .backgroundColor(Color.Transparent)
               .border({ width: 1, color: colors(this.isDark).error })
               .onClick(() => this.chooseMode(ImportApplyMode.REPLACE_CURRENT));
           }
-          Button('取消').width('100%').backgroundColor('transparent')
+          Button($r('app.string.cancel')).width('100%').backgroundColor('transparent')
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .onClick(() => { this.preview = null; });
         }.padding(16);
@@ -420,7 +846,7 @@ export struct ImportSheet {
   }
 
   @Builder
-  MetricCard(label: string, value: string, bg: string, fg: string) {
+  MetricCard(label: ResourceStr, value: string, bg: string, fg: string) {
     Column() {
       Text(label).fontSize(10).fontColor(fg);
       Text(value).fontSize(22).fontWeight(FontWeight.Bold).fontColor(fg).margin({ top: 2 });
@@ -430,7 +856,7 @@ export struct ImportSheet {
 
   /** Android PreviewInfoRow — 标签+值 */
   @Builder
-  InfoRow(label: string, value: string) {
+  InfoRow(label: ResourceStr, value: string) {
     Column() {
       Text(label).fontSize(10).fontColor(colors(this.isDark).onSurfaceVariant);
       Text(value).fontSize(13).fontColor(colors(this.isDark).onSurface).margin({ top: 2 });
@@ -442,7 +868,16 @@ export struct ImportSheet {
     if (c.ownTime && (c.startTime ?? '') !== '' && (c.endTime ?? '') !== '') {
       return `${c.startTime}-${c.endTime}`;
     }
-    return `${c.startNode}-${c.startNode + c.step - 1}节`;
+    return getContext(this).resourceManager.getStringSync($r('app.string.course_period_range', c.startNode, c.startNode + c.step - 1));
+  }
+
+  /** 本地化星期名 — day_names 数组资源, 对齐 Android DateUtils.localizedDay */
+  private localDay(day: number): string {
+    if (day < 1 || day > 7) {
+      return '';
+    }
+    const names: string[] = getContext(this).resourceManager.getStringArrayValueSync($r('app.strarray.day_names').id);
+    return names[day - 1];
   }
 
   // ════════════════ 二次确认对话框(表名+日期+节次编辑) ════════════════
@@ -450,19 +885,19 @@ export struct ImportSheet {
   ConfirmDialog() {
     Column() {
       Column() {
-        Text('导入前确认').fontSize(18).fontWeight(FontWeight.Bold).padding(16);
-        Text('先确认学期开始日期和每节时间，不然当前周次会一直不准。').fontSize(12)
+        Text($r('app.string.import_confirm_title')).fontSize(18).fontWeight(FontWeight.Bold).padding(16);
+        Text($r('app.string.import_confirm_body')).fontSize(12)
           .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, bottom: 12 });
 
         // 表名 — import_table_name
-        Text('导入后课表名').fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16 });
-        TextInput({ text: this.confirmedTableName, placeholder: '课表名称' })
+        Text($r('app.string.import_table_name')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16 });
+        TextInput({ text: this.confirmedTableName, placeholder: $r('app.string.edit_table_name') })
           .width('88%').fontSize(13).margin({ top: 4 })
           .backgroundColor(colors(this.isDark).surfaceContainerLow).borderRadius(10)
           .onChange((v: string) => { this.confirmedTableName = v; });
 
         // 起始日期 — import_week_start
-        Text('第一周从哪天开始').fontSize(12)
+        Text($r('app.string.import_week_start')).fontSize(12)
           .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, top: 12 });
         TextInput({ text: this.confirmedStartDate, placeholder: 'yyyy-MM-dd' })
           .width('88%').fontSize(13).margin({ top: 4 })
@@ -470,13 +905,13 @@ export struct ImportSheet {
           .onChange((v: string) => { this.confirmedStartDate = v; });
 
         // 节次时间编辑
-        Text('节次时间').fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+        Text($r('app.string.cmp_period_times_title')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
           .padding({ left: 16, top: 12, bottom: 4 });
         Scroll() {
           Column() {
             ForEach(this.confirmedTimeRows, (row: TimeSlotRow, idx: number) => {
               Row({ space: 8 }) {
-                Text(`第${row.node}节`).fontSize(12).fontColor(colors(this.isDark).onSurface).width(48);
+                Text($r('app.string.course_node_format', row.node)).fontSize(12).fontColor(colors(this.isDark).onSurface).width(48);
                 TextInput({ text: row.start, placeholder: '08:00' })
                   .width(80).fontSize(12)
                   .backgroundColor(colors(this.isDark).surfaceContainerLow).borderRadius(8)
@@ -507,9 +942,11 @@ export struct ImportSheet {
         }
 
         Row() {
-          Button('返回').backgroundColor('transparent').fontColor(colors(this.isDark).onSurfaceVariant)
+          Button($r('app.string.back')).backgroundColor('transparent').fontColor(colors(this.isDark).onSurfaceVariant)
             .onClick(() => { this.showConfirm = false; });
-          Button(this.loading ? '导入中...' : '确认导入')
+          Button(this.loading
+            ? getContext(this).resourceManager.getStringSync($r('app.string.cmp_importing'))
+            : getContext(this).resourceManager.getStringSync($r('app.string.cmp_confirm_import')))
             .backgroundColor(colors(this.isDark).primary).fontColor('#FFF')
             .margin({ left: 12 })
             .enabled(!this.loading)

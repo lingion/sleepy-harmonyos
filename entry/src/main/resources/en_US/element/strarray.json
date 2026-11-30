@@ -1,0 +1,6 @@
+{
+  "strarray": [
+    {"name": "day_names", "value": [{"value": "Mon"}, {"value": "Tue"}, {"value": "Wed"}, {"value": "Thu"}, {"value": "Fri"}, {"value": "Sat"}, {"value": "Sun"}]},
+    {"name": "sw_day_names_full", "value": [{"value": "Sunday"}, {"value": "Monday"}, {"value": "Tuesday"}, {"value": "Wednesday"}, {"value": "Thursday"}, {"value": "Friday"}, {"value": "Saturday"}]}
+  ]
+}

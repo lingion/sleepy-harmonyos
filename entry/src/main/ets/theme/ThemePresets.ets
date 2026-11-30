@@ -2,10 +2,10 @@
  * ThemePresets — 5 套主题色预设 + 跟随系统
  * 1:1 翻译 ThemePresets.kt
  *
- * 完全自包含 — 不依赖 Theme.ets 的任何导入。
+ * 依赖 theme/DefaultScheme.ets 的默认淡紫配色(不依赖 Theme.ets 的任何导入)。
  *
  * 包含 5 套完整 Light + Dark 的 WakeUpColorScheme:
- *   - default (默认淡紫) — 颜色值内联，与 LightScheme/DarkScheme 一致
+ *   - default (默认淡紫) — 直接引用 DefaultScheme 的 LightScheme/DarkScheme
  *   - spring  (春绿)
  *   - ocean   (海蓝)
  *   - peach   (蜜桃粉)
@@ -15,15 +15,40 @@
  */
 
 import { WakeUpColorScheme } from './ColorScheme';
+import { LightScheme, DarkScheme } from './DefaultScheme';
+import { AppPrefs } from '../utils/AppPrefs';
 
 export class ThemePreset {
   key: string = '';
-  displayName: string = '';
   light: WakeUpColorScheme;
   dark: WakeUpColorScheme;
-  constructor(key: string, displayName: string, light: WakeUpColorScheme, dark: WakeUpColorScheme) {
-    this.key = key; this.displayName = displayName; this.light = light; this.dark = dark;
+  constructor(key: string, light: WakeUpColorScheme, dark: WakeUpColorScheme) {
+    this.key = key; this.light = light; this.dark = dark;
   }
+
+  /**
+   * 预设主题显示名 — 资源化读取(懒加载, 每次访问现取)。
+   * default 用鸿蒙新键 utl_theme_preset_default(base=默认淡紫), 其余四套与
+   * Android theme_name_spring/ocean/peach/slate 同名键对齐。Context 未就绪或
+   * 读取失败时回落主题 key, 不再内置中文兜底字面量。
+   */
+  get displayName(): string {
+    try {
+      return AppPrefs.ctx().resourceManager.getStringByNameSync(presetNameResName(this.key));
+    } catch (e) {
+      return this.key;
+    }
+  }
+}
+
+/** 预设主题 key → 资源键名映射 — 与 Android ThemePresets.kt nameRes 一一对应 */
+function presetNameResName(key: string): string {
+  if (key === KEY_DEFAULT) return 'utl_theme_preset_default';
+  if (key === KEY_SPRING) return 'theme_name_spring';
+  if (key === KEY_OCEAN) return 'theme_name_ocean';
+  if (key === KEY_PEACH) return 'theme_name_peach';
+  if (key === KEY_SLATE) return 'theme_name_slate';
+  return 'utl_theme_preset_default';
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -35,87 +60,6 @@ export const KEY_OCEAN: string  = 'ocean';
 export const KEY_PEACH: string  = 'peach';
 export const KEY_SLATE: string  = 'slate';
 export const KEY_SYSTEM: string = 'system';
-
-// ═══════════════════════════════════════════════════════════════
-// Default (默认淡紫) — 内联，颜色值与 LightScheme/DarkScheme 完全一致
-// ═══════════════════════════════════════════════════════════════
-const DefaultLight: WakeUpColorScheme = {
-  primary: '#FF6750A4',
-  onPrimary: '#FFFFFFFF',
-  primaryContainer: '#FFEADDFF',
-  onPrimaryContainer: '#FF21005D',
-
-  secondary: '#FF625B71',
-  onSecondary: '#FFFFFFFF',
-  secondaryContainer: '#FFE8DEF8',
-  onSecondaryContainer: '#FF1D192B',
-
-  tertiary: '#FF7D5260',
-  onTertiary: '#FFFFFFFF',
-  tertiaryContainer: '#FFFFD8E4',
-  onTertiaryContainer: '#FF31111D',
-
-  background: '#FFFEF7FF',
-  onBackground: '#FF1D1B20',
-  surface: '#FFFFFBFE',
-  onSurface: '#FF1D1B20',
-  surfaceVariant: '#FFE7E0EC',
-  onSurfaceVariant: '#FF49454F',
-
-  surfaceContainerLowest: '#FFFFFFFF',
-  surfaceContainerLow: '#FFF7F2FA',
-  surfaceContainer: '#FFF3EDF7',
-  surfaceContainerHigh: '#FFECE6F0',
-  surfaceContainerHighest: '#FFE6E0E9',
-
-  outline: '#FF79747E',
-  outlineVariant: '#FFCAC4D0',
-  scrim: '#FF000000',
-
-  error: '#FFB3261E',
-  onError: '#FFFFFFFF',
-  errorContainer: '#FFF9DEDC',
-  onErrorContainer: '#FF410E0B',
-};
-
-const DefaultDark: WakeUpColorScheme = {
-  primary: '#FFD0BCFF',
-  onPrimary: '#FF2D165C',
-  primaryContainer: '#FF564092',
-  onPrimaryContainer: '#FFF2E8FF',
-
-  secondary: '#FFD8CEE8',
-  onSecondary: '#FF2C2638',
-  secondaryContainer: '#FF524B61',
-  onSecondaryContainer: '#FFF0E7FF',
-
-  tertiary: '#FFF4C3D2',
-  onTertiary: '#FF472230',
-  tertiaryContainer: '#FF6E4452',
-  onTertiaryContainer: '#FFFFEAF1',
-
-  background: '#FF141218',
-  onBackground: '#FFF4EEF4',
-  surface: '#FF161419',
-  onSurface: '#FFF4EEF4',
-  surfaceVariant: '#FF4F4A55',
-  onSurfaceVariant: '#FFE4DCE8',
-
-  surfaceContainerLowest: '#FF100E13',
-  surfaceContainerLow: '#FF1D1A22',
-  surfaceContainer: '#FF25212B',
-  surfaceContainerHigh: '#FF302C36',
-  surfaceContainerHighest: '#FF3B3641',
-
-  outline: '#FFA9A2AE',
-  outlineVariant: '#FF5C5661',
-  scrim: '#FF000000',
-
-  error: '#FFFFB4AB',
-  onError: '#FF690005',
-  errorContainer: '#FF93000A',
-  onErrorContainer: '#FFFFDAD6',
-};
 
 // ═══════════════════════════════════════════════════════════════
 // Spring (春绿) — 抹茶/植物
@@ -454,11 +398,11 @@ export class ThemePresetDataEntry {
 export class ThemePresetsData {
   all: ThemePreset[] = [];
   constructor() {
-    this.all.push(new ThemePreset(KEY_DEFAULT, '默认淡紫', DefaultLight, DefaultDark));
-    this.all.push(new ThemePreset(KEY_SPRING, '春绿', SpringLight, SpringDark));
-    this.all.push(new ThemePreset(KEY_OCEAN, '海蓝', OceanLight, OceanDark));
-    this.all.push(new ThemePreset(KEY_PEACH, '蜜桃粉', PeachLight, PeachDark));
-    this.all.push(new ThemePreset(KEY_SLATE, '石板灰', SlateLight, SlateDark));
+    this.all.push(new ThemePreset(KEY_DEFAULT, LightScheme, DarkScheme));
+    this.all.push(new ThemePreset(KEY_SPRING, SpringLight, SpringDark));
+    this.all.push(new ThemePreset(KEY_OCEAN, OceanLight, OceanDark));
+    this.all.push(new ThemePreset(KEY_PEACH, PeachLight, PeachDark));
+    this.all.push(new ThemePreset(KEY_SLATE, SlateLight, SlateDark));
   }
   byKey(key: string | null): ThemePreset {
     if (!key) return this.all[0];

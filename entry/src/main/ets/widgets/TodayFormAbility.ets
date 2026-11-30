@@ -26,7 +26,7 @@ import {
   WidgetData, WidgetScheme, AppPrefs,
   resolveSchemePublic, courseColor, localizedDay,
   todayDate, parseDate, dayOfWeek, todayDayOfWeek,
-  currentWeek, STR, formatDate,
+  currentWeek, STR, formatDate, initStr, widgetNodeText,
 } from './WidgetData';
 import { WidgetTableResolver } from './WidgetTableResolver';
 
@@ -36,6 +36,7 @@ const DOMAIN = 0x0001;
 export default class TodayFormAbility extends FormExtensionAbility {
   onAddForm(want: Want): formBindingData.FormBindingData {
     hilog.info(DOMAIN, TAG, 'onAddForm');
+    initStr(this.context);
     const context = this.context;
     const isDark = AppPrefs.isDarkMode(context);
     const themeKey = AppPrefs.getThemeKey(context);
@@ -50,6 +51,7 @@ export default class TodayFormAbility extends FormExtensionAbility {
   async onUpdateForm(formId: string): Promise<void> {
     hilog.info(DOMAIN, TAG, `onUpdateForm: ${formId}`);
     try {
+      initStr(this.context);
       const data = await this.loadWidgetData(this.context);
       const scheme = resolveSchemePublic(data.themeKey, data.isDark);
 
@@ -63,7 +65,7 @@ export default class TodayFormAbility extends FormExtensionAbility {
         'endTime': c.endTime || '',
         'ownTime': c.ownTime ? 1 : 0,
         'timeStr': courseTimeString(c.startNode, c.step, data.timeJson, c.ownTime, c.startTime, c.endTime)
-          || `第${c.startNode}节`,
+          || widgetNodeText(c.startNode),
         'bgColor': courseColor(c.courseName, scheme),
       }));
 

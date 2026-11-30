@@ -1,0 +1,401 @@
+/**
+ * ConflictDetailReport — 保存课表时的冲突明细报告 (v7.10.16t 配套)
+ *
+ * 1:1 移植 Android util/ConflictDetailReporter.kt 的判定语义:
+ * 只报「新草稿参与的冲突」, 存量课之间的互撞不报 (那是既有状态, 与本次保存无关)。
+ * 重叠判定分钟级优先: ownTime 课用自身起止, 常规课用节次起止 (effectiveCourseTime
+ * 同一契约, 复用 ConflictLayout.realIntervalOf); 时间不可解析回落节点区间 (保守)。
+ * 公共上课周取交集并继承奇偶限定 (type 1=单周, 2=双周, 两方限定不同必然无公共周)。
+ *
+ * 对齐本任务书的增强: Android 明细只到「节次交集 + 周次交集」, 任务书另要求
+ * 「重叠区间 + 重叠时长」— ConflictDetailItem 额外携带 overlapStartText/
+ * overlapEndText/overlapMinutes (分钟域交集; 不可解析时为空串/0), 并提供
+ * DEFAULT_REPORT_TEMPLATE_FULL 模板把草稿课名、重叠区间、时长一起拼进句子。
+ *
+ * ArkTS 约束遵守: 无 enum, 无 any/unknown, 无 regex 字面量 (占位符用 split/join),
+ * 无解构/展开, 无嵌套具名函数。
+ */
+import { Context } from '@kit.AbilityKit';
+import { CourseEntity } from '../model/ScheduleData';
+import { colors } from '../theme/Theme';
+import { DEFAULT_TIME_JSON } from '../utils/TimeTableUtils';
+import { realIntervalOf, minutesToClock, ConflictInterval } from './ConflictLayout';
+
+/** 一条冲突明细 — 哪两门课、星期几、节次交集、周次交集、分钟级重叠区间与时长 */
+export class ConflictDetailItem {
+  existingName: string = '';
+  draftName: string = '';
+  day: number = 0;
+  dayText: string = '';
+  nodeRangeText: string = '';
+  weekText: string = '';
+  /** 分钟级重叠开始 (HH:mm); 时间不可解析时为空串 */
+  overlapStartText: string = '';
+  /** 分钟级重叠结束 (HH:mm); 时间不可解析时为空串 */
+  overlapEndText: string = '';
+  /** 分钟级重叠时长 (分钟); 时间不可解析时为 0 */
+  overlapMinutes: number = 0;
+}
+
+/** Android conflict_detail_line 资源模板 (4 占位)。模块级取值需要 context。 */
+export function getDefaultReportTemplate(ctx: Context): string {
+  return ctx.resourceManager.getStringSync($r('app.string.conflict_detail_line'));
+}
+
+/** 全量模板: 草稿课名 + 分钟级重叠区间 + 重叠时长 (%5-%8 占位, 前 4 占位同上)。 */
+export function getDefaultReportTemplateFull(ctx: Context): string {
+  return ctx.resourceManager.getStringSync($r('app.string.cmp_conflict_line_full'));
+}
+
+/** day_names 资源星期名 (下标 = day-1; 下标 0 空串占位)。 */
+export function getDefaultDayNames(ctx: Context): string[] {
+  const names: string[] = ctx.resourceManager.getStringArrayValueSync($r('app.strarray.day_names').id);
+  const out: string[] = [''];
+  for (let i = 0; i < names.length; i++) {
+    out.push(names[i]);
+  }
+  return out;
+}
+
+/** 无 context 时的空星期名兜底 (dayText 退化为空串, 不再内嵌中文常量)。 */
+function emptyDayNames(): string[] {
+  return ['', '', '', '', '', '', '', ''];
+}
+
+/** 顺序替换模板中的 %N$s 占位符 (无 regex, split/join 实现) */
+function fillTemplate(template: string, parts: string[]): string {
+  let out: string = template;
+  for (let i = 0; i < parts.length; i++) {
+    const token: string = '%' + String(i + 1) + '$s';
+    out = out.split(token).join(parts[i]);
+  }
+  return out;
+}
+
+/** 模板拼行 — parts 顺序: 星期/节次交集/周次/存量课名/草稿课名/重叠起/重叠止/重叠分钟 */
+export function formatDetail(item: ConflictDetailItem, template: string): string {
+  const minutesText: string = item.overlapMinutes > 0 ? String(item.overlapMinutes) : '?';
+  return fillTemplate(template, [
+    item.dayText,
+    item.nodeRangeText,
+    item.weekText,
+    item.existingName,
+    item.draftName,
+    item.overlapStartText,
+    item.overlapEndText,
+    minutesText,
+  ]);
+}
+
+// ─── 内部: 区间与周次判定 (对齐 Android ConflictDetailReporter 私有节) ──
+
+/** 公共上课周交集结果 — first..last 为实际命中周 (限定课区间尾可能无命中周) */
+class CommonWeeks {
+  first: number = 0;
+  last: number = 0;
+  /** 1=单周 2=双周 null=无限定 */
+  parity: number | null = null;
+}
+
+/** 命中对 — 存量课 + 公共周 + 分钟级重叠信息 */
+class DetailHit {
+  s: CourseEntity = new CourseEntity();
+  weeks: CommonWeeks = new CommonWeeks();
+  overlapStartText: string = '';
+  overlapEndText: string = '';
+  overlapMinutes: number = 0;
+}
+
+/** 交集节点范围 (闭区间); 无交集返回 null */
+class NodeRange {
+  lo: number = 0;
+  hi: number = 0;
+}
+
+/** ownTime 课 startNode 只是 UI 占位, 比较前先归一化到真实节点号 (issue#23 Fix 3) */
+function normalizedForCompare(c: CourseEntity, timeJson: string): CourseEntity {
+  if (!c.ownTime) {
+    return c;
+  }
+  return c.normalizeNode(timeJson);
+}
+
+/** 节点区间 (闭区间) 相交 */
+function nodesOverlap(a: CourseEntity, b: CourseEntity): boolean {
+  const aEnd: number = a.startNode + a.step - 1;
+  const bEnd: number = b.startNode + b.step - 1;
+  return a.startNode <= bEnd && b.startNode <= aEnd;
+}
+
+/** 节次交集 (闭区间), 无交集返回 null */
+function nodeIntersection(a: CourseEntity, b: CourseEntity): NodeRange | null {
+  const lo: number = Math.max(a.startNode, b.startNode);
+  const hi: number = Math.min(a.startNode + a.step - 1, b.startNode + b.step - 1);
+  if (lo > hi) {
+    return null;
+  }
+  const r: NodeRange = new NodeRange();
+  r.lo = lo;
+  r.hi = hi;
+  return r;
+}
+
+/** 单周次是否命中该类型限定 (0/3 及其他类型按区间内每周处理) */
+function weekHits(week: number, type: number): boolean {
+  if (type === 1) {
+    return week % 2 === 1;
+  }
+  if (type === 2) {
+    return week % 2 === 0;
+  }
+  return true;
+}
+
+/** 公共上课周: 实际命中闭区间 + 奇偶限定; 无公共周返回 null */
+function commonWeeks(a: CourseEntity, b: CourseEntity): CommonWeeks | null {
+  const lo: number = Math.max(a.startWeek, b.startWeek);
+  const hi: number = Math.min(a.endWeek, b.endWeek);
+  if (lo > hi) {
+    return null;
+  }
+  const parity: number | null = a.type === 1 || b.type === 1 ? 1
+    : (a.type === 2 || b.type === 2 ? 2 : null);
+  let first: number = -1;
+  let last: number = -1;
+  for (let week = lo; week <= hi; week++) {
+    if (weekHits(week, a.type) && weekHits(week, b.type)) {
+      if (first < 0) {
+        first = week;
+      }
+      last = week;
+    }
+  }
+  if (first < 0) {
+    return null;
+  }
+  const w: CommonWeeks = new CommonWeeks();
+  w.first = first;
+  w.last = last;
+  w.parity = parity;
+  return w;
+}
+
+/** 节次交集文案: 单节 "5", 连节 "3-4" */
+function nodeRangeTextOf(draft: CourseEntity, s: CourseEntity): string {
+  const r: NodeRange | null = nodeIntersection(draft, s);
+  if (r === null) {
+    return '';
+  }
+  return r.lo === r.hi ? String(r.lo) : String(r.lo) + '-' + String(r.hi);
+}
+
+/** 周文案: 「第1-16周」/「第5-8周」/「单周 第1-15周」/「双周 第2-14周」/单周点「第5周」 */
+function weekTextOf(weeks: CommonWeeks): string {
+  const range: string = weeks.first === weeks.last
+    ? String(weeks.first)
+    : String(weeks.first) + '-' + String(weeks.last);
+  const prefix: string = weeks.parity === 1 ? '单周 '
+    : (weeks.parity === 2 ? '双周 ' : '');
+  return prefix + '第' + range + '周';
+}
+
+/**
+ * 一对课的重叠判定 + 分钟级重叠信息:
+ * 两课都能解析出真实时间区间 → 分钟域半开区间相交并给出重叠起止/时长;
+ * 任一解析失败 → 回落节点区间判定 (数据脏时保守), 重叠字段留空/0。
+ */
+function hitOf(a: CourseEntity, b: CourseEntity, timeJson: string): DetailHit | null {
+  const weeks: CommonWeeks | null = commonWeeks(a, b);
+  if (weeks === null) {
+    return null;
+  }
+  const hit: DetailHit = new DetailHit();
+  hit.s = b;
+  hit.weeks = weeks;
+  const ivA: ConflictInterval | null = realIntervalOf(a, timeJson);
+  const ivB: ConflictInterval | null = realIntervalOf(b, timeJson);
+  if (ivA !== null && ivB !== null) {
+    const lo: number = Math.max(ivA.lo, ivB.lo);
+    const hi: number = Math.min(ivA.hi, ivB.hi);
+    if (lo >= hi) {
+      return null;
+    }
+    hit.overlapStartText = minutesToClock(lo);
+    hit.overlapEndText = minutesToClock(hi);
+    hit.overlapMinutes = hi - lo;
+  } else if (!nodesOverlap(a, b)) {
+    return null;
+  }
+  return hit;
+}
+
+/**
+ * 找出草稿与存量课的全部冲突 (同 day + 真实时间区间相交 + 公共上课周)。
+ * 每对 (草稿, 存量) 至多一条明细; 按存量课真实节点位置升序 (表单从上往下读)。
+ * dayNames 传 null 用 DEFAULT_DAY_NAMES; timeJson 缺省 DEFAULT_TIME_JSON。
+ */
+export function draftConflictDetails(
+  drafts: CourseEntity[],
+  stored: CourseEntity[],
+  dayNames: string[] | null,
+  timeJson: string = DEFAULT_TIME_JSON,
+  ctx?: Context): ConflictDetailItem[] {
+  if (drafts.length === 0 || stored.length === 0) {
+    return [];
+  }
+  const names: string[] = dayNames !== null ? dayNames
+    : (ctx !== undefined ? getDefaultDayNames(ctx) : emptyDayNames());
+  const normalizedDrafts: CourseEntity[] = [];
+  for (const d of drafts) {
+    normalizedDrafts.push(normalizedForCompare(d, timeJson));
+  }
+  const normalizedStored: CourseEntity[] = [];
+  for (const s of stored) {
+    normalizedStored.push(normalizedForCompare(s, timeJson));
+  }
+  const byDay: Map<number, CourseEntity[]> = new Map<number, CourseEntity[]>();
+  for (const s of normalizedStored) {
+    const bucket: CourseEntity[] | undefined = byDay.get(s.day);
+    if (bucket === undefined) {
+      byDay.set(s.day, [s]);
+    } else {
+      bucket.push(s);
+    }
+  }
+  const out: ConflictDetailItem[] = [];
+  for (let idx = 0; idx < drafts.length; idx++) {
+    const draft: CourseEntity = drafts[idx];
+    const nDraft: CourseEntity = normalizedDrafts[idx];
+    const candidates: CourseEntity[] | undefined = byDay.get(nDraft.day);
+    if (candidates === undefined) {
+      continue;
+    }
+    const hits: DetailHit[] = [];
+    for (const s of candidates) {
+      const hit: DetailHit | null = hitOf(nDraft, s, timeJson);
+      if (hit !== null) {
+        hits.push(hit);
+      }
+    }
+    hits.sort((h1: DetailHit, h2: DetailHit): number => h1.s.startNode - h2.s.startNode);
+    for (const hit of hits) {
+      const item: ConflictDetailItem = new ConflictDetailItem();
+      item.existingName = hit.s.courseName;
+      item.draftName = draft.courseName;
+      item.day = draft.day;
+      const di: number = draft.day - 1;
+      item.dayText = di >= 0 && di < names.length ? names[di] : '';
+      item.nodeRangeText = nodeRangeTextOf(nDraft, hit.s);
+      item.weekText = weekTextOf(hit.weeks);
+      item.overlapStartText = hit.overlapStartText;
+      item.overlapEndText = hit.overlapEndText;
+      item.overlapMinutes = hit.overlapMinutes;
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+/** 保存时冲突报告底部弹层 — 逐行列出冲突明细, 仍然保存 / 返回修改
+ *  (对齐 Android AddCourseScreen 保存时冲突 AlertDialog; 宿主在保存动作处调用) */
+@Component
+export struct ConflictReportSheet {
+  @Prop visible: boolean = false;
+  @Prop details: ConflictDetailItem[] = [];
+  @Prop isDark: boolean = false;
+  /** true = 用全量模板 (含草稿课名 + 重叠区间 + 时长); false = Android 同源 4 占位模板 */
+  @Prop useFullTemplate: boolean = false;
+  onSaveAnyway?: () => void;
+  onGoBack?: () => void;
+  onDismiss?: () => void;
+
+  private lineOf(item: ConflictDetailItem): string {
+    return formatDetail(item, this.useFullTemplate
+      ? getContext(this).resourceManager.getStringSync($r('app.string.cmp_conflict_line_full'))
+      : getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_line')));
+  }
+
+  private fireSaveAnyway(): void {
+    const cb: (() => void) | undefined = this.onSaveAnyway;
+    if (cb !== null && cb !== undefined) {
+      cb();
+    }
+  }
+
+  private fireGoBack(): void {
+    const cb: (() => void) | undefined = this.onGoBack;
+    if (cb !== null && cb !== undefined) {
+      cb();
+    }
+  }
+
+  private fireDismiss(): void {
+    const cb: (() => void) | undefined = this.onDismiss;
+    if (cb !== null && cb !== undefined) {
+      cb();
+    }
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      if (!this.visible) {
+        Blank()
+      } else {
+        // 全屏遮罩, 点击 = 取消 (同 返回修改 语义通道, 由宿主决定)
+        Column()
+          .width('100%')
+          .height('100%')
+          .onClick((): void => { this.fireDismiss(); })
+        Column() {
+          Text($r('app.string.conflict_detail_title'))
+            .fontSize(16)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(colors(this.isDark).onSurface)
+          Text($r('app.string.cmp_conflict_sheet_sub'))
+            .fontSize(12)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .margin({ top: 4 })
+          Scroll() {
+            Column() {
+              ForEach(this.details, (item: ConflictDetailItem, idx: number) => {
+                Text(this.lineOf(item))
+                  .fontSize(13)
+                  .fontColor(colors(this.isDark).onSurface)
+                  .width('100%')
+                  .padding({ top: 6, bottom: 6 })
+              }, (item: ConflictDetailItem, idx: number) => `rpt-${idx}`)
+            }
+              .width('100%')
+          }
+            .height(280)
+            .margin({ top: 12 })
+          Row({ space: 12 }) {
+            Button($r('app.string.conflict_detail_go_back'))
+              .layoutWeight(1)
+              .height(40)
+              .backgroundColor(colors(this.isDark).surfaceContainer)
+              .fontColor(colors(this.isDark).onSurface)
+              .fontSize(14)
+              .onClick((): void => { this.fireGoBack(); })
+            Button($r('app.string.conflict_detail_save_anyway'))
+              .layoutWeight(1)
+              .height(40)
+              .backgroundColor(colors(this.isDark).primary)
+              .fontColor(colors(this.isDark).onPrimary)
+              .fontSize(14)
+              .onClick((): void => { this.fireSaveAnyway(); })
+          }
+            .width('100%')
+            .margin({ top: 16 })
+        }
+          .width('100%')
+          .borderRadius({ topLeft: 24, topRight: 24 })
+          .backgroundColor(colors(this.isDark).surface)
+          .padding({ left: 16, right: 16, top: 16, bottom: 32 })
+      }
+    }
+      .width('100%')
+      .height('100%')
+      .backgroundColor('#40000000')
+  }
+}
