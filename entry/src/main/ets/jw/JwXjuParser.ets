@@ -1,0 +1,11 @@
+import { JwCourse } from './JwCourse';
+import { WakeUpMarkerParser } from './JwKingoParser';
+
+/**
+ * Port of the Android JwXjuParser.kt.
+ */
+export class JwXjuParser extends WakeUpMarkerParser {
+  constructor(source: string) {
+    super(source, ['xju', 'dgData', 'contentParent_dgData', 'kx']);
+  }
+}
