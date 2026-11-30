@@ -13,3 +13,6 @@ export { PillNavigationBar } from './PillNavigationBar';
 export { SegmentedSwitcher } from './SegmentedSwitcher';
 export { DatePickerField, TimePickerField } from './DateTimePickers';
 export { NavItem } from './PillNavigationBar';
+export { SinglePageTabContent } from './TabPage';
+export { DialogActionButtons } from './DialogActionButtons';
+export { NavIconMotionKey } from './NavIconMotion';
