@@ -46,8 +46,10 @@ const LEDGER_FILE: string = 'sleepy_calendar_alarm_ledger';
 /** 账本键 */
 const LEDGER_KEY: string = 'calendar_alarm_reminder_ids';
 
-/** 闹钟通知 id 基址 — 与 CourseNotificationScheduler 的 2000 段错开 */
-const NOTIFY_CALENDAR_ALARM_BASE: number = 5000;
+/** 日历闹钟通知 id 基址 — 5,000,000 起与课前提醒段 [2000, 902000) 互斥:
+ *  旧基址 5000 与课前段哈希空间重叠, 排程/撤销按 reminderId 清扫时会互相误伤
+ *  (2026-11-30 归因修复, 旧段残留由账本照常撤除)。 */
+const NOTIFY_CALENDAR_ALARM_BASE: number = 5000000;
 /** 通知 id 哈希空间 */
 const NOTIFY_ID_SPACE: number = 900000;
 

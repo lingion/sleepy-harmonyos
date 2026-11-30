@@ -162,6 +162,17 @@ export class CourseNotificationScheduler {
     try {
       const reminders = await reminderAgentManager.getAllValidReminders();
       for (const r of reminders) {
+        // 只撤本模块名下的通知 — 所有权按 notificationId 判:
+        // 每日摘要 1001 / 明日预告 1002 / 课前段 [2000, 902000);
+        // 日历闹钟段 [5000000, 5900000) 与未知条目不得误伤 (2026-11-30 归因修复)
+        // notificationId 在 SDK 类型上是可选字段(number | undefined), 无值视为非本模块
+        const nid: number = r.reminderReq.notificationId ?? -1;
+        const mine: boolean = nid === NOTIFY_DAILY || nid === NOTIFY_TOMORROW_DAILY ||
+          (nid >= NOTIFY_BEFORE_CLASS_BASE &&
+            nid < NOTIFY_BEFORE_CLASS_BASE + BEFORE_CLASS_ID_SPACE);
+        if (!mine) {
+          continue;
+        }
         try {
           await reminderAgentManager.cancelReminder(r.reminderId);
         } catch (error) {
