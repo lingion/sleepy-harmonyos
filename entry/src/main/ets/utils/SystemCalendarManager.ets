@@ -51,7 +51,9 @@ import { util } from '@kit.ArkTS';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { effectiveCourseTime } from './TimeTableUtils';
 import { CalendarImportRecordEntity } from '../model/CalendarImportRecordData';
-import { AppPrefs } from './AppPrefs';
+import { AppPrefs, getHolidayTransfers } from './AppPrefs';
+import { HolidayTransferOps } from './HolidayTransferOps';
+import { HolidayTransferEntry } from './WeekDisplayResolver';
 import resourceManager from '@ohos.resourceManager';
 
 const TAG: string = 'SystemCalendarManager';
@@ -531,8 +533,11 @@ export class SystemCalendarManager {
     options: CalendarImportOptions,
     today: Date = new Date()
   ): CalendarImportPreview {
-    const range: DateRange = this.selectedDateRange(table, options.range, today);
-    const built: SpecBundle = this.buildEventSpecs(table, courses, options, range.from, range.until);
+    // 调休映射 — 对齐 Android SystemCalendarManager.kt:123 (applyHolidayTransfers 闸门)
+    const transfers: HolidayTransferEntry[] = options.applyHolidayTransfers
+      ? getHolidayTransfers(this.context, table.id) : [];
+    const range: DateRange = this.selectedDateRange(table, options.range, today, transfers);
+    const built: SpecBundle = this.buildEventSpecs(table, courses, options, range.from, range.until, transfers);
     const alarmKeys: Map<string, string> = firstPeriodAlarmKeys(built.specs);
     const rows: CalendarImportPreviewRow[] = [];
     for (const spec of built.specs) {
@@ -598,7 +603,10 @@ export class SystemCalendarManager {
       return result;
     }
 
-    const built: SpecBundle = this.buildEventSpecs(table, courses, options, from, until);
+    // 调休映射 — 对齐 Android SystemCalendarManager.kt:378 (applyHolidayTransfers 闸门)
+    const transfers: HolidayTransferEntry[] = options.applyHolidayTransfers
+      ? getHolidayTransfers(this.context, table.id) : [];
+    const built: SpecBundle = this.buildEventSpecs(table, courses, options, from, until, transfers);
     const alarmKeys: Map<string, string> = firstPeriodAlarmKeys(built.specs);
     result.skippedInvalidTime = built.invalid;
 
@@ -904,23 +912,51 @@ export class SystemCalendarManager {
   // ─── 内部: 事件规格计算 ──────────────────────────────────
 
   /**
-   * 选定日期范围 — 对齐 Android SystemCalendarManager.selectedDateRange。
-   *
-   * 鸿蒙无调课表, 故 effectiveEnd 就是学期结束日。
+   * 选定日期范围 — 对齐 Android SystemCalendarManager.selectedDateRange (:355-367):
+   * 学期范围向补班日 (sourceDate 在学期内的 targetDate) 扩边。
    */
   private selectedDateRange(
     table: TimeTableEntity,
     range: CalendarImportRange,
-    today: Date
+    today: Date,
+    transfers: HolidayTransferEntry[]
   ): DateRange {
     const parsedStart: Date | null = parseDate(table.startDate);
     const semesterStart: Date = parsedStart === null ? new Date(today.getTime()) : mondayOf(parsedStart);
     const semesterEnd: Date = new Date(semesterStart.getTime());
     semesterEnd.setDate(semesterEnd.getDate() + table.maxWeek * 7);
 
-    const effectiveEnd: Date = semesterEnd;
+    // validTargets = sourceDate 在学期内的映射补班日 — 对齐 Android :356-358
+    let maxTarget: Date | null = null;
+    let minTarget: Date | null = null;
+    for (const t of transfers) {
+      const sd: Date | null = parseDate(t.sourceDate);
+      if (sd === null || semesterStatus(table.startDate, table.maxWeek, sd)
+        !== CalendarSemesterStatus.IN_RANGE) {
+        continue;
+      }
+      const td: Date | null = parseDate(t.targetDate);
+      if (td === null) {
+        continue;
+      }
+      const tdPlus: Date = new Date(td.getTime());
+      tdPlus.setDate(tdPlus.getDate() + 1);
+      if (maxTarget === null || tdPlus.getTime() > maxTarget.getTime()) {
+        maxTarget = tdPlus;
+      }
+      if (minTarget === null || td.getTime() < minTarget.getTime()) {
+        minTarget = td;
+      }
+    }
+    // effectiveEnd = max(学期结束, 最大补班日+1); start 可前探到最早补班日 — Android :359-360
+    const effectiveEnd: Date = maxTarget !== null && maxTarget.getTime() > semesterEnd.getTime()
+      ? maxTarget : semesterEnd;
     let start: Date = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    if (start.getTime() < semesterStart.getTime()) start = new Date(semesterStart.getTime());
+    const lowerBound: Date = minTarget !== null && minTarget.getTime() < semesterStart.getTime()
+      ? minTarget : semesterStart;
+    if (start.getTime() < lowerBound.getTime()) {
+      start = new Date(lowerBound.getTime());
+    }
 
     let requestedEnd: Date;
     if (range === CalendarImportRange.NEXT_WEEK) {
@@ -936,16 +972,18 @@ export class SystemCalendarManager {
   }
 
   /**
-   * 展开事件规格 — 对齐 Android SystemCalendarManager.buildEventSpecs。
-   *
-   * 鸿蒙无调课映射, 故 courseDate 恒等于 date, transferred 恒 false。
+   * 展开事件规格 — 对齐 Android SystemCalendarManager.buildEventSpecs (:369-430):
+   * 每日先 ops.courseDateForDate / ops.coursesForDate 按映射取课 (:378-383),
+   * courseDate = fixedDate ? 当日 : (sourceDate ?? 当日), week/星期取自 courseDate,
+   * 非映射日 (sourceDate != date 且非 fixedDate) 的行加「调课安排」标记。
    */
   private buildEventSpecs(
     table: TimeTableEntity,
     courses: CourseEntity[],
     options: CalendarImportOptions,
     from: Date,
-    until: Date
+    until: Date,
+    transfers: HolidayTransferEntry[]
   ): SpecBundle {
     const specs: EventSpec[] = [];
     let invalid: number = 0;
@@ -959,13 +997,19 @@ export class SystemCalendarManager {
     const cursor: Date = new Date(from.getTime());
     while (cursor.getTime() < until.getTime()) {
       const dateText: string = formatCalendarDate(cursor);
-      const week: number = currentWeek(table.startDate, cursor);
-      const dayOfWeek: number = cursor.getDay() === 0 ? 7 : cursor.getDay();
-
-      const selected: CourseEntity[] = this.coursesForDate(
-        dateText, dayOfWeek, week, table, courses);
+      // 调休映射取课 — 对齐 Android :379-383 (courseDateForDate + coursesForDate)
+      const sourceDate: string | null = HolidayTransferOps.courseDateForDate(dateText, transfers);
+      const selected: CourseEntity[] = HolidayTransferOps.coursesForDate(
+        dateText, table.startDate, table.maxWeek, courses, transfers);
 
       for (const course of selected) {
+        // courseDate = fixedDate 精确日; 否则映射源日; 再否则当日 — 对齐 Android :385
+        const courseDate: string = course.fixedDate !== null && course.fixedDate !== undefined
+          ? dateText : (sourceDate !== null ? sourceDate : dateText);
+        const courseD: Date | null = parseDate(courseDate);
+        const week: number = currentWeek(table.startDate, courseD !== null ? courseD : cursor);
+        const classDay: number = (courseD !== null ? courseD : cursor).getDay() === 0
+          ? 7 : (courseD !== null ? courseD : cursor).getDay();
         const interval: [string, string] | null = effectiveCourseTime(
           course.isIrregularTime, course.startTime, course.endTime,
           course.startNode, course.step, table.timeJson);
@@ -985,6 +1029,9 @@ export class SystemCalendarManager {
         const endEpoch: number = dayStart.getTime() + endMin * 60 * 1000;
 
         const marker: string = `${SLEEPY_MARKER_PREFIX}${table.id}:${course.id}:${dateText}`;
+        // 非映射日且非 fixedDate → 该行按映射源日课表写入, 加调课标记 — 对齐 Android :398
+        const transferred: boolean = (course.fixedDate === null || course.fixedDate === undefined)
+          && sourceDate !== dateText;
 
         const spec: EventSpec = new EventSpec();
         spec.course = course;
@@ -994,7 +1041,7 @@ export class SystemCalendarManager {
         spec.end = interval[1];
         spec.title = course.courseName;
         spec.location = course.room;
-        spec.description = buildEventDescription(course, week, marker);
+        spec.description = buildEventDescription(course, week, marker, transferred, classDay);
         spec.key = `${table.id}:${course.id}:${dateText}`;
         spec.reminderMinutes = reminder;
         spec.startEpochMs = startEpoch;
@@ -1008,34 +1055,6 @@ export class SystemCalendarManager {
       cursor.setDate(cursor.getDate() + 1);
     }
     return { specs: specs, invalid: invalid };
-  }
-
-  /**
-   * 某天的课程 — 对齐 Android HolidayTransferOps.coursesForDate 的无调课退化版。
-   *
-   * fixedDate 命中的课 + 自然星期命中且在周次范围内的课。
-   */
-  private coursesForDate(
-    dateText: string,
-    dayOfWeek: number,
-    week: number,
-    table: TimeTableEntity,
-    courses: CourseEntity[]
-  ): CourseEntity[] {
-    const dayDate: Date | null = parseDate(dateText);
-    const inSemester: boolean = semesterStatus(
-      table.startDate, table.maxWeek, dayDate ?? new Date()) === CalendarSemesterStatus.IN_RANGE;
-    const result: CourseEntity[] = [];
-    for (const c of courses) {
-      if (c.fixedDate === dateText) {
-        result.push(c);
-        continue;
-      }
-      if (inSemester && c.fixedDate === null && c.day === dayOfWeek && c.inWeek(week)) {
-        result.push(c);
-      }
-    }
-    return result;
   }
 }
 
@@ -1080,13 +1099,21 @@ function toExisting(ev: calendarManager.Event): ExistingEvent {
   return snap;
 }
 
-/** 事件描述 — 对齐 Android buildEventSpecs 里的 description 拼装 */
-function buildEventDescription(course: CourseEntity, week: number, marker: string): string {
+/** 事件描述 — 对齐 Android buildEventSpecs 里的 description 拼装 (含调课标记) */
+function buildEventDescription(course: CourseEntity, week: number, marker: string,
+  transferred: boolean, classDay: number): string {
   let desc: string = `第${week}周 · 第${course.startNode}—${course.startNode + course.step - 1}节`;
   if (course.teacher.length > 0) desc += `\n教师：${course.teacher}`;
   if (course.note.length > 0) desc += `\n备注：${course.note}`;
+  if (transferred) desc += `\n调课安排：按${chineseDay(classDay)}课程`;
   desc += `\n${marker}`;
   return desc;
+}
+
+/** 星期几 → 「周一」…「周日」 — 对齐 Android DateUtils.chineseDay */
+function chineseDay(day: number): string {
+  const names: string[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  return names[(day >= 1 && day <= 7) ? day - 1 : 0];
 }
 
 /**

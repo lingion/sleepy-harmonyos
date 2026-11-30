@@ -34,9 +34,12 @@ export class HolidayTransferEntry {
   sourceDate: string = '';
   /** 补班日 (yyyy-MM-dd) */
   targetDate: string = '';
-  constructor(sourceDate: string, targetDate: string) {
+  /** 所属节假日段 id (展示归属, 不参与判定) — 对齐 Android segmentId */
+  segmentId: string = '';
+  constructor(sourceDate: string, targetDate: string, segmentId: string = '') {
     this.sourceDate = sourceDate;
     this.targetDate = targetDate;
+    this.segmentId = segmentId;
   }
 }
 

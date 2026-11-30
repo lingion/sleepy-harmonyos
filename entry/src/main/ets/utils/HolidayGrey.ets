@@ -18,8 +18,9 @@
  *   3. 灰显样式为 strikethrough → 文字加 .decoration({ type: TextDecorationType.LineThrough })
  *
  * 与 Android 的差异(必须让调用方知晓):
- *   - Android 的「放假日 → 补班日」调课映射(issue#44 的永不灰豁免)在鸿蒙端没有数据源,
- *     所以鸿蒙端不实现该豁免。详见 utils/HolidayRules.ets 灰显段的头注释。
+ *   - issue#44 调休映射豁免已接通: greyDaysForTableWeek 传 tableId 时拉取该表映射,
+ *     映射放假日永不灰, 映射补班日周末豁免 (Android weekGreyDays 传 state.transfers 同口径);
+ *     不传 tableId(如小组件单日 isGreyDate) = 不感知映射, 行为与旧版一致。
  */
 
 import { Context } from '@kit.AbilityKit';
@@ -30,9 +31,11 @@ import {
   readHolidayOverrides,
   shouldGreyDate
 } from './HolidayRules';
+import { HolidayTransferEntry } from './WeekDisplayResolver';
 import {
   HOLIDAY_STYLE_STRIKETHROUGH,
   getHolidayStyle,
+  getHolidayTransfers,
   isHolidayIgnoreWorkday,
   isHolidayGreyHoliday,
   isHolidayGreyWeekend
@@ -65,23 +68,27 @@ export function holidayOverrides(context: Context): HolidayOverrideEntry[] {
 
 /**
  * 某课表某周里要置灰的星期几 — 对齐 Android SchedulePresentationCache.weekGreyDays
- * (SchedulePresentationCache.kt:112) 的返回值语义。
+ * (SchedulePresentationCache.kt:112) 的返回值语义, 含 issue#44 映射豁免。
  *
  * @param context 页面 context
  * @param startDate 课表起始日期 "yyyy-MM-dd"
  * @param week 周次, 1 起
+ * @param tableId 课表 id; >= 0 时拉取该表调休映射参与豁免 (Android tableId 同义), 默认 -1 不感知
  * @returns 星期几集合 (1=周一 ... 7=周日); 空集 = 本周不灰
  */
 export function greyDaysForTableWeek(
   context: Context,
   startDate: string,
-  week: number
+  week: number,
+  tableId: number = -1
 ): Set<number> {
   const options: HolidayGreyOptions = holidayGreyOptions(context);
   if (!options.greyHoliday && !options.greyWeekend) {
     return new Set<number>();
   }
-  return greyDaysForWeek(startDate, week, holidayOverrides(context), options);
+  const transfers: HolidayTransferEntry[] =
+    tableId >= 0 ? getHolidayTransfers(context, tableId) : [];
+  return greyDaysForWeek(startDate, week, holidayOverrides(context), options, transfers);
 }
 
 /**

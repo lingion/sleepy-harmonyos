@@ -448,7 +448,8 @@ export class CourseNotificationScheduler {
     const dndEnabled: boolean = ClassDndScheduler.isEnabled(this.context);
     let intervals: ClassInterval[] = [];
     if (dndEnabled) {
-      intervals = ClassDndScheduler.buildIntervals(table, coursesByDow, allowDate);
+      // issue#44: 勿扰窗口走映射口径取课 (补班日覆盖挪来的课, 放假日不排)
+      intervals = ClassDndScheduler.buildIntervals(this.context, table, allCourses, allowDate);
     }
 
     const published: number[] = [];

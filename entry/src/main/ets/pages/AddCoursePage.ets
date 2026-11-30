@@ -11,8 +11,10 @@ import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { CourseOccurrences } from '../model/CourseOccurrence';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
-import { AppPrefs } from "../utils/AppPrefs";
+import { AppPrefs, getHolidayTransfers } from "../utils/AppPrefs";
 import { DateUtils } from '../utils/DateUtils';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
+import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { TimeTableUtils } from '../utils/TimeTableUtils';
 
@@ -508,10 +510,21 @@ struct AddCoursePage {
     }
 
     // 冲突闸门 — 对齐 Android AddCourseScreen.kt:536-541: 保存前 CourseOccurrences.conflictDetails
-    // (整学期日历口径, 无调休退化), 有冲突先弹「仍然保存 / 返回修改」, 返回修改即中断。
+    // (整学期日历口径), 有冲突先弹「仍然保存 / 返回修改」, 返回修改即中断。
+    // 组编辑沿用既有映射语义; 新建课才走调休询问链 — 对齐 Android :531/:535。
+    let resolved: CourseEntity[] = drafts;
     if (this.table !== null) {
+      const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), this.tableId);
+      if (this.editingCourse === null) {
+        const chosen: CourseEntity[] | null = await OccurrenceSaveDialogs.destinations(
+          getContext(this), drafts, this.table, transfers);
+        if (chosen === null) {
+          return;
+        }
+        resolved = chosen;
+      }
       const existing: CourseEntity[] = await this.repo.getCourses(this.tableId);
-      const lines: string[] = CourseOccurrences.conflictDetails(drafts, existing, this.table);
+      const lines: string[] = CourseOccurrences.conflictDetails(resolved, existing, this.table, transfers);
       if (lines.length > 0) {
         const res: promptAction.ShowDialogSuccessResponse = await promptAction.showDialog({
           title: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_title')),
@@ -527,12 +540,13 @@ struct AddCoursePage {
       }
     }
 
-    // Kotlin lines 416-438: save to DB
+    // Kotlin lines 416-438: save to DB (落 resolved — destinations 可能改写草稿,
+    // 对齐 Android AddCourseScreen.kt:541 saveCourseDraft(resolved, ...))
     if (this.editingCourse) {
       const gid: string = this.editingCourse.groupId;
       await this.repo.updateCourseGroup(
         this.tableId, gid,
-        drafts.map((c: CourseEntity): CourseEntity => {
+        resolved.map((c: CourseEntity): CourseEntity => {
           c.groupId = gid;
           return c;
         })
@@ -540,7 +554,7 @@ struct AddCoursePage {
     } else {
       const gid: string = randomUUID();
       await this.repo.insertCourses(
-        drafts.map((c: CourseEntity): CourseEntity => {
+        resolved.map((c: CourseEntity): CourseEntity => {
           c.groupId = gid;
           return c;
         })

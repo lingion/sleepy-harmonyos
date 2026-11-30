@@ -76,6 +76,7 @@ import {
   setCalendarTargetId
 } from '../utils/CalendarPrefs';
 import { CalendarAlarmScheduler } from '../utils/CalendarAlarmScheduler';
+import { getHolidayTransfers } from '../utils/AppPrefs';
 
 // ─── 常量 ────────────────────────────────────────────────────
 
@@ -116,8 +117,10 @@ export struct CalendarImportDialog {
   @State selectedCalendarId: number = -1;
   /** 导入范围 */
   @State range: CalendarImportRange = CalendarImportRange.NEXT_WEEK;
-  /** 是否应用调课(鸿蒙端暂不显示, 保留状态以便将来接回) */
+  /** 是否应用调课 — 开关行见 build 区 (对齐 Android CalendarImportDialog.kt:196-205) */
   @State transfersEnabled: boolean = false;
+  /** 有无调休映射 — 对齐 Android CalendarImportDialog.kt:195 hasTransfers (有才显示开关行) */
+  @State hasTransfers: boolean = false;
   /** 是否加普通提醒 */
   @State reminderEnabled: boolean = true;
   /** 普通提醒提前分钟数(字符串, 与 Android 一致用字符串存) */
@@ -159,6 +162,8 @@ export struct CalendarImportDialog {
     this.selectedCalendarId = getCalendarTargetId(this.context);
     this.range = getCalendarImportRange(this.context);
     this.transfersEnabled = isCalendarApplyTransfers(this.context);
+    // 有无调休映射 — 对齐 Android CalendarImportDialog.kt:195 (remember(table.id))
+    this.hasTransfers = getHolidayTransfers(this.context, this.table.id).length > 0;
     const reminder: number | null = getCalendarReminderMinutes(this.context);
     this.reminderEnabled = reminder !== null;
     this.reminderMinutes = String(reminder === null ? 15 : reminder);
@@ -590,6 +595,13 @@ export struct CalendarImportDialog {
               .padding(12)
               .borderRadius(14)
               .backgroundColor(colors(this.isDark).surfaceContainer);
+
+              // 调课映射开关 — 对齐 Android CalendarImportDialog.kt:196-205
+              // (有映射才显示; 切换写偏好并作废预览)
+              if (this.hasTransfers) {
+                this.ToggleRow(getContext(this).resourceManager.getStringSync($r('app.string.calendar_apply_transfers')), this.transfersEnabled,
+                  (value: boolean): void => { this.toggleTransfers(value); });
+              }
 
               // 普通提醒
               this.ToggleRow(getContext(this).resourceManager.getStringSync($r('app.string.calendar_normal_reminder')), this.reminderEnabled,

@@ -14,7 +14,6 @@
  * updateCourse/insertCourse/deleteCourse 原语组合 (差异见任务报告)。
  *
  * 平台差异 (Android 有、鸿蒙端没有):
- *   - 调休基础设施: destinations() 调休询问链不移植 (无 transfers)。
  *   - 原生 RangeSlider: ArkUI SDK 无双头滑杆 (grep SDK 仅 slider.d.ts 单头),
  *     节次区间退化为 NumberStepper 对 (起始节次/连续节数)。
  */
@@ -26,6 +25,10 @@ import {
 } from '../model/CourseOccurrence';
 import { effectiveCourseTime, parseTimeSlotRows } from '../utils/TimeTableUtils';
 import { semesterStatus, SemesterStatus } from '../utils/DateUtils';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
+import { HolidayTransferOps } from '../utils/HolidayTransferOps';
+import { getHolidayTransfers } from '../utils/AppPrefs';
+import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { colors } from '../theme/Theme';
 
 /** 无效 HH:mm 判定 (手工解析, 禁 regex)。 */
@@ -168,6 +171,14 @@ export struct OccurrenceEditorSheet {
     this.busy = true;
     this.error = '';
     try {
+      // 删除同样受映射未变守卫 — 对齐 Android OccurrenceEditor.save(delete=true) 的
+      // :81-83 前置校验 (映射变了 → 原单次已不在该日期, 拒绝保存)。
+      const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), table.id);
+      const mappedDelete: string | null = HolidayTransferOps.courseDateForDate(occ.displayDate, transfers);
+      if (occ.course.fixedDate === null && mappedDelete !== occ.sourceDate) {
+        this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_transfer_changed'));
+        return;
+      }
       const saved: boolean = await this.writeOccurrence(occ, null, table);
       if (saved) {
         this.close();
@@ -198,7 +209,14 @@ export struct OccurrenceEditorSheet {
     try {
       const course: CourseEntity = occ.course;
       const snapshot: CourseEntity[] = await repo.getCourses(table.id);
-      // (Android 此处校验调休映射未变 — 鸿蒙端无调休基础设施, 跳过)
+      // 调休映射读取 + 未变守卫 — 对齐 Android OccurrenceEditor.save (:81-83):
+      // 打开期间映射被改 → 原单次课已不在该日期, 拒绝保存 (occurrence_transfer_changed)。
+      const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), table.id);
+      const mapped: string | null = HolidayTransferOps.courseDateForDate(occ.displayDate, transfers);
+      if (course.fixedDate === null && mapped !== occ.sourceDate) {
+        this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_transfer_changed'));
+        return;
+      }
       // 目标日期: 与展示日相同或落在学期范围内
       const target: string = this.date;
       const targetIn: boolean = semesterStatus(table.startDate, table.maxWeek,
@@ -246,13 +264,23 @@ export struct OccurrenceEditorSheet {
       edited.room = savedRoom;
       const normalized: CourseEntity = edited.normalizeNode(table.timeJson);
       // A time-only edit retains the occurrence's provenance without asking to choose it again.
-      const replacement: CourseEntity = target === occ.displayDate
-        ? CourseOccurrences.atDate(normalized, occ.sourceDate, table, course.fixedDate !== null)
-        : CourseOccurrences.atDate(normalized, target, table, false);
+      let replacement: CourseEntity;
+      if (target === occ.displayDate) {
+        replacement = CourseOccurrences.atDate(normalized, occ.sourceDate, table, course.fixedDate !== null);
+      } else {
+        // 跨日保存走调休询问链 — 对齐 Android OccurrenceEditor.save (:115):
+        // destinations 返回 null = 用户取消 (保存中止, 不落库)。
+        const chosen: CourseEntity[] | null = await OccurrenceSaveDialogs.destinations(
+          getContext(this), [CourseOccurrences.atDate(normalized, target, table, false)], table, transfers);
+        if (chosen === null || chosen.length === 0) {
+          return;
+        }
+        replacement = chosen[0];
+      }
       const remaining: CourseEntity[] = CourseOccurrences.without(course, occ.sourceDate, table.startDate);
       const base: CourseEntity[] = snapshot.filter((c: CourseEntity): boolean => c.id !== course.id);
       const withRemaining: CourseEntity[] = base.concat(remaining);
-      const details: string[] = CourseOccurrences.conflictDetails([replacement], withRemaining, table);
+      const details: string[] = CourseOccurrences.conflictDetails([replacement], withRemaining, table, transfers);
       if (details.length > 0) {
         this.stagedReplacement = replacement;
         this.conflictLines = details.slice(0, 6);

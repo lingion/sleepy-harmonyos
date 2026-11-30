@@ -7,10 +7,10 @@
  * (内部经 DateUtils.currentWeek/dateOfWeek 与 Date 互转)。日期字符串均为本地
  * 日历日, 排序按字典序 = 时间序 (ISO 零填充)。
  *
- * 平台差异 (Android 有、鸿蒙端没有的基础设施, 移植时按无调休世界处理):
- *   - 调休映射 (HolidayTransferEntry / HolidayTransferOps): 鸿蒙端无此基础设施,
- *     resolve/without/atDate/dates/conflictDetails 全部按 transfers=[] 退化:
- *     resolve 的 source = fixedDate ?? 当日; dates 只含学期 1..maxWeek 全部日。
+ * 平台差异 (Android 有、鸿蒙端没有的基础设施):
+ *   - 调休映射 (HolidayTransferEntry / HolidayTransferOps): 已在 utils/
+ *     HolidayTransferOps.ets 1:1 移植; resolve/dates/conflictDetails 与
+ *     Android 同样接收 transfers 参数 (Kotlin CourseOccurrence.kt:49-98)。
  *   - TimeSlotRow.edgeClass (非常规槽位标记): 鸿蒙端 timeJson 不带 edge 标记,
  *     标准域判定按 1..maxContiguousFromOne 计算 (见 maxStandardNode)。
  *
@@ -23,6 +23,8 @@ import { CourseEntity, TimeTableEntity, NodeTime } from './ScheduleData';
 import { currentWeek, semesterStatus, SemesterStatus, dateOfWeek } from '../utils/DateUtils';
 import { effectiveCourseTime } from '../utils/TimeTableUtils';
 import { prefsContextOrNull } from '../utils/AppPrefs';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
+import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 
 /** Identifies the stored occurrence, independently of its projected day/node. */
 export class CourseOccurrence {
@@ -492,11 +494,18 @@ export class CourseOccurrences {
   }
 
   /**
-   * 解出某一天的单次课。鸿蒙端无调休映射: source = fixedDate ?? date
-   * (对齐 Kotlin resolve 走 courseDateForDate 的无 transfers 退化分支)。
+   * 解出某一天的单次课 — 对齐 Kotlin resolve (CourseOccurrence.kt:49-54):
+   * source = fixedDate ?? courseDateForDate(date, transfers); 均无 → null
+   * (该天被调休挪走的放假日没有本次课)。
    */
-  static resolve(course: CourseEntity, date: string): CourseOccurrence {
-    const source: string = course.fixedDate !== null ? course.fixedDate : date;
+  static resolve(course: CourseEntity, date: string,
+    transfers: HolidayTransferEntry[]): CourseOccurrence | null {
+    const source: string | null = course.fixedDate !== null
+      ? course.fixedDate
+      : HolidayTransferOps.courseDateForDate(date, transfers);
+    if (source === null) {
+      return null;
+    }
     return new CourseOccurrence(course, source, date);
   }
 
@@ -568,16 +577,19 @@ export class CourseOccurrences {
   }
 
   /**
-   * Dates used by both the save preview and conflict detection.
-   * 鸿蒙端无调休: 学期 1..maxWeek 全部 7 天, 升序去重
-   * (对齐 Kotlin dates 的无 transfers 分支)。
+   * Dates used by both the save preview and conflict detection, including
+   * cross-week transfers — 对齐 Kotlin dates (CourseOccurrence.kt:78-80):
+   * 学期 1..maxWeek 全部 7 天 + transfers 的全部 targetDate, 升序去重。
    */
-  static dates(table: TimeTableEntity): string[] {
+  static dates(table: TimeTableEntity, transfers: HolidayTransferEntry[]): string[] {
     const seen: Set<string> = new Set<string>();
     for (let week: number = 1; week <= table.maxWeek; week++) {
       for (let day: number = 1; day <= 7; day++) {
         seen.add(dateToIso(dateOfWeek(table.startDate, week, day)));
       }
+    }
+    for (const t of transfers) {
+      seen.add(t.targetDate);
     }
     const out: string[] = Array.from(seen);
     out.sort((a: string, b: string): number => {
@@ -590,28 +602,25 @@ export class CourseOccurrences {
   }
 
   /**
-   * 草稿在整张学期日历上的冲突明细行 (对齐 Kotlin conflictDetails, 无调休退化:
-   * projected = 当日周几一致且该周 inWeek 的行投影成单周行)。
+   * 草稿在整张学期日历上的冲突明细行 — 对齐 Kotlin conflictDetails
+   * (CourseOccurrence.kt:82-98, 含调休): 逐日 projected = coursesForDate(date,
+   * ..., transfers) 的行投影成单周行 (内容跟映射源日)。
    * 返回逐行文案: 「2026-03-02 · 周一 第3-4节 第1-16周 与「高数」冲突」。
    */
   static conflictDetails(drafts: CourseEntity[], stored: CourseEntity[],
-    table: TimeTableEntity): string[] {
+    table: TimeTableEntity, transfers: HolidayTransferEntry[]): string[] {
     const lines: string[] = [];
     const seen: Set<string> = new Set<string>();
-    for (const date of CourseOccurrences.dates(table)) {
+    for (const date of CourseOccurrences.dates(table, transfers)) {
       const week: number = currentWeek(table.startDate, isoToDate(date));
       const dow: number = isoDayOfWeek(date);
       const incoming: CourseEntity[] = [];
       const existing: CourseEntity[] = [];
-      for (const row of drafts) {
-        if (row.day === dow && row.inWeek(week)) {
-          incoming.push(CourseOccurrences.projectAt(row, dow, week));
-        }
+      for (const row of CourseOccurrences.projectedRows(drafts, date, table, transfers, week, dow)) {
+        incoming.push(row);
       }
-      for (const row of stored) {
-        if (row.day === dow && row.inWeek(week)) {
-          existing.push(CourseOccurrences.projectAt(row, dow, week));
-        }
+      for (const row of CourseOccurrences.projectedRows(stored, date, table, transfers, week, dow)) {
+        existing.push(row);
       }
       const details: ConflictDetail[] = draftConflictDetails(incoming, existing, table.timeJson).slice();
       for (let i: number = 0; i < incoming.length; i++) {
@@ -633,6 +642,18 @@ export class CourseOccurrences {
       }
     }
     return lines;
+  }
+
+  /** projected — 对齐 Kotlin conflictDetails 内的 projected(rows): 映射源日取课投影单周行 */
+  private static projectedRows(rows: CourseEntity[], date: string, table: TimeTableEntity,
+    transfers: HolidayTransferEntry[], week: number, dow: number): CourseEntity[] {
+    const selected: CourseEntity[] = HolidayTransferOps.coursesForDate(
+      date, table.startDate, table.maxWeek, rows, transfers);
+    const out: CourseEntity[] = [];
+    for (const row of selected) {
+      out.push(CourseOccurrences.projectAt(row, dow, week));
+    }
+    return out;
   }
 
   /** 单周投影行 (对齐 Kotlin projected 的 copy(day/week/type=0))。 */

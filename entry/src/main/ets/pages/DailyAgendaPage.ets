@@ -16,21 +16,22 @@
  *                    → buildDailyAgenda(跨课表合并同一次课)
  *
  * 平台差异(必须说清):
- *   1. Android 的 HolidayTransferOps 支持用户手填「调课」映射(源日期 → 目标日期),
- *      补班日会显示被调走那天的课。鸿蒙端没有这份数据源(AppPrefs 无 holiday_transfer_* 键),
- *      故议程按目标日期自己的星期/周次取课, 不做跨日调课。
- *   2. Android 用 DateUtils.currentWeek(把学期开始日归一到所在周周一)。
- *      鸿蒙 utils/DateUtils.currentWeek 不做这个归一, 故此处直接用
- *      widgets/CourseReminderWindow 的同口径实现。
+ *   1. 取课走 HolidayTransferOps.coursesForDate 映射口径 (Android DailyAgendaLoader.kt:27
+ *      经 repo.getCoursesForDate → ScheduleRepository.kt:746 → ops.coursesForDate 同源):
+ *      补班日显示被调走那天的课, 放假日为空, 未映射按目标日自然星期。
+ *      映射数据源 = AppPrefs holiday_transfer_* 键(per-table), 按表 getHolidayTransfers 拉取。
+ *   2. 周次/学期限定统一由 HolidayTransferOps.coursesForDate 内部 DateUtils 口径完成,
+ *      与全仓其他取课路径同源。
  */
 import { router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { CourseEntity, TimeTableEntity, parseNodes, NodeTime } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
-import { CourseReminderWindow } from '../widgets/CourseReminderWindow';
 import { HolidayReminderPolicy } from '../widgets/HolidayReminderPolicy';
-import { AppPrefs } from '../utils/AppPrefs';
+import { AppPrefs, getHolidayTransfers } from '../utils/AppPrefs';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
+import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 
 // ─── 路由参数 ─────────────────────────────────────────────────
@@ -74,18 +75,6 @@ function ymdNumber(date: Date): number {
   const mo: number = date.getMonth() + 1;
   const d: number = date.getDate();
   return y * 10000 + mo * 100 + d;
-}
-
-/** "yyyy-MM-dd" → Date */
-function parseYmd(text: string): Date {
-  const parts: string[] = text.split('-');
-  const y: number = Number(parts[0]);
-  const mo: number = Number(parts[1]);
-  const d: number = Number(parts[2]);
-  if (isNaN(y) || isNaN(mo) || isNaN(d)) {
-    return new Date(0);
-  }
-  return new Date(y, mo - 1, d);
 }
 
 /**
@@ -191,31 +180,19 @@ export function resolveReminderScope(tables: TimeTableEntity[]): boolean[] {
 }
 
 /**
- * 某表某天的课程 — 对齐 Android HolidayTransferOps.coursesForDate 的无调课退化版。
+ * 某表某天的课程 — 对齐 Android ScheduleRepository.getCoursesForDate
+ * (ScheduleRepository.kt:746 → ops.coursesForDate; DailyAgendaLoader.kt:27 同源)。
  *
- * fixedDate 命中的课 + 自然星期命中且在学期周次范围内的课。
- * 鸿蒙端没有调课映射数据源, 故 source 恒等于当天。
+ * 直接走 HolidayTransferOps.coursesForDate 映射口径:
+ * 补班日取源日的课, 放假日为空, 未映射按目标日自然星期。
  */
 export function coursesForDate(
   dateText: string,
-  dayOfWeek: number,
-  week: number,
   table: TimeTableEntity,
-  courses: CourseEntity[]
+  courses: CourseEntity[],
+  transfers: HolidayTransferEntry[]
 ): CourseEntity[] {
-  const inSemester: boolean =
-    CourseReminderWindow.isInSemester(table.startDate, table.maxWeek, parseYmd(dateText));
-  const result: CourseEntity[] = [];
-  for (const c of courses) {
-    if (c.fixedDate === dateText) {
-      result.push(c);
-      continue;
-    }
-    if (inSemester && c.fixedDate === null && c.day === dayOfWeek && c.inWeek(week)) {
-      result.push(c);
-    }
-  }
-  return result;
+  return HolidayTransferOps.coursesForDate(dateText, table.startDate, table.maxWeek, courses, transfers);
 }
 
 /**
@@ -356,7 +333,6 @@ struct DailyAgendaPage {
       throw new Error('repository not ready');
     }
     const dateText: string = formatDate(target);
-    const dayOfWeek: number = CourseReminderWindow.dayOfWeek(target);
 
     const tables: TimeTableEntity[] = await this.repo.getAllTables();
     const scope: boolean[] = resolveReminderScope(tables);
@@ -387,9 +363,9 @@ struct DailyAgendaPage {
           timeJson = period.effectiveTimeJson(ymdNumber(target));
         }
       }
-      const week: number = CourseReminderWindow.currentWeek(table.startDate, target);
       const all: CourseEntity[] = await this.repo.getCourses(table.id);
-      const courses: CourseEntity[] = coursesForDate(dateText, dayOfWeek, week, table, all);
+      const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), table.id);
+      const courses: CourseEntity[] = coursesForDate(dateText, table, all, transfers);
 
       // 开始/结束时间 — 对齐 Android buildDailyScheduleSummary + buildDailyAgenda 的 end 计算
       const nodeTimes: Map<number, NodeTime> = new Map<number, NodeTime>();

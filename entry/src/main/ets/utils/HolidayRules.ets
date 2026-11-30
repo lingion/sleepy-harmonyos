@@ -24,6 +24,7 @@
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { AppPrefs } from './AppPrefs';
+import { HolidayTransferEntry } from './WeekDisplayResolver';
 
 /**
  * 资源化取串兜底 — Context 未就绪或读取失败时返回空串, 不内置中文兜底字面量。
@@ -471,9 +472,8 @@ export function holidayKindLabel(kind: HolidayDateKind): string {
 // 与 Android 的差异(必须让调用方知晓):
 //   - Android 的 holidays 集合来自联网拉取的 holiday-calendar + 用户覆盖段;
 //     鸿蒙端的数据源是本文件的静态表(2024-2027) + 用户覆盖段, 见文件头注释。
-//   - Android 有「放假日 → 补班日」映射数据源(用户手填), 鸿蒙端没有,
-//     所以 dateHasTransfer 恒为 false, 鸿蒙端不实现该豁免分支。
-//     (鸿蒙端本来也没有调课映射数据, 不存在误灰的实际风险。)
+//   - issue#44 调休映射豁免已实现: 传入该表 transfers 后, 命中映射的放假日永不灰,
+//     映射 targetDate 并入补班日集合参与周末豁免 (Android shouldGrey :177-185 同口径)。
 
 /** 灰显判定所需的三个开关 — 对齐 Android decideGrey 的三个布尔入参 */
 export class HolidayGreyOptions {
@@ -492,23 +492,31 @@ export class HolidayGreyOptions {
 }
 
 /**
- * 单日灰显判定 — 对齐 Android HolidayManager.decideGrey (HolidayManager.kt:339)。
+ * 单日灰显判定 — 对齐 Android HolidayManager.decideGrey (HolidayManager.kt:339)
+ * 经 shouldGrey (:165-190) 的 tableId+transfers 入口。
  *
  * @param date 目标日期
  * @param overrides 用户覆盖段 (读自 KEY_HOLIDAY_OVERRIDES)
  * @param options 三个开关
+ * @param transfers 该课表的调休映射; 空 = 不感知映射 (Android tableId=null 同义)
  * @returns true = 该日应置灰
  */
 export function shouldGreyDate(
   date: Date,
   overrides: HolidayOverrideEntry[],
-  options: HolidayGreyOptions
+  options: HolidayGreyOptions,
+  transfers: HolidayTransferEntry[] = []
 ): boolean {
   // 两个开关都关 → 一律不灰 (Android HolidayManager.kt:130 的早退)
   if (!options.greyHoliday && !options.greyWeekend) return false;
 
   const year: number = date.getFullYear();
   const key: string = holidayDateKey(date);
+
+  // issue#44: 命中调休映射的放假日 = 那天要上课, 永不灰 (Android decideGrey:349)
+  for (const t of transfers) {
+    if (t.sourceDate === key) return false;
+  }
 
   // 法定节假日分支 — 对齐 Android decideGrey 的 "greyHoliday && date in holidays"
   if (options.greyHoliday) {
@@ -518,10 +526,14 @@ export function shouldGreyDate(
 
   // 周末分支 — 对齐 Android decideGrey 的 "greyWeekend && isWeekend(date)"
   if (options.greyWeekend && isWeekend(date)) {
-    // 补班日豁免 — 对齐 Android 的 "ignoreWorkday && date in workdays → 不灰"
+    // 补班日豁免 — 对齐 Android 的 "ignoreWorkday && date in workdays → 不灰";
+    // 补班日集合 = 网络法定补班日 + 映射 targetDate (Android shouldGrey :180-185)
     if (options.ignoreWorkday) {
       const workdays: Map<string, string> = resolveMakeupWorkdays(year, overrides);
       if (workdays.has(key)) return false;
+      for (const t of transfers) {
+        if (t.targetDate === key) return false;
+      }
     }
     return true;
   }
@@ -537,6 +549,7 @@ export function shouldGreyDate(
  * @param week 周次, 1 起 (Android: week, 与 weekGreyDays 的 week 同口径)
  * @param overrides 用户覆盖段
  * @param options 三个开关
+ * @param transfers 该课表的调休映射; 空 = 不感知映射 (Android tableId=null 同义)
  * @returns 要置灰的星期几集合 (1=周一 ... 7=周日); 空集 = 本周不灰
  *
  * 周内七天的日期算法 — 与 Android 的 DateUtils.dateOfWeek 同式:
@@ -555,7 +568,8 @@ export function greyDaysForWeek(
   startDate: string,
   week: number,
   overrides: HolidayOverrideEntry[],
-  options: HolidayGreyOptions
+  options: HolidayGreyOptions,
+  transfers: HolidayTransferEntry[] = []
 ): Set<number> {
   const result: Set<number> = new Set<number>();
   if (startDate.length === 0) return result;
@@ -569,7 +583,7 @@ export function greyDaysForWeek(
   for (let day: number = 1; day <= 7; day++) {
     const date: Date = new Date(
       start.getFullYear(), start.getMonth(), start.getDate() + (week - 1) * 7 + (day - 1));
-    if (shouldGreyDate(date, overrides, options)) {
+    if (shouldGreyDate(date, overrides, options, transfers)) {
       result.add(day);
     }
   }

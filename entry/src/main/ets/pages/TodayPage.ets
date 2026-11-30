@@ -11,7 +11,9 @@ import { DateUtils, SemesterStatus } from '../utils/DateUtils';
 import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { AppPrefs } from '../utils/AppPrefs';
 import { KEY_NEAREST_BUSY_DAY, readPrefWithoutContext } from '../utils/AppPrefs';
-import { WeekDisplayContext, WeekDisplayResolver } from '../utils/WeekDisplayResolver';
+import { getHolidayTransfers, STORAGE_KEY_HOLIDAY_TRANSFERS } from '../utils/AppPrefs';
+import { WeekDisplayContext, WeekDisplayResolver, HolidayTransferEntry } from '../utils/WeekDisplayResolver';
+import { fmtTransferDate, HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { CourseHueStore, STORAGE_KEY_COURSE_HUE_VERSION, COURSE_COLOR_MODE_CLASSIC, textColorOnHex } from '../utils/CourseColorUtil';
 import {
   STORAGE_KEY_COURSE_COLORLESS, STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED
@@ -44,6 +46,10 @@ export struct TodayPage {
   private unsubscribeTables: (() => void) | null = null;
   private unsubscribeCourses: (() => void) | null = null;
   private observedTableId: number = -1;  // 跟踪当前观察的表格 ID，避免重复解绑/重绑
+
+  // ── issue#44 调课映射 — 对齐 Android TodayScreen courseDateFor 口径 (:69-76) ──
+  private transfers: HolidayTransferEntry[] = [];
+  @StorageProp(STORAGE_KEY_HOLIDAY_TRANSFERS) @Watch('onTransfersChanged') transfersVersion: number = 0;
 
   aboutToDisappear(): void {
     if (this.unsubscribeTables) { this.unsubscribeTables(); this.unsubscribeTables = null; }
@@ -80,16 +86,12 @@ export struct TodayPage {
         if (this.table) {
           this.observedTableId = newTableId;
           this.timeJson = this.table.timeJson;
+          this.transfers = getHolidayTransfers(getContext(this), this.table.id);
           this.todayWeek = DateUtils.currentWeek(this.table.startDate, this.todayDate);
           // 仅当 tableId 变化或 unsubscribeCourses 为 null（已被解绑）时才重新订阅
           if (newTableId !== this.observedTableId || !this.unsubscribeCourses) {
             this.unsubscribeCourses = this.repo!.observeCourses(this.table.id, (allCourses: CourseEntity[]) => {
-              if (this.table !== null) {
-                this.refreshWeekDisplay(this.table, allCourses);
-              }
-              this.courses = allCourses
-                .filter(c => c.day === this.todayDay && c.inWeek(this.todayWeek))
-                .sort((a, b) => a.startNode - b.startNode);
+              this.applyTodayCourses(allCourses);
             });
           }
         } else {
@@ -113,6 +115,7 @@ export struct TodayPage {
       this.table = tables.find(t => t.isDefault) ?? tables[0] ?? null;
       if (!this.table) return;
       this.timeJson = this.table.timeJson;
+      this.transfers = getHolidayTransfers(getContext(this), this.table.id);
 
       this.todayDate = new Date();
       this.todayDay = DateUtils.todayDayOfWeek(this.todayDate);
@@ -133,15 +136,11 @@ export struct TodayPage {
           }
           if (this.table) {
             this.timeJson = this.table.timeJson;
+            this.transfers = getHolidayTransfers(getContext(this), this.table.id);
             this.todayWeek = DateUtils.currentWeek(this.table.startDate, this.todayDate);
             // observeCourses 内部立即推送一次当前数据 — 无需额外调用 refreshTodayCourses
             this.unsubscribeCourses = this.repo!.observeCourses(this.table.id, (allCourses: CourseEntity[]) => {
-              if (this.table !== null) {
-                this.refreshWeekDisplay(this.table, allCourses);
-              }
-              this.courses = allCourses
-                .filter(c => c.day === this.todayDay && c.inWeek(this.todayWeek))
-                .sort((a, b) => a.startNode - b.startNode);
+              this.applyTodayCourses(allCourses);
             });
           } else {
             this.courses = [];
@@ -169,12 +168,41 @@ export struct TodayPage {
     return names[day - 1];
   }
 
-  private refreshWeekDisplay(table: TimeTableEntity, allCourses: CourseEntity[]): void {
+  private refreshWeekDisplay(table: TimeTableEntity, allCourses: CourseEntity[], now: Date): void {
     const enabled: boolean = readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false);
     const context: WeekDisplayContext = WeekDisplayResolver.resolve(
-      table.startDate, table.maxWeek, new Date(), allCourses, this.timeJson, enabled);
+      table.startDate, table.maxWeek, now, allCourses, this.timeJson, enabled);
     this.displayWeek = context.actualWeek;
     this.weekStatus = context.semesterStatus;
+  }
+
+  /**
+   * issue#44: 映射口径的今日取课 — 对齐 Android TodayScreen.kt:69-76 courseDateFor:
+   * 补班日显示源日的课, 放假日为空; 周次与学期状态用源日 (courseDate ?? today) 口径。
+   */
+  private applyTodayCourses(allCourses: CourseEntity[]): void {
+    if (!this.table) {
+      this.courses = [];
+      return;
+    }
+    const todayStr: string = fmtTransferDate(this.todayDate);
+    const courseDateStr: string | null =
+      HolidayTransferOps.courseDateForDate(todayStr, this.transfers);
+    let courseDate: Date = this.todayDate;
+    if (courseDateStr !== null) {
+      const p: string[] = courseDateStr.split('-');
+      courseDate = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    }
+    this.todayWeek = DateUtils.currentWeek(this.table.startDate, courseDate);
+    this.refreshWeekDisplay(this.table, allCourses, courseDate);
+    this.courses = HolidayTransferOps.coursesForDate(
+      todayStr, this.table.startDate, this.table.maxWeek, allCourses, this.transfers)
+      .sort((a, b) => a.startNode - b.startNode);
+  }
+
+  /** 映射广播 — 对齐 Android ScheduleViewModel.refreshTransfer (:742-746) */
+  private onTransfersChanged(): void {
+    this.refreshTodayCourses();
   }
 
   private async refreshTodayCourses(): Promise<void> {
@@ -183,10 +211,7 @@ export struct TodayPage {
       return;
     }
     const allCourses = await this.repo.getCourses(this.table.id);
-    this.refreshWeekDisplay(this.table, allCourses);
-    this.courses = allCourses
-      .filter(c => c.day === this.todayDay && c.inWeek(this.todayWeek))
-      .sort((a, b) => a.startNode - b.startNode);
+    this.applyTodayCourses(allCourses);
   }
 
   build() {

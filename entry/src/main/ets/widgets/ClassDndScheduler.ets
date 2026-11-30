@@ -3,7 +3,7 @@
  *
  * 移植自 Android 真源:
  *   app/src/main/java/com/lingion/sleepy/widget/notification/ClassDndScheduler.kt
- *     - buildIntervals(): 未来 7 天课程区间, 节假日策略闸门
+ *     - buildIntervals(): 未来 7 天课程区间, 节假日策略闸门 + 调休映射取课
  *     - isCurrentlyInClass(): now ∈ [start, end)
  *     - nextBoundaries(): 最近的下一次开始 / 下一次结束
  *     - courseInterval(): 单门课 → (start, end), 时间非法 → 跳过
@@ -32,7 +32,9 @@
 import { CourseEntity, TimeTableEntity, NodeTime, parseNodes } from '../model/ScheduleData';
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
-import { KEY_CLASS_DND_ENABLED } from '../utils/AppPrefs';
+import { KEY_CLASS_DND_ENABLED, getHolidayTransfers } from '../utils/AppPrefs';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
+import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { CourseReminderWindow, REMINDER_WINDOW_DAYS } from './CourseReminderWindow';
 
 const PREF_FILE: string = 'sleepy_prefs';
@@ -56,30 +58,36 @@ export class ClassDndScheduler {
   /**
    * 构建未来 7 天的课程区间。
    *
+   * issue#44: 窗口取课走 HolidayTransferOps.coursesForDate 映射口径
+   * (对齐 Android ClassDndScheduler.kt:182 经 repo.getCoursesForDate):
+   * 补班日为调课挪来的课排勿扰, 放假日不排。
+   *
+   * @param context 页面/调度方 context (拉取该表调休映射用)
    * @param table 当前课表
-   * @param coursesByDow 按星期几(1=周一)的课程列表
+   * @param courses 该课表全部课程行
    * @param allowDate 节假日闸门(与提醒调度同一口径); null = 不限制
    */
   static buildIntervals(
+    context: Context,
     table: TimeTableEntity,
-    coursesByDow: Map<number, CourseEntity[]>,
+    courses: CourseEntity[],
     allowDate: ((date: Date) => boolean) | null
   ): ClassInterval[] {
     const result: ClassInterval[] = [];
     const nodes: NodeTime[] = parseNodes(table.timeJson);
     const dates: Date[] = CourseReminderWindow.windowDates(new Date());
+    // 按表拉取调休映射 (getHolidayTransfers 内部按 tableId 缓存)
+    const transfers: HolidayTransferEntry[] = getHolidayTransfers(context, table.id);
 
     for (let i = 0; i < dates.length; i++) {
       const date: Date = dates[i];
       if (allowDate !== null && !allowDate(date)) continue;
-      if (!CourseReminderWindow.isInSemester(table.startDate, table.maxWeek, date)) continue;
 
-      const week: number = CourseReminderWindow.currentWeek(table.startDate, date);
-      const dow: number = CourseReminderWindow.dayOfWeek(date);
-      const list: CourseEntity[] = coursesByDow.has(dow) ? (coursesByDow.get(dow) as CourseEntity[]) : [];
+      const dateKey: string = CourseReminderWindow.formatDate(date);
+      const list: CourseEntity[] = HolidayTransferOps.coursesForDate(
+        dateKey, table.startDate, table.maxWeek, courses, transfers);
 
       for (const course of list) {
-        if (!course.inWeek(week)) continue;
         const interval: ClassInterval | null = ClassDndScheduler.courseInterval(course, date, nodes);
         if (interval !== null) result.push(interval);
       }

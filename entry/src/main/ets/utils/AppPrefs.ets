@@ -8,6 +8,8 @@ import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import abilityDelegatorRegistry from '@ohos.app.ability.abilityDelegatorRegistry';
 import { KEY_DEFAULT } from '../theme/ThemePresets';
+import { HolidayTransferEntry } from './WeekDisplayResolver';
+import { HolidayTransferOps } from './HolidayTransferOps';
 
 const FILE = 'sleepy_prefs';
 
@@ -563,6 +565,74 @@ export function isDarkModeWithoutContext(): boolean {
   const ctx: Context | null = prefsContextOrNull();
   if (ctx === null) return false;
   return isDarkMode(ctx);
+}
+
+// ─── issue#44 调休映射(按课表隔离, 放假日→补班日) ─────────────────────
+// 对齐 Android util/AppPrefs.kt:1055-1106 同名函数 + :29-30 缓存形态。
+//
+// 调休映射按课表 ID 单独存 key — 各校补法不同(同一天 A 校补周四、B 校补周一),
+// 全局一份会跨表套错。删表时可整键删除 (Android ScheduleRepository.kt:500 同款)。
+//
+// AppStorage 广播键 — 设置页改了映射后, 课表页的 @StorageProp 订阅者必须立刻
+// 跟着变 (Android 用 ScheduleViewModel.refreshTransfer 做同一件事)。
+// 鸿蒙没有共享 ViewModel, 用 AppStorage 当「变更通知 + 值载体」: 写入即广播。
+export const STORAGE_KEY_HOLIDAY_TRANSFERS = 'sleepy_holiday_transfers';
+
+/** 调休映射按表缓存 — 对齐 Android holidayTransfersCache (ConcurrentHashMap) */
+const holidayTransfersCache: Map<number, HolidayTransferEntry[]> = new Map();
+
+/** 某课表的调休映射 key — 对齐 Android transferKey(tableId) */
+function transferKey(tableId: number): string {
+  return `holiday_transfer_${tableId}`;
+}
+
+/** 某课表的调休映射; 无表/未设置 = 空(全部按自然星期取课) — Android :1064-1071 */
+export function getHolidayTransfers(context: Context, tableId: number): HolidayTransferEntry[] {
+  const cached: HolidayTransferEntry[] | undefined = holidayTransfersCache.get(tableId);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const parsed: HolidayTransferEntry[] = HolidayTransferOps.decodeTransfers(
+    readPref(context, transferKey(tableId), '[]') || '[]');
+  holidayTransfersCache.set(tableId, parsed);
+  return parsed;
+}
+
+/** 写某课表的调休映射 — Android :1073-1079; 写入即广播刷新 (Android refreshTransfer 口径) */
+export function setHolidayTransfers(context: Context, tableId: number, transfers: HolidayTransferEntry[]): void {
+  holidayTransfersCache.set(tableId, transfers);
+  writePref(context, transferKey(tableId), HolidayTransferOps.encodeTransfers(transfers));
+  AppStorage.setOrCreate<number>(STORAGE_KEY_HOLIDAY_TRANSFERS, Date.now());
+}
+
+/**
+ * 设/改某放假日的映射; [targetDate] = null → 清除该放假日(回到自然星期)。
+ * 互斥(后选覆盖前选): 写入前移除同 targetDate 的既有条目 — 一天只能上一次课。
+ * 对齐 Android updateHolidayTransfer (AppPrefs.kt:1085-1100)。
+ */
+export function updateHolidayTransfer(context: Context, tableId: number,
+  sourceDate: string, targetDate: string | null, segmentId: string): void {
+  const existing: HolidayTransferEntry[] = getHolidayTransfers(context, tableId);
+  const next: HolidayTransferEntry[] = targetDate === null
+    ? existing.filter((t: HolidayTransferEntry): boolean => t.sourceDate !== sourceDate)
+    : HolidayTransferOps.withTargetExclusivity(existing,
+      new HolidayTransferEntry(sourceDate, targetDate, segmentId));
+  setHolidayTransfers(context, tableId, next);
+}
+
+/** 删表时清掉该表映射 — 对齐 Android clearHolidayTransfers (AppPrefs.kt:1103-1106) */
+export function clearHolidayTransfers(context: Context, tableId: number): void {
+  holidayTransfersCache.delete(tableId);
+  const prefs: preferences.Preferences | undefined = getPrefs(context);
+  if (!prefs) {
+    return;
+  }
+  try {
+    prefs.deleteSync(transferKey(tableId));
+    prefs.flush();
+  } catch (e) {
+    console.error('AppPrefs: clearHolidayTransfers failed', e, tableId);
+  }
 }
 
 // ─── 启动默认视图 (Android AppPrefs.KEY_START_VIEW) ────────

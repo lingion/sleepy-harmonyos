@@ -7,7 +7,7 @@ import { CourseHueStore, STORAGE_KEY_COURSE_HUE_VERSION, COURSE_COLOR_MODE_CLASS
 import { courseDisplayName } from '../utils/CourseDisplayUtil';
 import {
   STORAGE_KEY_COURSE_COLORLESS, STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED,
-  STORAGE_KEY_GRID_USE_ALIAS, STORAGE_KEY_WEEK_USE_ALIAS
+  STORAGE_KEY_GRID_USE_ALIAS, STORAGE_KEY_WEEK_USE_ALIAS, STORAGE_KEY_HOLIDAY_TRANSFERS
 } from '../utils/AppPrefs';
 import {
   STORAGE_KEY_GRID_SCALE, STORAGE_KEY_WEEK_SCALE, STORAGE_KEY_GRID_CORNER_RATIO,
@@ -115,12 +115,16 @@ export struct CardsGridView {
   @Prop showDate: boolean = false;
   @Prop startDate: string = '';
   @Prop currentWeek: number = 1;
+  /** issue#44: 课表 id — 灰显豁免按该表调休映射判定 (Android weekGreyDays 的 tableId 同义) */
+  @Prop tableId: number = -1;
   @Prop displayMode: string = 'node';
   @Prop timeJson: string = '';
   @Prop isDark: boolean = false;
   onCourseClick?: (course: CourseEntity) => void;
 
   // ── 课程配色三档 (spec §5) — 与 Android CourseTableView 同源 ──
+  /** issue#44 映射广播 — 设置页改映射后本视图重算灰显豁免 (键含版本号, 变更即重渲染) */
+  @StorageProp(STORAGE_KEY_HOLIDAY_TRANSFERS) transfersVersion: number = 0;
   @StorageProp(STORAGE_KEY_COURSE_COLOR_MODE) courseColorMode: number = 0;
   @StorageProp(STORAGE_KEY_COURSE_COLOR_SEED) courseColorSeed: number = -1;
   @StorageProp(STORAGE_KEY_COURSE_COLORLESS) courseColorless: boolean = false;
@@ -192,7 +196,7 @@ export struct CardsGridView {
   @State viewportH: number = 0;
   /** 捏放手势起始时刻的 row_scale — 手势中 next = base × event.scale */
   private pinchBase: number = 1.0;
-  /** 灰日集合缓存键 (startDate#week) — 每周算一次, 避免逐帧读偏好 */
+  /** 灰日集合缓存键 (transfers版本#tableId#startDate#week) — 每周算一次, 避免逐帧读偏好 */
   private greyCacheKey: string = '';
   private greyCache: Set<number> = new Set<number>();
 
@@ -419,11 +423,12 @@ export struct CardsGridView {
     return w;
   }
 
-  /** 本周灰日集合 (HolidayGrey 门面直读, 按 startDate#week 缓存) */
+  /** 本周灰日集合 (HolidayGrey 门面直读, 按 transfers版本#tableId#startDate#week 缓存) */
   private greyDaySet(): Set<number> {
-    const key: string = `${this.startDate}#${this.currentWeek}`;
+    const key: string =
+      `${this.transfersVersion}#${this.tableId}#${this.startDate}#${this.currentWeek}`;
     if (this.greyCacheKey !== key) {
-      this.greyCache = greyDaysForTableWeek(getContext(this), this.startDate, this.currentWeek);
+      this.greyCache = greyDaysForTableWeek(getContext(this), this.startDate, this.currentWeek, this.tableId);
       this.greyCacheKey = key;
     }
     return this.greyCache;
@@ -958,15 +963,20 @@ export struct FullWeekView {
   @Prop startDate: string = '';
   /** 当前周次 — 与 startDate 一起算灰日; 默认 1 */
   @Prop currentWeek: number = 1;
+  /** issue#44: 课表 id — 灰显豁免按该表调休映射判定 (Android weekGreyDays 的 tableId 同义) */
+  @Prop tableId: number = -1;
+  /** issue#44 映射广播 — 设置页改映射后本视图重算灰显豁免 (键含版本号, 变更即重渲染) */
+  @StorageProp(STORAGE_KEY_HOLIDAY_TRANSFERS) transfersVersionW: number = 0;
   /** 灰日集合缓存键 */
   private greyCacheKeyW: string = '';
   private greyCacheW: Set<number> = new Set<number>();
 
   /** 本周灰日集合 (缓存口径同 CardsGridView) */
   private greyDaySetW(): Set<number> {
-    const key: string = `${this.startDate}#${this.currentWeek}`;
+    const key: string =
+      `${this.transfersVersionW}#${this.tableId}#${this.startDate}#${this.currentWeek}`;
     if (this.greyCacheKeyW !== key) {
-      this.greyCacheW = greyDaysForTableWeek(getContext(this), this.startDate, this.currentWeek);
+      this.greyCacheW = greyDaysForTableWeek(getContext(this), this.startDate, this.currentWeek, this.tableId);
       this.greyCacheKeyW = key;
     }
     return this.greyCacheW;

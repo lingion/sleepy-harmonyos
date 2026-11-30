@@ -20,12 +20,11 @@
  *   提醒判定(HolidayReminderPolicy)会真正把这些日期当作节假日 / 补班日。
  *   这样静态规则是真生效的, 而不是只列一张表。
  *
- * 不展示的项(避免假开关):
- *   KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY "调休放假日" — 当前提醒判定里
- *     TRANSFER_HOLIDAY 分类永远不会被命中(HolidayReminderPolicy.classify 的
- *     transferSources 恒为空, 鸿蒙端没有 Android 那份"放假日→补班日"映射数据),
- *     开关拨了不会有任何效果, 所以本页不提供。
- *     落在周六周日的法定节假日在鸿蒙端按"法定节假日"处理(受上面的开关管)。
+ * 不展示的项:
+ *   KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY "调休放假日" — 提醒判定链的映射数据源
+ *     尚未接线: HolidayReminderPolicy.decideForDate 的 transferSources 恒空
+ *     (Android HolidayReminderPolicyAdapter.kt:18 的对位在鸿蒙端需要异步查表,
+ *     其调用链穿过 CourseNotificationScheduler — 本任务禁改文件, 见交付报告)。
  *
  * 节假日显示(灰显) — 对齐 Android ui/screen/mine/ScheduleDisplayGroups.kt:260-296
  * 的 HolidayDisplaySettings() 四项, 文案逐字照抄 Android strings.xml:
@@ -55,8 +54,14 @@ import {
   KEY_HOLIDAY_REMINDER_MAKEUP_WORKDAY,
   KEY_HOLIDAY_REMINDER_ORDINARY_WEEKEND,
   KEY_HOLIDAY_REMINDER_PUBLIC_HOLIDAY,
-  KEY_HOLIDAY_REMINDER_RULES_ENABLED
+  KEY_HOLIDAY_REMINDER_RULES_ENABLED,
+  getHolidayTransfers,
+  updateHolidayTransfer
 } from '../utils/AppPrefs';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
+import { WidgetUpdater } from '../widgets/WidgetUpdater';
+import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
+import { fmtTransferDate } from '../utils/HolidayTransferOps';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import {
   HolidayDateKind,
@@ -77,7 +82,8 @@ import {
   greyedBackground,
   greyedForeground
 } from '../utils/HolidayGrey';
-import { DateUtils, dateOfWeek } from '../utils/DateUtils';
+import { DateUtils, dateOfWeek, shortDateSlash } from '../utils/DateUtils';
+import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { pickCourseColorWithGroupRows } from '../model/ScheduleData';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
@@ -116,6 +122,13 @@ class HolidayPreviewRow {
 function staticEntryId(year: number, date: string, kind: HolidayDateKind): string {
   const suffix: string = kind === HolidayDateKind.MAKEUP_WORKDAY ? 'wd' : 'ph';
   return `static_${year}_${suffix}_${date}`;
+}
+
+/** 调休映射卡分组 — 同名连续放假日聚合一组 (本页 UI 用, 对齐 Android 按假期段分组) */
+interface TransferGroup {
+  key: string;
+  name: string;
+  dates: string[];
 }
 
 function readPrefs(context: Context): preferences.Preferences | undefined {
@@ -159,6 +172,17 @@ struct HolidaySettingsPage {
   @State ordinaryWeekendReminder: boolean = true;
   @State year: number = new Date().getFullYear();
   @State overrides: HolidayOverrideEntry[] = [];
+  // ── issue#44 调休映射(按课表, 放假日→补班日) — 对齐 Android HolidaySettingsScreen.kt:136-152 ──
+  /** 卡内课表切换 — 只切"正在编辑哪张表", 不动全局选中课表 (Android :138 activeTableId) */
+  @State activeTableId: number = 0;
+  /** 当前编辑课表的映射列表 (Android :144 transfers) */
+  @State transfers: HolidayTransferEntry[] = [];
+  /** 全部课表 (卡内切换下拉用, Android vmState.tables) */
+  @State tables: TimeTableEntity[] = [];
+  /** 展开的映射组 key (Android :141-143 expandedGroups; 初次折叠, 手动展开保持) */
+  @State expandedGroups: string[] = [];
+  /** 年度法定节假日日期集合 — 孤儿判定用 (Android :459-462 yearDates) */
+  private yearHolidayDates: Set<string> = new Set<string>();
   // ── 节假日显示(灰显) — 对齐 Android HolidayDisplaySettings 的四项 ──
   /** 法定节假日课程灰显 — Android AppPrefs.isHolidayGreyHoliday, 默认 true */
   @State greyHoliday: boolean = true;
@@ -188,6 +212,260 @@ struct HolidaySettingsPage {
     this.holidayStyle = AppPrefs.getHolidayStyle();
     // 灰显效果预览 — 用当前课表当周的真实课程渲染一遍
     this.loadPreview();
+    // 调休映射卡初始化 — 课表清单 + 默认表 + 该表映射 (对齐 Android :137-152)
+    try {
+      const repo = new ScheduleRepository(await SleepyDatabase.init(context));
+      this.tables = await repo.getAllTables();
+      const def: TimeTableEntity | undefined =
+        this.tables.find((t: TimeTableEntity): boolean => t.isDefault);
+      this.activeTableId = (def !== undefined ? def.id : (this.tables.length > 0 ? this.tables[0].id : 0));
+      this.reloadTransfers();
+      this.refreshYearDates();
+    } catch (e) {
+      this.tables = [];
+      this.activeTableId = 0;
+    }
+  }
+
+  /** 重读当前编辑课表的映射 — 对齐 Android :144 transfers (activeTableId 变更同步) */
+  private reloadTransfers(): void {
+    if (this.activeTableId === 0) {
+      this.transfers = [];
+      return;
+    }
+    this.transfers = getHolidayTransfers(getContext(this), this.activeTableId);
+  }
+
+  /** 年度法定节假日日期集合 — 孤儿判定用 (Android :459-462 yearDates) */
+  private refreshYearDates(): void {
+    this.yearHolidayDates = new Set<string>();
+    for (const e of holidayRuleEntriesForYear(this.year)) {
+      if (e.kind === HolidayDateKind.PUBLIC_HOLIDAY) {
+        this.yearHolidayDates.add(e.date);
+      }
+    }
+  }
+
+  /** 切表 — 对齐 Android SingleChoiceDropdown onSelect (:366-374) */
+  private switchTransferTable(id: number): void {
+    this.activeTableId = id;
+    this.expandedGroups = [];
+    this.reloadTransfers();
+  }
+
+  /** 展开组切换 — 对齐 Android toggleGroup (:140-143) */
+  private toggleGroup(key: string): void {
+    const idx: number = this.expandedGroups.indexOf(key);
+    if (idx >= 0) {
+      this.expandedGroups.splice(idx, 1);
+    } else {
+      this.expandedGroups.push(key);
+    }
+  }
+
+  /**
+   * 官方补班日集合 — 对齐 Android workdayDates (:238-244): 当年规则表里
+   * MAKEUP_WORKDAY 条目的日期, 去重升序。
+   */
+  private workdayDates(): string[] {
+    const out: string[] = [];
+    for (const e of holidayRuleEntriesForYear(this.year)) {
+      if (e.kind === HolidayDateKind.MAKEUP_WORKDAY && !out.includes(e.date)) {
+        out.push(e.date);
+      }
+    }
+    out.sort();
+    return out;
+  }
+
+  /**
+   * 放假日段分组 — 对齐 Android HolidayTransferCard 按假期段分组 (:611-652):
+   * 规则表为扁平日期清单, 按「同名连续日期」聚合为段 (date+name 相同的连续日期
+   * 归一段, 语义同 Android merged.active 的 PUBLIC_HOLIDAY 段)。
+   */
+  private transferGroups(): TransferGroup[] {
+    const groups: TransferGroup[] = [];
+    const entries: HolidayRuleEntry[] = holidayRuleEntriesForYear(this.year).filter(
+      (e: HolidayRuleEntry): boolean => e.kind === HolidayDateKind.PUBLIC_HOLIDAY);
+    let curName: string = '';
+    let curDates: string[] = [];
+    for (const e of entries) {
+      const prev: string = curDates.length > 0 ? curDates[curDates.length - 1] : '';
+      const consecutive: boolean = prev.length > 0 && HolidaySettingsPage.nextDay(prev) === e.date;
+      if (curName === e.name && consecutive) {
+        curDates.push(e.date);
+        continue;
+      }
+      if (curDates.length > 0) {
+        groups.push({ key: curName + ':' + curDates[0], name: curName, dates: curDates });
+      }
+      curName = e.name;
+      curDates = [e.date];
+    }
+    if (curDates.length > 0) {
+      groups.push({ key: curName + ':' + curDates[0], name: curName, dates: curDates });
+    }
+    return groups;
+  }
+
+  /**
+   * 孤儿映射 — sourceDate 已不在今年任何放假日集合 (Android :461-463 orphanEntries,
+   * HolidayTransferOps.isOrphanFor 同语义)。
+   */
+  private orphanEntries(): HolidayTransferEntry[] {
+    const out: HolidayTransferEntry[] = [];
+    for (const t of this.transfers) {
+      if (!this.yearHolidayDates.has(t.sourceDate)) {
+        out.push(t);
+      }
+    }
+    out.sort((a: HolidayTransferEntry, b: HolidayTransferEntry): number => {
+      if (a.sourceDate < b.sourceDate) { return -1; }
+      return a.sourceDate > b.sourceDate ? 1 : 0;
+    });
+    return out;
+  }
+
+  /** 设/清某放假日的映射 — 对齐 Android saveTransfer (:153-165) */
+  private saveTransfer(sourceDate: string, targetDate: string | null, segmentId: string): void {
+    if (this.activeTableId === 0) {
+      return;
+    }
+    updateHolidayTransfer(getContext(this), this.activeTableId, sourceDate, targetDate, segmentId);
+    this.reloadTransfers();
+    // 前台视图由 SchedulePage 经 AppStorage 广播刷新; 绑定小组件与提醒重排
+    // — 对齐 Android :159-164 WidgetUpdater.notifyDataChanged + ReminderRescheduler
+    WidgetUpdater.refreshAll().catch((e: Error): void => {});
+    new CourseNotificationScheduler(getContext(this)).scheduleAll();
+  }
+
+  /** 课表切换下拉选项 — 对齐 Android :366-374 SingleChoiceDropdown options */
+  private tableOptions(): SelectOption[] {
+    const opts: SelectOption[] = [];
+    for (const t of this.tables) {
+      opts.push({ value: t.name });
+    }
+    return opts;
+  }
+
+  private tableSelectedIndex(): number {
+    for (let i: number = 0; i < this.tables.length; i++) {
+      if (this.tables[i].id === this.activeTableId) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
+  private tableSelectedLabel(): string {
+    const idx: number = this.tableSelectedIndex();
+    return this.tables.length > idx ? this.tables[idx].name : '';
+  }
+
+  /** 映射行下拉选项 — 对齐 Android :789-796: 补班日 + 无 + 其他日期… */
+  private rowOptions(dateKey: string): SelectOption[] {
+    const opts: SelectOption[] = [];
+    const rm = getContext(this).resourceManager;
+    for (const w of this.workdayDates()) {
+      opts.push({ value: `${this.slash(w)} (${this.localDayName(this.dowOfDate(w))})` });
+    }
+    opts.push({ value: rm.getStringSync($r('app.string.holiday_makeup_unset')) });
+    opts.push({ value: rm.getStringSync($r('app.string.holiday_transfer_pick_other')) });
+    return opts;
+  }
+
+  /** 当前目标日在下拉里的下标 — 补班日 / 无 / 其他 — 对齐 Android selectedId 口径 */
+  private rowSelectedIndex(dateKey: string): number {
+    const hit: HolidayTransferEntry | null = HolidayTransferOps.transferFor(dateKey, this.transfers);
+    const target: string | null = hit !== null ? hit.targetDate : null;
+    const workdays: string[] = this.workdayDates();
+    if (target === null) {
+      return workdays.length;
+    }
+    const idx: number = workdays.indexOf(target);
+    return idx >= 0 ? idx : workdays.length + 1;
+  }
+
+  private rowSelectedLabel(dateKey: string): string {
+    const workdays: string[] = this.workdayDates();
+    const idx: number = this.rowSelectedIndex(dateKey);
+    if (idx < workdays.length) {
+      return `${this.slash(workdays[idx])} (${this.localDayName(this.dowOfDate(workdays[idx]))})`;
+    }
+    const rm = getContext(this).resourceManager;
+    if (idx === workdays.length) {
+      return rm.getStringSync($r('app.string.holiday_makeup_unset'));
+    }
+    const hit: HolidayTransferEntry | null = HolidayTransferOps.transferFor(dateKey, this.transfers);
+    if (hit !== null) {
+      return `${this.slash(hit.targetDate)} (${this.localDayName(this.dowOfDate(hit.targetDate))})`;
+    }
+    return '—';
+  }
+
+  /** 行选择 — 对齐 Android onSelect/onDismissed + DatePicker (:797-818) */
+  private onRowPick(dateKey: string, segmentId: string, index: number): void {
+    const workdays: string[] = this.workdayDates();
+    if (index < workdays.length) {
+      this.saveTransfer(dateKey, workdays[index], segmentId);
+      return;
+    }
+    if (index === workdays.length) {
+      this.saveTransfer(dateKey, null, segmentId);
+      return;
+    }
+    // 其他日期… — Android :806-816 DatePickerDialog (Asia/Shanghai 语义即本地日历日)
+    this.pickDate(getContext(this).resourceManager.getStringSync(
+      $r('app.string.holiday_transfer_pick_other')), dateKey,
+      (picked: string): void => { this.saveTransfer(dateKey, picked, segmentId); });
+  }
+
+  /** 星期几 (1-7) */
+  private dowOfDate(dateKey: string): number {
+    const d: Date | null = this.parseDate(dateKey);
+    if (d === null) {
+      return 1;
+    }
+    const js: number = d.getDay();
+    return js === 0 ? 7 : js;
+  }
+
+  /** 'yyyy-MM-dd' → 'M/d' */
+  private slash(dateKey: string): string {
+    const d: Date | null = this.parseDate(dateKey);
+    return d !== null ? shortDateSlash(d) : dateKey;
+  }
+
+  /** 'yyyy-MM-dd' + 1 天 — transferGroups 连续日判定用 */
+  private static nextDay(dateKey: string): string {
+    const parts: string[] = dateKey.split('-');
+    if (parts.length !== 3) {
+      return dateKey;
+    }
+    const d: Date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    d.setDate(d.getDate() + 1);
+    return fmtTransferDate(d);
+  }
+
+  /** 映射行 — 对齐 Android HolidayTransferRow (:728-822) */
+  @Builder
+  TransferRow(dateKey: string, segmentId: string) {
+    Row() {
+      Text(`${this.slash(dateKey)} (${this.localDayName(this.dowOfDate(dateKey))})`)
+        .fontSize(15).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
+      Text('→').fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
+        .margin({ right: 8 });
+      Select(this.rowOptions(dateKey))
+        .selected(this.rowSelectedIndex(dateKey))
+        .value(this.rowSelectedLabel(dateKey))
+        .fontColor(colors(this.isDark).onSurface)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(12)
+        .layoutWeight(1)
+        .onSelect((index: number): void => {
+          this.onRowPick(dateKey, segmentId, index);
+        });
+    }.width('100%').padding({ top: 6, bottom: 6 });
   }
 
   /** 本地化星期名 — day_names 数组资源, 对齐 Android HolidaySettingsScreen dayNames */
@@ -538,6 +816,89 @@ struct HolidaySettingsPage {
           }.width('100%').padding(16).borderRadius(20)
            .backgroundColor(colors(this.isDark).surfaceContainer);
 
+          // ── issue#44 调休映射 — 对齐 Android HolidaySettingsScreen.kt:350-389 说明卡
+          //    + :611-652 映射卡 + :677-726 孤儿卡 ──
+          this.SectionHeader($r('app.string.holiday_makeup_title'), $r('app.string.holiday_makeup_subtitle'));
+
+          // 说明卡 + 卡内课表切换 (Android :350-389; 只切"正在编辑哪张表")
+          Column() {
+            Text(this.activeTableId === 0
+              ? $r('app.string.holiday_makeup_no_table') as ResourceStr
+              : $r('app.string.holiday_makeup_subtitle') as ResourceStr)
+              .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).width('100%');
+            Text($r('app.string.holiday_mapping_explanation'))
+              .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%').margin({ top: 4 });
+            if (this.activeTableId !== 0 && this.tables.length > 1) {
+              Select(this.tableOptions())
+                .selected(this.tableSelectedIndex())
+                .value(this.tableSelectedLabel())
+                .fontColor(colors(this.isDark).onSurface)
+                .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+                .borderRadius(12)
+                .width('100%')
+                .margin({ top: 8 })
+                .onSelect((index: number): void => {
+                  const picked: TimeTableEntity | undefined = this.tables[index];
+                  if (picked !== undefined) {
+                    this.switchTransferTable(picked.id);
+                  }
+                });
+            }
+          }.width('100%').padding(16).borderRadius(20)
+           .backgroundColor(colors(this.isDark).surfaceContainer);
+
+          // 映射卡们 — 一个放假日段一组, 初次折叠 (Android :611-652)
+          ForEach(this.transferGroups(), (g: TransferGroup) => {
+            Column() {
+              Row() {
+                Column() {
+                  Text(g.name.length > 0 ? g.name : g.key)
+                    .fontSize(15).fontWeight(FontWeight.Medium)
+                    .fontColor(colors(this.isDark).onSurface);
+                  Text(`${g.dates[0]} → ${g.dates[g.dates.length - 1]}`)
+                    .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+                }.alignItems(HorizontalAlign.Start).layoutWeight(1);
+                Text(this.expandedGroups.indexOf(g.key) >= 0 ? '▾' : '▸')
+                  .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+              }.width('100%').padding(14)
+               .onClick((): void => { this.toggleGroup(g.key); });
+
+              if (this.expandedGroups.indexOf(g.key) >= 0) {
+                Column({ space: 8 }) {
+                  ForEach(g.dates, (dateKey: string) => {
+                    this.TransferRow(dateKey, g.key);
+                  }, (dateKey: string) => dateKey);
+                }.width('100%').padding({ left: 14, right: 14, bottom: 12 });
+              }
+            }.width('100%').borderRadius(20)
+             .backgroundColor(colors(this.isDark).surfaceContainer);
+          }, (g: TransferGroup) => g.key);
+
+          // 孤儿映射卡 — 不自动删, 行尾"清除"手动处理 (Android :677-726, 用户决定 C1)
+          if (this.orphanEntries().length > 0) {
+            Column() {
+              Text($r('app.string.holiday_transfer_orphan_title'))
+                .fontSize(14).fontWeight(FontWeight.Medium)
+                .fontColor(colors(this.isDark).onSurfaceVariant);
+              Text($r('app.string.holiday_transfer_orphan_hint'))
+                .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+              ForEach(this.orphanEntries(), (entry: HolidayTransferEntry) => {
+                Row() {
+                  Text(`${this.slash(entry.sourceDate)} → ${this.slash(entry.targetDate)} (${this.localDayName(this.dowOfDate(entry.targetDate))})`)
+                    .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
+                    .layoutWeight(1);
+                  Button($r('app.string.holiday_transfer_clear'))
+                    .fontSize(12).fontColor(colors(this.isDark).onSecondaryContainer)
+                    .backgroundColor(colors(this.isDark).secondaryContainer)
+                    .borderRadius(12)
+                    .onClick((): void => { this.saveTransfer(entry.sourceDate, null, ''); });
+                }.width('100%').padding({ top: 6, bottom: 6 });
+              }, (entry: HolidayTransferEntry) => entry.sourceDate);
+            }.width('100%').padding(16).borderRadius(20)
+             .backgroundColor(colors(this.isDark).surfaceContainer);
+          }
+
           this.SectionHeader($r('app.string.pg_reminder_rules_section'), $r('app.string.pg_reminder_rules_sub'));
 
           Column() {
@@ -588,12 +949,22 @@ struct HolidaySettingsPage {
                 .fontSize(12).fontColor(colors(this.isDark).onSurface)
                 .backgroundColor(colors(this.isDark).surfaceContainerHigh)
                 .borderRadius(12).margin({ right: 8 })
-                .onClick(() => { if (this.year > HOLIDAY_RULE_YEARS[0]) this.year = this.year - 1; });
+                .onClick(() => {
+                  if (this.year > HOLIDAY_RULE_YEARS[0]) {
+                    this.year = this.year - 1;
+                    this.refreshYearDates();
+                  }
+                });
               Button($r('app.string.holiday_year_next'))
                 .fontSize(12).fontColor(colors(this.isDark).onSurface)
                 .backgroundColor(colors(this.isDark).surfaceContainerHigh)
                 .borderRadius(12)
-                .onClick(() => { if (this.year < HOLIDAY_RULE_YEARS[HOLIDAY_RULE_YEARS.length - 1]) this.year = this.year + 1; });
+                .onClick(() => {
+                  if (this.year < HOLIDAY_RULE_YEARS[HOLIDAY_RULE_YEARS.length - 1]) {
+                    this.year = this.year + 1;
+                    this.refreshYearDates();
+                  }
+                });
             }.width('100%').padding({ bottom: 8 });
 
             if (!holidayRulesAvailableForYear(this.year)) {

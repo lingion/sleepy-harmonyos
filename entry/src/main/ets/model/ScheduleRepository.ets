@@ -29,7 +29,8 @@ import * as CourseColorUtil from '../utils/CourseColorUtil';
 import { resolveThemeScheme } from '../theme/ThemeResolver';
 import {
   getCourseColorModeWithoutContext, getCourseColorSeedHueWithoutContext,
-  getThemeKeyWithoutContext, isDarkModeWithoutContext, prefsContextOrNull
+  getThemeKeyWithoutContext, isDarkModeWithoutContext, prefsContextOrNull,
+  clearHolidayTransfers
 } from '../utils/AppPrefs';
 
 /**
@@ -294,6 +295,15 @@ export class ScheduleRepository {
     // 删表前拍快照 — 撤回后这张表连同它的课一起回来(对齐 Android deleteTable)
     await this.captureForUndo();
     await this.tableDao.deleteById(id);
+    // issue#44: 同步清该表调休映射(SharedPreferences 孤儿 key 防残留) — Android :500 同款
+    try {
+      const ctx: Context | null = prefsContextOrNull();
+      if (ctx !== null) {
+        clearHolidayTransfers(ctx, id);
+      }
+    } catch (e) {
+      console.error('ScheduleRepository: clearHolidayTransfers failed', e);
+    }
     this.notifyAllTables();
     this.notifyTable(id);
     this.notifyWidget();

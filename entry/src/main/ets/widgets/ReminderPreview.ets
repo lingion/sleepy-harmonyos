@@ -26,8 +26,8 @@
  *   1. Android 没有课表时整份预览回落到静态示例文案(reminder_daily_preview 等),
  *      鸿蒙端不回落: 没有课表就如实显示「暂无课程」+ 真实日期, 不摆假数据。
  *   2. Android 的 coursesOn 走 HolidayTransferOps.coursesForDate, 带"放假日→补班日"调休映射;
- *      鸿蒙端没有那份映射数据源, 与 SystemCalendarManager.coursesForDate 取同样的退化口径:
- *      fixedDate 精确命中 + 自然星期命中且在周次范围内。
+ *      鸿蒙端同一函数已接入同一映射 (getHolidayTransfers, context 经 prefsContextOrNull),
+ *      与提醒页预览/通知正文共用一个取课口径。
  */
 
 import { CourseEntity, NodeTime, TimeTableEntity, parseNodes } from '../model/ScheduleData';
@@ -36,7 +36,9 @@ import { WidgetTableResolver } from './WidgetTableResolver';
 import { CourseReminderWindow } from './CourseReminderWindow';
 import { shortDateSlash } from '../utils/DateUtils';
 import { localizedDay } from './WidgetData';
-import { prefsContextOrNull } from '../utils/AppPrefs';
+import { prefsContextOrNull, getHolidayTransfers } from '../utils/AppPrefs';
+import { HolidayTransferOps } from '../utils/HolidayTransferOps';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 
 /** 课名/教室的兜底与星期名不再用常量: 运行时经资源系统按当前语言取
  *  (default_course_name / notif_room_unknown / day_names), 见下方 build 函数。 */
@@ -97,9 +99,10 @@ export function courseStartTime(course: CourseEntity, nodes: NodeTime[]): string
 }
 
 /**
- * 某天的课 — 对齐 Android HolidayTransferOps.coursesForDate 的无调休退化口径
- * (与 SystemCalendarManager.coursesForDate 同款):
- *   fixedDate 精确命中 + 自然星期命中且在周次范围内的课。
+ * 某天的课 — 对齐 Android ReminderScreen.kt:140-143 coursesOn
+ * → HolidayTransferOps.coursesForDate (带调休映射: 放假日 → 无课, 补班日 → 源日课):
+ *   context 经 prefsContextOrNull 取 (扩展进程无页面 context);
+ *   签名不变, 通知正文 (CourseNotificationScheduler) 与提醒页预览同享同一口径。
  * 排序: 开始时间升序(取不到时间的排最后), 同时间再按开始节次 — 对齐 Android
  *   sortedWith(compareBy { courseStartTime(it, nodes) ?: LocalTime.MAX }.thenBy { it.startNode })
  *
@@ -112,27 +115,11 @@ export function coursesForDate(
   nodes: NodeTime[]
 ): CourseEntity[] {
   const dateKey: string = CourseReminderWindow.formatDate(date);
-  const fixed: CourseEntity[] = [];
-  const natural: CourseEntity[] = [];
-  for (const c of allCourses) {
-    if (c.fixedDate === dateKey) {
-      fixed.push(c);
-      continue;
-    }
-    if (c.fixedDate === null || c.fixedDate === undefined) natural.push(c);
-  }
-
-  let result: CourseEntity[] = fixed;
-  if (CourseReminderWindow.isInSemester(table.startDate, table.maxWeek, date)) {
-    const week: number = CourseReminderWindow.currentWeek(table.startDate, date);
-    const dow: number = CourseReminderWindow.dayOfWeek(date);
-    const matched: CourseEntity[] = [];
-    for (const c of natural) {
-      if (c.day === dow && c.inWeek(week)) matched.push(c);
-    }
-    result = matched.concat(fixed);
-  }
-
+  const ctx = prefsContextOrNull();
+  const transfers: HolidayTransferEntry[] = ctx !== null
+    ? getHolidayTransfers(ctx, table.id) : [];
+  const result: CourseEntity[] = HolidayTransferOps.coursesForDate(
+    dateKey, table.startDate, table.maxWeek, allCourses, transfers);
   result.sort((a: CourseEntity, b: CourseEntity): number => {
     const ka: string = courseStartTime(a, nodes) === '' ? SORT_KEY_MAX : courseStartTime(a, nodes);
     const kb: string = courseStartTime(b, nodes) === '' ? SORT_KEY_MAX : courseStartTime(b, nodes);

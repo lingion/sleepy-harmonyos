@@ -40,8 +40,10 @@ import * as CourseColorUtil from '../utils/CourseColorUtil';
 import {
   getCourseColorModeWithoutContext, getCourseColorSeedHueWithoutContext,
   isCourseColorlessWithoutContext, isWidgetColorlessWithoutContext,
-  readPrefWithoutContext, KEY_NEAREST_BUSY_DAY
+  readPrefWithoutContext, KEY_NEAREST_BUSY_DAY, getHolidayTransfers
 } from '../utils/AppPrefs';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
+import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import {
   CardLinkParams, parseCardEvent,
   CARD_TARGET_TODAY, CARD_TARGET_SCHEDULE,
@@ -342,18 +344,20 @@ export default class ScheduleWidget extends FormExtensionAbility {
   // 「没课时显示最近有课的一天」共用解析 — 对齐 Android WidgetWeekDataLoader.resolve
   // (WidgetWeekDataLoader.kt:80-88): 五个卡片装载点全部经由统一 resolve,
   // enabled = AppPrefs.isNearestBusyDay 闸门 (WidgetWeekDataLoader.kt:86),
-  // 调课映射鸿蒙端无数据源, transfers 走默认空数组 (退化口径)。
+  // transfers 由 getHolidayTransfers 提供 (WidgetWeekDataLoader.kt:87 同源)。
   // 小组件扩展进程无页面 context, 读偏好用 readPrefWithoutContext。
   // ═══════════════════════════════════════════════════════════════
 
   /**
    * 全表课程喂给 resolve 算上下文。开关关 = resolve 的 targetDate/targetWeek/status
    * 恒等于今天/当前周/NORMAL, 调用方照常落回今天口径。
+   * transfers — 对齐 Android WidgetWeekDataLoader.kt:87 (resolve 带 transfers)。
    */
   private busyDayContext(table: TimeTableEntity, courses: CourseEntity[]): WeekDisplayContext {
     const enabled: boolean = readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false);
+    const transfers: HolidayTransferEntry[] = getHolidayTransfers(this.context, table.id);
     return WeekDisplayResolver.resolve(
-      table.startDate, table.maxWeek, new Date(), courses, table.timeJson, enabled);
+      table.startDate, table.maxWeek, new Date(), courses, table.timeJson, enabled, transfers);
   }
 
   /**
@@ -439,12 +443,13 @@ export default class ScheduleWidget extends FormExtensionAbility {
         const all = await db.courseDao.getByTable(table.id);
         const ctx: WeekDisplayContext = this.busyDayContext(table, all);
         if (this.isBusyDayJump(ctx)) {
-          // 内容日 = 最近有课日 — 对齐 Android TodayWidget.kt:484 coursesOn(effectiveTarget):
-          // 自然命中 (无 fixedDate, 周次 = targetWeek) 拼 fixedDate 精确命中。
-          const targetDow: number = dayOfWeek(ctx.targetDate);
+          // 内容日 = 最近有课日 — 对齐 Android TodayWidget.kt:484 coursesOn(effectiveTarget)
+          // → WidgetWeekDataLoader.coursesOn (:33-42): ops.coursesForDate 按映射取课
+          // (放假日 → 无课; 补班日 → 源日课), 按起始节次排序。
           const targetKey: string = formatDate(ctx.targetDate);
-          const visible = all.filter((c: CourseEntity) =>
-            ((c.fixedDate === null && c.day === targetDow && c.inWeek(ctx.targetWeek)) || c.fixedDate === targetKey))
+          const visible: CourseEntity[] = HolidayTransferOps.coursesForDate(
+            targetKey, table.startDate, table.maxWeek, all,
+            getHolidayTransfers(context, table.id))
             .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
           return new WidgetData(formatDate(ctx.targetDate), visible, table.timeJson, true, isDark, themeKey);
         }
@@ -732,20 +737,20 @@ export default class ScheduleWidget extends FormExtensionAbility {
   }
 
   /**
-   * 跳转档两列数据 — 每列取课对齐 Android TwoDayWidget.kt:211 source.coursesOn(date):
-   * 自然命中 (无 fixedDate, 周次 = 该日期所在周) 拼 fixedDate 精确命中;
-   * 从全表课程过滤 (同 Today 跳转档), 按星期几的单日查询查不到被调课挪来的行;
-   * transfers 走默认空数组, 与 WeekDisplayResolver 的退化口径一致。
+   * 跳转档两列数据 — 每列取课对齐 Android TwoDayWidget.kt:211 source.coursesOn(date)
+   * → WidgetWeekDataLoader.coursesOn: ops.coursesForDate 按映射取课 (放假日 → 无课;
+   * 补班日 → 源日课), 从全表课程过滤 (按星期几的单日查询查不到被调课挪来的行),
+   * 按起始节次排序。
    */
   private async twoDayWindowData(dates: Date[], allCourses: CourseEntity[], table: TimeTableEntity,
     isDark: boolean, themeKey: string): Promise<TwoDayData> {
     const days: DayData[] = [];
+    const transfers: HolidayTransferEntry[] = getHolidayTransfers(this.context, table.id);
     for (const date of dates) {
       const dow: number = dayOfWeek(date);
-      const weekOfDate: number = currentWeek(table.startDate, date);
       const dateKey: string = formatDate(date);
-      const courses = allCourses.filter((c: CourseEntity) =>
-        ((c.fixedDate === null && c.day === dow && c.inWeek(weekOfDate)) || c.fixedDate === dateKey))
+      const courses: CourseEntity[] = HolidayTransferOps.coursesForDate(
+        dateKey, table.startDate, table.maxWeek, allCourses, transfers)
         .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
       days.push(new DayData(date, dow, courses, table.timeJson));
     }
@@ -800,10 +805,11 @@ export default class ScheduleWidget extends FormExtensionAbility {
         let visible: CourseEntity[];
         if (jumpCourses !== null) {
           // 跳转列 — 对齐 Android WeekListWidget.kt:189 / WeekGridWidgetProvider.kt:1052
-          // source.coursesOn(date): 自然命中 (无 fixedDate) + fixedDate 精确命中
+          // source.coursesOn(date) → ops.coursesForDate 按映射取课 (放假日无课, 补班日上源日课)。
           const dateKey: string = formatDate(date);
-          visible = jumpCourses.filter((c: CourseEntity) =>
-            ((c.fixedDate === null && c.day === dow && c.inWeek(contentWeek)) || c.fixedDate === dateKey))
+          visible = HolidayTransferOps.coursesForDate(
+            dateKey, table.startDate, table.maxWeek, jumpCourses,
+            getHolidayTransfers(this.context, table.id))
             .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
         } else {
           const all = await db.courseDao.getByTableAndDayOnce(table.id, dow);
