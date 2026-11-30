@@ -27,7 +27,7 @@
 import reminderAgentManager from '@ohos.reminderAgentManager';
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
-import { CourseEntity, parseNodes } from '../model/ScheduleData';
+import { CourseEntity, NodeTime, TimeTableEntity, parseNodes } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { STR, initStr } from './WidgetData';
 import {
@@ -119,6 +119,15 @@ class BeforeClassTimerRequest {
   wantAgent: ReminderWantAgent = new ReminderWantAgent();
 }
 
+/**
+ * 摘要通知的标题+正文对 — 对齐 Android sendScheduleSummary 里 build(title, text)
+ * 的两字段形态 (Android 另以 BigTextStyle 提供多行展开, 鸿蒙 reminder 无对应字段)。
+ */
+class SummaryNotificationContent {
+  title: string = '';
+  content: string = '';
+}
+
 export class CourseNotificationScheduler {
   private context: Context;
 
@@ -190,54 +199,62 @@ export class CourseNotificationScheduler {
   // ═══════════ 每日提醒 ═══════════
 
   /**
-   * 构建每日提醒的动态内容。
-   * 复刻 Android DailyNotifyReceiver: 查当天课表生成
-   *   有课: "今日 X 号 您有 N 节课 第一节课 <课名> 于 HH:mm 在 <教室> 上课"
-   *   无课: "今日 X 号 今日无课"
+   * 构建摘要通知的标题与正文 — 对齐 Android sendScheduleSummary (真源 627-703 行)
+   * build(title, text) 两字段形态, 标题不再复用渠道名/开关文案:
+   *   议程空 → title = notif_daily_title_no_course / notif_tomorrow_title_no_course,
+   *     text = notif_daily_text_no_course / notif_tomorrow_text_no_course
+   *   议程非空 → title = notif_daily_title / notif_tomorrow_title (%1$d = 条数),
+   *     text = agenda_first(议程首行)
+   * notif_date_* 键不加: 触发时刻 relativeDay 恒为 0/1, else 分支不可达(两平台同构;
+   * 鸿蒙预计算的每日目标日期恒为今天、明日预告恒为明天)。
+   * 首行 = Android DailyAgendaItem.notificationLine 最小移植:
+   * "<开始时间|agenda_time_unknown> · <课名> · <教室|notif_room_unknown>"。
+   * 多表来源标注〔表名〕与 BigTextStyle 多行展开清单鸿蒙无对应形态(平台差异记档)。
+   * 失败兜底沿用旧实现: content = STR.notif_channel_daily_desc, title 落渠道名
+   * STR.notif_channel_daily (语义=渠道名, 见 WidgetData.initStr)。
    *
-   * 鸿蒙 reminderAgent 触发时不执行代码(无 BroadcastReceiver 回调),
-   * 因此在调度时刻预计算当天内容; EntryAbility.onForeground 每次 reschedule
-   * 会让用户每天打开 app 时内容刷新为当天实际课程。
-   *
-   * @param targetDate 内容对应的日期 — 必须与通知点击深链的 agendaDate 同源,
-   *                    否则"今日 30 号"的正文会点开 29 号的议程。
-   * @param dayWord 日期前缀 — "今日" 或 "明日"
+   * @param targetDate 须与深链 agendaDate 同源, 否则标题说的那天点不开对应议程
+   * @param isTomorrow true = 明日预告(notif_tomorrow_* 键), false = 今日摘要
    */
-  private async buildDailyContent(targetDate: Date, dayWord: string): Promise<string> {
+  private async buildSummaryContent(targetDate: Date, isTomorrow: boolean): Promise<SummaryNotificationContent> {
+    const result: SummaryNotificationContent = new SummaryNotificationContent();
+    const rm = this.context.resourceManager;
     try {
-      const rm = this.context.resourceManager;
-      const table = await WidgetTableResolver.resolveCurrentTable();
-      if (!table) return rm.getStringByNameSync('wc_notif_no_table_content');
-
-      const db = SleepyDatabase.getInstance();
-      if (!db) return rm.getStringByNameSync('wc_notif_no_table_content');
-
-      const nodes = parseNodes(table.timeJson);
-      const all = await db.courseDao.getByTable(table.id);
+      const table: TimeTableEntity | null = await WidgetTableResolver.resolveCurrentTable();
+      const db: SleepyDatabase | null = SleepyDatabase.getInstance();
+      if (table === null || db === null) {
+        return this.buildNoCourseContent(isTomorrow);
+      }
+      const nodes: NodeTime[] = parseNodes(table.timeJson);
+      const all: CourseEntity[] = await db.courseDao.getByTable(table.id);
       // 与提醒页预览走同一个取课函数, 保证"预览里写的"和"通知里发的"是同一批课。
-      const visible = coursesForDate(targetDate, table, all, nodes);
-
-      const dayOfMonth: number = targetDate.getDate();
+      const visible: CourseEntity[] = coursesForDate(targetDate, table, all, nodes);
       if (visible.length === 0) {
-        return rm.getStringByNameSync('wc_notif_daily_no_course', dayWord, dayOfMonth, dayWord);
+        return this.buildNoCourseContent(isTomorrow);
       }
-
-      const first = visible[0];
-      // 取第一节课开始时间 (优先 ownTime, 否则按节次查 timeJson)
-      const startTime = courseStartTime(first, nodes);
-      const courseName = first.courseName.trim() === ''
-        ? rm.getStringByNameSync('default_course_name')
-        : first.courseName;
-      const room = first.room.trim() === '' ? STR.notif_room_unknown : first.room;
-      const parts: string[] = [rm.getStringByNameSync('wc_notif_daily_title', dayWord, dayOfMonth, visible.length)];
-      if (startTime !== '') {
-        parts.push(rm.getStringByNameSync('wc_notif_daily_first', courseName, startTime, room));
-      }
-      return parts.join(' ');
+      const first: CourseEntity = visible[0];
+      const startTime: string = courseStartTime(first, nodes);
+      const unknownTime: string = rm.getStringByNameSync('agenda_time_unknown');
+      const room: string = first.room.trim() === '' ? rm.getStringByNameSync('notif_room_unknown') : first.room;
+      const line: string = `${startTime === '' ? unknownTime : startTime} · ${first.courseName} · ${room}`;
+      result.title = rm.getStringByNameSync(isTomorrow ? 'notif_tomorrow_title' : 'notif_daily_title', visible.length);
+      result.content = rm.getStringByNameSync('agenda_first', line);
+      return result;
     } catch (e) {
-      console.error(`${TAG}: buildDailyContent failed`, e);
-      return STR.notif_channel_daily_desc;
+      console.error(`${TAG}: buildSummaryContent failed`, e);
+      result.title = STR.notif_channel_daily;
+      result.content = STR.notif_channel_daily_desc;
+      return result;
     }
+  }
+
+  /** no-course 分支 — 对齐 Android agenda.items.isEmpty() 段, 文案按 isTomorrow 选键 */
+  private buildNoCourseContent(isTomorrow: boolean): SummaryNotificationContent {
+    const result: SummaryNotificationContent = new SummaryNotificationContent();
+    const rm = this.context.resourceManager;
+    result.title = rm.getStringByNameSync(isTomorrow ? 'notif_tomorrow_title_no_course' : 'notif_daily_title_no_course');
+    result.content = rm.getStringByNameSync(isTomorrow ? 'notif_tomorrow_text_no_course' : 'notif_daily_text_no_course');
+    return result;
   }
 
   /**
@@ -270,19 +287,21 @@ export class CourseNotificationScheduler {
           `${CourseReminderWindow.formatDate(targetDate)}`);
         return;
       }
-      const content = await this.buildDailyContent(targetDate, this.context.resourceManager.getStringByNameSync('tab_today'));
+      const summary: SummaryNotificationContent = await this.buildSummaryContent(targetDate, false);
       const request = new DailyAlarmRequest();
       request.hour = hour;
       request.minute = minute;
       request.daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
       request.ringDuration = 30;
-      request.title = STR.notif_channel_daily;
-      request.content = content;
+      // 标题对齐 Android: notif_daily_title(条数) / notif_daily_title_no_course;
+      // STR.notif_channel_daily 语义是渠道名(wc_notif_channel_daily), 不再当通知标题用
+      request.title = summary.title;
+      request.content = summary.content;
       request.notificationId = NOTIFY_DAILY;
-      request.expiredContent = content;
+      request.expiredContent = summary.content;
       request.wantAgent = this.buildAgendaWantAgent(targetDate);
       await reminderAgentManager.publishReminder(request);
-      console.info(`${TAG}: daily reminder scheduled at ${hour}:${String(minute).padStart(2, '0')} content="${content}"`);
+      console.info(`${TAG}: daily reminder scheduled at ${hour}:${String(minute).padStart(2, '0')} content="${summary.content}"`);
     } catch (e) {
       console.error(`${TAG}: scheduleDaily failed`, e);
     }
@@ -340,20 +359,22 @@ export class CourseNotificationScheduler {
         return;
       }
 
-      const content = await this.buildDailyContent(targetDate, this.context.resourceManager.getStringByNameSync('wc_notif_day_tomorrow'));
+      const summary: SummaryNotificationContent = await this.buildSummaryContent(targetDate, true);
       const request = new DailyAlarmRequest();
       request.hour = hour;
       request.minute = minute;
       request.daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
       request.ringDuration = 30;
-      request.title = this.context.resourceManager.getStringByNameSync('reminder_tomorrow_toggle_title');
-      request.content = content;
+      // 标题对齐 Android 明日分支: notif_tomorrow_title(条数) /
+      // notif_tomorrow_title_no_course, 不再复用设置开关文案 reminder_tomorrow_toggle_title
+      request.title = summary.title;
+      request.content = summary.content;
       request.notificationId = NOTIFY_TOMORROW_DAILY;
-      request.expiredContent = content;
+      request.expiredContent = summary.content;
       request.wantAgent = this.buildAgendaWantAgent(targetDate);
       await reminderAgentManager.publishReminder(request);
       console.info(`${TAG}: tomorrow reminder scheduled at ${hour}:${String(minute).padStart(2, '0')} ` +
-        `target=${CourseReminderWindow.formatDate(targetDate)} content="${content}"`);
+        `target=${CourseReminderWindow.formatDate(targetDate)} content="${summary.content}"`);
     } catch (e) {
       console.error(`${TAG}: scheduleTomorrowReminder failed`, e);
     }
