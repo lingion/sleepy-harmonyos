@@ -960,6 +960,7 @@
     {"name": "holiday_transfer_pick_other", "value": "其他日期…"},
     {"name": "holiday_transfer_orphan_title", "value": "失效的映射"},
     {"name": "holiday_transfer_orphan_hint", "value": "对应的放假日已不存在（改年份或删除假期段后残留），可手动清除。"},
-    {"name": "holiday_transfer_clear", "value": "清除"}
+    {"name": "holiday_transfer_clear", "value": "清除"},
+    {"name": "location_permission_reason", "value": "用于在你点击「定位」时查找同城学校；坐标不保存、不发送给第三方。"}
   ]
 }
