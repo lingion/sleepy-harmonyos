@@ -261,6 +261,15 @@ export class CourseNotificationScheduler {
       // 目标日期 = 今天 — 对齐 Android DailyNotifyReceiver 的 LocalDate.now(AppClock)。
       // 正文与深链日期共用同一个 Date 实例, 保证"正文说的那天"和"点开的议程那天"一致。
       const targetDate: Date = new Date();
+      // 节假日闸门 — 对齐 Android sendScheduleSummary 的 loaded.suppressed 提前返回
+      // (DailyNotifyReceiver 与 TomorrowNotifyReceiver 共用该函数, 闸门对今日摘要与
+      // 明日预告都生效): 排程时刻预判, 与明日预告同口径, 目标日期 = 今天。
+      const gateTable = await WidgetTableResolver.resolveCurrentTable();
+      if (gateTable !== null && !HolidayReminderPolicy.allowsReminder(this.context, targetDate)) {
+        console.info(`${TAG}: daily reminder suppressed by holiday policy for ` +
+          `${CourseReminderWindow.formatDate(targetDate)}`);
+        return;
+      }
       const content = await this.buildDailyContent(targetDate, this.context.resourceManager.getStringByNameSync('tab_today'));
       const request = new DailyAlarmRequest();
       request.hour = hour;
