@@ -92,15 +92,6 @@ export function greyDaysForTableWeek(
 }
 
 /**
- * 某一天是否置灰 — 对齐 Android HolidayManager.shouldGrey(ctx, date, tableId)
- * (HolidayManager.kt:168) 的单日用法, 小组件按具体日期判定时用这个。
- */
-export function isGreyDate(context: Context, date: Date): boolean {
-  const options: HolidayGreyOptions = holidayGreyOptions(context);
-  return shouldGreyDate(date, holidayOverrides(context), options);
-}
-
-/**
  * 当前灰显样式 — 对齐 Android AppPrefs.getHolidayStyle(ctx)。
  */
 export function holidayStyle(context: Context): string {

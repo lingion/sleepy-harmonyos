@@ -534,8 +534,8 @@ struct HolidaySettingsPage {
 
       const week: number = DateUtils.currentWeek(table.startDate);
       const all: CourseEntity[] = await repo.getCourses(table.id);
-      // 灰显判定 — 与课表页同一个入口
-      const greyDays: Set<number> = greyDaysForTableWeek(context, table.startDate, week);
+      // 灰显判定 — 与课表页同一个入口, 传 tableId 感知该表调休映射
+      const greyDays: Set<number> = greyDaysForTableWeek(context, table.startDate, week, table.id);
       const overrides: HolidayOverrideEntry[] = readHolidayOverrides(context);
 
       const rows: HolidayPreviewRow[] = [];
