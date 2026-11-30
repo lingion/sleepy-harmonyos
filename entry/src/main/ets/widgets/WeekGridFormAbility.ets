@@ -20,6 +20,8 @@ import {
   localizedDay, shortDate, STR,
 } from './WidgetData';
 import { WidgetTableResolver } from './WidgetTableResolver';
+import { isGridShowSeparators, isGridLongBreakSpacing } from '../utils/ScheduleDisplayPrefs';
+import { MealBreakDetector } from '../utils/MealBreakDetector';
 
 const TAG = 'WeekGridFormAbility';
 const DOMAIN = 0x0001;
@@ -155,6 +157,25 @@ export default class WeekGridFormAbility extends FormExtensionAbility {
     const allSlots = parseTimeSlots(timeJson);
     const slots = allSlots.slice(0, maxNode);
 
+    // ── 分隔线层参数 (Android #159 widget 口径, commit 0440e106d) ──
+    // showSeparators 门控画线层; longBreakSpacing 门控长课间行集合, 两个独立开关。
+    const showSeparators: boolean = isGridShowSeparators(context);
+    const longBreakSpacing: boolean = isGridLongBreakSpacing(context);
+    // displayedNodeEnds = 显示行节号: 逐节行 nodeEnd 与 node 相同, 等价 Android slots.map { it.nodeEnd }
+    const displayedNodeEnds: number[] = [];
+    for (let i = 0; i < slots.length; i++) { displayedNodeEnds.push(slots[i].node); }
+    let mealRows: number[] = [];
+    if (longBreakSpacing) {
+      const allCourses: CourseEntity[] = [];
+      for (const d of data.days) {
+        for (const c of d.courses) { allCourses.push(c); }
+      }
+      mealRows = [];
+      MealBreakDetector.detectDisplayRowIndexes(timeJson, allCourses, displayedNodeEnds)
+        .forEach((v: number) => { mealRows.push(v); });
+      mealRows.sort((a: number, b: number) => a - b);
+    }
+
     // 布局参数
     const outerPad = 6;
     const headerH = 56;
@@ -165,7 +186,8 @@ export default class WeekGridFormAbility extends FormExtensionAbility {
     const dayCount = Math.min(Math.max(sortedDays.length, 1), 7);
 
     const bodyW = wDp - outerPad * 2;
-    const bodyH = hDp - outerPad * 2 - headerH;
+    // bodyH 地板 20dp — Android weekGridBodyGeomPx 口径
+    const bodyH = Math.max(hDp - outerPad * 2 - headerH, 20);
     const totalGapW = gapW * (dayCount + 1);
     const dayW = Math.max((bodyW - timeW - totalGapW) / dayCount, 10);
     const totalGapH = gapH * (maxNode + 1);
@@ -219,6 +241,12 @@ export default class WeekGridFormAbility extends FormExtensionAbility {
       'schemeJson': JSON.stringify(scheme),
       'daysJson': JSON.stringify(sortedDayData),
       'slotsJson': JSON.stringify(slotsJson),
+      'showSeparators': showSeparators ? 1 : 0,
+      'gapH': gapH,
+      'gapW': gapW,
+      'mealRowsJson': JSON.stringify(mealRows),
+      // 长课间薄带厚度: Android 24dp×density×fontScale; 卡片上下文无 fontScale 通道, 按 24 恒值
+      'mealGapExtra': 24,
     };
   }
 }

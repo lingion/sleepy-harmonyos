@@ -15,6 +15,7 @@
 
 import { textColorOnHex } from '../utils/CourseColorUtil';
 import { displayNameOf } from '../utils/CourseDisplayUtil';
+import { Span, verticalSegments } from '../utils/GridSeparatorGeometry';
 import { UIContext, MeasureUtils } from '@ohos.arkui.UIContext';
 import {
   tokenizeName, unifiedFontSizePx, layoutVerticalName,
@@ -667,6 +668,14 @@ export struct WeekGridWidgetCard {
    * 语义对齐 Android AppPrefs.isVertPunctReplace(默认 false → 0)。
    */
   @LocalStorageProp('vertPunct') vertPunct: number = 0;
+  /** 网格分隔线层参数 — FormAbility 读 ScheduleDisplayPrefs 注入 (Android #159 widget 口径) */
+  @LocalStorageProp('showSeparators') showSeparators: number = 0;
+  /** 行/列间隙 (dp 约等于 vp) */
+  @LocalStorageProp('gapH') gapH: number = 1.5;
+  @LocalStorageProp('gapW') gapW: number = 2.5;
+  /** 长课间行集合 (显示行下标 JSON 数组) 与薄带厚度 — longBreakSpacing 开才非空 */
+  @LocalStorageProp('mealRowsJson') mealRowsJson: string = '[]';
+  @LocalStorageProp('mealGapExtra') mealGapExtra: number = 24;
 
   build() {
     Column() {
@@ -746,7 +755,8 @@ export struct WeekGridWidgetCard {
           .height(`${this.headerH}vp`)
           .padding({ left: '1vp', right: '1vp' })
           .backgroundColor(day.isToday ? this.schemePrimaryContainer() : this.schemeSurface())
-          .borderRadius('6vp')
+          .margin({ left: `${this.gapW}vp` })
+          .borderRadius('14vp')
           .justifyContent(FlexAlign.Center)
           .alignItems(HorizontalAlign.Center)
         }, (day: WeekGridDayItem) => `wgh-${day.dow}`)
@@ -755,64 +765,122 @@ export struct WeekGridWidgetCard {
       .height(`${this.headerH}vp`)
       .alignItems(VerticalAlign.Center)
 
-      // ── Body: time column + 7 day columns ──
-      Row() {
-        // Time column
-        Column() {
-          ForEach(this.parseSlots(), (slot: WeekGridSlotItem) => {
-            Column() {
-              Text(`${slot.period}`)
-                .fontSize('9fp')
-                .fontWeight(FontWeight.Bold)
-                .fontColor(this.schemeOnSurface())
-              Text(slot.start)
-                .fontSize('6fp')
-                .fontColor(this.schemeOnSurfaceVariant())
+      // ── Body: time column + day columns + 分隔线层 (Android #159 widget 口径, commit 0440e106d) ──
+      Stack() {
+        // 今日列底色层 — Android bgToday = primaryContainer, alpha 40, body 全高
+        Stack() {
+          ForEach(this.parseDays(), (day: WeekGridDayItem, idx: number) => {
+            if (day.isToday === 1) {
+              Row()
+                .width(`${this.dayW}vp`)
+                .height(`${this.bodyH()}vp`)
+                .backgroundColor(this.schemePrimaryContainer())
+                .opacity(40 / 255)
+                .margin({ left: `${this.dayColX(idx)}vp` })
             }
-            .width(`${this.timeW - 4}vp`)
-            .height(`${this.slotH}vp`)
-            .justifyContent(FlexAlign.Center)
-            .alignItems(HorizontalAlign.Center)
-          }, (slot: WeekGridSlotItem) => `wgs-${slot.node}`)
+          }, (day: WeekGridDayItem) => `wgtoday-${day.dow}`)
         }
-        .width(`${this.timeW}vp`)
+        .width('100%')
         .height('100%')
-        .padding({ right: '4vp' })
-        .alignItems(HorizontalAlign.Center)
+        .alignContent(Alignment.TopStart)
 
-        // 7 day columns
-        ForEach(this.parseDays(), (day: WeekGridDayItem) => {
-          Column() {
-            Stack() {
-              ForEach(this.buildCourseCards(day), (card: WeekGridCardItem) => {
-                Column() {
-                  this.VerticalNameBlock(card, this.verticalLayoutOf(card), this.verticalState())
-                }
-                .width(`${this.dayW - 2}vp`)
-                .height(`${card.cardHeight}vp`)
-                .margin({ top: `${card.topOffset}vp` })
-                .backgroundColor(card.bgColor)
-                .borderRadius('4vp')
-                .padding('2vp')
-                .justifyContent(FlexAlign.Center)
-                .alignItems(HorizontalAlign.Center)
-                // 单个课程块点击 → 课表页(带课程定位参数)
-                .onClick(() => {
-                  postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, card.id, day.dow, card.startNode);
-                })
-              }, (card: WeekGridCardItem) => `wgc-${card.id}`)
-            }
-            .width('100%')
-            .height('100%')
+        // 分隔线层 — showSeparators 门控; 横线 boundaryLineY 口径, 竖线 verticalSegments 断口
+        if (this.showSeparators === 1) {
+          Stack() {
+            ForEach(this.hLines(), (l: WeekGridLineItem) => {
+              Row()
+                .width(`${l.w}vp`)
+                .height('0.7vp')
+                .backgroundColor(this.schemeSurfaceVariant())
+                .opacity(90 / 255)
+                .margin({ top: `${l.y}vp`, left: `${this.timeW}vp` })
+            }, (l: WeekGridLineItem) => `whl-${l.y}-${l.w}`)
+            ForEach(this.vLines(), (l: WeekGridLineItem) => {
+              Column()
+                .width('0.7vp')
+                .height(`${l.h}vp`)
+                .backgroundColor(this.schemeSurfaceVariant())
+                .opacity(90 / 255)
+                .margin({ top: `${l.y}vp`, left: `${l.x}vp` })
+            }, (l: WeekGridLineItem) => `wvl-${l.x}-${l.y}`)
           }
-          .width(`${this.dayW}vp`)
+          .width('100%')
           .height('100%')
-          .padding({ left: '1vp', right: '1vp' })
-        }, (day: WeekGridDayItem) => `wgd-${day.dow}`)
+          .alignContent(Alignment.TopStart)
+        }
+
+        // 内容层 — time + day columns (几何 = Android rowTop/colX 口径)
+        Stack() {
+          Row() {
+            // Time column
+            Column() {
+              Stack() {
+                ForEach(this.parseSlots(), (slot: WeekGridSlotItem) => {
+                  Column() {
+                    Text(`${slot.period}`)
+                      .fontSize('9fp')
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(this.schemeOnSurface())
+                    Text(slot.start)
+                      .fontSize('6fp')
+                      .fontColor(this.schemeOnSurfaceVariant())
+                  }
+                  .width(`${this.timeW - 4}vp`)
+                  .height(`${this.slotH}vp`)
+                  .justifyContent(FlexAlign.Center)
+                  .alignItems(HorizontalAlign.Center)
+                  .margin({ top: `${this.slotTop(slot.period)}vp` })
+                }, (slot: WeekGridSlotItem) => `wgs-${slot.node}`)
+              }
+              .width('100%')
+              .height('100%')
+              .alignContent(Alignment.TopStart)
+            }
+            .width(`${this.timeW}vp`)
+            .height('100%')
+            .padding({ right: '4vp' })
+            .alignItems(HorizontalAlign.Center)
+
+            // day columns
+            ForEach(this.parseDays(), (day: WeekGridDayItem) => {
+              Column() {
+                Stack() {
+                  ForEach(this.buildCourseCards(day), (card: WeekGridCardItem) => {
+                    Column() {
+                      this.VerticalNameBlock(card, this.verticalLayoutOf(card), this.verticalState())
+                    }
+                    .width(`${this.dayW - 2}vp`)
+                    .height(`${card.cardHeight}vp`)
+                    .margin({ top: `${card.topOffset}vp` })
+                    .backgroundColor(card.bgColor)
+                    .borderRadius('10vp')
+                    .padding('2vp')
+                    .justifyContent(FlexAlign.Center)
+                    .alignItems(HorizontalAlign.Center)
+                    .onClick(() => {
+                      postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, card.id, day.dow, card.startNode);
+                    })
+                  }, (card: WeekGridCardItem) => `wgc-${card.id}`)
+                }
+                .width('100%')
+                .height('100%')
+                .alignContent(Alignment.TopStart)
+              }
+              .width(`${this.dayW}vp`)
+              .height('100%')
+              .padding({ left: '1vp', right: '1vp' })
+              .margin({ left: `${this.gapW}vp` })
+            }, (day: WeekGridDayItem) => `wgd-${day.dow}`)
+          }
+          .width('100%')
+          .height('100%')
+          .alignItems(VerticalAlign.Top)
+        }
+        .width('100%')
+        .height('100%')
       }
       .width('100%')
       .layoutWeight(1)
-      .alignItems(VerticalAlign.Top)
     }
   }
 
@@ -839,7 +907,7 @@ export struct WeekGridWidgetCard {
    */
   private verticalState(): VerticalTableState {
     const useVertForms: boolean = this.vertPunct === 1;
-    const key: string = `${this.daysJson}|${useVertForms}|${this.useAlias}|${this.dayW}|${this.slotH}|${this.headerH}|${this.maxNode}`;
+    const key: string = `${this.daysJson}|${useVertForms}|${this.useAlias}|${this.dayW}|${this.slotH}|${this.headerH}|${this.maxNode}|${this.gapH}|${this.mealGapExtra}|${this.mealRowsJson}`;
     if (this.vertHasState && this.vertKey === key && this.vertState !== null) {
       return this.vertState;
     }
@@ -860,7 +928,7 @@ export struct WeekGridWidgetCard {
         const c: WeekGridCourseItem = courses[j];
         const startIdx: number = Math.max(c.startNode - 1, 0);
         const step: number = Math.min(Math.max(c.step, 1), Math.max(this.maxNode - startIdx, 1));
-        const cardH: number = this.slotH * step;
+        const cardH: number = this.slotH * step + this.gapH * (step - 1);
         // 卡内 padding 2vp×2; 鸿蒙周网格卡不画教室角标 → 不预留(Android 有教室才预留底部小字高度)
         const availCardH: number = Math.max(cardH - 4, 0);
         const budget = new CourseVerticalBudget();
@@ -968,8 +1036,8 @@ export struct WeekGridWidgetCard {
       if (startIdx < prevEndNode) continue;
 
       const step = Math.min(Math.max(c.step, 1), this.maxNode - startIdx);
-      const cardHeight = this.slotH * step;
-      const topOffset = startIdx * this.slotH;
+      const cardHeight = this.slotH * step + this.gapH * (step - 1);
+      const topOffset = this.rowTopRel(startIdx);
 
       cards.push({
         id: c.id,
@@ -986,6 +1054,101 @@ export struct WeekGridWidgetCard {
       prevEndNode = c.startNode + step - 1;
     }
     return cards;
+  }
+
+  // ═══ 分隔线/长课间几何 — Android #159 widget 口径 (commit 0440e106d) ═══
+  /** 长课间行集合 — mealRowsJson 容错解析 */
+  private mealRows(): number[] {
+    try { return JSON.parse(this.mealRowsJson) as number[]; } catch (e) { return []; }
+  }
+
+  /** row 之上的长课间数 — Android mealBreakAfterRows.count { it + 1 <= rowIndex } */
+  private mealCountBelow(row: number): number {
+    let n: number = 0;
+    const rows: number[] = this.mealRows();
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i] < row) { n++; }
+    }
+    return n;
+  }
+
+  /** 行顶(相对 body 顶) — Android rowTop(row) 减 bodyTop */
+  private rowTopRel(row: number): number {
+    return this.gapH + row * (this.slotH + this.gapH) + this.mealCountBelow(row) * this.mealGapExtra;
+  }
+
+  /** body 高 — Android weekGridBodyGeomPx 口径 */
+  private bodyH(): number {
+    return Math.max(this.hDp - this.outerPad * 2 - this.headerH, 20);
+  }
+
+  /** 第 idx 天列左缘 x (相对 body 左) — Android colX */
+  private dayColX(idx: number): number {
+    return this.timeW + this.gapW + idx * (this.dayW + this.gapW);
+  }
+
+  /** 横线总宽 — Android 画到最后一列右缘 */
+  private dayAreaW(): number {
+    return this.dayCount * (this.dayW + this.gapW);
+  }
+
+  /** Android #159 boundaryLineY: 首末线在 body 边缘间隙中点, 长休下边界原位, 普通格间取间隙中点 */
+  private boundaryLineY(b: number): number {
+    if (b <= 0) { return this.gapH / 2; }
+    if (b >= this.maxNode) { return this.bodyH() - this.gapH + this.gapH / 2; }
+    const rows: number[] = this.mealRows();
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i] === b - 1) { return this.rowTopRel(b); }
+    }
+    return this.rowTopRel(b) - this.gapH / 2;
+  }
+
+  /** 长休 band 集合 (相对 body) — Android mealBreakBands 同口径 */
+  private mealBandsRel(): Span[] {
+    const out: Span[] = [];
+    const rows: number[] = this.mealRows();
+    for (let i = 0; i < rows.length; i++) {
+      const r: number = rows[i];
+      if (r < this.maxNode - 1) {
+        out.push(new Span(this.rowTopRel(r) + this.slotH, this.rowTopRel(r + 1)));
+      }
+    }
+    return out;
+  }
+
+  /** 横线清单 — 边界 0..maxNode 全量 + 长休 band.start 双线 */
+  private hLines(): WeekGridLineItem[] {
+    const out: WeekGridLineItem[] = [];
+    for (let b = 0; b <= this.maxNode; b++) {
+      out.push({ x: this.timeW, y: this.boundaryLineY(b), w: this.dayAreaW(), h: 0.7 });
+    }
+    const rows: number[] = this.mealRows();
+    for (let i = 0; i < rows.length; i++) {
+      const r: number = rows[i];
+      if (r < this.maxNode - 1) {
+        out.push({ x: this.timeW, y: this.rowTopRel(r) + this.slotH, w: this.dayAreaW(), h: 0.7 });
+      }
+    }
+    return out;
+  }
+
+  /** 竖线清单 — 每天列左右缘, verticalSegments 在长休带断开 */
+  private vLines(): WeekGridLineItem[] {
+    const out: WeekGridLineItem[] = [];
+    const segs: Span[] = verticalSegments(0, this.bodyH() - this.gapH, this.mealBandsRel());
+    for (let idx = 0; idx < this.dayCount; idx++) {
+      for (let s = 0; s < segs.length; s++) {
+        const seg: Span = segs[s];
+        out.push({ x: this.dayColX(idx) - 0.35, y: seg.start, w: 0.7, h: seg.end - seg.start });
+        out.push({ x: this.dayColX(idx) + this.dayW - 0.35, y: seg.start, w: 0.7, h: seg.end - seg.start });
+      }
+    }
+    return out;
+  }
+
+  /** 时间列第 period 格顶 — Android rowTop(period-1) */
+  private slotTop(period: number): number {
+    return this.rowTopRel(period - 1);
   }
 
   private parseDays(): WeekGridDayItem[] {
@@ -1291,3 +1454,4 @@ interface WeekGridCardItem {
   cardHeight: number; topOffset: number; bgColor: string; isDarkOn: boolean;
 }
 interface WeekGridSlotItem { node: number; start: string; period: number; }
+interface WeekGridLineItem { x: number; y: number; w: number; h: number; }
