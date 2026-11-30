@@ -1,6 +1,6 @@
 {
   "name": "@sleepy/bom",
-  "version": "1.0.23",
+  "version": "1.0.68",
   "description": "Sleepy HarmonyOS BOM (Bill of Materials) - version alignment manifest",
   "modelVersion": "5.0.0",
   "sdk": {
@@ -11,8 +11,8 @@
   },
   "project": {
     "bundleName": "com.lingion.sleepy",
-    "versionCode": 1000023,
-    "versionName": "1.0.23",
+    "versionCode": 10068,
+    "versionName": "1.0.68",
     "moduleName": "entry",
     "apiType": "stageMode",
     "deviceTypes": ["phone", "tablet", "2in1"]

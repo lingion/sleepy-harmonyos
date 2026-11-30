@@ -5,7 +5,7 @@
  */
 import { bundleManager } from '@kit.AbilityKit';
 
-/** 当前应用版本名 (如 "1.0.23") */
+/** 当前应用版本名 (如 "1.0.68", 编码规则与 Android 一致: major*10000 + minor*100 + patch) */
 export function getVersionName(): string {
   try {
     const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
