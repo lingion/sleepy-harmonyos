@@ -35,6 +35,7 @@ import { common, wantAgent, WantAgent } from '@kit.AbilityKit';
 import { CourseEntity, NodeTime, TimeTableEntity, parseNodes } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { WidgetTableResolver } from '../widgets/WidgetTableResolver';
+import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
 import { coursesForDate, courseStartTime } from '../widgets/ReminderPreview';
 import { CourseReminderWindow } from '../widgets/CourseReminderWindow';
 import { HolidayReminderPolicy } from '../widgets/HolidayReminderPolicy';
@@ -42,6 +43,7 @@ import {
   isReminderEnabled, isBeforeClassEnabled, isBeforeClassFluidEnabled,
   getBeforeClassMinutes, getBeforeClassFluidPrimary
 } from '../utils/AppPrefs';
+import { ensureYearLoaded } from './HolidayManager';
 
 const TAG = 'LiveCard';
 
@@ -50,6 +52,10 @@ const LIVE_CARD_ID = 2000;
 /** 刷新节拍 15s — 对齐 Android FluidNotificationSession min(15_000, 剩余) */
 const TICK_MS = 15000;
 const MS_PER_MINUTE = 60000;
+/** 测试投放窗口 2 分钟 — 对齐 Android FluidCloudService.TEST_WINDOW_MS */
+const TEST_WINDOW_MS = 2 * MS_PER_MINUTE;
+/** 测试课次示例时长 45 分钟 — 对齐 Android startFluidTestCast 的示例 endTime */
+const TEST_SAMPLE_CLASS_MINUTES = 45;
 /** 应用包名 — 与 ReminderWantAgent 保持一致 */
 const BUNDLE_NAME = 'com.lingion.sleepy';
 /** 实况窗场景 — SCHEDULE(课程提醒): 推送侧"创建实况窗允许的 event"白名单内的场景 */
@@ -175,8 +181,10 @@ function getBeforeClassFluidPrimaryFromContext(): string {
   return getBeforeClassFluidPrimary(primaryContext);
 }
 
-/** 进程内投放状态 — 对齐 Android FluidCastState(服务存活 = 投放中) */
+/** 进程内投放状态 — 对齐 Android FluidCastState(casting / testCasting) */
 let casting: boolean = false;
+/** 测试投放进行中 — 对齐 Android FluidCastState.testCasting */
+let testCasting: boolean = false;
 
 /** 正在运行的会话数据 — 对齐 Android FluidCloudService 的成员字段 */
 class LiveCardSession {
@@ -196,6 +204,82 @@ const session: LiveCardSession = new LiveCardSession();
  */
 export function isLiveCardCasting(): boolean {
   return casting;
+}
+
+/** 测试投放是否进行中 — 对齐 Android FluidCastState.testCasting(供页面测试态自动复位) */
+export function isTestCasting(): boolean {
+  return testCasting && casting;
+}
+
+// ═══════════════ 测试投放与手动停止(#116 实况测试按钮分裂态) ═══════════════
+
+/** "HH:mm" */
+function formatHHmm(epochMs: number): string {
+  const d = new Date(epochMs);
+  const h: string = String(d.getHours()).padStart(2, '0');
+  const m: string = String(d.getMinutes()).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+/**
+ * 发起测试投放 — 对齐 Android startFluidTestCast:
+ *   样例课程态(courseId = -1, 模拟课程/模拟教室, 开始节次 1),
+ *   notifyEpoch = now, classEpoch = now + 2 分钟(TEST_WINDOW_MS),
+ *   startTime = classEpoch 的 "HH:mm", endTime = 45 分钟后的 "HH:mm"。
+ * 投放机制复用正式通道(startCard → 实况窗/降级通知), 2 分钟后随 isActive
+ * 失效自动停止 — 对齐 Android 同款"到点自停"。
+ *
+ * 权限前置不在本函数内(对齐 Android: 权限闸门在设置页点击路径上), 调用方负责。
+ *
+ * @returns 是否真正投放成功
+ */
+export async function startTestCast(context: common.UIAbilityContext): Promise<boolean> {
+  primaryContext = context;
+  const now: number = Date.now();
+  const classEpoch: number = now + TEST_WINDOW_MS;
+  let name: string = '';
+  let room: string = '';
+  try {
+    name = context.resourceManager.getStringByNameSync('reminder_fluid_test_course');
+    room = context.resourceManager.getStringByNameSync('reminder_fluid_test_room');
+  } catch (e) {
+    console.warn(`${TAG}: test cast strings missing`, e);
+  }
+  if (name.trim() === '') {
+    name = defaultCourseName(context);
+  }
+  const state = new CourseLiveCardState();
+  state.courseId = -1;
+  state.courseName = name;
+  state.room = room;
+  state.teacher = '';
+  state.startTime = formatHHmm(classEpoch);
+  state.endTime = formatHHmm(classEpoch + TEST_SAMPLE_CLASS_MINUTES * MS_PER_MINUTE);
+  state.startNode = 1;
+  state.notifyEpoch = now;
+  state.classEpoch = classEpoch;
+  state.dateKey = CourseReminderWindow.formatDate(new Date(now));
+  await startCard(context, state, true);
+  return casting;
+}
+
+/** 手动结束投放 — 对齐 Android 设置页 stop action → requestStop(reconciliation = false) */
+export function stopLiveCard(): void {
+  requestStop(false);
+}
+
+/**
+ * 停止入口 — 对齐 Android FluidCloudService.requestStop:
+ * 对账路径(EXTRA_RECONCILE)不杀进行中的测试投放; 测试已过期则一并清标志。
+ */
+function requestStop(reconciliation: boolean): void {
+  if (reconciliation && testCasting) {
+    if (session.state.isActive) {
+      return;
+    }
+    testCasting = false;
+  }
+  stopCard();
 }
 
 // ═══════════════ 通知权限申请(硬缺口修补) ═══════════════
@@ -222,6 +306,15 @@ export async function ensureNotificationPermission(context: common.UIAbilityCont
   if (!isReminderEnabled(context)) {
     return false;
   }
+  return requestNotificationPermissionOnce(context);
+}
+
+/**
+ * 单次通知权限申请 — 不带提醒总开关前置。
+ * 对齐 Android startFluidTestCast 的申请路径: 实况测试按钮点击时直接申请,
+ * 不受"提醒总开关是否已开"约束(测试投放是用户显式动作)。
+ */
+export async function requestNotificationPermissionOnce(context: common.UIAbilityContext): Promise<boolean> {
   try {
     const enabled: boolean = await notificationManager.isNotificationEnabled();
     if (enabled) {
@@ -249,6 +342,46 @@ export async function ensureNotificationPermission(context: common.UIAbilityCont
   }
 }
 
+/** 投放闸门判定结果 — 对齐 Android ReminderScreen.checkFluidCastGate 的返回口径 */
+export enum FluidCastGate {
+  OK = 0,
+  /** 通知权限未授予 */
+  NOTIFICATION = 1,
+  /** 设备实况/浮窗能力不可用(厂商层) */
+  VENDOR = 2
+}
+
+/**
+ * 投放前闸门 — 对齐 Android ReminderScreen.checkFluidCastGate:
+ *   1. 通知权限未授予 → NOTIFICATION(对应 Android POST_NOTIFICATIONS 闸)
+ *   2. 实况能力不可用(isLiveViewEnabled=false 或 API 抛错) → VENDOR
+ *      (对应 Android 厂商浮窗能力闸; Android 的 promoted app 认证闸在鸿蒙
+ *       无对应实现, 归并进实况能力检查, 平台差异记档)
+ * 闸门是"建议性"的: 页面仍提供"仍要投放"的用户覆盖(与 Android 一致)。
+ */
+export async function checkFluidCastGate(context: common.UIAbilityContext): Promise<FluidCastGate> {
+  try {
+    const enabled: boolean = await notificationManager.isNotificationEnabled();
+    if (!enabled) {
+      return FluidCastGate.NOTIFICATION;
+    }
+  } catch (e) {
+    // 查询失败不拦用户 — 与 Android"权限态拿不到时放行"同口径
+    console.warn(`${TAG}: gate isNotificationEnabled failed code=${(e as BusinessError).code}`);
+  }
+  try {
+    const liveViewOk: boolean = await liveViewManager.isLiveViewEnabled();
+    if (!liveViewOk) {
+      return FluidCastGate.VENDOR;
+    }
+  } catch (e) {
+    // API 异常(权益未开通/设备不支持)归入厂商能力闸
+    console.warn(`${TAG}: gate isLiveViewEnabled failed code=${(e as BusinessError).code}`);
+    return FluidCastGate.VENDOR;
+  }
+  return FluidCastGate.OK;
+}
+
 // ═══════════════ 对账引擎(Android reconcileActiveFluidCloud 移植) ═══════════════
 
 /**
@@ -263,7 +396,8 @@ export async function reconcileLiveCard(context: common.Context): Promise<void> 
     if (hit !== null) {
       await startCard(context, hit);
     } else {
-      stopCard();
+      // 对账路径停投 — 对齐 Android EXTRA_RECONCILE: 进行中的测试投放保留
+      requestStop(true);
     }
   } catch (e) {
     const err = e as BusinessError;
@@ -288,10 +422,24 @@ async function findActiveCourseWindow(context: common.Context): Promise<CourseLi
   if (db === null) {
     return null;
   }
+  // 每表独立提醒闸门 — 对齐 Android ensureActiveFluidCloud:
+  // getReminderTables().none { it.id == table.id && it.reminderEnabled } → 不投放。
+  // 流体云单卡严格跟随当前表, 且当前表必须仍处于提醒范围内(ReminderTableScope)。
+  const scopeTables: TimeTableEntity[] = await db.timeTableDao.getAll();
+  const scope: Map<number, boolean> = resolveReminderTableScope(scopeTables, table.id);
+  if (scope.get(table.id) !== true) {
+    return null;
+  }
 
   const today: Date = new Date();
-  // 节假日闸门 — 与调度器同一口径(HolidayReminderPolicy.allowsReminder)
-  if (!HolidayReminderPolicy.allowsReminder(context, today)) {
+  // 节假日年数据预热 — 同步判定前 await 取数(与调度器同一两级取数口径)
+  try {
+    await ensureYearLoaded(context, [today.getFullYear()]);
+  } catch (e) {
+    console.warn(`${TAG}: holiday warm-up failed`, e);
+  }
+  // 节假日闸门 — 与调度器同一口径(HolidayReminderPolicy.allowsReminder, 按表传 tableId)
+  if (!HolidayReminderPolicy.allowsReminder(context, today, table.id)) {
     return null;
   }
 
@@ -360,7 +508,7 @@ function resolveEndTime(course: CourseEntity, nodes: NodeTime[]): string {
 // ═══════════════ 会话生命周期(FluidCloudService/FluidNotificationSession 移植) ═══════════════
 
 /** 拉起卡片: 展示字段刷新(对齐 Android reuseSession 分支)或全新会话 */
-async function startCard(context: common.Context, state: CourseLiveCardState): Promise<void> {
+async function startCard(context: common.Context, state: CourseLiveCardState, isTest: boolean = false): Promise<void> {
   if (!state.isActive) {
     stopCard();
     return;
@@ -368,9 +516,13 @@ async function startCard(context: common.Context, state: CourseLiveCardState): P
   // 会话复用 — 对齐 Android canReuseFluidSession: 同一课次且未结束 → 只刷新展示字段
   if (casting && session.identity === state.identity) {
     session.state = state;
+    if (isTest) {
+      testCasting = true;
+    }
     return;
   }
   stopCard();
+  testCasting = isTest;
   session.state = state;
   session.identity = state.identity;
   session.sequence = 0;
@@ -436,6 +588,8 @@ function stopCard(): void {
   const wasLiveView: boolean = session.useLiveView;
   const wasCasting: boolean = casting;
   casting = false;
+  // 测试标志随投放终止一并清除(自然到点/手动停止/被正式投放替换)
+  testCasting = false;
   session.identity = '';
   session.sequence = 0;
   session.useLiveView = false;

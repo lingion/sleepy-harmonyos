@@ -14,15 +14,22 @@
  *      buildBeforeClassPreviewText 读真实课表算文本, 鸿蒙端原来写死示例文案。
  *      算法搬到 widgets/ReminderPreview.ets, 与通知正文共用同一套取课函数。
  */
-import { router } from '@kit.ArkUI';
-import { AppPrefs } from '../utils/AppPrefs';
+import { router, promptAction } from '@kit.ArkUI';
+import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { AppPrefs, BEFORE_CLASS_MODE_BANNER, BEFORE_CLASS_MODE_FLUID } from '../utils/AppPrefs';
 import { ReminderPrefs } from '../utils/ReminderPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import {
+  startTestCast, stopLiveCard, isLiveCardCasting,
+  checkFluidCastGate, FluidCastGate, requestNotificationPermissionOnce
+} from '../utils/LiveCard';
+import {
   ReminderSchedulePreview, loadReminderSchedulePreview,
   buildDailyPreviewText, buildBeforeClassPreviewText
 } from '../widgets/ReminderPreview';
+import { SegmentedSwitcher } from '../components/SegmentedSwitcher';
 
 @Entry
 @Component
@@ -35,9 +42,14 @@ struct ReminderPage {
   @State tomorrowTime: string = '22:00';
   @State beforeClassEnabled: boolean = false;
   @State beforeClassMins: number = 10;
-  @State bannerEnabled: boolean = false;
+  /** 课前提醒形态(互斥 tab, #105) — "banner" | "fluid" */
+  @State beforeClassMode: string = BEFORE_CLASS_MODE_BANNER;
+  /** 形态派生: 流体分支可见性 — 对齐 Android fluidEnabled */
   @State fluidEnabled: boolean = false;
   @State fluidPrimary: string = 'room';
+  /** 测试投放进行中 — 对齐 Android fluidTesting */
+  @State fluidTesting: boolean = false;
+  private testPollTimer: number = -1;
   @State notificationError: string = '';
   /** 真实课表预览数据 — 对齐 Android 的 schedulePreview state */
   @State preview: ReminderSchedulePreview | null = null;
@@ -56,10 +68,40 @@ struct ReminderPage {
     this.tomorrowTime = ReminderPrefs.getTomorrowReminderTime();
     this.beforeClassEnabled = AppPrefs.isBeforeClassEnabled();
     this.beforeClassMins = AppPrefs.getBeforeClassMinutes();
-    this.bannerEnabled = AppPrefs.isBeforeClassBannerEnabled();
-    this.fluidEnabled = AppPrefs.isBeforeClassFluidEnabled();
+    this.beforeClassMode = AppPrefs.getBeforeClassMode();
+    this.fluidEnabled = this.beforeClassMode === BEFORE_CLASS_MODE_FLUID;
     this.fluidPrimary = AppPrefs.getBeforeClassFluidPrimary();
     await this.loadPreview();
+  }
+
+  /** 回前台对账测试态 — 投放已结束(2 分钟窗口自然到点)则复位按钮(Android LaunchedEffect 同效) */
+  onPageShow(): void {
+    if (this.fluidTesting && !isLiveCardCasting()) {
+      this.fluidTesting = false;
+      this.stopTestPolling();
+    }
+  }
+
+  aboutToDisappear(): void {
+    this.stopTestPolling();
+  }
+
+  /** 3 秒轮询投放存活 — 对齐 Android LaunchedEffect(fluidTesting) { delay(3000); if (!isFluidCastActive()) fluidTesting = false } */
+  private startTestPolling(): void {
+    this.stopTestPolling();
+    this.testPollTimer = setInterval((): void => {
+      if (!isLiveCardCasting()) {
+        this.fluidTesting = false;
+        this.stopTestPolling();
+      }
+    }, 3000);
+  }
+
+  private stopTestPolling(): void {
+    if (this.testPollTimer >= 0) {
+      clearInterval(this.testPollTimer);
+      this.testPollTimer = -1;
+    }
   }
 
   /**
@@ -180,9 +222,119 @@ struct ReminderPage {
     return buildBeforeClassPreviewText(p);
   }
 
+  /** 分段选择器文案 — 资源解析成 string(SegmentedSwitcher 收 string[]) */
+  private modeLabels(): string[] {
+    const rm = getContext(this).resourceManager;
+    return [
+      rm.getStringSync($r('app.string.reminder_mode_banner')),
+      rm.getStringSync($r('app.string.reminder_mode_fluid'))
+    ];
+  }
+
+  /** 形态切换 — 对齐 Android SegmentedSwitcher.onSelect: 写 mode, 切回横幅真停投放 */
+  private onSelectMode(mode: string): void {
+    if (mode === this.beforeClassMode) {
+      return;
+    }
+    this.beforeClassMode = mode;
+    this.fluidEnabled = mode === BEFORE_CLASS_MODE_FLUID;
+    AppPrefs.setBeforeClassMode(mode);
+    if (mode === BEFORE_CLASS_MODE_BANNER) {
+      // 切回横幅须真正停掉实况投放(仅撤通知不够, 15s 循环会让实况卡复活)
+      stopLiveCard();
+    }
+    this.applyNotifications();
+  }
+
+  /**
+   * 测试按钮点击路径 — 对齐 Android fluidTestPermissionLauncher + checkFluidCastGate:
+   * 通知权限缺失先弹系统授权框(拒绝则停在原地), 通过后过闸门;
+   * 闸门拦截弹"拦截弹窗"(列出缺失项), 用户可选"仍要投放"或"去设置"。
+   */
+  private async onTestClick(): Promise<void> {
+    const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+    const rm = ctx.resourceManager;
+    let notifOk: boolean = false;
+    try {
+      notifOk = await requestNotificationPermissionOnce(ctx);
+    } catch (e) {
+      console.warn('ReminderPage: notification permission request failed', e);
+    }
+    if (!notifOk) {
+      return;
+    }
+    const gate: FluidCastGate = await checkFluidCastGate(ctx);
+    if (gate === FluidCastGate.OK) {
+      await this.beginTestCast();
+      return;
+    }
+    const reasons: string[] = [];
+    if (gate === FluidCastGate.NOTIFICATION) {
+      reasons.push(rm.getStringSync($r('app.string.reminder_fluid_gate_notification')));
+    }
+    if (gate === FluidCastGate.VENDOR) {
+      reasons.push(rm.getStringSync($r('app.string.reminder_fluid_gate_vendor')));
+    }
+    let message: string = rm.getStringSync($r('app.string.reminder_fluid_gate_message'));
+    for (const r of reasons) {
+      message = `${message}\n• ${r}`;
+    }
+    AlertDialog.show({
+      title: rm.getStringSync($r('app.string.reminder_fluid_gate_title')),
+      message: message,
+      primaryButton: {
+        value: rm.getStringSync($r('app.string.reminder_fluid_go_to_settings')),
+        action: (): void => { this.openVendorSettings(); }
+      },
+      secondaryButton: {
+        value: rm.getStringSync($r('app.string.reminder_fluid_gate_cast_anyway')),
+        action: (): void => { this.beginTestCast(); }
+      }
+    });
+  }
+
+  /** 真正发起测试投放 — 闸门放行 / 用户明知降级仍要投放都走这里 */
+  private async beginTestCast(): Promise<void> {
+    const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+    const ok: boolean = await startTestCast(ctx);
+    if (ok) {
+      this.fluidTesting = true;
+      this.startTestPolling();
+    }
+  }
+
+  /** 结束投放 — 对齐 Android stop action: 失败弹 toast(reminder_fluid_test_stop_failed) */
+  private onStopTestClick(): void {
+    try {
+      stopLiveCard();
+      this.fluidTesting = false;
+    } catch (e) {
+      this.fluidTesting = false;
+      promptAction.showToast({
+        message: getContext(this).resourceManager.getStringSync($r('app.string.reminder_fluid_test_stop_failed'))
+      });
+    }
+  }
+
+  /** 去设置 — 对齐 Android 厂商设置链兜底: 打开系统应用详情页, 失败静默 */
+  private openVendorSettings(): void {
+    const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+    const params: Record<string, Object> = {};
+    params['bundleName'] = 'com.lingion.sleepy';
+    ctx.startAbility({
+      action: 'ohos.want.action.app.details',
+      parameters: params
+    }).then((): void => {
+      // 打开即视为到达
+    }).catch((e: BusinessError): void => {
+      console.warn(`ReminderPage: open app details failed code=${e.code}`);
+    });
+  }
+
   private fluidFieldLabel(key: string): string {
     if (key === 'name') return getContext(this).resourceManager.getStringSync($r('app.string.reminder_fluid_field_name'));
     if (key === 'time') return getContext(this).resourceManager.getStringSync($r('app.string.reminder_fluid_field_time'));
+    if (key === 'countdown') return getContext(this).resourceManager.getStringSync($r('app.string.reminder_fluid_field_countdown'));
     return getContext(this).resourceManager.getStringSync($r('app.string.reminder_fluid_field_room'));
   }
 
@@ -296,23 +448,43 @@ struct ReminderPage {
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
                   .padding({ left: 52, top: 8, bottom: 8, right: 4 });
                 this.SubDivider();
-                this.ToggleRow($r('app.string.pg_banner_reminder'), $r('app.string.pg_banner_reminder_sub'), this.bannerEnabled, (on: boolean) => {
-                  this.bannerEnabled = on;
-                  AppPrefs.setBeforeClassBannerEnabled(on);
-                  this.applyNotifications();
-                });
-                this.SubDivider();
-                this.ToggleRow($r('app.string.reminder_fluid_title'), $r('app.string.pg_fluid_sub_hm'), this.fluidEnabled, (on: boolean) => {
-                  this.fluidEnabled = on;
-                  AppPrefs.setBeforeClassFluidEnabled(on);
-                  this.applyNotifications();
-                });
+                // 形态互斥 tab(#105) — 对齐 Android SegmentedSwitcher 二选一:
+                // 横幅 = 普通可划通知(手环同步天然兼容); 流体云 = 实况卡片, 带实验标签,
+                // 用户自选即接受"系统不支持则无卡片"的代价, 不做静默回落。
+                Column() {
+                  Text($r('app.string.reminder_mode_label')).fontSize(14).fontColor(colors(this.isDark).onSurface);
+                  SegmentedSwitcher({
+                    labels: this.modeLabels(),
+                    selectedIndex: this.beforeClassMode === BEFORE_CLASS_MODE_FLUID ? 1 : 0,
+                    isDark: this.isDark,
+                    onSelect: (index: number): void => {
+                      this.onSelectMode(index === 1 ? BEFORE_CLASS_MODE_FLUID : BEFORE_CLASS_MODE_BANNER);
+                    }
+                  }).margin({ top: 8 });
+                  if (this.beforeClassMode === BEFORE_CLASS_MODE_FLUID) {
+                    Row() {
+                      Text($r('app.string.reminder_fluid_title')).fontSize(12).fontWeight(FontWeight.Medium)
+                        .fontColor(colors(this.isDark).onSurfaceVariant);
+                      Text($r('app.string.reminder_experimental_tag')).fontSize(10)
+                        .fontColor(colors(this.isDark).primary)
+                        .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                        .borderRadius(50)
+                        .backgroundColor(colors(this.isDark).primaryContainer)
+                        .margin({ left: 6 });
+                    }.margin({ top: 8 });
+                    Text($r('app.string.reminder_mode_fluid_sub')).fontSize(12)
+                      .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
+                  } else {
+                    Text($r('app.string.reminder_mode_banner_sub')).fontSize(12)
+                      .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 8 });
+                  }
+                }.width('100%').padding({ left: 4, right: 4, top: 8, bottom: 8 });
                 if (this.fluidEnabled) {
                   this.SubDivider();
                   Column() {
                     Text($r('app.string.reminder_fluid_fields')).fontSize(14).fontColor(colors(this.isDark).onSurface);
                     Row({ space: 8 }) {
-                      ForEach(['name', 'time', 'room'], (key: string) => {
+                      ForEach(['name', 'time', 'room', 'countdown'], (key: string) => {
                         Text(this.fluidFieldLabel(key))
                           .fontSize(13)
                           .fontColor(this.fluidPrimary === key ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
@@ -329,6 +501,31 @@ struct ReminderPage {
                     Text($r('app.string.reminder_fluid_note'))
                       .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
                       .margin({ top: 6 });
+                    // 实况测试段(#116/#151) — 对齐 Android settings_reminder_test_compatibility:
+                    // 测试按钮点击走通知权限 + 闸门; 测试中显示"投放中(禁用) | 结束投放"分裂按钮,
+                    // 3 秒轮询投放存活, 结束自动复位。
+                    Text($r('app.string.settings_reminder_test_compatibility')).fontSize(14).fontWeight(FontWeight.Medium)
+                      .fontColor(colors(this.isDark).onSurface).margin({ top: 12 });
+                    if (this.fluidTesting) {
+                      Row() {
+                        Button($r('app.string.reminder_fluid_test_status_casting'))
+                          .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
+                          .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+                          .enabled(false)
+                          .layoutWeight(1);
+                        Button($r('app.string.reminder_fluid_test_stop_button'))
+                          .fontSize(13).fontColor(colors(this.isDark).onPrimary)
+                          .backgroundColor(colors(this.isDark).primary)
+                          .layoutWeight(1).margin({ left: 8 })
+                          .onClick(() => { this.onStopTestClick(); });
+                      }.width('100%').margin({ top: 10 });
+                    } else {
+                      Button($r('app.string.reminder_fluid_test_button'))
+                        .fontSize(13).fontColor(colors(this.isDark).onPrimary)
+                        .backgroundColor(colors(this.isDark).primary)
+                        .width('100%').margin({ top: 10 })
+                        .onClick(() => { this.onTestClick(); });
+                    }
                   }.width('100%').padding({ left: 4, right: 4, top: 8, bottom: 8 });
                 }
               }

@@ -1000,21 +1000,30 @@
     {"name": "irregular_duration_label", "value": "Duration (minutes)"},
     {"name": "edge_node_label", "value": "Period %1$d"},
     {"name": "edge_node_range", "value": "Period %1$d %2$s – %3$s"},
-    {
-        "name": "edge_insert_start_label",
-        "value": "Start time"
-    },
-    {
-        "name": "edge_insert_end_label",
-        "value": "End time"
-    },
-    {
-        "name": "edge_insert_ok",
-        "value": "Add"
-    },
-    {
-        "name": "occurrence_fixed_single_day",
-        "value": "A fixed-date class must use one day. Add another time block for repeating classes."
-    }
-]
+    {"name": "edge_insert_start_label", "value": "Start time"},
+    {"name": "edge_insert_end_label", "value": "End time"},
+    {"name": "edge_insert_ok", "value": "Add"},
+    {"name": "occurrence_fixed_single_day", "value": "A fixed-date class must use one day. Add another time block for repeating classes."},
+    {"name": "reminder_mode_label", "value": "Reminder style"},
+    {"name": "reminder_mode_banner", "value": "Banner"},
+    {"name": "reminder_mode_fluid", "value": "Fluid Cloud"},
+    {"name": "reminder_mode_banner_sub", "value": "Standard dismissible banner in the notification bar; safe for watch/band sync"},
+    {"name": "reminder_fluid_field_countdown", "value": "Countdown"},
+    {"name": "reminder_mode_fluid_sub", "value": "Real-time course cards on supported devices; may not appear if unsupported"},
+    {"name": "reminder_experimental_tag", "value": "Experimental"},
+    {"name": "settings_reminder_test_compatibility", "value": "Testing and compatibility"},
+    {"name": "reminder_fluid_test_button", "value": "Live update test"},
+    {"name": "reminder_fluid_test_status_casting", "value": "Casting"},
+    {"name": "reminder_fluid_test_stop_button", "value": "End casting"},
+    {"name": "reminder_fluid_test_stop_failed", "value": "Failed to stop Live update test. Please try again."},
+    {"name": "reminder_fluid_gate_title", "value": "Pre-cast permission check"},
+    {"name": "reminder_fluid_gate_message", "value": "These conditions are unmet. Casting now may not show the live card:"},
+    {"name": "reminder_fluid_gate_notification", "value": "Notification permission not granted"},
+    {"name": "reminder_fluid_gate_vendor", "value": "Vendor live card capability abnormal"},
+    {"name": "reminder_fluid_gate_cast_anyway", "value": "Cast anyway"},
+    {"name": "reminder_fluid_test_course", "value": "Test course"},
+    {"name": "reminder_fluid_test_room", "value": "Test room"},
+    {"name": "pg_transfer_no_reminder", "value": "No reminders on holiday-transfer days"},
+    {"name": "pg_transfer_no_reminder_sub", "value": "Public holidays falling on Sat/Sun (resolved per-table transfer mapping)"}
+  ]
 }

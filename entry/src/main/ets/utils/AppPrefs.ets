@@ -173,12 +173,42 @@ export function setBeforeClassEnabled(context: Context, v: boolean): void { writ
 export function getBeforeClassMinutes(context: Context): number { return readPref(context, KEY_BEFORE_CLASS_MINUTES, 10); }
 export function setBeforeClassMinutes(context: Context, minutes: number): void { writePref(context, KEY_BEFORE_CLASS_MINUTES, minutes); }
 
-export function isBeforeClassBannerEnabled(context: Context): boolean { return readPref(context, KEY_BEFORE_CLASS_BANNER, true); }
-export function setBeforeClassBannerEnabled(context: Context, v: boolean): void { writePref(context, KEY_BEFORE_CLASS_BANNER, v); }
-export function isBeforeClassFluidEnabled(context: Context): boolean { return readPref(context, KEY_BEFORE_CLASS_FLUID, false); }
-export function setBeforeClassFluidEnabled(context: Context, v: boolean): void { writePref(context, KEY_BEFORE_CLASS_FLUID, v); }
+/**
+ * 课前提醒形态(互斥, #105): "banner" 普通可划横幅(手环/手表友好) | "fluid" 实况卡片。
+ * 旧版双开关无损迁移: 未写过 mode 键时, 由 KEY_BEFORE_CLASS_FLUID 推导 —
+ * 对齐 Android getBeforeClassMode 的 null-合并迁移语义。
+ */
+export function getBeforeClassMode(context: Context): string {
+  try {
+    const prefs = getPrefs(context);
+    if (prefs) {
+      const stored: preferences.ValueType = prefs.getSync(KEY_BEFORE_CLASS_MODE, '');
+      if (typeof stored === 'string' && stored !== '') {
+        return stored;
+      }
+    }
+  } catch (_) {
+    console.error('AppPrefs: getBeforeClassMode read failed', _);
+  }
+  const legacyFluid: boolean = readPref(context, KEY_BEFORE_CLASS_FLUID, false);
+  return legacyFluid ? BEFORE_CLASS_MODE_FLUID : BEFORE_CLASS_MODE_BANNER;
+}
+export function setBeforeClassMode(context: Context, mode: string): void { writePref(context, KEY_BEFORE_CLASS_MODE, mode); }
+export function isBeforeClassBannerEnabled(context: Context): boolean { return getBeforeClassMode(context) === BEFORE_CLASS_MODE_BANNER; }
+export function isBeforeClassFluidEnabled(context: Context): boolean { return getBeforeClassMode(context) === BEFORE_CLASS_MODE_FLUID; }
 export function getBeforeClassFluidPrimary(context: Context): string { return readPref(context, KEY_BEFORE_CLASS_FLUID_PRIMARY, 'room') || 'room'; }
-export function setBeforeClassFluidPrimary(context: Context, value: string): void { writePref(context, KEY_BEFORE_CLASS_FLUID_PRIMARY, value); }
+/**
+ * 胶囊主显示档位写入 — 只接受 name/time/room/countdown 白名单(Android require 同口径;
+ * 鸿蒙无 require, 非法值拒绝写入并记日志)。只写 PRIMARY, 不覆盖多字段集合,
+ * 否则用户配置的多字段组合被冲掉(Android 注释同款约束)。
+ */
+export function setBeforeClassFluidPrimary(context: Context, value: string): void {
+  if (value !== 'name' && value !== 'time' && value !== 'room' && value !== 'countdown') {
+    console.error(`AppPrefs: reject invalid before-class fluid primary "${value}"`);
+    return;
+  }
+  writePref(context, KEY_BEFORE_CLASS_FLUID_PRIMARY, value);
+}
 /** Android getBeforeClassFluidFields — 逗号分隔多字段,默认全选 */
 export function getBeforeClassFluidFields(context: Context): string[] {
   const raw: string = readPref(context, KEY_BEFORE_CLASS_FLUID_FIELDS, 'name,time,room,teacher')
@@ -712,9 +742,9 @@ export class AppPrefs {
   static getBeforeClassMinutes(): number { return getBeforeClassMinutes(AppPrefs.ctx()); }
   static setBeforeClassMinutes(v: number): void { setBeforeClassMinutes(AppPrefs.ctx(), v); }
   static isBeforeClassBannerEnabled(): boolean { return isBeforeClassBannerEnabled(AppPrefs.ctx()); }
-  static setBeforeClassBannerEnabled(v: boolean): void { setBeforeClassBannerEnabled(AppPrefs.ctx(), v); }
   static isBeforeClassFluidEnabled(): boolean { return isBeforeClassFluidEnabled(AppPrefs.ctx()); }
-  static setBeforeClassFluidEnabled(v: boolean): void { setBeforeClassFluidEnabled(AppPrefs.ctx(), v); }
+  static getBeforeClassMode(): string { return getBeforeClassMode(AppPrefs.ctx()); }
+  static setBeforeClassMode(v: string): void { setBeforeClassMode(AppPrefs.ctx(), v); }
   static getBeforeClassFluidPrimary(): string { return getBeforeClassFluidPrimary(AppPrefs.ctx()); }
   static setBeforeClassFluidPrimary(v: string): void { setBeforeClassFluidPrimary(AppPrefs.ctx(), v); }
   static getBeforeClassFluidFields(): string[] { return getBeforeClassFluidFields(AppPrefs.ctx()); }

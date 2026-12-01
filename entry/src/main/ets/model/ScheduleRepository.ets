@@ -23,6 +23,7 @@ import { CourseColorEntity, GLOBAL_TABLE_KEY } from './CourseColorData';
 import { UndoManager, UndoSnapshot } from './UndoManager';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
+import { WidgetTableResolver } from '../widgets/WidgetTableResolver';
 import { Context } from '@kit.AbilityKit';
 import { knownNameToGroupId, normalizedImportGroups } from '../utils/ImportGroupPolicy';
 import * as CourseColorUtil from '../utils/CourseColorUtil';
@@ -32,6 +33,7 @@ import {
   getThemeKeyWithoutContext, isDarkModeWithoutContext, prefsContextOrNull,
   clearHolidayTransfers
 } from '../utils/AppPrefs';
+import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
 
 /**
  * 简易 UUID 生成器 (等同 java.util.UUID.randomUUID())
@@ -232,6 +234,54 @@ export class ScheduleRepository {
 
   /** 等同 Kotlin: suspend fun getTable(id: Long): TimeTableEntity? */
   async getTable(id: number): Promise<TimeTableEntity | null> { return this.tableDao.getById(id); }
+
+  /**
+   * 开启提醒的课表生效值(id → 生效开关) — 等同 Kotlin getReminderTables() (#143 每表独立提醒):
+   * 任一表做过手动覆盖 → 完全按各表 reminderOverride; 否则只有选中表参与提醒。
+   * "选中表"取鸿蒙端现行当前表口径(WidgetTableResolver), 等价 Android
+   * getCurrentTableId 缺省时的回退链。
+   */
+  async getReminderTables(): Promise<Map<number, boolean>> {
+    const tables: TimeTableEntity[] = await this.tableDao.getAll();
+    const current: TimeTableEntity | null = await WidgetTableResolver.resolveCurrentTable();
+    return resolveReminderTableScope(tables, current === null ? -1 : current.id);
+  }
+
+  /**
+   * 课表级提醒开关写入 — 等同 Kotlin ScheduleRepository.setTableReminderEnabled (#143):
+   * 首次手动改动时把当前全部生效值冻结成 override(否则第一次切开关会把整个作用域
+   * 翻进"按 override"模式且其余表全成 false); 再写目标表。目标表不存在 → false 不动库。
+   */
+  async setTableReminderEnabled(id: number, enabled: boolean): Promise<boolean> {
+    const tables: TimeTableEntity[] = await this.tableDao.getAll();
+    const current: TimeTableEntity | null = await WidgetTableResolver.resolveCurrentTable();
+    const effective: Map<number, boolean> = resolveReminderTableScope(tables, current === null ? -1 : current.id);
+    const target: TimeTableEntity | undefined = tables.find((t: TimeTableEntity): boolean => t.id === id);
+    if (target === undefined) return false;
+    if (effective.get(id) === enabled) return false;
+    await this.captureForUndo();
+    // 首次手动改动: 冻结整个可见作用域 — 对齐 Android "Freeze the entire visible selection"
+    let customized: boolean = false;
+    for (const t of tables) {
+      if (t.reminderOverride !== null && t.reminderOverride !== undefined) {
+        customized = true;
+        break;
+      }
+    }
+    if (!customized) {
+      for (const t of tables) {
+        const eff: boolean | undefined = effective.get(t.id);
+        if (eff !== undefined) {
+          await this.tableDao.setReminderEnabled(t.id, eff);
+        }
+      }
+    }
+    await this.tableDao.setReminderEnabled(id, enabled);
+    this.notifyAllTables();
+    this.notifyTable(id);
+    this.notifyWidget();
+    return true;
+  }
 
   /** 等同 Kotlin: suspend fun getDefaultTable(): TimeTableEntity? */
   async getDefaultTable(): Promise<TimeTableEntity | null> { return this.tableDao.getDefault(); }

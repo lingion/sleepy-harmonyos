@@ -1000,21 +1000,30 @@
     {"name": "irregular_duration_label", "value": "持續時長（分鐘）"},
     {"name": "edge_node_label", "value": "第 %1$d 節"},
     {"name": "edge_node_range", "value": "第 %1$d 節 %2$s – %3$s"},
-    {
-        "name": "edge_insert_start_label",
-        "value": "起始時間"
-    },
-    {
-        "name": "edge_insert_end_label",
-        "value": "結束時間"
-    },
-    {
-        "name": "edge_insert_ok",
-        "value": "新增"
-    },
-    {
-        "name": "occurrence_fixed_single_day",
-        "value": "直接按日期安排的時段只能對應一天；請另加時段以設定重複課程。"
-    }
-]
+    {"name": "edge_insert_start_label", "value": "起始時間"},
+    {"name": "edge_insert_end_label", "value": "結束時間"},
+    {"name": "edge_insert_ok", "value": "新增"},
+    {"name": "occurrence_fixed_single_day", "value": "直接按日期安排的時段只能對應一天；請另加時段以設定重複課程。"},
+    {"name": "reminder_mode_label", "value": "提醒形態"},
+    {"name": "reminder_mode_banner", "value": "橫幅"},
+    {"name": "reminder_mode_fluid", "value": "流體雲"},
+    {"name": "reminder_mode_banner_sub", "value": "系統通知欄一般橫幅,可手動劃掉;手環/手錶同步不受影響"},
+    {"name": "reminder_fluid_field_countdown", "value": "倒數計時"},
+    {"name": "reminder_mode_fluid_sub", "value": "在支援的裝置上顯示即時課程卡片;系統不支援時可能不顯示"},
+    {"name": "reminder_experimental_tag", "value": "實驗"},
+    {"name": "settings_reminder_test_compatibility", "value": "測試與相容性"},
+    {"name": "reminder_fluid_test_button", "value": "流體雲測試"},
+    {"name": "reminder_fluid_test_status_casting", "value": "投放中"},
+    {"name": "reminder_fluid_test_stop_button", "value": "結束投放"},
+    {"name": "reminder_fluid_test_stop_failed", "value": "流體雲測試停止失敗，請重試"},
+    {"name": "reminder_fluid_gate_title", "value": "投放前權限檢查"},
+    {"name": "reminder_fluid_gate_message", "value": "以下條件未滿足，直接投放可能看不到流體雲："},
+    {"name": "reminder_fluid_gate_notification", "value": "通知權限未授權"},
+    {"name": "reminder_fluid_gate_vendor", "value": "廠商即時卡片能力異常"},
+    {"name": "reminder_fluid_gate_cast_anyway", "value": "仍要投放"},
+    {"name": "reminder_fluid_test_course", "value": "測試課程"},
+    {"name": "reminder_fluid_test_room", "value": "測試地點"},
+    {"name": "pg_transfer_no_reminder", "value": "調休放假日不提醒"},
+    {"name": "pg_transfer_no_reminder_sub", "value": "落在週六週日的法定節假日(按課表調休映射判定)"}
+  ]
 }

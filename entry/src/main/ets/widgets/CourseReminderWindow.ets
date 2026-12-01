@@ -121,16 +121,19 @@ export class CourseReminderWindow {
    * @param minutes 课前提前分钟数
    * @param nowMs 当前时间戳(毫秒)
    * @param allowDate 该日期是否允许提醒(节假日策略闸门; null = 不限制)
+   * @param nodesForDate 每天解析作息节点(组合作息按日期水合, 对齐 Android
+   *   hydratedWith(periodTable, date)); null = 用 table.timeJson 解析一次。
    */
   static buildSlots(
     table: TimeTableEntity,
     coursesByDow: Map<number, CourseEntity[]>,
     minutes: number,
     nowMs: number,
-    allowDate: ((date: Date) => boolean) | null
+    allowDate: ((date: Date) => boolean) | null,
+    nodesForDate: ((date: Date) => NodeTime[]) | null = null
   ): ReminderSlot[] {
     const result: ReminderSlot[] = [];
-    const nodes: NodeTime[] = parseNodes(table.timeJson);
+    const fallbackNodes: NodeTime[] = parseNodes(table.timeJson);
     const dates: Date[] = CourseReminderWindow.windowDates(new Date());
 
     for (let i = 0; i < dates.length; i++) {
@@ -140,6 +143,7 @@ export class CourseReminderWindow {
 
       const week: number = CourseReminderWindow.currentWeek(table.startDate, date);
       const dow: number = CourseReminderWindow.dayOfWeek(date);
+      const nodes: NodeTime[] = nodesForDate !== null ? nodesForDate(date) : fallbackNodes;
       const list: CourseEntity[] = coursesByDow.has(dow) ? (coursesByDow.get(dow) as CourseEntity[]) : [];
 
       for (const course of list) {

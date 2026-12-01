@@ -55,6 +55,7 @@ import {
   KEY_HOLIDAY_REMINDER_ORDINARY_WEEKEND,
   KEY_HOLIDAY_REMINDER_PUBLIC_HOLIDAY,
   KEY_HOLIDAY_REMINDER_RULES_ENABLED,
+  KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY,
   getHolidayTransfers,
   updateHolidayTransfer
 } from '../utils/AppPrefs';
@@ -168,6 +169,8 @@ function writePref(context: Context, key: string, value: preferences.ValueType):
 struct HolidaySettingsPage {
   @State rulesEnabled: boolean = false;
   @State publicHolidayReminder: boolean = true;
+  /** 调休放假日是否提醒 — 对齐 Android KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY, 默认 true */
+  @State transferHolidayReminder: boolean = true;
   @State makeupWorkdayReminder: boolean = true;
   @State ordinaryWeekendReminder: boolean = true;
   @State year: number = new Date().getFullYear();
@@ -202,6 +205,7 @@ struct HolidaySettingsPage {
     const context: Context = getContext(this);
     this.rulesEnabled = readBool(context, KEY_HOLIDAY_REMINDER_RULES_ENABLED, false);
     this.publicHolidayReminder = readBool(context, KEY_HOLIDAY_REMINDER_PUBLIC_HOLIDAY, true);
+    this.transferHolidayReminder = readBool(context, KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY, true);
     this.makeupWorkdayReminder = readBool(context, KEY_HOLIDAY_REMINDER_MAKEUP_WORKDAY, true);
     this.ordinaryWeekendReminder = readBool(context, KEY_HOLIDAY_REMINDER_ORDINARY_WEEKEND, true);
     this.overrides = readHolidayOverrides(context);
@@ -921,6 +925,13 @@ struct HolidaySettingsPage {
             this.ToggleRow($r('app.string.pg_public_no_reminder'), $r('app.string.pg_public_no_reminder_sub'), this.publicHolidayReminder, (v: boolean) => {
               this.publicHolidayReminder = v;
               this.setBool(KEY_HOLIDAY_REMINDER_PUBLIC_HOLIDAY, v);
+            });
+            Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
+
+            // 调休放假日 — 对齐 Android 四子规则的第 2 项(KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY, 默认 true)
+            this.ToggleRow($r('app.string.pg_transfer_no_reminder'), $r('app.string.pg_transfer_no_reminder_sub'), this.transferHolidayReminder, (v: boolean) => {
+              this.transferHolidayReminder = v;
+              this.setBool(KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY, v);
             });
             Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
 
