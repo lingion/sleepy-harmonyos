@@ -963,5 +963,8 @@
     {"name": "holiday_transfer_clear", "value": "削除"},
     {"name": "location_permission_reason", "value": "「定位」をタップしたときに同じ都市の学校を検索するために使います。座標は保存されず、第三者に送信されません。"},
     {"name": "export_share_title", "value": "共有テキスト"},
-    {"name": "export_share_subtitle", "value": "短いテキスト形式、チャットツールに貼り付け可能"}  ]
+    {"name": "export_share_subtitle", "value": "短いテキスト形式、チャットツールに貼り付け可能"},
+    {"name": "import_append_conflict", "value": "衝突を含めて追加"},
+    {"name": "import_append_as_new", "value": "新規時間割に統合"}
+  ]
 }

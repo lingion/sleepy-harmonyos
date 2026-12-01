@@ -977,5 +977,8 @@
     {"name": "holiday_transfer_clear", "value": "清除"},
     {"name": "location_permission_reason", "value": "用于在你点击「定位」时查找同城学校；坐标不保存、不发送给第三方。"},
     {"name": "export_share_title", "value": "分享文本"},
-    {"name": "export_share_subtitle", "value": "短文本格式，可粘贴到任何聊天工具"}  ]
+    {"name": "export_share_subtitle", "value": "短文本格式，可粘贴到任何聊天工具"},
+    {"name": "import_append_conflict", "value": "追加冲突课表"},
+    {"name": "import_append_as_new", "value": "追加为新课表"}
+  ]
 }

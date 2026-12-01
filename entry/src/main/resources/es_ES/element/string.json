@@ -963,5 +963,8 @@
     {"name": "holiday_transfer_clear", "value": "Borrar"},
     {"name": "location_permission_reason", "value": "Se usa para buscar escuelas de la misma ciudad al tocar Localizar; las coordenadas no se guardan ni se envían a terceros."},
     {"name": "export_share_title", "value": "Compartir como texto"},
-    {"name": "export_share_subtitle", "value": "Formato de texto breve, se puede pegar en cualquier app de chat"}  ]
+    {"name": "export_share_subtitle", "value": "Formato de texto breve, se puede pegar en cualquier app de chat"},
+    {"name": "import_append_conflict", "value": "Añadir con conflictos"},
+    {"name": "import_append_as_new", "value": "Fusionar en horario nuevo"}
+  ]
 }

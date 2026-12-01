@@ -963,5 +963,8 @@
     {"name": "holiday_transfer_clear", "value": "Clear"},
     {"name": "location_permission_reason", "value": "Used to find nearby schools when you tap Locate; coordinates are never stored or sent to third parties."},
     {"name": "export_share_title", "value": "Share as Text"},
-    {"name": "export_share_subtitle", "value": "Short text format, pasteable into any chat app"}  ]
+    {"name": "export_share_subtitle", "value": "Short text format, pasteable into any chat app"},
+    {"name": "import_append_conflict", "value": "Append with conflicts"},
+    {"name": "import_append_as_new", "value": "Merge into new schedule"}
+  ]
 }

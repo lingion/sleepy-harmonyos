@@ -18,8 +18,8 @@ import { ParsedPeriodTable } from '../parser/SleepyNativeParser';
 import { CourseSelectionSheet, CourseSelectionResult } from './CourseSelectionSheet';
 import { picker, fileIo } from '@kit.CoreFileKit';
 
-/** 导入模式 — 对齐 Android ImportApplyMode */
-enum ImportApplyMode { NEW_TABLE, REPLACE_CURRENT, APPEND_NON_CONFLICT }
+/** 导入模式 — 对齐 Android ImportApplyMode (五模式) */
+enum ImportApplyMode { NEW_TABLE, REPLACE_CURRENT, APPEND_NON_CONFLICT, APPEND_AS_NEW, APPEND_ALL }
 
 /** 课程冲突 */
 interface CourseConflict { incoming: CourseEntity; existing: CourseEntity; }
@@ -365,10 +365,12 @@ export struct ImportSheet {
   /**
    * 确认对话框校验 + 执行导入 — 对齐 Android ImportConfirmDialog.onConfirm + applyImportPreview。
    *
-   * 三种模式:
+   * 五种模式(对齐 Android applyImportPreview):
    *   - NEW_TABLE          → applyNewTableImport: 新建课表, 可带作息表, 保留来源元数据
    *   - REPLACE_CURRENT    → 覆盖目标表的课程, 保留课表自身设置
-   *   - APPEND_NON_CONFLICT → appendImportedCourses: 只加不冲突的, 并扩展目标表作息
+   *   - APPEND_NON_CONFLICT → applyAppendImport(false): 只加不冲突的, 并扩展目标表作息
+   *   - APPEND_AS_NEW      → applyAppendAsNewImport: 当前表老课+无冲突导入课合并进新课表
+   *   - APPEND_ALL         → applyAppendImport(true): 冲突/闸门全部放行, 冲突课也入库
    */
   async applyImport(): Promise<void> {
     // 校验 — 文案对齐 strings.xml
@@ -412,8 +414,12 @@ export struct ImportSheet {
         await repo.replaceCourses(p.targetTableId, tagged, p.groupIdsAuthoritative);
       } else if (this.pendingMode === ImportApplyMode.NEW_TABLE) {
         await this.applyNewTableImport(repo, p, timeJson);
-      } else { // APPEND_NON_CONFLICT
-        await this.applyAppendImport(repo, p, timeJson);
+      } else if (this.pendingMode === ImportApplyMode.APPEND_AS_NEW) {
+        // Android AppendAsNew: 当前课表 + 导入数据合并 → 新课表(用户命名), 完成后切为默认表
+        await this.applyAppendAsNewImport(repo, p, timeJson);
+      } else { // APPEND_NON_CONFLICT / APPEND_ALL
+        // Android AppendAll: 冲突/闸门全部放行 — 冲突课也一并追加进当前课表
+        await this.applyAppendImport(repo, p, timeJson, this.pendingMode === ImportApplyMode.APPEND_ALL);
       }
       if (this.onImported) this.onImported();
       this.preview = null;
@@ -520,15 +526,22 @@ export struct ImportSheet {
   }
 
   /**
-   * 追加到目标课表 — 对齐 Android appendImportedCourses。
+   * 追加到目标课表 — 对齐 Android applyImportPreview 的 AppendNonConflict / AppendAll 两分支。
    *
-   * 只加不冲突的课程; 目标表没绑共享作息表时, 作息扩展到能容纳所有导入课程。
+   * appendConflicts=false → 只加不冲突的课程; 目标表没绑共享作息表时, 作息扩展到能容纳所有导入课程。
+   * appendConflicts=true (AppendAll) → 冲突/闸门全部放行, 冲突课也入库(用户明确要的就是全部)。
    */
-  private async applyAppendImport(repo: ScheduleRepository, p: ImportPreview, confirmedTimeJson: string): Promise<void> {
+  private async applyAppendImport(repo: ScheduleRepository, p: ImportPreview,
+    confirmedTimeJson: string, appendConflicts: boolean): Promise<void> {
     const existing = await repo.getCourses(p.targetTableId);
-    const clean: CourseEntity[] = selectIncoming(p.courses, existing, false, confirmedTimeJson);
+    const clean: CourseEntity[] = selectIncoming(p.courses, existing, appendConflicts, confirmedTimeJson);
     if (clean.length === 0) {
-      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_all_conflict'));
+      // Android AppendAll 空输入报 import_content_empty; AppendNonConflict 报 import_all_conflict
+      if (appendConflicts) {
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_content_empty'));
+      } else {
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_all_conflict'));
+      }
       return;
     }
     const target = await repo.getTable(p.targetTableId);
@@ -579,6 +592,86 @@ export struct ImportSheet {
       target.nodesPerDay = Math.max(maxNode, requiredNodes);
       await repo.updateTable(target);
     }
+  }
+
+  /**
+   * 追加为新课表 — 对齐 Android applyImportPreview 的 AppendAsNew 分支。
+   *
+   * 当前课表老课 + 无冲突导入课 合并存入一张新课表(用户命名), 完成后切为默认表:
+   *   - maxWeek = 解析端声明 > 0 ? 声明值 : 老表 maxWeek(缺省 20) — Android 同公式
+   *   - 节次数 = 确认后的作息行数(缺省老表/12)
+   *   - 新表不带来源元数据、不建作息表(Android AppendAsNew 不做这两件事)
+   *   - 冲突导入课被过滤, 老课全量保留 — 合并是新建课表, 用户明确要的就是并集
+   *   - groupId: 权威分区 → insertCoursesKeepingGroups 保组; 否则 insertCourses 按课名归并
+   */
+  private async applyAppendAsNewImport(repo: ScheduleRepository, p: ImportPreview,
+    confirmedTimeJson: string): Promise<void> {
+    const base = p.targetTableId > 0 ? await repo.getTable(p.targetTableId) : null;
+    const existing: CourseEntity[] = base !== null ? await repo.getCourses(base.id) : [];
+    // Android cleanIncoming: 只滤冲突, 不做三层闸门剔除(Android v7.10.16j 同规, 闸门只提示)
+    const clean: CourseEntity[] = selectIncoming(p.courses, existing, false, confirmedTimeJson);
+
+    const tables = await repo.getAllTables();
+    const periodTables = await repo.getAllPeriodTables();
+    const rows: TimeSlotRow[] = parseTimeSlotRows(confirmedTimeJson);
+    let nodes: number = 0;
+    for (const r of rows) {
+      if (r.node > nodes) nodes = r.node;
+    }
+    if (nodes <= 0) {
+      nodes = base !== null ? base.nodesPerDay : 12;
+    }
+    // Android: maxWeek = if (incoming.maxWeek > 0) incoming.maxWeek else base?.maxWeek ?: 20
+    const maxWeek: number = p.maxWeek > 0 ? p.maxWeek : (base !== null ? base.maxWeek : 20);
+
+    const tableName: string = this.confirmedTableName.trim()
+      || getContext(this).resourceManager.getStringSync($r('app.string.default_table_name'));
+    const t = new TimeTableEntity({
+      name: this.uniqueName(tableName, tables.map((x: TimeTableEntity): string => x.name)
+        .concat(periodTables.map((x: PeriodTableEntity): string => x.name))),
+      startDate: this.confirmedStartDate,
+      maxWeek: maxWeek,
+      nodesPerDay: nodes,
+      timeJson: confirmedTimeJson,
+      color: base ? base.color : '#FF6750A4',
+      isDefault: false
+    });
+
+    const newId = await repo.insertTable(t);
+    // 当前课表原课 + 导入课程合并导入新课表(Android 全量合并入库, 老课全量保留)
+    // 注意: 老课重插必须置 id=0 重新分配行号(对齐 Android copy(id = 0, tableId = newTableId))
+    const oldTagged: CourseEntity[] = existing.map((c: CourseEntity): CourseEntity => {
+      const tagged: CourseEntity = new CourseEntity({
+        id: 0, groupId: c.groupId, tableId: newId, courseName: c.courseName,
+        teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
+        startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
+        type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+        isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
+        startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
+        fixedDate: c.fixedDate
+      });
+      return tagged;
+    });
+    const cleanTagged: CourseEntity[] = clean.map((c: CourseEntity): CourseEntity => {
+      const tagged: CourseEntity = new CourseEntity({
+        id: 0, groupId: c.groupId, tableId: newId, courseName: c.courseName,
+        teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
+        startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
+        type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+        isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
+        startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
+        fixedDate: c.fixedDate
+      });
+      return tagged;
+    });
+    // Android AppendAsNew: groupId 权威时仅对导入课保组、老课照原样保组 —
+    // 合并列表一次落库, 保组走 insertCoursesKeepingGroups, 非权威走 insertCourses 按课名归并
+    if (p.groupIdsAuthoritative) {
+      await repo.insertCoursesKeepingGroups(oldTagged.concat(cleanTagged));
+    } else {
+      await repo.insertCourses(oldTagged.concat(cleanTagged));
+    }
+    await repo.setDefault(newId);
   }
 
   /**
@@ -826,6 +919,20 @@ export struct ImportSheet {
                 .layoutWeight(1).height(42).borderRadius(14)
                 .backgroundColor(colors(this.isDark).primary).fontColor('#FFF')
                 .onClick(() => this.chooseMode(ImportApplyMode.NEW_TABLE));
+            }.width('100%');
+            // 追加冲突课表 + 追加为新课表 — 对齐 Android ImportPreviewDialog 第二排按钮
+            Row({ space: 8 }) {
+              // 追加冲突课表 — 危险动作(同格多层), 与覆盖按钮同款 error 描线样式
+              Button($r('app.string.import_append_conflict'))
+                .layoutWeight(1).height(42).borderRadius(14)
+                .fontColor(colors(this.isDark).error)
+                .backgroundColor(Color.Transparent)
+                .border({ width: 1, color: colors(this.isDark).error })
+                .onClick(() => this.chooseMode(ImportApplyMode.APPEND_ALL));
+              Button($r('app.string.import_append_as_new'))
+                .layoutWeight(1).height(42).borderRadius(14)
+                .backgroundColor(colors(this.isDark).primary).fontColor('#FFF')
+                .onClick(() => this.chooseMode(ImportApplyMode.APPEND_AS_NEW));
             }.width('100%');
             Button($r('app.string.import_overwrite'))
               .width('100%').height(42).borderRadius(14)
