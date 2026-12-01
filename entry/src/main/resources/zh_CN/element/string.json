@@ -964,6 +964,13 @@
     {"name": "location_permission_reason", "value": "用于在你点击「定位」时查找同城学校；坐标不保存、不发送给第三方。"},
     {"name": "export_share_title", "value": "分享文本"},
     {"name": "export_share_subtitle", "value": "短文本格式，可粘贴到任何聊天工具"},
+    {"name": "reminder_mode_label", "value": "提醒形态"},
+    {"name": "reminder_mode_banner", "value": "横幅"},
+    {"name": "reminder_mode_fluid", "value": "流体云"},
+    {"name": "reminder_mode_banner_sub", "value": "系统通知栏普通横幅,可手动划掉;手环/手表同步不受影响"},
+    {"name": "reminder_fluid_field_countdown", "value": "倒计时"},
+    {"name": "reminder_mode_fluid_sub", "value": "在支持的设备上显示实时课程卡片;系统不支持时可能不显示"},
+    {"name": "reminder_experimental_tag", "value": "实验"},
     {"name": "pg_transfer_no_reminder", "value": "调休放假日不提醒"},
     {"name": "pg_transfer_no_reminder_sub", "value": "落在周六周日的法定节假日(按课表调休映射判定)"}
   ]

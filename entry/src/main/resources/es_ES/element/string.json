@@ -964,6 +964,13 @@
     {"name": "location_permission_reason", "value": "Se usa para buscar escuelas de la misma ciudad al tocar Localizar; las coordenadas no se guardan ni se envían a terceros."},
     {"name": "export_share_title", "value": "Compartir como texto"},
     {"name": "export_share_subtitle", "value": "Formato de texto breve, se puede pegar en cualquier app de chat"},
+    {"name": "reminder_mode_label", "value": "Estilo de aviso"},
+    {"name": "reminder_mode_banner", "value": "Banner"},
+    {"name": "reminder_mode_fluid", "value": "Nube fluida"},
+    {"name": "reminder_mode_banner_sub", "value": "Banner normal deslizable en la barra de notificaciones; compatible con la sincronización de reloj y pulsera"},
+    {"name": "reminder_fluid_field_countdown", "value": "Cuenta atrás"},
+    {"name": "reminder_mode_fluid_sub", "value": "Tarjetas de curso en tiempo real en dispositivos compatibles; puede no mostrarse si no es compatible"},
+    {"name": "reminder_experimental_tag", "value": "Experimental"},
     {"name": "pg_transfer_no_reminder", "value": "Sin recordatorios en días de ajuste"},
     {"name": "pg_transfer_no_reminder_sub", "value": "Festivos en sábado o domingo (según la asignación de ajuste del horario)"}
   ]

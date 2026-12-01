@@ -964,6 +964,13 @@
     {"name": "location_permission_reason", "value": "「定位」をタップしたときに同じ都市の学校を検索するために使います。座標は保存されず、第三者に送信されません。"},
     {"name": "export_share_title", "value": "共有テキスト"},
     {"name": "export_share_subtitle", "value": "短いテキスト形式、チャットツールに貼り付け可能"},
+    {"name": "reminder_mode_label", "value": "リマインダー形態"},
+    {"name": "reminder_mode_banner", "value": "バナー"},
+    {"name": "reminder_mode_fluid", "value": "リアルタイムカード"},
+    {"name": "reminder_mode_banner_sub", "value": "通知バーに表示する通常のスワイプ削除可能バナー。ウェアラブル同期に影響なし"},
+    {"name": "reminder_fluid_field_countdown", "value": "カウントダウン"},
+    {"name": "reminder_mode_fluid_sub", "value": "対応するデバイスでリアルタイム授業カードを表示。非対応の場合は表示されないことがあります"},
+    {"name": "reminder_experimental_tag", "value": "実験"},
     {"name": "pg_transfer_no_reminder", "value": "振替休日はリマインドしない"},
     {"name": "pg_transfer_no_reminder_sub", "value": "土日に落ちる法定祝日(時間割の振替マッピングで判定)"}
   ]

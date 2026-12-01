@@ -964,6 +964,13 @@
     {"name": "location_permission_reason", "value": "Used to find nearby schools when you tap Locate; coordinates are never stored or sent to third parties."},
     {"name": "export_share_title", "value": "Share as Text"},
     {"name": "export_share_subtitle", "value": "Short text format, pasteable into any chat app"},
+    {"name": "reminder_mode_label", "value": "Reminder style"},
+    {"name": "reminder_mode_banner", "value": "Banner"},
+    {"name": "reminder_mode_fluid", "value": "Fluid Cloud"},
+    {"name": "reminder_mode_banner_sub", "value": "Standard dismissible banner in the notification bar; safe for watch/band sync"},
+    {"name": "reminder_fluid_field_countdown", "value": "Countdown"},
+    {"name": "reminder_mode_fluid_sub", "value": "Real-time course cards on supported devices; may not appear if unsupported"},
+    {"name": "reminder_experimental_tag", "value": "Experimental"},
     {"name": "pg_transfer_no_reminder", "value": "No reminders on holiday-transfer days"},
     {"name": "pg_transfer_no_reminder_sub", "value": "Public holidays falling on Sat/Sun (resolved per-table transfer mapping)"}
   ]
