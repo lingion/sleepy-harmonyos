@@ -1,10 +1,11 @@
-﻿import { router, promptAction } from '@kit.ArkUI';
+﻿import { router, promptAction, mediaquery } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { systemDateTime } from '@kit.BasicServicesKit';
 import {
-  AppPrefs, START_VIEW_CARDS, START_VIEW_TODAY, STORAGE_KEY_START_VIEW
+  AppPrefs, START_VIEW_CARDS, START_VIEW_TODAY, STORAGE_KEY_START_VIEW,
+  getThemeMode, isDarkMode, setSystemDarkSnapshot, THEME_MODE_SYSTEM, STORAGE_KEY_NAV_DOCK
 } from '../utils/AppPrefs';
-import { colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { PillNavigationBar, NavItem, NavIconMotionKey, SinglePageTabContent } from '../components/NavigationComponents';
 import { SchedulePage } from './SchedulePage';
 import { TodayPage } from './TodayPage';
@@ -17,6 +18,7 @@ import {
   AGENDA_EXTRA_DATE, subscribeDeepLink, takePendingDeepLink
 } from '../entryability/CardDeepLink';
 import { dismissUpdateNotice, openReleasePage } from '../utils/UpdateNotifier';
+import { WidgetUpdater } from '../widgets/WidgetUpdater';
 
 @Entry
 @Component
@@ -39,6 +41,10 @@ struct MainPage {
   private pendingAgendaDate: string = '';
   /** 页面是否已显示 — 只有显示后才做 router 操作 */
   private pageShown: boolean = false;
+  /** 系统深浅 mediaquery 监听 — prefers-color-scheme 信号源 (theme_mode 跟随系统档) */
+  private systemDarkQuery: mediaquery.MediaQueryListener | null = null;
+  /** 底栏形态 — nav_dock 偏好 (false=贴底通栏, true=悬浮药丸 Dock), AppStorage 订阅 */
+  @StorageProp(STORAGE_KEY_NAV_DOCK) navDock: boolean = false;
 
   private static createNavItems(): NavItem[] {
     const items: NavItem[] = [];
@@ -154,15 +160,56 @@ struct MainPage {
           this.handleDeepLink(pending);
         }
       }
+
+      // 系统深浅监听 — 对齐 Android MainActivity.kt:163-168 uiMode 配置变化重算 dark。
+      // 鸿蒙 UIAbility config.colorMode 在应用未 setColorMode 时恒 NOT_SET 拿不到系统值,
+      // 用 ArkUI mediaquery prefers-color-scheme 做同语义信号源; 快照落盘供小组件进程
+      // 三态求值 (Android 各进程直读系统 config, 鸿蒙平台差异桥接)。
+      if (!this.systemDarkQuery) {
+        const q = this.getUIContext().getMediaQuery().matchMediaSync('(prefers-color-scheme: dark)');
+        this.systemDarkQuery = q;
+        setSystemDarkSnapshot(getContext(this), q.matches);
+        this.applyThemeFollowSystem(q.matches);
+        q.on('change', (result: mediaquery.MediaQueryResult) => {
+          try {
+            const ctx = getContext(this);
+            setSystemDarkSnapshot(ctx, result.matches);
+            this.applyThemeFollowSystem(result.matches);
+          } catch (err) {
+            console.error('[MainPage] system dark change failed:', err);
+          }
+        });
+      }
     } catch (e) {
       console.error(`[MainPage] aboutToAppear failed: ${e}`);
     }
+  }
+
+  /**
+   * 系统深浅联动 — 对齐 Android MainActivity applyTheme: 系统档下系统深浅变化时
+   * 重算有效深浅并广播 + 刷新小组件; 值未变化时不动 (Android remember(systemDark)
+   * 重算只在变化时生效, 不产生多余 widget 刷新)。
+   */
+  private applyThemeFollowSystem(systemDark: boolean): void {
+    if (getThemeMode(getContext(this)) !== THEME_MODE_SYSTEM) {
+      return;
+    }
+    const dark: boolean = isDarkMode(getContext(this), systemDark);
+    if (dark === SleepyThemeContext.isDark) {
+      return;
+    }
+    SleepyThemeContext.fromPrefs(dark, AppPrefs.getThemeKey());
+    WidgetUpdater.refreshAll();
   }
 
   aboutToDisappear(): void {
     if (this.unsubscribeDeepLink) {
       this.unsubscribeDeepLink();
       this.unsubscribeDeepLink = null;
+    }
+    if (this.systemDarkQuery) {
+      this.systemDarkQuery.off('change');
+      this.systemDarkQuery = null;
     }
   }
 
@@ -360,25 +407,45 @@ struct MainPage {
         .alignItems(VerticalAlign.Center);
       }
 
-      Stack() {
-        // 页签切换入场 — 对齐 Android MainActivity.kt:385 MainTabContent -> SinglePageTabContent
-        // (TabPage.kt:44-49: 旧页立即离场, 新页 0.97 缩放 + 8 上移入场)
-        SinglePageTabContent({
-          targetState: this.selectedIndex,
-          isDark: this.isDark,
-          content: (): void => { this.tabContentBuilder(); }
-        })
+      // 底栏双形态 — 对齐 Android SleepyNavHost.kt:815/857: dock=true 时悬浮药丸
+      // 叠在内容之上 (FAB 语义: 内容画到屏底, 滚动范围多留 Dock 总高), 贴底时通栏。
+      Stack({ alignContent: Alignment.Bottom }) {
+        Stack() {
+          SinglePageTabContent({
+            targetState: this.selectedIndex,
+            isDark: this.isDark,
+            content: (): void => { this.tabContentBuilder(); }
+          })
+        }
+        .width('100%')
+        .height('100%')
+        // Dock 总高 = 胶囊 64 + 底边悬浮 12 (NavDockSpec), 内容滚动范围追加该余量
+        // (Android LocalNavExtraBottomPadding 同语义)
+        .padding({ bottom: this.navDock ? 76 : 0 });
+
+        if (this.navDock) {
+          PillNavigationBar({
+            selectedIndex: this.selectedOrderedIndex(),
+            items: this.orderedNavItems(),
+            isDark: this.isDark,
+            dock: true,
+            onSelect: (index: number) => { this.selectTab(index); }
+          })
+          // NavDockSpec.bottomFloat = 12 — 胶囊底边悬于手势条上方
+          .margin({ bottom: 12 });
+        }
       }
       .layoutWeight(1)
       .width('100%');
 
-      PillNavigationBar({
-        selectedIndex: this.selectedOrderedIndex(),
-        items: this.orderedNavItems(),
-        isDark: this.isDark,
-        onSelect: (index: number) => { this.selectTab(index); }
-      });
-    }
+      if (!this.navDock) {
+        PillNavigationBar({
+          selectedIndex: this.selectedOrderedIndex(),
+          items: this.orderedNavItems(),
+          isDark: this.isDark,
+          onSelect: (index: number) => { this.selectTab(index); }
+        });
+      }    }
     .width('100%')
     .height('100%')
     .backgroundColor(colors(this.isDark).background);

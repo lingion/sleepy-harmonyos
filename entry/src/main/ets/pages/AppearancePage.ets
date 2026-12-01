@@ -2,8 +2,8 @@
  * AppearancePage — 外观与显示
  * 完整翻译 AppearanceScreen.kt (411L)
  * 保留: 分组① 主题色彩(跟随系统 + 5 预设 + 自定义主题卡 + 新建卡) + 分组② 课程配色(三档 + 色相滑条 + 试算预览 + 重排) + 分组③ 课程显示(时间显示/星期/日期) + 分组④ 小组件(指路到小组件设置页)
- * 平台差异: Android 有 themeMode(浅色/深色/跟随系统)三态; 本移植用 isDark 布尔简化, 故深色用单个开关。
- *           跟随系统配色(Material You 动态取色)为 Android 专有, HarmonyOS 无对应, themeKey='system' 回退默认色。
+ * 平台差异: themeMode(浅色/深色/跟随系统)三态已按 Android 对齐 (theme_mode 键 + mediaquery
+ *           系统深浅信号, MainPage 监听联动); 跟随系统配色(Material You 动态取色)为 Android 专有, HarmonyOS 无对应, themeKey='system' 回退默认色。
  *           Android 的自定义主题编辑器是本页内的 overlay; 本移植把它做成独立页面
  *           pages/CustomThemeEditorPage(路由跳转), 网格卡的语义与 Android 一致。
  * 小组件开关归属: Android 的 AppearanceScreen 里没有小组件板块 ——
@@ -29,8 +29,11 @@ import * as CourseColorUtil from '../utils/CourseColorUtil';
 import {
   getCourseColorMode, setCourseColorMode, getCourseColorSeedHue, setCourseColorSeedHue,
   isCourseColorless, setCourseColorless,
-  STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED, STORAGE_KEY_COURSE_COLORLESS
+  STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED, STORAGE_KEY_COURSE_COLORLESS,
+  getThemeMode, setThemeMode, isDarkMode, getSystemDarkSnapshot,
+  THEME_MODE_SYSTEM, THEME_MODE_LIGHT, THEME_MODE_DARK, isNavDock, setNavDock
 } from '../utils/AppPrefs';
+import { SegmentedSwitcher } from '../components/NavigationComponents';
 
 /** 预览课组 — gid + 课名 (对齐 Android AppearanceScreen 的 PreviewCourseGroup) */
 interface PreviewGroup {
@@ -46,6 +49,10 @@ struct AppearancePage {
   @State displayMode: string = 'node';
   @State showDate: boolean = false;
   @State visibleDays: Set<number> = new Set([1, 2, 3, 4, 5, 6, 7]);
+  /** 深浅三态 — 对齐 Android AppearanceScreen themeMode (system/light/dark) */
+  @State themeMode: string = THEME_MODE_SYSTEM;
+  /** 底栏形态 — nav_dock 偏好 (false=贴底通栏, true=悬浮药丸 Dock) */
+  @State navDock: boolean = false;
   /** 已保存的自定义主题 — 对齐 Android 的 customThemes 列表 */
   @State customThemes: CustomTheme[] = [];
 
@@ -63,6 +70,8 @@ struct AppearancePage {
   async aboutToAppear(): Promise<void> {
     await AppPrefs.init(getContext(this));
     this.isDark = AppPrefs.isDarkMode();
+    this.themeMode = AppPrefs.getThemeMode();
+    this.navDock = AppPrefs.isNavDock();
     this.currentThemeKey = AppPrefs.getThemeKey();
     SleepyThemeContext.fromPrefs(this.isDark, this.currentThemeKey);
     this.displayMode = AppPrefs.getDisplayMode();
@@ -288,6 +297,46 @@ struct AppearancePage {
     return CourseColorUtil.textColorOnHex(bg, this.isDark, colors(this.isDark).onSurface);
   }
 
+  /**
+   * 深浅三态选择 — 对齐 Android AppearanceScreen.kt:193-201 onSelect:
+   * setThemeMode + applyTheme(重算有效深浅) + refreshWidgets +
+   * FOLLOW_THEME 档重排 (recalcOnThemeChange 内部分档自检)。
+   */
+  private onThemeModeSelect(index: number): void {
+    const modes: string[] = [THEME_MODE_SYSTEM, THEME_MODE_LIGHT, THEME_MODE_DARK];
+    const mode: string = modes[index];
+    if (mode === this.themeMode) {
+      return;
+    }
+    this.themeMode = mode;
+    setThemeMode(getContext(this), mode);
+    this.isDark = isDarkMode(getContext(this), getSystemDarkSnapshot(getContext(this)));
+    SleepyThemeContext.fromPrefs(this.isDark, this.currentThemeKey);
+    this.refreshWidgets();
+    this.recalcOnThemeChange();
+  }
+
+  /** 深浅三态 → 分段下标 (system=0 / light=1 / dark=2, 对齐 Android options 顺序) */
+  private themeModeIndex(): number {
+    if (this.themeMode === THEME_MODE_LIGHT) {
+      return 1;
+    }
+    if (this.themeMode === THEME_MODE_DARK) {
+      return 2;
+    }
+    return 0;
+  }
+
+  /** 底栏形态切换 — 对齐 Android AppearanceScreen.kt:268-274 onSelect → AppPrefs.setNavDock */
+  private onNavStyleSelect(index: number): void {
+    const on: boolean = index === 1;
+    if (on === this.navDock) {
+      return;
+    }
+    this.navDock = on;
+    setNavDock(getContext(this), on);
+  }
+
   private setThemeKey(key: string): void {
     this.currentThemeKey = key;
     AppPrefs.setThemeKey(key);
@@ -347,6 +396,22 @@ struct AppearancePage {
           // ── 分组① 主题色彩 ──
           this.SectionHeader($r('app.string.appearance_section_theme'));
 
+          // 深浅三态 — 对齐 Android AppearanceScreen.kt:182-202 (theme_appearance 分组首项 SegmentedSwitcher)
+          Column() {
+            SegmentedSwitcher({
+              labels: [
+                getContext(this).resourceManager.getStringByNameSync('theme_mode_system'),
+                getContext(this).resourceManager.getStringByNameSync('theme_mode_light'),
+                getContext(this).resourceManager.getStringByNameSync('theme_mode_dark')
+              ],
+              selectedIndex: this.themeModeIndex(),
+              isDark: this.isDark,
+              onSelect: (index: number): void => { this.onThemeModeSelect(index); }
+            })
+          }
+          .width('100%').padding(16).borderRadius(16)
+          .backgroundColor(colors(this.isDark).surfaceContainer);
+
           this.SystemThemeCard();
 
           // 主题网格 — 对齐 Android AppearanceScreen 的 ThemeGridCell 混排顺序:
@@ -372,24 +437,25 @@ struct AppearancePage {
           .columnsGap(12)
           .rowsGap(12);
 
-          // 深色模式 (port 用 isDark 布尔替代 Android 三态 themeMode)
+          // ── 分隔线 ──
+          Row().width('100%').height(1).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.4);
+
+          // ── 分组 底部导航 — 对齐 Android AppearanceScreen.kt:263-274 settings_appearance_navigation ──
+          this.SectionHeader($r('app.string.settings_appearance_navigation'));
+
+          // 底栏样式 贴底/悬浮 — Android SettingsFlatCard 二选一, ArkUI SegmentedSwitcher 同构
           Column() {
-            Row() {
-              Column() {
-                // 行文本 — Android SettingsLayout.kt:29 itemStyle = bodyMedium(14sp)
-                Text($r('app.string.pg_dark_mode')).fontSize(14).fontColor(colors(this.isDark).onSurface);
-                Text($r('app.string.pg_dark_mode_sub')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
-              }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Toggle({ type: ToggleType.Switch, isOn: this.isDark })
-                .onChange((v: boolean) => {
-                  this.isDark = v;
-                  AppPrefs.setDarkMode(v);
-                  SleepyThemeContext.fromPrefs(v, this.currentThemeKey);
-                  // 深浅切换会改 primary 色相 → FOLLOW_THEME 档需重排 (对齐 Android themeMode 分支)
-                  this.recalcOnThemeChange();
-                })
-                .selectedColor(colors(this.isDark).primary);
-            }.width('100%').padding({ top: 4, bottom: 4, left: 4, right: 4 });
+            Text($r('app.string.settings_nav_style')).fontSize(14).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+            Row().height(4);
+            SegmentedSwitcher({
+              labels: [
+                getContext(this).resourceManager.getStringByNameSync('settings_nav_style_docked'),
+                getContext(this).resourceManager.getStringByNameSync('settings_nav_style_floating')
+              ],
+              selectedIndex: this.navDock ? 1 : 0,
+              isDark: this.isDark,
+              onSelect: (index: number): void => { this.onNavStyleSelect(index); }
+            })
           }.width('100%').padding(16).borderRadius(16)
            .backgroundColor(colors(this.isDark).surfaceContainer);
 

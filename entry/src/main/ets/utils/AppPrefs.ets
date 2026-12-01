@@ -107,6 +107,7 @@ export const THEME_MODE_LIGHT = 'light';
 export const THEME_MODE_DARK = 'dark';
 export const THEME_MODE_SYSTEM = 'system';
 export const KEY_CURRENT_TABLE_ID = 'current_selected_table_id';
+export const KEY_SYSTEM_DARK = 'system_dark'; // 鸿蒙平台桥接键 (Android 无): 系统深浅快照, 三态跟随系统求值与小组件进程消费用
 export const KEY_HOLIDAY_GREY_HOLIDAY = 'holiday_grey_holiday';
 export const KEY_HOLIDAY_GREY_WEEKEND = 'holiday_grey_weekend';
 export const KEY_HOLIDAY_STYLE = 'holiday_style';
@@ -154,8 +155,61 @@ export function writePref(context: Context, key: string, value: preferences.Valu
   }
 }
 
-export function isDarkMode(context: Context): boolean { return readPref(context, KEY_DARK, false); }
+// ─── Theme mode 三态 (对齐 Android AppPrefs.kt:179-202) ──────────────────
+// 旧 boolean dark_mode 键仅在未写过三态 theme_mode 时兜底 (向后兼容, Android
+// legacy fallback 同语义: contains 检查用空串哨兵, 合法存值 light/dark/system
+// 永不为空串)。
+export function isDarkMode(context: Context, isSystemDark: boolean = false): boolean {
+  const stored = readPref<string>(context, KEY_THEME_MODE, '');
+  if (stored === '') {
+    return readPref<boolean>(context, KEY_DARK, false);
+  }
+  const mode = getThemeMode(context);
+  if (mode === THEME_MODE_DARK) return true;
+  if (mode === THEME_MODE_LIGHT) return false;
+  return isSystemDark;
+}
 export function setDarkMode(context: Context, v: boolean): void { writePref(context, KEY_DARK, v); }
+
+/** theme_mode 读 — 默认 system (Android AppPrefs.kt:196-197 同语义) */
+export function getThemeMode(context: Context): string {
+  return readPref<string>(context, KEY_THEME_MODE, THEME_MODE_SYSTEM) || THEME_MODE_SYSTEM;
+}
+/** theme_mode 写 — 非法值忽略并告警 (鸿蒙端对齐 setStartView 的容错口径, 不抛异常) */
+export function setThemeMode(context: Context, mode: string): void {
+  if (mode !== THEME_MODE_LIGHT && mode !== THEME_MODE_DARK && mode !== THEME_MODE_SYSTEM) {
+    console.warn('AppPrefs: setThemeMode 忽略非法值 ' + mode);
+    return;
+  }
+  writePref(context, KEY_THEME_MODE, mode);
+  AppStorage.setOrCreate<string>(STORAGE_KEY_THEME_MODE, mode);
+}
+
+/** 系统深浅快照 — 鸿蒙平台桥接 (Android 各进程直读系统 config, 鸿蒙小组件进程拿不到) */
+export function getSystemDarkSnapshot(context: Context): boolean {
+  return readPref<boolean>(context, KEY_SYSTEM_DARK, false);
+}
+export function setSystemDarkSnapshot(context: Context, v: boolean): void {
+  writePref(context, KEY_SYSTEM_DARK, v);
+}
+
+/** AppStorage 键 — 三态切换跨页实时同步 (写入即广播, 同 STORAGE_KEY_START_VIEW 先例) */
+export const STORAGE_KEY_THEME_MODE = 'sleepy_theme_mode';
+
+// ─── 底栏形态 (对齐 Android AppPrefs.kt:397-413 isNavDock/setNavDock) ───
+// false=贴底通栏, true=悬浮药丸 Dock (Android NavDockSpec 几何同源)
+export const STORAGE_KEY_NAV_DOCK = 'sleepy_nav_dock';
+export function isNavDock(context: Context): boolean {
+  return readPref<boolean>(context, KEY_NAV_DOCK, false);
+}
+export function setNavDock(context: Context, v: boolean): void {
+  writePref(context, KEY_NAV_DOCK, v);
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_NAV_DOCK, v);
+}
+/** 冷启动发布 — EntryAbility.onCreate 调用, 让 MainPage @StorageProp 首帧拿到初值 */
+export function publishNavDockPref(context: Context): void {
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_NAV_DOCK, isNavDock(context));
+}
 
 // ─── Theme ─────────────────────────────────────────────────
 export function getThemeKey(context: Context): string { return readPref(context, KEY_THEME, KEY_DEFAULT) || KEY_DEFAULT; }
@@ -224,8 +278,31 @@ export function getLanguage(context: Context): string { return readPref(context,
 export function setLanguage(context: Context, lang: string): void { writePref(context, KEY_LANG, lang); }
 
 // ─── Display mode ───────────────────────────────────────────
-export function getDisplayMode(context: Context): string { return readPref(context, KEY_DISPLAY_MODE, 'node') || 'node'; }
+// 出厂默认 "time" (用户 2026-09-14 定令: 默认显示时间段) — Android AppPrefs.kt:83/380-381 同口径
+export function getDisplayMode(context: Context): string { return readPref(context, KEY_DISPLAY_MODE, 'time') || 'time'; }
 export function setDisplayMode(context: Context, mode: string): void { writePref(context, KEY_DISPLAY_MODE, mode); }
+
+// ─── 当前选中课表 (对齐 Android AppPrefs.kt:1119-1130 同名三函数) ───
+// 重启恢复上次在课表页浏览的表; 小组件装载与提醒范围同源消费
+// (Android ScheduleViewModel / WidgetTableResolver / resolveReminderTableScope 同口径)。
+// 无存值或值非法(<=0) → null, 调用方回退默认表启发式。
+export function getCurrentTableId(context: Context): number | null {
+  const id = readPref<number>(context, KEY_CURRENT_TABLE_ID, -1);
+  return id > 0 ? id : null;
+}
+export function setCurrentTableId(context: Context, tableId: number): void {
+  writePref(context, KEY_CURRENT_TABLE_ID, tableId);
+}
+export function clearCurrentTableId(context: Context): void {
+  const prefs = getPrefs(context);
+  if (!prefs) return;
+  try {
+    prefs.deleteSync(KEY_CURRENT_TABLE_ID);
+    prefs.flush();
+  } catch (e) {
+    console.error('AppPrefs: clearCurrentTableId failed', e);
+  }
+}
 
 // ─── Grid show date ────────────────────────────────────────
 export function isShowDate(context: Context): boolean { return readPref(context, KEY_SHOW_DATE, false); }
@@ -589,12 +666,23 @@ export function getThemeKeyWithoutContext(): string {
 
 /**
  * 深浅模式 — 无 context 版 (小组件扩展进程 / 后台写侧用)。
+ * 三态求值: 系统档读持久化系统深浅快照 (App 进程 MainPage mediaquery 落盘),
  * 取不到 context → false (浅色, 与出厂默认一致)。
  */
 export function isDarkModeWithoutContext(): boolean {
   const ctx: Context | null = prefsContextOrNull();
   if (ctx === null) return false;
-  return isDarkMode(ctx);
+  return isDarkMode(ctx, getSystemDarkSnapshot(ctx));
+}
+
+/**
+ * 当前选中课表 id — 无 context 版 (小组件扩展进程装载链用)。
+ * 取不到 context → null, 装载链回退默认表启发式 (Android WidgetTableResolver 同口径)。
+ */
+export function getCurrentTableIdWithoutContext(): number | null {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return null;
+  return getCurrentTableId(ctx);
 }
 
 // ─── issue#44 调休映射(按课表隔离, 放假日→补班日) ─────────────────────
@@ -729,6 +817,13 @@ export class AppPrefs {
   static ctx(): Context { if (AppPrefs.context === null) throw new Error('AppPrefs not initialized'); return AppPrefs.context; }
   static isDarkMode(): boolean { return isDarkMode(AppPrefs.ctx()); }
   static setDarkMode(v: boolean): void { setDarkMode(AppPrefs.ctx(), v); }
+  static getThemeMode(): string { return getThemeMode(AppPrefs.ctx()); }
+  static setThemeMode(mode: string): void { setThemeMode(AppPrefs.ctx(), mode); }
+  static isNavDock(): boolean { return isNavDock(AppPrefs.ctx()); }
+  static setNavDock(v: boolean): void { setNavDock(AppPrefs.ctx(), v); }
+  static getCurrentTableId(): number | null { return getCurrentTableId(AppPrefs.ctx()); }
+  static setCurrentTableId(v: number): void { setCurrentTableId(AppPrefs.ctx(), v); }
+  static clearCurrentTableId(): void { clearCurrentTableId(AppPrefs.ctx()); }
   static getThemeKey(): string { return getThemeKey(AppPrefs.ctx()); }
   static setThemeKey(k: string): void { setThemeKey(AppPrefs.ctx(), k); }
   static isReminderEnabled(): boolean { return isReminderEnabled(AppPrefs.ctx()); }
