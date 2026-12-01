@@ -998,5 +998,22 @@
     {"name": "irregular_slot_edit_title", "value": "Edit default time of period %1$d"},
     {"name": "irregular_duration_label", "value": "Duration (minutes)"},
     {"name": "edge_node_label", "value": "Period %1$d"},
-    {"name": "edge_node_range", "value": "Period %1$d %2$s – %3$s"}  ]
+    {"name": "edge_node_range", "value": "Period %1$d %2$s – %3$s"},
+    {
+        "name": "edge_insert_start_label",
+        "value": "Start time"
+    },
+    {
+        "name": "edge_insert_end_label",
+        "value": "End time"
+    },
+    {
+        "name": "edge_insert_ok",
+        "value": "Add"
+    },
+    {
+        "name": "occurrence_fixed_single_day",
+        "value": "A fixed-date class must use one day. Add another time block for repeating classes."
+    }
+]
 }

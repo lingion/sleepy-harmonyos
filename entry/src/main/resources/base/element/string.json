@@ -1012,5 +1012,22 @@
     {"name": "irregular_slot_edit_title", "value": "编辑第 %1$d 节默认时间"},
     {"name": "irregular_duration_label", "value": "持续时长（分钟）"},
     {"name": "edge_node_label", "value": "第 %1$d 节"},
-    {"name": "edge_node_range", "value": "第 %1$d 节 %2$s – %3$s"}  ]
+    {"name": "edge_node_range", "value": "第 %1$d 节 %2$s – %3$s"},
+    {
+        "name": "edge_insert_start_label",
+        "value": "起始时间"
+    },
+    {
+        "name": "edge_insert_end_label",
+        "value": "结束时间"
+    },
+    {
+        "name": "edge_insert_ok",
+        "value": "添加"
+    },
+    {
+        "name": "occurrence_fixed_single_day",
+        "value": "直接按日期安排的时段只能对应一天；请另加时段来设置重复课程。"
+    }
+]
 }

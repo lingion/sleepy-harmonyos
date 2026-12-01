@@ -2,7 +2,7 @@
  * AddCoursePage — 完整翻译 AddCourseScreen.kt (1255行)
  * 保留所有：MeetingBlockDraft / initialMeetingBlock / buildCourseEntity /
  *   validateCourseDraft / blockRangeMinutes / parseNodeMinuteMap / parseHm /
- *   ValidationCard / CardSection / MeetingBlockEditor / ModePicker / ModeChip /
+ *   ValidationCard / CardSection / MeetingBlockEditor / IrregularOptionsSection /
  *   MultiDayPicker / NumberField / TimeField / AutoColorDot / CustomColorDot /
  *   ColorPickerDialog / SVPanel / HueSlider
  */
@@ -17,7 +17,9 @@ import { DateUtils } from '../utils/DateUtils';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
-import { TimeTableUtils } from '../utils/TimeTableUtils';
+import { TimeTableUtils, parseTimeSlotRows, maxStandardNode, insertEdgeNode, updateEdgeNodeTimes,
+  edgeCandidates, EdgeCandidate, effectiveCourseTime, timeToNode } from '../utils/TimeTableUtils';
+import { TimeSlotRow } from '../model/ScheduleData';
 import { SegmentedSwitcher } from '../components/SegmentedSwitcher';
 
 interface ImportTimeSlotRow { node: number; start: string; end: string; }
@@ -34,7 +36,6 @@ const DEFAULT_TIME_JSON: string = TimeTableUtils.DEFAULT_TIME_JSON;
 interface MeetingBlockDraftInit {
   id: number;
   days: number[];
-  mode: number;
   startNode: number;
   step: number;
   startTime: string;
@@ -50,6 +51,16 @@ interface MeetingBlockDraftInit {
   note: string;
   /** 每时段独立颜色; 空串 = 自动(默认紫) */
   color: string;
+  /** issue#23 逐卡: 非常规节次开关 — true 时位置=selectedEdgeNode, step 锁 1 */
+  isIrregularNode?: boolean;
+  /** issue#23 逐卡: 绑定的边缘槽位号 (0/-1/N+1...) */
+  selectedEdgeNode?: number;
+  /** issue#23 逐卡: 本卡覆盖起止时间 (与落库 ownTime 同值, §5 契约) */
+  isIrregularTime?: boolean;
+  /** 固定日期行 (单次课) — 12 字段分组键之一, 回填不并卡、落库还原 */
+  fixedDate?: string | null;
+  /** 色彩模式 (Android colorModeState) — AUTO 落库 color 留空 */
+  colorMode?: number;
   /** 源 CourseEntity id 列表 — groupSlotsForEdit 切出的同组所有行 (Android sourceIds,
    *  落地跳转按 PK 唯一匹配 editingCourse.id, 单凭 day+startNode 跨组有歧义) */
   sourceIds?: number[];
@@ -61,7 +72,6 @@ interface MeetingBlockDraftInit {
 class MeetingBlockDraft {
   id: number;
   days: number[];
-  mode: number;        // 0 = ByNode, 1 = ByClock
   startNode: number;
   step: number;
   startTime: string;
@@ -77,6 +87,19 @@ class MeetingBlockDraft {
   note: string;
   /** 每时段独立颜色; 空串 = 自动(默认紫) */
   color: string;
+  /** issue#23 逐卡: 绑定边缘槽位; true 时位置=selectedEdgeNode, step 锁 1 */
+  isIrregularNode: boolean;
+  selectedEdgeNode: number;
+  /** issue#23 逐卡: 本卡覆盖起止 (与落库 ownTime 同值) */
+  isIrregularTime: boolean;
+  /** issue#23 §2.4 B 规则: 持续时长(分钟) — 改起止重算, 改时长反推结束 */
+  durationText: string = '';
+  /** 非常规选项折叠栏: 编辑已启用任一项的卡时自动展开, 否则默认收起 */
+  irregularOptionsExpanded: boolean;
+  /** 固定日期行 (单次课) */
+  fixedDate: string | null;
+  /** 色彩模式 — AUTO 落库 color 留空 */
+  colorMode: number;
 
   /** 新建出来的卡刚建好时保存会写出的行 (Android blankRows)。null = 用户填的内容,
    *  「在同名课程基础上修改」靠它认出没动过的空白卡, 这样的卡不带进已有的课。 */
@@ -89,7 +112,6 @@ class MeetingBlockDraft {
   constructor(init: MeetingBlockDraftInit) {
     this.id = init.id;
     this.days = [...init.days];  // defensive copy
-    this.mode = init.mode;
     this.startNode = init.startNode;
     this.step = init.step;
     this.startTime = init.startTime;
@@ -101,6 +123,12 @@ class MeetingBlockDraft {
     this.room = init.room;
     this.note = init.note;
     this.color = init.color;
+    this.isIrregularNode = init.isIrregularNode !== undefined ? init.isIrregularNode : false;
+    this.selectedEdgeNode = init.selectedEdgeNode !== undefined ? init.selectedEdgeNode : 0;
+    this.isIrregularTime = init.isIrregularTime !== undefined ? init.isIrregularTime : false;
+    this.irregularOptionsExpanded = this.isIrregularNode || this.isIrregularTime;
+    this.fixedDate = init.fixedDate !== undefined ? init.fixedDate : null;
+    this.colorMode = init.colorMode !== undefined ? init.colorMode : 0;
     this.sourceIds = init.sourceIds !== undefined ? init.sourceIds : [];
     this.expanded = init.expanded !== undefined ? init.expanded : false;
   }
@@ -109,14 +137,29 @@ class MeetingBlockDraft {
    *  adopt 依赖的隐藏状态 (sourceIds/blankRows/expanded), 否则一次键入就断 */
   clone(): MeetingBlockDraft {
     const copy: MeetingBlockDraft = new MeetingBlockDraft({
-      id: this.id, days: this.days, mode: this.mode, startNode: this.startNode,
+      id: this.id, days: this.days, startNode: this.startNode,
       step: this.step, startTime: this.startTime, endTime: this.endTime,
       weekType: this.weekType, startWeek: this.startWeek, endWeek: this.endWeek,
       teacher: this.teacher, room: this.room, note: this.note, color: this.color,
+      isIrregularNode: this.isIrregularNode, selectedEdgeNode: this.selectedEdgeNode,
+      isIrregularTime: this.isIrregularTime,
+      fixedDate: this.fixedDate, colorMode: this.colorMode,
       sourceIds: [...this.sourceIds], expanded: this.expanded
     });
     copy.blankRows = this.blankRows;
     return copy;
+  }
+
+  /** §3.3 契约: 本卡生效起止 = 覆盖值 / 槽位默认 / 标准节次时间, 单一出口 (Android effectiveRange) */
+  effectiveRange(timeJson: string): [string, string] | null {
+    return effectiveCourseTime(
+      this.isIrregularTime,
+      this.startTime,
+      this.endTime,
+      this.isIrregularNode ? this.selectedEdgeNode : this.startNode,
+      this.isIrregularNode ? 1 : this.step,
+      timeJson
+    );
   }
 }
 
@@ -127,6 +170,46 @@ interface ValidationIssue {
   message: string;
 }
 
+/** issue#23 逐卡: 卡片勾「非常规节次」新建槽位时暂存, 落库前不污染 timeJson,
+ *  保存时串接 insertEdgeNode 一次性写回; ownerBlockId = 创建它的卡片 id */
+class PendingEdgeInsert {
+  edgeClass: string;
+  node: number;
+  start: string;
+  end: string;
+  ownerBlockId: number;
+  constructor(edgeClass: string, node: number, start: string, end: string, ownerBlockId: number) {
+    this.edgeClass = edgeClass;
+    this.node = node;
+    this.start = start;
+    this.end = end;
+    this.ownerBlockId = ownerBlockId;
+  }
+}
+
+/** issue#23 逐卡: 已有槽位默认时间编辑 — 保存时串接 updateEdgeNodeTimes 写回课表 */
+class EdgeSlotEdit {
+  node: number;
+  start: string;
+  end: string;
+  constructor(node: number, start: string, end: string) {
+    this.node = node;
+    this.start = start;
+    this.end = end;
+  }
+}
+
+/** §2.4 B 规则: 起止时间差(分钟)文本, 解析失败返回空串 */
+function minutesBetween(startStr: string, endStr: string): string {
+  const a: [number, number] | null = parseHm(startStr);
+  const b: [number, number] | null = parseHm(endStr);
+  if (a === null || b === null) {
+    return '';
+  }
+  const diff: number = (b[0] * 60 + b[1]) - (a[0] * 60 + a[1]);
+  return String(diff);
+}
+
 // ═══════════════════════════════════════════════════════════
 //  KOTLIN → ARKTS 辅助函数 (lines 509-657)
 // ═══════════════════════════════════════════════════════════
@@ -135,9 +218,10 @@ interface ValidationIssue {
 function initialMeetingBlock(course: CourseEntity | null, id: number = 1): MeetingBlockDraft {
   if (course === null) {
     const init: MeetingBlockDraftInit = {
-      id: id, days: [1], mode: 0, startNode: 1, step: 2,
+      id: id, days: [1], startNode: 1, step: 2,
       startTime: '08:00', endTime: '09:40', weekType: 0,
       startWeek: 1, endWeek: 16, teacher: '', room: '', note: '', color: '',
+      isIrregularNode: false, selectedEdgeNode: 0, isIrregularTime: false,
       // 新建课首卡 = 用户此刻要填的表单 — 展开 (编辑课走默认折叠, 由跳转命中再展开)
       expanded: true
     };
@@ -146,7 +230,9 @@ function initialMeetingBlock(course: CourseEntity | null, id: number = 1): Meeti
   const init: MeetingBlockDraftInit = {
     id: 1,
     days: [course.day],
-    mode: course.ownTime ? 1 : 0,
+    isIrregularNode: false,
+    selectedEdgeNode: 0,
+    isIrregularTime: course.ownTime,
     startNode: course.startNode,
     step: course.step,
     startTime: ifBlank(course.startTime, '08:00'),
@@ -157,35 +243,63 @@ function initialMeetingBlock(course: CourseEntity | null, id: number = 1): Meeti
     teacher: course.teacher,
     room: course.room,
     note: course.note,
-    color: (course.color === '#FF6750A4' || !course.color) ? '' : course.color
+    color: (course.color === '#FF6750A4' || !course.color) ? '' : course.color,
+    fixedDate: course.fixedDate !== null && course.fixedDate !== undefined ? course.fixedDate : null,
+    colorMode: course.colorMode
   };
   return new MeetingBlockDraft(init);
 }
 
-/** Kotlin buildCourseEntity (line 533) — issue#22: 内容字段/周次逐卡取 */
+/** Kotlin buildCourseEntity — issue#22/#23: 内容/周次/非常规逐卡取; timeJson 供 ownTime 反算 */
 function buildCourseEntity(
   tableId: number, groupId: string, courseName: string,
-  day: number, block: MeetingBlockDraft, alias: string = ''
+  day: number, block: MeetingBlockDraft, alias: string = '',
+  timeJson: string = ''
 ): CourseEntity {
-  const ownTime: boolean = block.mode === 1;
+  // issue#23 逐卡: 边缘槽位卡 → startNode=槽位号, step 锁 1;
+  // 覆盖时间卡 → ownTime=isIrregularTime 且起止为覆盖值 (§5 同值契约)
+  const rawStartNode: number = block.isIrregularNode ? block.selectedEdgeNode : block.startNode;
+  const rawStep: number = block.isIrregularNode ? 1 : block.step;
+  // ownTime 反算: 时间可解析且非边缘卡 → 真实节点; 失败/边缘卡保持原值
+  let finalNode: number = rawStartNode;
+  let finalStep: number = rawStep;
+  if (block.isIrregularTime && !block.isIrregularNode && timeJson.length > 0) {
+    const mapped: [number, number] | null =
+      timeToNode(block.startTime.trim(), block.endTime.trim(), timeJson);
+    if (mapped !== null) {
+      finalNode = mapped[0];
+      finalStep = mapped[1];
+  }
+  }
+  // issue#22: color/colorMode 从 block 取; AUTO 模式 color 留空(渲染时按 hash 取)
+  let finalColor: string;
+  if (block.colorMode === 1) {
+    finalColor = '';
+  } else {
+    finalColor = block.color.length > 0 ? block.color : '#FF6750A4';
+  }
   return new CourseEntity({
     groupId: groupId,
     tableId: tableId,
     courseName: courseName,
-    alias: alias,
+    alias: alias.trim(),
+    fixedDate: block.fixedDate,
     teacher: block.teacher.trim(),
     room: block.room.trim(),
     note: block.note.trim(),
     day: day,
-    startNode: block.startNode,
-    step: block.step,
+    startNode: finalNode,
+    step: finalStep,
     startWeek: block.startWeek,
     endWeek: block.endWeek,
     type: block.weekType,
-    color: ifBlank(block.color, '#FF6750A4'),
-    ownTime: ownTime,
-    startTime: ownTime ? block.startTime : '',
-    endTime: ownTime ? block.endTime : ''
+    color: finalColor,
+    colorMode: block.colorMode,
+    isIrregularNode: block.isIrregularNode,
+    isIrregularTime: block.isIrregularTime,
+    ownTime: block.isIrregularTime,
+    startTime: block.isIrregularTime ? block.startTime.trim() : '',
+    endTime: block.isIrregularTime ? block.endTime.trim() : ''
   });
 }
 
@@ -270,6 +384,9 @@ function validateCourseDraft(
   if (startWeek <= 0 || endWeek <= 0) {
     issues.push({ blockId: null, message: ctx.resourceManager.getStringByNameSync('week_must_be_positive') });
   }
+  // 生效时间表唯一依据: 候选/展示/校验/落库全走 effectiveTimeJson
+  const rows: TimeSlotRow[] = parseTimeSlotRows(timeJson);
+  const maxStd: number = maxStandardNode(timeJson);
 
   // Kotlin lines 579-598: per-block validation
   blocks.forEach((block: MeetingBlockDraft, i: number): void => {
@@ -283,108 +400,45 @@ function validateCourseDraft(
     if (block.startWeek > block.endWeek) {
       issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('slot_week_order', idx) });
     }
-    if (block.mode === 0) {
-      // ByNode — slot_start_node_positive / slot_step_positive
-      if (block.startNode <= 0) {
+    // issue#23 逐卡: 非常规节次卡 → 槽位必须真实存在于生效时间表;
+    // 标准卡 → 1..maxStd 越界拒绝。时间格式/顺序只对勾了「非常规时间」的卡检查。
+    if (block.isIrregularNode) {
+      const row: TimeSlotRow | undefined = rows.find((r: TimeSlotRow): boolean =>
+        r.node === block.selectedEdgeNode && r.edgeClass.length > 0);
+      if (row === undefined) {
+        issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('irregular_node_required', idx) });
+      }
+    } else {
+      if (block.startNode < 1) {
         issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('slot_start_node_positive', idx) });
       }
       if (block.step <= 0) {
         issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('slot_step_positive', idx) });
       }
-    } else {
-      // ByClock — slot_time_format / slot_time_order
+      // issue#9: startNode+step-1 越过标准 1..maxStd 段上界时拒绝保存(边缘槽位不受此限)
+      const endNode: number = block.startNode + block.step - 1;
+      if (endNode > maxStd) {
+        issues.push({ blockId: block.id,
+          message: ctx.resourceManager.getStringByNameSync('slot_step_exceeds_max', idx, block.startNode, endNode, maxStd) });
+      }
+    }
+    if (block.isIrregularTime) {
       const startParsed: [number, number] | null = parseHm(block.startTime);
       const endParsed: [number, number] | null = parseHm(block.endTime);
       if (startParsed === null || endParsed === null) {
-        issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('pg_slot_time_format', idx) });
+        issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('irregular_time_format') });
       } else {
         const startMin: number = startParsed[0] * 60 + startParsed[1];
         const endMin: number = endParsed[0] * 60 + endParsed[1];
         if (startMin >= endMin) {
-          issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('pg_slot_time_order', idx) });
+          issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('irregular_time_order') });
         }
       }
     }
   });
 
-  // Kotlin lines 600-617: overlap detection between blocks
-  for (let i: number = 0; i < blocks.length; i++) {
-    for (let j: number = i + 1; j < blocks.length; j++) {
-      const first: MeetingBlockDraft = blocks[i];
-      const second: MeetingBlockDraft = blocks[j];
-      const overlapDays: number[] = first.days.filter((d: number): boolean => second.days.includes(d));
-      if (overlapDays.length === 0) {
-        continue;
-      }
-      const firstRange: [number, number] | null = blockRangeMinutes(first, timeJson);
-      const secondRange: [number, number] | null = blockRangeMinutes(second, timeJson);
-      if (firstRange === null || secondRange === null) {
-        continue;
-      }
-      // Kotlin line 609: overlap check
-      if (firstRange[0] < secondRange[1] && secondRange[0] < firstRange[1]) {
-        const dayNamesArr: string[] = localDayNames(ctx);
-      const dayText: string = overlapDays
-          .sort((a: number, b: number): number => a - b)
-          .map((d: number): string => dayNamesArr[d - 1])
-          .join(' / ');
-        issues.push({
-          blockId: second.id,
-          message: ctx.resourceManager.getStringByNameSync('slot_time_overlap', i + 1, j + 1, dayText)
-        });
-      }
-    }
-  }
+  // Android 重叠确认移到保存流程按实际日期核 (conflictDetails), 校验层不再有草稿重叠环
   return issues;
-}
-
-/** Kotlin blockRangeMinutes (line 621) */
-function blockRangeMinutes(
-  block: MeetingBlockDraft, timeJson: string
-): [number, number] | null {
-  if (block.mode === 1) {
-    // ByClock
-    const startParsed: [number, number] | null = parseHm(block.startTime);
-    const endParsed: [number, number] | null = parseHm(block.endTime);
-    if (startParsed === null || endParsed === null) {
-      return null;
-    }
-    return [
-      startParsed[0] * 60 + startParsed[1],
-      endParsed[0] * 60 + endParsed[1]
-    ];
-  }
-  // ByNode
-  const nodes: Record<number, [number, number]> = parseNodeMinuteMap(timeJson);
-  const startEntry: [number, number] | undefined = nodes[block.startNode];
-  const endEntry: [number, number] | undefined = nodes[block.startNode + block.step - 1];
-  if (startEntry === undefined || endEntry === undefined) {
-    return null;
-  }
-  return [startEntry[0], endEntry[1]];
-}
-
-/** Kotlin parseNodeMinuteMap (line 638) */
-function parseNodeMinuteMap(timeJson: string): Record<number, [number, number]> {
-  try {
-    const arr: ImportTimeSlotRow[] = JSON.parse(timeJson) as ImportTimeSlotRow[];
-    const map: Record<number, [number, number]> = {};
-    for (const o of arr) {
-      const startParsed: [number, number] | null = parseHm(o.start);
-      const endParsed: [number, number] | null = parseHm(o.end);
-      if (startParsed === null || endParsed === null) {
-        continue; // Kotlin: parseHm ?: continue
-      }
-      map[o.node] = [
-        startParsed[0] * 60 + startParsed[1],
-        endParsed[0] * 60 + endParsed[1]
-      ];
-    }
-    return map;
-  } catch (_e) {
-    console.error('AddCoursePage: parseTimeMap failed', _e);
-    return {}; // Kotlin: emptyMap()
-  }
 }
 
 /** Kotlin parseHm (line 653): returns [hour, minute] or null */
@@ -523,6 +577,20 @@ struct AddCoursePage {
   private carriedBlocks: MeetingBlockDraft[] = [];
   /** 完整编辑器列表 scroller — 落地跳转 scrollToIndex 用 */
   private listScroller: Scroller = new Scroller();
+  /** issue#23: 新建槽位暂存 (保存时 insertEdgeNode 串接写回, 落库前不污染 timeJson) */
+  private pendingEdgeInserts: PendingEdgeInsert[] = [];
+  /** issue#23: 已有槽位默认时间编辑暂存 (保存时 updateEdgeNodeTimes 写回) */
+  private pendingEdgeEdits: EdgeSlotEdit[] = [];
+  /** issue#23 逐卡: 三个弹层目标 — 顶层持状态, 内容按卡片渲染 */
+  @State edgePickTargetBlockId: number = -1;
+  @State newSlotBlockId: number = -1;
+  @State newSlotNode: number = 0;
+  @State newSlotEdgeClass: string = '';
+  @State newSlotStart: string = '';
+  @State newSlotEnd: string = '';
+  @State slotEditNode: number = -1;
+  @State slotEditStart: string = '';
+  @State slotEditEnd: string = '';
 
   // ── Kotlin LaunchedEffect (line 149) → aboutToAppear ──
   async aboutToAppear(): Promise<void> {
@@ -599,6 +667,13 @@ struct AddCoursePage {
     if (group.length === 0) {
       return;
     }
+    // issue#23 §4.3: 边缘槽位号集合 — startNode 命中 → 点亮该卡「非常规节次」
+    const edgeNodes: Set<number> = new Set<number>();
+    for (const r of parseTimeSlotRows(this.table !== null ? this.table.timeJson : DEFAULT_TIME_JSON)) {
+      if (r.edgeClass.length > 0) {
+        edgeNodes.add(r.node);
+      }
+    }
     // issue#22 v4 (Android groupSlotsForEdit): 完整特征分组 key —
     // day|ownTime|startNode|step|startTime|endTime|startWeek|endWeek|type|room|teacher|fixedDate,
     // 特征不同的行不并卡 (同名多地点/多老师/不同周次各自独立)。
@@ -618,14 +693,18 @@ struct AddCoursePage {
       const daySet: Set<number> = new Set<number>();
       for (const course of courses) daySet.add(course.day);
       const days: number[] = Array.from(daySet).sort((a: number, b: number): number => a - b);
+      const isEdge: boolean = edgeNodes.has(first.startNode);
       const init: MeetingBlockDraftInit = {
         id: bid++,
         days: days,
-        mode: first.ownTime ? 1 : 0,
         startNode: first.startNode,
         step: first.step,
         startTime: first.startTime ? first.startTime : '08:00',
         endTime: first.endTime ? first.endTime : '09:40',
+        // issue#23 §4.3: startNode 落在边缘槽位 → 点亮「非常规节次」; ownTime → 「非常规时间」
+        isIrregularNode: isEdge,
+        selectedEdgeNode: isEdge ? first.startNode : 0,
+        isIrregularTime: first.ownTime,
         weekType: first.type,
         startWeek: first.startWeek,
         endWeek: first.endWeek,
@@ -633,10 +712,17 @@ struct AddCoursePage {
         room: first.room,
         note: first.note,
         color: (first.color === '#FF6750A4' || !first.color) ? '' : first.color,
+        fixedDate: first.fixedDate !== null && first.fixedDate !== undefined ? first.fixedDate : null,
+        colorMode: first.colorMode,
         // 落地跳转按 PK 唯一匹配: 本卡记下切出的同组所有行 id (Android sourceIds)
         sourceIds: courses.map((c: CourseEntity): number => c.id)
       };
       blocks.push(new MeetingBlockDraft(init));
+      // §2.4: 覆盖时间的卡补派生时长文本
+      const lastBlock: MeetingBlockDraft = blocks[blocks.length - 1];
+      if (lastBlock.isIrregularTime) {
+        lastBlock.durationText = minutesBetween(lastBlock.startTime, lastBlock.endTime);
+      }
     }
     this.meetingBlocks = carried.length > 0 ? [...carried, ...blocks] : blocks;
     this.nextBlockId = freshBlockId(this.meetingBlocks);
@@ -664,6 +750,24 @@ struct AddCoursePage {
   /** 点「改名」光标回课名框 (Android nameFocus.requestFocus) */
   private focusCourseName(): void {
     this.getUIContext().getFocusController().requestFocus('addCourseNameInput');
+  }
+
+  /** issue#23/9: 生效时间表 = 课表 timeJson + 本次会话暂存的新建槽位 + 槽位时间编辑。
+   *  候选集合/槽位时间展示/校验/落库全部以它为唯一依据。 */
+  private effectiveTimeJson(): string {
+    let base: string = this.table !== null ? this.table.timeJson : DEFAULT_TIME_JSON;
+    for (const ins of this.pendingEdgeInserts) {
+      base = insertEdgeNode(base, ins.edgeClass, ins.start, ins.end);
+    }
+    for (const edit of this.pendingEdgeEdits) {
+      base = updateEdgeNodeTimes(base, edit.node, edit.start, edit.end);
+    }
+    return base;
+  }
+
+  /** 标准 1..N 连续节次上界 (edge 行不参与) — 标准卡 startNode/step 的取值范围 */
+  private maxStd(): number {
+    return maxStandardNode(this.effectiveTimeJson());
   }
 
   /** Kotlin adoptExisting (line 518): 「在同名课程基础上修改」— 本页填过的时段卡带过去
@@ -752,8 +856,9 @@ struct AddCoursePage {
   // ── Kotlin save logic (lines 384-438) ──
   async save(): Promise<void> {
     try {
+      const draftTimeJson: string = this.effectiveTimeJson();
       const issues: ValidationIssue[] = validateCourseDraft(
-      this.courseName, this.meetingBlocks, this.startWeek, this.endWeek, this.timeJson, getContext(this)
+      this.courseName, this.meetingBlocks, this.startWeek, this.endWeek, draftTimeJson, getContext(this)
     );
     this.validationIssues = issues;
     if (issues.length > 0) {
@@ -766,8 +871,16 @@ struct AddCoursePage {
     for (const block of this.meetingBlocks) {
       const sortedDays: number[] = [...block.days].sort((a: number, b: number): number => a - b);
       for (const day of sortedDays) {
+        // Android performSave: 固定日期行保真 — 固定日期卡必须单日单周, 否则报错中断
+        if (block.fixedDate !== null && this.table !== null) {
+          if (block.startWeek !== block.endWeek || block.days.length !== 1) {
+            this.errorMessage =
+              getContext(this).resourceManager.getStringByNameSync('occurrence_fixed_single_day');
+            return;
+          }
+        }
         drafts.push(buildCourseEntity(
-          this.tableId, '', this.courseName.trim(), day, block, this.courseAlias.trim()
+          this.tableId, '', this.courseName.trim(), day, block, this.courseAlias.trim(), draftTimeJson
         ));
       }
     }
@@ -777,22 +890,44 @@ struct AddCoursePage {
       return;
     }
 
+    // 固定日期行: 落库前把 fixedDate 还原为本卡周次+单日的实际日期 (Android row.copy)
+    for (const block of this.meetingBlocks) {
+      if (block.fixedDate !== null && this.table !== null) {
+        if (block.startWeek !== block.endWeek || block.days.length !== 1) {
+          this.errorMessage =
+            getContext(this).resourceManager.getStringByNameSync('occurrence_fixed_single_day');
+          return;
+        }
+        const theDay: number = block.days[0];
+        for (const row of drafts) {
+          // 草稿行不含 id, 按 day 对齐本卡当日的行
+          if (row.day === theDay) {
+            row.fixedDate = DateUtils.fullDate(DateUtils.dateOfWeek(this.table.startDate, block.startWeek, theDay));
+          }
+        }
+      }
+    }
+
     // 冲突闸门 — 对齐 Android AddCourseScreen.kt:536-541: 保存前 CourseOccurrences.conflictDetails
     // (整学期日历口径), 有冲突先弹「仍然保存 / 返回修改」, 返回修改即中断。
     // 组编辑沿用既有映射语义; 新建课才走调休询问链 — 对齐 Android :531/:535。
+    // 生效时间表 (timeJson + 暂存槽位) 的副本参与冲突判定与调休询问, 与 Android
+    // performSave 的 table = base.copy(timeJson = draftTimeJson) 同构。
     let resolved: CourseEntity[] = drafts;
-    if (this.table !== null) {
+    const tableCopy: TimeTableEntity | null =
+      this.table !== null ? this.tableCopyWithTimeJson(draftTimeJson) : null;
+    if (tableCopy !== null) {
       const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), this.tableId);
       if (this.editingCourse === null) {
         const chosen: CourseEntity[] | null = await OccurrenceSaveDialogs.destinations(
-          getContext(this), drafts, this.table, transfers);
+          getContext(this), drafts, tableCopy, transfers);
         if (chosen === null) {
           return;
         }
         resolved = chosen;
       }
       const existing: CourseEntity[] = await this.repo.getCourses(this.tableId);
-      const lines: string[] = CourseOccurrences.conflictDetails(resolved, existing, this.table, transfers);
+      const lines: string[] = CourseOccurrences.conflictDetails(resolved, existing, tableCopy, transfers);
       if (lines.length > 0) {
         const res: promptAction.ShowDialogSuccessResponse = await promptAction.showDialog({
           title: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_title')),
@@ -828,6 +963,13 @@ struct AddCoursePage {
         })
       );
     }
+      // issue#23: 保存成功才把暂存的边缘槽位写回课表 timeJson (Android saveCourseDraft 内落)
+      if (this.table !== null && this.effectiveTimeJson() !== this.table.timeJson) {
+        const updated: TimeTableEntity | null = this.tableCopyWithTimeJson(this.effectiveTimeJson());
+        if (updated !== null) {
+          await this.repo.updateTable(updated);
+        }
+      }
       this.hasChanges = false;
     router.back();
     } catch (e) {
@@ -839,13 +981,42 @@ struct AddCoursePage {
   // ── Kotlin delete logic (lines 452-489) ──
   async deleteCourse(): Promise<void> {
     try {
-      if (!this.editingCourse || !this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_course_not_deletable')));
+      if (!this.editingCourse || !this.repo) {
+        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_course_not_deletable')));
+      }
       await this.repo.deleteCourseGroup(this.tableId, this.editingCourse.groupId);
       router.back();
     } catch (e) {
       console.error('AddCoursePage: error', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
     }
+  }
+
+  /** 生效时间表副本 — Android base.copy(timeJson = draftTimeJson) 等价 (浅拷贝换 timeJson) */
+  private tableCopyWithTimeJson(effJson: string): TimeTableEntity | null {
+    const t: TimeTableEntity | null = this.table;
+    if (t === null) {
+      return null;
+    }
+    const copy: TimeTableEntity = new TimeTableEntity();
+    copy.id = t.id;
+    copy.name = t.name;
+    copy.startDate = t.startDate;
+    copy.maxWeek = t.maxWeek;
+    copy.nodesPerDay = t.nodesPerDay;
+    copy.timeJson = effJson;
+    copy.color = t.color;
+    copy.isDefault = t.isDefault;
+    copy.smartConfigJson = t.smartConfigJson;
+    copy.createdAt = t.createdAt;
+    copy.periodTableId = t.periodTableId;
+    copy.preBindSnapshotJson = t.preBindSnapshotJson;
+    copy.reminderEnabled = t.reminderEnabled;
+    copy.reminderOverride = t.reminderOverride;
+    copy.importSourceJson = t.importSourceJson;
+    copy.jwSchoolSourceJson = t.jwSchoolSourceJson;
+    copy.jwSchoolSourceVerified = t.jwSchoolSourceVerified;
+    return copy;
   }
 
   private updateMeetingBlock(id: number, update: (block: MeetingBlockDraft) => void): void {
@@ -984,7 +1155,9 @@ struct AddCoursePage {
               const init: MeetingBlockDraftInit = {
                 id: this.nextBlockId,
                 days: [2],
-                mode: 0,
+                isIrregularNode: false,
+                selectedEdgeNode: 0,
+                isIrregularTime: false,
                 startNode: 3,
                 step: 2,
                 startTime: '10:00',
@@ -1058,6 +1231,17 @@ struct AddCoursePage {
     // ── Kotlin ColorPickerDialog (lines 494-503) ──
     if (this.showColorPicker) {
       this.ColorPickerDialog();
+    }
+
+    // ── issue#23 弹层挂载: 候选 / 新建槽位 / 槽位默认时间编辑 ──
+    if (this.edgePickTargetBlockId >= 0) {
+      this.EdgeCandidatePickerDialog();
+    }
+    if (this.newSlotBlockId >= 0) {
+      this.NewEdgeSlotDialog();
+    }
+    if (this.slotEditNode >= 0) {
+      this.SlotEditDialog();
     }
 
     // ── Kotlin delete confirm AlertDialog (lines 467-487) ──
@@ -1164,8 +1348,10 @@ struct AddCoursePage {
               .onChange((value: string): void => {
                 this.updateCompactBlock((next: MeetingBlockDraft): void => { next.note = value; });
               });
-            // 颜色行 — 绑定首卡 (Android #22: 紧凑表单共用逐卡颜色)
-            this.ColorRow(this.meetingBlocks[0]);
+            // 颜色行 — 绑定首卡 (Android #22: 紧凑表单共用逐卡颜色); 卡未就绪时不渲染
+            if (this.meetingBlocks.length > 0) {
+              this.ColorRow(this.meetingBlocks[0]);
+            }
           }
           .width('100%')
           .padding(16)
@@ -1523,21 +1709,18 @@ struct AddCoursePage {
 
       // AccordionContent: 展开才渲染 (收起态只留 标题+摘要+删除叉+箭头)
       if (block.expanded) {
-      // Kotlin line 772: ModePicker
-      this.ModePicker(block);
-
       // Kotlin line 773: MultiDayPicker
       this.MultiDayPicker(block);
 
-      // Kotlin lines 777-818: mode-specific inputs
-      if (block.mode === 0) {
-        // Kotlin lines 779-797: ByNode - NumberField × 2
+      // 标准卡: 第 startNode..startNode+step-1 节 (1..maxStd 与课表网格同源);
+      // 非常规节次卡走槽位选择, 不渲染节次输入 (Android if (!block.isIrregularNode))
+      if (!block.isIrregularNode) {
         Row() {
           NumberStepper({
             label: getContext(this).resourceManager.getStringSync($r('app.string.pg_start_node_label')),
             value: block.startNode,
             min: 1,
-            max: 12,
+            max: this.maxStd(),
             isDark: this.isDark,
             onValueChange: (v: number): void => { this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.startNode = v; }); }
           });
@@ -1546,32 +1729,19 @@ struct AddCoursePage {
             label: getContext(this).resourceManager.getStringSync($r('app.string.pg_step_count_label')),
             value: block.step,
             min: 1,
-            max: 8,
+            max: this.maxStd(),
             isDark: this.isDark,
-            onValueChange: (v: number): void => { this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.step = v; }); }
+            onValueChange: (v: number): void => {
+              this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.step = v; });
+            }
           });
         }
         .width('100%')
         .justifyContent(FlexAlign.SpaceBetween);
-      } else {
-        // Kotlin lines 799-817: ByClock - TimeField × 2
-        Row() {
-          this.TimeField($r('app.string.start_time'), block.startTime, (v: string): void => {
-            this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.startTime = v; });
-          });
-
-          Text('～')
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ left: 6, right: 6 });
-
-          this.TimeField($r('app.string.end_time'), block.endTime, (v: string): void => {
-            this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.endTime = v; });
-          });
-        }
-        .width('100%')
-        .alignItems(VerticalAlign.Center);
       }
+
+      // issue#23: 非常规选项折叠栏 — 节次开关→候选弹层 / 时间开关→覆盖时间三输入
+      this.IrregularOptionsSection(block);
 
       // issue#22: 周次 — 每时段独立 (第 X–Y 周)
       Row() {
@@ -1695,14 +1865,24 @@ struct AddCoursePage {
     return `${daysText} · ${weekText} · ${labels[wt]}`;
   }
 
-  /** 卡头摘要第二行: 节次/时间 · 老师 · 地点 */
+  /** 卡头摘要第二行: 节次/时间 · 老师 · 地点 (Android MeetingBlockSummary) */
   private blockDetailSummary(block: MeetingBlockDraft): string {
     const ctx: Context = getContext(this);
+    const effective: [string, string] | null =
+      effectiveCourseTime(block.isIrregularTime, block.startTime, block.endTime,
+        block.isIrregularNode ? block.selectedEdgeNode : block.startNode,
+        block.isIrregularNode ? 1 : block.step,
+        this.effectiveTimeJson());
     let timingText: string;
-    if (block.mode === 1) {
+    if (block.isIrregularTime) {
       timingText = ctx.resourceManager.getStringByNameSync('slot_summary_time_range',
         block.startTime.length > 0 ? block.startTime : '--:--',
         block.endTime.length > 0 ? block.endTime : '--:--');
+    } else if (block.isIrregularNode) {
+      const nodeText: string = ctx.resourceManager.getStringByNameSync('edge_node_label', block.selectedEdgeNode);
+      timingText = effective === null
+        ? nodeText
+        : `${nodeText} · ${ctx.resourceManager.getStringByNameSync('slot_summary_time_range', effective[0], effective[1])}`;
     } else if (block.step <= 1) {
       timingText = ctx.resourceManager.getStringByNameSync('slot_summary_period_single', block.startNode);
     } else {
@@ -1774,42 +1954,462 @@ struct AddCoursePage {
     return localDayNames(getContext(this));
   }
 
-  // ── Kotlin ModePicker (line 834) + ModeChip (line 864) ──
+  // ═══════════════════════════════════════════════════════
+  //  issue#23 非常规选项折叠栏 (Android IrregularOptionsSection)
+  // ═══════════════════════════════════════════════════════
   @Builder
-  ModePicker(block: MeetingBlockDraft) {
-    Row() {
-      // ModeChip: 按节次
-      Text($r('app.string.mode_by_node'))
-        .fontSize(13)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(block.mode === 0 ? colors(this.isDark).onPrimary : colors(this.isDark).onSurfaceVariant)
-        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-        .borderRadius(14)
-        .backgroundColor(block.mode === 0 ? colors(this.isDark).primary : 'transparent')
+  IrregularOptionsSection(block: MeetingBlockDraft) {
+    Column() {
+      // 栏头: 标题 + 摘要 + 箭头, 整行可点 (AccordionHeader 等价)
+      Row() {
+        Column() {
+          Text($r('app.string.irregular_options_section'))
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(colors(this.isDark).onSurface);
+          Text(this.irregularHeaderSummary(block))
+            .fontSize(11)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .margin({ top: 2 })
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis });
+        }
         .layoutWeight(1)
-        .textAlign(TextAlign.Center)
-        .onClick(() => { this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.mode = 0; }); });
+        .alignItems(HorizontalAlign.Start);
 
-      // ModeChip: 按时间
-      Text($r('app.string.mode_by_time'))
-        .fontSize(13)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(block.mode === 1 ? colors(this.isDark).onPrimary : colors(this.isDark).onSurfaceVariant)
-        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-        .borderRadius(14)
-        .backgroundColor(block.mode === 1 ? colors(this.isDark).primary : 'transparent')
-        .layoutWeight(1)
-        .textAlign(TextAlign.Center)
-        .margin({ left: 8 })
-        .onClick(() => { this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.mode = 1; }); });
+        Image($r('sys.symbol.chevron_down'))
+          .width(18).height(18)
+          .fillColor(colors(this.isDark).onSurfaceVariant)
+          .rotate({ x: 0, y: 0, z: 1, angle: block.irregularOptionsExpanded ? 180 : 0 });
+      }
+      .width('100%')
+      .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+      .onClick(() => { this.toggleIrregularExpanded(block); });
+
+      // AccordionContent: 展开才渲染
+      if (block.irregularOptionsExpanded) {
+        Column() {
+          // 开关一 — 非常规节次 (§4 逐卡开关, 行为原样保留)
+          this.SwitchRow($r('app.string.irregular_node_switch'), $r('app.string.irregular_node_switch_sub'),
+            block.isIrregularNode, (on: boolean): void => { this.onIrregularNodeToggle(block, on); });
+
+          if (block.isIrregularNode) {
+            // 非常规节次卡: 槽位摘要 + 默认时间编辑入口
+            Row() {
+              Text(this.edgeSlotSummary(block))
+                .fontSize(13)
+                .fontColor(colors(this.isDark).onSurface)
+                .layoutWeight(1);
+              if (this.edgeSlotIsExisting(block)) {
+                Text($r('app.string.irregular_slot_edit_title'))
+                  .fontSize(13)
+                  .fontColor(colors(this.isDark).primary)
+                  .onClick(() => {
+                    const cand: EdgeCandidate | null = this.edgeSlotCandidate(block);
+                    if (cand !== null) {
+                      this.slotEditNode = cand.node;
+                      this.slotEditStart = cand.start;
+                      this.slotEditEnd = cand.end;
+                    }
+                  });
+              }
+            }
+            .width('100%')
+            .margin({ top: 10 });
+          }
+
+          // 开关二 — 非常规时间
+          this.SwitchRow($r('app.string.irregular_time_switch'), $r('app.string.irregular_time_switch_sub'),
+            block.isIrregularTime, (on: boolean): void => { this.onIrregularTimeToggle(block, on); });
+
+          if (block.isIrregularTime) {
+            // §2.4 B 规则: 起止/时长三输入, 最后编辑的输入对为权威
+            Row() {
+              this.TimeField($r('app.string.start_time'), block.startTime, (v: string): void => {
+                this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+                  next.startTime = v;
+                  next.durationText = minutesBetween(v, block.endTime);
+                });
+              });
+              Text('～')
+                .fontSize(14)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .margin({ left: 6, right: 6 });
+              this.TimeField($r('app.string.end_time'), block.endTime, (v: string): void => {
+                this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+                  next.endTime = v;
+                  next.durationText = minutesBetween(block.startTime, v);
+                });
+              });
+            }
+            .width('100%')
+            .margin({ top: 10 });
+            // 时长(分钟) — 改时长反推结束时间; 跨午夜翻日回退清空交由校验报错
+            Row() {
+              Text($r('app.string.irregular_duration_label'))
+                .fontSize(13)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width(96);
+              TextInput({ text: block.durationText, placeholder: '' })
+                .layoutWeight(1)
+                .height(40)
+                .borderRadius(14)
+                .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+                .type(InputType.Number)
+                .onChange((value: string): void => {
+                  this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+                    const mins: number = parseInt(value, 10);
+                    if (isNaN(mins) || mins <= 0 || mins > 24 * 60) {
+                      return;
+                    }
+                    next.durationText = String(mins);
+                    const sParsed: [number, number] | null = parseHm(block.startTime);
+                    if (sParsed === null) {
+                      return;
+                    }
+                    const total: number = sParsed[0] * 60 + sParsed[1] + mins;
+                    if (total >= 24 * 60) {
+                      // 跨午夜回退清空交由校验报错 (Android plusMinutes 跨日回退)
+                      next.endTime = '';
+                      next.durationText = '';
+                      return;
+                    }
+                    const hh: string = String(Math.floor(total / 60)).padStart(2, '0');
+                    const mm: string = String(total % 60).padStart(2, '0');
+                    next.endTime = `${hh}:${mm}`;
+                  });
+                });
+            }
+            .width('100%')
+            .margin({ top: 10 });
+          }
+        }
+        .width('100%')
+        .padding({ left: 12, right: 12, bottom: 12 });
+      }
     }
     .width('100%')
-    .padding(4)
     .borderRadius(16)
     .backgroundColor(colors(this.isDark).surfaceContainerHighest)
     .margin({ top: 10 });
   }
 
+  /** 折叠栏头摘要 — 收起但已启用选项时露出启用了什么 (Android irregularOptionsSummary) */
+  private irregularHeaderSummary(block: MeetingBlockDraft): string {
+    const ctx: Context = getContext(this);
+    const parts: string[] = [];
+    if (block.isIrregularNode) {
+      const nodeLabel: string = ctx.resourceManager.getStringByNameSync('irregular_node_switch');
+      if (block.selectedEdgeNode !== 0) {
+        parts.push(`${nodeLabel} · ${ctx.resourceManager.getStringByNameSync('edge_node_label', block.selectedEdgeNode)}`);
+      } else {
+        parts.push(nodeLabel);
+      }
+    }
+    if (block.isIrregularTime) {
+      const timeLabel: string = ctx.resourceManager.getStringByNameSync('irregular_time_switch');
+      if (block.startTime.length > 0 && block.endTime.length > 0) {
+        parts.push(`${timeLabel} · ${block.startTime}–${block.endTime}`);
+      } else {
+        parts.push(timeLabel);
+      }
+    }
+    if (parts.length === 0) {
+      return ctx.resourceManager.getStringByNameSync('irregular_options_section_sub');
+    }
+    return parts.join(' / ');
+  }
+
+  /** 槽位摘要: 已有槽位显示 第N节 · start–end, 否则只显示 第N节 (Android edge_node_range) */
+  private edgeSlotSummary(block: MeetingBlockDraft): string {
+    const ctx: Context = getContext(this);
+    const cand: EdgeCandidate | null = this.edgeSlotCandidate(block);
+    if (cand !== null && cand.exists) {
+      return ctx.resourceManager.getStringByNameSync('edge_node_range', cand.node, cand.start, cand.end);
+    }
+    return ctx.resourceManager.getStringByNameSync('edge_node_label', block.selectedEdgeNode);
+  }
+
+  private edgeSlotCandidate(block: MeetingBlockDraft): EdgeCandidate | null {
+    return edgeCandidates(this.effectiveTimeJson()).find((c: EdgeCandidate): boolean =>
+      c.node === block.selectedEdgeNode) ?? null;
+  }
+
+  private edgeSlotIsExisting(block: MeetingBlockDraft): boolean {
+    const cand: EdgeCandidate | null = this.edgeSlotCandidate(block);
+    return cand !== null && cand.exists;
+  }
+
+  /** 开关行 — Android SwitchRow 等价 (label + sub + Toggle) */
+  @Builder
+  SwitchRow(label: Resource, sub: Resource, checked: boolean, onChange: (on: boolean) => void) {
+    Row() {
+      Column() {
+        Text(label)
+          .fontSize(14)
+          .fontColor(colors(this.isDark).onSurface);
+        Text(sub)
+          .fontSize(11)
+          .fontColor(colors(this.isDark).onSurfaceVariant)
+          .margin({ top: 2 });
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start);
+
+      Toggle({ type: ToggleType.Switch, isOn: checked })
+        .onChange((on: boolean): void => { onChange(on); });
+    }
+    .width('100%')
+    .margin({ top: 12 });
+  }
+
+  /** 非常规节次开关 — 开: 弹候选; 关: 回收本卡无他卡引用的 owned 暂存槽位 (§2.3) */
+  private onIrregularNodeToggle(block: MeetingBlockDraft, on: boolean): void {
+    if (on) {
+      this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+        next.isIrregularNode = true;
+      });
+      this.edgePickTargetBlockId = block.id;
+    } else {
+      const released: number = block.selectedEdgeNode;
+      this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+        next.isIrregularNode = false;
+        next.selectedEdgeNode = 0;
+      });
+      // 无他卡引用的 owned 暂存槽位回收
+      this.pendingEdgeInserts = this.pendingEdgeInserts.filter((ins: PendingEdgeInsert): boolean => {
+        if (!(ins.ownerBlockId === block.id && ins.node === released)) {
+          return true;
+        }
+        const referenced: boolean = this.meetingBlocks.some((o: MeetingBlockDraft): boolean =>
+          o.id !== block.id && o.isIrregularNode && o.selectedEdgeNode === released);
+        return referenced;
+      });
+    }
+  }
+
+  /** 非常规时间开关 — 开: 预填生效时间 + 派生时长; 关: 回落槽位默认 (清起止与时长) */
+  private onIrregularTimeToggle(block: MeetingBlockDraft, on: boolean): void {
+    if (on) {
+      this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+        next.isIrregularTime = true;
+        if (next.startTime.length === 0 || next.endTime.length === 0) {
+          const r: [string, string] | null = next.effectiveRange(this.effectiveTimeJson());
+          if (r !== null) {
+            next.startTime = r[0];
+            next.endTime = r[1];
+          }
+        }
+        if (next.durationText.length === 0) {
+          next.durationText = minutesBetween(next.startTime, next.endTime);
+        }
+      });
+    } else {
+      // 用户报障 2026-10-08: 漏置 false 会表现为「无法关闭」
+      this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+        next.isIrregularTime = false;
+        next.startTime = '';
+        next.endTime = '';
+        next.durationText = '';
+      });
+    }
+  }
+
+  /** toggleIrregularExpanded — 折叠栏开关 */
+  private toggleIrregularExpanded(block: MeetingBlockDraft): void {
+    this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+      next.irregularOptionsExpanded = !next.irregularOptionsExpanded;
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  issue#23 弹层: 候选 / 新建槽位 / 槽位默认时间编辑
+  // ═══════════════════════════════════════════════════════
+
+  /** 候选弹层 — Before 组升序 + After 组升序, 已有槽位带默认时间, 新建候选进新建弹层 */
+  @Builder
+  EdgeCandidatePickerDialog() {
+    Column() {
+      Column() {
+        Text($r('app.string.irregular_node_pick'))
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onSurface)
+          .padding({ left: 20, right: 20, top: 20, bottom: 12 });
+        Column() {
+          ForEach(edgeCandidates(this.effectiveTimeJson()), (c: EdgeCandidate): void => {
+            Row() {
+              Text(c.exists
+                ? getContext(this).resourceManager.getStringByNameSync('edge_node_range', c.node, c.start, c.end)
+                : getContext(this).resourceManager.getStringByNameSync('irregular_node_new', c.node))
+                .fontSize(14)
+                .fontColor(c.exists ? colors(this.isDark).onSecondaryContainer : colors(this.isDark).onSurface);
+            }
+            .width('100%')
+            .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+            .borderRadius(12)
+            .backgroundColor(c.exists ? colors(this.isDark).secondaryContainer : colors(this.isDark).surfaceContainerHighest)
+            .margin({ bottom: 4 })
+            .onClick(() => {
+              if (c.exists) {
+                this.updateMeetingBlock(this.edgePickTargetBlockId, (next: MeetingBlockDraft): void => {
+                  next.isIrregularNode = true;
+                  next.selectedEdgeNode = c.node;
+                });
+                this.edgePickTargetBlockId = -1;
+              } else {
+                this.newSlotBlockId = this.edgePickTargetBlockId;
+                this.newSlotNode = c.node;
+                this.newSlotEdgeClass = c.edgeClass;
+                this.edgePickTargetBlockId = -1;
+              }
+            });
+          }, (c: EdgeCandidate) => `${c.node}-${c.exists ? 1 : 0}`);
+        }
+        .width('100%');
+
+        Button($r('app.string.cancel'))
+          .width('100%')
+          .height(42)
+          .fontSize(14)
+          .fontColor(colors(this.isDark).onSecondaryContainer)
+          .backgroundColor(colors(this.isDark).secondaryContainer)
+          .borderRadius(16)
+          .margin({ top: 8 })
+          .onClick(() => { this.edgePickTargetBlockId = -1; });
+      }
+      .backgroundColor(colors(this.isDark).surface)
+      .borderRadius(20)
+      .width('92%')
+      .hitTestBehavior(HitTestMode.Block);
+    }
+    .width('100%').height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor('#00000040')
+    .onClick(() => { this.edgePickTargetBlockId = -1; });
+  }
+
+  /** 新建槽位弹层 — 输入起止时间后进 pendingEdgeInserts, 保存时写回课表 */
+  @Builder
+  NewEdgeSlotDialog() {
+    Column() {
+      Column() {
+        Text(getContext(this).resourceManager.getStringByNameSync('irregular_node_new_title', this.newSlotNode))
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onSurface)
+          .padding({ left: 20, right: 20, top: 20, bottom: 12 });
+        Column() {
+          this.TimeField($r('app.string.edge_insert_start_label'), this.newSlotStart, (v: string): void => {
+            this.newSlotStart = v;
+          });
+          this.TimeField($r('app.string.edge_insert_end_label'), this.newSlotEnd, (v: string): void => {
+            this.newSlotEnd = v;
+          });
+        }
+        .width('100%')
+        .padding({ left: 20, right: 20 });
+
+        Row() {
+          Button($r('app.string.cancel'))
+            .fontSize(14)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .backgroundColor('transparent')
+            .onClick(() => { this.newSlotBlockId = -1; });
+
+          Button($r('app.string.edge_insert_ok'))
+            .fontSize(14)
+            .fontColor(colors(this.isDark).onPrimary)
+            .backgroundColor(colors(this.isDark).primary)
+            .borderRadius(16)
+            .margin({ left: 16 })
+            .enabled(parseHm(this.newSlotStart) !== null && parseHm(this.newSlotEnd) !== null)
+            .onClick(() => {
+              this.pendingEdgeInserts = [...this.pendingEdgeInserts,
+                new PendingEdgeInsert(this.newSlotEdgeClass, this.newSlotNode, this.newSlotStart, this.newSlotEnd, this.newSlotBlockId)];
+              this.updateMeetingBlock(this.newSlotBlockId, (next: MeetingBlockDraft): void => {
+                next.isIrregularNode = true;
+                next.selectedEdgeNode = this.newSlotNode;
+                next.durationText = minutesBetween(this.newSlotStart, this.newSlotEnd);
+              });
+              this.newSlotBlockId = -1;
+              this.newSlotStart = '';
+              this.newSlotEnd = '';
+            });
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.End)
+        .padding({ left: 20, right: 20, bottom: 20, top: 12 });
+      }
+      .backgroundColor(colors(this.isDark).surface)
+      .borderRadius(20)
+      .width('92%')
+      .hitTestBehavior(HitTestMode.Block);
+    }
+    .width('100%').height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor('#00000040')
+    .onClick(() => { this.newSlotBlockId = -1; });
+  }
+
+  /** 槽位默认时间编辑弹层 — 保存时 updateEdgeNodeTimes 写回, 全局生效于引用该槽位的课程 */
+  @Builder
+  SlotEditDialog() {
+    Column() {
+      Column() {
+        Text(getContext(this).resourceManager.getStringByNameSync('irregular_slot_edit_title', this.slotEditNode))
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onSurface)
+          .padding({ left: 20, right: 20, top: 20, bottom: 12 });
+        Column() {
+          this.TimeField($r('app.string.edge_insert_start_label'), this.slotEditStart, (v: string): void => {
+            this.slotEditStart = v;
+          });
+          this.TimeField($r('app.string.edge_insert_end_label'), this.slotEditEnd, (v: string): void => {
+            this.slotEditEnd = v;
+          });
+        }
+        .width('100%')
+        .padding({ left: 20, right: 20 });
+
+        Row() {
+          Button($r('app.string.cancel'))
+            .fontSize(14)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .backgroundColor('transparent')
+            .onClick(() => { this.slotEditNode = -1; });
+
+          Button($r('app.string.edge_insert_ok'))
+            .fontSize(14)
+            .fontColor(colors(this.isDark).onPrimary)
+            .backgroundColor(colors(this.isDark).primary)
+            .borderRadius(16)
+            .margin({ left: 16 })
+            .enabled(parseHm(this.slotEditStart) !== null && parseHm(this.slotEditEnd) !== null)
+            .onClick(() => {
+              // 同节点旧编辑项覆盖 (最新一次编辑为准)
+              this.pendingEdgeEdits = this.pendingEdgeEdits.filter(
+                (e: EdgeSlotEdit): boolean => e.node !== this.slotEditNode);
+              this.pendingEdgeEdits = [...this.pendingEdgeEdits,
+                new EdgeSlotEdit(this.slotEditNode, this.slotEditStart, this.slotEditEnd)];
+              this.slotEditNode = -1;
+            });
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.End)
+        .padding({ left: 20, right: 20, bottom: 20, top: 12 });
+      }
+      .backgroundColor(colors(this.isDark).surface)
+      .borderRadius(20)
+      .width('92%')
+      .hitTestBehavior(HitTestMode.Block);
+    }
+    .width('100%').height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor('#00000040')
+    .onClick(() => { this.slotEditNode = -1; });
+  }
   // ── Kotlin MultiDayPicker (line 887) ──
   @Builder
   MultiDayPicker(block: MeetingBlockDraft) {

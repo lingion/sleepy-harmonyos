@@ -62,10 +62,13 @@ export class TimeSlotRow {
   node: number = 0;
   start: string = '';
   end: string = '';
-  constructor(node: number = 0, start: string = '', end: string = '') {
+  /** 边缘节次方向 (issue#23): ''=标准, 'before'/'after' — timeJson 里写 "edge" 键 */
+  edgeClass: string = '';
+  constructor(node: number = 0, start: string = '', end: string = '', edgeClass: string = '') {
     this.node = node;
     this.start = start;
     this.end = end;
+    this.edgeClass = edgeClass;
   }
 }
 

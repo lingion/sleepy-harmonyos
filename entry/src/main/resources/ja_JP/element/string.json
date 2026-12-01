@@ -998,5 +998,22 @@
     {"name": "irregular_slot_edit_title", "value": "%1$d 限の既定時刻を編集"},
     {"name": "irregular_duration_label", "value": "連続時間（分）"},
     {"name": "edge_node_label", "value": "%1$d 限"},
-    {"name": "edge_node_range", "value": "%1$d 限 %2$s – %3$s"}  ]
+    {"name": "edge_node_range", "value": "%1$d 限 %2$s – %3$s"},
+    {
+        "name": "edge_insert_start_label",
+        "value": "開始時刻"
+    },
+    {
+        "name": "edge_insert_end_label",
+        "value": "終了時刻"
+    },
+    {
+        "name": "edge_insert_ok",
+        "value": "追加"
+    },
+    {
+        "name": "occurrence_fixed_single_day",
+        "value": "日付を指定した授業枠は1日のみ設定できます。繰り返す授業には別の枠を追加してください。"
+    }
+]
 }

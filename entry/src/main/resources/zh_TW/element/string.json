@@ -998,5 +998,22 @@
     {"name": "irregular_slot_edit_title", "value": "編輯第 %1$d 節預設時間"},
     {"name": "irregular_duration_label", "value": "持續時長（分鐘）"},
     {"name": "edge_node_label", "value": "第 %1$d 節"},
-    {"name": "edge_node_range", "value": "第 %1$d 節 %2$s – %3$s"}  ]
+    {"name": "edge_node_range", "value": "第 %1$d 節 %2$s – %3$s"},
+    {
+        "name": "edge_insert_start_label",
+        "value": "起始時間"
+    },
+    {
+        "name": "edge_insert_end_label",
+        "value": "結束時間"
+    },
+    {
+        "name": "edge_insert_ok",
+        "value": "新增"
+    },
+    {
+        "name": "occurrence_fixed_single_day",
+        "value": "直接按日期安排的時段只能對應一天；請另加時段以設定重複課程。"
+    }
+]
 }

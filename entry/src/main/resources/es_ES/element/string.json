@@ -998,5 +998,22 @@
     {"name": "irregular_slot_edit_title", "value": "Editar hora predeterminada del periodo %1$d"},
     {"name": "irregular_duration_label", "value": "Duración (minutos)"},
     {"name": "edge_node_label", "value": "Periodo %1$d"},
-    {"name": "edge_node_range", "value": "Periodo %1$d %2$s – %3$s"}  ]
+    {"name": "edge_node_range", "value": "Periodo %1$d %2$s – %3$s"},
+    {
+        "name": "edge_insert_start_label",
+        "value": "Hora de inicio"
+    },
+    {
+        "name": "edge_insert_end_label",
+        "value": "Hora de fin"
+    },
+    {
+        "name": "edge_insert_ok",
+        "value": "Añadir"
+    },
+    {
+        "name": "occurrence_fixed_single_day",
+        "value": "Una clase con fecha fija solo puede corresponder a un día. Añade otro bloque para las clases que se repiten."
+    }
+]
 }

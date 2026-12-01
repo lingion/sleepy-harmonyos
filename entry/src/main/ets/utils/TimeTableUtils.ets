@@ -174,13 +174,19 @@ export function timeToNode(startTime: string, endTime: string, timeJson: string)
 
 // ─── Edit row model + JSON conversion ─────────────────────
 
-/** Parse timeJson -> editable rows (preserves array order) */
+/** Parse timeJson -> editable rows (preserves array order, edge 元数据一并读出) */
 export function parseTimeSlotRows(timeJson: string): TimeSlotRow[] {
   try {
-    const arr: NodeTime[] = JSON.parse(timeJson) as NodeTime[];
-    return arr.map((o, i) => new TimeSlotRow(
-      o.node ?? (i + 1), o.start ?? smartStartDefault(i + 1), o.end ?? smartEndDefault(i + 1)
-    ));
+    const arr: object[] = JSON.parse(timeJson) as object[];
+    return arr.map((o: object, i: number): TimeSlotRow => {
+      const rec = o as Record<string, Object>;
+      return new TimeSlotRow(
+        (rec['node'] as number) ?? (i + 1),
+        (rec['start'] as string) ?? smartStartDefault(i + 1),
+        (rec['end'] as string) ?? smartEndDefault(i + 1),
+        parseEdgeClass((rec['edge'] as string) ?? '')
+      );
+    });
   } catch (e) {
     console.error('TimeTableUtils: parseTimeSlotRows failed', e);
     const rows: TimeSlotRow[] = [];
@@ -191,11 +197,147 @@ export function parseTimeSlotRows(timeJson: string): TimeSlotRow[] {
   }
 }
 
-/** Rows -> timeJson */
-export function buildTimeJsonFromRows(rows: TimeSlotRow[]): string {
-  return JSON.stringify(rows.map(r => new NodeTime(r.node, r.start, r.end)));
+/** JSON 序列化行 — edge 为 undefined 时 JSON.stringify 自动省略该键 */
+class SerializedTimeSlotRow {
+  node: number = 0;
+  start: string = '';
+  end: string = '';
+  edge?: string;
 }
 
+/** Rows -> timeJson — edge 行带 "edge" 键, 标准行不带 (Android buildTimeJsonFromRows) */
+export function buildTimeJsonFromRows(rows: TimeSlotRow[]): string {
+  const objs: SerializedTimeSlotRow[] = [];
+  for (const r of rows) {
+    const obj: SerializedTimeSlotRow = new SerializedTimeSlotRow();
+    obj.node = r.node;
+    obj.start = r.start.trim();
+    obj.end = r.end.trim();
+    if (r.edgeClass.length > 0) {
+      obj.edge = r.edgeClass;
+    }
+    objs.push(obj);
+  }
+  return JSON.stringify(objs);
+}
+
+// ─── 课表外节次 (issue#23 / Android TimeTableUtils 边缘节次机制) ───
+
+/** edge 字段解析: 'before'/'after' 之外的值 = 标准行 (Android parseEdgeClass) */
+function parseEdgeClass(s: string): string {
+  const v: string = s.toLowerCase();
+  if (v === 'before' || v === 'after') {
+    return v;
+  }
+  return '';
+}
+
+/** timeJson 中 1..N 的最大连续 N — 标准节次上界; edge 行不参与, 全删/异常返回 0 */
+export function maxContiguousFromOne(rows: TimeSlotRow[]): number {
+  const standardNodes: Set<number> = new Set<number>();
+  for (const r of rows) {
+    if (r.edgeClass.length === 0) {
+      standardNodes.add(r.node);
+    }
+  }
+  if (!standardNodes.has(1)) {
+    return 0;
+  }
+  let n: number = 1;
+  while (standardNodes.has(n + 1)) {
+    n++;
+  }
+  return n;
+}
+
+/** 标准 1..N 连续节次上界 (edge 行不参与) — 标准卡 startNode/step 取值范围上界 */
+export function maxStandardNode(timeJson: string): number {
+  return maxContiguousFromOne(parseTimeSlotRows(timeJson));
+}
+
+/** 新增边缘节次节点: Before 无前置=0 否则 min-1; After 无后置=maxStd+1 否则 max+1 */
+export function insertEdgeNode(timeJson: string, edgeClass: string, start: string, end: string): string {
+  const rows: TimeSlotRow[] = parseTimeSlotRows(timeJson);
+  let newNode: number;
+  if (edgeClass === 'before') {
+    let min: number | null = null;
+    for (const r of rows) {
+      if (r.edgeClass === 'before' && (min === null || r.node < min)) {
+        min = r.node;
+      }
+    }
+    newNode = min === null ? 0 : min - 1;
+  } else {
+    const maxStd: number = maxContiguousFromOne(rows);
+    let max: number | null = null;
+    for (const r of rows) {
+      if (r.edgeClass === 'after' && (max === null || r.node > max)) {
+        max = r.node;
+      }
+    }
+    newNode = max === null ? maxStd + 1 : max + 1;
+  }
+  return buildTimeJsonFromRows([...rows, new TimeSlotRow(newNode, start, end, edgeClass)]);
+}
+
+/** 修改边缘槽位默认时间 — 仅 edge 行可改, 节点不存在或为标准行原样返回 */
+export function updateEdgeNodeTimes(timeJson: string, node: number, start: string, end: string): string {
+  const rows: TimeSlotRow[] = parseTimeSlotRows(timeJson);
+  const target: TimeSlotRow | undefined = rows.find((r: TimeSlotRow): boolean => r.node === node);
+  if (target === undefined || target.edgeClass.length === 0) {
+    return timeJson;
+  }
+  return buildTimeJsonFromRows(rows.map((r: TimeSlotRow): TimeSlotRow => {
+    if (r.node === node) {
+      return new TimeSlotRow(r.node, start, end, r.edgeClass);
+    }
+    return r;
+  }));
+}
+
+/** 候选节次 (issue#23 §2.2): exists=true=复用已有槽位(带默认时间); false=新建(时间待填) */
+export class EdgeCandidate {
+  node: number;
+  start: string;
+  end: string;
+  exists: boolean;
+
+  constructor(node: number, start: string, end: string, exists: boolean) {
+    this.node = node;
+    this.start = start;
+    this.end = end;
+    this.exists = exists;
+  }
+
+  /** 候选归属: Before 组节点 <= 0, After 组节点 > 0 (edgeCandidates 构造保证) */
+  get edgeClass(): string {
+    return this.node <= 0 ? 'before' : 'after';
+  }
+}
+
+/** 候选集合: Before 组升序(新建候选在首) + After 组升序(新建候选在尾), 禁止跳号 */
+export function edgeCandidates(timeJson: string): EdgeCandidate[] {
+  const rows: TimeSlotRow[] = parseTimeSlotRows(timeJson);
+  const beforeSlots: TimeSlotRow[] = rows.filter((r: TimeSlotRow): boolean => r.edgeClass === 'before')
+    .sort((a: TimeSlotRow, b: TimeSlotRow): number => a.node - b.node);
+  const afterSlots: TimeSlotRow[] = rows.filter((r: TimeSlotRow): boolean => r.edgeClass === 'after')
+    .sort((a: TimeSlotRow, b: TimeSlotRow): number => a.node - b.node);
+  const maxStd: number = maxContiguousFromOne(rows);
+  const minBefore: number | null = beforeSlots.length > 0 ? beforeSlots[0].node : null;
+  const maxAfter: number | null = afterSlots.length > 0 ? afterSlots[afterSlots.length - 1].node : null;
+  const newBefore: number = (minBefore !== null ? minBefore : 1) - 1;
+  const newAfter: number = (maxAfter !== null ? maxAfter : maxStd) + 1;
+  const beforeGroup: EdgeCandidate[] = [new EdgeCandidate(newBefore, '', '', false)];
+  for (const r of beforeSlots) {
+    beforeGroup.push(new EdgeCandidate(r.node, r.start, r.end, true));
+  }
+  const afterGroup: EdgeCandidate[] = [];
+  for (const r of afterSlots) {
+    afterGroup.push(new EdgeCandidate(r.node, r.start, r.end, true));
+  }
+  afterGroup.push(new EdgeCandidate(newAfter, '', '', false));
+  return [...beforeGroup, ...afterGroup];
+}
 // ─── 导入时的作息合并 (Android TimeTableUtils.mergeMostComplete) ───
 
 /** 分钟制时钟 HH:mm → 当日分钟数; 非法 → -1 (对应 Kotlin parsePeriodClock 返回 null) */
