@@ -187,14 +187,18 @@ struct MainPage {
 
   /**
    * 系统深浅联动 — 对齐 Android MainActivity applyTheme: 系统档下系统深浅变化时
-   * 重算有效深浅并广播 + 刷新小组件 (Android onThemeModeChange → applyTheme +
-   * WidgetUpdater.notifyDataChanged 同口径)。
+   * 重算有效深浅并广播 + 刷新小组件; 值未变化时不动 (Android remember(systemDark)
+   * 重算只在变化时生效, 不产生多余 widget 刷新)。
    */
   private applyThemeFollowSystem(systemDark: boolean): void {
     if (getThemeMode(getContext(this)) !== THEME_MODE_SYSTEM) {
       return;
     }
-    SleepyThemeContext.fromPrefs(isDarkMode(getContext(this), systemDark), AppPrefs.getThemeKey());
+    const dark: boolean = isDarkMode(getContext(this), systemDark);
+    if (dark === SleepyThemeContext.isDark) {
+      return;
+    }
+    SleepyThemeContext.fromPrefs(dark, AppPrefs.getThemeKey());
     WidgetUpdater.refreshAll();
   }
 
