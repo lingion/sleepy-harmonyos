@@ -4527,6 +4527,10 @@
     {
       "name": "action_confirm",
       "value": "Aceptar"
+    },
+    {
+      "name": "occurrence_draft_stale",
+      "value": "Las clases o los períodos han cambiado. Revisa los datos antes de guardar."
     }
   ]
 }

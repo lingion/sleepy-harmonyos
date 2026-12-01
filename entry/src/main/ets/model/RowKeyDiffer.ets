@@ -1,0 +1,219 @@
+/**
+ * RowKeyDiffer — 行级 diff/patch, 课程编辑器保存路径核心。
+ *
+ * 移植自 Android 真源:
+ *   data/diff/RowKey.kt        (行身份键)
+ *   RowKeyDiffer.kt            (diff 算法)
+ *
+ * 算法 (issue#22):
+ *   1. 按 groupId 分桶 (server / draft 双侧)
+ *   Android: server.groupBy { it.groupId } / drafts.groupBy { it.groupId }
+ *   2. 每桶内用 RowKey 比对
+ *      - draft 有 server 匹配 → update (保留 server 的 id)
+ *      - draft 无 server 匹配 → insert (id=0 自增)
+ *      - server 无 draft 匹配 → delete (server.id)
+ *   3. groupId="" 走兜底: draft 全 insert, server 全 delete (RowKeyDiffer.kt:32-39)
+ *
+ * 附: 实体等值比较器段 — Android data class 结构化 equals 的鸿蒙对应物,
+ * saveCourseDraft 的 expected 快照校验用它逐字段比对 (Room/Compose 侧
+ * 比较的是数据类 equals, 鸿蒙实体是无 equals 的普通类, 必须显式比较)。
+ */
+
+import { CourseEntity, TimeTableEntity } from './ScheduleData';
+import { PeriodTableEntity } from './PeriodTableData';
+
+/**
+ * 行身份键 — 区分「是不是同一行」的最小集合。
+ * room/teacher 进 key — 同名课不同地点/老师视为不同行;
+ * colorMode/color/note 不进 key — 改字段原地 update, 不能删+插 (Android RowKey.kt:8-10)。
+ */
+export class RowKey {
+  day: number;
+  startNode: number;
+  step: number;
+  startWeek: number;
+  endWeek: number;
+  type: number;
+  room: string;
+  teacher: string;
+  fixedDate: string | null;
+
+  constructor(day: number, startNode: number, step: number, startWeek: number,
+    endWeek: number, type: number, room: string, teacher: string, fixedDate: string | null) {
+    this.day = day;
+    this.startNode = startNode;
+    this.step = step;
+    this.startWeek = startWeek;
+    this.endWeek = endWeek;
+    this.type = type;
+    this.room = room;
+    this.teacher = teacher;
+    this.fixedDate = fixedDate;
+  }
+
+  /** Android RowKey.of(c) (RowKey.kt:24-34) */
+  static of(c: CourseEntity): RowKey {
+    return new RowKey(c.day, c.startNode, c.step, c.startWeek, c.endWeek,
+      c.type, c.room, c.teacher, c.fixedDate);
+  }
+
+  /** data-class equals 对应物 — 逐字段 */
+  equals(o: RowKey): boolean {
+    return this.day === o.day && this.startNode === o.startNode && this.step === o.step
+      && this.startWeek === o.startWeek && this.endWeek === o.endWeek && this.type === o.type
+      && this.room === o.room && this.teacher === o.teacher && this.fixedDate === o.fixedDate;
+  }
+
+  /** ArkTS Map 键需值语义 — 逐字段定序拼接 (associateBy(RowKey::of) 的键形态) */
+  keyString(): string {
+    return `${this.day}|${this.startNode}|${this.step}|${this.startWeek}|${this.endWeek}|`
+      + `${this.type}|${this.room}|${this.teacher}|${this.fixedDate ?? ''}`;
+  }
+}
+
+/** diff 三件: 新增行 / 更新行 (已带 server id) / 待删行 id (RowKeyDiffer.kt:20 返回类型) */
+export class DiffResult {
+  toInsert: CourseEntity[];
+  toUpdate: CourseEntity[];
+  toDelete: number[];
+
+  constructor(toInsert: CourseEntity[], toUpdate: CourseEntity[], toDelete: number[]) {
+    this.toInsert = toInsert;
+    this.toUpdate = toUpdate;
+    this.toDelete = toDelete;
+  }
+}
+
+/** 比较除 id/groupId/RowKey 包含字段外的其他字段是否相同 (RowKeyDiffer.kt:73-87) */
+function fieldsDiffer(a: CourseEntity, b: CourseEntity): boolean {
+  if (a.courseName !== b.courseName) return true;
+  // 别名是展示数据不进 key, 改别名仍需 update (RowKeyDiffer.kt:75)
+  if (a.alias !== b.alias) return true;
+  if (a.note !== b.note) return true;
+  if (a.color !== b.color) return true;
+  if (a.colorMode !== b.colorMode) return true;
+  if (a.ownTime !== b.ownTime) return true;
+  if (a.startTime !== b.startTime) return true;
+  if (a.endTime !== b.endTime) return true;
+  if (a.credit !== b.credit) return true;
+  if (a.level !== b.level) return true;
+  if (a.tableId !== b.tableId) return true;
+  return false;
+}
+
+/**
+ * 行级 diff (RowKeyDiffer.kt:20-70)。drafts 为保存调用每次新建的实体,
+ * 原地改 id 与 Kotlin copy(id=) 语义等价。
+ */
+export function diff(drafts: CourseEntity[], server: CourseEntity[]): DiffResult {
+  const inserts: CourseEntity[] = [];
+  const updates: CourseEntity[] = [];
+  const deletes: number[] = [];
+
+  // 按 groupId 分桶 (RowKeyDiffer.kt:26-27)
+  const serverByGroup: Map<string, CourseEntity[]> = new Map();
+  for (const c of server) {
+    const bucket: CourseEntity[] | undefined = serverByGroup.get(c.groupId);
+    if (bucket === undefined) { serverByGroup.set(c.groupId, [c]); } else { bucket.push(c); }
+  }
+  const draftByGroup: Map<string, CourseEntity[]> = new Map();
+  for (const c of drafts) {
+    const bucket: CourseEntity[] | undefined = draftByGroup.get(c.groupId);
+    if (bucket === undefined) { draftByGroup.set(c.groupId, [c]); } else { bucket.push(c); }
+  }
+
+  // 全部组 id 并集 (Android: serverByGroup.keys + draftByGroup.keys)
+  const allGroups: string[] = [];
+  serverByGroup.forEach((_v: CourseEntity[], k: string): void => {
+    allGroups.push(k);
+  });
+  for (const k of draftByGroup.keys()) {
+    if (!allGroups.includes(k)) { allGroups.push(k); }
+  }
+
+  for (const gid of allGroups) {
+    if (gid.trim().length === 0) {
+      // 旧 groupId="" 兜底: 整组 insert + 整组 delete (RowKeyDiffer.kt:32-39)
+      const s = serverByGroup.get(gid) ?? [];
+      const d = draftByGroup.get(gid) ?? [];
+      for (const row of d) { row.id = 0; inserts.push(row); }
+      for (const row of s) { deletes.push(row.id); }
+      continue;
+    }
+
+    const s = serverByGroup.get(gid) ?? [];
+    const d = draftByGroup.get(gid) ?? [];
+
+    const sKeys: Map<string, CourseEntity> = new Map();
+    for (const row of s) { sKeys.set(RowKey.of(row).keyString(), row); }
+    const dKeys: Map<string, CourseEntity> = new Map();
+    for (const row of d) { dKeys.set(RowKey.of(row).keyString(), row); }
+
+    for (const row of d) {
+      const key: string = RowKey.of(row).keyString();
+      const serverCourse: CourseEntity | undefined = sKeys.get(key);
+      if (serverCourse === undefined) {
+        row.id = 0;
+        inserts.push(row);
+      } else if (fieldsDiffer(serverCourse, row)) {
+        row.id = serverCourse.id;
+        updates.push(row);
+      }
+      // else 完全相同 → 跳过 (RowKeyDiffer.kt:56)
+    }
+    sKeys.forEach((serverCourse: CourseEntity, keyStr: string): void => {
+      if (!dKeys.has(keyStr)) { deletes.push(serverCourse.id); }
+    });
+  }
+
+  return new DiffResult(inserts, updates, deletes);
+}
+
+// ═══════════════════════════════════════════════════════
+//  实体等值比较器 — Android data class equals 对应物
+// ═══════════════════════════════════════════════════════
+
+/** CourseEntity 逐字段等值 (含 id) — Android data class equals */
+export function courseEquals(a: CourseEntity, b: CourseEntity): boolean {
+  return a.id === b.id && a.groupId === b.groupId && a.tableId === b.tableId
+    && a.courseName === b.courseName && a.teacher === b.teacher && a.room === b.room
+    && a.note === b.note && a.alias === b.alias && a.day === b.day
+    && a.startNode === b.startNode && a.step === b.step
+    && a.startWeek === b.startWeek && a.endWeek === b.endWeek && a.type === b.type
+    && a.color === b.color && a.colorMode === b.colorMode && a.ownTime === b.ownTime
+    && a.isIrregularNode === b.isIrregularNode && a.isIrregularTime === b.isIrregularTime
+    && a.startTime === b.startTime && a.endTime === b.endTime
+    && a.credit === b.credit && a.level === b.level && a.fixedDate === b.fixedDate;
+}
+
+/** 列表逐位等值 — Android List<CourseEntity> equals (两侧同排序则逐位同) */
+export function courseListEquals(a: CourseEntity[], b: CourseEntity[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (!courseEquals(a[i], b[i])) return false;
+  }
+  return true;
+}
+
+/** TimeTableEntity 逐字段等值 (含 id/createdAt) — Android data class equals */
+export function tableEquals(a: TimeTableEntity, b: TimeTableEntity): boolean {
+  return a.id === b.id && a.name === b.name && a.startDate === b.startDate
+    && a.maxWeek === b.maxWeek && a.nodesPerDay === b.nodesPerDay
+    && a.timeJson === b.timeJson && a.color === b.color && a.isDefault === b.isDefault
+    && a.smartConfigJson === b.smartConfigJson && a.createdAt === b.createdAt
+    && a.periodTableId === b.periodTableId
+    && a.preBindSnapshotJson === b.preBindSnapshotJson
+    && a.reminderEnabled === b.reminderEnabled
+    && a.reminderOverride === b.reminderOverride
+    && a.importSourceJson === b.importSourceJson
+    && a.jwSchoolSourceJson === b.jwSchoolSourceJson
+    && a.jwSchoolSourceVerified === b.jwSchoolSourceVerified;
+}
+
+/** PeriodTableEntity 逐字段等值 — 保存校验覆盖绑定作息的并发改动 */
+export function periodEquals(a: PeriodTableEntity, b: PeriodTableEntity): boolean {
+  return a.id === b.id && a.name === b.name && a.nodesPerDay === b.nodesPerDay
+    && a.timeJson === b.timeJson && a.smartConfigJson === b.smartConfigJson
+    && a.comboScheduleJson === b.comboScheduleJson && a.createdAt === b.createdAt
+    && a.updatedAt === b.updatedAt;
+}

@@ -4527,6 +4527,10 @@
     {
       "name": "action_confirm",
       "value": "OK"
+    },
+    {
+      "name": "occurrence_draft_stale",
+      "value": "The schedule changed. Review it and save again."
     }
   ]
 }

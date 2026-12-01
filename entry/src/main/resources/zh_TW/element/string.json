@@ -4511,6 +4511,10 @@
     {
       "name": "action_confirm",
       "value": "確定"
+    },
+    {
+      "name": "occurrence_draft_stale",
+      "value": "課程或作息已變更，請重新檢查後儲存。"
     }
   ]
 }

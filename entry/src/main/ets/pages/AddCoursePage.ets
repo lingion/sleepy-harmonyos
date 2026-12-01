@@ -8,6 +8,7 @@
  */
 import { router, promptAction } from '@kit.ArkUI';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
+import { PeriodTableEntity } from '../model/PeriodTableData';
 import { hasCustomColorHex, COURSE_COLOR_MODE_GROUP, COURSE_COLOR_MODE_AUTO,
   COURSE_COLOR_MODE_COURSE_CUSTOM } from '../utils/CourseColorUtil';
 import { importNameKey } from '../utils/ImportGroupPolicy';
@@ -484,14 +485,6 @@ function singleOccurrenceSummary(table: TimeTableEntity | null, startWeek: numbe
   return `${DateUtils.fullDate(date)} · ${dayLabel} · ${nodeLabel}`;
 }
 
-/** UUID v4 生成 */
-function randomUUID(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c: string): string => {
-    const r: number = Math.random() * 16 | 0;
-    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
-  });
-}
-
 /** Android AddCourseScreen.kt:379-380 / CourseColorUtil.kt:473-480: 组色源 = 同组 colorMode=GROUP
  *  中 id 最小行的 color; 无 GROUP 行回落组内 id 最小行 (与 ScheduleData.pickGroupSource 同构) */
 function groupSourceHexOf(groupRows: CourseEntity[]): string {
@@ -600,6 +593,8 @@ struct AddCoursePage {
   @State savedGroupColorHex: string = '';
   @State draftGroupColorHex: string | null = null;
   @State pendingGroupColorHex: string | null = null;
+  /** saveCourseDraft 预期快照 — 绑定作息行装载期捕获 (鸿蒙无水合链的记档差异) */
+  @State expectedPeriod: PeriodTableEntity | null = null;
   @State hasChanges: boolean = false;
   /** Android saving (AddCourseScreen.kt:495/:546): 保存防重入闸, 两个保存按钮共同禁用 */
   @State saving: boolean = false;
@@ -670,6 +665,11 @@ struct AddCoursePage {
         this.table = await this.repo.getTable(this.tableId);
         if (this.table !== null) {
           this.timeJson = this.table.timeJson;
+          // saveCourseDraft 预期快照 — 绑定作息行在装载期捕获 (Android 水合进表格快照;
+          // 鸿蒙无水合链, 单独捕获, 签名差异已记档)
+          this.expectedPeriod = this.table.periodTableId !== null
+            ? await this.repo.getPeriodTable(this.table.periodTableId)
+            : null;
         }
         // 同名课程检测的数据源 (Android state.courses)
         this.courses = await this.repo.getCourses(this.tableId);
@@ -1004,10 +1004,18 @@ struct AddCoursePage {
     // 生效时间表 (timeJson + 暂存槽位) 的副本参与冲突判定与调休询问, 与 Android
     // performSave 的 table = base.copy(timeJson = draftTimeJson) 同构。
     let resolved: CourseEntity[] = drafts;
-    const tableCopy: TimeTableEntity | null =
-      this.table !== null ? this.tableCopyWithTimeJson(draftTimeJson) : null;
+    // Android AddCourseScreen.kt:529-532: base=页面快照回落新读; transfers/snapshot 保存时新读
+    const base: TimeTableEntity | null = this.table ?? await this.repo.getTable(this.tableId);
+    if (base === null) {
+      return;
+    }
+    this.table = base;
+    const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), this.tableId);
+    const snapshot: CourseEntity[] = await this.repo.getCourses(this.tableId);
+    const editingGid: string | null =
+      this.editingCourse !== null ? this.editingCourse.groupId : null;
+    const tableCopy: TimeTableEntity | null = this.tableCopyWithTimeJson(draftTimeJson);
     if (tableCopy !== null) {
-      const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), this.tableId);
       if (this.editingCourse === null) {
         const chosen: CourseEntity[] | null = await OccurrenceSaveDialogs.destinations(
           getContext(this), drafts, tableCopy, transfers);
@@ -1016,7 +1024,9 @@ struct AddCoursePage {
         }
         resolved = chosen;
       }
-      const existing: CourseEntity[] = await this.repo.getCourses(this.tableId);
+      // Android kt:537: 冲突明细排除正在编辑的组
+      const existing: CourseEntity[] =
+        snapshot.filter((c: CourseEntity): boolean => c.groupId !== editingGid);
       const lines: string[] = CourseOccurrences.conflictDetails(resolved, existing, tableCopy, transfers);
       if (lines.length > 0) {
         const res: promptAction.ShowDialogSuccessResponse = await promptAction.showDialog({
@@ -1033,34 +1043,16 @@ struct AddCoursePage {
       }
     }
 
-    // Kotlin lines 416-438: save to DB (落 resolved — destinations 可能改写草稿,
-    // 对齐 Android AddCourseScreen.kt:541 saveCourseDraft(resolved, ...))
-    if (this.editingCourse) {
-      const gid: string = this.editingCourse.groupId;
-      await this.repo.updateCourseGroup(
-        this.tableId, gid,
-        resolved.map((c: CourseEntity): CourseEntity => {
-          c.groupId = gid;
-          return c;
-        })
-      );
-    } else {
-      const gid: string = randomUUID();
-      await this.repo.insertCourses(
-        resolved.map((c: CourseEntity): CourseEntity => {
-          c.groupId = gid;
-          return c;
-        })
-      );
+    // Android AddCourseScreen.kt:541-542: saveCourseDraft — 预期快照校验+差异写+边缘槽位回收,
+    // timeJson 变化在 repo 内落 period/table 行 (替代旧 updateCourseGroup/insertCourses+updateTable)
+    const saved: boolean = await this.repo.saveCourseDraft(
+      resolved, editingGid, snapshot, base, this.effectiveTimeJson(), transfers, this.expectedPeriod);
+    if (!saved) {
+      this.errorMessage =
+        getContext(this).resourceManager.getStringSync($r('app.string.occurrence_draft_stale'));
+      return;
     }
-      // issue#23: 保存成功才把暂存的边缘槽位写回课表 timeJson (Android saveCourseDraft 内落)
-      if (this.table !== null && this.effectiveTimeJson() !== this.table.timeJson) {
-        const updated: TimeTableEntity | null = this.tableCopyWithTimeJson(this.effectiveTimeJson());
-        if (updated !== null) {
-          await this.repo.updateTable(updated);
-        }
-      }
-      this.hasChanges = false;
+    this.hasChanges = false;
     router.back();
     } catch (e) {
       console.error('AddCoursePage: error', e);

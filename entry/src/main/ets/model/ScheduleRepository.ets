@@ -35,6 +35,11 @@ import {
   clearHolidayTransfers
 } from '../utils/AppPrefs';
 import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
+import { diff as rowKeyDiff, courseEquals, courseListEquals, tableEquals, periodEquals, DiffResult } from './RowKeyDiffer';
+import { getHolidayTransfers } from '../utils/AppPrefs';
+import { CourseOccurrences } from './CourseOccurrence';
+import { reclaimUnusedEdgeNodes, timeToNode } from '../utils/TimeTableUtils';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 
 /**
  * 简易 UUID 生成器 (等同 java.util.UUID.randomUUID())
@@ -1125,8 +1130,91 @@ export class ScheduleRepository {
   }
 
   // ═══════════════════════════════════════════════════════════════════
-  // Private helpers
+  //  Course editor save pipeline — Android saveCourseDraft (kt:752-783)
   // ═══════════════════════════════════════════════════════════════════
+
+
+  /**
+   * 课程编辑器保存管线 — 对齐 Android ScheduleRepository.saveCourseDraft (kt:752-783)。
+   *
+   * 保存前校验「编辑器打开时的预期快照」与现库一致, 防止静默覆盖并发改动:
+   *   - 课表行逐字段等值 (tableEquals)
+   *   - 课程列表逐位等值 (courseListEquals)
+   *   - 绑定作息行等值 (periodEquals — Android 比较水合后表格; 鸿蒙编辑器全链
+   *     无水合, 改为直接比较 period 行, 并发改作息同样拒存)
+   *   - 调休 transfers 与预期一致 (JSON 序列化比较)
+   *
+   * 鸿蒙事务形态: RDB 无 withTransaction 等价物 (applySnapshot 注释既定),
+   * 按序写入, 任一步失败中断返回。captureForUndo 与 onDataChanged 的调用
+   * 顺序与 Android 一致。
+   *
+   * 与 Android 的已记档差异:
+   *   - pruneDefaultTopPrefs 跳过 (ConflictLayout 在组件层, repo 引入成环;
+   *     鸿蒙视图装载时已做同等修剪)
+   *   - 组合作息 effectiveTimeJson 校验不解析 combo (鸿蒙装载链同口径)
+   *   - 签名多 expectedPeriod 一参 (Android 水合进表格快照; 鸿蒙无水合,
+   *     页面装载时单独捕获)
+   */
+  async saveCourseDraft(drafts: CourseEntity[], editingGroup: string | null,
+    expectedCourses: CourseEntity[], expectedTable: TimeTableEntity, timeJson: string,
+    expectedTransfers: HolidayTransferEntry[],
+    expectedPeriod: PeriodTableEntity | null): Promise<boolean> {
+    const table: TimeTableEntity | null = await this.tableDao.getById(expectedTable.id);
+    if (table === null) {
+      return false;
+    }
+    const period: PeriodTableEntity | null = table.periodTableId !== null
+      ? await this.periodTableDao.getById(table.periodTableId)
+      : null;
+    // Android kt:760-761: 任一快照与现库不一致 → 拒存
+    const liveTransfers: HolidayTransferEntry[] | null = this.getTransfersForTable(table.id);
+    if (!tableEquals(table, expectedTable)
+      || !courseListEquals(await this.courseDao.getByTable(table.id), expectedCourses)
+      || (liveTransfers !== null
+        && JSON.stringify(expectedTransfers) !== JSON.stringify(liveTransfers))
+      || (table.periodTableId !== null && (period === null || expectedPeriod === null
+        || !periodEquals(period, expectedPeriod)))) {
+      return false;
+    }
+    await this.captureForUndo();
+    if (timeJson !== expectedTable.timeJson) {
+      // Android kt:763-765: 作息变了写 period 行, 无绑定写 table 行
+      if (period !== null) {
+        const p: PeriodTableEntity = period;
+        p.timeJson = timeJson;
+        p.updatedAt = Date.now();
+        await this.periodTableDao.update(p);
+      } else {
+        const t: TimeTableEntity = table;
+        t.timeJson = timeJson;
+        await this.tableDao.update(t);
+      }
+    }
+    // Android kt:767-777: 编辑模式走 RowKeyDiffer 增量写, 新建走 assignGroupIds + 组色 hue 落库
+    if (editingGroup !== null) {
+      const gRows: CourseEntity[] =
+        expectedCourses.filter((c: CourseEntity): boolean => c.groupId === editingGroup);
+      const d: DiffResult = rowKeyDiff(drafts, gRows);
+      for (const id of d.toDelete) {
+        await this.courseDao.deleteById(id);
+      }
+      for (const row of d.toUpdate) {
+        await this.courseDao.update(row);
+      }
+      if (d.toInsert.length > 0) {
+        await this.courseDao.insertAll(d.toInsert);
+      }
+      await this.mergeMatchingCourseRows(table.id, editingGroup);
+    } else {
+      const rows: CourseEntity[] =
+        this.assignGroupIds(drafts, knownNameToGroupId(await this.courseDao.getAll()));
+      await this.courseDao.insertAll(rows);
+      await this.persistNewGroupHuesForNewRows(rows);
+    }
+    await this.reclaimUnusedEdgeNodes(table.id);
+    this.onDataChanged();
+    return true;
+  }
 
   /**
    * 给列表中的课程分配 groupId（等同 Kotlin assignGroupIds → normalizedImportGroups）：
@@ -1139,6 +1227,99 @@ export class ScheduleRepository {
   }
 
   // ── 通知 helpers ────────────────────────────────────────────────
+
+  /** 行合并 (Android mergeMatchingCourseRows kt:819-829) — 共享保存事务的撤回快照与变更通知 */
+  private async mergeMatchingCourseRows(tableId: number, groupId: string): Promise<void> {
+    if (groupId.trim().length === 0) {
+      return;
+    }
+    const original: CourseEntity[] = await this.courseDao.getByGroupId(tableId, groupId);
+    const merged: CourseEntity[] = CourseOccurrences.mergeMatchingRows(original);
+    const retainedIds: Set<number> = new Set<number>();
+    for (const row of merged) {
+      retainedIds.add(row.id);
+    }
+    const removed: number[] = [];
+    for (const row of original) {
+      if (!retainedIds.has(row.id)) { removed.push(row.id); }
+    }
+    const updates: CourseEntity[] = [];
+    for (const row of merged) {
+      const src: CourseEntity | undefined =
+        original.find((o: CourseEntity): boolean => o.id === row.id);
+      if (src === undefined || !courseEquals(src, row)) { updates.push(row); }
+    }
+    for (const id of removed) {
+      await this.courseDao.deleteById(id);
+    }
+    for (const row of updates) {
+      await this.courseDao.update(row);
+    }
+  }
+
+  /**
+   * issue#23 修: 删课/删组后扫描 timeJson, 回收无人引用的边缘节次节点
+   * (Android reclaimUnusedEdgeNodes kt:847-875)。绕过 updateTable 的
+   * captureForUndo — 撤回快照在调用方已捕获完整删前状态, 不叠加中间快照。
+   */
+  private async reclaimUnusedEdgeNodes(tableId: number): Promise<void> {
+    const table: TimeTableEntity | null = await this.tableDao.getById(tableId);
+    if (table === null) {
+      return;
+    }
+    const period: PeriodTableEntity | null = table.periodTableId !== null
+      ? await this.periodTableDao.getById(table.periodTableId)
+      : null;
+    const timeJson: string = period !== null ? period.timeJson : table.timeJson;
+    // 共享槽位可能被其他课表引用 — 全体 owner 表的课都算占用 (kt:851-853)
+    const owners: TimeTableEntity[] = period === null
+      ? [table]
+      : (await this.tableDao.getAll()).filter(
+        (t: TimeTableEntity): boolean => t.periodTableId === period.id);
+    const remaining: CourseEntity[] = [];
+    for (const owner of owners) {
+      const rows: CourseEntity[] = await this.courseDao.getByTable(owner.id);
+      for (const r of rows) { remaining.push(r); }
+    }
+    const used: Set<number> = new Set<number>();
+    for (const c of remaining) {
+      const resolved: [number, number] | null = c.ownTime
+        ? timeToNode(c.startTime, c.endTime, timeJson)
+        : null;
+      const effStart: number = c.ownTime && resolved !== null ? resolved[0] : c.startNode;
+      const end: number = Math.max(effStart + c.step - 1, effStart);
+      for (let n = effStart; n <= end; n++) {
+        used.add(n);
+      }
+      // 防御: 存储的 startNode 也算「用户意图」, 保留节点防误回收 (kt:863-866)
+      const storedEnd: number = c.startNode + c.step - 1;
+      for (let n = c.startNode; n <= storedEnd; n++) {
+        used.add(n);
+      }
+    }
+    const reclaimed: string = reclaimUnusedEdgeNodes(timeJson, used);
+    if (reclaimed !== timeJson) {
+      if (period !== null) {
+        const p: PeriodTableEntity = period;
+        p.timeJson = reclaimed;
+        p.updatedAt = Date.now();
+        await this.periodTableDao.update(p);
+      } else {
+        const t: TimeTableEntity = table;
+        t.timeJson = reclaimed;
+        await this.tableDao.update(t);
+      }
+    }
+  }
+
+  /** 当前表调休 transfers — 保存校验口径; 取不到 context 时 null (该项校验降级跳过, 记档) */
+  private getTransfersForTable(tableId: number): HolidayTransferEntry[] | null {
+    const ctx: Context | null = prefsContextOrNull();
+    if (ctx === null) {
+      return null;
+    }
+    return getHolidayTransfers(ctx, tableId);
+  }
 
   /**
    * 全库数据变更后的统一收尾 — 对齐 Android `private suspend fun onDataChanged()`。

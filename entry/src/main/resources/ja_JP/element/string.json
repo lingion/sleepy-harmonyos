@@ -4527,6 +4527,10 @@
     {
       "name": "action_confirm",
       "value": "OK"
+    },
+    {
+      "name": "occurrence_draft_stale",
+      "value": "授業または時限設定が変更されました。確認してから保存してください。"
     }
   ]
 }

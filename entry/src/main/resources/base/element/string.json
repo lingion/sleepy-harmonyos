@@ -4583,6 +4583,10 @@
     {
       "name": "action_confirm",
       "value": "确定"
+    },
+    {
+      "name": "occurrence_draft_stale",
+      "value": "课程或作息已变化，请重新检查后保存。"
     }
   ]
 }
