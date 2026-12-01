@@ -4,7 +4,8 @@
  *
  * 与 Android 的差异 (如实):
  * - Android UpdateManager.fetchUpdateInfo 走 GitHub API + 镜像回退; 鸿蒙端 AboutPage 已有
- *   页面级取版链, 这里按同址镜像 release 页取 tag (同一解析语义), 不再复制整条 UpdateManager。
+ *   页面级取版链, 这里按同址镜像 release 页取 tag + 强制更新标记 (release body 渲染进
+ *   页面 HTML, 含 SLEEPY_FORCE_UPDATE=true 即强制), 不再复制整条 UpdateManager。
  * - Android 横幅在 SleepyNavHost 全局; 鸿蒙端横幅挂在 MainPage 顶部 (同为全局壳层)。
  */
 import { http } from '@kit.NetworkKit';
@@ -20,6 +21,8 @@ const MIRROR_RELEASE_PAGE: string =
 const DIRECT_RELEASE_PAGE: string = 'https://github.com/lingion/sleepy/releases/latest';
 const TAG_KEY: string = 'sleepy_update_available_version';
 const NOTICE_KEY: string = 'sleepy_update_notice_visible';
+/** 强制更新标记 — Android util/UpdateInfo.kt FORCE_FLAG 同值 (release body 含此串即提示) */
+const FORCE_FLAG: string = 'SLEEPY_FORCE_UPDATE=true';
 
 /** 横幅可见性 — MainPage 订阅此键渲染/隐藏横幅 */
 export function publishUpdateNotice(context: Context): void {
@@ -55,39 +58,52 @@ export function clearUpdateCache(): void {
   AppStorage.setOrCreate<boolean>(NOTICE_KEY, false);
 }
 
+/** 一次 release 检查结果 — Android UpdateInfo (version / isUpdateAvailable) 鸿蒙端投影 */
+class ReleaseCheck {
+  version: string;
+  force: boolean;
+
+  constructor(version: string, force: boolean) {
+    this.version = version;
+    this.force = force;
+  }
+}
+
 /** 冷启动静默检查 — EntryAbility.onCreate 调用; 关闭开关则不拉远端; 失败静默 */
 export async function maybeCheckOnStart(context: Context): Promise<void> {
   if (!isUpdateCheckEnabled(context)) {
     return;
   }
   const current: string = getVersionName();
-  const latest: string = await fetchLatestVersion();
-  if (latest.length > 0 && compareVersion(latest, current) > 0) {
-    AppStorage.setOrCreate<string>(TAG_KEY, latest);
+  const info: ReleaseCheck = await fetchReleaseInfo();
+  // Android UpdateInfo.kt:48-50: isUpdateAvailable = force || 版本更大
+  // (同版本号带强制标记也提示); 横幅闸门另要求 version 非空且未被该版本 dismiss。
+  if (info.version.length > 0 && (info.force || compareVersion(info.version, current) > 0)) {
+    AppStorage.setOrCreate<string>(TAG_KEY, info.version);
     const dismissed: string = readPref(context, KEY_UPDATE_NOTICE_DISMISSED_VERSION, '');
-    AppStorage.setOrCreate<boolean>(NOTICE_KEY, latest !== dismissed);
+    AppStorage.setOrCreate<boolean>(NOTICE_KEY, info.version !== dismissed);
   }
 }
 
-/** 取最新版本号 — 镜像页优先, 直连回退一次 (与 AboutPage.checkUpdate 同语义) */
-async function fetchLatestVersion(): Promise<string> {
-  const fromMirror: string = await fetchTagFromPage(MIRROR_RELEASE_PAGE);
-  if (fromMirror.length > 0) {
+/** 取最新 release 信息 — 镜像页优先, 直连回退一次 (与 AboutPage.checkUpdate 同语义) */
+async function fetchReleaseInfo(): Promise<ReleaseCheck> {
+  const fromMirror: ReleaseCheck = await fetchTagAndForceFromPage(MIRROR_RELEASE_PAGE);
+  if (fromMirror.version.length > 0) {
     return fromMirror;
   }
-  return fetchTagFromPage(DIRECT_RELEASE_PAGE);
+  return fetchTagAndForceFromPage(DIRECT_RELEASE_PAGE);
 }
 
-/** 拉 release 页并提取 tag — /releases/tag/vX.Y.Z 或 /releases/latest 跳转目标 */
-async function fetchTagFromPage(url: string): Promise<string> {
+/** 拉 release 页提取 tag + 强制更新标记 — release body 渲染进页面 HTML, 含 FORCE_FLAG 即强制 */
+async function fetchTagAndForceFromPage(url: string): Promise<ReleaseCheck> {
   try {
     const client = http.createHttp();
     const resp = await client.request(url, { method: http.RequestMethod.GET, connectTimeout: 8000, readTimeout: 8000 });
     client.destroy();
     const text: string = typeof resp.result === 'string' ? resp.result : '';
-    return extractTag(text);
+    return new ReleaseCheck(extractTag(text), text.indexOf(FORCE_FLAG) >= 0);
   } catch (e) {
-    return '';
+    return new ReleaseCheck('', false);
   }
 }
 
