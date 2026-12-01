@@ -6,7 +6,7 @@
  *   MultiDayPicker / NumberField / TimeField / AutoColorDot / CustomColorDot /
  *   ColorPickerDialog / SVPanel / HueSlider
  */
-import { router, promptAction, focusControl } from '@kit.ArkUI';
+import { router, promptAction } from '@kit.ArkUI';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { importNameKey } from '../utils/ImportGroupPolicy';
 import { CourseOccurrences } from '../model/CourseOccurrence';
@@ -50,6 +50,11 @@ interface MeetingBlockDraftInit {
   note: string;
   /** 每时段独立颜色; 空串 = 自动(默认紫) */
   color: string;
+  /** 源 CourseEntity id 列表 — groupSlotsForEdit 切出的同组所有行 (Android sourceIds,
+   *  落地跳转按 PK 唯一匹配 editingCourse.id, 单凭 day+startNode 跨组有歧义) */
+  sourceIds?: number[];
+  /** 整卡折叠态: 编辑回填卡=false 全收起; 新建首卡/新增时段新卡=true (用户定令 2026-11-09) */
+  expanded?: boolean;
 }
 // ArkTS: plain class with direct mutation (matches existing codebase pattern)
 @Observed
@@ -76,6 +81,10 @@ class MeetingBlockDraft {
   /** 新建出来的卡刚建好时保存会写出的行 (Android blankRows)。null = 用户填的内容,
    *  「在同名课程基础上修改」靠它认出没动过的空白卡, 这样的卡不带进已有的课。 */
   blankRows: CourseEntity[] | null = null;
+  /** 源 CourseEntity id 列表 (Android sourceIds) — 落地跳转按 PK 匹配 */
+  sourceIds: number[];
+  /** 整卡折叠态 (用户定令 2026-11-09): 编辑回填卡=false; 新建首卡/新增时段新卡=true */
+  expanded: boolean;
 
   constructor(init: MeetingBlockDraftInit) {
     this.id = init.id;
@@ -92,16 +101,22 @@ class MeetingBlockDraft {
     this.room = init.room;
     this.note = init.note;
     this.color = init.color;
+    this.sourceIds = init.sourceIds !== undefined ? init.sourceIds : [];
+    this.expanded = init.expanded !== undefined ? init.expanded : false;
   }
 
-  /** 深拷贝本卡 — updateMeetingBlock 的不可变更新基础 */
+  /** 深拷贝本卡 — updateMeetingBlock 的不可变更新基础; 克隆必须带上落地跳转与
+   *  adopt 依赖的隐藏状态 (sourceIds/blankRows/expanded), 否则一次键入就断 */
   clone(): MeetingBlockDraft {
-    return new MeetingBlockDraft({
+    const copy: MeetingBlockDraft = new MeetingBlockDraft({
       id: this.id, days: this.days, mode: this.mode, startNode: this.startNode,
       step: this.step, startTime: this.startTime, endTime: this.endTime,
       weekType: this.weekType, startWeek: this.startWeek, endWeek: this.endWeek,
-      teacher: this.teacher, room: this.room, note: this.note, color: this.color
+      teacher: this.teacher, room: this.room, note: this.note, color: this.color,
+      sourceIds: [...this.sourceIds], expanded: this.expanded
     });
+    copy.blankRows = this.blankRows;
+    return copy;
   }
 }
 
@@ -120,9 +135,11 @@ interface ValidationIssue {
 function initialMeetingBlock(course: CourseEntity | null, id: number = 1): MeetingBlockDraft {
   if (course === null) {
     const init: MeetingBlockDraftInit = {
-      id: 1, days: [1], mode: 0, startNode: 1, step: 2,
+      id: id, days: [1], mode: 0, startNode: 1, step: 2,
       startTime: '08:00', endTime: '09:40', weekType: 0,
-      startWeek: 1, endWeek: 16, teacher: '', room: '', note: '', color: ''
+      startWeek: 1, endWeek: 16, teacher: '', room: '', note: '', color: '',
+      // 新建课首卡 = 用户此刻要填的表单 — 展开 (编辑课走默认折叠, 由跳转命中再展开)
+      expanded: true
     };
     return new MeetingBlockDraft(init);
   }
@@ -499,6 +516,13 @@ struct AddCoursePage {
   @State showFullEditor: boolean = true;
   /** 所属课表 (摘要行取 startDate 用) */
   private table: TimeTableEntity | null = null;
+  /** 落地守卫: 已落到过的卡 id — Android autoExpandedBlock 对象身份的等价代理
+   *  (ArkTS 克隆式更新换对象, id 在克隆间稳定; 回填重编后清守卫重新落) */
+  private autoExpandedBlockId: number = -1;
+  /** 「在同名课程基础上修改」带过来的时段卡 — 落地目标 (Android carried) */
+  private carriedBlocks: MeetingBlockDraft[] = [];
+  /** 完整编辑器列表 scroller — 落地跳转 scrollToIndex 用 */
+  private listScroller: Scroller = new Scroller();
 
   // ── Kotlin LaunchedEffect (line 149) → aboutToAppear ──
   async aboutToAppear(): Promise<void> {
@@ -608,12 +632,18 @@ struct AddCoursePage {
         teacher: first.teacher,
         room: first.room,
         note: first.note,
-        color: (first.color === '#FF6750A4' || !first.color) ? '' : first.color
+        color: (first.color === '#FF6750A4' || !first.color) ? '' : first.color,
+        // 落地跳转按 PK 唯一匹配: 本卡记下切出的同组所有行 id (Android sourceIds)
+        sourceIds: courses.map((c: CourseEntity): number => c.id)
       };
       blocks.push(new MeetingBlockDraft(init));
     }
     this.meetingBlocks = carried.length > 0 ? [...carried, ...blocks] : blocks;
     this.nextBlockId = freshBlockId(this.meetingBlocks);
+    // 回填出来的卡是新对象 (Android 同), 落地守卫清掉重新落; 本课只有一个时段时
+    // 回填前后卡数不变, 所以不靠卡数, 单独在这里清守卫
+    this.autoExpandedBlockId = -1;
+    this.tryLandingJump();
   }
 
   /** Kotlin sameNameCourse (line 471): 新建时课名与当前课表已有课同名 → 那门课。
@@ -633,7 +663,7 @@ struct AddCoursePage {
 
   /** 点「改名」光标回课名框 (Android nameFocus.requestFocus) */
   private focusCourseName(): void {
-    focusControl.requestFocus('addCourseNameInput');
+    this.getUIContext().getFocusController().requestFocus('addCourseNameInput');
   }
 
   /** Kotlin adoptExisting (line 518): 「在同名课程基础上修改」— 本页填过的时段卡带过去
@@ -653,6 +683,7 @@ struct AddCoursePage {
     // 带过来的卡保留原编号, 回填卡接着往下编 (Android freshBlockId(carriedBlocks));
     // 占位卡 id 同号, 回填时被整组替换
     this.nextBlockId = freshBlockId(carried);
+    this.carriedBlocks = carried;
     this.meetingBlocks = [initialMeetingBlock(existing, this.nextBlockId), ...carried];
     // 组色初值来源: 编辑课的颜色 (页面级取色器初值)
     if (existing.color && existing.color !== '#FF6750A4') {
@@ -662,6 +693,60 @@ struct AddCoursePage {
       this.valueLevel = hsv[2];
     }
     await this.backfillGroup(existing.groupId, carried);
+    // 回填被跳过 (无 groupId/无组) 时也要落到带过来的第一张卡
+    this.tryLandingJump();
+  }
+
+  /** Kotlin landingBlockIndex (line 989): 带着草稿转进来时落带过来的第一张卡,
+   *  否则落点开的那一行 (editingCourse.id in block.sourceIds, PK 唯一) */
+  private landingBlockIndex(): number {
+    if (this.carriedBlocks.length > 0) {
+      const firstCarriedId: number = this.carriedBlocks[0].id;
+      return this.meetingBlocks.findIndex((b: MeetingBlockDraft): boolean => b.id === firstCarriedId);
+    }
+    const eg: CourseEntity | null = this.editingCourse;
+    if (eg === null) {
+      return -1;
+    }
+    return this.meetingBlocks.findIndex((b: MeetingBlockDraft): boolean => b.sourceIds.includes(eg.id));
+  }
+
+  /** 展开命中卡 — 不经 updateMeetingBlock (那会置 hasChanges, 落地不是用户改动) */
+  private setBlockExpanded(id: number): void {
+    this.meetingBlocks = this.meetingBlocks.map((item: MeetingBlockDraft): MeetingBlockDraft => {
+      if (item.id !== id) {
+        return item;
+      }
+      const next: MeetingBlockDraft = item.clone();
+      next.expanded = true;
+      return next;
+    });
+  }
+
+  /** Kotlin LaunchedEffect 落地跳转 (lines 439-465): 命中卡默认展开, 其余保持折叠;
+   *  守卫 autoExpandedBlockId 记「已经落到过的那张卡」, 同一张卡不重复展开和滚动。
+   *  LaunchedEffect 换成三个显式触发点: 回填完成 / adopt 完成 / 新增时段。 */
+  private tryLandingJump(): void {
+    if (!this.showFullEditor) {
+      return;
+    }
+    const targetIdx: number = this.landingBlockIndex();
+    if (targetIdx < 0) {
+      return;
+    }
+    const target: MeetingBlockDraft = this.meetingBlocks[targetIdx];
+    if (this.autoExpandedBlockId === target.id) {
+      return;
+    }
+    this.autoExpandedBlockId = target.id;
+    this.setBlockExpanded(target.id);
+    // LazyColumn 前面有 Spacer、基础信息、周次范围、时段标题 4 个 item + 校验卡(有则 +1);
+    // targetIdx 是 meetingBlocks 下标, 不能直接当 List 下标
+    const headerItemCount: number = 4 + (this.validationIssues.length > 0 ? 1 : 0);
+    const listIndex: number = headerItemCount + targetIdx;
+    setTimeout((): void => {
+      this.listScroller.scrollToIndex(listIndex, true, ScrollAlign.START);
+    }, 100);
   }
 
   // ── Kotlin save logic (lines 384-438) ──
@@ -774,6 +859,16 @@ struct AddCoursePage {
     this.meetingBlocks = updated;
   }
 
+  /** 折叠开关 — 不置 hasChanges (Android onToggle 直接写 expanded, 不算用户改动) */
+  private toggleBlockExpanded(id: number): void {
+    this.meetingBlocks = this.meetingBlocks.map((item: MeetingBlockDraft): MeetingBlockDraft => {
+      if (item.id !== id) return item;
+      const next: MeetingBlockDraft = item.clone();
+      next.expanded = !next.expanded;
+      return next;
+    });
+  }
+
   private toggleMeetingDay(block: MeetingBlockDraft, day: number): void {
     this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
       if (next.days.includes(day)) {
@@ -822,26 +917,34 @@ struct AddCoursePage {
       .padding({ left: 16, right: 16, top: 12, bottom: 12 })
       .backgroundColor(colors(this.isDark).background);
 
-      // ── Kotlin LazyColumn (lines 200-492) ──
-      Scroll() {
-        Column() {
-          // Kotlin line 207: spacer
-          Blank().height(2);
+      // ── Kotlin LazyColumn (lines 200-492) — ArkUI List 等价 (落地跳转 scrollToIndex) ──
+      List({ scroller: this.listScroller }) {
+        // Kotlin line 207: spacer
+        ListItem() {
+          Row() {}.height(2);
+        }
 
-          // Kotlin lines 209-213: ValidationCard
-          if (this.validationIssues.length > 0) {
+        // Kotlin lines 209-213: ValidationCard
+        if (this.validationIssues.length > 0) {
+          ListItem() {
             this.ValidationCard(this.validationIssues);
           }
+        }
 
-          // Kotlin lines 215-289: 基本信息卡片
+        // Kotlin lines 215-289: 基本信息卡片
+        ListItem() {
           this.CardSection(0, $r('app.string.pg_basic_info'), $r('app.string.pg_basic_info_sub'));
+        }
 
-          // Kotlin lines 291-320: 周范围卡片
+        // Kotlin lines 291-320: 周范围卡片
+        ListItem() {
           this.CardSection(1, $r('app.string.pg_week_range'), $r('app.string.pg_week_range_desc'));
+        }
 
-          // Kotlin lines 323-339: 上课时段标题
+        // Kotlin lines 323-339: 上课时段标题
+        ListItem() {
           Column() {
-          Text($r('app.string.meeting_slots'))
+            Text($r('app.string.meeting_slots'))
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor(colors(this.isDark).onSurface);
@@ -852,14 +955,18 @@ struct AddCoursePage {
           }
           .width('100%')
           .padding({ left: 4, right: 4, top: 8, bottom: 4 });
+        }
 
-          // Kotlin lines 342-353: MeetingBlockEditor per block
-          ForEach(this.meetingBlocks, (block: MeetingBlockDraft, index: number) => {
+        // Kotlin lines 342-353: MeetingBlockEditor per block
+        ForEach(this.meetingBlocks, (block: MeetingBlockDraft, index: number) => {
+          ListItem() {
             this.MeetingBlockEditor(block, index, this.getBlockIssues(block),
               this.meetingBlocks.length > 1);
-          }, (block: MeetingBlockDraft) => block.id.toString());
+          }
+        }, (block: MeetingBlockDraft) => block.id.toString());
 
-          // Kotlin lines 356-379: 新增时段按钮
+        // Kotlin lines 356-379: 新增时段按钮
+        ListItem() {
           Button($r('app.string.pg_add_slot'))
             .width('100%')
             .height(46)
@@ -888,16 +995,23 @@ struct AddCoursePage {
                 teacher: previous !== null ? previous.teacher : '',
                 room: previous !== null ? previous.room : '',
                 note: '',
-                color: ''
+                color: '',
+                // 新卡立刻要填 — 展开, 不等用户再点一次 (Android expanded = true)
+                expanded: true
               };
               const newBlock: MeetingBlockDraft = new MeetingBlockDraft(init);
               // 新卡刚建出来的样子记下来 — adopt「在同名课程基础上修改」时不带没动过的空白卡
               newBlock.blankRows = savedRowsOf(newBlock);
               this.meetingBlocks = [...this.meetingBlocks, newBlock];
               this.nextBlockId += 1;
+              // Android LaunchedEffect(meetingBlocks.size) 语义: 新卡加入时若命中卡
+              // 还没落过, 也要落 (守卫拦住已落过的, 不强撑开用户收起的卡)
+              this.tryLandingJump();
             });
+        }
 
-          // Kotlin lines 381-450: 保存按钮
+        // Kotlin lines 381-450: 保存按钮
+        ListItem() {
           Button(this.editingCourse ? $r('app.string.pg_save_changes') : $r('app.string.create_course_btn'))
             .width('100%')
             .height(54)
@@ -909,9 +1023,11 @@ struct AddCoursePage {
             .enabled(this.canSave())
             .opacity(this.canSave() ? 1 : 0.5)
             .onClick(() => { this.save(); });
+        }
 
-          // Kotlin lines 452-489: 删除按钮（编辑模式）
-          if (this.editingCourse) {
+        // Kotlin lines 452-489: 删除按钮（编辑模式）
+        if (this.editingCourse) {
+          ListItem() {
             Button($r('app.string.delete_course'))
               .width('100%')
               .height(48)
@@ -922,13 +1038,15 @@ struct AddCoursePage {
               .margin({ top: 12 })
               .onClick(() => { this.showDeleteDialog = true; });
           }
-
-          // Kotlin line 491: spacer
-          Blank().height(32);
         }
-        .width('100%')
-        .padding({ left: 16, right: 16 });
+
+        // Kotlin line 491: spacer
+        ListItem() {
+          Row() {}.height(32);
+        }
       }
+      .width('100%')
+      .padding({ left: 16, right: 16 })
       .layoutWeight(1)
       .scrollBar(BarState.Off);
       }
@@ -1392,9 +1510,19 @@ struct AddCoursePage {
               );
             });
         }
-      }
-      .width('100%');
 
+        // 折叠箭头 — AccordionHeader 开关 (用户定令 2026-11-09)
+        Image($r('sys.symbol.chevron_down'))
+          .width(20).height(20)
+          .fillColor(colors(this.isDark).onSurfaceVariant)
+          .rotate({ x: 0, y: 0, z: 1, angle: block.expanded ? 180 : 0 })
+          .margin({ left: canRemove ? 10 : 0 });
+      }
+      .width('100%')
+      .onClick(() => { this.toggleBlockExpanded(block.id); });
+
+      // AccordionContent: 展开才渲染 (收起态只留 标题+摘要+删除叉+箭头)
+      if (block.expanded) {
       // Kotlin line 772: ModePicker
       this.ModePicker(block);
 
@@ -1529,6 +1657,7 @@ struct AddCoursePage {
         }
         .margin({ top: 6 });
       }
+      } // ── if (block.expanded) — AccordionContent ──
     }
     .width('100%')
     .padding(16)
