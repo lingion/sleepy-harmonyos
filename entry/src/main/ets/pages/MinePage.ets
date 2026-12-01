@@ -7,6 +7,7 @@
 import { router, promptAction } from '@kit.ArkUI';
 import { AppPrefs } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { withAlpha } from '../utils/HolidayGrey';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { DateUtils } from '../utils/DateUtils';
@@ -19,6 +20,8 @@ export struct MinePage {
   @State currentWeek: number = 1;
   @StorageProp(STORAGE_KEY_IS_DARK) darkMode: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  /** 更新提醒可见性 — UpdateNotifier 发布, 关于行高亮与底栏红点同状态 (MineScreen.kt:63 口径) */
+  @StorageProp('sleepy_update_notice_visible') updateNoticeVisible: boolean = false;
   @State errorMessage: string = '';
 
   private repo: ScheduleRepository | null = null;
@@ -77,62 +80,64 @@ export struct MinePage {
           Column() {
             this.NavItem('book', $r('app.string.all_tables'), () => {
               router.pushUrl({ url: 'pages/AllTablesPage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('clock', $r('app.string.mine_period_tables'), () => {
               router.pushUrl({ url: 'pages/PeriodTablesPage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('share', $r('app.string.pg_export_title_short'), () => {
               router.pushUrl({ url: 'pages/ExportPage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('bell', $r('app.string.reminder_title'), () => {
               router.pushUrl({ url: 'pages/ReminderPage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('palette', $r('app.string.pg_appearance_title'), () => {
               router.pushUrl({ url: 'pages/AppearancePage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('settings', $r('app.string.mine_general'), () => {
               router.pushUrl({ url: 'pages/GeneralSettingsPage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('info', $r('app.string.about_title'), () => {
               router.pushUrl({ url: 'pages/AboutPage' });
-            });
+            }, this.updateNoticeVisible);
             this.Divider();
             this.NavItem('book', $r('app.string.pg_course_list_nav'), () => {
               router.pushUrl({ url: 'pages/CourseListPage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('palette', $r('app.string.pg_display_settings'), () => {
               router.pushUrl({ url: 'pages/ScheduleDisplayPage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('settings', $r('app.string.pg_period_header_title'), () => {
               router.pushUrl({ url: 'pages/PeriodHeaderSettingsPage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('bell', $r('app.string.pg_holiday_title'), () => {
               router.pushUrl({ url: 'pages/HolidaySettingsPage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('share', $r('app.string.pg_backup_title'), () => {
               router.pushUrl({ url: 'pages/BackupPage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('settings', $r('app.string.pg_widget_settings'), () => {
               router.pushUrl({ url: 'pages/WidgetSettingsPage' });
-            });
+            }, false);
             this.Divider();
             this.NavItem('bell', $r('app.string.table_reminder_title'), () => {
               router.pushUrl({ url: 'pages/TableReminderPage' });
-            });
+            }, false);
           }
           .width('100%').borderRadius(20)
-          .backgroundColor(colors(this.darkMode).surfaceContainer);
+          .backgroundColor(colors(this.darkMode).surfaceContainer)
+          // 行级高亮底色需随容器圆角裁切 (Android MineScreen 容器 clip(shapes.large) 同构)
+          .clip(true);
 
           // ── 动作区: 刷新所有小组件 (与上方导航物理隔离) ──
           Row() {
@@ -182,7 +187,11 @@ export struct MinePage {
     Row().width(1).height(36).backgroundColor(colors(this.darkMode).outline).opacity(0.18);
   }
 
-  @Builder NavItem(icon: string, label: ResourceStr, onClick: () => void) {
+  /**
+   * 导航项行 — Android MineScreen.kt:211-222 SettingsItem:
+   * highlighted=true 时行底色轻刷主题色 alpha 10% (关于行在更新提醒可见时点亮)。
+   */
+  @Builder NavItem(icon: string, label: ResourceStr, onClick: () => void, highlighted: boolean) {
     Row() {
       Row() {
         this.IconFor(icon);
@@ -195,6 +204,9 @@ export struct MinePage {
         .width(16).height(16).fillColor(colors(this.darkMode).outlineVariant);
     }
     .width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
+    .backgroundColor(highlighted
+      ? withAlpha(colors(this.darkMode).primary, 0.10)
+      : Color.Transparent)
     .onClick(onClick);
   }
 
