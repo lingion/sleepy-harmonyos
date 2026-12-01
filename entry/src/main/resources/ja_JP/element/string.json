@@ -970,6 +970,7 @@
     {"name": "settings_conflict_rail", "value": "サイドレール"},
     {"name": "settings_conflict_stack_inset", "value": "重ねのずらし幅"},
     {"name": "settings_conflict_rail_inset", "value": "右端の余白"},
-    {"name": "settings_conflict_fold_size", "value": "折り返しの大きさ"}
+    {"name": "settings_conflict_fold_size", "value": "折り返しの大きさ"},
+    {"name": "period_table_delete_blocked", "value": "まだ %1$d 個の時間割がこの設定を使っています"}
   ]
 }

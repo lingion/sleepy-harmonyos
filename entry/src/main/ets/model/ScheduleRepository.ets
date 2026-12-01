@@ -664,10 +664,25 @@ export class ScheduleRepository {
     await this.periodTableDao.update(table);
   }
 
-  /** 删除时间节次表 — 返回是否真的删掉了 */
-  async deletePeriodTable(id: number): Promise<boolean> {
+  /**
+   * 删除时间节次表 — 返回是否真的删掉了。
+   * 删除守卫(设计 §7): 被引用的时间节次表禁止删除(返回 false), 无绑定才真删。
+   * 禁止产生悬空引用 — 对齐 Android ScheduleRepository.kt:438-445 删除守卫
+   * (boundTableCount 在拍快照与删行之前先行拦截)。
+   *
+   * [ignoreBoundGuard] 仅限备份覆盖恢复的全量重建流程使用 (BackupArchive OVERWRITE,
+   * 对位 Android MigrationExecutor 绕过仓库层守卫直接清库), 其余调用方一律保持 false。
+   */
+  async deletePeriodTable(id: number, ignoreBoundGuard: boolean = false): Promise<boolean> {
     const existing: PeriodTableEntity | null = await this.periodTableDao.getById(id);
     if (existing === null) return false;
+    // 删除守卫 — 有课表绑定本作息表时直接拒绝, 不拍快照不删行
+    if (!ignoreBoundGuard) {
+      const bound: number = await this.periodTableDao.boundTableCount(id);
+      if (bound > 0) {
+        return false;
+      }
+    }
     // 删作息表前拍快照 — 撤回后作息表回来
     // (对齐 Android deletePeriodTable 的 captureUndo)
     await this.captureForUndo();

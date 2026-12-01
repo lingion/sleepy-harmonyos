@@ -970,6 +970,7 @@
     {"name": "settings_conflict_rail", "value": "Raíl lateral"},
     {"name": "settings_conflict_stack_inset", "value": "Distancia de desfase"},
     {"name": "settings_conflict_rail_inset", "value": "Margen derecho"},
-    {"name": "settings_conflict_fold_size", "value": "Tamaño de la esquina doblada"}
+    {"name": "settings_conflict_fold_size", "value": "Tamaño de la esquina doblada"},
+    {"name": "period_table_delete_blocked", "value": "Todavía lo usan %1$d horarios"}
   ]
 }

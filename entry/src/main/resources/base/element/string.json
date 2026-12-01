@@ -984,6 +984,7 @@
     {"name": "settings_conflict_rail", "value": "侧边竖轨"},
     {"name": "settings_conflict_stack_inset", "value": "叠层偏移量"},
     {"name": "settings_conflict_rail_inset", "value": "右缘让宽"},
-    {"name": "settings_conflict_fold_size", "value": "折角幅度"}
+    {"name": "settings_conflict_fold_size", "value": "折角幅度"},
+    {"name": "period_table_delete_blocked", "value": "仍有 %1$d 张课表绑着本表"}
   ]
 }
