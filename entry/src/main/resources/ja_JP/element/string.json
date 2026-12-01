@@ -4499,6 +4499,34 @@
     {
       "name": "break_continuous_n",
       "value": "  ↓ %1$d分 %2$s"
+    },
+    {
+      "name": "course_group_color",
+      "value": "グループの色"
+    },
+    {
+      "name": "change_group_color",
+      "value": "グループ色を変更"
+    },
+    {
+      "name": "color_group_auto",
+      "value": "自動（黄金角）"
+    },
+    {
+      "name": "color_custom_switch",
+      "value": "カスタムカラー"
+    },
+    {
+      "name": "group_color_confirm_title",
+      "value": "グループ色の変更を確認"
+    },
+    {
+      "name": "group_color_confirm_msg",
+      "value": "グループ色は、それに従うすべての時限に反映されます。"
+    },
+    {
+      "name": "action_confirm",
+      "value": "OK"
     }
   ]
 }

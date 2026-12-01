@@ -4499,6 +4499,34 @@
     {
       "name": "break_continuous_n",
       "value": "  ↓ %1$d 分钟 %2$s"
+    },
+    {
+      "name": "course_group_color",
+      "value": "组色"
+    },
+    {
+      "name": "change_group_color",
+      "value": "改组色"
+    },
+    {
+      "name": "color_group_auto",
+      "value": "自动（黄金角）"
+    },
+    {
+      "name": "color_custom_switch",
+      "value": "自定义颜色"
+    },
+    {
+      "name": "group_color_confirm_title",
+      "value": "确认修改组色"
+    },
+    {
+      "name": "group_color_confirm_msg",
+      "value": "组色会影响本课程所有跟随组色的节次。"
+    },
+    {
+      "name": "action_confirm",
+      "value": "确定"
     }
   ]
 }

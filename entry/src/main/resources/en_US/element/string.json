@@ -4499,6 +4499,34 @@
     {
       "name": "break_continuous_n",
       "value": "  ↓ %1$d min %2$s"
+    },
+    {
+      "name": "course_group_color",
+      "value": "Group color"
+    },
+    {
+      "name": "change_group_color",
+      "value": "Change group color"
+    },
+    {
+      "name": "color_group_auto",
+      "value": "Auto (golden angle)"
+    },
+    {
+      "name": "color_custom_switch",
+      "value": "Custom color"
+    },
+    {
+      "name": "group_color_confirm_title",
+      "value": "Change group color"
+    },
+    {
+      "name": "group_color_confirm_msg",
+      "value": "The group color applies to every slot in this course that follows the group color."
+    },
+    {
+      "name": "action_confirm",
+      "value": "OK"
     }
   ]
 }

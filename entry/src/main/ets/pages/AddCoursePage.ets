@@ -8,6 +8,8 @@
  */
 import { router, promptAction } from '@kit.ArkUI';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
+import { hasCustomColorHex, COURSE_COLOR_MODE_GROUP, COURSE_COLOR_MODE_AUTO,
+  COURSE_COLOR_MODE_COURSE_CUSTOM } from '../utils/CourseColorUtil';
 import { importNameKey } from '../utils/ImportGroupPolicy';
 import { CourseOccurrences } from '../model/CourseOccurrence';
 import { SleepyDatabase } from '../database/SleepyDatabase';
@@ -490,6 +492,54 @@ function randomUUID(): string {
   });
 }
 
+/** Android AddCourseScreen.kt:379-380 / CourseColorUtil.kt:473-480: 组色源 = 同组 colorMode=GROUP
+ *  中 id 最小行的 color; 无 GROUP 行回落组内 id 最小行 (与 ScheduleData.pickGroupSource 同构) */
+function groupSourceHexOf(groupRows: CourseEntity[]): string {
+  let source: CourseEntity | null = null;
+  for (const r of groupRows) {
+    if (r.colorMode === COURSE_COLOR_MODE_GROUP && (source === null || r.id < source.id)) {
+      source = r;
+    }
+  }
+  if (source === null) {
+    for (const r of groupRows) {
+      if (source === null || r.id < source.id) {
+        source = r;
+      }
+    }
+  }
+  return source !== null ? source.color : '';
+}
+
+/** Android AddCourseScreen.kt:1110-1123 applyGroupColorDraft: 改组色草稿只写跟随组色的行 (GROUP 模式)。
+ *  AUTO 行色相输入即组色源不需写; CUSTOM 行独立色不跟组。null = 本次没改组色, 原样返回。
+ *  drafts 为保存调用每次新建的对象, 原地改写与 Kotlin copy 语义等价。 */
+function applyGroupColorDraft(drafts: CourseEntity[], groupColorHex: string | null): void {
+  if (groupColorHex === null) {
+    return;
+  }
+  for (const d of drafts) {
+    if (d.colorMode === COURSE_COLOR_MODE_GROUP) {
+      d.color = groupColorHex;
+    }
+  }
+}
+
+/** Android AddCourseScreen.kt:1129-1143 applySavedGroupColorToUncoloredRows: 编辑已有课程时,
+ *  给「跟随组色却没有颜色值」的待保存行补上已落库组色 (新增时段卡默认跟组不带色值)。
+ *  带色值 GROUP 行 / AUTO 行 / CUSTOM 行原样; null = 不处理。 */
+function applySavedGroupColorToUncoloredRows(drafts: CourseEntity[], groupColorHex: string | null): void {
+  if (groupColorHex === null) {
+    return;
+  }
+  for (const d of drafts) {
+    const uncolored: boolean = d.colorMode === COURSE_COLOR_MODE_GROUP && !hasCustomColorHex(d.color);
+    if (uncolored) {
+      d.color = groupColorHex;
+    }
+  }
+}
+
 /** HSV → "#AARRGGBB" 8-digit hex (带 Alpha=FF) */
 function hsvToHex(h: number, s: number, v: number): string {
   const c: number = v * s;
@@ -546,6 +596,10 @@ struct AddCoursePage {
   @State showColorPicker: boolean = false;
   /** 取色器目标卡 id — 颜色逐卡独立后, 确认时写回发起弹窗的那张卡 */
   @State colorPickerTargetBlockId: number = 0;
+  /** Android AddCourseScreen.kt:329-343: 组色草稿四态 — 取色器 sentinel -1 = 组色目标 */
+  @State savedGroupColorHex: string = '';
+  @State draftGroupColorHex: string | null = null;
+  @State pendingGroupColorHex: string | null = null;
   @State hasChanges: boolean = false;
   /** Android saving (AddCourseScreen.kt:495/:546): 保存防重入闸, 两个保存按钮共同禁用 */
   @State saving: boolean = false;
@@ -670,6 +724,8 @@ struct AddCoursePage {
       return;
     }
     const group: CourseEntity[] = await this.repo.getGroupCourses(this.tableId, groupId);
+    // Android AddCourseScreen.kt:379-380: 组色源 = 同组 colorMode=GROUP 中 id 最小行的 color
+    this.savedGroupColorHex = groupSourceHexOf(group);
     if (group.length === 0) {
       return;
     }
@@ -911,6 +967,14 @@ struct AddCoursePage {
       }
     }
 
+    // Android AddCourseScreen.kt:495-545 performSave 组色管线: 先改组色草稿只写 GROUP 行,
+    // 再给「跟组却无色值」的 GROUP 行补已落库组色 (仅编辑已有课程且其组色源有自定义色时)
+    applyGroupColorDraft(drafts, this.draftGroupColorHex);
+    applySavedGroupColorToUncoloredRows(drafts,
+      this.editingCourse !== null && hasCustomColorHex(this.savedGroupColorHex)
+        ? this.savedGroupColorHex
+        : null);
+
     if (!this.repo) {
       this.errorMessage = getContext(this).resourceManager.getStringSync($r('app.string.pg_db_not_init'));
       return;
@@ -1057,6 +1121,11 @@ struct AddCoursePage {
       return next;
     });
     this.meetingBlocks = updated;
+  }
+
+  /** Android AddCourseScreen.kt:329-343: 当前组色源 = 本次改组色草稿优先, 无草稿回落已落库组色源 */
+  private groupSourceHex(): string {
+    return this.draftGroupColorHex ?? this.savedGroupColorHex;
   }
 
   /** 折叠开关 — 不置 hasChanges (Android onToggle 直接写 expanded, 不算用户改动) */
@@ -1265,6 +1334,11 @@ struct AddCoursePage {
     // ── Kotlin ColorPickerDialog (lines 494-503) ──
     if (this.showColorPicker) {
       this.ColorPickerDialog();
+    }
+
+    // ── 改组色确认弹窗 (Android kt:572-605): pendingGroupColorHex 非空时弹, 确认进草稿 ──
+    if (this.pendingGroupColorHex !== null) {
+      this.GroupColorConfirmDialog();
     }
 
     // ── issue#23 弹层挂载: 候选 / 新建槽位 / 槽位默认时间编辑 ──
@@ -1593,6 +1667,10 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerLowest)
         .margin({ top: 10 })
         .onChange((value: string): void => { this.courseAlias = value; this.hasChanges = true; });
+
+      // Android AddCourseScreen.kt:2049-2094 GroupColorSection: 课程级「组色」卡 — 显示组色源色样,
+      // 点按打开取色器 (sentinel -1 = 组色目标), 确认后进 pending 确认弹窗。
+      this.GroupColorSection();
 
       // issue#22: teacher/room/note/color 已下沉到每张时段卡 (见 MeetingBlockEditor)
 
@@ -2530,33 +2608,138 @@ struct AddCoursePage {
     };
   }
 
-  /** 颜色行 — 每时段独立颜色 (Android #22): 自动(默认紫) / 自定义色 */
+  /** 颜色行三态 (Android ColorSection kt:2097-2207):
+   *  GROUP(默认): 开关关, 色值留空, 渲染按组色源统一色; 显示组色色样+hex/自动(黄金角)。
+   *  AUTO: 开关开, 色相按块序号黄金角发散; AUTO 圆点选中。
+   *  CUSTOM: 开关开, 取色器固定 hex; 自定义圆点显示色值。
+   *  开关左侧文案固定「自定义颜色」(只描述开=什么, 不随开关态变)。 */
   @Builder
   ColorRow(block: MeetingBlockDraft) {
     Row() {
       Text($r('app.string.course_field_color'))
         .fontSize(13)
         .fontColor(colors(this.isDark).onSurfaceVariant)
-        .margin({ right: 10 });
-      this.AutoColorDot(block.color.length === 0, (): void => {
-        this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.color = ''; });
-      });
-      this.CustomColorDot(block.color.length > 0 ? block.color : null, (): void => {
-        if (block.color.length > 0) {
-          const hsv: [number, number, number] = hexToHsv(block.color);
-          this.hue = hsv[0];
-          this.saturation = hsv[1];
-          this.valueLevel = hsv[2];
-        }
-        this.colorPickerTargetBlockId = block.id;
-        this.showColorPicker = true;
-      });
-      if (block.color.length > 0) {
-        Text(block.color)
+        .layoutWeight(1)
+        .padding({ right: 8 });
+      Row() {
+        Text($r('app.string.color_custom_switch'))
           .fontSize(11)
           .fontColor(colors(this.isDark).onSurfaceVariant)
-          .margin({ left: 6 });
+          .margin({ right: 8 });
+        Toggle({ type: ToggleType.Switch, isOn: block.colorMode !== COURSE_COLOR_MODE_GROUP })
+          .selectedColor(colors(this.isDark).primary)
+          .onChange((on: boolean): void => {
+            this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+              next.colorMode = on ? COURSE_COLOR_MODE_AUTO : COURSE_COLOR_MODE_GROUP;
+            });
+          });
       }
+      .alignItems(VerticalAlign.Center);
+    }
+    .width('100%')
+    .margin({ top: 12 })
+    .alignItems(VerticalAlign.Center);
+
+    if (block.colorMode === COURSE_COLOR_MODE_GROUP) {
+      // OFF = 跟随组色: 仅显示组色 (改组色入口在基础信息卡组色节)
+      Row() {
+        this.GroupColorSwatch(this.groupSourceHex());
+        Text(hasCustomColorHex(this.groupSourceHex())
+          ? this.groupSourceHex()
+          : $r('app.string.color_group_auto'))
+          .fontSize(11)
+          .fontColor(colors(this.isDark).onSurfaceVariant)
+          .margin({ left: 8 });
+      }
+      .width('100%')
+      .margin({ top: 8 })
+      .alignItems(VerticalAlign.Center);
+    }
+    if (block.colorMode !== COURSE_COLOR_MODE_GROUP) {
+      Row() {
+        this.AutoColorDot(block.colorMode === COURSE_COLOR_MODE_AUTO, (): void => {
+          this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+            next.colorMode = COURSE_COLOR_MODE_AUTO;
+            next.color = '';
+          });
+        });
+        this.CustomColorDot(
+          block.color.length > 0 && block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM ? block.color : null,
+          (): void => {
+            if (block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && block.color.length > 0) {
+              const hsv: [number, number, number] = hexToHsv(block.color);
+              this.hue = hsv[0];
+              this.saturation = hsv[1];
+              this.valueLevel = hsv[2];
+            }
+            this.colorPickerTargetBlockId = block.id;
+            this.showColorPicker = true;
+          });
+        if (block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && block.color.length > 0) {
+          Text(block.color)
+            .fontSize(11)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .margin({ left: 6 });
+        }
+      }
+      .width('100%')
+      .margin({ top: 8 })
+      .alignItems(VerticalAlign.Center);
+    }
+  }
+
+  /** GROUP 模式组色色样 (Android GroupColorSwatch kt:2212-2226): 20dp 圆,
+   *  有自定义组色显示色值, 无则 surfaceVariant 中性色 */
+  @Builder
+  GroupColorSwatch(hex: string) {
+    Column() {
+    }
+    .width(20)
+    .height(20)
+    .borderRadius(10)
+    .backgroundColor(hasCustomColorHex(hex)
+      ? hex
+      : colors(this.isDark).surfaceVariant);
+  }
+
+  /** Android AddCourseScreen.kt:2049-2094 GroupColorSection: 基础信息卡课程级组色节 —
+   *  组色色样 + 当前组色描述 + 「改组色」按钮 (取色器 sentinel -1 = 组色目标)。 */
+  @Builder
+  GroupColorSection() {
+    Row() {
+      this.GroupColorSwatch(this.groupSourceHex());
+      Column() {
+        Text($r('app.string.course_group_color'))
+          .fontSize(13)
+          .fontColor(colors(this.isDark).onSurface);
+        Text(hasCustomColorHex(this.groupSourceHex())
+          ? this.groupSourceHex()
+          : $r('app.string.color_group_auto'))
+          .fontSize(11)
+          .fontColor(colors(this.isDark).onSurfaceVariant)
+          .margin({ top: 2 });
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      .margin({ left: 10 });
+
+      Button($r('app.string.change_group_color'))
+        .height(32)
+        .fontSize(12)
+        .fontColor(colors(this.isDark).onSecondaryContainer)
+        .backgroundColor(colors(this.isDark).secondaryContainer)
+        .borderRadius(16)
+        .onClick((): void => {
+          const cur: string = this.groupSourceHex();
+          if (hasCustomColorHex(cur)) {
+            const hsv: [number, number, number] = hexToHsv(cur);
+            this.hue = hsv[0];
+            this.saturation = hsv[1];
+            this.valueLevel = hsv[2];
+          }
+          this.colorPickerTargetBlockId = -1;
+          this.showColorPicker = true;
+        });
     }
     .width('100%')
     .margin({ top: 12 })
@@ -2667,9 +2850,17 @@ struct AddCoursePage {
               .margin({ left: 16 })
               .onClick(() => {
                 this.hasChanges = true;
+                // Android AddCourseScreen.kt:2197-2206: 取色器确认 — sentinel -1 = 组色目标, 进 pending 确认弹窗
+                if (this.colorPickerTargetBlockId === -1) {
+                  this.pendingGroupColorHex = hsvToHex(this.hue, this.saturation, this.valueLevel);
+                  this.showColorPicker = false;
+                  return;
+                }
                 // issue#22: 颜色写入打开取色器的那张时段卡 (colorPickerTargetBlockId)
-                this.updateMeetingBlock(this.colorPickerTargetBlockId, (next: MeetingBlockDraft): void => {
+                this.updateMeetingBlock(this.colorPickerTargetBlockId,
+                  (next: MeetingBlockDraft): void => {
                   next.color = hsvToHex(this.hue, this.saturation, this.valueLevel);
+                  next.colorMode = COURSE_COLOR_MODE_COURSE_CUSTOM;
                 });
                 this.showColorPicker = false;
               });
@@ -2870,6 +3061,68 @@ struct AddCoursePage {
     .backgroundColor('#66000000')
     .justifyContent(FlexAlign.Center)
     .onClick(() => { this.showDeleteDialog = false; });
+  }
+
+  /** 改组色确认弹窗 (Android AddCourseScreen.kt:572-605): 色样+hex+影响说明,
+   *  确认进草稿 (draftGroupColorHex), 不保存直接退出就丢弃; 取消清 pending。 */
+  @Builder
+  GroupColorConfirmDialog() {
+    Column() {
+      Column() {
+        Text($r('app.string.group_color_confirm_title'))
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onSurface)
+          .padding({ left: 20, right: 20, top: 20, bottom: 8 });
+
+        Row() {
+          this.GroupColorSwatch(this.pendingGroupColorHex ?? '');
+          Text(this.pendingGroupColorHex ?? '')
+            .fontSize(13)
+            .fontColor(colors(this.isDark).onSurface)
+            .margin({ left: 8 });
+        }
+        .width('100%')
+        .padding({ left: 20, right: 20, bottom: 8 })
+        .alignItems(VerticalAlign.Center);
+
+        Text($r('app.string.group_color_confirm_msg'))
+          .fontSize(13)
+          .fontColor(colors(this.isDark).onSurfaceVariant)
+          .padding({ left: 20, right: 20, bottom: 16 });
+
+        Row() {
+          Button($r('app.string.cancel'))
+            .fontSize(14)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .backgroundColor('transparent')
+            .onClick((): void => { this.pendingGroupColorHex = null; });
+
+          Button($r('app.string.action_confirm'))
+            .fontSize(14)
+            .fontColor(colors(this.isDark).onPrimary)
+            .backgroundColor(colors(this.isDark).primary)
+            .borderRadius(16)
+            .margin({ left: 16 })
+            .onClick((): void => {
+              this.draftGroupColorHex = this.pendingGroupColorHex;
+              this.pendingGroupColorHex = null;
+            });
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.End)
+        .padding({ left: 20, right: 20, bottom: 20 });
+      }
+      .backgroundColor(colors(this.isDark).surface)
+      .borderRadius(20)
+      .width('84%')
+      .hitTestBehavior(HitTestMode.Block);
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor('#66000000')
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => { this.pendingGroupColorHex = null; });
   }
 }
 
