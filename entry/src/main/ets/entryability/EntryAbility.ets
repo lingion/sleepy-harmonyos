@@ -6,7 +6,7 @@ import { formBindingData, formProvider, formInfo } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { UndoManager } from '../model/UndoManager';
-import { isDarkMode, getThemeKey, publishViewPrefs, publishCourseColorPrefs, publishAliasPrefs, isHighRefresh, getLanguage } from '../utils/AppPrefs';
+import { isDarkMode, getThemeKey, publishViewPrefs, publishCourseColorPrefs, publishAliasPrefs, isHighRefresh, getLanguage, publishNavDockPref } from '../utils/AppPrefs';
 import { publishScheduleDisplayPrefs } from '../utils/ScheduleDisplayPrefs';
 import { applyHighRefreshRate } from '../utils/HighRefreshRate';
 import { initThemeStorage } from '../theme/Theme';
@@ -48,6 +48,13 @@ export default class EntryAbility extends UIAbility {
       publishViewPrefs(this.context);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `publishViewPrefs failed: ${e}`);
+    }
+    // 底栏形态偏好冷启动发布 (nav_dock) — 对齐 Android MainActivity navDockFlow 收集下发布,
+    // 让 MainPage @StorageProp 首帧拿到正确初值 (悬浮 Dock / 贴底通栏)。
+    try {
+      publishNavDockPref(this.context);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `publishNavDockPref failed: ${e}`);
     }
     // 课程配色三档偏好 (mode / seed / colorless) 发布到 AppStorage,
     // 让课表页/今日页的 @StorageProp 订阅者在首帧就拿到正确初值

@@ -31,7 +31,7 @@ import {
   isCourseColorless, setCourseColorless,
   STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED, STORAGE_KEY_COURSE_COLORLESS,
   getThemeMode, setThemeMode, isDarkMode, getSystemDarkSnapshot,
-  THEME_MODE_SYSTEM, THEME_MODE_LIGHT, THEME_MODE_DARK
+  THEME_MODE_SYSTEM, THEME_MODE_LIGHT, THEME_MODE_DARK, isNavDock, setNavDock
 } from '../utils/AppPrefs';
 import { SegmentedSwitcher } from '../components/NavigationComponents';
 
@@ -51,6 +51,8 @@ struct AppearancePage {
   @State visibleDays: Set<number> = new Set([1, 2, 3, 4, 5, 6, 7]);
   /** 深浅三态 — 对齐 Android AppearanceScreen themeMode (system/light/dark) */
   @State themeMode: string = THEME_MODE_SYSTEM;
+  /** 底栏形态 — nav_dock 偏好 (false=贴底通栏, true=悬浮药丸 Dock) */
+  @State navDock: boolean = false;
   /** 已保存的自定义主题 — 对齐 Android 的 customThemes 列表 */
   @State customThemes: CustomTheme[] = [];
 
@@ -69,6 +71,7 @@ struct AppearancePage {
     await AppPrefs.init(getContext(this));
     this.isDark = AppPrefs.isDarkMode();
     this.themeMode = AppPrefs.getThemeMode();
+    this.navDock = AppPrefs.isNavDock();
     this.currentThemeKey = AppPrefs.getThemeKey();
     SleepyThemeContext.fromPrefs(this.isDark, this.currentThemeKey);
     this.displayMode = AppPrefs.getDisplayMode();
@@ -324,6 +327,16 @@ struct AppearancePage {
     return 0;
   }
 
+  /** 底栏形态切换 — 对齐 Android AppearanceScreen.kt:268-274 onSelect → AppPrefs.setNavDock */
+  private onNavStyleSelect(index: number): void {
+    const on: boolean = index === 1;
+    if (on === this.navDock) {
+      return;
+    }
+    this.navDock = on;
+    setNavDock(getContext(this), on);
+  }
+
   private setThemeKey(key: string): void {
     this.currentThemeKey = key;
     AppPrefs.setThemeKey(key);
@@ -423,6 +436,28 @@ struct AppearancePage {
           .columnsTemplate('1fr 1fr')
           .columnsGap(12)
           .rowsGap(12);
+
+          // ── 分隔线 ──
+          Row().width('100%').height(1).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.4);
+
+          // ── 分组 底部导航 — 对齐 Android AppearanceScreen.kt:263-274 settings_appearance_navigation ──
+          this.SectionHeader($r('app.string.settings_appearance_navigation'));
+
+          // 底栏样式 贴底/悬浮 — Android SettingsFlatCard 二选一, ArkUI SegmentedSwitcher 同构
+          Column() {
+            Text($r('app.string.settings_nav_style')).fontSize(14).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+            Row().height(4);
+            SegmentedSwitcher({
+              labels: [
+                getContext(this).resourceManager.getStringByNameSync('settings_nav_style_docked'),
+                getContext(this).resourceManager.getStringByNameSync('settings_nav_style_floating')
+              ],
+              selectedIndex: this.navDock ? 1 : 0,
+              isDark: this.isDark,
+              onSelect: (index: number): void => { this.onNavStyleSelect(index); }
+            })
+          }.width('100%').padding(16).borderRadius(16)
+           .backgroundColor(colors(this.isDark).surfaceContainer);
 
           // ── 分隔线 ──
           Row().width('100%').height(1).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.4);

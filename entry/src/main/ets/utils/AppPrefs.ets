@@ -196,6 +196,21 @@ export function setSystemDarkSnapshot(context: Context, v: boolean): void {
 /** AppStorage 键 — 三态切换跨页实时同步 (写入即广播, 同 STORAGE_KEY_START_VIEW 先例) */
 export const STORAGE_KEY_THEME_MODE = 'sleepy_theme_mode';
 
+// ─── 底栏形态 (对齐 Android AppPrefs.kt:397-413 isNavDock/setNavDock) ───
+// false=贴底通栏, true=悬浮药丸 Dock (Android NavDockSpec 几何同源)
+export const STORAGE_KEY_NAV_DOCK = 'sleepy_nav_dock';
+export function isNavDock(context: Context): boolean {
+  return readPref<boolean>(context, KEY_NAV_DOCK, false);
+}
+export function setNavDock(context: Context, v: boolean): void {
+  writePref(context, KEY_NAV_DOCK, v);
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_NAV_DOCK, v);
+}
+/** 冷启动发布 — EntryAbility.onCreate 调用, 让 MainPage @StorageProp 首帧拿到初值 */
+export function publishNavDockPref(context: Context): void {
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_NAV_DOCK, isNavDock(context));
+}
+
 // ─── Theme ─────────────────────────────────────────────────
 export function getThemeKey(context: Context): string { return readPref(context, KEY_THEME, KEY_DEFAULT) || KEY_DEFAULT; }
 export function setThemeKey(context: Context, key: string): void { writePref(context, KEY_THEME, key); }
@@ -773,6 +788,8 @@ export class AppPrefs {
   static setDarkMode(v: boolean): void { setDarkMode(AppPrefs.ctx(), v); }
   static getThemeMode(): string { return getThemeMode(AppPrefs.ctx()); }
   static setThemeMode(mode: string): void { setThemeMode(AppPrefs.ctx(), mode); }
+  static isNavDock(): boolean { return isNavDock(AppPrefs.ctx()); }
+  static setNavDock(v: boolean): void { setNavDock(AppPrefs.ctx(), v); }
   static getCurrentTableId(): number | null { return getCurrentTableId(AppPrefs.ctx()); }
   static setCurrentTableId(v: number): void { setCurrentTableId(AppPrefs.ctx(), v); }
   static clearCurrentTableId(): void { clearCurrentTableId(AppPrefs.ctx()); }

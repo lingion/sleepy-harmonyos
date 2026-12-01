@@ -3,7 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { systemDateTime } from '@kit.BasicServicesKit';
 import {
   AppPrefs, START_VIEW_CARDS, START_VIEW_TODAY, STORAGE_KEY_START_VIEW,
-  getThemeMode, isDarkMode, setSystemDarkSnapshot, THEME_MODE_SYSTEM
+  getThemeMode, isDarkMode, setSystemDarkSnapshot, THEME_MODE_SYSTEM, STORAGE_KEY_NAV_DOCK
 } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { PillNavigationBar, NavItem, NavIconMotionKey, SinglePageTabContent } from '../components/NavigationComponents';
@@ -43,6 +43,8 @@ struct MainPage {
   private pageShown: boolean = false;
   /** 系统深浅 mediaquery 监听 — prefers-color-scheme 信号源 (theme_mode 跟随系统档) */
   private systemDarkQuery: mediaquery.MediaQueryListener | null = null;
+  /** 底栏形态 — nav_dock 偏好 (false=贴底通栏, true=悬浮药丸 Dock), AppStorage 订阅 */
+  @StorageProp(STORAGE_KEY_NAV_DOCK) navDock: boolean = false;
 
   private static createNavItems(): NavItem[] {
     const items: NavItem[] = [];
@@ -401,25 +403,45 @@ struct MainPage {
         .alignItems(VerticalAlign.Center);
       }
 
-      Stack() {
-        // 页签切换入场 — 对齐 Android MainActivity.kt:385 MainTabContent -> SinglePageTabContent
-        // (TabPage.kt:44-49: 旧页立即离场, 新页 0.97 缩放 + 8 上移入场)
-        SinglePageTabContent({
-          targetState: this.selectedIndex,
-          isDark: this.isDark,
-          content: (): void => { this.tabContentBuilder(); }
-        })
+      // 底栏双形态 — 对齐 Android SleepyNavHost.kt:815/857: dock=true 时悬浮药丸
+      // 叠在内容之上 (FAB 语义: 内容画到屏底, 滚动范围多留 Dock 总高), 贴底时通栏。
+      Stack({ alignContent: Alignment.Bottom }) {
+        Stack() {
+          SinglePageTabContent({
+            targetState: this.selectedIndex,
+            isDark: this.isDark,
+            content: (): void => { this.tabContentBuilder(); }
+          })
+        }
+        .width('100%')
+        .height('100%')
+        // Dock 总高 = 胶囊 64 + 底边悬浮 12 (NavDockSpec), 内容滚动范围追加该余量
+        // (Android LocalNavExtraBottomPadding 同语义)
+        .padding({ bottom: this.navDock ? 76 : 0 });
+
+        if (this.navDock) {
+          PillNavigationBar({
+            selectedIndex: this.selectedOrderedIndex(),
+            items: this.orderedNavItems(),
+            isDark: this.isDark,
+            dock: true,
+            onSelect: (index: number) => { this.selectTab(index); }
+          })
+          // NavDockSpec.bottomFloat = 12 — 胶囊底边悬于手势条上方
+          .margin({ bottom: 12 });
+        }
       }
       .layoutWeight(1)
       .width('100%');
 
-      PillNavigationBar({
-        selectedIndex: this.selectedOrderedIndex(),
-        items: this.orderedNavItems(),
-        isDark: this.isDark,
-        onSelect: (index: number) => { this.selectTab(index); }
-      });
-    }
+      if (!this.navDock) {
+        PillNavigationBar({
+          selectedIndex: this.selectedOrderedIndex(),
+          items: this.orderedNavItems(),
+          isDark: this.isDark,
+          onSelect: (index: number) => { this.selectTab(index); }
+        });
+      }    }
     .width('100%')
     .height('100%')
     .backgroundColor(colors(this.isDark).background);
