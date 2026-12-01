@@ -16,7 +16,9 @@
       "updateDuration": 1,
       "defaultDimension": "2*2",
       "supportDimensions": [
-        "2*2"
+        "2*2",
+        "2*4",
+        "4*4"
       ]
     },
     {
@@ -53,9 +55,11 @@
       "updateEnabled": true,
       "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
-      "defaultDimension": "2*4",
+      "defaultDimension": "4*4",
       "supportDimensions": [
-        "2*4"
+        "2*2",
+        "2*4",
+        "4*4"
       ]
     },
     {
@@ -74,10 +78,11 @@
       "updateDuration": 1,
       "defaultDimension": "4*4",
       "supportDimensions": [
+        "2*2",
+        "2*4",
         "4*4"
       ]
-    }
-,
+    },
     {
       "name": "WeekViewWidgetCard",
       "description": "本周课表",
@@ -94,6 +99,7 @@
       "updateDuration": 1,
       "defaultDimension": "4*4",
       "supportDimensions": [
+        "2*2",
         "4*4"
       ]
     }
