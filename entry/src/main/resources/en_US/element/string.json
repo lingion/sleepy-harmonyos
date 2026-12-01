@@ -3955,6 +3955,10 @@
     {
       "name": "holiday_delete_range",
       "value": "Delete"
+    },
+    {
+      "name": "all_tables_duplicate",
+      "value": "Duplicate"
     }
   ]
 }

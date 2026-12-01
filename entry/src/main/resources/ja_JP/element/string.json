@@ -3955,6 +3955,10 @@
     {
       "name": "holiday_delete_range",
       "value": "削除"
+    },
+    {
+      "name": "all_tables_duplicate",
+      "value": "複製を作成"
     }
   ]
 }

@@ -4011,6 +4011,10 @@
     {
       "name": "holiday_delete_range",
       "value": "删除"
+    },
+    {
+      "name": "all_tables_duplicate",
+      "value": "创建副本"
     }
   ]
 }

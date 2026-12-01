@@ -3955,6 +3955,10 @@
     {
       "name": "holiday_delete_range",
       "value": "刪除"
+    },
+    {
+      "name": "all_tables_duplicate",
+      "value": "建立副本"
     }
   ]
 }
