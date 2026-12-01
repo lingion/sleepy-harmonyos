@@ -43,6 +43,11 @@ import {
 export const CARD_TARGET_TODAY: string = 'today';
 export const CARD_TARGET_SCHEDULE: string = 'schedule';
 
+// ── 今日卡日期导航 (Android TodayWidget ACTION_PREV/NEXT/RESET_DAY 1:1) ──
+export const TODAY_NAV_PREV: string = 'today_nav_prev';
+export const TODAY_NAV_NEXT: string = 'today_nav_next';
+export const TODAY_NAV_RESET: string = 'today_nav_reset';
+
 /** 拉起 app 用的 Ability 标识 — 对齐 module.json5 / AppScope/app.json5 */
 export const FORM_BUNDLE_NAME: string = 'com.lingion.sleepy';
 export const FORM_MODULE_NAME: string = 'entry';
@@ -66,7 +71,7 @@ export function parseCardEvent(message: string): CardLinkParams | null {
   try {
     const obj: Record<string, Object> = JSON.parse(message) as Record<string, Object>;
     const target: string = (obj['target'] as string) || '';
-    if (target !== CARD_TARGET_TODAY && target !== CARD_TARGET_SCHEDULE) return null;
+    if (!isCardTarget(target)) return null;
     const p = new CardLinkParams();
     p.target = target;
     p.courseId = (obj['courseId'] as number) ?? -1;
@@ -76,6 +81,31 @@ export function parseCardEvent(message: string): CardLinkParams | null {
   } catch (e) {
     console.error('WidgetCards: parseCardEvent failed', e);
     return null;
+  }
+}
+
+/** 卡片事件目标白名单 — 跳转目标 + 今日卡导航动作 */
+export function isCardTarget(target: string): boolean {
+  return target === CARD_TARGET_TODAY || target === CARD_TARGET_SCHEDULE
+    || target === TODAY_NAV_PREV || target === TODAY_NAV_NEXT || target === TODAY_NAV_RESET;
+}
+
+/** postCardAction 的 message action 对象 (导航事件 → FormExtensionAbility.onFormEvent) */
+export class CardMessageAction {
+  action: string = 'message';
+  params: CardActionParams = new CardActionParams();
+}
+
+/** 卡片动作消息 — postCardAction message 事件 → ScheduleWidget.onFormEvent (导航不拉起 App) */
+export function postCardMessage(component: Object, target: string): void {
+  try {
+    const params = new CardActionParams();
+    params.target = target;
+    const action = new CardMessageAction();
+    action.params = params;
+    postCardAction(component, action);
+  } catch (e) {
+    console.error('WidgetCards: postCardMessage failed', e);
   }
 }
 
@@ -286,6 +316,8 @@ export struct TodayWidgetCard {
    * 与 FormBindingPayload.todayTitle 成对出现 (ScheduleWidget.updateToday 写入)。
    */
   @LocalStorageProp('todayTitle') todayTitle: string = '';
+  /** 导航态标记 — 1 = 正在看今天 (回今天钮隐藏), 0 = 看其他日期 (Android data.isToday 取反下发) */
+  @LocalStorageProp('isToday') isToday: number = 1;
 
   build() {
     Column() {
@@ -315,6 +347,45 @@ export struct TodayWidgetCard {
         } else {
           this.CourseList()
         }
+
+        // 底部日期导航条 — Android configureTodayBar: ◀ 前一天 / 回今天 / ▶ 后一天
+        // (回今天仅导航态显示; 「+N」胶囊随 FIXED 窗口移植落地)
+        Row() {
+          Blank()
+          Text('◀')
+            .fontSize('12fp')
+            .fontColor(this.schemeOnSurfaceVariant)
+            .backgroundColor(this.schemeSurfaceVariant)
+            .borderRadius('8vp')
+            .padding({ left: '10vp', right: '10vp', top: '3vp', bottom: '3vp' })
+            .onClick(() => {
+              postCardMessage(this.getUIContext(), TODAY_NAV_PREV);
+            })
+          if (this.isToday === 0) {
+            Text('↺')
+              .fontSize('12fp')
+              .fontColor(this.schemeOnSurfaceVariant)
+              .backgroundColor(this.schemeSurfaceVariant)
+              .borderRadius('8vp')
+              .padding({ left: '10vp', right: '10vp', top: '3vp', bottom: '3vp' })
+              .margin({ left: '8vp' })
+              .onClick(() => {
+                postCardMessage(this.getUIContext(), TODAY_NAV_RESET);
+              })
+          }
+          Text('▶')
+            .fontSize('12fp')
+            .fontColor(this.schemeOnSurfaceVariant)
+            .backgroundColor(this.schemeSurfaceVariant)
+            .borderRadius('8vp')
+            .padding({ left: '10vp', right: '10vp', top: '3vp', bottom: '3vp' })
+            .margin({ left: '8vp' })
+            .onClick(() => {
+              postCardMessage(this.getUIContext(), TODAY_NAV_NEXT);
+            })
+        }
+        .width('100%')
+        .margin({ top: '6vp' })
       }
       .width('100%')
       .height('100%')

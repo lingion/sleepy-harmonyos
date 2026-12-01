@@ -47,8 +47,11 @@ import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import {
   CardLinkParams, parseCardEvent,
   CARD_TARGET_TODAY, CARD_TARGET_SCHEDULE,
+  TODAY_NAV_PREV, TODAY_NAV_NEXT, TODAY_NAV_RESET,
   FORM_BUNDLE_NAME, FORM_MODULE_NAME, FORM_ABILITY_NAME
 } from './WidgetCards';
+import { todayNavTarget, hasTodayNavigation, shiftTodayNav, removeTodayNav } from '../utils/WidgetDateNavPrefs';
+import { semesterStatus, SemesterStatus } from '../utils/DateUtils';
 import { isWidgetScrollEnabled, isCompactTodayFirst } from './WidgetBindingPrefs';
 import { isVertPunctReplace } from '../utils/AppPrefs';
 
@@ -97,6 +100,8 @@ export class FormBindingPayload {
    * 卡片侧订阅: @LocalStorageProp('todayTitle')。
    */
   todayTitle: string = '';
+  /** 导航态标记 — 1 = 正在看今天, 0 = 看其他日期 (回今天钮显示) */
+  isToday: number = 1;
 }
 export class FormLoadingData { loading: number = 1; }
 export class GenericCourseCard { id: number = 0; name: string = ''; room: string = ''; time: string = ''; color: string = ''; day: number = 0; alias: string = ''; }
@@ -206,6 +211,12 @@ export default class ScheduleWidget extends FormExtensionAbility {
     try {
       const parsed: CardLinkParams | null = parseCardEvent(message);
       if (parsed === null) return;
+      // 今日卡日期导航 (Android handleNav): prev/next/reset 就地重推数据, 不拉起 App
+      if (parsed.target === TODAY_NAV_PREV || parsed.target === TODAY_NAV_NEXT
+        || parsed.target === TODAY_NAV_RESET) {
+        this.handleTodayNav(formId, parsed.target);
+        return;
+      }
       const want: Want = {
         bundleName: FORM_BUNDLE_NAME,
         moduleName: FORM_MODULE_NAME,
@@ -371,9 +382,34 @@ export default class ScheduleWidget extends FormExtensionAbility {
   // ═══════════════════════════════════════════════════════════════
   // TodayWidgetCard — 今日课程
   // ═══════════════════════════════════════════════════════════════
+  /**
+   * 今日卡日期导航 (Android TodayWidget.handleNav 鸿蒙对应物):
+   * prev/next 移位 ±1 天 (钳制 ±92) 并把锚点刷新为今天; reset 删除导航态回今天;
+   * 写完存储后重推本实例数据。message 事件来自卡面 ◀ / 回今天 / ▶ 钮。
+   */
+  private async handleTodayNav(formId: string, action: string): Promise<void> {
+    try {
+      const today = new Date();
+      if (action === TODAY_NAV_RESET) {
+        removeTodayNav(this.context, formId);
+        hilog.info(DOMAIN, TAG, `today nav reset (formId=${formId})`);
+      } else {
+        shiftTodayNav(this.context, formId, today, action === TODAY_NAV_PREV ? -1 : 1);
+        hilog.info(DOMAIN, TAG, `today nav shift ${action} (formId=${formId})`);
+      }
+      await this.updateToday(formId);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `today nav failed: ${e}`);
+    }
+  }
+
   private async updateToday(formId: string): Promise<void> {
     const context = this.context;
-    const data = await this.loadWidgetData(context);
+    const today = new Date();
+    // 日期导航读态 (Android loadDataSync: manualNavigation 抑制最近有课日自动跳转)
+    const manualNav: boolean = hasTodayNavigation(context, formId);
+    const navTarget: Date | null = manualNav ? todayNavTarget(context, formId, today) : null;
+    const data = await this.loadWidgetData(context, navTarget);
     const scheme = resolveSchemePublic(data.themeKey, data.isDark);
     const colorCtx = await this.buildColorContext(context, data.isDark, data.themeKey);
 
@@ -389,9 +425,13 @@ export default class ScheduleWidget extends FormExtensionAbility {
     // 今日卡标题 — 对齐 Android TodayWidget.kt:495 statusForSelectedDate + WidgetBitmapRenderers.kt:268-274
     // (statusText 顶掉默认「今天 · 周X」); 日期行 dateLabel 已随内容日 (targetDate) 换。
     const todayStr: string = formatDate(new Date());
-    if (data.hasTable && data.date !== todayStr) {
+    // 导航态不套「最近有课的一天」标题 — Android 导航态走 statusForSelectedDate
+    // 非 busy 分支: 默认标题 + 目标日期行。
+    if (navTarget === null && data.hasTable && data.date !== todayStr) {
       payload.todayTitle = context.resourceManager.getStringByNameSync('wc_today_title_nearest_busy', data.dayName);
     }
+    // 导航态标记 — 1 = 正在看今天, 0 = 看其他日期 (回今天钮显示; Android data.isToday 取反下发)
+    payload.isToday = (data.date === todayStr) ? 1 : 0;
     // 别名开关 — 对齐 Android: 渲染时读全局 widget_use_alias (AppPrefs.isWidgetUseAlias)
     payload.useAlias = AppPrefs.isWidgetUseAlias(context) ? 1 : 0;
     // 滚动开关 — 死键起活: WidgetBindingPrefs 读 sleepy_prefs/widget_scroll_enabled
@@ -417,7 +457,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
    * 内容日 = targetDate (最近有课的一天), 标题与日期行随之换;
    * 开关关 = 下方走现状今天口径, 行为与现状逐字节一致。
    */
-  private async loadWidgetData(context: Context): Promise<WidgetData> {
+  private async loadWidgetData(context: Context, navTarget: Date | null = null): Promise<WidgetData> {
     const today = new Date();
     const todayStr = formatDate(today);
     const dayOfWeekVal = todayDayOfWeek(today);
@@ -434,6 +474,23 @@ export default class ScheduleWidget extends FormExtensionAbility {
       const db = SleepyDatabase.getInstance();
       if (!db) {
         return new WidgetData(todayStr, [], DEFAULT_TIME_JSON, false, isDark, themeKey);
+      }
+
+      // 日期导航目标日 (Android loadDataForDate 口径): 学期外 → 无课;
+      // 学期内 → 按目标日的有效星期 (调休映射后) + 目标日周次查询。
+      // 本分支在最近有课日跳转判定之前 return — 导航态抑制自动跳转 (Android 同款)。
+      if (navTarget !== null) {
+        const st: SemesterStatus = semesterStatus(table.startDate, table.maxWeek, navTarget);
+        if (st !== SemesterStatus.IN_RANGE) {
+          return new WidgetData(formatDate(navTarget), [], table.timeJson, true, isDark, themeKey);
+        }
+        const dow: number = HolidayTransferOps.effectiveDayOfWeek(
+          formatDate(navTarget), getHolidayTransfers(context, table.id));
+        const navWeek: number = currentWeek(table.startDate, navTarget);
+        const allNav = await db.courseDao.getByTableAndDayOnce(table.id, dow);
+        const visibleNav = allNav.filter((c: CourseEntity) => c.inWeek(navWeek))
+          .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
+        return new WidgetData(formatDate(navTarget), visibleNav, table.timeJson, true, isDark, themeKey);
       }
 
       // 「没课时显示最近有课的一天」— 开关关: 原样现状查询; 开关开: 全表课程喂 resolve
