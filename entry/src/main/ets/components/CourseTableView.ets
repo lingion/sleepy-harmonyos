@@ -612,8 +612,14 @@ export struct CardsGridView {
     return this.courses.filter((course: CourseEntity) => course.day === day);
   }
 
-  private today(): number {
-    return DateUtils.todayDayOfWeek();
+  /** 今日高亮按实际日期判定 — 对齐 Android CourseTableView isToday 口径:
+   *  startDate 为空不高亮; 显示周的自然日期列等于今天才高亮 (翻到其他周全列不高亮) */
+  private isTodayCol(day: number): boolean {
+    if (this.startDate === '') {
+      return false;
+    }
+    const date: Date = DateUtils.dateOfWeek(this.startDate, this.currentWeek, day);
+    return DateUtils.fullDate(date) === DateUtils.fullDate(new Date());
   }
 
   private colWidthPx: number = 0;
@@ -631,7 +637,7 @@ export struct CardsGridView {
           .fontSize(11 * this.effScale())
           .fontColor(colors(this.isDark).onSurfaceVariant);
         ForEach(this.visibleDays, (day: number) => {
-          this.DayHeadCell(day, day === this.today(),
+          this.DayHeadCell(day, this.isTodayCol(day),
             this.dayCourses(day).length,
             this.showDate ? dateLabelForDay(this.startDate, this.currentWeek, day) : '',
             this.isGreyDay(day));
@@ -1047,8 +1053,14 @@ export struct FullWeekView {
     return split;
   }
 
-  private today(): number {
-    return DateUtils.todayDayOfWeek();
+  /** 今日高亮按实际日期判定 — 对齐 Android CourseTableView isToday 口径:
+   *  startDate 为空不高亮; 显示周的自然日期列等于今天才高亮 (翻到其他周全列不高亮) */
+  private isTodayCol(day: number): boolean {
+    if (this.startDate === '') {
+      return false;
+    }
+    const date: Date = DateUtils.dateOfWeek(this.startDate, this.currentWeek, day);
+    return DateUtils.fullDate(date) === DateUtils.fullDate(new Date());
   }
 
   private dayCourses(day: number): CourseEntity[] {
@@ -1145,7 +1157,7 @@ export struct FullWeekView {
         .fontWeight(FontWeight.Bold)
         .fontColor(this.isGreyDayW(day)
           ? greyedForeground(colors(this.isDark).onSurface, true)
-          : (day === this.today() ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface))
+          : (this.isTodayCol(day) ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface))
         .margin({ top: 4 * this.effScaleW() });
 
       if (this.dayCourses(day).length > 0) {
@@ -1174,7 +1186,7 @@ export struct FullWeekView {
               ? { type: TextDecorationType.LineThrough } : { type: TextDecorationType.None })
             .fontColor(this.isGreyDayW(day)
               ? greyedForeground(colors(this.isDark).onSurfaceVariant, true)
-              : (day === this.today()
+              : (this.isTodayCol(day)
                 ? colors(this.isDark).onPrimaryContainer
                 : colors(this.isDark).onSurfaceVariant));
         }, (c: CourseEntity) => `mini-${day}-${c.id}`);
@@ -1186,7 +1198,7 @@ export struct FullWeekView {
     .height(132 * this.effScaleW())
     .padding({ left: 6 * this.effScaleW(), right: 6 * this.effScaleW(), top: 8 * this.effScaleW(), bottom: 8 * this.effScaleW() })
     .borderRadius(14 * this.effScaleW() * this.cornerRatioPref)
-    .backgroundColor(day === this.today() ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer);
+    .backgroundColor(this.isTodayCol(day) ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer);
   }
 
   // ── 详情日卡 (Android DetailDayCard) — 灰显日标题降 alpha ──
@@ -1194,7 +1206,7 @@ export struct FullWeekView {
   DetailDayCard(day: number) {
     Column({ space: 8 * this.effScaleW() }) {
       Row() {
-        Text(dayName(getContext(this), day) + (day === this.today()
+        Text(dayName(getContext(this), day) + (this.isTodayCol(day)
           ? getContext(this).resourceManager.getStringSync($r('app.string.today_suffix')) : ''))
           .fontSize(14 * this.effScaleW())
           .fontWeight(FontWeight.Medium)
