@@ -40,6 +40,15 @@ interface MeetingBlockDraftInit {
   endTime: string;
   /** 周次类型 (Android #491): 0=每周 1=单周 2=双周 3=按周次 */
   weekType: number;
+  /** 每时段独立周次 (Android #22) */
+  startWeek: number;
+  endWeek: number;
+  /** 每时段独立内容字段 (Android #22 同名多地点独立编辑) */
+  teacher: string;
+  room: string;
+  note: string;
+  /** 每时段独立颜色; 空串 = 自动(默认紫) */
+  color: string;
 }
 // ArkTS: plain class with direct mutation (matches existing codebase pattern)
 @Observed
@@ -53,6 +62,15 @@ class MeetingBlockDraft {
   endTime: string;
   /** 周次类型 (Android #491): 0=每周 1=单周 2=双周 3=按周次 */
   weekType: number;
+  /** 每时段独立周次 (Android #22) */
+  startWeek: number;
+  endWeek: number;
+  /** 每时段独立内容字段 (Android #22) */
+  teacher: string;
+  room: string;
+  note: string;
+  /** 每时段独立颜色; 空串 = 自动(默认紫) */
+  color: string;
 
   constructor(init: MeetingBlockDraftInit) {
     this.id = init.id;
@@ -63,6 +81,12 @@ class MeetingBlockDraft {
     this.startTime = init.startTime;
     this.endTime = init.endTime;
     this.weekType = init.weekType;
+    this.startWeek = init.startWeek;
+    this.endWeek = init.endWeek;
+    this.teacher = init.teacher;
+    this.room = init.room;
+    this.note = init.note;
+    this.color = init.color;
   }
 
   /** 深拷贝本卡 — updateMeetingBlock 的不可变更新基础 */
@@ -70,7 +94,8 @@ class MeetingBlockDraft {
     return new MeetingBlockDraft({
       id: this.id, days: this.days, mode: this.mode, startNode: this.startNode,
       step: this.step, startTime: this.startTime, endTime: this.endTime,
-      weekType: this.weekType
+      weekType: this.weekType, startWeek: this.startWeek, endWeek: this.endWeek,
+      teacher: this.teacher, room: this.room, note: this.note, color: this.color
     });
   }
 }
@@ -91,7 +116,8 @@ function initialMeetingBlock(course: CourseEntity | null): MeetingBlockDraft {
   if (course === null) {
     const init: MeetingBlockDraftInit = {
       id: 1, days: [1], mode: 0, startNode: 1, step: 2,
-      startTime: '08:00', endTime: '09:40', weekType: 0
+      startTime: '08:00', endTime: '09:40', weekType: 0,
+      startWeek: 1, endWeek: 16, teacher: '', room: '', note: '', color: ''
     };
     return new MeetingBlockDraft(init);
   }
@@ -103,16 +129,21 @@ function initialMeetingBlock(course: CourseEntity | null): MeetingBlockDraft {
     step: course.step,
     startTime: ifBlank(course.startTime, '08:00'),
     endTime: ifBlank(course.endTime, '09:40'),
-    weekType: course.type
+    weekType: course.type,
+    startWeek: course.startWeek,
+    endWeek: course.endWeek,
+    teacher: course.teacher,
+    room: course.room,
+    note: course.note,
+    color: (course.color === '#FF6750A4' || !course.color) ? '' : course.color
   };
   return new MeetingBlockDraft(init);
 }
 
-/** Kotlin buildCourseEntity (line 533) */
+/** Kotlin buildCourseEntity (line 533) — issue#22: 内容字段/周次逐卡取 */
 function buildCourseEntity(
-  tableId: number, groupId: string, courseName: string, teacher: string, room: string,
-  note: string, day: number, block: MeetingBlockDraft, startWeek: number, endWeek: number,
-  courseColor: string, alias: string
+  tableId: number, groupId: string, courseName: string,
+  day: number, block: MeetingBlockDraft, alias: string
 ): CourseEntity {
   const ownTime: boolean = block.mode === 1;
   return new CourseEntity({
@@ -120,16 +151,16 @@ function buildCourseEntity(
     tableId: tableId,
     courseName: courseName,
     alias: alias,
-    teacher: teacher,
-    room: room,
-    note: note,
+    teacher: block.teacher.trim(),
+    room: block.room.trim(),
+    note: block.note.trim(),
     day: day,
     startNode: block.startNode,
     step: block.step,
-    startWeek: startWeek,
-    endWeek: endWeek,
+    startWeek: block.startWeek,
+    endWeek: block.endWeek,
     type: block.weekType,
-    color: ifBlank(courseColor, '#FF6750A4'),
+    color: ifBlank(block.color, '#FF6750A4'),
     ownTime: ownTime,
     startTime: ownTime ? block.startTime : '',
     endTime: ownTime ? block.endTime : ''
@@ -160,6 +191,10 @@ function validateCourseDraft(
       issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('slot_at_least_one_day', idx) });
     }
     // Kotlin lines 583-597: mode-specific
+    // issue#22: 每卡周次顺序校验 (Android slot_week_order)
+    if (block.startWeek > block.endWeek) {
+      issues.push({ blockId: block.id, message: ctx.resourceManager.getStringByNameSync('slot_week_order', idx) });
+    }
     if (block.mode === 0) {
       // ByNode — slot_start_node_positive / slot_step_positive
       if (block.startNode <= 0) {
@@ -362,14 +397,13 @@ struct AddCoursePage {
   @State courseName: string = '';
   /** 别名(可选) — 展示名, 空 = 原名; 不参与身份/匹配。对齐 Android course_alias */
   @State courseAlias: string = '';
-  @State teacher: string = '';
-  @State room: string = '';
-  @State note: string = '';
-  @State courseColor: string = '';
+  // issue#22: teacher/room/note/color 下沉到 MeetingBlockDraft(每时段独立)
   @State startWeek: number = 1;
   @State endWeek: number = 16;
   @State validationIssues: ValidationIssue[] = [];
   @State showColorPicker: boolean = false;
+  /** 取色器目标卡 id — 颜色逐卡独立后, 确认时写回发起弹窗的那张卡 */
+  @State colorPickerTargetBlockId: number = 0;
   @State hasChanges: boolean = false;
   @State showDiscardConfirm: boolean = false;
   @State meetingBlocks: MeetingBlockDraft[] = [];
@@ -418,14 +452,9 @@ struct AddCoursePage {
       if (editingId > 0) {
         this.editingCourse = await this.repo.getCourse(editingId);
       if (this.editingCourse) {
-        // Kotlin lines 132-138: init from editing course
+        // Kotlin lines 132-138: init from editing course — issue#22 后页面级只留 name/alias/weeks
         this.courseName = this.editingCourse.courseName;
         this.courseAlias = this.editingCourse.alias;
-        this.teacher = this.editingCourse.teacher;
-        this.room = this.editingCourse.room;
-        this.note = this.editingCourse.note;
-        this.courseColor = (this.editingCourse.color === '#FF6750A4' || !this.editingCourse.color)
-          ? '' : this.editingCourse.color;
         this.startWeek = this.editingCourse.startWeek;
         this.endWeek = this.editingCourse.endWeek;
 
@@ -435,10 +464,12 @@ struct AddCoursePage {
             this.tableId, this.editingCourse.groupId
           );
           if (group.length > 0) {
-            // Kotlin line 156: groupBy (startNode, step, startTime, endTime)
+            // issue#22 v4 (Android groupSlotsForEdit): 完整特征分组 key —
+            // day|ownTime|startNode|step|startTime|endTime|startWeek|endWeek|type|room|teacher|fixedDate,
+            // 特征不同的行不并卡 (同名多地点/多老师/不同周次各自独立)。
             const slotMap: Map<string, CourseEntity[]> = new Map();
             for (const c of group) {
-              const key: string = `${c.ownTime ? 1 : 0}_${c.startNode}_${c.step}_${c.startTime}_${c.endTime}`;
+              const key: string = `${c.day}|${c.ownTime ? 1 : 0}|${c.startNode}|${c.step}|${c.startTime}|${c.endTime}|${c.startWeek}|${c.endWeek}|${c.type}|${c.room}|${c.teacher}|${c.fixedDate !== null && c.fixedDate !== undefined ? c.fixedDate : ''}`;
               if (!slotMap.has(key)) {
                 slotMap.set(key, []);
               }
@@ -460,7 +491,13 @@ struct AddCoursePage {
                 step: first.step,
                 startTime: first.startTime ? first.startTime : '08:00',
                 endTime: first.endTime ? first.endTime : '09:40',
-                weekType: first.type
+                weekType: first.type,
+                startWeek: first.startWeek,
+                endWeek: first.endWeek,
+                teacher: first.teacher,
+                room: first.room,
+                note: first.note,
+                color: (first.color === '#FF6750A4' || !first.color) ? '' : first.color
               };
               blocks.push(new MeetingBlockDraft(init));
             }
@@ -470,8 +507,8 @@ struct AddCoursePage {
         }
 
         // Initialize HSV from editing course color
-        if (this.courseColor) {
-          const hsv: [number, number, number] = hexToHsv(this.courseColor);
+        if (this.editingCourse.color && this.editingCourse.color !== '#FF6750A4') {
+          const hsv: [number, number, number] = hexToHsv(this.editingCourse.color);
           this.hue = hsv[0];
           this.saturation = hsv[1];
           this.valueLevel = hsv[2];
@@ -503,20 +540,14 @@ struct AddCoursePage {
       return;
     }
 
-    // Kotlin line 396: normalize weeks
-    const normalizedStart: number = Math.min(this.startWeek, this.endWeek);
-    const normalizedEnd: number = Math.max(this.startWeek, this.endWeek);
-
-    // Kotlin lines 399-415: build drafts
+    // issue#22: 周次随卡走 — 页面级 startWeek/endWeek 只作「应用到所有时段」的源
+    // Kotlin lines 399-415: build drafts — 内容字段/周次逐卡取
     const drafts: CourseEntity[] = [];
     for (const block of this.meetingBlocks) {
       const sortedDays: number[] = [...block.days].sort((a: number, b: number): number => a - b);
       for (const day of sortedDays) {
         drafts.push(buildCourseEntity(
-          this.tableId, '', this.courseName.trim(), this.teacher.trim(),
-          this.room.trim(), this.note.trim(), day, block,
-          normalizedStart, normalizedEnd, this.courseColor || '#FF6750A4',
-          this.courseAlias.trim()
+          this.tableId, '', this.courseName.trim(), day, block, this.courseAlias.trim()
         ));
       }
     }
@@ -704,6 +735,10 @@ struct AddCoursePage {
             .margin({ top: 8 })
             .onClick(() => {
               this.hasChanges = true;
+              // Android: 新时段沿用上一张卡的老师/地点, 减少重复输入;
+              // 时间、星期、周次仍采用新卡默认值, 避免误复制上一卡的时段。
+              const previous: MeetingBlockDraft | null =
+                this.meetingBlocks.length > 0 ? this.meetingBlocks[this.meetingBlocks.length - 1] : null;
               const init: MeetingBlockDraftInit = {
                 id: this.nextBlockId,
                 days: [2],
@@ -712,7 +747,13 @@ struct AddCoursePage {
                 step: 2,
                 startTime: '10:00',
                 endTime: '11:40',
-                weekType: 0
+                weekType: 0,
+                startWeek: 1,
+                endWeek: 16,
+                teacher: previous !== null ? previous.teacher : '',
+                room: previous !== null ? previous.room : '',
+                note: '',
+                color: ''
               };
               this.meetingBlocks = [...this.meetingBlocks, new MeetingBlockDraft(init)];
               this.nextBlockId += 1;
@@ -811,8 +852,7 @@ struct AddCoursePage {
             this.ValidationCard(this.validationIssues);
           }
           Column() {
-            Text(singleOccurrenceSummary(this.table, this.startWeek,
-              this.meetingBlocks.length > 0 ? this.meetingBlocks[0] : null, getContext(this)))
+            Text(this.compactSummary())
               .fontSize(13)
               .fontColor(colors(this.isDark).onSurfaceVariant);
             if (this.errorMessage.length > 0) {
@@ -835,58 +875,36 @@ struct AddCoursePage {
               .backgroundColor(colors(this.isDark).surfaceContainerLowest)
               .margin({ top: 10 })
               .onChange((value: string): void => { this.courseAlias = value; this.hasChanges = true; });
-            TextInput({ text: this.teacher, placeholder: $r('app.string.settings_grid_sub_teacher') })
+            TextInput({ text: this.compactTeacher(), placeholder: $r('app.string.settings_grid_sub_teacher') })
               .width('100%')
               .height(48)
               .borderRadius(18)
               .backgroundColor(colors(this.isDark).surfaceContainerLowest)
               .margin({ top: 10 })
-              .onChange((value: string): void => { this.teacher = value; this.hasChanges = true; });
-            TextInput({ text: this.room, placeholder: $r('app.string.settings_grid_sub_room') })
+              .onChange((value: string): void => {
+                this.updateCompactBlock((next: MeetingBlockDraft): void => { next.teacher = value; });
+              });
+            TextInput({ text: this.compactRoom(), placeholder: $r('app.string.settings_grid_sub_room') })
               .width('100%')
               .height(48)
               .borderRadius(18)
               .backgroundColor(colors(this.isDark).surfaceContainerLowest)
               .margin({ top: 10 })
-              .onChange((value: string): void => { this.room = value; this.hasChanges = true; });
-            TextInput({ text: this.note, placeholder: $r('app.string.course_field_note') })
+              .onChange((value: string): void => {
+                this.updateCompactBlock((next: MeetingBlockDraft): void => { next.room = value; });
+              });
+            TextInput({ text: this.compactNote(), placeholder: $r('app.string.course_field_note') })
               .width('100%')
               .height(80)
               .borderRadius(18)
               .backgroundColor(colors(this.isDark).surfaceContainerLowest)
               .margin({ top: 10 })
               .maxLines(4)
-              .onChange((value: string): void => { this.note = value; this.hasChanges = true; });
-            Row() {
-              Text($r('app.string.course_field_color'))
-                .fontSize(13)
-                .fontColor(colors(this.isDark).onSurfaceVariant)
-                .margin({ right: 10 });
-              this.AutoColorDot(this.courseColor.length === 0, (): void => {
-                this.courseColor = '';
+              .onChange((value: string): void => {
+                this.updateCompactBlock((next: MeetingBlockDraft): void => { next.note = value; });
               });
-              this.CustomColorDot(
-                this.courseColor.length > 0 ? this.courseColor : null,
-                (): void => {
-                  if (this.courseColor) {
-                    const hsv: [number, number, number] = hexToHsv(this.courseColor);
-                    this.hue = hsv[0];
-                    this.saturation = hsv[1];
-                    this.valueLevel = hsv[2];
-                  }
-                  this.showColorPicker = true;
-                }
-              );
-              if (this.courseColor.length > 0) {
-                Text(this.courseColor)
-                  .fontSize(11)
-                  .fontColor(colors(this.isDark).onSurfaceVariant)
-                  .margin({ left: 6 });
-              }
-            }
-            .width('100%')
-            .margin({ top: 12 })
-            .alignItems(VerticalAlign.Center);
+            // 颜色行 — 绑定首卡 (Android #22: 紧凑表单共用逐卡颜色)
+            this.ColorRow(this.meetingBlocks[0]);
           }
           .width('100%')
           .padding(16)
@@ -1094,71 +1112,7 @@ struct AddCoursePage {
         .margin({ top: 10 })
         .onChange((value: string): void => { this.courseAlias = value; this.hasChanges = true; });
 
-      // Kotlin lines 230-238: 教师
-      TextInput({ text: this.teacher, placeholder: $r('app.string.settings_grid_sub_teacher') })
-        .width('100%')
-        .height(48)
-        .borderRadius(18)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .margin({ top: 10 })
-        .onChange((value: string): void => { this.teacher = value; this.hasChanges = true; });
-
-      // Kotlin lines 239-247: 教室
-      TextInput({ text: this.room, placeholder: $r('app.string.settings_grid_sub_room') })
-        .width('100%')
-        .height(48)
-        .borderRadius(18)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .margin({ top: 10 })
-        .onChange((value: string): void => { this.room = value; this.hasChanges = true; });
-
-      // Kotlin lines 248-257: 备注
-      TextInput({ text: this.note, placeholder: $r('app.string.course_field_note') })
-        .width('100%')
-        .height(80)
-        .borderRadius(18)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .margin({ top: 10 })
-        .maxLines(4)
-        .onChange((value: string): void => { this.note = value; this.hasChanges = true; });
-
-      // Kotlin lines 259-286: 颜色选择器行
-      Row() {
-        Text($r('app.string.course_field_color'))
-          .fontSize(13)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .margin({ right: 10 });
-
-        // Kotlin AutoColorDot (line 270)
-        this.AutoColorDot(this.courseColor.length === 0, (): void => {
-          this.courseColor = '';
-        });
-
-        // Kotlin CustomColorDot (line 275)
-        this.CustomColorDot(
-          this.courseColor.length > 0 ? this.courseColor : null,
-          (): void => {
-            if (this.courseColor) {
-              const hsv: [number, number, number] = hexToHsv(this.courseColor);
-              this.hue = hsv[0];
-              this.saturation = hsv[1];
-              this.valueLevel = hsv[2];
-            }
-            this.showColorPicker = true;
-          }
-        );
-
-        // Kotlin line 279: hex text
-        if (this.courseColor.length > 0) {
-          Text(this.courseColor)
-            .fontSize(11)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ left: 6 });
-        }
-      }
-      .width('100%')
-      .margin({ top: 12 })
-      .alignItems(VerticalAlign.Center);
+      // issue#22: teacher/room/note/color 已下沉到每张时段卡 (见 MeetingBlockEditor)
     };
   }
 
@@ -1188,6 +1142,29 @@ struct AddCoursePage {
     }
     .width('100%')
     .justifyContent(FlexAlign.SpaceBetween);
+    // issue#22: 显式应用 — 周次随卡走后, 页面级周次一键覆盖所有时段
+    Button($r('app.string.apply_to_all_slots'))
+      .width('100%')
+      .height(46)
+      .fontSize(14)
+      .fontColor(colors(this.isDark).onSecondaryContainer)
+      .backgroundColor(colors(this.isDark).secondaryContainer)
+      .borderRadius(16)
+      .margin({ top: 10 })
+      .onClick(() => { this.applyWeeksToAllBlocks(); });
+  }
+
+  /** 「应用到所有时段」— 把页面级周次写进每张卡 (Android apply_to_all_slots) */
+  private applyWeeksToAllBlocks(): void {
+    this.hasChanges = true;
+    const s: number = this.startWeek;
+    const e: number = this.endWeek;
+    this.meetingBlocks = this.meetingBlocks.map((item: MeetingBlockDraft): MeetingBlockDraft => {
+      const next: MeetingBlockDraft = item.clone();
+      next.startWeek = s;
+      next.endWeek = e;
+      return next;
+    });
   }
 
   // ── Kotlin MeetingBlockEditor (line 724) ──
@@ -1202,16 +1179,18 @@ struct AddCoursePage {
             .fontSize(14)
             .fontWeight(FontWeight.Bold)
             .fontColor(colors(this.isDark).onSurface);
-          // Kotlin line 760: selected days text
-          if (block.days.length === 0) {
-            Text($r('app.string.pg_at_least_one_day'))
-              .fontSize(11)
-              .fontColor(colors(this.isDark).onSurfaceVariant);
-          } else {
-            Text($r('app.string.pg_selected_days', this.formatSelectedDays(block)))
-              .fontSize(11)
-              .fontColor(colors(this.isDark).onSurfaceVariant);
-          }
+          // Android MeetingBlockSummary 两行可扫读摘要
+          Text(this.blockCalendarSummary(block))
+            .fontSize(11)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis });
+          Text(this.blockDetailSummary(block))
+            .fontSize(12)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .margin({ top: 2 })
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis });
         }
         .layoutWeight(1);
 
@@ -1279,18 +1258,32 @@ struct AddCoursePage {
         .alignItems(VerticalAlign.Center);
       }
 
-      // Kotlin lines 820-830: per-block issues
-      if (issues.length > 0) {
-        Column() {
-          ForEach(issues, (msg: string): void => {
-            Text(msg)
-              .fontSize(11)
-              .fontColor(colors(this.isDark).error)
-              .margin({ top: 2 });
-          }, (_: string, idx: number) => `msg-${idx}`);
-        }
-        .margin({ top: 6 });
+      // issue#22: 周次 — 每时段独立 (第 X–Y 周)
+      Row() {
+        NumberStepper({
+          label: getContext(this).resourceManager.getStringSync($r('app.string.pg_week_start_label')),
+          value: block.startWeek,
+          min: 1,
+          max: 30,
+          isDark: this.isDark,
+          onValueChange: (v: number): void => {
+            this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.startWeek = v; });
+          }
+        });
+        NumberStepper({
+          label: getContext(this).resourceManager.getStringSync($r('app.string.pg_week_end_label')),
+          value: block.endWeek,
+          min: 1,
+          max: 30,
+          isDark: this.isDark,
+          onValueChange: (v: number): void => {
+            this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.endWeek = v; });
+          }
+        });
       }
+      .width('100%')
+      .justifyContent(FlexAlign.SpaceBetween)
+      .margin({ top: 10 });
 
       // 单双周/按周次 — 4 态 SegmentedSwitcher (Android #491):
       // 0=每周 1=单周 2=双周 3=按周次列实际指定的周。落库 type = block.weekType。
@@ -1303,6 +1296,52 @@ struct AddCoursePage {
         }
       })
         .margin({ top: 10 });
+
+      // issue#22: 老师/地点/备注下沉到每时段独立编辑 — 同名同周次不同地点时不再相互覆盖
+      TextInput({ text: block.teacher, placeholder: $r('app.string.settings_grid_sub_teacher') })
+        .width('100%')
+        .height(48)
+        .borderRadius(18)
+        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+        .margin({ top: 10 })
+        .onChange((value: string): void => {
+          this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.teacher = value; });
+        });
+      TextInput({ text: block.room, placeholder: $r('app.string.settings_grid_sub_room') })
+        .width('100%')
+        .height(48)
+        .borderRadius(18)
+        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+        .margin({ top: 10 })
+        .onChange((value: string): void => {
+          this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.room = value; });
+        });
+      TextInput({ text: block.note, placeholder: $r('app.string.course_field_note') })
+        .width('100%')
+        .height(80)
+        .borderRadius(18)
+        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+        .margin({ top: 10 })
+        .maxLines(4)
+        .onChange((value: string): void => {
+          this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.note = value; });
+        });
+
+      // 颜色 — 每时段独立 (Android #22 ColorSection): 自动(默认紫) / 自定义色
+      this.ColorRow(block);
+
+      // Kotlin lines 820-830: per-block issues
+      if (issues.length > 0) {
+        Column() {
+          ForEach(issues, (msg: string): void => {
+            Text(msg)
+              .fontSize(11)
+              .fontColor(colors(this.isDark).error)
+              .margin({ top: 2 });
+          }, (_: string, idx: number) => `msg-${idx}`);
+        }
+        .margin({ top: 6 });
+      }
     }
     .width('100%')
     .padding(16)
@@ -1326,6 +1365,44 @@ struct AddCoursePage {
     return labels.join(' / ');
   }
 
+  /** 卡头摘要第一行: 星期 · 周次 · 单双周 (Android MeetingBlockSummary) */
+  private blockCalendarSummary(block: MeetingBlockDraft): string {
+    const ctx: Context = getContext(this);
+    const daysText: string = block.days.length === 0
+      ? ctx.resourceManager.getStringByNameSync('select_at_least_one_day')
+      : this.formatSelectedDays(block);
+    const weekText: string = block.startWeek === block.endWeek
+      ? ctx.resourceManager.getStringByNameSync('slot_summary_week_single', block.startWeek)
+      : ctx.resourceManager.getStringByNameSync('slot_summary_week_range', block.startWeek, block.endWeek);
+    const labels: string[] = this.weekTypeLabels();
+    const wt: number = block.weekType >= 0 && block.weekType <= 3 ? block.weekType : 0;
+    return `${daysText} · ${weekText} · ${labels[wt]}`;
+  }
+
+  /** 卡头摘要第二行: 节次/时间 · 老师 · 地点 */
+  private blockDetailSummary(block: MeetingBlockDraft): string {
+    const ctx: Context = getContext(this);
+    let timingText: string;
+    if (block.mode === 1) {
+      timingText = ctx.resourceManager.getStringByNameSync('slot_summary_time_range',
+        block.startTime.length > 0 ? block.startTime : '--:--',
+        block.endTime.length > 0 ? block.endTime : '--:--');
+    } else if (block.step <= 1) {
+      timingText = ctx.resourceManager.getStringByNameSync('slot_summary_period_single', block.startNode);
+    } else {
+      timingText = ctx.resourceManager.getStringByNameSync('slot_summary_period_range',
+        block.startNode, block.startNode + block.step - 1, block.step);
+    }
+    const parts: string[] = [timingText];
+    if (block.teacher.trim().length > 0) {
+      parts.push(ctx.resourceManager.getStringByNameSync('slot_summary_teacher', block.teacher.trim()));
+    }
+    if (block.room.trim().length > 0) {
+      parts.push(ctx.resourceManager.getStringByNameSync('slot_summary_room', block.room.trim()));
+    }
+    return parts.join(' · ');
+  }
+
   /** 单双周切换器标签 — Android #491 四档: 每周/单周/双周/按周次 */
   private weekTypeLabels(): string[] {
     const ctx: Context = getContext(this);
@@ -1335,6 +1412,45 @@ struct AddCoursePage {
       ctx.resourceManager.getStringByNameSync('week_even'),
       ctx.resourceManager.getStringByNameSync('week_custom')
     ];
+  }
+
+  /** 紧凑表单绑定首卡 (Android #22: SingleOccurrenceCourseForm 绑 block 字段) */
+  private firstBlock(): MeetingBlockDraft | null {
+    return this.meetingBlocks.length > 0 ? this.meetingBlocks[0] : null;
+  }
+
+  private compactTeacher(): string {
+    const fb: MeetingBlockDraft | null = this.firstBlock();
+    return fb !== null ? fb.teacher : '';
+  }
+
+  private compactRoom(): string {
+    const fb: MeetingBlockDraft | null = this.firstBlock();
+    return fb !== null ? fb.room : '';
+  }
+
+  private compactNote(): string {
+    const fb: MeetingBlockDraft | null = this.firstBlock();
+    return fb !== null ? fb.note : '';
+  }
+
+  private compactColor(): string {
+    const fb: MeetingBlockDraft | null = this.firstBlock();
+    return fb !== null ? fb.color : '';
+  }
+
+  /** 紧凑表单摘要 — 周次取首卡 (对齐 Android block.startWeek 口径) */
+  private compactSummary(): string {
+    const fb: MeetingBlockDraft | null = this.firstBlock();
+    const week: number = fb !== null ? fb.startWeek : this.startWeek;
+    return singleOccurrenceSummary(this.table, week, fb, getContext(this));
+  }
+
+  private updateCompactBlock(mutate: (next: MeetingBlockDraft) => void): void {
+    const fb: MeetingBlockDraft | null = this.firstBlock();
+    if (fb !== null) {
+      this.updateMeetingBlock(fb.id, mutate);
+    }
   }
 
   /** 多日选择器的星期标签 — day_names 数组资源, 对齐 Android MultiDayPicker */
@@ -1464,6 +1580,39 @@ struct AddCoursePage {
     };
   }
 
+  /** 颜色行 — 每时段独立颜色 (Android #22): 自动(默认紫) / 自定义色 */
+  @Builder
+  ColorRow(block: MeetingBlockDraft) {
+    Row() {
+      Text($r('app.string.course_field_color'))
+        .fontSize(13)
+        .fontColor(colors(this.isDark).onSurfaceVariant)
+        .margin({ right: 10 });
+      this.AutoColorDot(block.color.length === 0, (): void => {
+        this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.color = ''; });
+      });
+      this.CustomColorDot(block.color.length > 0 ? block.color : null, (): void => {
+        if (block.color.length > 0) {
+          const hsv: [number, number, number] = hexToHsv(block.color);
+          this.hue = hsv[0];
+          this.saturation = hsv[1];
+          this.valueLevel = hsv[2];
+        }
+        this.colorPickerTargetBlockId = block.id;
+        this.showColorPicker = true;
+      });
+      if (block.color.length > 0) {
+        Text(block.color)
+          .fontSize(11)
+          .fontColor(colors(this.isDark).onSurfaceVariant)
+          .margin({ left: 6 });
+      }
+    }
+    .width('100%')
+    .margin({ top: 12 })
+    .alignItems(VerticalAlign.Center);
+  }
+
   // ── Kotlin AutoColorDot (line 1005) ──
   @Builder
   AutoColorDot(selected: boolean, onClick: () => void) {
@@ -1568,7 +1717,10 @@ struct AddCoursePage {
               .margin({ left: 16 })
               .onClick(() => {
                 this.hasChanges = true;
-                this.courseColor = hsvToHex(this.hue, this.saturation, this.valueLevel);
+                // issue#22: 颜色写入打开取色器的那张时段卡 (colorPickerTargetBlockId)
+                this.updateMeetingBlock(this.colorPickerTargetBlockId, (next: MeetingBlockDraft): void => {
+                  next.color = hsvToHex(this.hue, this.saturation, this.valueLevel);
+                });
                 this.showColorPicker = false;
               });
           }
