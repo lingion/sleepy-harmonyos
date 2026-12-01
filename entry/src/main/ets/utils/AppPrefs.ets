@@ -248,7 +248,8 @@ export function getLanguage(context: Context): string { return readPref(context,
 export function setLanguage(context: Context, lang: string): void { writePref(context, KEY_LANG, lang); }
 
 // ─── Display mode ───────────────────────────────────────────
-export function getDisplayMode(context: Context): string { return readPref(context, KEY_DISPLAY_MODE, 'node') || 'node'; }
+// 出厂默认 "time" (用户 2026-09-14 定令: 默认显示时间段) — Android AppPrefs.kt:83/380-381 同口径
+export function getDisplayMode(context: Context): string { return readPref(context, KEY_DISPLAY_MODE, 'time') || 'time'; }
 export function setDisplayMode(context: Context, mode: string): void { writePref(context, KEY_DISPLAY_MODE, mode); }
 
 // ─── 当前选中课表 (对齐 Android AppPrefs.kt:1119-1130 同名三函数) ───
