@@ -409,6 +409,78 @@ function mergeOverlappingByTime(sorted: CourseEntity[], timeJson: string): Cours
  * 找出全部冲突簇。输出簇间按 day 升序, 簇内课程已按主课判定序排好。
  * timeJson 传空串 = 旧节点域行为; 传非空 = 真实时间区间 (分钟级) 聚簇。
  */
+/** 周视图行分组结果 — 一行 = 一个渲染行 (Android WeekLaneRow 同义) */
+export class WeekLaneRow {
+  courses: CourseEntity[] = [];
+  laneOf: Map<number, number> = new Map<number, number>();
+  laneCount: number = 1;
+  constructor(courses: CourseEntity[], laneOf: Map<number, number>, laneCount: number) {
+    this.courses = courses;
+    this.laneOf = laneOf;
+    this.laneCount = laneCount;
+  }
+}
+
+/**
+ * 周视图渲染行分组 (Android ConflictLayoutEngine.weekLaneRows 1:1, 纯函数):
+ *   mergeOverlapping 区域是划分 (每课恰属一区域), 冲突区域整区域一行
+ *   (横向 laneCount 栏, 同栏多门课纵向堆叠), 无冲突课一行一门全宽。
+ *   timeJson 非空时先 normalizeNode, 区域划分按分钟域 (混合域不成簇)。
+ *   行序 = 各行行首课 startNode 升序。
+ */
+export function weekLaneRows(courses: CourseEntity[], timeJson: string): WeekLaneRow[] {
+  if (courses.length === 0) {
+    return [];
+  }
+  const prepared: CourseEntity[] = timeJson.length > 0
+    ? courses.map((c: CourseEntity): CourseEntity => c.normalizeNode(timeJson))
+    : courses;
+  const byDay: Map<number, CourseEntity[]> = new Map<number, CourseEntity[]>();
+  for (const c of prepared) {
+    const list: CourseEntity[] | undefined = byDay.get(c.day);
+    if (list === undefined) {
+      byDay.set(c.day, [c]);
+    } else {
+      list.push(c);
+    }
+  }
+  const rows: WeekLaneRow[] = [];
+  for (const day of Array.from(byDay.keys()).sort((a: number, b: number): number => a - b)) {
+    const dayCourses: CourseEntity[] = byDay.get(day) as CourseEntity[];
+    const sorted: CourseEntity[] = dayCourses.slice().sort(
+      (a: CourseEntity, b: CourseEntity): number => {
+        if (a.startNode !== b.startNode) {
+          return a.startNode - b.startNode;
+        }
+        if (a.step !== b.step) {
+          return a.step - b.step;
+        }
+        return a.id - b.id;
+      });
+    const regions: CourseEntity[][] = timeJson.length > 0
+      ? mergeOverlappingByTime(sorted, timeJson)
+      : mergeOverlapping(sorted);
+    for (const region of regions) {
+      if (region.length < 2) {
+        rows.push(new WeekLaneRow([region[0]], new Map<number, number>(), 1));
+        continue;
+      }
+      const lanes: CourseEntity[][] = chainGroups(region);
+      const laneOf: Map<number, number> = new Map<number, number>();
+      for (let li = 0; li < lanes.length; li++) {
+        for (const c of lanes[li]) {
+          laneOf.set(c.id, li);
+        }
+      }
+      const rowCourses: CourseEntity[] = region.slice().sort(
+        (a: CourseEntity, b: CourseEntity): number => a.startNode - b.startNode);
+      rows.push(new WeekLaneRow(rowCourses, laneOf, lanes.length));
+    }
+  }
+  rows.sort((a: WeekLaneRow, b: WeekLaneRow): number => a.courses[0].startNode - b.courses[0].startNode);
+  return rows;
+}
+
 export function findClusters(courses: CourseEntity[], timeJson: string): ConflictCluster[] {
   const byDay: Map<number, CourseEntity[]> = new Map<number, CourseEntity[]>();
   for (const c of courses) {
