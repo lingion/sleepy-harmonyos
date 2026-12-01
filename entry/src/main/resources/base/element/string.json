@@ -3963,6 +3963,54 @@
     {
       "name": "holiday_data_empty",
       "value": "该年份暂无节假日和补班日数据"
+    },
+    {
+      "name": "settings_holiday_dates",
+      "value": "日期管理"
+    },
+    {
+      "name": "settings_holiday_dates_scope",
+      "value": "日期范围由所有课表共用；调休映射仅影响上方选择的课表。"
+    },
+    {
+      "name": "holiday_removed_section",
+      "value": "已删除"
+    },
+    {
+      "name": "holiday_add_entry",
+      "value": "添加自定义日期"
+    },
+    {
+      "name": "holiday_add_title",
+      "value": "添加自定义日期"
+    },
+    {
+      "name": "holiday_edit_title",
+      "value": "编辑自定义日期"
+    },
+    {
+      "name": "holiday_name_label",
+      "value": "名称"
+    },
+    {
+      "name": "holiday_name_label_date",
+      "value": "开始日期"
+    },
+    {
+      "name": "holiday_name_label_end",
+      "value": "结束日期"
+    },
+    {
+      "name": "holiday_date_invalid",
+      "value": "日期无效或结束早于开始"
+    },
+    {
+      "name": "holiday_transfer_edit_segment",
+      "value": "编辑本假期段"
+    },
+    {
+      "name": "holiday_delete_range",
+      "value": "删除"
     }
   ]
 }

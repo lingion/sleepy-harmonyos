@@ -3907,6 +3907,54 @@
     {
       "name": "holiday_data_empty",
       "value": "この年の祝日・振替出勤日データはありません"
+    },
+    {
+      "name": "settings_holiday_dates",
+      "value": "日付の管理"
+    },
+    {
+      "name": "settings_holiday_dates_scope",
+      "value": "日付の範囲はすべての時間割で共有されます。振替の設定は上で選択した時間割にのみ適用されます。"
+    },
+    {
+      "name": "holiday_removed_section",
+      "value": "削除済み"
+    },
+    {
+      "name": "holiday_add_entry",
+      "value": "カスタム日付を追加"
+    },
+    {
+      "name": "holiday_add_title",
+      "value": "カスタム日付を追加"
+    },
+    {
+      "name": "holiday_edit_title",
+      "value": "カスタム日付を編集"
+    },
+    {
+      "name": "holiday_name_label",
+      "value": "名前"
+    },
+    {
+      "name": "holiday_name_label_date",
+      "value": "開始日"
+    },
+    {
+      "name": "holiday_name_label_end",
+      "value": "終了日"
+    },
+    {
+      "name": "holiday_date_invalid",
+      "value": "日付が無効、または終了日が開始日より前です"
+    },
+    {
+      "name": "holiday_transfer_edit_segment",
+      "value": "この期間を編集"
+    },
+    {
+      "name": "holiday_delete_range",
+      "value": "削除"
     }
   ]
 }

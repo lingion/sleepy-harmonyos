@@ -305,6 +305,11 @@ function newSegmentId(): string {
   return out;
 }
 
+/** 新段 id — 4 随机字节 hex, 对齐 Android HolidayRangeOps.newId */
+export function newHolidaySegmentId(): string {
+  return newSegmentId();
+}
+
 /** 网络段键: "holiday:<start>"/"workday:<start>", 与 mergeSegments 命中规则一致 */
 export function holidayNetworkKeyOf(type: string, start: string): string {
   return `${type === TYPE_TRANSFER_WORKDAY ? 'workday' : 'holiday'}:${start}`;

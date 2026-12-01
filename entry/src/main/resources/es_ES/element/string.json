@@ -3907,6 +3907,54 @@
     {
       "name": "holiday_data_empty",
       "value": "Sin datos de festivos ni días de recuperación para este año"
+    },
+    {
+      "name": "settings_holiday_dates",
+      "value": "Gestionar fechas"
+    },
+    {
+      "name": "settings_holiday_dates_scope",
+      "value": "Los intervalos de fechas se comparten entre todos los horarios. Las asignaciones de recuperación solo se aplican al horario seleccionado arriba."
+    },
+    {
+      "name": "holiday_removed_section",
+      "value": "Eliminados"
+    },
+    {
+      "name": "holiday_add_entry",
+      "value": "Añadir fechas personalizadas"
+    },
+    {
+      "name": "holiday_add_title",
+      "value": "Añadir fechas personalizadas"
+    },
+    {
+      "name": "holiday_edit_title",
+      "value": "Editar fechas personalizadas"
+    },
+    {
+      "name": "holiday_name_label",
+      "value": "Nombre"
+    },
+    {
+      "name": "holiday_name_label_date",
+      "value": "Fecha de inicio"
+    },
+    {
+      "name": "holiday_name_label_end",
+      "value": "Fecha de fin"
+    },
+    {
+      "name": "holiday_date_invalid",
+      "value": "Fechas no válidas o fin anterior al inicio"
+    },
+    {
+      "name": "holiday_transfer_edit_segment",
+      "value": "Editar este periodo"
+    },
+    {
+      "name": "holiday_delete_range",
+      "value": "Eliminar"
     }
   ]
 }
