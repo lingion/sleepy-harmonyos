@@ -9,7 +9,7 @@
  */
 
 import { formBindingData, FormExtensionAbility, formProvider, formInfo } from '@kit.FormKit';
-import { Want } from '@kit.AbilityKit';
+import { Want, Context } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CourseEntity, TimeTableEntity, DEFAULT_TIME_JSON, parseNodes } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
@@ -20,6 +20,7 @@ import {
   localizedDay, shortDate, STR,
 } from './WidgetData';
 import { WidgetTableResolver } from './WidgetTableResolver';
+import { isVertPunctReplace } from '../utils/AppPrefs';
 import { isGridShowSeparators, isGridLongBreakSpacing } from '../utils/ScheduleDisplayPrefs';
 import { MealBreakDetector } from '../utils/MealBreakDetector';
 
@@ -63,7 +64,7 @@ export default class WeekGridFormAbility extends FormExtensionAbility {
       } catch (e) { console.error('WeekGridFormAbility: getFormsInfo failed', e); }
 
       const data = await this.loadWeekData(context, formInfoData);
-      const formData = this.buildFormData(data, formInfoData);
+      const formData = this.buildFormData(context, data, formInfoData);
       formData['loading'] = 0;
 
       const binding = formBindingData.createFormBindingData(formData);
@@ -132,7 +133,7 @@ export default class WeekGridFormAbility extends FormExtensionAbility {
    * HarmonyOS Form Kit: 将课程数据序列化为 JSON，卡片端用 ArkUI 布局渲染。
    * 对于需要精确 Canvas 渲染的网格，在 FormAbility 端渲染 PixelMap 传给 Image。
    */
-  private buildFormData(data: WeekData, formInfoData: formInfo.FormInfo | null): Record<string, Object> {
+  private buildFormData(context: Context, data: WeekData, formInfoData: formInfo.FormInfo | null): Record<string, Object> {
     const scheme = resolveSchemePublic(data.themeKey, data.isDark);
     const todayDow = new Date().getDay() || 7; // JS: Sun=0 → 7
 
@@ -209,6 +210,7 @@ export default class WeekGridFormAbility extends FormExtensionAbility {
         'coursesJson': JSON.stringify((dayData?.courses || []).map(c => ({
           'id': c.id,
           'courseName': c.courseName,
+          'alias': c.alias ?? '',
           'room': c.room,
           'startNode': c.startNode,
           'step': c.step,
@@ -241,6 +243,8 @@ export default class WeekGridFormAbility extends FormExtensionAbility {
       'schemeJson': JSON.stringify(scheme),
       'daysJson': JSON.stringify(sortedDayData),
       'slotsJson': JSON.stringify(slotsJson),
+      'useAlias': AppPrefs.isWidgetUseAlias(context) ? 1 : 0,
+      'vertPunct': isVertPunctReplace(context) ? 1 : 0,
       'showSeparators': showSeparators ? 1 : 0,
       'gapH': gapH,
       'gapW': gapW,
