@@ -104,6 +104,8 @@ export class FormBindingPayload {
   isToday: number = 1;
   /** 学期状态 — 0 在学期内, 1 未开始, 2 已结束 (两日卡学期外屏幕) */
   semesterStatus: number = 0;
+  /** WeekGrid 最小档标记 — 1 = 今日脸 (无导航钮), 0 = 常规网格 (Android weekGridMinimumTodayData) */
+  minMode: number = 0;
   /** 列头日期显示 — 1 = 显示 (对齐 Android AppPrefs.isShowDate) */
   showDate: number = 1;
 }
@@ -410,11 +412,11 @@ export default class ScheduleWidget extends FormExtensionAbility {
     }
   }
 
-  private async updateToday(formId: string): Promise<void> {
+  private async updateToday(formId: string, minMode: boolean = false): Promise<void> {
     const context = this.context;
     const today = new Date();
     // 日期导航读态 (Android loadDataSync: manualNavigation 抑制最近有课日自动跳转)
-    const manualNav: boolean = hasTodayNavigation(context, formId);
+    const manualNav: boolean = minMode ? false : hasTodayNavigation(context, formId);
     const navTarget: Date | null = manualNav ? todayNavTarget(context, formId, today) : null;
     const data = await this.loadWidgetData(context, navTarget);
     const scheme = resolveSchemePublic(data.themeKey, data.isDark);
@@ -444,6 +446,8 @@ export default class ScheduleWidget extends FormExtensionAbility {
     // 滚动开关 — 死键起活: WidgetBindingPrefs 读 sleepy_prefs/widget_scroll_enabled
     // (对齐 Android AppPrefs.isWidgetScrollEnabled), 卡片侧订阅 payload.scrollEnabled
     payload.scrollEnabled = isWidgetScrollEnabled(context) ? 1 : 0;
+    // WeekGrid 最小档标记 — WeekGridWidgetCard 2*2 档内嵌今日脸用 (Android 同构)
+    payload.minMode = minMode ? 1 : 0;
     // 竖排标点形态 — 卡片侧订阅 payload.vertPunct (让 KEY_VERT_PUNCT 开关在真机生效)
     payload.vertPunct = isVertPunctReplace(context) ? 1 : 0;
     // Populate individual scheme fields for TodayWidgetCard @LocalStorageProp bindings
@@ -648,6 +652,13 @@ export default class ScheduleWidget extends FormExtensionAbility {
   // ═══════════════════════════════════════════════════════════════
   private async updateWeekGrid(formId: string, formDimension: string): Promise<void> {
     const context = this.context;
+    // WeekGrid 最小档 (Android week_grid_small 2x2): 数据 = 最近有课日/今天,
+    // 卡面 = 今日课程脸 (无导航钮, 底部条只亮「+N」胶囊) — 复用 updateToday 全管线。
+    if (parseInt(formDimension) === 2) {
+      await this.updateToday(formId, true);
+      return;
+    }
+
     const data = await this.loadWeekData(context, true);
 
     const scheme = resolveSchemePublic(data.themeKey, data.isDark);

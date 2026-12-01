@@ -337,6 +337,8 @@ export struct TodayWidgetCard {
   @LocalStorageProp('scrollEnabled') scrollEnabled: number = 0;
   /** 内容区实测高 (vp) — FIXED 窗口预算 (Android computeTodayWindow availH 卡面同源) */
   @State listH: number = 0;
+  /** 导航钮开关 — WeekGrid 最小档内嵌今日脸时传 0 (Android pushTodayData receiverClass=null) */
+  navButtons: number = 1;
   private winKey: string = '';
   private winHas: boolean = false;
   private winResult: WindowResult | null = null;
@@ -382,6 +384,7 @@ export struct TodayWidgetCard {
           this.listH = newArea.height as number;
         })
 
+        if (this.navButtons === 1) {
         // 底部日期导航条 — Android configureTodayBar: ◀ 前一天 / 回今天 / ▶ 后一天
         // (回今天仅导航态显示; 「+N」胶囊随 FIXED 窗口移植落地)
         Row() {
@@ -426,6 +429,7 @@ export struct TodayWidgetCard {
         }
         .width('100%')
         .margin({ top: '6vp' })
+        }
       }
       .width('100%')
       .height('100%')
@@ -491,6 +495,7 @@ export struct TodayWidgetCard {
 
   @Builder CourseList() {
     List() {
+      if (this.listH > 0) {
       ForEach(this.windowedCourses(), (course: CourseCardData, index: number) => {
         ListItem() {
           this.CourseRow(course)
@@ -498,6 +503,7 @@ export struct TodayWidgetCard {
         .margin({ bottom: '6vp' })
       }, (course: CourseCardData) => `${course.id}`)
 
+      }
       if (this.scrollEnabled === 1) {
         ListItem() {
           Text($r('app.string.wc_widget_scroll_hint'))
@@ -1230,11 +1236,17 @@ export struct WeekGridWidgetCard {
   /** 长课间行集合 (显示行下标 JSON 数组) 与薄带厚度 — longBreakSpacing 开才非空 */
   @LocalStorageProp('mealRowsJson') mealRowsJson: string = '[]';
   @LocalStorageProp('mealGapExtra') mealGapExtra: number = 24;
+  /** WeekGrid 最小档 — 1 = 内嵌今日脸 (Android weekGridMinimumTodayData) */
+  @LocalStorageProp('minMode') minMode: number = 0;
 
   build() {
     Column() {
       Column() {
-        if (this.loading) {
+        if (this.minMode === 1) {
+          // WeekGrid 最小档 2*2 — 直接内嵌今日课程脸, 仅去导航钮 (Android pushTodayData
+          // receiverClass=null 同构: 数据与脸完全同源, 唯按钮区退场)
+          TodayWidgetCard({ navButtons: 0 })
+        } else if (this.loading) {
           this.LoadingState()
         } else if (!this.hasTable) {
           this.EmptyTableState()
