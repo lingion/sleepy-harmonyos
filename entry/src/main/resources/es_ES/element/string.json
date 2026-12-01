@@ -100,6 +100,7 @@
     {"name": "export_no_table", "value": "No hay horario disponible para exportar"},
     {"name": "export_start_date", "value": "Inicio del semestre %1$s"},
     {"name": "format_wakeup_share", "value": "Texto compartido de WakeUp"},
+    {"name": "format_wakeup_json", "value": "WakeUp JSON"},
     {"name": "holiday_restore", "value": "Restaurar"},
     {"name": "holiday_type_holiday", "value": "Festivo"},
     {"name": "holiday_type_workday", "value": "Día de recuperación"},

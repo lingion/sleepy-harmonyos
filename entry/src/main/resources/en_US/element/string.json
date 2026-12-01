@@ -100,6 +100,7 @@
     {"name": "export_no_table", "value": "No schedule available to export"},
     {"name": "export_start_date", "value": "Term starts %1$s"},
     {"name": "format_wakeup_share", "value": "WakeUp share text"},
+    {"name": "format_wakeup_json", "value": "WakeUp JSON"},
     {"name": "holiday_restore", "value": "Restore"},
     {"name": "holiday_type_holiday", "value": "Public holiday"},
     {"name": "holiday_type_workday", "value": "Make-up workday"},

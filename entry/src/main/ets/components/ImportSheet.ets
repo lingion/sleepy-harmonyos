@@ -874,7 +874,7 @@ export struct ImportSheet {
         Text($r('app.string.import_supported_formats')).fontSize(13).fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSurface).margin({ bottom: 6 });
         this.FormatRow($r('app.string.format_wakeup_share'), $r('app.string.cmp_wakeup_hint'), ImportFormat.WAKEUP_SHARE);
-        this.FormatRow('WakeUp JSON', $r('app.string.format_json_desc'), ImportFormat.WAKEUP_JSON);
+        this.FormatRow($r('app.string.format_wakeup_json'), $r('app.string.format_json_desc'), ImportFormat.WAKEUP_JSON);
         this.FormatRow($r('app.string.format_ics'), $r('app.string.format_ics_desc'), ImportFormat.ICS);
         this.FormatRow($r('app.string.format_csv'), $r('app.string.format_csv_desc'), ImportFormat.CSV);
         this.FormatRow($r('app.string.format_html'), $r('app.string.format_html_desc'), ImportFormat.HTML);

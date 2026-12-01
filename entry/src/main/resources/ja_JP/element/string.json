@@ -100,6 +100,7 @@
     {"name": "export_no_table", "value": "エクスポート可能な時間割がありません"},
     {"name": "export_start_date", "value": "学期開始 %1$s"},
     {"name": "format_wakeup_share", "value": "WakeUp 共有テキスト"},
+    {"name": "format_wakeup_json", "value": "WakeUp JSON"},
     {"name": "holiday_restore", "value": "元に戻す"},
     {"name": "holiday_type_holiday", "value": "祝日"},
     {"name": "holiday_type_workday", "value": "振替出勤日"},

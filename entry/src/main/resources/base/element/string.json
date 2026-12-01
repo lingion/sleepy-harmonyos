@@ -117,6 +117,7 @@
     {"name": "export_no_table", "value": "暂无可导出的课表"},
     {"name": "export_start_date", "value": "开学 %1$s"},
     {"name": "format_wakeup_share", "value": "WakeUp 分享文本"},
+    {"name": "format_wakeup_json", "value": "WakeUp JSON"},
     {"name": "holiday_restore", "value": "恢复"},
     {"name": "holiday_type_holiday", "value": "法定节假日"},
     {"name": "holiday_type_workday", "value": "补班日"},
