@@ -55,7 +55,7 @@ export class JwShsmuCaptureCalendar {
   }
 
   static resolve(root: Record<string, Object>): CalendarDate | null {
-    if (!('sleepyShsmuCapture' in root)) {
+    if (root['sleepyShsmuCapture'] === undefined) {
       return SHSMU_REFERENCE_DATE;
     }
     if (root['sleepyShsmuCapture'] !== true) {

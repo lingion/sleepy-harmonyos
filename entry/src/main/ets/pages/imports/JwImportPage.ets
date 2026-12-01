@@ -25,6 +25,9 @@ import { ScheduleRepository } from '../../model/ScheduleRepository';
 import { CourseSelectionSheet, CourseSelectionResult } from '../../components/CourseSelectionSheet';
 import { STORAGE_KEY_IS_DARK } from '../../theme/Theme';
 import { touchRecentJwSchool } from '../../jw/RecentJwSchoolsPrefs';
+import { ImportDraftEntity } from '../../model/ImportDraftData';
+import { DRAFT_PHASE_WEBVIEW_LOGIN, DRAFT_PHASE_CONFIGURE_CONFIRM,
+  JwImportDraftCodec, JwImportDraftSnapshot, JwImportDraftPeriod } from '../../jw/JwImportDraft';
 import { promptAction } from '@kit.ArkUI';
 import { router } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
@@ -70,6 +73,12 @@ struct JwImportPage {
   @State statusMsg: string = "";
   @State importFinished: boolean = false;
   @State catalogNoticeSchool: JwSchoolInfo | null = null;
+  // ── 导入草稿 (issue#39) — 对齐 Android JwImportActivity draftId / exitDraftState.activeImport ──
+  @State draftId: string = "";
+  /** Android exitDraftState.activeImport: 选校/解析出课/恢复草稿后置位, 返回键走三选退出 */
+  @State activeImport: boolean = false;
+  /** 三选退出确认框 — 对齐 Android ExitDraftConfirmationDialog */
+  @State showExitConfirm: boolean = false;
   // 深色模式 — 勾选弹窗要跟随全局主题
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
 
@@ -104,6 +113,13 @@ struct JwImportPage {
 
   aboutToAppear(): void {
     this.initDatabaseAndSchools();
+    // 恢复草稿入口 — 对齐 Android JwImportActivity LaunchedEffect(incomingDraftId)
+    const params = router.getParams() as Record<string, Object> | undefined;
+    const incomingDraftId: string = params !== undefined && params !== null
+      ? ((params['draftId'] as string) ?? '') : '';
+    if (incomingDraftId.length > 0) {
+      this.restoreDraft(incomingDraftId);
+    }
   }
 
   aboutToDisappear(): void {
@@ -138,6 +154,171 @@ struct JwImportPage {
     }
   }
 
+  // ─── 导入草稿 (issue#39) — 对齐 Android JwImportActivity checkpoint/exit/restore ───
+
+  /** 当前导入进度快照 — 对齐 Android currentDraftSnapshot; 无校时返回 null */
+  private buildSnapshot(): JwImportDraftSnapshot | null {
+    const periods: JwImportDraftPeriod[] = [];
+    for (const r of this.configRows) {
+      const p: JwImportDraftPeriod = { node: r.node, start: r.start, end: r.end };
+      periods.push(p);
+    }
+    if (this.parsedSchool === null) {
+      return null;
+    }
+    const snapshot: JwImportDraftSnapshot = {
+      school: this.parsedSchool,
+      courses: this.parsedCourses,
+      periods: periods,
+      termStartDate: this.configStartDate,
+      tableName: '',
+      smartConfigJson: '',
+      phase: this.stage === Stage.ConfigureConfirm ? DRAFT_PHASE_CONFIGURE_CONFIRM : DRAFT_PHASE_WEBVIEW_LOGIN,
+      termWeekCount: 0,
+      termWeekText: null,
+      datedCourseOrigin: '',
+      importSourceJson: '',
+      selectedSgAdapterId: '',
+      comboScheduleJson: ''
+    };
+    return snapshot;
+  }
+
+  /** Android checkpointDraft: 草稿已存在时, 配置字段变更即落盘 */
+  private checkpointDraft(): void {
+    if (this.draftId.length === 0 || !this.db) {
+      return;
+    }
+    this.persistSnapshot(this.draftId, false);
+  }
+
+  /** Android handleExitChoice(KeepDraft): 无草稿先建, 有草稿即更新, 然后返回 */
+  private keepDraftAndExit(): void {
+    const id: string = this.draftId.length > 0 ? this.draftId : util.generateRandomUUID(true);
+    this.draftId = id;
+    this.persistSnapshot(id, true);
+  }
+
+  /** 落盘快照 — keep=true 时完成后返回上一页(Android KeepDraft → finish) */
+  private async persistSnapshot(id: string, keep: boolean): Promise<void> {
+    let ok: boolean = false;
+    try {
+      if (!this.db) {
+        this.db = await SleepyDatabase.init(getContext(this));
+      }
+      const snapshot = this.buildSnapshot();
+      if (snapshot === null) {
+        return;
+      }
+      const repo = new ScheduleRepository(this.db);
+      const payload: string = JwImportDraftCodec.toJson(snapshot);
+      const existing = await repo.getImportDraft(id);
+      const entity = new ImportDraftEntity({
+        id: id,
+        sourceType: 'jw',
+        sourceUrl: snapshot.school.url,
+        payloadJson: payload,
+        createdAt: existing !== null ? existing.createdAt : Date.now(),
+        updatedAt: Date.now()
+      });
+      if (existing !== null) {
+        await repo.updateImportDraft(entity);
+      } else {
+        await repo.saveImportDraft(entity);
+      }
+      ok = true;
+    } catch (e) {
+      console.error(`[JwImport] persistSnapshot failed: ${e}`);
+    } finally {
+      if (keep) {
+        router.back();
+      }
+      this.showExitConfirm = false;
+    }
+    void ok;
+  }
+
+  /** Android handleExitChoice(DeleteDraft): 有草稿先删, 然后返回 */
+  private async deleteDraftAndExit(): Promise<void> {
+    try {
+      if (this.draftId.length > 0 && this.db) {
+        const repo = new ScheduleRepository(this.db);
+        await repo.deleteImportDraft(this.draftId);
+        this.draftId = '';
+      }
+    } catch (e) {
+      console.error(`[JwImport] deleteDraftAndExit failed: ${e}`);
+    }
+    this.showExitConfirm = false;
+    router.back();
+  }
+
+  /** Android requestExit: 活跃导入 → 三选确认; 否则直接返回 */
+  private requestExit(): void {
+    if (this.activeImport) {
+      this.showExitConfirm = true;
+    } else {
+      router.back();
+    }
+  }
+
+  /** Android LaunchedEffect(incomingDraftId): 载入草稿并按 phase 续做 */
+  private async restoreDraft(draftId: string): Promise<void> {
+    try {
+      const db = await SleepyDatabase.init(getContext(this));
+      this.db = db;
+      const repo = new ScheduleRepository(db);
+      const entity = await repo.getImportDraft(draftId);
+      if (entity === null) {
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_drafts_empty'));
+        return;
+      }
+      const snapshot: JwImportDraftSnapshot | null = JwImportDraftCodec.fromJson(entity.payloadJson);
+      if (snapshot === null) {
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_drafts_empty'));
+        return;
+      }
+      this.draftId = draftId;
+      this.parsedSchool = snapshot.school;
+      this.selectedSchool = snapshot.school;
+      this.parsedCourses = snapshot.courses;
+      this.configStartDate = snapshot.termStartDate;
+      const rows: ImportTimeSlotRow[] = [];
+      for (const p of snapshot.periods) {
+        const row: ImportTimeSlotRow = new ImportTimeSlotRow();
+        row.node = p.node;
+        row.start = p.start;
+        row.end = p.end;
+        rows.push(row);
+      }
+      this.configRows = rows;
+      this.activeImport = true;
+      if (snapshot.courses.length > 0) {
+        this.selectedCourses = this.jwViewModel.toCourseEntities(snapshot.courses, 1, '#FF6750A4');
+        this.stage = Stage.ConfigureConfirm;
+        this.showConfigDialog();
+      } else {
+        this.stage = Stage.WebViewLogin;
+      }
+    } catch (e) {
+      console.error(`[JwImport] restoreDraft failed: ${e}`);
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_drafts_empty'));
+    }
+  }
+
+  /** Android completeImport: 导入成功即删草稿 */
+  private async completeImport(): Promise<void> {
+    try {
+      if (this.draftId.length > 0 && this.db) {
+        const repo = new ScheduleRepository(this.db);
+        await repo.deleteImportDraft(this.draftId);
+        this.draftId = '';
+      }
+    } catch (e) {
+      console.error(`[JwImport] completeImport failed: ${e}`);
+    }
+  }
+
   // ─── 学校选择回调（完整保留 Kotlin onSchoolSelected）───
   private onSchoolSelected = (school: JwSchoolInfo): void => {
     const protocolSupported = this.jwViewModel.supportsProtocol(school.type);
@@ -146,6 +327,7 @@ struct JwImportPage {
       return;
     }
     this.selectedSchool = school;
+    this.activeImport = true;
     this.stage = Stage.WebViewLogin;
     this.errorMsg = "";
   };
@@ -182,6 +364,8 @@ struct JwImportPage {
       // 不直接落库，进配置确认页（完整保留 Kotlin 逻辑）
       this.parsedCourses = courses;
       this.parsedSchool = school;
+      // Android L705 — 解析出课即视为活跃导入, 返回键走三选退出
+      this.activeImport = true;
 
       // 根据课程实际节次数生成行；
       // 如果 WebView 抓到 periods 则预填，否则空行让用户填
@@ -270,6 +454,8 @@ struct JwImportPage {
               .onChange((value: string) => {
                 this.configStartDate = value;
                 this.confirmError = "";
+                // Android checkpointDraft: 草稿进行中时, 配置字段变更即落盘
+                this.checkpointDraft();
               })
           }
           .width('100%')
@@ -305,6 +491,8 @@ struct JwImportPage {
                   newRows[index] = { node: oldRow.node, start: value, end: oldRow.end };
                   this.configRows = newRows;
                   this.confirmError = "";
+                  // Android checkpointDraft: 草稿进行中时, 配置字段变更即落盘
+                  this.checkpointDraft();
                 })
 
               Text("~")
@@ -326,6 +514,8 @@ struct JwImportPage {
                   newRows[index] = { node: oldRow.node, start: oldRow.start, end: value };
                   this.configRows = newRows;
                   this.confirmError = "";
+                  // Android checkpointDraft persistence fires on each config field change
+                  this.checkpointDraft();
                 })
             }
             .width('100%')
@@ -505,6 +695,8 @@ struct JwImportPage {
         touchRecentJwSchool(school);
       }
       this.statusMsg = getContext(this).resourceManager.getStringSync($r('app.string.jw_import_success', entities.length));
+      // Android completeImport — 导入成功即删除进行中的草稿
+      await this.completeImport();
       this.importFinished = true;
 
       // 延迟后自动返回（对应 Kotlin LaunchedEffect → finish()）
@@ -545,8 +737,8 @@ struct JwImportPage {
           viewModel: this.jwViewModel,
           onSchoolSelected: this.onSchoolSelected,
           onBack: () => {
-            // 路由返回
-            router.back();
+            // Android onBackPressed → requestExit: 活跃导入走三选退出, 否则直接返回
+            this.requestExit();
           }
         })
       } else if (this.stage === Stage.WebViewLogin) {
@@ -556,8 +748,8 @@ struct JwImportPage {
             school: this.selectedSchool,
             onHtmlCaptured: this.onHtmlCaptured,
             onBack: () => {
-              this.stage = Stage.SelectSchool;
-              this.errorMsg = "";
+              // Android WebView 阶段返回键 → requestExit (三选退出 / 直接返回)
+              this.requestExit();
             }
           })
         } else {
@@ -662,6 +854,47 @@ struct JwImportPage {
         .alignItems(HorizontalAlign.Center)
         .backgroundColor('#99000000')
         .onClick(() => { this.catalogNoticeSchool = null; })
+      }
+
+      // ── 三选退出确认 (对齐 Android ExitDraftConfirmationDialog) ──
+      if (this.showExitConfirm) {
+        Column() {
+          Column() {
+            Text($r('app.string.jw_import_exit_title'))
+              .fontSize(SleepyTypography.titleMedium.fontSize)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(IMPORT_PAGE_COLORS.onSurface)
+            Text($r('app.string.jw_import_exit_message'))
+              .fontSize(SleepyTypography.bodyMedium.fontSize)
+              .fontColor(IMPORT_PAGE_COLORS.onSurfaceVariant)
+              .margin({ top: 8 })
+            Button($r('app.string.jw_import_exit_delete_draft'))
+              .width('100%').height(40).borderRadius(14).margin({ top: 16 })
+              .backgroundColor(IMPORT_PAGE_COLORS.errorContainer)
+              .fontColor(IMPORT_PAGE_COLORS.onErrorContainer)
+              .onClick(() => { this.deleteDraftAndExit(); })
+            Button($r('app.string.jw_import_exit_continue'))
+              .width('100%').height(40).borderRadius(14).margin({ top: 8 })
+              .backgroundColor(IMPORT_PAGE_COLORS.primary)
+              .fontColor(IMPORT_PAGE_COLORS.onPrimary)
+              .onClick(() => { this.showExitConfirm = false; })
+            Button($r('app.string.jw_import_exit_keep_draft'))
+              .width('100%').height(40).borderRadius(14).margin({ top: 8 })
+              .backgroundColor(IMPORT_PAGE_COLORS.secondaryContainer)
+              .fontColor(IMPORT_PAGE_COLORS.onSecondaryContainer)
+              .onClick(() => { this.keepDraftAndExit(); })
+          }
+          .alignItems(HorizontalAlign.Start)
+          .padding(20)
+          .borderRadius(16)
+          .backgroundColor(IMPORT_PAGE_COLORS.surfaceContainerHigh)
+          .width('86%')
+        }
+        .width('100%').height('100%')
+        .justifyContent(FlexAlign.Center)
+        .alignItems(HorizontalAlign.Center)
+        .backgroundColor('#99000000')
+        .onClick(() => { this.showExitConfirm = false; })
       }
 
       // ── 逐组勾选弹窗 (对齐 Android JwImportActivity.kt CourseSelectionSheet 分支) ──

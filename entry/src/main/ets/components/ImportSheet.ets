@@ -16,10 +16,21 @@ import { WakeUpColorScheme, SleepyThemeContext, colors } from '../theme/Theme';
 import { parseSchedule, ParseResult } from '../parser/ScheduleParser';
 import { ParsedPeriodTable } from '../parser/SleepyNativeParser';
 import { CourseSelectionSheet, CourseSelectionResult } from './CourseSelectionSheet';
+import { ImportDraftSheet, ImportDraftItem } from './ImportDraftSheet';
 import { picker, fileIo } from '@kit.CoreFileKit';
+import { pasteboard } from '@kit.BasicServicesKit';
+import { router } from '@kit.ArkUI';
+import { JwImportDraftCodec, JwImportDraftSnapshot } from '../jw/JwImportDraft';
+import { ImportDraftEntity } from '../model/ImportDraftData';
 
-/** 导入模式 — 对齐 Android ImportApplyMode */
-enum ImportApplyMode { NEW_TABLE, REPLACE_CURRENT, APPEND_NON_CONFLICT }
+/** 导入模式 — 对齐 Android ImportApplyMode (五模式) */
+enum ImportApplyMode { NEW_TABLE, REPLACE_CURRENT, APPEND_NON_CONFLICT, APPEND_AS_NEW, APPEND_ALL }
+
+/**
+ * 导入格式标识 — 对齐 Android ImportSheet.kt ImportFormat,
+ * 对应"支持格式"列表的 6 行, 详情弹窗按它取文案。
+ */
+enum ImportFormat { WAKEUP_SHARE, WAKEUP_JSON, ICS, CSV, HTML, PLAIN }
 
 /** 课程冲突 */
 interface CourseConflict { incoming: CourseEntity; existing: CourseEntity; }
@@ -68,6 +79,12 @@ export struct ImportSheet {
   @Prop visible: boolean = false;
   @State textExpanded: boolean = false;
   @State inputText: string = '';
+  /** 格式详情弹窗当前展示的格式 — 对齐 Android detailFormat (null = 关闭) */
+  @State detailFormat: ImportFormat | null = null;
+  /** 草稿箱开关 — 对齐 Android showDrafts */
+  @State showDrafts: boolean = false;
+  /** 草稿列表 — 对齐 Android drafts (MainActivity observeAll 订阅) */
+  @State drafts: ImportDraftItem[] = [];
   @State loading: boolean = false;
   @State errorMsg: string = '';
   @State preview: ImportPreview | null = null;
@@ -112,6 +129,7 @@ export struct ImportSheet {
     this.textExpanded = false;
     this.loading = false;
     this.showConfirm = false;
+    this.detailFormat = null;
     this.pendingSelection = null;
     this.pendingSelectionCourses = [];
     this.showCourseSelection = false;
@@ -123,6 +141,7 @@ export struct ImportSheet {
       // 页面创建时就带着外部文本(@Watch 不触发初始值, 这里补一次) → 直接解析进导入预览
       this.buildPreview(this.externalText);
     }
+    this.reloadDrafts();
   }
 
   /**
@@ -356,6 +375,52 @@ export struct ImportSheet {
     } finally { this.loading = false; }
   }
 
+  // ════════════════ 导入草稿箱 — 对齐 Android ImportSheet 草稿入口 + MainActivity 装配 ════════════════
+
+  /** 载入草稿列表 — 对齐 Android MainActivity: observeAll → JwImportDraftCodec.fromJson 映射 */
+  async reloadDrafts(): Promise<void> {
+    try {
+      const repo = new ScheduleRepository(await SleepyDatabase.init(getContext(this)));
+      const entities: ImportDraftEntity[] = await repo.getAllImportDrafts();
+      const items: ImportDraftItem[] = [];
+      const coursesLabel: string =
+        getContext(this).resourceManager.getStringSync($r('app.string.import_courses'));
+      for (const entity of entities) {
+        const snapshot: JwImportDraftSnapshot | null = JwImportDraftCodec.fromJson(entity.payloadJson);
+        if (snapshot === null) {
+          continue;
+        }
+        const item: ImportDraftItem = {
+          id: entity.id,
+          name: snapshot.tableName.trim().length > 0 ? snapshot.tableName : snapshot.school.name,
+          details: `${snapshot.courses.length} ${coursesLabel}`
+        };
+        items.push(item);
+      }
+      this.drafts = items;
+    } catch (e) {
+      console.error('ImportSheet: reloadDrafts failed', e);
+    }
+  }
+
+  /** 恢复草稿 — 对齐 Android onRestoreDraft: 带 EXTRA_DRAFT_ID 进教务导入流程 */
+  private restoreDraft(id: string): void {
+    this.showDrafts = false;
+    if (this.onDismiss) this.onDismiss();
+    router.pushUrl({ url: 'pages/imports/JwImportPage', params: { draftId: id } });
+  }
+
+  /** 删除草稿 — 对齐 Android onDeleteDraft */
+  private async deleteDraft(id: string): Promise<void> {
+    try {
+      const repo = new ScheduleRepository(await SleepyDatabase.init(getContext(this)));
+      await repo.deleteImportDraft(id);
+      await this.reloadDrafts();
+    } catch (e) {
+      console.error('ImportSheet: deleteDraft failed', e);
+    }
+  }
+
   /** 用户在预览框选了模式 → 弹二次确认 */
   private chooseMode(mode: ImportApplyMode): void {
     this.pendingMode = mode;
@@ -365,10 +430,12 @@ export struct ImportSheet {
   /**
    * 确认对话框校验 + 执行导入 — 对齐 Android ImportConfirmDialog.onConfirm + applyImportPreview。
    *
-   * 三种模式:
+   * 五种模式(对齐 Android applyImportPreview):
    *   - NEW_TABLE          → applyNewTableImport: 新建课表, 可带作息表, 保留来源元数据
    *   - REPLACE_CURRENT    → 覆盖目标表的课程, 保留课表自身设置
-   *   - APPEND_NON_CONFLICT → appendImportedCourses: 只加不冲突的, 并扩展目标表作息
+   *   - APPEND_NON_CONFLICT → applyAppendImport(false): 只加不冲突的, 并扩展目标表作息
+   *   - APPEND_AS_NEW      → applyAppendAsNewImport: 当前表老课+无冲突导入课合并进新课表
+   *   - APPEND_ALL         → applyAppendImport(true): 冲突/闸门全部放行, 冲突课也入库
    */
   async applyImport(): Promise<void> {
     // 校验 — 文案对齐 strings.xml
@@ -412,8 +479,12 @@ export struct ImportSheet {
         await repo.replaceCourses(p.targetTableId, tagged, p.groupIdsAuthoritative);
       } else if (this.pendingMode === ImportApplyMode.NEW_TABLE) {
         await this.applyNewTableImport(repo, p, timeJson);
-      } else { // APPEND_NON_CONFLICT
-        await this.applyAppendImport(repo, p, timeJson);
+      } else if (this.pendingMode === ImportApplyMode.APPEND_AS_NEW) {
+        // Android AppendAsNew: 当前课表 + 导入数据合并 → 新课表(用户命名), 完成后切为默认表
+        await this.applyAppendAsNewImport(repo, p, timeJson);
+      } else { // APPEND_NON_CONFLICT / APPEND_ALL
+        // Android AppendAll: 冲突/闸门全部放行 — 冲突课也一并追加进当前课表
+        await this.applyAppendImport(repo, p, timeJson, this.pendingMode === ImportApplyMode.APPEND_ALL);
       }
       if (this.onImported) this.onImported();
       this.preview = null;
@@ -520,15 +591,22 @@ export struct ImportSheet {
   }
 
   /**
-   * 追加到目标课表 — 对齐 Android appendImportedCourses。
+   * 追加到目标课表 — 对齐 Android applyImportPreview 的 AppendNonConflict / AppendAll 两分支。
    *
-   * 只加不冲突的课程; 目标表没绑共享作息表时, 作息扩展到能容纳所有导入课程。
+   * appendConflicts=false → 只加不冲突的课程; 目标表没绑共享作息表时, 作息扩展到能容纳所有导入课程。
+   * appendConflicts=true (AppendAll) → 冲突/闸门全部放行, 冲突课也入库(用户明确要的就是全部)。
    */
-  private async applyAppendImport(repo: ScheduleRepository, p: ImportPreview, confirmedTimeJson: string): Promise<void> {
+  private async applyAppendImport(repo: ScheduleRepository, p: ImportPreview,
+    confirmedTimeJson: string, appendConflicts: boolean): Promise<void> {
     const existing = await repo.getCourses(p.targetTableId);
-    const clean: CourseEntity[] = selectIncoming(p.courses, existing, false, confirmedTimeJson);
+    const clean: CourseEntity[] = selectIncoming(p.courses, existing, appendConflicts, confirmedTimeJson);
     if (clean.length === 0) {
-      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_all_conflict'));
+      // Android AppendAll 空输入报 import_content_empty; AppendNonConflict 报 import_all_conflict
+      if (appendConflicts) {
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_content_empty'));
+      } else {
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_all_conflict'));
+      }
       return;
     }
     const target = await repo.getTable(p.targetTableId);
@@ -582,6 +660,86 @@ export struct ImportSheet {
   }
 
   /**
+   * 追加为新课表 — 对齐 Android applyImportPreview 的 AppendAsNew 分支。
+   *
+   * 当前课表老课 + 无冲突导入课 合并存入一张新课表(用户命名), 完成后切为默认表:
+   *   - maxWeek = 解析端声明 > 0 ? 声明值 : 老表 maxWeek(缺省 20) — Android 同公式
+   *   - 节次数 = 确认后的作息行数(缺省老表/12)
+   *   - 新表不带来源元数据、不建作息表(Android AppendAsNew 不做这两件事)
+   *   - 冲突导入课被过滤, 老课全量保留 — 合并是新建课表, 用户明确要的就是并集
+   *   - groupId: 权威分区 → insertCoursesKeepingGroups 保组; 否则 insertCourses 按课名归并
+   */
+  private async applyAppendAsNewImport(repo: ScheduleRepository, p: ImportPreview,
+    confirmedTimeJson: string): Promise<void> {
+    const base = p.targetTableId > 0 ? await repo.getTable(p.targetTableId) : null;
+    const existing: CourseEntity[] = base !== null ? await repo.getCourses(base.id) : [];
+    // Android cleanIncoming: 只滤冲突, 不做三层闸门剔除(Android v7.10.16j 同规, 闸门只提示)
+    const clean: CourseEntity[] = selectIncoming(p.courses, existing, false, confirmedTimeJson);
+
+    const tables = await repo.getAllTables();
+    const periodTables = await repo.getAllPeriodTables();
+    const rows: TimeSlotRow[] = parseTimeSlotRows(confirmedTimeJson);
+    let nodes: number = 0;
+    for (const r of rows) {
+      if (r.node > nodes) nodes = r.node;
+    }
+    if (nodes <= 0) {
+      nodes = base !== null ? base.nodesPerDay : 12;
+    }
+    // Android: maxWeek = if (incoming.maxWeek > 0) incoming.maxWeek else base?.maxWeek ?: 20
+    const maxWeek: number = p.maxWeek > 0 ? p.maxWeek : (base !== null ? base.maxWeek : 20);
+
+    const tableName: string = this.confirmedTableName.trim()
+      || getContext(this).resourceManager.getStringSync($r('app.string.default_table_name'));
+    const t = new TimeTableEntity({
+      name: this.uniqueName(tableName, tables.map((x: TimeTableEntity): string => x.name)
+        .concat(periodTables.map((x: PeriodTableEntity): string => x.name))),
+      startDate: this.confirmedStartDate,
+      maxWeek: maxWeek,
+      nodesPerDay: nodes,
+      timeJson: confirmedTimeJson,
+      color: base ? base.color : '#FF6750A4',
+      isDefault: false
+    });
+
+    const newId = await repo.insertTable(t);
+    // 当前课表原课 + 导入课程合并导入新课表(Android 全量合并入库, 老课全量保留)
+    // 注意: 老课重插必须置 id=0 重新分配行号(对齐 Android copy(id = 0, tableId = newTableId))
+    const oldTagged: CourseEntity[] = existing.map((c: CourseEntity): CourseEntity => {
+      const tagged: CourseEntity = new CourseEntity({
+        id: 0, groupId: c.groupId, tableId: newId, courseName: c.courseName,
+        teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
+        startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
+        type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+        isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
+        startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
+        fixedDate: c.fixedDate
+      });
+      return tagged;
+    });
+    const cleanTagged: CourseEntity[] = clean.map((c: CourseEntity): CourseEntity => {
+      const tagged: CourseEntity = new CourseEntity({
+        id: 0, groupId: c.groupId, tableId: newId, courseName: c.courseName,
+        teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
+        startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
+        type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+        isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
+        startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
+        fixedDate: c.fixedDate
+      });
+      return tagged;
+    });
+    // Android AppendAsNew: groupId 权威时仅对导入课保组、老课照原样保组 —
+    // 合并列表一次落库, 保组走 insertCoursesKeepingGroups, 非权威走 insertCourses 按课名归并
+    if (p.groupIdsAuthoritative) {
+      await repo.insertCoursesKeepingGroups(oldTagged.concat(cleanTagged));
+    } else {
+      await repo.insertCourses(oldTagged.concat(cleanTagged));
+    }
+    await repo.setDefault(newId);
+  }
+
+  /**
    * 组合作息 JSON 是否可用 — 对齐 Android usableComboScheduleJson。
    * 组合规则与确认后的作息不兼容时丢弃组合(课程仍按基准作息导入), 不阻断整个导入。
    */
@@ -623,6 +781,8 @@ export struct ImportSheet {
         if (this.preview) { this.PreviewDialog(); }
         // 二次确认对话框
         if (this.showConfirm) { this.ConfirmDialog(); }
+        // 格式详情弹窗 — 对齐 Android detailFormat 非空时挂载 FormatDetailDialog
+        if (this.detailFormat !== null) { this.FormatDetailDialog(); }
         // 逐组勾选弹窗 — 对齐 Android ImportSheet.kt 663-681 的 pendingSelection 分支
         if (this.showCourseSelection) {
           CourseSelectionSheet({
@@ -631,6 +791,17 @@ export struct ImportSheet {
             isDark: this.isDark,
             onConfirm: (result: CourseSelectionResult) => { this.onCourseSelectionConfirmed(result); },
             onDismiss: () => { this.onCourseSelectionDismissed(); }
+          });
+        }
+        // 导入草稿箱 — 对齐 Android ImportDraftSheet (showDrafts 时挂载)
+        if (this.showDrafts) {
+          ImportDraftSheet({
+            visible: true,
+            drafts: this.drafts,
+            isDark: this.isDark,
+            onRestore: (id: string) => { this.restoreDraft(id); },
+            onDelete: (id: string) => { this.deleteDraft(id); },
+            onDismiss: () => { this.showDrafts = false; }
           });
         }
       }
@@ -642,12 +813,24 @@ export struct ImportSheet {
   @Builder
   SheetBody() {
     Column() {
-      // Header — cmp_import_sheet_title + cmp_import_flow_hint
+      // Header — cmp_import_sheet_title + 草稿箱图标(Inventory2 同位) + 关闭
       Row() {
         Text($r('app.string.cmp_import_sheet_title')).fontSize(20).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
+        // 草稿箱 — 对齐 Android 标题栏 Inventory2 IconButton (2026-09-16 用户: 带盖收纳箱)
+        Row() {
+          SymbolGlyph($r('sys.symbol.doc_text')).fontSize(18)
+            .fontColor([colors(this.isDark).onPrimaryContainer]);
+        }
+        .width(40).height(40).borderRadius(20)
+        .backgroundColor(colors(this.isDark).primaryContainer)
+        .justifyContent(FlexAlign.Center)
+        .onClick(() => {
+          this.reloadDrafts().then(() => { this.showDrafts = true; });
+        });
         Image($r('sys.symbol.xmark')).width(24).height(24).fillColor(colors(this.isDark).onSurfaceVariant)
-          .onClick(() => { if (this.onDismiss) this.onDismiss(); });
+          .onClick(() => { if (this.onDismiss) this.onDismiss(); })
+          .margin({ left: 12 });
       }.padding(20);
       Text($r('app.string.cmp_import_flow_hint')).fontSize(13)
         .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 20, bottom: 12 });
@@ -686,16 +869,16 @@ export struct ImportSheet {
       // 文件导入 — import_file
       this.MethodRow($r('sys.symbol.folder'), $r('app.string.import_file'), () => { this.importFile(); });
 
-      // 支持格式说明 — import_supported_formats + 6 FormatRow
+      // 支持格式说明 — import_supported_formats + 6 FormatRow (每行带 ⓘ 详情入口)
       Column() {
         Text($r('app.string.import_supported_formats')).fontSize(13).fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSurface).margin({ bottom: 6 });
-        this.FormatRow($r('app.string.format_wakeup_share'), $r('app.string.cmp_wakeup_hint'));
-        this.FormatRow('WakeUp JSON', $r('app.string.format_json_desc'));
-        this.FormatRow($r('app.string.format_ics'), $r('app.string.format_ics_desc'));
-        this.FormatRow($r('app.string.format_csv'), $r('app.string.format_csv_desc'));
-        this.FormatRow($r('app.string.format_html'), $r('app.string.format_html_desc'));
-        this.FormatRow($r('app.string.format_plain'), $r('app.string.cmp_plain_format_hint'));
+        this.FormatRow($r('app.string.format_wakeup_share'), $r('app.string.cmp_wakeup_hint'), ImportFormat.WAKEUP_SHARE);
+        this.FormatRow($r('app.string.format_wakeup_json'), $r('app.string.format_json_desc'), ImportFormat.WAKEUP_JSON);
+        this.FormatRow($r('app.string.format_ics'), $r('app.string.format_ics_desc'), ImportFormat.ICS);
+        this.FormatRow($r('app.string.format_csv'), $r('app.string.format_csv_desc'), ImportFormat.CSV);
+        this.FormatRow($r('app.string.format_html'), $r('app.string.format_html_desc'), ImportFormat.HTML);
+        this.FormatRow($r('app.string.format_plain'), $r('app.string.cmp_plain_format_hint'), ImportFormat.PLAIN);
       }
       .width('100%').padding(14).margin(16).borderRadius(16)
       .backgroundColor(colors(this.isDark).surfaceContainer);
@@ -712,16 +895,154 @@ export struct ImportSheet {
     }.padding(16).onClick(onClick);
   }
 
+  /**
+   * 格式行 — 对齐 Android FormatRow: 名称+描述+行尾信息图标,
+   * 点击图标打开 FormatDetailDialog (Android L667-704)。
+   */
   @Builder
-  FormatRow(name: ResourceStr, desc: ResourceStr) {
+  FormatRow(name: ResourceStr, desc: ResourceStr, format: ImportFormat) {
     Row() {
       Text('•').fontSize(12).fontColor(colors(this.isDark).primary).margin({ right: 8 });
       Text(name).fontSize(12).fontWeight(FontWeight.Medium)
         .fontColor(colors(this.isDark).onSurface).width(100);
-      Text(desc).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+      Text(desc).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).layoutWeight(1);
+      SymbolGlyph($r('sys.symbol.info_circle')).fontSize(16)
+        .fontColor([colors(this.isDark).onSurfaceVariant])
+        .margin({ left: 6 })
+        .onClick(() => { this.detailFormat = format; });
     }.width('100%').margin({ top: 3, bottom: 3 });
   }
 
+  // ──────────── 格式详情弹窗 — 对齐 Android FormatDetailDialog (L721-890) ────────────
+
+  /** 格式名资源 — 6 格式逐一映射(Android titleRes when 分支) */
+  private formatNameRes(f: ImportFormat | null): Resource {
+    if (f === ImportFormat.WAKEUP_SHARE) { return $r('app.string.format_wakeup_share'); }
+    if (f === ImportFormat.WAKEUP_JSON) { return $r('app.string.format_wakeup_json'); }
+    if (f === ImportFormat.ICS) { return $r('app.string.format_ics'); }
+    if (f === ImportFormat.CSV) { return $r('app.string.format_csv'); }
+    if (f === ImportFormat.HTML) { return $r('app.string.format_html'); }
+    return $r('app.string.format_plain');
+  }
+
+  /** "什么时候用"资源 — Android whenRes when 分支 */
+  private formatWhenRes(f: ImportFormat | null): Resource {
+    if (f === ImportFormat.WAKEUP_SHARE) { return $r('app.string.format_wakeup_share_when'); }
+    if (f === ImportFormat.WAKEUP_JSON) { return $r('app.string.format_wakeup_json_when'); }
+    if (f === ImportFormat.ICS) { return $r('app.string.format_ics_when'); }
+    if (f === ImportFormat.CSV) { return $r('app.string.format_csv_when'); }
+    if (f === ImportFormat.HTML) { return $r('app.string.format_html_when'); }
+    return $r('app.string.format_plain_when');
+  }
+
+  /** "识别要求"数组资源 id — Android specRes when 分支 */
+  private formatSpecId(f: ImportFormat | null): number {
+    if (f === ImportFormat.WAKEUP_SHARE) { return $r('app.strarray.format_wakeup_share_spec').id; }
+    if (f === ImportFormat.WAKEUP_JSON) { return $r('app.strarray.format_wakeup_json_spec').id; }
+    if (f === ImportFormat.ICS) { return $r('app.strarray.format_ics_spec').id; }
+    if (f === ImportFormat.CSV) { return $r('app.strarray.format_csv_spec').id; }
+    if (f === ImportFormat.HTML) { return $r('app.strarray.format_html_spec').id; }
+    return $r('app.strarray.format_plain_spec').id;
+  }
+
+  /** "识别要求"条目 — strarray 资源读出为字符串数组 */
+  private formatSpecItems(f: ImportFormat | null): string[] {
+    return getContext(this).resourceManager.getStringArrayValueSync(this.formatSpecId(f));
+  }
+
+  /** 示例文本资源 — Android exampleRes when 分支 */
+  private formatExampleRes(f: ImportFormat | null): Resource {
+    if (f === ImportFormat.WAKEUP_SHARE) { return $r('app.string.format_wakeup_share_example'); }
+    if (f === ImportFormat.WAKEUP_JSON) { return $r('app.string.format_wakeup_json_example'); }
+    if (f === ImportFormat.ICS) { return $r('app.string.format_ics_example'); }
+    if (f === ImportFormat.CSV) { return $r('app.string.format_csv_example'); }
+    if (f === ImportFormat.HTML) { return $r('app.string.format_html_example'); }
+    return $r('app.string.format_plain_example');
+  }
+
+  /** 复制 AI Prompt — 对齐 Android 复制按钮: 写剪贴板前做 HTML 实体反转义 */
+  private async copyAiPrompt(): Promise<void> {
+    const text: string = getContext(this).resourceManager.getStringSync($r('app.string.ai_prompt_text'));
+    const unescaped: string = text.split('&lt;').join('<')
+      .split('&gt;').join('>')
+      .split('&amp;').join('&');
+    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, unescaped);
+    await pasteboard.getSystemPasteboard().setData(data);
+  }
+
+  @Builder
+  FormatDetailDialog() {
+    Column() {
+      Column() {
+        // 标题 — 格式名
+        if (this.detailFormat !== null) {
+          Text(this.formatNameRes(this.detailFormat)).fontSize(18).fontWeight(FontWeight.Bold).padding(16);
+        }
+        Scroll() {
+          Column() {
+            // 什么时候用
+            if (this.detailFormat !== null) {
+              Text(this.formatWhenRes(this.detailFormat)).fontSize(13)
+                .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16 });
+            }
+            // 识别要求 — 标题 + 逐条
+            Text($r('app.string.format_help_spec')).fontSize(13).fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSurface).margin({ top: 12, bottom: 4, left: 16 });
+            if (this.detailFormat !== null) {
+              ForEach(this.formatSpecItems(this.detailFormat), (item: string, idx: number) => {
+                Row() {
+                  Text('•').fontSize(12).fontColor(colors(this.isDark).primary).margin({ right: 8 });
+                  Text(item).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).layoutWeight(1);
+                }.alignItems(VerticalAlign.Top).width('100%').padding({ left: 16, right: 16, top: 2 });
+              }, (item: string, idx: number) => `spec-${idx}`)
+            }
+            // 示例 — 标题 + monospace 块
+            Text($r('app.string.format_help_example')).fontSize(13).fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSurface).margin({ top: 12, bottom: 4, left: 16 });
+            if (this.detailFormat !== null) {
+              Text(this.formatExampleRes(this.detailFormat)).fontSize(11)
+                .fontColor(colors(this.isDark).onSurface)
+                .padding(12).margin({ left: 16, right: 16 }).borderRadius(10)
+                .backgroundColor(colors(this.isDark).surfaceContainer);
+            }
+            // 纯文本独有: AI 截图转换 Prompt (可复制) — 对齐 Android PLAIN 分支
+            if (this.detailFormat !== null && this.detailFormat === ImportFormat.PLAIN) {
+              Column() {
+                Text($r('app.string.ai_prompt_title')).fontSize(13).fontWeight(FontWeight.Medium)
+                  .fontColor(colors(this.isDark).onPrimaryContainer);
+                Text($r('app.string.ai_prompt_hint')).fontSize(11)
+                  .fontColor(colors(this.isDark).onPrimaryContainer).margin({ top: 6 });
+                Text($r('app.string.ai_prompt_text')).fontSize(10).lineHeight(14)
+                  .fontColor(colors(this.isDark).onPrimaryContainer)
+                  .padding(10).margin({ top: 8 }).borderRadius(10)
+                  .backgroundColor(colors(this.isDark).surfaceContainer);
+                Button($r('app.string.copy_prompt'))
+                  .width('100%').height(40).borderRadius(14).margin({ top: 10 })
+                  .backgroundColor(colors(this.isDark).primaryContainer)
+                  .fontColor(colors(this.isDark).onPrimaryContainer)
+                  .onClick(() => { this.copyAiPrompt(); })
+              }
+              .alignItems(HorizontalAlign.Start)
+              .width('90%').padding(14).margin({ top: 12 }).borderRadius(16)
+              .backgroundColor(colors(this.isDark).primaryContainer);
+            }
+          }
+          .width('100%').alignItems(HorizontalAlign.Start)
+        }
+        .width('100%').constraintSize({ maxHeight: 420 }).scrollBar(BarState.Auto)
+        .align(Alignment.Start);
+        // 关闭按钮 — format_help_close
+        Button($r('app.string.format_help_close'))
+          .width('90%').height(40).borderRadius(14).margin(16)
+          .backgroundColor(colors(this.isDark).secondaryContainer)
+          .fontColor(colors(this.isDark).onSecondaryContainer)
+          .onClick(() => { this.detailFormat = null; });
+      }.backgroundColor(colors(this.isDark).surface).borderRadius(16).width('92%')
+       .hitTestBehavior(HitTestMode.Block);
+    }
+    .width('100%').height('100%').backgroundColor('#66000000').justifyContent(FlexAlign.Center)
+    .onClick(() => { this.detailFormat = null; });
+  }
   // ════════════════ 预览对话框(含指标卡+冲突列表) ════════════════
   @Builder
   PreviewDialog() {
@@ -826,6 +1147,20 @@ export struct ImportSheet {
                 .layoutWeight(1).height(42).borderRadius(14)
                 .backgroundColor(colors(this.isDark).primary).fontColor('#FFF')
                 .onClick(() => this.chooseMode(ImportApplyMode.NEW_TABLE));
+            }.width('100%');
+            // 追加冲突课表 + 追加为新课表 — 对齐 Android ImportPreviewDialog 第二排按钮
+            Row({ space: 8 }) {
+              // 追加冲突课表 — 危险动作(同格多层), 与覆盖按钮同款 error 描线样式
+              Button($r('app.string.import_append_conflict'))
+                .layoutWeight(1).height(42).borderRadius(14)
+                .fontColor(colors(this.isDark).error)
+                .backgroundColor(Color.Transparent)
+                .border({ width: 1, color: colors(this.isDark).error })
+                .onClick(() => this.chooseMode(ImportApplyMode.APPEND_ALL));
+              Button($r('app.string.import_append_as_new'))
+                .layoutWeight(1).height(42).borderRadius(14)
+                .backgroundColor(colors(this.isDark).primary).fontColor('#FFF')
+                .onClick(() => this.chooseMode(ImportApplyMode.APPEND_AS_NEW));
             }.width('100%');
             Button($r('app.string.import_overwrite'))
               .width('100%').height(42).borderRadius(14)

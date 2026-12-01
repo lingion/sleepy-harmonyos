@@ -86,10 +86,13 @@ export function parseSchedule(
   defaultTableId: number,
   defaultColor: string = '#FF6750A4'
 ): ParseResult {
-  const trimmed = text.trim();
-  if (trimmed.length === 0) {
+  const raw = text.trim();
+  if (raw.length === 0) {
     throw new Error('空内容');
   }
+
+  // 防呆: 先统一全角字符(AI 常输出 １－２ / ～), 再分派 — 对齐 Android ScheduleParser.normalizeFullWidth
+  const trimmed = normalizeFullWidth(raw);
 
   // 兼容性：导出端常在 JSON 前加 "【来自Sleepy】\n课程分享：\n\n" 前缀。
   // 如果 trimmed 不以 { 开头但包含 {，剥掉前缀再判别。
@@ -148,6 +151,40 @@ export function parseSchedule(
 }
 
 // ─── 格式检测 ─────────────────────────────────────────────
+
+/**
+ * 全角→半角归一: 数字/字母/横线/波浪线/全角空格。
+ * 对齐 Android ScheduleParser.normalizeFullWidth: AI 常输出 １－２ 或 1～16,
+ * 不归一就静默丢行(parseRange 切不开、parseInt 得 NaN → 丢行无提示)。
+ */
+function normalizeFullWidth(s: string): string {
+  let out: string = '';
+  for (let i: number = 0; i < s.length; i++) {
+    const c: number = s.charCodeAt(i);
+    if (c >= 0xFF10 && c <= 0xFF19) {
+      // '０'..'９' → '0'..'9'
+      out += String.fromCharCode(c - 0xFF10 + 0x30);
+    } else if (c >= 0xFF41 && c <= 0xFF5A) {
+      // 'ａ'..'ｚ' → 'a'..'z'
+      out += String.fromCharCode(c - 0xFF41 + 0x61);
+    } else if (c >= 0xFF21 && c <= 0xFF3A) {
+      // 'Ａ'..'Ｚ' → 'A'..'Z'
+      out += String.fromCharCode(c - 0xFF21 + 0x41);
+    } else if (c === 0xFF0D || c === 0x2014 || c === 0x2015 || c === 0xFE63) {
+      // '－' '—' '―' '﹣' → '-'
+      out += '-';
+    } else if (c === 0xFF5E) {
+      // '～' → '~'
+      out += '~';
+    } else if (c === 0x3000) {
+      // '　' → ' '
+      out += ' ';
+    } else {
+      out += s.charAt(i);
+    }
+  }
+  return out;
+}
 
 function startsWithAnyTag(s: string, ...tags: string[]): boolean {
   const t = s.toLowerCase();
