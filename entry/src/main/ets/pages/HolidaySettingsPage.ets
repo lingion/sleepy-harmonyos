@@ -61,22 +61,28 @@ import {
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
-import { fmtTransferDate } from '../utils/HolidayTransferOps';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import {
-  HolidayDateKind,
   HolidayOverrideEntry,
-  HolidayRuleEntry,
   HOLIDAY_OVERRIDE_PUBLIC_HOLIDAY,
   HOLIDAY_OVERRIDE_TRANSFER_WORKDAY,
-  HOLIDAY_RULE_YEARS,
   holidayDateKey,
   holidayNameOn,
-  holidayRuleEntriesForYear,
-  holidayRulesAvailableForYear,
   readHolidayOverrides,
   writeHolidayOverrides
 } from '../utils/HolidayRules';
+import {
+  HolidayEntry,
+  TYPE_PUBLIC_HOLIDAY,
+  TYPE_TRANSFER_WORKDAY,
+  getYearEntries,
+  refreshYearEntries,
+  isYearFetchFailed,
+  staticYearEntries,
+  staticHolidayAvailableForYear,
+  mergeHolidaySegments,
+  expandSegmentDates
+} from '../utils/HolidayManager';
 import {
   greyDaysForTableWeek,
   greyedBackground,
@@ -92,6 +98,10 @@ import { textColorOnHex } from '../utils/CourseColorUtil';
 import { SegmentedSwitcher } from '../components/NavigationComponents';
 
 const PREF_FILE: string = 'sleepy_prefs';
+
+/** 年份导航边界 — 对齐 Android HolidaySettingsScreen.kt:95-96 (MIN_YEAR=2005 / MAX_YEAR=2049) */
+const MIN_YEAR: number = 2005;
+const MAX_YEAR: number = 2049;
 
 /**
  * 灰显预览的一行 — 课表里的一门课, 带算好的灰显配色。
@@ -116,12 +126,6 @@ class HolidayPreviewRow {
   isGrey: boolean = false;
   /** 排序用的星期几序号 */
   dayIndex: number = 0;
-}
-
-/** 内置规则条目的覆盖段 id — 便于整年撤销 */
-function staticEntryId(year: number, date: string, kind: HolidayDateKind): string {
-  const suffix: string = kind === HolidayDateKind.MAKEUP_WORKDAY ? 'wd' : 'ph';
-  return `static_${year}_${suffix}_${date}`;
 }
 
 /** 调休映射卡分组 — 同名连续放假日聚合一组 (本页 UI 用, 对齐 Android 按假期段分组) */
@@ -172,6 +176,13 @@ struct HolidaySettingsPage {
   @State ordinaryWeekendReminder: boolean = true;
   @State year: number = new Date().getFullYear();
   @State overrides: HolidayOverrideEntry[] = [];
+  // ── 联网数据源 — 对齐 Android HolidaySettingsScreen.kt:186-204 load + :261-321 数据源卡 ──
+  /** 该年网络条目 (getYearEntries: 内存→磁盘→网络; 静态表年份离线回退静态表) */
+  @State networkEntries: HolidayEntry[] = [];
+  /** 数据源状态: loading / failed / empty / loaded — 对齐 Android HolidayUiState */
+  @State yearDataState: string = 'loading';
+  /** 数据源卡刷新中 (按钮位转圈占位, 行高稳定 — Android HolidayDataSourceAction 同款) */
+  @State dataSourceLoading: boolean = false;
   // ── issue#44 调休映射(按课表, 放假日→补班日) — 对齐 Android HolidaySettingsScreen.kt:136-152 ──
   /** 卡内课表切换 — 只切"正在编辑哪张表", 不动全局选中课表 (Android :138 activeTableId) */
   @State activeTableId: number = 0;
@@ -225,6 +236,41 @@ struct HolidaySettingsPage {
       this.tables = [];
       this.activeTableId = 0;
     }
+    // 联网数据源 — 该年条目异步拉取 (内存→磁盘→网络; 静态表年份离线回退静态表)
+    await this.loadYearData(false);
+  }
+
+  /**
+   * 该年条目加载/刷新 — 对齐 Android HolidaySettingsScreen.kt:186-204 load:
+   * force=false 走缓存优先 (getYearEntries), force=true 强制绕缓存重拉
+   * (refreshYearEntries, 失败回退旧缓存)。状态机 Loading/Failed/Empty/Loaded。
+   */
+  private async loadYearData(force: boolean): Promise<void> {
+    const context: Context = getContext(this);
+    if (force) {
+      this.dataSourceLoading = true;
+    } else {
+      this.yearDataState = 'loading';
+    }
+    try {
+      const entries: HolidayEntry[] = force
+        ? await refreshYearEntries(context, this.year)
+        : await getYearEntries(context, this.year);
+      this.networkEntries = entries;
+      if (entries.length === 0 && isYearFetchFailed(this.year)) {
+        this.yearDataState = 'failed';
+      } else if (entries.length === 0) {
+        this.yearDataState = 'empty';
+      } else {
+        this.yearDataState = 'loaded';
+      }
+    } catch (e) {
+      console.error('HolidaySettingsPage: loadYearData failed', e);
+      this.networkEntries = staticYearEntries(this.year);
+      this.yearDataState = this.networkEntries.length > 0 ? 'loaded' : 'failed';
+    }
+    this.overrides = readHolidayOverrides(context);
+    this.refreshYearDates();
   }
 
   /** 重读当前编辑课表的映射 — 对齐 Android :144 transfers (activeTableId 变更同步) */
@@ -236,14 +282,29 @@ struct HolidaySettingsPage {
     this.transfers = getHolidayTransfers(getContext(this), this.activeTableId);
   }
 
-  /** 年度法定节假日日期集合 — 孤儿判定用 (Android :459-462 yearDates) */
+  /**
+   * 年度法定节假日日期集合 — 孤儿判定用 (Android :459-462 yearDates):
+   * 取合并后生效段的放假日 (网络数据 + 用户覆盖段), 不再只看静态表。
+   */
   private refreshYearDates(): void {
     this.yearHolidayDates = new Set<string>();
-    for (const e of holidayRuleEntriesForYear(this.year)) {
-      if (e.kind === HolidayDateKind.PUBLIC_HOLIDAY) {
-        this.yearHolidayDates.add(e.date);
+    for (const seg of this.activeSegments()) {
+      if (seg.type === HOLIDAY_OVERRIDE_PUBLIC_HOLIDAY) {
+        for (const d of expandSegmentDates(seg)) {
+          this.yearHolidayDates.add(d);
+        }
       }
     }
+  }
+
+  /**
+   * 合并后生效段 — 对齐 Android merged.active: 网络条目 (离线静态表年份回退静态表)
+   * 与用户覆盖段按 sourceKey 挂接合并。
+   */
+  private activeSegments(): HolidayOverrideEntry[] {
+    const network: HolidayEntry[] =
+      this.networkEntries.length > 0 ? this.networkEntries : staticYearEntries(this.year);
+    return mergeHolidaySegments(network, this.overrides).active;
   }
 
   /** 切表 — 对齐 Android SingleChoiceDropdown onSelect (:366-374) */
@@ -264,14 +325,15 @@ struct HolidaySettingsPage {
   }
 
   /**
-   * 官方补班日集合 — 对齐 Android workdayDates (:238-244): 当年规则表里
-   * MAKEUP_WORKDAY 条目的日期, 去重升序。
+   * 官方补班日集合 — 对齐 Android workdayDates (:238-244): 合并后生效段里
+   * 补班段的日期全集, 去重升序 (网络段 + 用户自定义补班段)。
    */
   private workdayDates(): string[] {
     const out: string[] = [];
-    for (const e of holidayRuleEntriesForYear(this.year)) {
-      if (e.kind === HolidayDateKind.MAKEUP_WORKDAY && !out.includes(e.date)) {
-        out.push(e.date);
+    for (const seg of this.activeSegments()) {
+      if (seg.type !== HOLIDAY_OVERRIDE_TRANSFER_WORKDAY) continue;
+      for (const d of expandSegmentDates(seg)) {
+        if (!out.includes(d)) out.push(d);
       }
     }
     out.sort();
@@ -279,31 +341,17 @@ struct HolidaySettingsPage {
   }
 
   /**
-   * 放假日段分组 — 对齐 Android HolidayTransferCard 按假期段分组 (:611-652):
-   * 规则表为扁平日期清单, 按「同名连续日期」聚合为段 (date+name 相同的连续日期
-   * 归一段, 语义同 Android merged.active 的 PUBLIC_HOLIDAY 段)。
+   * 放假日段分组 — 对齐 Android HolidayTransferCard 按合并后的放假日段分组
+   * (网络数据 + 用户覆盖段 merge 后的 active 放假日段), 一个段一组。
    */
   private transferGroups(): TransferGroup[] {
     const groups: TransferGroup[] = [];
-    const entries: HolidayRuleEntry[] = holidayRuleEntriesForYear(this.year).filter(
-      (e: HolidayRuleEntry): boolean => e.kind === HolidayDateKind.PUBLIC_HOLIDAY);
-    let curName: string = '';
-    let curDates: string[] = [];
-    for (const e of entries) {
-      const prev: string = curDates.length > 0 ? curDates[curDates.length - 1] : '';
-      const consecutive: boolean = prev.length > 0 && HolidaySettingsPage.nextDay(prev) === e.date;
-      if (curName === e.name && consecutive) {
-        curDates.push(e.date);
-        continue;
-      }
-      if (curDates.length > 0) {
-        groups.push({ key: curName + ':' + curDates[0], name: curName, dates: curDates });
-      }
-      curName = e.name;
-      curDates = [e.date];
-    }
-    if (curDates.length > 0) {
-      groups.push({ key: curName + ':' + curDates[0], name: curName, dates: curDates });
+    for (const seg of this.activeSegments()) {
+      if (seg.type !== HOLIDAY_OVERRIDE_PUBLIC_HOLIDAY) continue;
+      const dates: string[] = expandSegmentDates(seg);
+      if (dates.length === 0) continue;
+      const key: string = seg.sourceKey.length > 0 ? seg.sourceKey : seg.id;
+      groups.push({ key: key, name: seg.name, dates: dates });
     }
     return groups;
   }
@@ -434,17 +482,6 @@ struct HolidaySettingsPage {
   private slash(dateKey: string): string {
     const d: Date | null = this.parseDate(dateKey);
     return d !== null ? shortDateSlash(d) : dateKey;
-  }
-
-  /** 'yyyy-MM-dd' + 1 天 — transferGroups 连续日判定用 */
-  private static nextDay(dateKey: string): string {
-    const parts: string[] = dateKey.split('-');
-    if (parts.length !== 3) {
-      return dateKey;
-    }
-    const d: Date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    d.setDate(d.getDate() + 1);
-    return fmtTransferDate(d);
   }
 
   /** 映射行 — 对齐 Android HolidayTransferRow (:728-822) */
@@ -614,9 +651,12 @@ struct HolidaySettingsPage {
     return count > 0;
   }
 
-  /** 把该年内置规则写入覆盖段, 提醒判定立即生效 */
+  /**
+   * 把该年条目写入覆盖段, 提醒判定立即生效 — 条目来源与数据源卡同源
+   * (联网优先 getYearEntries, 离线静态表年份回退静态表), 不再只认静态表。
+   */
   private applyYearRules(): void {
-    const entries: HolidayRuleEntry[] = holidayRuleEntriesForYear(this.year);
+    const entries: HolidayEntry[] = this.displayEntries();
     if (entries.length === 0) {
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_year_no_rules')) });
       return;
@@ -628,10 +668,10 @@ struct HolidaySettingsPage {
       }
     }
     for (const r of entries) {
-      const type: string = r.kind === HolidayDateKind.MAKEUP_WORKDAY
-        ? HOLIDAY_OVERRIDE_TRANSFER_WORKDAY : HOLIDAY_OVERRIDE_PUBLIC_HOLIDAY;
+      const isWorkday: boolean = r.type === TYPE_TRANSFER_WORKDAY;
+      const type: string = isWorkday ? HOLIDAY_OVERRIDE_TRANSFER_WORKDAY : HOLIDAY_OVERRIDE_PUBLIC_HOLIDAY;
       const entry: HolidayOverrideEntry = new HolidayOverrideEntry(
-        staticEntryId(this.year, r.date, r.kind),
+        `static_${this.year}_${isWorkday ? 'wd' : 'ph'}_${r.date}`,
         r.name, r.date, r.date, type);
       entry.sourceKey = 'static';
       kept.push(entry);
@@ -700,8 +740,12 @@ struct HolidaySettingsPage {
 
   // ── 展示辅助 ────────────────────────────────────────────────────────
 
-  private yearEntries(): HolidayRuleEntry[] {
-    return holidayRuleEntriesForYear(this.year);
+  /**
+   * 该年条目平铺展示 — 联网优先 (数据源卡拉到的 networkEntries),
+   * 静态表年份离线回退静态表; 与 Android 年卡条目列表同语义。
+   */
+  private displayEntries(): HolidayEntry[] {
+    return this.networkEntries.length > 0 ? this.networkEntries : staticYearEntries(this.year);
   }
 
   private userOverrides(): HolidayOverrideEntry[] {
@@ -724,8 +768,8 @@ struct HolidaySettingsPage {
     return count;
   }
 
-  private kindLabel(kind: HolidayDateKind): string {
-    if (kind === HolidayDateKind.MAKEUP_WORKDAY) {
+  private kindLabel(entry: HolidayEntry): string {
+    if (entry.type === TYPE_TRANSFER_WORKDAY) {
       return getContext(this).resourceManager.getStringSync($r('app.string.holiday_type_workday'));
     }
     return getContext(this).resourceManager.getStringSync($r('app.string.holiday_type_holiday'));
@@ -755,6 +799,68 @@ struct HolidaySettingsPage {
 
       Scroll() {
         Column({ space: 12 }) {
+          // ── 年份导航 — 对齐 Android item 1 (:273-305): MIN_YEAR/MAX_YEAR 钳制,
+          //    切年即重新拉取该年数据 (loadYearData(false), 缓存优先) ──
+          Row() {
+            Button($r('app.string.holiday_year_prev'))
+              .fontSize(14).fontColor(colors(this.isDark).onSurface)
+              .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+              .borderRadius(12).margin({ right: 16 })
+              .enabled(this.year > MIN_YEAR)
+              .onClick(() => {
+                if (this.year > MIN_YEAR) {
+                  this.year = this.year - 1;
+                  this.loadYearData(false);
+                }
+              });
+            Text(`${this.year}`).fontSize(18).fontWeight(FontWeight.Bold)
+              .fontColor(colors(this.isDark).onSurface);
+            Button($r('app.string.holiday_year_next'))
+              .fontSize(14).fontColor(colors(this.isDark).onSurface)
+              .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+              .borderRadius(12).margin({ left: 16 })
+              .enabled(this.year < MAX_YEAR)
+              .onClick(() => {
+                if (this.year < MAX_YEAR) {
+                  this.year = this.year + 1;
+                  this.loadYearData(false);
+                }
+              });
+          }.width('100%').justifyContent(FlexAlign.Center)
+           .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+           .borderRadius(20).backgroundColor(colors(this.isDark).surfaceContainer);
+
+          // ── 数据源卡 — 对齐 Android item 2 (:307-345): 单行卡 标题+URL+刷新;
+          //    Loading 态图标位转圈占位(行高稳定); Failed/Empty 提示行挂卡底 ──
+          Column() {
+            Row() {
+              Text($r('app.string.holiday_data_source')).fontSize(15).fontWeight(FontWeight.Medium)
+                .fontColor(colors(this.isDark).onSurface);
+              Text($r('app.string.holiday_source_label'))
+                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                .layoutWeight(1).margin({ left: 10, right: 4 });
+              if (this.dataSourceLoading) {
+                LoadingProgress().width(18).height(18).color(colors(this.isDark).primary);
+              } else {
+                Image($r('sys.symbol.arrow_clockwise'))
+                  .width(20).height(20).fillColor(colors(this.isDark).onSurfaceVariant)
+                  .onClick(() => { this.loadYearData(true); });
+              }
+            }.width('100%').alignItems(VerticalAlign.Center);
+
+            if (this.yearDataState === 'failed') {
+              Text($r('app.string.holiday_data_failed'))
+                .fontSize(12).fontColor(colors(this.isDark).error)
+                .width('100%').margin({ top: 4, bottom: 6 });
+            } else if (this.yearDataState === 'empty') {
+              Text($r('app.string.holiday_data_empty'))
+                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%').margin({ top: 4, bottom: 6 });
+            }
+          }.width('100%').padding({ left: 16, right: 12, top: 6, bottom: 6 })
+           .borderRadius(20).backgroundColor(colors(this.isDark).surfaceContainer);
+
           // ── 节假日显示(灰显) ──
           // 对齐 Android ScheduleDisplayGroups.kt:260-296 HolidayDisplaySettings()
           this.SectionHeader($r('app.string.pg_holiday_display_section'), $r('app.string.settings_holiday_entry_sub'));
@@ -942,69 +1048,42 @@ struct HolidaySettingsPage {
           this.SectionHeader($r('app.string.pg_rules_section'), $r('app.string.pg_rules_section_sub'));
 
           Column() {
+            Text($r('app.string.pg_year_rules_title', this.year)).fontSize(15).fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSurface).width('100%');
             Row() {
-              Text($r('app.string.pg_year_rules_title', this.year)).fontSize(15).fontWeight(FontWeight.Medium)
-                .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
-              Button($r('app.string.holiday_year_prev'))
-                .fontSize(12).fontColor(colors(this.isDark).onSurface)
-                .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-                .borderRadius(12).margin({ right: 8 })
-                .onClick(() => {
-                  if (this.year > HOLIDAY_RULE_YEARS[0]) {
-                    this.year = this.year - 1;
-                    this.refreshYearDates();
-                  }
-                });
-              Button($r('app.string.holiday_year_next'))
-                .fontSize(12).fontColor(colors(this.isDark).onSurface)
-                .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+              Column() {
+                Text(this.yearApplied() ? $r('app.string.pg_year_rules_applied', this.year) : $r('app.string.pg_year_rules_pending', this.year))
+                  .fontSize(13).fontColor(this.yearApplied()
+                    ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant);
+                Text($r('app.string.pg_rules_written', this.staticAppliedCount()))
+                  .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+              }.layoutWeight(1).alignItems(HorizontalAlign.Start);
+              Button(this.yearApplied() ? $r('app.string.pg_revoke') : $r('app.string.pg_apply_to_reminder'))
+                .fontSize(12)
+                .fontColor(this.yearApplied()
+                  ? colors(this.isDark).onErrorContainer : colors(this.isDark).onPrimary)
+                .backgroundColor(this.yearApplied()
+                  ? colors(this.isDark).errorContainer : colors(this.isDark).primary)
                 .borderRadius(12)
                 .onClick(() => {
-                  if (this.year < HOLIDAY_RULE_YEARS[HOLIDAY_RULE_YEARS.length - 1]) {
-                    this.year = this.year + 1;
-                    this.refreshYearDates();
+                  if (this.yearApplied()) {
+                    this.revokeYearRules();
+                  } else {
+                    this.applyYearRules();
                   }
                 });
-            }.width('100%').padding({ bottom: 8 });
+            }.width('100%').padding({ top: 4, bottom: 10 });
 
-            if (!holidayRulesAvailableForYear(this.year)) {
-              Text($r('app.string.pg_year_no_data', this.year))
-                .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
-            } else {
+            ForEach(this.displayEntries(), (entry: HolidayEntry) => {
               Row() {
-                Column() {
-                  Text(this.yearApplied() ? $r('app.string.pg_year_rules_applied', this.year) : $r('app.string.pg_year_rules_pending', this.year))
-                    .fontSize(13).fontColor(this.yearApplied()
-                      ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant);
-                  Text($r('app.string.pg_rules_written', this.staticAppliedCount()))
-                    .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-                }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-                Button(this.yearApplied() ? $r('app.string.pg_revoke') : $r('app.string.pg_apply_to_reminder'))
-                  .fontSize(12)
-                  .fontColor(this.yearApplied()
-                    ? colors(this.isDark).onErrorContainer : colors(this.isDark).onPrimary)
-                  .backgroundColor(this.yearApplied()
-                    ? colors(this.isDark).errorContainer : colors(this.isDark).primary)
-                  .borderRadius(12)
-                  .onClick(() => {
-                    if (this.yearApplied()) {
-                      this.revokeYearRules();
-                    } else {
-                      this.applyYearRules();
-                    }
-                  });
-              }.width('100%').padding({ top: 4, bottom: 10 });
-
-              ForEach(this.yearEntries(), (entry: HolidayRuleEntry) => {
-                Row() {
-                  Text(entry.date).fontSize(13).fontColor(colors(this.isDark).onSurface);
-                  Text(entry.name).fontSize(13).fontColor(colors(this.isDark).primary)
-                    .layoutWeight(1).margin({ left: 12 });
-                  Text(this.kindLabel(entry.kind)).fontSize(11)
-                    .fontColor(colors(this.isDark).onSurfaceVariant);
-                }.width('100%').padding({ top: 6, bottom: 6 });
-              }, (entry: HolidayRuleEntry) => entry.date);
-            }
+                Text(entry.date).fontSize(13).fontColor(colors(this.isDark).onSurface);
+                Text(entry.name.length > 0 ? entry.name : this.kindLabel(entry)).fontSize(13)
+                  .fontColor(colors(this.isDark).primary)
+                  .layoutWeight(1).margin({ left: 12 });
+                Text(this.kindLabel(entry)).fontSize(11)
+                  .fontColor(colors(this.isDark).onSurfaceVariant);
+              }.width('100%').padding({ top: 6, bottom: 6 });
+            }, (entry: HolidayEntry) => entry.date);
           }.width('100%').padding(16).borderRadius(20)
            .backgroundColor(colors(this.isDark).surfaceContainer);
 

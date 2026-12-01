@@ -1,976 +1,3912 @@
 {
   "string": [
-    {"name": "about_author", "value": "Autor"},
-    {"name": "about_author_name", "value": "Lingion"},
-    {"name": "about_feedback", "value": "Comentarios y sugerencias"},
-    {"name": "about_feedback_detail", "value": "Reporta errores o comparte ideas mediante un Issue de GitHub, o contacta al autor por correo"},
-    {"name": "about_feedback_email_body", "value": "Por favor describe el problema o la idea:\\n\\n— Entorno —\\n(opcional)\\n"},
-    {"name": "about_feedback_email_subject", "value": "[Sleepy Comentario]"},
-    {"name": "about_feedback_no_mail_app", "value": "No se encontró ninguna app de correo. Usa un Issue de GitHub."},
-    {"name": "about_license_title", "value": "Declaración de código abierto"},
-    {"name": "about_qq_copied", "value": "ID copiado: únete en QQ"},
-    {"name": "about_qq_detail", "value": "ID del grupo %1$s · tócalo para copiar y abrir QQ"},
-    {"name": "about_qq_no_qq", "value": "ID copiado. QQ no está instalado, búscalo manualmente."},
-    {"name": "about_qq_title", "value": "Grupo de QQ"},
-    {"name": "about_source", "value": "Código fuente"},
-    {"name": "about_source_url", "value": "github.com/lingion/sleepy"},
-    {"name": "about_title", "value": "Acerca de"},
-    {"name": "about_update", "value": "Buscar actualizaciones"},
-    {"name": "about_update_check", "value": "Buscar actualizaciones automáticamente"},
-    {"name": "about_update_check_detail", "value": "Comprueba GitHub Releases al iniciar; aparecerá un aviso en la página Acerca cuando haya una versión nueva"},
-    {"name": "about_update_checking", "value": "Comprobando actualizaciones…"},
-    {"name": "about_update_latest", "value": "Ya tienes la última versión v%1$s"},
-    {"name": "about_version", "value": "Versión"},
-    {"name": "about_version_detail", "value": "Versión %1$s (Compilación %2$d)"},
-    {"name": "action_close", "value": "Cerrar"},
-    {"name": "add_course_manual", "value": "Añadir curso manualmente"},
-    {"name": "add_course_title", "value": "Añadir curso"},
-    {"name": "add_period", "value": "Agregar período"},
-    {"name": "agenda_count", "value": "%1$d clases · %2$d horarios"},
-    {"name": "agenda_empty", "value": "No hay clases con recordatorios en esta fecha"},
-    {"name": "agenda_first", "value": "Primera clase: %1$s"},
-    {"name": "agenda_load_error", "value": "No se pudo cargar la agenda. Inténtalo de nuevo."},
-    {"name": "agenda_table_unknown", "value": "Horario sin nombre"},
-    {"name": "agenda_time_unknown", "value": "Hora desconocida"},
-    {"name": "agenda_title", "value": "Agenda diaria"},
-    {"name": "all_period_tables", "value": "Todos los horarios de períodos"},
-    {"name": "all_tables", "value": "Todos los horarios"},
-    {"name": "all_tables_new", "value": "Nuevo horario de períodos"},
-    {"name": "app_name", "value": "Sleepy Horario"},
-    {"name": "appearance_header_alignment_center", "value": "Centrar hora completa"},
-    {"name": "appearance_header_alignment_dash", "value": "Alinear guion"},
-    {"name": "appearance_header_hanging", "value": "Mover a izquierda/derecha %1$s anchos de hora de inicio"},
-    {"name": "appearance_header_hide_time", "value": "Ocultar fila de hora"},
-    {"name": "appearance_header_layout", "value": "Diseño"},
-    {"name": "appearance_header_style", "value": "Estilo de período"},
-    {"name": "appearance_header_time_alignment", "value": "Alineación de la hora"},
-    {"name": "appearance_layout_legacy", "value": "Encabezado clásico"},
-    {"name": "appearance_layout_three_line", "value": "Encabezado de tres líneas"},
-    {"name": "appearance_section_course_color", "value": "Colores de asignaturas"},
-    {"name": "appearance_section_theme", "value": "Colores del tema"},
-    {"name": "appearance_section_widget", "value": "Widget"},
-    {"name": "back", "value": "Atrás"},
-    {"name": "calendar_import_subtitle", "value": "Elige calendario y fechas, revisa antes de añadir"},
-    {"name": "calendar_import_title", "value": "Añadir al calendario del sistema"},
-    {"name": "cancel", "value": "Cancelar"},
-    {"name": "collapse", "value": "Tocar para colapsar"},
-    {"name": "confirm_delete", "value": "Confirmar eliminación"},
-    {"name": "conflict_detail_go_back", "value": "Volver"},
-    {"name": "conflict_detail_save_anyway", "value": "Guardar igualmente"},
-    {"name": "conflict_detail_title", "value": "Conflicto con cursos existentes"},
-    {"name": "course_color_classic", "value": "No seguir el color del tema"},
-    {"name": "course_color_custom_seed", "value": "Personalizado"},
-    {"name": "course_color_follow_theme", "value": "Seguir el tema"},
-    {"name": "course_color_recalc", "value": "Reorganizar todos los colores"},
-    {"name": "course_color_recalc_done", "value": "Se reorganizaron los colores de %1$d asignaturas"},
-    {"name": "course_color_seed_label", "value": "Tono base"},
-    {"name": "course_color_uniform", "value": "Uniforme"},
-    {"name": "course_detail_title", "value": "Detalles del curso"},
-    {"name": "course_field_color", "value": "Color"},
-    {"name": "course_field_note", "value": "Nota"},
-    {"name": "course_list_arrangements", "value": "%1$d clases"},
-    {"name": "course_list_empty", "value": "No hay cursos en el horario actual"},
-    {"name": "course_list_subtitle", "value": "Todos los cursos del horario actual"},
-    {"name": "course_list_title", "value": "Lista de cursos"},
-    {"name": "course_name_empty", "value": "Nombre del curso requerido"},
-    {"name": "course_node_format", "value": "Período %1$s"},
-    {"name": "course_period_range", "value": "%1$d-%2$d"},
-    {"name": "course_week_range", "value": "%1$s (Semana %2$d-%3$d)"},
-    {"name": "create_course_btn", "value": "Crear curso"},
-    {"name": "custom_url_entry", "value": "URL personalizada"},
-    {"name": "default_table_with_num", "value": "Predeterminado %1$d"},
-    {"name": "delete", "value": "Eliminar"},
-    {"name": "delete_course", "value": "Eliminar curso"},
-    {"name": "delete_course_confirm", "value": "¿Eliminar curso \\\"%1$s\\\"? Esta acción no se puede deshacer."},
-    {"name": "edit_course", "value": "Editar curso"},
-    {"name": "edit_table_basic_info", "value": "Información básica"},
-    {"name": "edit_table_delete", "value": "Eliminar horario de períodos"},
-    {"name": "edit_table_delete_msg", "value": "¿Eliminar horario \\\"%1$s\\\"? Esta acción no se puede deshacer."},
-    {"name": "edit_table_name", "value": "Nombre del horario de períodos"},
-    {"name": "edit_table_not_found", "value": "Horario no encontrado"},
-    {"name": "edit_table_save", "value": "Guardar ajustes"},
-    {"name": "edit_table_time_slots", "value": "Horario de períodos"},
-    {"name": "edit_table_title", "value": "Editar horario"},
-    {"name": "end_time", "value": "Hora de fin"},
-    {"name": "exit_press_back_again", "value": "Pulsa atrás de nuevo para salir"},
-    {"name": "expand", "value": "Tocar para expandir"},
-    {"name": "export_course_count", "value": "%1$d cursos"},
-    {"name": "export_ics_title", "value": "Calendario ICS"},
-    {"name": "export_json_title", "value": "JSON compatible con WakeUp"},
-    {"name": "export_no_table", "value": "No hay horario disponible para exportar"},
-    {"name": "export_start_date", "value": "Inicio del semestre %1$s"},
-    {"name": "format_wakeup_share", "value": "Texto compartido de WakeUp"},
-    {"name": "holiday_restore", "value": "Restaurar"},
-    {"name": "holiday_type_holiday", "value": "Festivo"},
-    {"name": "holiday_type_workday", "value": "Día de recuperación"},
-    {"name": "holiday_year_next", "value": "Año siguiente"},
-    {"name": "holiday_year_prev", "value": "Año anterior"},
-    {"name": "import_parsing", "value": "Analizando…"},
-    {"name": "import_selection_empty", "value": "No se seleccionó ninguna asignatura"},
-    {"name": "import_week_start", "value": "La primera semana empieza el"},
-    {"name": "jw_after_login", "value": "Después de iniciar sesión"},
-    {"name": "jw_catalog_counts", "value": "Directorio %1$d · Compatibles %2$d · Sin verificar %3$d"},
-    {"name": "jw_catalog_pending_message", "value": "Aún no hay una entrada verificada para esta institución. Inténtalo más tarde o solicita asistencia."},
-    {"name": "jw_catalog_try", "value": "Intentar de todos modos"},
-    {"name": "jw_catalog_unverified_message", "value": "Esta entrada y su protocolo aún no se han verificado para esta institución. Puedes intentar iniciar sesión, pero la importación podría ser incompleta o fallar."},
-    {"name": "jw_config_confirm", "value": "Confirmar importación"},
-    {"name": "jw_fetch_failed", "value": "Error de obtención: %1$s"},
-    {"name": "jw_fetch_failed_no_response", "value": "Error: la página no responde (puede estar cargando)"},
-    {"name": "jw_fetch_format_error", "value": "Formato de datos recibido inválido"},
-    {"name": "jw_fetching", "value": "Obteniendo horario…"},
-    {"name": "jw_import_page", "value": "Importar esta página"},
-    {"name": "jw_import_success", "value": "%1$d cursos importados exitosamente"},
-    {"name": "jw_import_title", "value": "Importar - %1$s"},
-    {"name": "jw_nav_hint", "value": "Navega a \"Mi horario\", luego toca el botón derecho"},
-    {"name": "jw_page_not_loaded", "value": "Página no completamente cargada"},
-    {"name": "jw_parse_empty", "value": "Resultado de análisis vacío. Asegúrate de estar en la página \"Mi horario\" (no inicio de sesión)"},
-    {"name": "jw_pending_grad", "value": "Posgrado"},
-    {"name": "jw_pending_legacy", "value": "Versión antigua"},
-    {"name": "jw_pending_pending", "value": "Pendiente"},
-    {"name": "jw_webview_not_ready", "value": "WebView no está listo"},
-    {"name": "loading", "value": "Cargando…"},
-    {"name": "manage_current_table", "value": "Horario actual"},
-    {"name": "manage_edit_current", "value": "Editar actual"},
-    {"name": "manage_edit_current_sub", "value": "Editar nombre, fechas y horarios"},
-    {"name": "manage_new_table", "value": "Nuevo horario de períodos"},
-    {"name": "manage_new_table_sub", "value": "Crear un horario vacío, añadir cursos manualmente"},
-    {"name": "manage_no_table", "value": "No hay horarios"},
-    {"name": "manage_title", "value": "Gestión del horario"},
-    {"name": "meeting_slots", "value": "Horarios"},
-    {"name": "mine_general", "value": "General"},
-    {"name": "mine_period_tables", "value": "Horario de períodos"},
-    {"name": "mine_refresh_widgets", "value": "Actualizar todos los widgets"},
-    {"name": "mine_refresh_widgets_done", "value": "Todos los widgets actualizados"},
-    {"name": "mine_stat_courses", "value": "Cursos"},
-    {"name": "mine_stat_tables", "value": "Horarios"},
-    {"name": "mine_subtitle", "value": "Gestiona horarios y configuración"},
-    {"name": "mine_title", "value": "Ajustes"},
-    {"name": "mode_by_node", "value": "Por período"},
-    {"name": "mode_by_time", "value": "Por hora"},
-    {"name": "month_day_format", "value": "%1$d/%2$d"},
-    {"name": "n_course_periods", "value": "%1$d períodos de curso"},
-    {"name": "n_periods", "value": "%1$d períodos"},
-    {"name": "no_course", "value": "Libre"},
-    {"name": "notif_daily_text_no_course", "value": "¡Descansa y disfruta el día!"},
-    {"name": "notif_daily_title", "value": "Hoy · Clases: %1$d"},
-    {"name": "notif_daily_title_no_course", "value": "Hoy no hay clases"},
-    {"name": "notif_tomorrow_text_no_course", "value": "¡Disfruta del tiempo libre!"},
-    {"name": "notif_tomorrow_title", "value": "Mañana · Clases: %1$d"},
-    {"name": "notif_tomorrow_title_no_course", "value": "Mañana no hay clases"},
-    {"name": "notif_room_unknown", "value": "Aula desconocida"},
-    {"name": "ok", "value": "Aceptar"},
-    {"name": "period_table_bound_count", "value": "Vinculado a %1$d horario(s)"},
-    {"name": "period_table_copy_dialog_title", "value": "Copiar horario de períodos"},
-    {"name": "period_table_delete_bound_hint", "value": "Este horario de períodos sigue vinculado a %1$d horario(s). Al eliminarlo, cada horario usará un horario de períodos integrado idéntico."},
-    {"name": "period_table_delete_confirm", "value": "Eliminar horario de períodos"},
-    {"name": "period_table_delete_msg_body", "value": "¿Eliminar el horario de períodos «%1$s»?"},
-    {"name": "period_table_name_label", "value": "Nombre del horario de períodos"},
-    {"name": "period_table_name_taken", "value": "Este nombre ya lo usa otra tabla"},
-    {"name": "period_table_new", "value": "Nuevo horario de períodos"},
-    {"name": "period_table_nodes_count", "value": "%1$d períodos/día"},
-    {"name": "period_table_preview_confirm", "value": "Guardar"},
-    {"name": "period_table_preview_more", "value": "…y %1$d cursos más"},
-    {"name": "period_table_preview_summary", "value": "Afecta a %1$d horario(s): %2$d cursos cambian de hora, %3$d sin cambios"},
-    {"name": "period_table_save_preview_title", "value": "Vista previa"},
-    {"name": "period_validation_duplicate_node", "value": "El identificador %1$d está duplicado. Corrige el horario primero."},
-    {"name": "period_validation_empty", "value": "La lista de períodos no puede estar vacía"},
-    {"name": "period_validation_end_before_start", "value": "La hora de fin del período %1$d debe ser posterior a la de inicio (%2$s–%3$s)"},
-    {"name": "period_validation_invalid_format", "value": "Formato de hora incorrecto en el período %1$d, debe ser HH:mm"},
-    {"name": "period_validation_overlap", "value": "Conflicto entre el período %1$d y el %3$d: el período %1$d termina a las %2$s, después del inicio del período %3$d a las %4$s"},
-    {"name": "pg_about_license_detail", "value": "Sleepy es una app de horarios inteligente y de código abierto, publicada bajo la licencia GNU General Public License v3.0. Cualquiera puede usar, modificar y distribuir este software libremente. Las contribuciones vía GitHub son bienvenidas."},
-    {"name": "pg_about_update_desc", "value": "Comprueba si hay versiones nuevas en GitHub Releases. La versión de HarmonyOS se actualiza mediante la tienda de aplicaciones"},
-    {"name": "pg_adaptive_sub", "value": "Ajusta la altura de fila al espacio disponible, prefiriendo mostrar todo el horario"},
-    {"name": "pg_add_holiday_btn", "value": "Añadir día festivo"},
-    {"name": "pg_add_single_course", "value": "Añadir clase única"},
-    {"name": "pg_add_slot", "value": "＋ Nueva franja"},
-    {"name": "pg_add_workday_btn", "value": "Añadir día laborable"},
-    {"name": "pg_advanced_section", "value": "Avanzado"},
-    {"name": "pg_affects_widgets_sub", "value": "También afecta a los widgets"},
-    {"name": "pg_alias_desc", "value": "Mostrar alias en los nombres de curso (si está vacío se muestra el nombre original)"},
-    {"name": "pg_alias_sub", "value": "Mostrar alias en los nombres de curso (si está vacío se muestra el nombre original)"},
-    {"name": "pg_all_courses_of", "value": "Todos los cursos de \"%1$s\""},
-    {"name": "pg_appearance_title", "value": "Apariencia y visualización"},
-    {"name": "pg_applies_all", "value": "Se aplica a todos los widgets"},
-    {"name": "pg_apply_to_reminder", "value": "Aplicar a la detección de recordatorios"},
-    {"name": "pg_at_least_one_day", "value": "Selecciona al menos un día"},
-    {"name": "pg_auto_detect", "value": "Detección automática de protocolo"},
-    {"name": "pg_auto_short", "value": "Auto"},
-    {"name": "pg_backup_empty", "value": "El contenido de la copia está vacío"},
-    {"name": "pg_backup_export_action", "value": "Exportar archivo de copia"},
-    {"name": "pg_backup_export_action_sub", "value": "Elige una ubicación y escribe una copia completa de horarios y preferencias"},
-    {"name": "pg_backup_export_failed", "value": "Error al exportar la copia"},
-    {"name": "pg_backup_exported", "value": "Copia exportada"},
-    {"name": "pg_backup_invalid_json", "value": "El archivo de copia no es JSON válido"},
-    {"name": "pg_backup_not_sleepy", "value": "No es un archivo de copia de Sleepy"},
-    {"name": "pg_backup_title", "value": "Copia de seguridad y restauración"},
-    {"name": "pg_backup_too_large", "value": "El archivo de copia es demasiado grande"},
-    {"name": "pg_balance_sub", "value": "Cada día va a la columna más corta para mantener el equilibrio"},
-    {"name": "pg_banner_reminder", "value": "Recordatorio de banner"},
-    {"name": "pg_banner_reminder_sub", "value": "Mostrar un banner antes de clase en el panel de notificaciones"},
-    {"name": "pg_basic_info", "value": "Información básica"},
-    {"name": "pg_basic_info_sub", "value": "Nombre del curso, profesor, aula, nota"},
-    {"name": "pg_bound_table_fmt", "value": "Mostrando \"%1$s\"; los widgets siguen automáticamente al cambiar de horario en la pantalla principal"},
-    {"name": "pg_calendar_perm_denied_hm", "value": "Permiso de calendario no concedido, esta función no está disponible"},
-    {"name": "pg_cannot_open_file", "value": "No se puede abrir este archivo de horario"},
-    {"name": "pg_cannot_read_file", "value": "No se puede leer el archivo seleccionado"},
-    {"name": "pg_city_recommend_hint", "value": "Recomendados por tu ciudad, toca para elegir"},
-    {"name": "pg_city_schools", "value": "%1$s · %2$d escuelas en tu ciudad"},
-    {"name": "pg_clear_config", "value": "Borrar configuración"},
-    {"name": "pg_collapse", "value": "Contraer"},
-    {"name": "pg_collapse_short", "value": "Contraer"},
-    {"name": "pg_common_section", "value": "Ajustes comunes"},
-    {"name": "pg_common_section_sub", "value": "Opciones de visualización compartidas entre horario y widgets"},
-    {"name": "pg_compact_today_first_hm", "value": "Hoy en primer lugar (ayer, hoy)"},
-    {"name": "pg_compact_today_second_hm", "value": "Hoy en segundo lugar (anteayer, hoy)"},
-    {"name": "pg_compact_window", "value": "Ventana compacta"},
-    {"name": "pg_compact_window_sub", "value": "Dirección de la ventana del widget de dos días"},
-    {"name": "pg_confirm_periods", "value": "Confirmar horarios de períodos"},
-    {"name": "pg_confirm_restore", "value": "Confirmar restauración"},
-    {"name": "pg_copied_to_clipboard", "value": "Copiado al portapapeles"},
-    {"name": "pg_copy_failed", "value": "Error al copiar"},
-    {"name": "pg_course_alias_optional", "value": "Alias (opcional)"},
-    {"name": "pg_course_count_start", "value": "%1$d cursos · inicio %2$s"},
-    {"name": "pg_course_display_section", "value": "Visualización de cursos"},
-    {"name": "pg_course_list_nav", "value": "Lista de cursos"},
-    {"name": "pg_course_name_placeholder", "value": "Nombre del curso (obligatorio)"},
-    {"name": "pg_course_not_deletable", "value": "Este curso no se puede eliminar"},
-    {"name": "pg_create_failed", "value": "Error al crear: %1$s"},
-    {"name": "pg_create_first_course", "value": "Crear la primera clase"},
-    {"name": "pg_current_week_short", "value": "Semana %1$d"},
-    {"name": "pg_custom_holiday_name", "value": "Festivo personalizado"},
-    {"name": "pg_custom_jw", "value": "Sistema personalizado"},
-    {"name": "pg_custom_ranges", "value": "Intervalos personalizados"},
-    {"name": "pg_custom_ranges_sub", "value": "Se combinan con las reglas integradas en la misma clave holiday_overrides"},
-    {"name": "pg_custom_url_hint", "value": "¿Tu escuela no está en la lista? Pega la URL de tu sistema arriba para iniciar sesión"},
-    {"name": "pg_custom_workday_name", "value": "Día laborable personalizado"},
-    {"name": "pg_dark_mode", "value": "Modo oscuro"},
-    {"name": "pg_dark_mode_sub", "value": "Alternar entre apariencia oscura y clara"},
-    {"name": "pg_date_placeholder", "value": "yyyy-MM-dd p. ej. 2025-02-24"},
-    {"name": "pg_db_not_init", "value": "Base de datos sin inicializar, vuelve atrás y reintenta"},
-    {"name": "pg_default_table_badge", "value": "Predeterminado"},
-    {"name": "pg_default_view", "value": "Vista predeterminada"},
-    {"name": "pg_default_view_sub", "value": "Usa la vista seleccionada al abrir el horario o al volver a él"},
-    {"name": "pg_delete_course_msg", "value": "¿Eliminar todo el horario de \"%1$s\"?"},
-    {"name": "pg_delete_failed", "value": "Error al eliminar"},
-    {"name": "pg_deleted", "value": "Eliminado"},
-    {"name": "pg_detected", "value": "Detectado: %1$s"},
-    {"name": "pg_discard", "value": "Descartar"},
-    {"name": "pg_discard_changes", "value": "Descartar cambios"},
-    {"name": "pg_discard_confirm_body", "value": "Tienes cambios sin guardar. ¿Descartar y salir?"},
-    {"name": "pg_dismiss_update", "value": "No volver a avisar"},
-    {"name": "pg_display_node_full", "value": "Mostrar solo períodos"},
-    {"name": "pg_display_options", "value": "Opciones de visualización"},
-    {"name": "pg_display_options_section", "value": "Visualización"},
-    {"name": "pg_display_settings", "value": "Ajustes de visualización del horario"},
-    {"name": "pg_display_time_full", "value": "Mostrar solo horarios"},
-    {"name": "pg_domain_matched", "value": "Dominio coincide con escuela del catálogo: %1$s"},
-    {"name": "pg_empty_hint_course", "value": "Importa desde \"Gestión del horario\" o crea la primera clase."},
-    {"name": "pg_empty_hint_hm", "value": "Añade clases a este horario o importa uno nuevo"},
-    {"name": "pg_enable", "value": "Activar"},
-    {"name": "pg_enable_holiday_rules", "value": "Activar reglas de festivos"},
-    {"name": "pg_expand_short", "value": "Expandir"},
-    {"name": "pg_experimental", "value": "Experimental"},
-    {"name": "pg_export_target", "value": "Destino de exportación"},
-    {"name": "pg_export_title_short", "value": "Exportar horario"},
-    {"name": "pg_feedback_issue_body", "value": "Describe el problema o sugerencia:"},
-    {"name": "pg_fetch_timeout_short", "value": "La captura excedió el tiempo, reintenta"},
-    {"name": "pg_fix_issues", "value": "Corrige los siguientes problemas"},
-    {"name": "pg_fluid_sub_hm", "value": "Fluid Cloud / Super Island"},
-    {"name": "pg_follow_current_table", "value": "Seguir el horario actual"},
-    {"name": "pg_follow_system_theme_desc", "value": "Seguir el color del tema del sistema"},
-    {"name": "pg_force_scroll_desc", "value": "Permite desplazar el widget cuando hay muchas clases; ventana fija por defecto, el resto plegado. Depende del servicio de widgets del sistema; puede fallar en algunos dispositivos"},
-    {"name": "pg_force_scroll_msg", "value": "Se permitirá que los widgets se desplacen cuando haya muchas clases. Depende del servicio de widgets del sistema y puede mostrar en blanco o fallar en algunos dispositivos. ¿Activar?"},
-    {"name": "pg_force_scroll_title", "value": "Desplazamiento forzado (experimental)"},
-    {"name": "pg_form_today", "value": "Clases de hoy"},
-    {"name": "pg_gallery_intro", "value": "Toca una variante abajo para ver arriba una vista previa real renderizada por el mismo código que las tarjetas del escritorio. Para añadir: mantén pulsado un hueco del escritorio, luego Tarjetas de servicio, luego Sleepy. HarmonyOS no ofrece a las apps una API para añadir tarjetas, el botón abre el gestor de widgets del sistema."},
-    {"name": "pg_gallery_section", "value": "Galería de widgets"},
-    {"name": "pg_gallery_section_sub", "value": "Explora todas las variantes de tarjeta y cómo añadirlas"},
-    {"name": "pg_global_appearance", "value": "Apariencia global"},
-    {"name": "pg_go_auth", "value": "Autorizar"},
-    {"name": "pg_grey_note", "value": "Nota: el gris afecta a las tarjetas de curso del horario — los festivos y las clases de fin de semana se atenúan; con «Gris con tachado» se añade una línea sobre el nombre del curso."},
-    {"name": "pg_grid_section_sub", "value": "Opciones exclusivas de la vista de cuadrícula"},
-    {"name": "pg_header_current", "value": "Encabezado actual"},
-    {"name": "pg_header_current_sub", "value": "Cómo se renderiza realmente (los estilos se aplican en vivo)"},
-    {"name": "pg_header_display_sub", "value": "Mostrar X / ocultar fila de tiempos (legacy) / desplazamiento colgante (three_line)"},
-    {"name": "pg_header_hide_time_sub", "value": "Los encabezados antiguos solo muestran el número de período, no las horas (experimental, desactivado por defecto)"},
-    {"name": "pg_header_layout_sub", "value": "Se guarda con la misma clave que appearance_header_layout de Android"},
-    {"name": "pg_header_note", "value": "Nota: el estilo / diseño / mostrar X / ocultar fila de tiempos / desplazamiento colgante / alineación de tiempos del encabezado se guardan con la semántica de Android (capa de lectura y escritura PeriodHeaderFormatter.ets). La vista previa y el «Encabezado actual» se renderizan en vivo con el estilo elegido; la capa de renderizado de la cuadrícula (columna de tiempos de CourseTableView) ya consume los estilos del encabezado. La edición de tiempos de períodos se escribe directamente en timeJson del horario, compartida con la columna de tiempos del widget."},
-    {"name": "pg_header_pick_sub", "value": "Cada horario tiene su propio encabezado de períodos; no se comparte entre horarios"},
-    {"name": "pg_header_show_x", "value": "Mostrar «Período X»"},
-    {"name": "pg_header_style_sub", "value": "Fuente de verdad del formato: PeriodHeaderFormatter; lo que ves es lo que obtienes"},
-    {"name": "pg_hide_empty_sub", "value": "El panel de detalles oculta los días sin clases"},
-    {"name": "pg_high_refresh_sub", "value": "Máximo %1$dHz de pantalla; activado = renderizar al nivel más alto, desactivado = devolver a la programación del sistema"},
-    {"name": "pg_holiday_display_section", "value": "Atenuación de clases en festivos y fines de semana"},
-    {"name": "pg_holiday_display_sub", "value": "Se aplica según la combinación de cuatro interruptores de HolidayDisplaySettings de Android"},
-    {"name": "pg_holiday_title", "value": "Ajustes de festivos"},
-    {"name": "pg_ics_sub", "value": "Formato iCalendar estándar, importable en el calendario del sistema / Google / Apple Calendar"},
-    {"name": "pg_import_card", "value": "Importar horario"},
-    {"name": "pg_import_card_sub", "value": "Importar desde archivo / texto / CSV"},
-    {"name": "pg_import_done", "value": "Importación completada"},
-    {"name": "pg_import_failed_hm", "value": "Error al importar: %1$s"},
-    {"name": "pg_imported_period_table", "value": "Tabla de períodos importada"},
-    {"name": "pg_imported_table", "value": "Horario importado"},
-    {"name": "pg_init_failed", "value": "Error al inicializar: %1$s"},
-    {"name": "pg_js_failed", "value": "Error de ejecución JS: %1$s"},
-    {"name": "pg_keep_editing", "value": "Seguir editando"},
-    {"name": "pg_lang_switched", "value": "Idioma cambiado a %1$s. Reinicia la aplicación para aplicarlo."},
-    {"name": "pg_load_failed", "value": "Error al cargar: %1$s"},
-    {"name": "pg_loading", "value": "Cargando…"},
-    {"name": "pg_loading_ascii", "value": "Cargando..."},
-    {"name": "pg_loading_table", "value": "Cargando horario…"},
-    {"name": "pg_loc_accuracy", "value": "Precisión de ubicación insuficiente para determinar tu ciudad"},
-    {"name": "pg_loc_disabled", "value": "El servicio de ubicación está desactivado"},
-    {"name": "pg_loc_hint", "value": "Toca Localizar para recomendar escuelas de tu ciudad"},
-    {"name": "pg_loc_no_perm", "value": "Sin permiso de ubicación, no se pueden recomendar escuelas de tu ciudad"},
-    {"name": "pg_loc_settings", "value": "Ajustes de ubicación"},
-    {"name": "pg_loc_unavailable", "value": "Ubicación temporalmente no disponible"},
-    {"name": "pg_loc_unknown", "value": "No se puede determinar tu ciudad"},
-    {"name": "pg_local_backup", "value": "Copia local"},
-    {"name": "pg_local_backup_sub", "value": "Exporta una copia completa a una ubicación elegida, o restaura desde un archivo"},
-    {"name": "pg_locating", "value": "Localizando…"},
-    {"name": "pg_long_break_sub", "value": "Añade espacio cuando se detecta un recreo largo"},
-    {"name": "pg_manual_add_sub", "value": "Crea un horario vacío y añade clases a mano"},
-    {"name": "pg_match_count", "value": "%1$d coincidencias"},
-    {"name": "pg_max_week_format_error", "value": "El formato de semanas totales no es válido"},
-    {"name": "pg_meeting_slots_hint", "value": "Añade varias franjas, cada una en su día de la semana"},
-    {"name": "pg_more", "value": "Más"},
-    {"name": "pg_more_issues", "value": "%1$d problemas más sin mostrar"},
-    {"name": "pg_native_file_sub", "value": "Formato de texto sleepy-v1, Sleepy puede importarlo para restaurar horarios"},
-    {"name": "pg_native_file_title", "value": "Archivo nativo de Sleepy"},
-    {"name": "pg_native_share_sub", "value": "Lleva la marca <<<SLEEPY-BEGIN>>>, pégalo directamente en apps de chat"},
-    {"name": "pg_native_share_title", "value": "Texto para compartir nativo de Sleepy"},
-    {"name": "pg_new_period_table_name", "value": "Nueva tabla de períodos"},
-    {"name": "pg_new_table_name", "value": "Nuevo horario"},
-    {"name": "pg_new_theme_name", "value": "Nuevo tema"},
-    {"name": "pg_no_bound_table", "value": "Aún no hay horario seleccionado; crea o elige uno en la página de horario"},
-    {"name": "pg_no_city_schools", "value": "Aún no hay escuelas catalogadas en tu ciudad"},
-    {"name": "pg_no_course_yet", "value": "Aún no hay clases"},
-    {"name": "pg_no_custom_ranges", "value": "Aún no hay intervalos personalizados"},
-    {"name": "pg_no_import_content", "value": "No se recibió contenido para importar"},
-    {"name": "pg_no_school", "value": "No se encontró la escuela"},
-    {"name": "pg_no_shiguang_script", "value": "Captura fallida: esta escuela aún no tiene script de adaptación ShiGuang"},
-    {"name": "pg_no_start_date", "value": "El horario actual no tiene fecha de inicio válida"},
-    {"name": "pg_no_table_yet", "value": "Crea o importa primero un horario"},
-    {"name": "pg_no_widgets_yet", "value": "Aún no hay widgets de Sleepy en el escritorio"},
-    {"name": "pg_op_failed", "value": "Operación fallida"},
-    {"name": "pg_open_widget_manage", "value": "Abrir el gestor de widgets del sistema"},
-    {"name": "pg_override_added", "value": "Intervalo añadido"},
-    {"name": "pg_parse_failed_hm", "value": "Error al analizar: %1$s"},
-    {"name": "pg_password_keep_hint", "value": "Deja vacío para conservar la contraseña guardada"},
-    {"name": "pg_password_label", "value": "Contraseña"},
-    {"name": "pg_password_reentry", "value": "Contraseña (el cifrado anterior no se pudo descifrar, vuelva a introducirla)"},
-    {"name": "pg_per_table_reminder", "value": "Recordatorios por horario"},
-    {"name": "pg_per_table_reminder_sub", "value": "Cada horario decide de forma independiente si participa en los recordatorios de clase"},
-    {"name": "pg_period_copy_failed", "value": "Error al copiar, reintenta"},
-    {"name": "pg_period_data_not_loaded", "value": "Datos de la tabla de períodos sin cargar"},
-    {"name": "pg_period_header_title", "value": "Ajustes del encabezado de períodos"},
-    {"name": "pg_period_json", "value": "JSON de períodos"},
-    {"name": "pg_period_json_sub", "value": "La forma JSON de la tabla de períodos"},
-    {"name": "pg_period_not_copyable", "value": "La tabla de períodos actual no se puede copiar"},
-    {"name": "pg_period_not_deletable", "value": "La tabla de períodos actual no se puede eliminar"},
-    {"name": "pg_period_share_text", "value": "Texto para compartir períodos"},
-    {"name": "pg_period_share_text_sub", "value": "Bloque de períodos en formato nativo, pegable para compañeros"},
-    {"name": "pg_period_slots_toggle", "value": "%1$d clases · %2$s"},
-    {"name": "pg_period_table_copied", "value": "Tabla de períodos copiada"},
-    {"name": "pg_period_time_section", "value": "Tiempos de períodos"},
-    {"name": "pg_period_time_section_sub", "value": "Las columnas de tiempo del horario y del widget se muestran según lo definido aquí"},
-    {"name": "pg_periods_table_title", "value": "Tabla de tiempos de períodos"},
-    {"name": "pg_permission_settings", "value": "Ajustes de permisos"},
-    {"name": "pg_pick_holiday_date", "value": "Elige la fecha de un día festivo"},
-    {"name": "pg_pick_period_table", "value": "Seleccionar tabla de períodos"},
-    {"name": "pg_pick_table", "value": "Seleccionar horario"},
-    {"name": "pg_pick_workday_date", "value": "Elige la fecha de un día laborable"},
-    {"name": "pg_pinch_sub", "value": "Pellizca para ajustar la altura de fila"},
-    {"name": "pg_placed_section", "value": "Widgets colocados"},
-    {"name": "pg_placed_section_sub", "value": "Leídos del escritorio, se pueden actualizar uno a uno"},
-    {"name": "pg_preview_no_courses_week", "value": "No hay clases esta semana para previsualizar"},
-    {"name": "pg_preview_no_data_future", "value": "Ejemplo: no hay clases futuras que recordar."},
-    {"name": "pg_preview_no_data_today", "value": "Ejemplo: sin datos de clases para hoy."},
-    {"name": "pg_preview_no_data_tomorrow", "value": "Ejemplo: sin datos de clases para mañana."},
-    {"name": "pg_preview_no_table", "value": "Vista previa (aún sin horario)"},
-    {"name": "pg_preview_title", "value": "Vista previa · %1$s · semana actual"},
-    {"name": "pg_previewing", "value": "Previsualizando"},
-    {"name": "pg_public_no_reminder", "value": "Sin recordatorios en días festivos"},
-    {"name": "pg_public_no_reminder_sub", "value": "Año Nuevo chino, Fiesta Nacional y otros festivos oficiales"},
-    {"name": "pg_range_line", "value": "%1$s a %2$s · %3$s"},
-    {"name": "pg_reading_file", "value": "Leyendo el archivo de horario…"},
-    {"name": "pg_recent_schools", "value": "Escuelas importadas recientemente"},
-    {"name": "pg_recent_schools_sub", "value": "Ordenadas por la última importación exitosa, hasta 3"},
-    {"name": "pg_refresh", "value": "Actualizar"},
-    {"name": "pg_refresh_all", "value": "Actualizar todo"},
-    {"name": "pg_refresh_applied", "value": "Tasa de renderizado declarada: %1$dHz"},
-    {"name": "pg_refresh_failed", "value": "Error al actualizar"},
-    {"name": "pg_refresh_released", "value": "Tasa de renderizado devuelta al sistema"},
-    {"name": "pg_refresh_unavailable", "value": "No se pueden leer los niveles de tasa de refresco admitidos por este dispositivo"},
-    {"name": "pg_refresh_unknown_keep", "value": "No se pueden leer los niveles de refresco admitidos en este dispositivo; se mantiene la programación del sistema"},
-    {"name": "pg_refreshed", "value": "Actualizado"},
-    {"name": "pg_reloading_page", "value": "Recargando la página; importe de nuevo cuando termine de cargar"},
-    {"name": "pg_reminder_rules_section", "value": "Reglas de recordatorio"},
-    {"name": "pg_reminder_rules_sub", "value": "Con las reglas activadas, las clases de las fechas siguientes no reciben recordatorios"},
-    {"name": "pg_remote_backups", "value": "Copias remotas"},
-    {"name": "pg_remote_empty", "value": "No hay archivos de copia en el directorio remoto"},
-    {"name": "pg_remote_file_detail", "value": "%1$d bytes · %2$s"},
-    {"name": "pg_restore_confirm_body", "value": "Se va a restaurar desde «%1$s». El modo sobrescribir borra primero los horarios existentes; el modo combinar los conserva y añade."},
-    {"name": "pg_restore_done", "value": "Restauración completada: %1$d horarios, %2$d cursos"},
-    {"name": "pg_restore_failed", "value": "Error al restaurar"},
-    {"name": "pg_restore_from_file_action", "value": "Restaurar desde archivo de copia"},
-    {"name": "pg_restore_from_file_action_sub", "value": "Elige un archivo de copia; se te pedirá confirmar sobrescribir o combinar antes de restaurar"},
-    {"name": "pg_restore_from_webdav_action", "value": "Restaurar desde WebDAV"},
-    {"name": "pg_restore_from_webdav_action_sub", "value": "Lista los archivos de copia remotos, elige uno para pasar a la confirmación de restauración"},
-    {"name": "pg_restore_merge", "value": "Restaurar combinando"},
-    {"name": "pg_restore_overwrite", "value": "Restaurar sobrescribiendo"},
-    {"name": "pg_retry", "value": "Reintentar"},
-    {"name": "pg_retry_or_log", "value": "Reintenta o revisa el registro de ejecución"},
-    {"name": "pg_revoke", "value": "Revocar"},
-    {"name": "pg_row_scale", "value": "Escalado de altura de fila"},
-    {"name": "pg_rules_master_sub", "value": "Con las reglas activadas, las clases de las fechas siguientes no reciben recordatorios"},
-    {"name": "pg_rules_note", "value": "Nota: la tabla de reglas integrada cubre 2024 - 2027; los años fuera de rango se tratan como fechas normales, igual que la semántica de reserva de Android cuando falla la descarga de datos del año. Las reglas solo afectan a los recordatorios una vez aplicadas."},
-    {"name": "pg_rules_section", "value": "Tabla de reglas integrada"},
-    {"name": "pg_rules_section_sub", "value": "Años 2024 - 2027, mismos datos de origen que Android (holiday-calendar CN)"},
-    {"name": "pg_rules_written", "value": "%1$d intervalos de decisión escritos"},
-    {"name": "pg_sample_course", "value": "Ejemplo"},
-    {"name": "pg_save_changes", "value": "Guardar cambios"},
-    {"name": "pg_save_failed", "value": "Error al guardar"},
-    {"name": "pg_saved", "value": "Guardado"},
-    {"name": "pg_saved_file", "value": "Guardado %1$s"},
-    {"name": "pg_school_lost", "value": "Información de la escuela perdida"},
-    {"name": "pg_schools_init_failed", "value": "Error de inicialización, comprueba el archivo de recursos schools.json"},
-    {"name": "pg_search_hint", "value": "Admite chino, pinyin y abreviaturas; tambien puedes pegar directamente la URL del sistema academico"},
-    {"name": "pg_search_school_hm", "value": "Buscar nombre de escuela / iniciales pinyin / URL"},
-    {"name": "pg_section_editing", "value": "Acciones de edición"},
-    {"name": "pg_section_performance", "value": "Rendimiento"},
-    {"name": "pg_select_academic_adapter", "value": "Selecciona un adaptador académico"},
-    {"name": "pg_select_color", "value": "Elegir color"},
-    {"name": "pg_selected_days", "value": "Seleccionados: %1$s"},
-    {"name": "pg_server_url_label", "value": "Dirección del servidor"},
-    {"name": "pg_show_all", "value": "Mostrar las %1$d"},
-    {"name": "pg_show_date", "value": "Mostrar fechas en el horario"},
-    {"name": "pg_show_date_sub", "value": "Muestra la fecha exacta (mes/día) en cada encabezado de columna"},
-    {"name": "pg_show_date_sub_grid", "value": "Muestra la fecha exacta (mes/dia) en cada encabezado de columna de la vista de cuadricula"},
-    {"name": "pg_slot_count_toggle", "value": "%1$d períodos · %2$s"},
-    {"name": "pg_slot_time_format", "value": "La hora de inicio/fin de la franja %1$d debe estar en formato HH:mm"},
-    {"name": "pg_slot_time_order", "value": "La hora de inicio de la franja %1$d debe ser anterior a su hora de fin"},
-    {"name": "pg_split_days_sub", "value": "Primera mitad de la semana en la columna izquierda, segunda en la derecha"},
-    {"name": "pg_start_date_format_error", "value": "El formato de la fecha de inicio no es válido (debe ser yyyy-MM-dd)"},
-    {"name": "pg_start_date_hint_hm", "value": "yyyy-MM-dd fecha de inicio del semestre"},
-    {"name": "pg_start_node_label", "value": "Período inicial"},
-    {"name": "pg_stat_week", "value": "Semana actual"},
-    {"name": "pg_step_count_label", "value": "Duración en períodos"},
-    {"name": "pg_table_bind_section", "value": "Vinculación de horario"},
-    {"name": "pg_table_bind_section_sub", "value": "Android vincula un horario por instancia de widget; HarmonyOS sigue el horario actual globalmente"},
-    {"name": "pg_table_data_not_loaded", "value": "Datos del horario sin cargar"},
-    {"name": "pg_table_info_hm", "value": "Fecha de inicio: %1$s  |  Semana %2$d  |  %3$d cursos"},
-    {"name": "pg_table_load_failed", "value": "Error al cargar los datos del horario"},
-    {"name": "pg_table_loading_state", "value": "Los datos del horario aún se están cargando"},
-    {"name": "pg_table_not_deletable", "value": "El horario actual no se puede eliminar"},
-    {"name": "pg_table_not_found_with_id", "value": "Horario no encontrado (ID: %1$d)"},
-    {"name": "pg_table_reminder_hint", "value": "Nota: tras cambiar cualquier horario por primera vez, el interruptor de cada horario pasa a ser el que fijes manualmente y ya no sigue el horario predeterminado."},
-    {"name": "pg_table_start_date_long", "value": "Fecha de inicio: %1$s"},
-    {"name": "pg_target_period_sub", "value": "Tabla de tiempos de períodos independiente"},
-    {"name": "pg_target_table", "value": "Horario y cursos"},
-    {"name": "pg_target_table_sub", "value": "Horario"},
-    {"name": "pg_test_and_save", "value": "Probar y guardar"},
-    {"name": "pg_time_align_sub", "value": "Se guarda con la misma clave que appearance_header_time_alignment de Android"},
-    {"name": "pg_time_format_error", "value": "Los tiempos de los períodos no son válidos; revisa la hora de inicio y fin de cada período"},
-    {"name": "pg_time_slots_section", "value": "Tabla de tiempos de períodos"},
-    {"name": "pg_today_courses", "value": "Clases de hoy"},
-    {"name": "pg_today_tomorrow", "value": "Hoy + mañana"},
-    {"name": "pg_transfer_note", "value": "Nota: los festivos que caen en sábado o domingo (días de ajuste) los gestiona en HarmonyOS la asignación de datos de arriba; el interruptor independiente de Android depende de esa fuente, que falta en HarmonyOS, por eso no se ofrece."},
-    {"name": "pg_two_column_sub", "value": "El panel de detalles se divide en dos columnas por día, menos desplazamiento vertical"},
-    {"name": "pg_undo_depth_hint", "value": "Introduce una cantidad de pasos mayor que cero."},
-    {"name": "pg_undo_exp_desc", "value": "Experimental. El historial solo se guarda en memoria y se borra al terminar el proceso de la app."},
-    {"name": "pg_undo_mode_fixed", "value": "Número fijo de pasos"},
-    {"name": "pg_undo_mode_infinite", "value": "Ilimitado"},
-    {"name": "pg_undo_mode_label", "value": "Modo de conservación"},
-    {"name": "pg_update_api_error", "value": "La API de GitHub Releases devolvió %1$d"},
-    {"name": "pg_update_api_not_text", "value": "La respuesta de la API de GitHub Releases no es texto"},
-    {"name": "pg_update_mirror_error", "value": "La página release del espejo devolvió %1$d"},
-    {"name": "pg_update_mirror_not_text", "value": "La respuesta de la página release del espejo no es texto"},
-    {"name": "pg_update_no_version", "value": "No se pudo analizar la versión"},
-    {"name": "pg_upload_webdav_action", "value": "Subir copia a WebDAV"},
-    {"name": "pg_upload_webdav_action_sub", "value": "Genera una copia completa y súbela al directorio configurado"},
-    {"name": "pg_url_login", "value": "Inicio de sesión directo por URL"},
-    {"name": "pg_username_label", "value": "Nombre de usuario"},
-    {"name": "pg_variant_desc_grid24", "value": "Cuadrícula de siete días, variante alta, mismo código de renderizado que la tarjeta 2×4 del escritorio"},
-    {"name": "pg_variant_desc_grid44", "value": "Cuadrícula de siete días, mismo código de renderizado que la tarjeta 4×4 del escritorio"},
-    {"name": "pg_variant_desc_today", "value": "Lista de clases de hoy, mismo código de renderizado que la tarjeta 2×2 del escritorio"},
-    {"name": "pg_variant_desc_twoday", "value": "Clases de hoy y mañana, mismo código de renderizado que la tarjeta 2×4 del escritorio"},
-    {"name": "pg_variant_desc_weeklist", "value": "Lista de clases en siete columnas, mismo código de renderizado que la tarjeta 4×4 del escritorio"},
-    {"name": "pg_variants_summary", "value": "Hoy / vista semanal / hoy+mañana / lista semanal, con vistas previas reales y guía de cómo añadir"},
-    {"name": "pg_vert_punct", "value": "Optimización de puntuación vertical"},
-    {"name": "pg_view_switcher_sub", "value": "Al desactivarlo, la parte superior del horario deja de mostrar esta barra de cambio; la vista actual no cambia"},
-    {"name": "pg_view_update", "value": "Ver actualización"},
-    {"name": "pg_view_variants", "value": "Ver todas las variantes de tarjeta"},
-    {"name": "pg_visible_days_sub_all", "value": "Los días sin marcar se ocultarán en todas las vistas"},
-    {"name": "pg_visible_days_sub_hm", "value": "Los días sin marcar se ocultarán en el horario (debe quedar al menos un día)"},
-    {"name": "pg_wakeup_json_sub", "value": "Estructura completa del horario, importable directamente por WakeUp y apps similares"},
-    {"name": "pg_wakeup_share_sub", "value": "Formato de texto corto, pegable en cualquier app de chat"},
-    {"name": "pg_webdav_cleared", "value": "Configuración de WebDAV borrada"},
-    {"name": "pg_webdav_err_auth", "value": "Autenticación WebDAV fallida"},
-    {"name": "pg_webdav_err_config", "value": "La configuración de WebDAV no es válida"},
-    {"name": "pg_webdav_err_forbidden", "value": "WebDAV denegó el acceso"},
-    {"name": "pg_webdav_err_https", "value": "La URL de WebDAV debe usar https"},
-    {"name": "pg_webdav_err_network", "value": "La petición de red WebDAV falló"},
-    {"name": "pg_webdav_err_response", "value": "La respuesta WebDAV no se puede analizar"},
-    {"name": "pg_webdav_err_status", "value": "WebDAV devolvió el estado de error %1$d"},
-    {"name": "pg_webdav_err_too_large", "value": "El archivo de copia supera el límite de 100MB"},
-    {"name": "pg_webdav_not_configured", "value": "Configura WebDAV primero"},
-    {"name": "pg_webdav_saved", "value": "Conexión WebDAV correcta y guardada"},
-    {"name": "pg_webdav_section_sub_hm", "value": "La contraseña se guarda cifrada con HUKS AES-256-GCM"},
-    {"name": "pg_webdav_uploaded", "value": "Subido %1$s"},
-    {"name": "pg_week_end_label", "value": "Semana final"},
-    {"name": "pg_week_list", "value": "Lista semanal"},
-    {"name": "pg_week_range", "value": "Rango de semanas"},
-    {"name": "pg_week_range_desc", "value": "Fija las semanas de inicio y fin del curso"},
-    {"name": "pg_week_start_label", "value": "Semana inicial"},
-    {"name": "pg_week_view_section_sub", "value": "Opciones exclusivas de la vista semanal"},
-    {"name": "pg_weekend_no_reminder", "value": "Sin recordatorios los fines de semana normales"},
-    {"name": "pg_weekend_no_reminder_sub", "value": "Sábados y domingos sin ajustes de clase"},
-    {"name": "pg_widget_alias", "value": "Alias de visualización del widget"},
-    {"name": "pg_widget_manage_unsupported", "value": "Este dispositivo no admite abrir la gestión de widgets"},
-    {"name": "pg_widget_note", "value": "Nota: añadir o quitar widgets se hace manteniendo pulsado el escritorio; la app no tiene API para publicar o borrar widgets, y la única entrada real es abrir el gestor de widgets del sistema. El alias, el desplazamiento y la dirección de ventana son un único ajuste global que afecta a todos los widgets a la vez (Android los configura por instancia; HarmonyOS no tiene soporte por instancia). El cableado de la clave de payload scrollEnabled lo completa quien integre; la vinculación de horario en HarmonyOS es de solo lectura, siguiendo el horario actual de la pantalla principal."},
-    {"name": "pg_widget_redirect_hint", "value": "El fondo de curso unificado, los separadores del widget semanal y la puntuación vertical están en la página de ajustes de widgets"},
-    {"name": "pg_widget_refresh_failed", "value": "Error al actualizar el widget"},
-    {"name": "pg_widget_settings", "value": "Ajustes de widgets"},
-    {"name": "pg_workday_no_reminder", "value": "Sin recordatorios en días laborables de recuperación"},
-    {"name": "pg_workday_no_reminder_sub", "value": "Fines de semana que son laborables por ajuste de calendario"},
-    {"name": "pg_year_no_data", "value": "%1$d no tiene datos de reglas integrados; ese año se trata como fechas normales"},
-    {"name": "pg_year_no_rules", "value": "Sin reglas integradas para ese año"},
-    {"name": "pg_year_rules_applied", "value": "Reglas del año %1$d en vigor"},
-    {"name": "pg_year_rules_pending", "value": "Reglas del año %1$d aún no en vigor"},
-    {"name": "pg_year_rules_revoked", "value": "Reglas del año %1$d revocadas"},
-    {"name": "pg_year_rules_title", "value": "Reglas del año %1$d"},
-    {"name": "possible_schools", "value": "Posibles centros"},
-    {"name": "preview", "value": "Vista previa"},
-    {"name": "reminder_before_class_sub", "value": "Recordarte sobre la próxima clase antes de que comience cada una"},
-    {"name": "reminder_before_class_title", "value": "Recordatorio antes de clase"},
-    {"name": "reminder_before_minutes_label", "value": "Adelantar"},
-    {"name": "reminder_before_minutes_unit", "value": "minutos"},
-    {"name": "reminder_daily_sub", "value": "Configura resúmenes diarios: resumen de hoy y vista previa de mañana"},
-    {"name": "reminder_daily_time_label", "value": "Hora del resumen de hoy"},
-    {"name": "reminder_daily_title", "value": "Recordatorio diario"},
-    {"name": "reminder_daily_today_toggle_sub", "value": "Envía el resumen de hoy a la hora elegida"},
-    {"name": "reminder_daily_today_toggle_title", "value": "Resumen de hoy"},
-    {"name": "reminder_fluid_field_name", "value": "Nombre del curso"},
-    {"name": "reminder_fluid_field_room", "value": "Ubicación"},
-    {"name": "reminder_fluid_field_time", "value": "Hora"},
-    {"name": "reminder_fluid_fields", "value": "Contenido principal de la cápsula"},
-    {"name": "reminder_fluid_go_to_settings", "value": "Ir a ajustes"},
-    {"name": "reminder_fluid_note", "value": "Toca la notificación para expandir los detalles del curso. Si se muestra como Nube Fluida / Súper Isla depende del sistema del teléfono, los permisos de notificación y la elegibilidad del servicio del fabricante."},
-    {"name": "reminder_fluid_title", "value": "Nube Fluida / Súper Isla"},
-    {"name": "reminder_master_sub", "value": "Permitir que Sleepy envíe notificaciones de cursos"},
-    {"name": "reminder_master_title", "value": "Activar recordatorios"},
-    {"name": "reminder_title", "value": "Recordatorios"},
-    {"name": "reminder_tomorrow_time_label", "value": "Hora de la vista previa de mañana"},
-    {"name": "reminder_tomorrow_toggle_sub", "value": "Envía el resumen de mañana la noche anterior"},
-    {"name": "reminder_tomorrow_toggle_title", "value": "Vista previa de mañana"},
-    {"name": "save", "value": "Guardar"},
-    {"name": "save_course", "value": "Guardar curso"},
-    {"name": "schedule_conflict_banner_format", "value": "Pendiente: %1$s · se aplicará al próximo guardado"},
-    {"name": "schedule_conflict_banner_modify", "value": "Cambiar"},
-    {"name": "schedule_conflict_option_create_title", "value": "Crear un horario nuevo y vincular"},
-    {"name": "schedule_conflict_option_detach_title", "value": "Solo este horario"},
-    {"name": "schedule_conflict_option_sync_sub_only", "value": "Solo este horario usa esta pauta"},
-    {"name": "schedule_empty", "value": "No hay horario todavía"},
-    {"name": "schedule_empty_name", "value": "Horario \"%1$s\" está vacío"},
-    {"name": "schedule_go_manage", "value": "Ir a Gestionar"},
-    {"name": "schedule_jump_week", "value": "Ir a semana"},
-    {"name": "schedule_no_course_today", "value": "No hay clases hoy"},
-    {"name": "schedule_redo_none", "value": "Nada que rehacer"},
-    {"name": "schedule_undo_none", "value": "Nada que deshacer"},
-    {"name": "schedule_week_prefix", "value": "Semana %1$d"},
-    {"name": "school_location_locate", "value": "Localizar"},
-    {"name": "section_node_format", "value": "Período %1$d–%2$d"},
-    {"name": "select_school", "value": "Seleccionar escuela"},
-    {"name": "semester_ended", "value": "El semestre terminó"},
-    {"name": "semester_not_started", "value": "El semestre aún no comienza"},
-    {"name": "semester_out_of_range", "value": "La fecha actual está fuera del rango del semestre"},
-    {"name": "settings_appearance_workday_visible", "value": "No atenuar los días laborables compensatorios"},
-    {"name": "settings_display_mode", "value": "Visualización de hora"},
-    {"name": "settings_display_node_sub", "value": "Todos los cursos muestran \\\"Período N\\\""},
-    {"name": "settings_display_time_sub", "value": "Todos los cursos muestran \\\"HH:mm–HH:mm\\\""},
-    {"name": "settings_grid_adaptive_height", "value": "Altura de fila adaptable del horario"},
-    {"name": "settings_grid_alias", "value": "Mostrar alias en la vista de cuadrícula"},
-    {"name": "settings_grid_long_break_spacing", "value": "Espacio para descansos largos"},
-    {"name": "settings_grid_pinch_zoom", "value": "Pellizco para ajustar filas"},
-    {"name": "settings_grid_show_separators", "value": "Mostrar separadores de cuadrícula"},
-    {"name": "settings_grid_show_separators_sub", "value": "Mostrar separadores adicionales en la cuadrícula del horario"},
-    {"name": "settings_grid_sub_info", "value": "Detalles de la tarjeta"},
-    {"name": "settings_grid_sub_none", "value": "Ninguno"},
-    {"name": "settings_grid_sub_room", "value": "Aula"},
-    {"name": "settings_grid_sub_teacher", "value": "Profesor"},
-    {"name": "settings_high_refresh", "value": "Frecuencia de actualización alta"},
-    {"name": "settings_holiday_entry_sub", "value": "Configurar reglas de atenuación y ver datos de festivos y días de recuperación"},
-    {"name": "settings_holiday_holiday", "value": "Atenuar festivos oficiales"},
-    {"name": "settings_holiday_holiday_sub", "value": "Los cursos en festivos oficiales (p. ej., Día Nacional, Año Nuevo Chino) se muestran en gris"},
-    {"name": "settings_holiday_style", "value": "Estilo de atenuación"},
-    {"name": "settings_holiday_style_grey", "value": "Gris"},
-    {"name": "settings_holiday_style_strikethrough", "value": "Gris con tachado"},
-    {"name": "settings_holiday_weekend", "value": "Atenuar cursos del fin de semana"},
-    {"name": "settings_holiday_weekend_sub", "value": "Mostrar automáticamente en gris los cursos del sábado y domingo"},
-    {"name": "settings_holiday_workday_sub", "value": "Los sábados y domingos de recuperación no se atenúan cuando el atenuado de fin de semana está activado"},
-    {"name": "settings_language", "value": "Idioma / Language"},
-    {"name": "settings_nearest_busy_day", "value": "Mostrar el próximo día con clases si no hay clase"},
-    {"name": "settings_nearest_busy_day_sub", "value": "Muestra el día más cercano con clases en la app y los widgets cuando no queden clases hoy"},
-    {"name": "settings_pill_corner", "value": "Esquinas de tarjetas"},
-    {"name": "settings_pill_scale", "value": "Zoom de la vista de cuadrícula"},
-    {"name": "settings_pill_week_scale", "value": "Zoom de la vista semanal"},
-    {"name": "settings_show_view_switcher", "value": "Mostrar barra de cambio de vista"},
-    {"name": "settings_start_view_cards", "value": "Cuadrícula"},
-    {"name": "settings_start_view_full", "value": "Vista semanal"},
-    {"name": "settings_undo_depth", "value": "Pasos conservados al deshacer"},
-    {"name": "settings_undo_depth_label", "value": "Campo de pasos conservados al deshacer"},
-    {"name": "settings_vert_punct_sub", "value": "Cuando los nombres se muestren en vertical en los widgets, cambia ( ) 《 》 por sus formas verticales"},
-    {"name": "settings_visible_days", "value": "Días visibles"},
-    {"name": "settings_week_alias", "value": "Mostrar alias en la vista semanal"},
-    {"name": "settings_week_hide_empty", "value": "Ocultar días vacíos en la vista semanal"},
-    {"name": "settings_week_two_column", "value": "Vista semanal en dos columnas"},
-    {"name": "settings_week_two_column_balance", "value": "Equilibrar por cursos"},
-    {"name": "settings_week_two_column_days", "value": "Reparto fijo de días"},
-    {"name": "settings_widget", "value": "Ajustes del widget"},
-    {"name": "settings_widget_colorless", "value": "Colores uniformes de cursos en widgets"},
-    {"name": "settings_widget_colorless_sub", "value": "Neutraliza solo los colores de fondo en widgets; no afecta a la app ni colores personalizados"},
-    {"name": "settings_widget_separator", "value": "Separador del widget semanal"},
-    {"name": "settings_widget_separator_sub", "value": "Mostrar líneas entre los nombres de curso en el widget de lista semanal"},
-    {"name": "slot_at_least_one_day", "value": "El horario %1$d debe tener al menos un día"},
-    {"name": "slot_n", "value": "Horario %1$d"},
-    {"name": "slot_start_node_positive", "value": "El período de inicio del horario %1$d debe ser mayor que 0"},
-    {"name": "slot_step_positive", "value": "Los períodos consecutivos del horario %1$d deben ser mayores que 0"},
-    {"name": "slot_time_invalid", "value": "Período %1$d tiempo inválido (el inicio debe ser anterior al final)"},
-    {"name": "slot_time_overlap", "value": "El horario %1$d y el horario %2$d se superponen en %3$s"},
-    {"name": "slot_time_required", "value": "El tiempo del período %1$d es requerido"},
-    {"name": "start_date_format", "value": "El formato de fecha debe ser YYYY-MM-DD"},
-    {"name": "start_time", "value": "Hora de inicio"},
-    {"name": "tab_manage", "value": "Gestionar"},
-    {"name": "tab_mine", "value": "Ajustes"},
-    {"name": "tab_schedule", "value": "Horario"},
-    {"name": "tab_today", "value": "Hoy"},
-    {"name": "table_reminder_title", "value": "Avisos por horario"},
-    {"name": "theme_custom_default_name", "value": "Tema %1$d"},
-    {"name": "theme_custom_edit", "value": "Editar tema"},
-    {"name": "theme_custom_name_label", "value": "Nombre del tema"},
-    {"name": "theme_editor_delete_confirm", "value": "¿Eliminar este tema personalizado?"},
-    {"name": "theme_editor_delete_confirm_body", "value": "Las páginas y widgets que lo usen volverán al tema predeterminado «Lila»."},
-    {"name": "theme_editor_from_seed", "value": "Crear desde un color principal"},
-    {"name": "theme_editor_from_seed_desc", "value": "Elige un color principal y obtén un set completo coordinado"},
-    {"name": "theme_editor_manual", "value": "Elegir roles manualmente"},
-    {"name": "theme_editor_manual_desc", "value": "Define principal, secundario, terciario y neutro de superficie uno a uno"},
-    {"name": "theme_editor_preview", "value": "Vista previa"},
-    {"name": "theme_editor_preview_card_room", "value": "Edif. 1 · 302"},
-    {"name": "theme_editor_preview_card_title", "value": "Matemáticas"},
-    {"name": "theme_editor_random", "value": "Aleatorio"},
-    {"name": "theme_editor_random_desc", "value": "Genera una paleta al azar; toca de nuevo si no encaja"},
-    {"name": "theme_new", "value": "Nuevo tema"},
-    {"name": "theme_role_primary", "value": "Color principal"},
-    {"name": "theme_role_primary_desc", "value": "Botones, selección, píldora de semana actual, enlaces"},
-    {"name": "theme_role_secondary", "value": "Énfasis secundario"},
-    {"name": "theme_role_secondary_desc", "value": "Chips y contenedores secundarios"},
-    {"name": "theme_role_surface", "value": "Neutro de superficie"},
-    {"name": "theme_role_surface_desc", "value": "Tendencia del fondo y las tarjetas"},
-    {"name": "theme_role_tertiary", "value": "Énfasis terciario"},
-    {"name": "theme_role_tertiary_desc", "value": "Chips decorativos como etiquetas de período"},
-    {"name": "theme_system", "value": "Seguir sistema"},
-    {"name": "today_no_course", "value": "No hay clases hoy"},
-    {"name": "today_today", "value": "Hoy"},
-    {"name": "tomorrow", "value": "Mañana"},
-    {"name": "update_found_title", "value": "Nueva versión v%1$s disponible"},
-    {"name": "view_full", "value": "Semana"},
-    {"name": "webdav_directory", "value": "Carpeta de copias"},
-    {"name": "webdav_section_title", "value": "Copia de seguridad WebDAV"},
-    {"name": "week_must_be_positive", "value": "La semana debe ser mayor que 0"},
-    {"name": "widget_edit_section_scroll", "value": "Desplazamiento"},
-    {"name": "widget_gallery_title", "value": "Añadir widget"},
-    {"name": "cmp_date_label", "value": "Fecha"},
-    {"name": "course_field_week", "value": "Hora"},
-    {"name": "cmp_teacher_colon", "value": "Profesor: "},
-    {"name": "cmp_room_colon", "value": "Aula: "},
-    {"name": "cmp_note_colon", "value": "Nota: "},
-    {"name": "cmp_weeks_colon", "value": "Semanas: semana %d-%d"},
-    {"name": "cmp_edit_this_once", "value": "Editar solo esta vez"},
-    {"name": "course_detail_edit", "value": "Editar"},
-    {"name": "import_conflicts", "value": "Conflictos"},
-    {"name": "cmp_picker_layer_hint", "value": "Toca una asignatura para subir su capa a la superior"},
-    {"name": "conflict_detail_line", "value": "Conflicto con \"%4$s\": %1$s, períodos %2$s, %3$s"},
-    {"name": "cmp_conflict_line_full", "value": "%5$s entra en conflicto con \"%4$s\": %1$s periodo %2$s %3$s, se solapa de %6$s a %7$s, %8$s minutos en total"},
-    {"name": "cmp_conflict_sheet_sub", "value": "La asignatura nueva se solapa con estas ya existentes"},
-    {"name": "select_courses_title", "value": "Seleccionar asignaturas"},
-    {"name": "select_courses_count", "value": "%1$d de %2$d seleccionadas"},
-    {"name": "select_courses_none", "value": "Deseleccionar todo"},
-    {"name": "select_courses_all", "value": "Seleccionar todo"},
-    {"name": "import_confirm", "value": "Confirmar"},
-    {"name": "period_format_node", "value": "Período %1$s"},
-    {"name": "course_count_format", "value": "%1$d cursos"},
-    {"name": "settings_display_node", "value": "Períodos"},
-    {"name": "today_suffix", "value": " · Hoy"},
-    {"name": "no_course_today", "value": " · Sin clase"},
-    {"name": "cmp_week_num", "value": "Semana %d"},
-    {"name": "cmp_name_required", "value": "Introduce el nombre de la asignatura"},
-    {"name": "cmp_added", "value": "Añadida"},
-    {"name": "table_reminder_save_failed", "value": "No se pudo guardar. Inténtalo de nuevo."},
-    {"name": "cmp_node_range_suffix", "value": "-%d"},
-    {"name": "cmp_consecutive_periods", "value": "Períodos consecutivos"},
-    {"name": "cmp_n_periods", "value": "%d períodos"},
-    {"name": "cmp_saving", "value": "Guardando…"},
-    {"name": "cmp_copy_failed", "value": "No se pudo copiar, inténtalo de nuevo"},
-    {"name": "cmp_copied_clipboard", "value": "Copiado al portapapeles"},
-    {"name": "period_table_share_sheet_title", "value": "Compartir horario"},
-    {"name": "period_table_share_native_title", "value": "Formato nativo Sleepy"},
-    {"name": "period_table_share_native_sub", "value": "Solo horario, importable por Sleepy"},
-    {"name": "period_table_share_json_title", "value": "Formato JSON"},
-    {"name": "period_table_share_json_sub", "value": "Datos de períodos en formato universal"},
-    {"name": "schedule_conflict_dialog_summary_only_this", "value": "solo este horario lo usa"},
-    {"name": "schedule_conflict_dialog_summary_other_count", "value": "otros %1$d horarios vinculados"},
-    {"name": "schedule_conflict_option_sync_sub_other", "value": "Afectará a otros %1$d horarios"},
-    {"name": "schedule_conflict_dialog_title", "value": "¿Dónde aplicar este cambio de horario?"},
-    {"name": "schedule_conflict_dialog_summary", "value": "Horario actual: %1$s (%2$s)"},
-    {"name": "schedule_conflict_option_detach_sub", "value": "Este horario usará su propia pauta y dejará de seguir la pauta compartida"},
-    {"name": "schedule_conflict_option_create_sub", "value": "Crea un horario nuevo con el nombre de este horario; los demás no se afectan"},
-    {"name": "schedule_conflict_option_sync_title", "value": "Sincronizar cambios en la pauta «%1$s»"},
-    {"name": "cmp_save_cancelled", "value": "Guardado cancelado"},
-    {"name": "cmp_saved_file", "value": "Guardado %s"},
-    {"name": "cmp_native_copied", "value": "Formato nativo de Sleepy copiado al portapapeles"},
-    {"name": "cmp_sharetext_copied", "value": "Texto para compartir copiado al portapapeles"},
-    {"name": "share_sheet_title", "value": "Compartir horario"},
-    {"name": "export_native_title", "value": "Nativo de Sleepy"},
-    {"name": "cmp_share_native_sub", "value": "Pega en cualquier app de chat y el receptor podrá importar esta tabla directamente"},
-    {"name": "cmp_native_file_title", "value": "Archivo en formato nativo"},
-    {"name": "cmp_native_file_sub", "value": "Archivo .txt con línea de verificación crc32, para archivar o transferir"},
-    {"name": "cmp_wakeup_json_sub", "value": "Estructura completa de la tabla, importable por apps similares como WakeUp"},
-    {"name": "cmp_ics_sub", "value": "Formato iCalendar estándar, se puede importar al calendario del sistema"},
-    {"name": "edit_period_input", "value": "Entrada"},
-    {"name": "edit_period_duration_label", "value": "Duración por período"},
-    {"name": "unit_minutes", "value": "minutos"},
-    {"name": "edit_period_total_label", "value": "Períodos totales"},
-    {"name": "unit_periods", "value": "períodos"},
-    {"name": "edit_period_first_start", "value": "Primer período"},
-    {"name": "short_break", "value": "Pausa corta"},
-    {"name": "long_break", "value": "Pausa larga"},
-    {"name": "break_assign_hint", "value": "Asignación de pausas (toca para cambiar)"},
-    {"name": "break_min_two_periods", "value": "Necesitas al menos 2 períodos para asignar pausas"},
-    {"name": "period_time_range", "value": "Período %1$s  %2$s ~ %3$s"},
-    {"name": "break_continuous_0", "value": "  ↓ 0 min continuo"},
-    {"name": "cmp_transition_prefix", "value": "  ↓ %d min"},
-    {"name": "add_label", "value": "Añadir %1$s"},
-    {"name": "mode_manual", "value": "Modo manual"},
-    {"name": "mode_auto", "value": "Modo automático"},
-    {"name": "cmp_total_periods", "value": "%d períodos en total"},
-    {"name": "cmp_add_one_period", "value": "+ Añadir un período"},
-    {"name": "course_room", "value": "Aula"},
-    {"name": "cmp_delete_failed_retry", "value": "No se pudo eliminar, inténtalo de nuevo."},
-    {"name": "cmp_save_failed_retry", "value": "No se pudo guardar, inténtalo de nuevo."},
-    {"name": "cmp_occurrence_changed", "value": "La asignatura o el horario ha cambiado. Cierra y vuelve a elegir la asignatura."},
-    {"name": "cmp_date_out_of_semester", "value": "Elige una fecha dentro del semestre actual."},
-    {"name": "cmp_invalid_node_count", "value": "Elige un período inicial y una cuenta consecutiva válidos."},
-    {"name": "cmp_invalid_time_range", "value": "Introduce horas de inicio y fin válidas; el fin debe ser posterior al inicio."},
-    {"name": "cmp_adjust_occurrence", "value": "Ajustar solo esta"},
-    {"name": "cmp_delete_occurrence", "value": "Eliminar solo esta"},
-    {"name": "cmp_custom_time_toggle", "value": "Personalizar hora de inicio y fin de esta ocurrencia"},
-    {"name": "cmp_start_hhmm", "value": "Inicio (HH:mm)"},
-    {"name": "cmp_end_hhmm", "value": "Fin (HH:mm)"},
-    {"name": "cmp_processing", "value": "Procesando…"},
-    {"name": "cmp_save_occurrence", "value": "Guardar solo esta"},
-    {"name": "cmp_delete_occurrence_title", "value": "Eliminar esta ocurrencia"},
-    {"name": "cmp_class_date", "value": "Fecha de la clase"},
-    {"name": "cmp_start_node", "value": "Período inicial"},
-    {"name": "cmp_consecutive_count", "value": "Períodos consecutivos"},
-    {"name": "cmp_count_placeholder", "value": "Cantidad"},
-    {"name": "update_installing", "value": "Descarga completa, abriendo instalador"},
-    {"name": "cmp_downloading_pct", "value": "Descargando %d%%"},
-    {"name": "update_download_failed", "value": "Error de descarga: %1$s"},
-    {"name": "update_download", "value": "Descargar"},
-    {"name": "update_retry", "value": "Reintentar"},
-    {"name": "cmp_preview_failed", "value": "No se pudo generar la vista previa"},
-    {"name": "cmp_calendar_write_failed", "value": "Error al escribir en el calendario"},
-    {"name": "cmp_delete_failed", "value": "Error al eliminar"},
-    {"name": "cmp_cal_adjusted_suffix", "value": " · ajustada"},
-    {"name": "cmp_cal_alarm_suffix", "value": " · alarma intentada"},
-    {"name": "cmp_import_stats_1", "value": "Añadidas %d, actualizadas %d, sin cambios %d, "},
-    {"name": "cmp_import_stats_2", "value": "Omitidas (editadas) %d, omitidas (hora no válida) %d, "},
-    {"name": "cmp_import_stats_3", "value": "Alarma degradada %d, fallidas %d"},
-    {"name": "calendar_permission_denied", "value": "No se concedió el permiso del calendario."},
-    {"name": "calendar_no_writable_calendar", "value": "No se encontró ningún calendario editable. Activa una cuenta o un calendario local en la app de calendario."},
-    {"name": "calendar_target_label", "value": "Calendario de destino"},
-    {"name": "calendar_range_label", "value": "Periodo"},
-    {"name": "calendar_range_week", "value": "Próximos 7 días"},
-    {"name": "calendar_range_month", "value": "Próximo mes"},
-    {"name": "calendar_range_semester", "value": "Resto del semestre"},
-    {"name": "calendar_normal_reminder", "value": "Añadir recordatorio normal del calendario"},
-    {"name": "calendar_minutes_before", "value": "Minutos de antelación"},
-    {"name": "calendar_first_period_alarm", "value": "Intentar una alarma para la primera clase del día"},
-    {"name": "calendar_first_period_scope", "value": "Solo se configura si hay clase en el primer periodo ese día. Si está libre, las clases posteriores no activan esta alarma."},
-    {"name": "calendar_alarm_minutes_before", "value": "Minutos antes de la primera clase"},
-    {"name": "calendar_alarm_disclaimer", "value": "Experimental: guardar el evento no garantiza que suene una alarma. Depende de la app de calendario y de la cuenta. Comprueba las clases importantes en tu calendario."},
-    {"name": "calendar_preview_action", "value": "Vista previa"},
-    {"name": "calendar_preview_count", "value": "Se añadirán %1$d clases"},
-    {"name": "calendar_invalid_skipped", "value": "Se omitirán %1$d clases con horas no válidas"},
-    {"name": "calendar_more_rows", "value": "y %1$d más"},
-    {"name": "calendar_second_confirm_warning", "value": "Los eventos antiguos que ya no coincidan tras cambiar el horario no se eliminan automáticamente. Después puedes borrar por separado las importaciones de Sleepy que no se hayan editado."},
-    {"name": "calendar_confirm_import", "value": "Confirmar importación"},
-    {"name": "calendar_delete_managed", "value": "Eliminar importaciones de Sleepy (%1$d)"},
-    {"name": "calendar_delete_result", "value": "Eliminados %1$d, conservados por edición %2$d, ya no existían %3$d"},
-    {"name": "calendar_final_confirm_title", "value": "Confirmar cambios del calendario"},
-    {"name": "calendar_final_confirm_body", "value": "Se escribirán %1$d eventos de clase en el calendario seleccionado. Los eventos antiguos no se borrarán automáticamente en bloque. La cuenta podría sincronizarlos. ¿Continuar?"},
-    {"name": "calendar_final_import_action", "value": "Añadir clases"},
-    {"name": "calendar_delete_confirm_title", "value": "¿Eliminar importaciones de Sleepy?"},
-    {"name": "calendar_delete_confirm_body", "value": "Sleepy comprobará y eliminará los eventos importados de este horario. Se conservarán los que hayas editado."},
-    {"name": "calendar_delete_action", "value": "Eliminar eventos importados"},
-    {"name": "cmp_source_name_fallback", "value": "Importar"},
-    {"name": "cmp_pure_period_name_fallback", "value": "Períodos importados"},
-    {"name": "cmp_target_table_missing", "value": "No se encontró la tabla de destino"},
-    {"name": "cmp_missing_node_time", "value": "El período %d aún no tiene hora, completa primero los horarios"},
-    {"name": "cmp_import_sheet_title", "value": "Importar horario"},
-    {"name": "cmp_import_flow_hint", "value": "Primero vista previa, luego importar; nunca se sobrescribe la tabla de golpe"},
-    {"name": "cmp_wakeup_hint", "value": "Empieza por 【De WakeUp Horario】"},
-    {"name": "cmp_plain_format_hint", "value": "Un curso por línea, separado por tabulaciones"},
-    {"name": "cmp_dropped_rows_title", "value": "No se pudieron analizar %d líneas"},
-    {"name": "cmp_rows_unexpanded_more", "value": "%d líneas más sin mostrar"},
-    {"name": "cmp_warnings_unexpanded_more", "value": "%d avisos más sin mostrar"},
-    {"name": "cmp_period_times_title", "value": "Horarios de los períodos"},
-    {"name": "cmp_importing", "value": "Importando..."},
-    {"name": "cmp_confirm_import", "value": "Confirmar importación"},
-    {"name": "import_content_empty", "value": "El contenido está vacío"},
-    {"name": "import_failed", "value": "Importación fallida: %1$s"},
-    {"name": "default_table_name", "value": "Predeterminado"},
-    {"name": "import_multi_location_warning_detail", "value": "%1$s tiene %2$d ubicaciones distintas; se mostrarán como periodos separados"},
-    {"name": "import_start_date_required", "value": "Por favor ingrese la fecha de inicio del semestre"},
-    {"name": "import_all_conflict", "value": "Todos los cursos tienen conflictos — nada que añadir"},
-    {"name": "import_jw", "value": "Conectar escuela"},
-    {"name": "import_paste", "value": "Pegar texto"},
-    {"name": "import_paste_hint", "value": "Pega el texto del horario…"},
-    {"name": "import_preview", "value": "Vista previa"},
-    {"name": "import_file", "value": "Importar archivo"},
-    {"name": "import_supported_formats", "value": "Formatos compatibles"},
-    {"name": "format_json_desc", "value": "Archivo .json de exportación"},
-    {"name": "format_ics", "value": "Calendario ICS"},
-    {"name": "format_ics_desc", "value": "Exportable desde el registro escolar"},
-    {"name": "format_csv", "value": "Archivo CSV"},
-    {"name": "format_csv_desc", "value": ".csv con encabezados, separado por comas"},
-    {"name": "format_html", "value": "Tabla HTML"},
-    {"name": "format_html_desc", "value": "<table> formato, analizar por fila después de detectar encabezados"},
-    {"name": "format_plain", "value": "Texto plano"},
-    {"name": "import_preview_title", "value": "Vista previa de importación"},
-    {"name": "import_new_table_hint", "value": "(se creará como un horario nuevo)"},
-    {"name": "import_target_table", "value": "Destino: %1$s"},
-    {"name": "import_courses", "value": "Cursos"},
-    {"name": "import_appendable", "value": "Añadibles"},
-    {"name": "import_table_name", "value": "Nombre del horario de períodos"},
-    {"name": "import_start_date", "value": "Fecha de inicio"},
-    {"name": "import_suggestion", "value": "Sugerencia"},
-    {"name": "import_no_conflict", "value": "Sin conflictos — seguro añadir o sobrescribir"},
-    {"name": "import_conflict_count", "value": "Se encontraron %1$d conflicto(s). Considera importar como nuevo horario o añadir solo cursos sin conflicto."},
-    {"name": "import_conflict_more", "value": "%1$d conflicto(s) más…"},
-    {"name": "import_warnings_title", "value": "Avisos"},
-    {"name": "import_as_new", "value": "Importar como nuevo horario"},
-    {"name": "import_append_only", "value": "Añadir sin conflictos"},
-    {"name": "import_overwrite", "value": "⚠ Sobrescribir actual (precaución)"},
-    {"name": "import_confirm_title", "value": "Confirmar antes de importar"},
-    {"name": "import_confirm_body", "value": "Verifica la fecha de inicio y los horarios — de lo contrario la semana actual será incorrecta."},
-    {"name": "calendar_choose_target", "value": "Elegir calendario"},
-    {"name": "widget_create_schedule", "value": "Por favor cree un horario primero"},
-    {"name": "notif_channel_before_class", "value": "Recordatorio antes de clase"},
-    {"name": "notif_daily_text_first", "value": "Primera clase: %1$s a las %2$s en %3$s"},
-    {"name": "notif_before_class_text", "value": "Próxima clase: %1$s a las %2$s en %3$s"},
-    {"name": "notif_before_class_text_with_teacher", "value": "Próxima clase: %1$s a las %2$s en %3$s, Profesor: %4$s"},
-    {"name": "default_course_name", "value": "Curso"},
-    {"name": "reminder_preview_date", "value": "%1$s (%2$s)"},
-    {"name": "reminder_preview_teacher", "value": ", Profesor: %1$s"},
-    {"name": "reminder_daily_preview_dynamic", "value": "Ejemplo: %1$s: tienes %2$d clases. Primera clase: %3$s a las %4$s en %5$s%6$s"},
-    {"name": "reminder_daily_preview_dynamic_no_course", "value": "Ejemplo: %1$s: no hay clases."},
-    {"name": "reminder_before_class_preview_dynamic", "value": "Ejemplo: %1$s: próxima clase %2$s a las %3$s en %4$s%5$s"},
-    {"name": "reminder_before_class_preview_dynamic_no_course", "value": "Ejemplo: No hay próximas clases que recordar."},
-    {"name": "wc_generic_no_table", "value": "Sin horario"},
-    {"name": "wc_generic_week_title", "value": "Hoy · Semana %d"},
-    {"name": "wc_n_courses", "value": "%d"},
-    {"name": "wc_native_version_too_new", "value": "Este archivo fue exportado por una versión más reciente de Sleepy (v%d). Actualiza Sleepy e impórtalo de nuevo."},
-    {"name": "wc_notif_before_class_expired", "value": "%s ya ha comenzado"},
-    {"name": "wc_notif_before_class_title", "value": "Recordatorio de clase"},
-    {"name": "wc_notif_channel_before_class_desc", "value": "Te notifica sobre la próxima clase antes de que comience cada una"},
-    {"name": "wc_notif_channel_daily", "value": "Recordatorio diario de horario"},
-    {"name": "wc_notif_channel_daily_desc", "value": "Envía un resumen de cursos del mismo día o del siguiente a una hora especificada"},
-    {"name": "wc_notif_daily_first", "value": "Primera clase %s a las %s en %s"},
-    {"name": "wc_notif_daily_no_course", "value": "%s %s — sin clases"},
-    {"name": "wc_notif_daily_text_no_course", "value": "¡Descansa y disfruta el día!"},
-    {"name": "wc_notif_daily_title", "value": "%s %s — %d clases"},
-    {"name": "wc_notif_daily_title_no_course", "value": "Hoy no hay clases"},
-    {"name": "wc_notif_day_tomorrow", "value": "Mañana"},
-    {"name": "wc_notif_no_table_content", "value": "Aún no hay horario hoy. ¡Crea uno!"},
-    {"name": "wc_repo_insert_post_failed", "value": "Error al completar la creación del horario (id=%s): %s"},
-    {"name": "wc_repo_update_group_failed", "value": "Error al actualizar el grupo de cursos: %s"},
-    {"name": "wc_section_single", "value": "Período %d"},
-    {"name": "wc_today_day_title", "value": "Hoy · %s"},
-    {"name": "wc_today_no_course", "value": "No hay clases hoy"},
-    {"name": "wc_today_rest", "value": "Día libre"},
-    {"name": "wc_today_title_nearest_busy", "value": "Próximo día con clases · %s"},
-    {"name": "wc_widget_open_sleepy", "value": "Abre Sleepy para agregar"},
-    {"name": "wc_widget_scroll_hint", "value": "Desliza para ver más clases"},
-    {"name": "wc_widget_twoday_label", "value": "Próximos dos días"},
-    {"name": "wc_ext_import_no_uri", "value": "No se recibió la dirección del archivo a importar"},
-    {"name": "wc_ext_import_empty_file", "value": "El contenido del archivo está vacío"},
-    {"name": "wc_ext_import_too_large", "value": "El archivo supera los 5MB, no parece un archivo de horario"},
-    {"name": "wc_ext_import_unreadable", "value": "No se puede leer este archivo, quizá no hay permiso de acceso"},
-    {"name": "utl_theme_preset_default", "value": "Lila predeterminada"},
-    {"name": "theme_name_spring", "value": "Primavera"},
-    {"name": "theme_name_ocean", "value": "Océano"},
-    {"name": "theme_name_peach", "value": "Melocotón"},
-    {"name": "theme_name_slate", "value": "Pizarra"},
-    {"name": "default_room", "value": "Ubicación"},
-    {"name": "fluid_coloros_capsule", "value": "%1$d min"},
-    {"name": "fluid_coloros_countdown", "value": "En %1$d min"},
-    {"name": "utl_alarm_first_period_expired", "value": "%1$s ya comenzó"},
-    {"name": "utl_alarm_first_period_body", "value": "%1$s está a punto de comenzar en %2$s"},
-    {"name": "utl_alarm_first_period_body_teacher", "value": "%1$s está a punto de comenzar en %2$s, profesor: %3$s"},
-    {"name": "utl_holiday_custom_holiday", "value": "Festivo personalizado"},
-    {"name": "utl_holiday_custom_workday", "value": "Día de recuperación personalizado"},
-    {"name": "utl_holiday_kind_transfer_holiday", "value": "Festivo asignado"},
-    {"name": "utl_holiday_kind_makeup_workday", "value": "Día de recuperación"},
-    {"name": "utl_holiday_kind_ordinary_weekend", "value": "Fin de semana normal"},
-    {"name": "utl_holiday_kind_data_unavailable", "value": "Datos no cubiertos"},
-    {"name": "utl_holiday_kind_normal_weekday", "value": "Día laborable normal"},
-    {"name": "jwx_ucas_unsupported_charset", "value": "Conjunto de caracteres de respuesta no admitido: %s"},
-    {"name": "jwx_wakeup_segment_json_invalid", "value": "Un segmento de los datos para compartir de WakeUP tiene un tipo JSON no válido."},
-    {"name": "jwb_json_not_object", "value": "No es un objeto JSON"},
-    {"name": "jwb_json_not_array", "value": "No es una matriz JSON"},
-    {"name": "jwb_json_missing_field", "value": "Campo faltante: "},
-    {"name": "day_short_1", "value": "L"},
-    {"name": "day_short_2", "value": "M"},
-    {"name": "day_short_3", "value": "X"},
-    {"name": "day_short_4", "value": "J"},
-    {"name": "day_short_5", "value": "V"},
-    {"name": "day_short_6", "value": "S"},
-    {"name": "day_short_7", "value": "D"},
-    {"name": "sw_agenda_date_full", "value": "%4$s %3$s/%2$s/%1$s"},
-    {"name": "occurrence_destination_title", "value": "Elige cómo programar esta sesión"},
-    {"name": "occurrence_destination_message", "value": "%1$s · %2$s\\nEste día usa el horario del %3$s en lugar de sus clases habituales. Por defecto se aplica esta reprogramación."},
-    {"name": "occurrence_follow_transfer", "value": "Aplicar la reprogramación"},
-    {"name": "occurrence_direct", "value": "Programar directamente ese día"},
-    {"name": "occurrence_overwritten_title", "value": "La reprogramación ocultará esta clase"},
-    {"name": "occurrence_overwritten_message", "value": "%1$s · %2$s\\nEste día usa el horario del %3$s. Una clase programada directamente aquí quedará oculta por la reprogramación. Su registro se guardará y aparecerá si se elimina la reprogramación. ¿Programarla directamente de todos modos?"},
-    {"name": "occurrence_direct_anyway", "value": "Programar de todos modos"},
-    {"name": "occurrence_transfer_title", "value": "Esta clase cambiará de fecha"},
-    {"name": "occurrence_transfer_message", "value": "%1$s · %2$s\\nLas clases de este día se trasladan al %3$s."},
-    {"name": "occurrence_continue", "value": "Continuar"},
-    {"name": "occurrence_invalid_date", "value": "Elige una fecha dentro de este semestre."},
-    {"name": "occurrence_transfer_changed", "value": "La reprogramación ha cambiado. Cierra y vuelve a seleccionar la clase."},
-    {"name": "calendar_apply_transfers", "value": "Aplicar los cambios de día de este horario"},
-    {"name": "holiday_makeup_title", "value": "Asignación de días de recuperación"},
-    {"name": "holiday_makeup_subtitle", "value": "Se configura por horario. Los días de recuperación sin asignar conservan su propio horario; no se hacen suposiciones."},
-    {"name": "holiday_makeup_no_table", "value": "Crea un horario antes de configurar días de recuperación"},
-    {"name": "holiday_mapping_explanation", "value": "Un festivo oficial sin configurar sigue siendo festivo legal. Las asignaciones solo se aplican al horario actual y los días de recuperación proceden de los datos. Una asignación afecta al origen de los cursos y a las cuatro vías de recordatorio: resumen diario, aviso previo, Fluid Cloud y DND automático. Los usuarios normales no necesitan asignarla salvo que su centro tenga una disposición especial."},
-    {"name": "holiday_makeup_unset", "value": "Ninguno"},
-    {"name": "holiday_transfer_pick_other", "value": "Otra fecha…"},
-    {"name": "holiday_transfer_orphan_title", "value": "Asignaciones caducadas"},
-    {"name": "holiday_transfer_orphan_hint", "value": "El día festivo ya no existe (residuo tras cambiar de año o eliminar un tramo). Borra manualmente."},
-    {"name": "holiday_transfer_clear", "value": "Borrar"},
-    {"name": "location_permission_reason", "value": "Se usa para buscar escuelas de la misma ciudad al tocar Localizar; las coordenadas no se guardan ni se envían a terceros."},
-    {"name": "export_share_title", "value": "Compartir como texto"},
-    {"name": "export_share_subtitle", "value": "Formato de texto breve, se puede pegar en cualquier app de chat"},
-    {"name": "settings_conflict_style", "value": "Estilo de clases en conflicto"},
-    {"name": "settings_conflict_stack", "value": "Apilado con desplazamiento"},
-    {"name": "settings_conflict_fold", "value": "Esquina doblada"},
-    {"name": "settings_conflict_rail", "value": "Raíl lateral"},
-    {"name": "settings_conflict_stack_inset", "value": "Distancia de desfase"},
-    {"name": "settings_conflict_rail_inset", "value": "Margen derecho"},
-    {"name": "settings_conflict_fold_size", "value": "Tamaño de la esquina doblada"},
-    {"name": "period_table_delete_blocked", "value": "Todavía lo usan %1$d horarios"}
+    {
+      "name": "about_author",
+      "value": "Autor"
+    },
+    {
+      "name": "about_author_name",
+      "value": "Lingion"
+    },
+    {
+      "name": "about_feedback",
+      "value": "Comentarios y sugerencias"
+    },
+    {
+      "name": "about_feedback_detail",
+      "value": "Reporta errores o comparte ideas mediante un Issue de GitHub, o contacta al autor por correo"
+    },
+    {
+      "name": "about_feedback_email_body",
+      "value": "Por favor describe el problema o la idea:\\n\\n— Entorno —\\n(opcional)\\n"
+    },
+    {
+      "name": "about_feedback_email_subject",
+      "value": "[Sleepy Comentario]"
+    },
+    {
+      "name": "about_feedback_no_mail_app",
+      "value": "No se encontró ninguna app de correo. Usa un Issue de GitHub."
+    },
+    {
+      "name": "about_license_title",
+      "value": "Declaración de código abierto"
+    },
+    {
+      "name": "about_qq_copied",
+      "value": "ID copiado: únete en QQ"
+    },
+    {
+      "name": "about_qq_detail",
+      "value": "ID del grupo %1$s · tócalo para copiar y abrir QQ"
+    },
+    {
+      "name": "about_qq_no_qq",
+      "value": "ID copiado. QQ no está instalado, búscalo manualmente."
+    },
+    {
+      "name": "about_qq_title",
+      "value": "Grupo de QQ"
+    },
+    {
+      "name": "about_source",
+      "value": "Código fuente"
+    },
+    {
+      "name": "about_source_url",
+      "value": "github.com/lingion/sleepy"
+    },
+    {
+      "name": "about_title",
+      "value": "Acerca de"
+    },
+    {
+      "name": "about_update",
+      "value": "Buscar actualizaciones"
+    },
+    {
+      "name": "about_update_check",
+      "value": "Buscar actualizaciones automáticamente"
+    },
+    {
+      "name": "about_update_check_detail",
+      "value": "Comprueba GitHub Releases al iniciar; aparecerá un aviso en la página Acerca cuando haya una versión nueva"
+    },
+    {
+      "name": "about_update_checking",
+      "value": "Comprobando actualizaciones…"
+    },
+    {
+      "name": "about_update_latest",
+      "value": "Ya tienes la última versión v%1$s"
+    },
+    {
+      "name": "about_version",
+      "value": "Versión"
+    },
+    {
+      "name": "about_version_detail",
+      "value": "Versión %1$s (Compilación %2$d)"
+    },
+    {
+      "name": "action_close",
+      "value": "Cerrar"
+    },
+    {
+      "name": "add_course_manual",
+      "value": "Añadir curso manualmente"
+    },
+    {
+      "name": "add_course_title",
+      "value": "Añadir curso"
+    },
+    {
+      "name": "add_period",
+      "value": "Agregar período"
+    },
+    {
+      "name": "agenda_count",
+      "value": "%1$d clases · %2$d horarios"
+    },
+    {
+      "name": "agenda_empty",
+      "value": "No hay clases con recordatorios en esta fecha"
+    },
+    {
+      "name": "agenda_first",
+      "value": "Primera clase: %1$s"
+    },
+    {
+      "name": "agenda_load_error",
+      "value": "No se pudo cargar la agenda. Inténtalo de nuevo."
+    },
+    {
+      "name": "agenda_table_unknown",
+      "value": "Horario sin nombre"
+    },
+    {
+      "name": "agenda_time_unknown",
+      "value": "Hora desconocida"
+    },
+    {
+      "name": "agenda_title",
+      "value": "Agenda diaria"
+    },
+    {
+      "name": "all_period_tables",
+      "value": "Todos los horarios de períodos"
+    },
+    {
+      "name": "all_tables",
+      "value": "Todos los horarios"
+    },
+    {
+      "name": "all_tables_new",
+      "value": "Nuevo horario de períodos"
+    },
+    {
+      "name": "app_name",
+      "value": "Sleepy Horario"
+    },
+    {
+      "name": "appearance_header_alignment_center",
+      "value": "Centrar hora completa"
+    },
+    {
+      "name": "appearance_header_alignment_dash",
+      "value": "Alinear guion"
+    },
+    {
+      "name": "appearance_header_hanging",
+      "value": "Mover a izquierda/derecha %1$s anchos de hora de inicio"
+    },
+    {
+      "name": "appearance_header_hide_time",
+      "value": "Ocultar fila de hora"
+    },
+    {
+      "name": "appearance_header_layout",
+      "value": "Diseño"
+    },
+    {
+      "name": "appearance_header_style",
+      "value": "Estilo de período"
+    },
+    {
+      "name": "appearance_header_time_alignment",
+      "value": "Alineación de la hora"
+    },
+    {
+      "name": "appearance_layout_legacy",
+      "value": "Encabezado clásico"
+    },
+    {
+      "name": "appearance_layout_three_line",
+      "value": "Encabezado de tres líneas"
+    },
+    {
+      "name": "appearance_section_course_color",
+      "value": "Colores de asignaturas"
+    },
+    {
+      "name": "appearance_section_theme",
+      "value": "Colores del tema"
+    },
+    {
+      "name": "appearance_section_widget",
+      "value": "Widget"
+    },
+    {
+      "name": "back",
+      "value": "Atrás"
+    },
+    {
+      "name": "calendar_import_subtitle",
+      "value": "Elige calendario y fechas, revisa antes de añadir"
+    },
+    {
+      "name": "calendar_import_title",
+      "value": "Añadir al calendario del sistema"
+    },
+    {
+      "name": "cancel",
+      "value": "Cancelar"
+    },
+    {
+      "name": "collapse",
+      "value": "Tocar para colapsar"
+    },
+    {
+      "name": "confirm_delete",
+      "value": "Confirmar eliminación"
+    },
+    {
+      "name": "conflict_detail_go_back",
+      "value": "Volver"
+    },
+    {
+      "name": "conflict_detail_save_anyway",
+      "value": "Guardar igualmente"
+    },
+    {
+      "name": "conflict_detail_title",
+      "value": "Conflicto con cursos existentes"
+    },
+    {
+      "name": "course_color_classic",
+      "value": "No seguir el color del tema"
+    },
+    {
+      "name": "course_color_custom_seed",
+      "value": "Personalizado"
+    },
+    {
+      "name": "course_color_follow_theme",
+      "value": "Seguir el tema"
+    },
+    {
+      "name": "course_color_recalc",
+      "value": "Reorganizar todos los colores"
+    },
+    {
+      "name": "course_color_recalc_done",
+      "value": "Se reorganizaron los colores de %1$d asignaturas"
+    },
+    {
+      "name": "course_color_seed_label",
+      "value": "Tono base"
+    },
+    {
+      "name": "course_color_uniform",
+      "value": "Uniforme"
+    },
+    {
+      "name": "course_detail_title",
+      "value": "Detalles del curso"
+    },
+    {
+      "name": "course_field_color",
+      "value": "Color"
+    },
+    {
+      "name": "course_field_note",
+      "value": "Nota"
+    },
+    {
+      "name": "course_list_arrangements",
+      "value": "%1$d clases"
+    },
+    {
+      "name": "course_list_empty",
+      "value": "No hay cursos en el horario actual"
+    },
+    {
+      "name": "course_list_subtitle",
+      "value": "Todos los cursos del horario actual"
+    },
+    {
+      "name": "course_list_title",
+      "value": "Lista de cursos"
+    },
+    {
+      "name": "course_name_empty",
+      "value": "Nombre del curso requerido"
+    },
+    {
+      "name": "course_node_format",
+      "value": "Período %1$s"
+    },
+    {
+      "name": "course_period_range",
+      "value": "%1$d-%2$d"
+    },
+    {
+      "name": "course_week_range",
+      "value": "%1$s (Semana %2$d-%3$d)"
+    },
+    {
+      "name": "create_course_btn",
+      "value": "Crear curso"
+    },
+    {
+      "name": "custom_url_entry",
+      "value": "URL personalizada"
+    },
+    {
+      "name": "default_table_with_num",
+      "value": "Predeterminado %1$d"
+    },
+    {
+      "name": "delete",
+      "value": "Eliminar"
+    },
+    {
+      "name": "delete_course",
+      "value": "Eliminar curso"
+    },
+    {
+      "name": "delete_course_confirm",
+      "value": "¿Eliminar curso \\\"%1$s\\\"? Esta acción no se puede deshacer."
+    },
+    {
+      "name": "edit_course",
+      "value": "Editar curso"
+    },
+    {
+      "name": "edit_table_basic_info",
+      "value": "Información básica"
+    },
+    {
+      "name": "edit_table_delete",
+      "value": "Eliminar horario de períodos"
+    },
+    {
+      "name": "edit_table_delete_msg",
+      "value": "¿Eliminar horario \\\"%1$s\\\"? Esta acción no se puede deshacer."
+    },
+    {
+      "name": "edit_table_name",
+      "value": "Nombre del horario de períodos"
+    },
+    {
+      "name": "edit_table_not_found",
+      "value": "Horario no encontrado"
+    },
+    {
+      "name": "edit_table_save",
+      "value": "Guardar ajustes"
+    },
+    {
+      "name": "edit_table_time_slots",
+      "value": "Horario de períodos"
+    },
+    {
+      "name": "edit_table_title",
+      "value": "Editar horario"
+    },
+    {
+      "name": "end_time",
+      "value": "Hora de fin"
+    },
+    {
+      "name": "exit_press_back_again",
+      "value": "Pulsa atrás de nuevo para salir"
+    },
+    {
+      "name": "expand",
+      "value": "Tocar para expandir"
+    },
+    {
+      "name": "export_course_count",
+      "value": "%1$d cursos"
+    },
+    {
+      "name": "export_ics_title",
+      "value": "Calendario ICS"
+    },
+    {
+      "name": "export_json_title",
+      "value": "JSON compatible con WakeUp"
+    },
+    {
+      "name": "export_no_table",
+      "value": "No hay horario disponible para exportar"
+    },
+    {
+      "name": "export_start_date",
+      "value": "Inicio del semestre %1$s"
+    },
+    {
+      "name": "format_wakeup_share",
+      "value": "Texto compartido de WakeUp"
+    },
+    {
+      "name": "holiday_restore",
+      "value": "Restaurar"
+    },
+    {
+      "name": "holiday_type_holiday",
+      "value": "Festivo"
+    },
+    {
+      "name": "holiday_type_workday",
+      "value": "Día de recuperación"
+    },
+    {
+      "name": "holiday_year_next",
+      "value": "Año siguiente"
+    },
+    {
+      "name": "holiday_year_prev",
+      "value": "Año anterior"
+    },
+    {
+      "name": "import_parsing",
+      "value": "Analizando…"
+    },
+    {
+      "name": "import_selection_empty",
+      "value": "No se seleccionó ninguna asignatura"
+    },
+    {
+      "name": "import_week_start",
+      "value": "La primera semana empieza el"
+    },
+    {
+      "name": "jw_after_login",
+      "value": "Después de iniciar sesión"
+    },
+    {
+      "name": "jw_catalog_counts",
+      "value": "Directorio %1$d · Compatibles %2$d · Sin verificar %3$d"
+    },
+    {
+      "name": "jw_catalog_pending_message",
+      "value": "Aún no hay una entrada verificada para esta institución. Inténtalo más tarde o solicita asistencia."
+    },
+    {
+      "name": "jw_catalog_try",
+      "value": "Intentar de todos modos"
+    },
+    {
+      "name": "jw_catalog_unverified_message",
+      "value": "Esta entrada y su protocolo aún no se han verificado para esta institución. Puedes intentar iniciar sesión, pero la importación podría ser incompleta o fallar."
+    },
+    {
+      "name": "jw_config_confirm",
+      "value": "Confirmar importación"
+    },
+    {
+      "name": "jw_fetch_failed",
+      "value": "Error de obtención: %1$s"
+    },
+    {
+      "name": "jw_fetch_failed_no_response",
+      "value": "Error: la página no responde (puede estar cargando)"
+    },
+    {
+      "name": "jw_fetch_format_error",
+      "value": "Formato de datos recibido inválido"
+    },
+    {
+      "name": "jw_fetching",
+      "value": "Obteniendo horario…"
+    },
+    {
+      "name": "jw_import_page",
+      "value": "Importar esta página"
+    },
+    {
+      "name": "jw_import_success",
+      "value": "%1$d cursos importados exitosamente"
+    },
+    {
+      "name": "jw_import_title",
+      "value": "Importar - %1$s"
+    },
+    {
+      "name": "jw_nav_hint",
+      "value": "Navega a \"Mi horario\", luego toca el botón derecho"
+    },
+    {
+      "name": "jw_page_not_loaded",
+      "value": "Página no completamente cargada"
+    },
+    {
+      "name": "jw_parse_empty",
+      "value": "Resultado de análisis vacío. Asegúrate de estar en la página \"Mi horario\" (no inicio de sesión)"
+    },
+    {
+      "name": "jw_pending_grad",
+      "value": "Posgrado"
+    },
+    {
+      "name": "jw_pending_legacy",
+      "value": "Versión antigua"
+    },
+    {
+      "name": "jw_pending_pending",
+      "value": "Pendiente"
+    },
+    {
+      "name": "jw_webview_not_ready",
+      "value": "WebView no está listo"
+    },
+    {
+      "name": "loading",
+      "value": "Cargando…"
+    },
+    {
+      "name": "manage_current_table",
+      "value": "Horario actual"
+    },
+    {
+      "name": "manage_edit_current",
+      "value": "Editar actual"
+    },
+    {
+      "name": "manage_edit_current_sub",
+      "value": "Editar nombre, fechas y horarios"
+    },
+    {
+      "name": "manage_new_table",
+      "value": "Nuevo horario de períodos"
+    },
+    {
+      "name": "manage_new_table_sub",
+      "value": "Crear un horario vacío, añadir cursos manualmente"
+    },
+    {
+      "name": "manage_no_table",
+      "value": "No hay horarios"
+    },
+    {
+      "name": "manage_title",
+      "value": "Gestión del horario"
+    },
+    {
+      "name": "meeting_slots",
+      "value": "Horarios"
+    },
+    {
+      "name": "mine_general",
+      "value": "General"
+    },
+    {
+      "name": "mine_period_tables",
+      "value": "Horario de períodos"
+    },
+    {
+      "name": "mine_refresh_widgets",
+      "value": "Actualizar todos los widgets"
+    },
+    {
+      "name": "mine_refresh_widgets_done",
+      "value": "Todos los widgets actualizados"
+    },
+    {
+      "name": "mine_stat_courses",
+      "value": "Cursos"
+    },
+    {
+      "name": "mine_stat_tables",
+      "value": "Horarios"
+    },
+    {
+      "name": "mine_subtitle",
+      "value": "Gestiona horarios y configuración"
+    },
+    {
+      "name": "mine_title",
+      "value": "Ajustes"
+    },
+    {
+      "name": "mode_by_node",
+      "value": "Por período"
+    },
+    {
+      "name": "mode_by_time",
+      "value": "Por hora"
+    },
+    {
+      "name": "month_day_format",
+      "value": "%1$d/%2$d"
+    },
+    {
+      "name": "n_course_periods",
+      "value": "%1$d períodos de curso"
+    },
+    {
+      "name": "n_periods",
+      "value": "%1$d períodos"
+    },
+    {
+      "name": "no_course",
+      "value": "Libre"
+    },
+    {
+      "name": "notif_daily_text_no_course",
+      "value": "¡Descansa y disfruta el día!"
+    },
+    {
+      "name": "notif_daily_title",
+      "value": "Hoy · Clases: %1$d"
+    },
+    {
+      "name": "notif_daily_title_no_course",
+      "value": "Hoy no hay clases"
+    },
+    {
+      "name": "notif_tomorrow_text_no_course",
+      "value": "¡Disfruta del tiempo libre!"
+    },
+    {
+      "name": "notif_tomorrow_title",
+      "value": "Mañana · Clases: %1$d"
+    },
+    {
+      "name": "notif_tomorrow_title_no_course",
+      "value": "Mañana no hay clases"
+    },
+    {
+      "name": "notif_room_unknown",
+      "value": "Aula desconocida"
+    },
+    {
+      "name": "ok",
+      "value": "Aceptar"
+    },
+    {
+      "name": "period_table_bound_count",
+      "value": "Vinculado a %1$d horario(s)"
+    },
+    {
+      "name": "period_table_copy_dialog_title",
+      "value": "Copiar horario de períodos"
+    },
+    {
+      "name": "period_table_delete_bound_hint",
+      "value": "Este horario de períodos sigue vinculado a %1$d horario(s). Al eliminarlo, cada horario usará un horario de períodos integrado idéntico."
+    },
+    {
+      "name": "period_table_delete_confirm",
+      "value": "Eliminar horario de períodos"
+    },
+    {
+      "name": "period_table_delete_msg_body",
+      "value": "¿Eliminar el horario de períodos «%1$s»?"
+    },
+    {
+      "name": "period_table_name_label",
+      "value": "Nombre del horario de períodos"
+    },
+    {
+      "name": "period_table_name_taken",
+      "value": "Este nombre ya lo usa otra tabla"
+    },
+    {
+      "name": "period_table_new",
+      "value": "Nuevo horario de períodos"
+    },
+    {
+      "name": "period_table_nodes_count",
+      "value": "%1$d períodos/día"
+    },
+    {
+      "name": "period_table_preview_confirm",
+      "value": "Guardar"
+    },
+    {
+      "name": "period_table_preview_more",
+      "value": "…y %1$d cursos más"
+    },
+    {
+      "name": "period_table_preview_summary",
+      "value": "Afecta a %1$d horario(s): %2$d cursos cambian de hora, %3$d sin cambios"
+    },
+    {
+      "name": "period_table_save_preview_title",
+      "value": "Vista previa"
+    },
+    {
+      "name": "period_validation_duplicate_node",
+      "value": "El identificador %1$d está duplicado. Corrige el horario primero."
+    },
+    {
+      "name": "period_validation_empty",
+      "value": "La lista de períodos no puede estar vacía"
+    },
+    {
+      "name": "period_validation_end_before_start",
+      "value": "La hora de fin del período %1$d debe ser posterior a la de inicio (%2$s–%3$s)"
+    },
+    {
+      "name": "period_validation_invalid_format",
+      "value": "Formato de hora incorrecto en el período %1$d, debe ser HH:mm"
+    },
+    {
+      "name": "period_validation_overlap",
+      "value": "Conflicto entre el período %1$d y el %3$d: el período %1$d termina a las %2$s, después del inicio del período %3$d a las %4$s"
+    },
+    {
+      "name": "pg_about_license_detail",
+      "value": "Sleepy es una app de horarios inteligente y de código abierto, publicada bajo la licencia GNU General Public License v3.0. Cualquiera puede usar, modificar y distribuir este software libremente. Las contribuciones vía GitHub son bienvenidas."
+    },
+    {
+      "name": "pg_about_update_desc",
+      "value": "Comprueba si hay versiones nuevas en GitHub Releases. La versión de HarmonyOS se actualiza mediante la tienda de aplicaciones"
+    },
+    {
+      "name": "pg_adaptive_sub",
+      "value": "Ajusta la altura de fila al espacio disponible, prefiriendo mostrar todo el horario"
+    },
+    {
+      "name": "pg_add_holiday_btn",
+      "value": "Añadir día festivo"
+    },
+    {
+      "name": "pg_add_single_course",
+      "value": "Añadir clase única"
+    },
+    {
+      "name": "pg_add_slot",
+      "value": "＋ Nueva franja"
+    },
+    {
+      "name": "pg_add_workday_btn",
+      "value": "Añadir día laborable"
+    },
+    {
+      "name": "pg_advanced_section",
+      "value": "Avanzado"
+    },
+    {
+      "name": "pg_affects_widgets_sub",
+      "value": "También afecta a los widgets"
+    },
+    {
+      "name": "pg_alias_desc",
+      "value": "Mostrar alias en los nombres de curso (si está vacío se muestra el nombre original)"
+    },
+    {
+      "name": "pg_alias_sub",
+      "value": "Mostrar alias en los nombres de curso (si está vacío se muestra el nombre original)"
+    },
+    {
+      "name": "pg_all_courses_of",
+      "value": "Todos los cursos de \"%1$s\""
+    },
+    {
+      "name": "pg_appearance_title",
+      "value": "Apariencia y visualización"
+    },
+    {
+      "name": "pg_applies_all",
+      "value": "Se aplica a todos los widgets"
+    },
+    {
+      "name": "pg_apply_to_reminder",
+      "value": "Aplicar a la detección de recordatorios"
+    },
+    {
+      "name": "pg_at_least_one_day",
+      "value": "Selecciona al menos un día"
+    },
+    {
+      "name": "pg_auto_detect",
+      "value": "Detección automática de protocolo"
+    },
+    {
+      "name": "pg_auto_short",
+      "value": "Auto"
+    },
+    {
+      "name": "pg_backup_empty",
+      "value": "El contenido de la copia está vacío"
+    },
+    {
+      "name": "pg_backup_export_action",
+      "value": "Exportar archivo de copia"
+    },
+    {
+      "name": "pg_backup_export_action_sub",
+      "value": "Elige una ubicación y escribe una copia completa de horarios y preferencias"
+    },
+    {
+      "name": "pg_backup_export_failed",
+      "value": "Error al exportar la copia"
+    },
+    {
+      "name": "pg_backup_exported",
+      "value": "Copia exportada"
+    },
+    {
+      "name": "pg_backup_invalid_json",
+      "value": "El archivo de copia no es JSON válido"
+    },
+    {
+      "name": "pg_backup_not_sleepy",
+      "value": "No es un archivo de copia de Sleepy"
+    },
+    {
+      "name": "pg_backup_title",
+      "value": "Copia de seguridad y restauración"
+    },
+    {
+      "name": "pg_backup_too_large",
+      "value": "El archivo de copia es demasiado grande"
+    },
+    {
+      "name": "pg_balance_sub",
+      "value": "Cada día va a la columna más corta para mantener el equilibrio"
+    },
+    {
+      "name": "pg_banner_reminder",
+      "value": "Recordatorio de banner"
+    },
+    {
+      "name": "pg_banner_reminder_sub",
+      "value": "Mostrar un banner antes de clase en el panel de notificaciones"
+    },
+    {
+      "name": "pg_basic_info",
+      "value": "Información básica"
+    },
+    {
+      "name": "pg_basic_info_sub",
+      "value": "Nombre del curso, profesor, aula, nota"
+    },
+    {
+      "name": "pg_bound_table_fmt",
+      "value": "Mostrando \"%1$s\"; los widgets siguen automáticamente al cambiar de horario en la pantalla principal"
+    },
+    {
+      "name": "pg_calendar_perm_denied_hm",
+      "value": "Permiso de calendario no concedido, esta función no está disponible"
+    },
+    {
+      "name": "pg_cannot_open_file",
+      "value": "No se puede abrir este archivo de horario"
+    },
+    {
+      "name": "pg_cannot_read_file",
+      "value": "No se puede leer el archivo seleccionado"
+    },
+    {
+      "name": "pg_city_recommend_hint",
+      "value": "Recomendados por tu ciudad, toca para elegir"
+    },
+    {
+      "name": "pg_city_schools",
+      "value": "%1$s · %2$d escuelas en tu ciudad"
+    },
+    {
+      "name": "pg_clear_config",
+      "value": "Borrar configuración"
+    },
+    {
+      "name": "pg_collapse",
+      "value": "Contraer"
+    },
+    {
+      "name": "pg_collapse_short",
+      "value": "Contraer"
+    },
+    {
+      "name": "pg_common_section",
+      "value": "Ajustes comunes"
+    },
+    {
+      "name": "pg_common_section_sub",
+      "value": "Opciones de visualización compartidas entre horario y widgets"
+    },
+    {
+      "name": "pg_compact_today_first_hm",
+      "value": "Hoy en primer lugar (ayer, hoy)"
+    },
+    {
+      "name": "pg_compact_today_second_hm",
+      "value": "Hoy en segundo lugar (anteayer, hoy)"
+    },
+    {
+      "name": "pg_compact_window",
+      "value": "Ventana compacta"
+    },
+    {
+      "name": "pg_compact_window_sub",
+      "value": "Dirección de la ventana del widget de dos días"
+    },
+    {
+      "name": "pg_confirm_periods",
+      "value": "Confirmar horarios de períodos"
+    },
+    {
+      "name": "pg_confirm_restore",
+      "value": "Confirmar restauración"
+    },
+    {
+      "name": "pg_copied_to_clipboard",
+      "value": "Copiado al portapapeles"
+    },
+    {
+      "name": "pg_copy_failed",
+      "value": "Error al copiar"
+    },
+    {
+      "name": "pg_course_alias_optional",
+      "value": "Alias (opcional)"
+    },
+    {
+      "name": "pg_course_count_start",
+      "value": "%1$d cursos · inicio %2$s"
+    },
+    {
+      "name": "pg_course_display_section",
+      "value": "Visualización de cursos"
+    },
+    {
+      "name": "pg_course_list_nav",
+      "value": "Lista de cursos"
+    },
+    {
+      "name": "pg_course_name_placeholder",
+      "value": "Nombre del curso (obligatorio)"
+    },
+    {
+      "name": "pg_course_not_deletable",
+      "value": "Este curso no se puede eliminar"
+    },
+    {
+      "name": "pg_create_failed",
+      "value": "Error al crear: %1$s"
+    },
+    {
+      "name": "pg_create_first_course",
+      "value": "Crear la primera clase"
+    },
+    {
+      "name": "pg_current_week_short",
+      "value": "Semana %1$d"
+    },
+    {
+      "name": "pg_custom_holiday_name",
+      "value": "Festivo personalizado"
+    },
+    {
+      "name": "pg_custom_jw",
+      "value": "Sistema personalizado"
+    },
+    {
+      "name": "pg_custom_ranges",
+      "value": "Intervalos personalizados"
+    },
+    {
+      "name": "pg_custom_ranges_sub",
+      "value": "Se combinan con las reglas integradas en la misma clave holiday_overrides"
+    },
+    {
+      "name": "pg_custom_url_hint",
+      "value": "¿Tu escuela no está en la lista? Pega la URL de tu sistema arriba para iniciar sesión"
+    },
+    {
+      "name": "pg_custom_workday_name",
+      "value": "Día laborable personalizado"
+    },
+    {
+      "name": "pg_dark_mode",
+      "value": "Modo oscuro"
+    },
+    {
+      "name": "pg_dark_mode_sub",
+      "value": "Alternar entre apariencia oscura y clara"
+    },
+    {
+      "name": "pg_date_placeholder",
+      "value": "yyyy-MM-dd p. ej. 2025-02-24"
+    },
+    {
+      "name": "pg_db_not_init",
+      "value": "Base de datos sin inicializar, vuelve atrás y reintenta"
+    },
+    {
+      "name": "pg_default_table_badge",
+      "value": "Predeterminado"
+    },
+    {
+      "name": "pg_default_view",
+      "value": "Vista predeterminada"
+    },
+    {
+      "name": "pg_default_view_sub",
+      "value": "Usa la vista seleccionada al abrir el horario o al volver a él"
+    },
+    {
+      "name": "pg_delete_course_msg",
+      "value": "¿Eliminar todo el horario de \"%1$s\"?"
+    },
+    {
+      "name": "pg_delete_failed",
+      "value": "Error al eliminar"
+    },
+    {
+      "name": "pg_deleted",
+      "value": "Eliminado"
+    },
+    {
+      "name": "pg_detected",
+      "value": "Detectado: %1$s"
+    },
+    {
+      "name": "pg_discard",
+      "value": "Descartar"
+    },
+    {
+      "name": "pg_discard_changes",
+      "value": "Descartar cambios"
+    },
+    {
+      "name": "pg_discard_confirm_body",
+      "value": "Tienes cambios sin guardar. ¿Descartar y salir?"
+    },
+    {
+      "name": "pg_dismiss_update",
+      "value": "No volver a avisar"
+    },
+    {
+      "name": "pg_display_node_full",
+      "value": "Mostrar solo períodos"
+    },
+    {
+      "name": "pg_display_options",
+      "value": "Opciones de visualización"
+    },
+    {
+      "name": "pg_display_options_section",
+      "value": "Visualización"
+    },
+    {
+      "name": "pg_display_settings",
+      "value": "Ajustes de visualización del horario"
+    },
+    {
+      "name": "pg_display_time_full",
+      "value": "Mostrar solo horarios"
+    },
+    {
+      "name": "pg_domain_matched",
+      "value": "Dominio coincide con escuela del catálogo: %1$s"
+    },
+    {
+      "name": "pg_empty_hint_course",
+      "value": "Importa desde \"Gestión del horario\" o crea la primera clase."
+    },
+    {
+      "name": "pg_empty_hint_hm",
+      "value": "Añade clases a este horario o importa uno nuevo"
+    },
+    {
+      "name": "pg_enable",
+      "value": "Activar"
+    },
+    {
+      "name": "pg_enable_holiday_rules",
+      "value": "Activar reglas de festivos"
+    },
+    {
+      "name": "pg_expand_short",
+      "value": "Expandir"
+    },
+    {
+      "name": "pg_experimental",
+      "value": "Experimental"
+    },
+    {
+      "name": "pg_export_target",
+      "value": "Destino de exportación"
+    },
+    {
+      "name": "pg_export_title_short",
+      "value": "Exportar horario"
+    },
+    {
+      "name": "pg_feedback_issue_body",
+      "value": "Describe el problema o sugerencia:"
+    },
+    {
+      "name": "pg_fetch_timeout_short",
+      "value": "La captura excedió el tiempo, reintenta"
+    },
+    {
+      "name": "pg_fix_issues",
+      "value": "Corrige los siguientes problemas"
+    },
+    {
+      "name": "pg_fluid_sub_hm",
+      "value": "Fluid Cloud / Super Island"
+    },
+    {
+      "name": "pg_follow_current_table",
+      "value": "Seguir el horario actual"
+    },
+    {
+      "name": "pg_follow_system_theme_desc",
+      "value": "Seguir el color del tema del sistema"
+    },
+    {
+      "name": "pg_force_scroll_desc",
+      "value": "Permite desplazar el widget cuando hay muchas clases; ventana fija por defecto, el resto plegado. Depende del servicio de widgets del sistema; puede fallar en algunos dispositivos"
+    },
+    {
+      "name": "pg_force_scroll_msg",
+      "value": "Se permitirá que los widgets se desplacen cuando haya muchas clases. Depende del servicio de widgets del sistema y puede mostrar en blanco o fallar en algunos dispositivos. ¿Activar?"
+    },
+    {
+      "name": "pg_force_scroll_title",
+      "value": "Desplazamiento forzado (experimental)"
+    },
+    {
+      "name": "pg_form_today",
+      "value": "Clases de hoy"
+    },
+    {
+      "name": "pg_gallery_intro",
+      "value": "Toca una variante abajo para ver arriba una vista previa real renderizada por el mismo código que las tarjetas del escritorio. Para añadir: mantén pulsado un hueco del escritorio, luego Tarjetas de servicio, luego Sleepy. HarmonyOS no ofrece a las apps una API para añadir tarjetas, el botón abre el gestor de widgets del sistema."
+    },
+    {
+      "name": "pg_gallery_section",
+      "value": "Galería de widgets"
+    },
+    {
+      "name": "pg_gallery_section_sub",
+      "value": "Explora todas las variantes de tarjeta y cómo añadirlas"
+    },
+    {
+      "name": "pg_global_appearance",
+      "value": "Apariencia global"
+    },
+    {
+      "name": "pg_go_auth",
+      "value": "Autorizar"
+    },
+    {
+      "name": "pg_grey_note",
+      "value": "Nota: el gris afecta a las tarjetas de curso del horario — los festivos y las clases de fin de semana se atenúan; con «Gris con tachado» se añade una línea sobre el nombre del curso."
+    },
+    {
+      "name": "pg_grid_section_sub",
+      "value": "Opciones exclusivas de la vista de cuadrícula"
+    },
+    {
+      "name": "pg_header_current",
+      "value": "Encabezado actual"
+    },
+    {
+      "name": "pg_header_current_sub",
+      "value": "Cómo se renderiza realmente (los estilos se aplican en vivo)"
+    },
+    {
+      "name": "pg_header_display_sub",
+      "value": "Mostrar X / ocultar fila de tiempos (legacy) / desplazamiento colgante (three_line)"
+    },
+    {
+      "name": "pg_header_hide_time_sub",
+      "value": "Los encabezados antiguos solo muestran el número de período, no las horas (experimental, desactivado por defecto)"
+    },
+    {
+      "name": "pg_header_layout_sub",
+      "value": "Se guarda con la misma clave que appearance_header_layout de Android"
+    },
+    {
+      "name": "pg_header_note",
+      "value": "Nota: el estilo / diseño / mostrar X / ocultar fila de tiempos / desplazamiento colgante / alineación de tiempos del encabezado se guardan con la semántica de Android (capa de lectura y escritura PeriodHeaderFormatter.ets). La vista previa y el «Encabezado actual» se renderizan en vivo con el estilo elegido; la capa de renderizado de la cuadrícula (columna de tiempos de CourseTableView) ya consume los estilos del encabezado. La edición de tiempos de períodos se escribe directamente en timeJson del horario, compartida con la columna de tiempos del widget."
+    },
+    {
+      "name": "pg_header_pick_sub",
+      "value": "Cada horario tiene su propio encabezado de períodos; no se comparte entre horarios"
+    },
+    {
+      "name": "pg_header_show_x",
+      "value": "Mostrar «Período X»"
+    },
+    {
+      "name": "pg_header_style_sub",
+      "value": "Fuente de verdad del formato: PeriodHeaderFormatter; lo que ves es lo que obtienes"
+    },
+    {
+      "name": "pg_hide_empty_sub",
+      "value": "El panel de detalles oculta los días sin clases"
+    },
+    {
+      "name": "pg_high_refresh_sub",
+      "value": "Máximo %1$dHz de pantalla; activado = renderizar al nivel más alto, desactivado = devolver a la programación del sistema"
+    },
+    {
+      "name": "pg_holiday_display_section",
+      "value": "Atenuación de clases en festivos y fines de semana"
+    },
+    {
+      "name": "pg_holiday_display_sub",
+      "value": "Se aplica según la combinación de cuatro interruptores de HolidayDisplaySettings de Android"
+    },
+    {
+      "name": "pg_holiday_title",
+      "value": "Ajustes de festivos"
+    },
+    {
+      "name": "pg_ics_sub",
+      "value": "Formato iCalendar estándar, importable en el calendario del sistema / Google / Apple Calendar"
+    },
+    {
+      "name": "pg_import_card",
+      "value": "Importar horario"
+    },
+    {
+      "name": "pg_import_card_sub",
+      "value": "Importar desde archivo / texto / CSV"
+    },
+    {
+      "name": "pg_import_done",
+      "value": "Importación completada"
+    },
+    {
+      "name": "pg_import_failed_hm",
+      "value": "Error al importar: %1$s"
+    },
+    {
+      "name": "pg_imported_period_table",
+      "value": "Tabla de períodos importada"
+    },
+    {
+      "name": "pg_imported_table",
+      "value": "Horario importado"
+    },
+    {
+      "name": "pg_init_failed",
+      "value": "Error al inicializar: %1$s"
+    },
+    {
+      "name": "pg_js_failed",
+      "value": "Error de ejecución JS: %1$s"
+    },
+    {
+      "name": "pg_keep_editing",
+      "value": "Seguir editando"
+    },
+    {
+      "name": "pg_lang_switched",
+      "value": "Idioma cambiado a %1$s. Reinicia la aplicación para aplicarlo."
+    },
+    {
+      "name": "pg_load_failed",
+      "value": "Error al cargar: %1$s"
+    },
+    {
+      "name": "pg_loading",
+      "value": "Cargando…"
+    },
+    {
+      "name": "pg_loading_ascii",
+      "value": "Cargando..."
+    },
+    {
+      "name": "pg_loading_table",
+      "value": "Cargando horario…"
+    },
+    {
+      "name": "pg_loc_accuracy",
+      "value": "Precisión de ubicación insuficiente para determinar tu ciudad"
+    },
+    {
+      "name": "pg_loc_disabled",
+      "value": "El servicio de ubicación está desactivado"
+    },
+    {
+      "name": "pg_loc_hint",
+      "value": "Toca Localizar para recomendar escuelas de tu ciudad"
+    },
+    {
+      "name": "pg_loc_no_perm",
+      "value": "Sin permiso de ubicación, no se pueden recomendar escuelas de tu ciudad"
+    },
+    {
+      "name": "pg_loc_settings",
+      "value": "Ajustes de ubicación"
+    },
+    {
+      "name": "pg_loc_unavailable",
+      "value": "Ubicación temporalmente no disponible"
+    },
+    {
+      "name": "pg_loc_unknown",
+      "value": "No se puede determinar tu ciudad"
+    },
+    {
+      "name": "pg_local_backup",
+      "value": "Copia local"
+    },
+    {
+      "name": "pg_local_backup_sub",
+      "value": "Exporta una copia completa a una ubicación elegida, o restaura desde un archivo"
+    },
+    {
+      "name": "pg_locating",
+      "value": "Localizando…"
+    },
+    {
+      "name": "pg_long_break_sub",
+      "value": "Añade espacio cuando se detecta un recreo largo"
+    },
+    {
+      "name": "pg_manual_add_sub",
+      "value": "Crea un horario vacío y añade clases a mano"
+    },
+    {
+      "name": "pg_match_count",
+      "value": "%1$d coincidencias"
+    },
+    {
+      "name": "pg_max_week_format_error",
+      "value": "El formato de semanas totales no es válido"
+    },
+    {
+      "name": "pg_meeting_slots_hint",
+      "value": "Añade varias franjas, cada una en su día de la semana"
+    },
+    {
+      "name": "pg_more",
+      "value": "Más"
+    },
+    {
+      "name": "pg_more_issues",
+      "value": "%1$d problemas más sin mostrar"
+    },
+    {
+      "name": "pg_native_file_sub",
+      "value": "Formato de texto sleepy-v1, Sleepy puede importarlo para restaurar horarios"
+    },
+    {
+      "name": "pg_native_file_title",
+      "value": "Archivo nativo de Sleepy"
+    },
+    {
+      "name": "pg_native_share_sub",
+      "value": "Lleva la marca <<<SLEEPY-BEGIN>>>, pégalo directamente en apps de chat"
+    },
+    {
+      "name": "pg_native_share_title",
+      "value": "Texto para compartir nativo de Sleepy"
+    },
+    {
+      "name": "pg_new_period_table_name",
+      "value": "Nueva tabla de períodos"
+    },
+    {
+      "name": "pg_new_table_name",
+      "value": "Nuevo horario"
+    },
+    {
+      "name": "pg_new_theme_name",
+      "value": "Nuevo tema"
+    },
+    {
+      "name": "pg_no_bound_table",
+      "value": "Aún no hay horario seleccionado; crea o elige uno en la página de horario"
+    },
+    {
+      "name": "pg_no_city_schools",
+      "value": "Aún no hay escuelas catalogadas en tu ciudad"
+    },
+    {
+      "name": "pg_no_course_yet",
+      "value": "Aún no hay clases"
+    },
+    {
+      "name": "pg_no_custom_ranges",
+      "value": "Aún no hay intervalos personalizados"
+    },
+    {
+      "name": "pg_no_import_content",
+      "value": "No se recibió contenido para importar"
+    },
+    {
+      "name": "pg_no_school",
+      "value": "No se encontró la escuela"
+    },
+    {
+      "name": "pg_no_shiguang_script",
+      "value": "Captura fallida: esta escuela aún no tiene script de adaptación ShiGuang"
+    },
+    {
+      "name": "pg_no_start_date",
+      "value": "El horario actual no tiene fecha de inicio válida"
+    },
+    {
+      "name": "pg_no_table_yet",
+      "value": "Crea o importa primero un horario"
+    },
+    {
+      "name": "pg_no_widgets_yet",
+      "value": "Aún no hay widgets de Sleepy en el escritorio"
+    },
+    {
+      "name": "pg_op_failed",
+      "value": "Operación fallida"
+    },
+    {
+      "name": "pg_open_widget_manage",
+      "value": "Abrir el gestor de widgets del sistema"
+    },
+    {
+      "name": "pg_override_added",
+      "value": "Intervalo añadido"
+    },
+    {
+      "name": "pg_parse_failed_hm",
+      "value": "Error al analizar: %1$s"
+    },
+    {
+      "name": "pg_password_keep_hint",
+      "value": "Deja vacío para conservar la contraseña guardada"
+    },
+    {
+      "name": "pg_password_label",
+      "value": "Contraseña"
+    },
+    {
+      "name": "pg_password_reentry",
+      "value": "Contraseña (el cifrado anterior no se pudo descifrar, vuelva a introducirla)"
+    },
+    {
+      "name": "pg_per_table_reminder",
+      "value": "Recordatorios por horario"
+    },
+    {
+      "name": "pg_per_table_reminder_sub",
+      "value": "Cada horario decide de forma independiente si participa en los recordatorios de clase"
+    },
+    {
+      "name": "pg_period_copy_failed",
+      "value": "Error al copiar, reintenta"
+    },
+    {
+      "name": "pg_period_data_not_loaded",
+      "value": "Datos de la tabla de períodos sin cargar"
+    },
+    {
+      "name": "pg_period_header_title",
+      "value": "Ajustes del encabezado de períodos"
+    },
+    {
+      "name": "pg_period_json",
+      "value": "JSON de períodos"
+    },
+    {
+      "name": "pg_period_json_sub",
+      "value": "La forma JSON de la tabla de períodos"
+    },
+    {
+      "name": "pg_period_not_copyable",
+      "value": "La tabla de períodos actual no se puede copiar"
+    },
+    {
+      "name": "pg_period_not_deletable",
+      "value": "La tabla de períodos actual no se puede eliminar"
+    },
+    {
+      "name": "pg_period_share_text",
+      "value": "Texto para compartir períodos"
+    },
+    {
+      "name": "pg_period_share_text_sub",
+      "value": "Bloque de períodos en formato nativo, pegable para compañeros"
+    },
+    {
+      "name": "pg_period_slots_toggle",
+      "value": "%1$d clases · %2$s"
+    },
+    {
+      "name": "pg_period_table_copied",
+      "value": "Tabla de períodos copiada"
+    },
+    {
+      "name": "pg_period_time_section",
+      "value": "Tiempos de períodos"
+    },
+    {
+      "name": "pg_period_time_section_sub",
+      "value": "Las columnas de tiempo del horario y del widget se muestran según lo definido aquí"
+    },
+    {
+      "name": "pg_periods_table_title",
+      "value": "Tabla de tiempos de períodos"
+    },
+    {
+      "name": "pg_permission_settings",
+      "value": "Ajustes de permisos"
+    },
+    {
+      "name": "pg_pick_holiday_date",
+      "value": "Elige la fecha de un día festivo"
+    },
+    {
+      "name": "pg_pick_period_table",
+      "value": "Seleccionar tabla de períodos"
+    },
+    {
+      "name": "pg_pick_table",
+      "value": "Seleccionar horario"
+    },
+    {
+      "name": "pg_pick_workday_date",
+      "value": "Elige la fecha de un día laborable"
+    },
+    {
+      "name": "pg_pinch_sub",
+      "value": "Pellizca para ajustar la altura de fila"
+    },
+    {
+      "name": "pg_placed_section",
+      "value": "Widgets colocados"
+    },
+    {
+      "name": "pg_placed_section_sub",
+      "value": "Leídos del escritorio, se pueden actualizar uno a uno"
+    },
+    {
+      "name": "pg_preview_no_courses_week",
+      "value": "No hay clases esta semana para previsualizar"
+    },
+    {
+      "name": "pg_preview_no_data_future",
+      "value": "Ejemplo: no hay clases futuras que recordar."
+    },
+    {
+      "name": "pg_preview_no_data_today",
+      "value": "Ejemplo: sin datos de clases para hoy."
+    },
+    {
+      "name": "pg_preview_no_data_tomorrow",
+      "value": "Ejemplo: sin datos de clases para mañana."
+    },
+    {
+      "name": "pg_preview_no_table",
+      "value": "Vista previa (aún sin horario)"
+    },
+    {
+      "name": "pg_preview_title",
+      "value": "Vista previa · %1$s · semana actual"
+    },
+    {
+      "name": "pg_previewing",
+      "value": "Previsualizando"
+    },
+    {
+      "name": "pg_public_no_reminder",
+      "value": "Sin recordatorios en días festivos"
+    },
+    {
+      "name": "pg_public_no_reminder_sub",
+      "value": "Año Nuevo chino, Fiesta Nacional y otros festivos oficiales"
+    },
+    {
+      "name": "pg_range_line",
+      "value": "%1$s a %2$s · %3$s"
+    },
+    {
+      "name": "pg_reading_file",
+      "value": "Leyendo el archivo de horario…"
+    },
+    {
+      "name": "pg_recent_schools",
+      "value": "Escuelas importadas recientemente"
+    },
+    {
+      "name": "pg_recent_schools_sub",
+      "value": "Ordenadas por la última importación exitosa, hasta 3"
+    },
+    {
+      "name": "pg_refresh",
+      "value": "Actualizar"
+    },
+    {
+      "name": "pg_refresh_all",
+      "value": "Actualizar todo"
+    },
+    {
+      "name": "pg_refresh_applied",
+      "value": "Tasa de renderizado declarada: %1$dHz"
+    },
+    {
+      "name": "pg_refresh_failed",
+      "value": "Error al actualizar"
+    },
+    {
+      "name": "pg_refresh_released",
+      "value": "Tasa de renderizado devuelta al sistema"
+    },
+    {
+      "name": "pg_refresh_unavailable",
+      "value": "No se pueden leer los niveles de tasa de refresco admitidos por este dispositivo"
+    },
+    {
+      "name": "pg_refresh_unknown_keep",
+      "value": "No se pueden leer los niveles de refresco admitidos en este dispositivo; se mantiene la programación del sistema"
+    },
+    {
+      "name": "pg_refreshed",
+      "value": "Actualizado"
+    },
+    {
+      "name": "pg_reloading_page",
+      "value": "Recargando la página; importe de nuevo cuando termine de cargar"
+    },
+    {
+      "name": "pg_reminder_rules_section",
+      "value": "Reglas de recordatorio"
+    },
+    {
+      "name": "pg_reminder_rules_sub",
+      "value": "Con las reglas activadas, las clases de las fechas siguientes no reciben recordatorios"
+    },
+    {
+      "name": "pg_remote_backups",
+      "value": "Copias remotas"
+    },
+    {
+      "name": "pg_remote_empty",
+      "value": "No hay archivos de copia en el directorio remoto"
+    },
+    {
+      "name": "pg_remote_file_detail",
+      "value": "%1$d bytes · %2$s"
+    },
+    {
+      "name": "pg_restore_confirm_body",
+      "value": "Se va a restaurar desde «%1$s». El modo sobrescribir borra primero los horarios existentes; el modo combinar los conserva y añade."
+    },
+    {
+      "name": "pg_restore_done",
+      "value": "Restauración completada: %1$d horarios, %2$d cursos"
+    },
+    {
+      "name": "pg_restore_failed",
+      "value": "Error al restaurar"
+    },
+    {
+      "name": "pg_restore_from_file_action",
+      "value": "Restaurar desde archivo de copia"
+    },
+    {
+      "name": "pg_restore_from_file_action_sub",
+      "value": "Elige un archivo de copia; se te pedirá confirmar sobrescribir o combinar antes de restaurar"
+    },
+    {
+      "name": "pg_restore_from_webdav_action",
+      "value": "Restaurar desde WebDAV"
+    },
+    {
+      "name": "pg_restore_from_webdav_action_sub",
+      "value": "Lista los archivos de copia remotos, elige uno para pasar a la confirmación de restauración"
+    },
+    {
+      "name": "pg_restore_merge",
+      "value": "Restaurar combinando"
+    },
+    {
+      "name": "pg_restore_overwrite",
+      "value": "Restaurar sobrescribiendo"
+    },
+    {
+      "name": "pg_retry",
+      "value": "Reintentar"
+    },
+    {
+      "name": "pg_retry_or_log",
+      "value": "Reintenta o revisa el registro de ejecución"
+    },
+    {
+      "name": "pg_revoke",
+      "value": "Revocar"
+    },
+    {
+      "name": "pg_row_scale",
+      "value": "Escalado de altura de fila"
+    },
+    {
+      "name": "pg_rules_master_sub",
+      "value": "Con las reglas activadas, las clases de las fechas siguientes no reciben recordatorios"
+    },
+    {
+      "name": "pg_rules_note",
+      "value": "Nota: la tabla de reglas integrada cubre 2024 - 2027; los años fuera de rango se tratan como fechas normales, igual que la semántica de reserva de Android cuando falla la descarga de datos del año. Las reglas solo afectan a los recordatorios una vez aplicadas."
+    },
+    {
+      "name": "pg_rules_section",
+      "value": "Tabla de reglas integrada"
+    },
+    {
+      "name": "pg_rules_section_sub",
+      "value": "Años 2024 - 2027, mismos datos de origen que Android (holiday-calendar CN)"
+    },
+    {
+      "name": "pg_rules_written",
+      "value": "%1$d intervalos de decisión escritos"
+    },
+    {
+      "name": "pg_sample_course",
+      "value": "Ejemplo"
+    },
+    {
+      "name": "pg_save_changes",
+      "value": "Guardar cambios"
+    },
+    {
+      "name": "pg_save_failed",
+      "value": "Error al guardar"
+    },
+    {
+      "name": "pg_saved",
+      "value": "Guardado"
+    },
+    {
+      "name": "pg_saved_file",
+      "value": "Guardado %1$s"
+    },
+    {
+      "name": "pg_school_lost",
+      "value": "Información de la escuela perdida"
+    },
+    {
+      "name": "pg_schools_init_failed",
+      "value": "Error de inicialización, comprueba el archivo de recursos schools.json"
+    },
+    {
+      "name": "pg_search_hint",
+      "value": "Admite chino, pinyin y abreviaturas; tambien puedes pegar directamente la URL del sistema academico"
+    },
+    {
+      "name": "pg_search_school_hm",
+      "value": "Buscar nombre de escuela / iniciales pinyin / URL"
+    },
+    {
+      "name": "pg_section_editing",
+      "value": "Acciones de edición"
+    },
+    {
+      "name": "pg_section_performance",
+      "value": "Rendimiento"
+    },
+    {
+      "name": "pg_select_academic_adapter",
+      "value": "Selecciona un adaptador académico"
+    },
+    {
+      "name": "pg_select_color",
+      "value": "Elegir color"
+    },
+    {
+      "name": "pg_selected_days",
+      "value": "Seleccionados: %1$s"
+    },
+    {
+      "name": "pg_server_url_label",
+      "value": "Dirección del servidor"
+    },
+    {
+      "name": "pg_show_all",
+      "value": "Mostrar las %1$d"
+    },
+    {
+      "name": "pg_show_date",
+      "value": "Mostrar fechas en el horario"
+    },
+    {
+      "name": "pg_show_date_sub",
+      "value": "Muestra la fecha exacta (mes/día) en cada encabezado de columna"
+    },
+    {
+      "name": "pg_show_date_sub_grid",
+      "value": "Muestra la fecha exacta (mes/dia) en cada encabezado de columna de la vista de cuadricula"
+    },
+    {
+      "name": "pg_slot_count_toggle",
+      "value": "%1$d períodos · %2$s"
+    },
+    {
+      "name": "pg_slot_time_format",
+      "value": "La hora de inicio/fin de la franja %1$d debe estar en formato HH:mm"
+    },
+    {
+      "name": "pg_slot_time_order",
+      "value": "La hora de inicio de la franja %1$d debe ser anterior a su hora de fin"
+    },
+    {
+      "name": "pg_split_days_sub",
+      "value": "Primera mitad de la semana en la columna izquierda, segunda en la derecha"
+    },
+    {
+      "name": "pg_start_date_format_error",
+      "value": "El formato de la fecha de inicio no es válido (debe ser yyyy-MM-dd)"
+    },
+    {
+      "name": "pg_start_date_hint_hm",
+      "value": "yyyy-MM-dd fecha de inicio del semestre"
+    },
+    {
+      "name": "pg_start_node_label",
+      "value": "Período inicial"
+    },
+    {
+      "name": "pg_stat_week",
+      "value": "Semana actual"
+    },
+    {
+      "name": "pg_step_count_label",
+      "value": "Duración en períodos"
+    },
+    {
+      "name": "pg_table_bind_section",
+      "value": "Vinculación de horario"
+    },
+    {
+      "name": "pg_table_bind_section_sub",
+      "value": "Android vincula un horario por instancia de widget; HarmonyOS sigue el horario actual globalmente"
+    },
+    {
+      "name": "pg_table_data_not_loaded",
+      "value": "Datos del horario sin cargar"
+    },
+    {
+      "name": "pg_table_info_hm",
+      "value": "Fecha de inicio: %1$s  |  Semana %2$d  |  %3$d cursos"
+    },
+    {
+      "name": "pg_table_load_failed",
+      "value": "Error al cargar los datos del horario"
+    },
+    {
+      "name": "pg_table_loading_state",
+      "value": "Los datos del horario aún se están cargando"
+    },
+    {
+      "name": "pg_table_not_deletable",
+      "value": "El horario actual no se puede eliminar"
+    },
+    {
+      "name": "pg_table_not_found_with_id",
+      "value": "Horario no encontrado (ID: %1$d)"
+    },
+    {
+      "name": "pg_table_reminder_hint",
+      "value": "Nota: tras cambiar cualquier horario por primera vez, el interruptor de cada horario pasa a ser el que fijes manualmente y ya no sigue el horario predeterminado."
+    },
+    {
+      "name": "pg_table_start_date_long",
+      "value": "Fecha de inicio: %1$s"
+    },
+    {
+      "name": "pg_target_period_sub",
+      "value": "Tabla de tiempos de períodos independiente"
+    },
+    {
+      "name": "pg_target_table",
+      "value": "Horario y cursos"
+    },
+    {
+      "name": "pg_target_table_sub",
+      "value": "Horario"
+    },
+    {
+      "name": "pg_test_and_save",
+      "value": "Probar y guardar"
+    },
+    {
+      "name": "pg_time_align_sub",
+      "value": "Se guarda con la misma clave que appearance_header_time_alignment de Android"
+    },
+    {
+      "name": "pg_time_format_error",
+      "value": "Los tiempos de los períodos no son válidos; revisa la hora de inicio y fin de cada período"
+    },
+    {
+      "name": "pg_time_slots_section",
+      "value": "Tabla de tiempos de períodos"
+    },
+    {
+      "name": "pg_today_courses",
+      "value": "Clases de hoy"
+    },
+    {
+      "name": "pg_today_tomorrow",
+      "value": "Hoy + mañana"
+    },
+    {
+      "name": "pg_transfer_note",
+      "value": "Nota: los festivos que caen en sábado o domingo (días de ajuste) los gestiona en HarmonyOS la asignación de datos de arriba; el interruptor independiente de Android depende de esa fuente, que falta en HarmonyOS, por eso no se ofrece."
+    },
+    {
+      "name": "pg_two_column_sub",
+      "value": "El panel de detalles se divide en dos columnas por día, menos desplazamiento vertical"
+    },
+    {
+      "name": "pg_undo_depth_hint",
+      "value": "Introduce una cantidad de pasos mayor que cero."
+    },
+    {
+      "name": "pg_undo_exp_desc",
+      "value": "Experimental. El historial solo se guarda en memoria y se borra al terminar el proceso de la app."
+    },
+    {
+      "name": "pg_undo_mode_fixed",
+      "value": "Número fijo de pasos"
+    },
+    {
+      "name": "pg_undo_mode_infinite",
+      "value": "Ilimitado"
+    },
+    {
+      "name": "pg_undo_mode_label",
+      "value": "Modo de conservación"
+    },
+    {
+      "name": "pg_update_api_error",
+      "value": "La API de GitHub Releases devolvió %1$d"
+    },
+    {
+      "name": "pg_update_api_not_text",
+      "value": "La respuesta de la API de GitHub Releases no es texto"
+    },
+    {
+      "name": "pg_update_mirror_error",
+      "value": "La página release del espejo devolvió %1$d"
+    },
+    {
+      "name": "pg_update_mirror_not_text",
+      "value": "La respuesta de la página release del espejo no es texto"
+    },
+    {
+      "name": "pg_update_no_version",
+      "value": "No se pudo analizar la versión"
+    },
+    {
+      "name": "pg_upload_webdav_action",
+      "value": "Subir copia a WebDAV"
+    },
+    {
+      "name": "pg_upload_webdav_action_sub",
+      "value": "Genera una copia completa y súbela al directorio configurado"
+    },
+    {
+      "name": "pg_url_login",
+      "value": "Inicio de sesión directo por URL"
+    },
+    {
+      "name": "pg_username_label",
+      "value": "Nombre de usuario"
+    },
+    {
+      "name": "pg_variant_desc_grid24",
+      "value": "Cuadrícula de siete días, variante alta, mismo código de renderizado que la tarjeta 2×4 del escritorio"
+    },
+    {
+      "name": "pg_variant_desc_grid44",
+      "value": "Cuadrícula de siete días, mismo código de renderizado que la tarjeta 4×4 del escritorio"
+    },
+    {
+      "name": "pg_variant_desc_today",
+      "value": "Lista de clases de hoy, mismo código de renderizado que la tarjeta 2×2 del escritorio"
+    },
+    {
+      "name": "pg_variant_desc_twoday",
+      "value": "Clases de hoy y mañana, mismo código de renderizado que la tarjeta 2×4 del escritorio"
+    },
+    {
+      "name": "pg_variant_desc_weeklist",
+      "value": "Lista de clases en siete columnas, mismo código de renderizado que la tarjeta 4×4 del escritorio"
+    },
+    {
+      "name": "pg_variants_summary",
+      "value": "Hoy / vista semanal / hoy+mañana / lista semanal, con vistas previas reales y guía de cómo añadir"
+    },
+    {
+      "name": "pg_vert_punct",
+      "value": "Optimización de puntuación vertical"
+    },
+    {
+      "name": "pg_view_switcher_sub",
+      "value": "Al desactivarlo, la parte superior del horario deja de mostrar esta barra de cambio; la vista actual no cambia"
+    },
+    {
+      "name": "pg_view_update",
+      "value": "Ver actualización"
+    },
+    {
+      "name": "pg_view_variants",
+      "value": "Ver todas las variantes de tarjeta"
+    },
+    {
+      "name": "pg_visible_days_sub_all",
+      "value": "Los días sin marcar se ocultarán en todas las vistas"
+    },
+    {
+      "name": "pg_visible_days_sub_hm",
+      "value": "Los días sin marcar se ocultarán en el horario (debe quedar al menos un día)"
+    },
+    {
+      "name": "pg_wakeup_json_sub",
+      "value": "Estructura completa del horario, importable directamente por WakeUp y apps similares"
+    },
+    {
+      "name": "pg_wakeup_share_sub",
+      "value": "Formato de texto corto, pegable en cualquier app de chat"
+    },
+    {
+      "name": "pg_webdav_cleared",
+      "value": "Configuración de WebDAV borrada"
+    },
+    {
+      "name": "pg_webdav_err_auth",
+      "value": "Autenticación WebDAV fallida"
+    },
+    {
+      "name": "pg_webdav_err_config",
+      "value": "La configuración de WebDAV no es válida"
+    },
+    {
+      "name": "pg_webdav_err_forbidden",
+      "value": "WebDAV denegó el acceso"
+    },
+    {
+      "name": "pg_webdav_err_https",
+      "value": "La URL de WebDAV debe usar https"
+    },
+    {
+      "name": "pg_webdav_err_network",
+      "value": "La petición de red WebDAV falló"
+    },
+    {
+      "name": "pg_webdav_err_response",
+      "value": "La respuesta WebDAV no se puede analizar"
+    },
+    {
+      "name": "pg_webdav_err_status",
+      "value": "WebDAV devolvió el estado de error %1$d"
+    },
+    {
+      "name": "pg_webdav_err_too_large",
+      "value": "El archivo de copia supera el límite de 100MB"
+    },
+    {
+      "name": "pg_webdav_not_configured",
+      "value": "Configura WebDAV primero"
+    },
+    {
+      "name": "pg_webdav_saved",
+      "value": "Conexión WebDAV correcta y guardada"
+    },
+    {
+      "name": "pg_webdav_section_sub_hm",
+      "value": "La contraseña se guarda cifrada con HUKS AES-256-GCM"
+    },
+    {
+      "name": "pg_webdav_uploaded",
+      "value": "Subido %1$s"
+    },
+    {
+      "name": "pg_week_end_label",
+      "value": "Semana final"
+    },
+    {
+      "name": "pg_week_list",
+      "value": "Lista semanal"
+    },
+    {
+      "name": "pg_week_range",
+      "value": "Rango de semanas"
+    },
+    {
+      "name": "pg_week_range_desc",
+      "value": "Fija las semanas de inicio y fin del curso"
+    },
+    {
+      "name": "pg_week_start_label",
+      "value": "Semana inicial"
+    },
+    {
+      "name": "pg_week_view_section_sub",
+      "value": "Opciones exclusivas de la vista semanal"
+    },
+    {
+      "name": "pg_weekend_no_reminder",
+      "value": "Sin recordatorios los fines de semana normales"
+    },
+    {
+      "name": "pg_weekend_no_reminder_sub",
+      "value": "Sábados y domingos sin ajustes de clase"
+    },
+    {
+      "name": "pg_widget_alias",
+      "value": "Alias de visualización del widget"
+    },
+    {
+      "name": "pg_widget_manage_unsupported",
+      "value": "Este dispositivo no admite abrir la gestión de widgets"
+    },
+    {
+      "name": "pg_widget_note",
+      "value": "Nota: añadir o quitar widgets se hace manteniendo pulsado el escritorio; la app no tiene API para publicar o borrar widgets, y la única entrada real es abrir el gestor de widgets del sistema. El alias, el desplazamiento y la dirección de ventana son un único ajuste global que afecta a todos los widgets a la vez (Android los configura por instancia; HarmonyOS no tiene soporte por instancia). El cableado de la clave de payload scrollEnabled lo completa quien integre; la vinculación de horario en HarmonyOS es de solo lectura, siguiendo el horario actual de la pantalla principal."
+    },
+    {
+      "name": "pg_widget_redirect_hint",
+      "value": "El fondo de curso unificado, los separadores del widget semanal y la puntuación vertical están en la página de ajustes de widgets"
+    },
+    {
+      "name": "pg_widget_refresh_failed",
+      "value": "Error al actualizar el widget"
+    },
+    {
+      "name": "pg_widget_settings",
+      "value": "Ajustes de widgets"
+    },
+    {
+      "name": "pg_workday_no_reminder",
+      "value": "Sin recordatorios en días laborables de recuperación"
+    },
+    {
+      "name": "pg_workday_no_reminder_sub",
+      "value": "Fines de semana que son laborables por ajuste de calendario"
+    },
+    {
+      "name": "pg_year_no_data",
+      "value": "%1$d no tiene datos de reglas integrados; ese año se trata como fechas normales"
+    },
+    {
+      "name": "pg_year_no_rules",
+      "value": "Sin reglas integradas para ese año"
+    },
+    {
+      "name": "pg_year_rules_applied",
+      "value": "Reglas del año %1$d en vigor"
+    },
+    {
+      "name": "pg_year_rules_pending",
+      "value": "Reglas del año %1$d aún no en vigor"
+    },
+    {
+      "name": "pg_year_rules_revoked",
+      "value": "Reglas del año %1$d revocadas"
+    },
+    {
+      "name": "pg_year_rules_title",
+      "value": "Reglas del año %1$d"
+    },
+    {
+      "name": "possible_schools",
+      "value": "Posibles centros"
+    },
+    {
+      "name": "preview",
+      "value": "Vista previa"
+    },
+    {
+      "name": "reminder_before_class_sub",
+      "value": "Recordarte sobre la próxima clase antes de que comience cada una"
+    },
+    {
+      "name": "reminder_before_class_title",
+      "value": "Recordatorio antes de clase"
+    },
+    {
+      "name": "reminder_before_minutes_label",
+      "value": "Adelantar"
+    },
+    {
+      "name": "reminder_before_minutes_unit",
+      "value": "minutos"
+    },
+    {
+      "name": "reminder_daily_sub",
+      "value": "Configura resúmenes diarios: resumen de hoy y vista previa de mañana"
+    },
+    {
+      "name": "reminder_daily_time_label",
+      "value": "Hora del resumen de hoy"
+    },
+    {
+      "name": "reminder_daily_title",
+      "value": "Recordatorio diario"
+    },
+    {
+      "name": "reminder_daily_today_toggle_sub",
+      "value": "Envía el resumen de hoy a la hora elegida"
+    },
+    {
+      "name": "reminder_daily_today_toggle_title",
+      "value": "Resumen de hoy"
+    },
+    {
+      "name": "reminder_fluid_field_name",
+      "value": "Nombre del curso"
+    },
+    {
+      "name": "reminder_fluid_field_room",
+      "value": "Ubicación"
+    },
+    {
+      "name": "reminder_fluid_field_time",
+      "value": "Hora"
+    },
+    {
+      "name": "reminder_fluid_fields",
+      "value": "Contenido principal de la cápsula"
+    },
+    {
+      "name": "reminder_fluid_go_to_settings",
+      "value": "Ir a ajustes"
+    },
+    {
+      "name": "reminder_fluid_note",
+      "value": "Toca la notificación para expandir los detalles del curso. Si se muestra como Nube Fluida / Súper Isla depende del sistema del teléfono, los permisos de notificación y la elegibilidad del servicio del fabricante."
+    },
+    {
+      "name": "reminder_fluid_title",
+      "value": "Nube Fluida / Súper Isla"
+    },
+    {
+      "name": "reminder_master_sub",
+      "value": "Permitir que Sleepy envíe notificaciones de cursos"
+    },
+    {
+      "name": "reminder_master_title",
+      "value": "Activar recordatorios"
+    },
+    {
+      "name": "reminder_title",
+      "value": "Recordatorios"
+    },
+    {
+      "name": "reminder_tomorrow_time_label",
+      "value": "Hora de la vista previa de mañana"
+    },
+    {
+      "name": "reminder_tomorrow_toggle_sub",
+      "value": "Envía el resumen de mañana la noche anterior"
+    },
+    {
+      "name": "reminder_tomorrow_toggle_title",
+      "value": "Vista previa de mañana"
+    },
+    {
+      "name": "save",
+      "value": "Guardar"
+    },
+    {
+      "name": "save_course",
+      "value": "Guardar curso"
+    },
+    {
+      "name": "schedule_conflict_banner_format",
+      "value": "Pendiente: %1$s · se aplicará al próximo guardado"
+    },
+    {
+      "name": "schedule_conflict_banner_modify",
+      "value": "Cambiar"
+    },
+    {
+      "name": "schedule_conflict_option_create_title",
+      "value": "Crear un horario nuevo y vincular"
+    },
+    {
+      "name": "schedule_conflict_option_detach_title",
+      "value": "Solo este horario"
+    },
+    {
+      "name": "schedule_conflict_option_sync_sub_only",
+      "value": "Solo este horario usa esta pauta"
+    },
+    {
+      "name": "schedule_empty",
+      "value": "No hay horario todavía"
+    },
+    {
+      "name": "schedule_empty_name",
+      "value": "Horario \"%1$s\" está vacío"
+    },
+    {
+      "name": "schedule_go_manage",
+      "value": "Ir a Gestionar"
+    },
+    {
+      "name": "schedule_jump_week",
+      "value": "Ir a semana"
+    },
+    {
+      "name": "schedule_no_course_today",
+      "value": "No hay clases hoy"
+    },
+    {
+      "name": "schedule_redo_none",
+      "value": "Nada que rehacer"
+    },
+    {
+      "name": "schedule_undo_none",
+      "value": "Nada que deshacer"
+    },
+    {
+      "name": "schedule_week_prefix",
+      "value": "Semana %1$d"
+    },
+    {
+      "name": "school_location_locate",
+      "value": "Localizar"
+    },
+    {
+      "name": "section_node_format",
+      "value": "Período %1$d–%2$d"
+    },
+    {
+      "name": "select_school",
+      "value": "Seleccionar escuela"
+    },
+    {
+      "name": "semester_ended",
+      "value": "El semestre terminó"
+    },
+    {
+      "name": "semester_not_started",
+      "value": "El semestre aún no comienza"
+    },
+    {
+      "name": "semester_out_of_range",
+      "value": "La fecha actual está fuera del rango del semestre"
+    },
+    {
+      "name": "settings_appearance_workday_visible",
+      "value": "No atenuar los días laborables compensatorios"
+    },
+    {
+      "name": "settings_display_mode",
+      "value": "Visualización de hora"
+    },
+    {
+      "name": "settings_display_node_sub",
+      "value": "Todos los cursos muestran \\\"Período N\\\""
+    },
+    {
+      "name": "settings_display_time_sub",
+      "value": "Todos los cursos muestran \\\"HH:mm–HH:mm\\\""
+    },
+    {
+      "name": "settings_grid_adaptive_height",
+      "value": "Altura de fila adaptable del horario"
+    },
+    {
+      "name": "settings_grid_alias",
+      "value": "Mostrar alias en la vista de cuadrícula"
+    },
+    {
+      "name": "settings_grid_long_break_spacing",
+      "value": "Espacio para descansos largos"
+    },
+    {
+      "name": "settings_grid_pinch_zoom",
+      "value": "Pellizco para ajustar filas"
+    },
+    {
+      "name": "settings_grid_show_separators",
+      "value": "Mostrar separadores de cuadrícula"
+    },
+    {
+      "name": "settings_grid_show_separators_sub",
+      "value": "Mostrar separadores adicionales en la cuadrícula del horario"
+    },
+    {
+      "name": "settings_grid_sub_info",
+      "value": "Detalles de la tarjeta"
+    },
+    {
+      "name": "settings_grid_sub_none",
+      "value": "Ninguno"
+    },
+    {
+      "name": "settings_grid_sub_room",
+      "value": "Aula"
+    },
+    {
+      "name": "settings_grid_sub_teacher",
+      "value": "Profesor"
+    },
+    {
+      "name": "settings_high_refresh",
+      "value": "Frecuencia de actualización alta"
+    },
+    {
+      "name": "settings_holiday_entry_sub",
+      "value": "Configurar reglas de atenuación y ver datos de festivos y días de recuperación"
+    },
+    {
+      "name": "settings_holiday_holiday",
+      "value": "Atenuar festivos oficiales"
+    },
+    {
+      "name": "settings_holiday_holiday_sub",
+      "value": "Los cursos en festivos oficiales (p. ej., Día Nacional, Año Nuevo Chino) se muestran en gris"
+    },
+    {
+      "name": "settings_holiday_style",
+      "value": "Estilo de atenuación"
+    },
+    {
+      "name": "settings_holiday_style_grey",
+      "value": "Gris"
+    },
+    {
+      "name": "settings_holiday_style_strikethrough",
+      "value": "Gris con tachado"
+    },
+    {
+      "name": "settings_holiday_weekend",
+      "value": "Atenuar cursos del fin de semana"
+    },
+    {
+      "name": "settings_holiday_weekend_sub",
+      "value": "Mostrar automáticamente en gris los cursos del sábado y domingo"
+    },
+    {
+      "name": "settings_holiday_workday_sub",
+      "value": "Los sábados y domingos de recuperación no se atenúan cuando el atenuado de fin de semana está activado"
+    },
+    {
+      "name": "settings_language",
+      "value": "Idioma / Language"
+    },
+    {
+      "name": "settings_nearest_busy_day",
+      "value": "Mostrar el próximo día con clases si no hay clase"
+    },
+    {
+      "name": "settings_nearest_busy_day_sub",
+      "value": "Muestra el día más cercano con clases en la app y los widgets cuando no queden clases hoy"
+    },
+    {
+      "name": "settings_pill_corner",
+      "value": "Esquinas de tarjetas"
+    },
+    {
+      "name": "settings_pill_scale",
+      "value": "Zoom de la vista de cuadrícula"
+    },
+    {
+      "name": "settings_pill_week_scale",
+      "value": "Zoom de la vista semanal"
+    },
+    {
+      "name": "settings_show_view_switcher",
+      "value": "Mostrar barra de cambio de vista"
+    },
+    {
+      "name": "settings_start_view_cards",
+      "value": "Cuadrícula"
+    },
+    {
+      "name": "settings_start_view_full",
+      "value": "Vista semanal"
+    },
+    {
+      "name": "settings_undo_depth",
+      "value": "Pasos conservados al deshacer"
+    },
+    {
+      "name": "settings_undo_depth_label",
+      "value": "Campo de pasos conservados al deshacer"
+    },
+    {
+      "name": "settings_vert_punct_sub",
+      "value": "Cuando los nombres se muestren en vertical en los widgets, cambia ( ) 《 》 por sus formas verticales"
+    },
+    {
+      "name": "settings_visible_days",
+      "value": "Días visibles"
+    },
+    {
+      "name": "settings_week_alias",
+      "value": "Mostrar alias en la vista semanal"
+    },
+    {
+      "name": "settings_week_hide_empty",
+      "value": "Ocultar días vacíos en la vista semanal"
+    },
+    {
+      "name": "settings_week_two_column",
+      "value": "Vista semanal en dos columnas"
+    },
+    {
+      "name": "settings_week_two_column_balance",
+      "value": "Equilibrar por cursos"
+    },
+    {
+      "name": "settings_week_two_column_days",
+      "value": "Reparto fijo de días"
+    },
+    {
+      "name": "settings_widget",
+      "value": "Ajustes del widget"
+    },
+    {
+      "name": "settings_widget_colorless",
+      "value": "Colores uniformes de cursos en widgets"
+    },
+    {
+      "name": "settings_widget_colorless_sub",
+      "value": "Neutraliza solo los colores de fondo en widgets; no afecta a la app ni colores personalizados"
+    },
+    {
+      "name": "settings_widget_separator",
+      "value": "Separador del widget semanal"
+    },
+    {
+      "name": "settings_widget_separator_sub",
+      "value": "Mostrar líneas entre los nombres de curso en el widget de lista semanal"
+    },
+    {
+      "name": "slot_at_least_one_day",
+      "value": "El horario %1$d debe tener al menos un día"
+    },
+    {
+      "name": "slot_n",
+      "value": "Horario %1$d"
+    },
+    {
+      "name": "slot_start_node_positive",
+      "value": "El período de inicio del horario %1$d debe ser mayor que 0"
+    },
+    {
+      "name": "slot_step_positive",
+      "value": "Los períodos consecutivos del horario %1$d deben ser mayores que 0"
+    },
+    {
+      "name": "slot_time_invalid",
+      "value": "Período %1$d tiempo inválido (el inicio debe ser anterior al final)"
+    },
+    {
+      "name": "slot_time_overlap",
+      "value": "El horario %1$d y el horario %2$d se superponen en %3$s"
+    },
+    {
+      "name": "slot_time_required",
+      "value": "El tiempo del período %1$d es requerido"
+    },
+    {
+      "name": "start_date_format",
+      "value": "El formato de fecha debe ser YYYY-MM-DD"
+    },
+    {
+      "name": "start_time",
+      "value": "Hora de inicio"
+    },
+    {
+      "name": "tab_manage",
+      "value": "Gestionar"
+    },
+    {
+      "name": "tab_mine",
+      "value": "Ajustes"
+    },
+    {
+      "name": "tab_schedule",
+      "value": "Horario"
+    },
+    {
+      "name": "tab_today",
+      "value": "Hoy"
+    },
+    {
+      "name": "table_reminder_title",
+      "value": "Avisos por horario"
+    },
+    {
+      "name": "theme_custom_default_name",
+      "value": "Tema %1$d"
+    },
+    {
+      "name": "theme_custom_edit",
+      "value": "Editar tema"
+    },
+    {
+      "name": "theme_custom_name_label",
+      "value": "Nombre del tema"
+    },
+    {
+      "name": "theme_editor_delete_confirm",
+      "value": "¿Eliminar este tema personalizado?"
+    },
+    {
+      "name": "theme_editor_delete_confirm_body",
+      "value": "Las páginas y widgets que lo usen volverán al tema predeterminado «Lila»."
+    },
+    {
+      "name": "theme_editor_from_seed",
+      "value": "Crear desde un color principal"
+    },
+    {
+      "name": "theme_editor_from_seed_desc",
+      "value": "Elige un color principal y obtén un set completo coordinado"
+    },
+    {
+      "name": "theme_editor_manual",
+      "value": "Elegir roles manualmente"
+    },
+    {
+      "name": "theme_editor_manual_desc",
+      "value": "Define principal, secundario, terciario y neutro de superficie uno a uno"
+    },
+    {
+      "name": "theme_editor_preview",
+      "value": "Vista previa"
+    },
+    {
+      "name": "theme_editor_preview_card_room",
+      "value": "Edif. 1 · 302"
+    },
+    {
+      "name": "theme_editor_preview_card_title",
+      "value": "Matemáticas"
+    },
+    {
+      "name": "theme_editor_random",
+      "value": "Aleatorio"
+    },
+    {
+      "name": "theme_editor_random_desc",
+      "value": "Genera una paleta al azar; toca de nuevo si no encaja"
+    },
+    {
+      "name": "theme_new",
+      "value": "Nuevo tema"
+    },
+    {
+      "name": "theme_role_primary",
+      "value": "Color principal"
+    },
+    {
+      "name": "theme_role_primary_desc",
+      "value": "Botones, selección, píldora de semana actual, enlaces"
+    },
+    {
+      "name": "theme_role_secondary",
+      "value": "Énfasis secundario"
+    },
+    {
+      "name": "theme_role_secondary_desc",
+      "value": "Chips y contenedores secundarios"
+    },
+    {
+      "name": "theme_role_surface",
+      "value": "Neutro de superficie"
+    },
+    {
+      "name": "theme_role_surface_desc",
+      "value": "Tendencia del fondo y las tarjetas"
+    },
+    {
+      "name": "theme_role_tertiary",
+      "value": "Énfasis terciario"
+    },
+    {
+      "name": "theme_role_tertiary_desc",
+      "value": "Chips decorativos como etiquetas de período"
+    },
+    {
+      "name": "theme_system",
+      "value": "Seguir sistema"
+    },
+    {
+      "name": "today_no_course",
+      "value": "No hay clases hoy"
+    },
+    {
+      "name": "today_today",
+      "value": "Hoy"
+    },
+    {
+      "name": "tomorrow",
+      "value": "Mañana"
+    },
+    {
+      "name": "update_found_title",
+      "value": "Nueva versión v%1$s disponible"
+    },
+    {
+      "name": "view_full",
+      "value": "Semana"
+    },
+    {
+      "name": "webdav_directory",
+      "value": "Carpeta de copias"
+    },
+    {
+      "name": "webdav_section_title",
+      "value": "Copia de seguridad WebDAV"
+    },
+    {
+      "name": "week_must_be_positive",
+      "value": "La semana debe ser mayor que 0"
+    },
+    {
+      "name": "widget_edit_section_scroll",
+      "value": "Desplazamiento"
+    },
+    {
+      "name": "widget_gallery_title",
+      "value": "Añadir widget"
+    },
+    {
+      "name": "cmp_date_label",
+      "value": "Fecha"
+    },
+    {
+      "name": "course_field_week",
+      "value": "Hora"
+    },
+    {
+      "name": "cmp_teacher_colon",
+      "value": "Profesor: "
+    },
+    {
+      "name": "cmp_room_colon",
+      "value": "Aula: "
+    },
+    {
+      "name": "cmp_note_colon",
+      "value": "Nota: "
+    },
+    {
+      "name": "cmp_weeks_colon",
+      "value": "Semanas: semana %d-%d"
+    },
+    {
+      "name": "cmp_edit_this_once",
+      "value": "Editar solo esta vez"
+    },
+    {
+      "name": "course_detail_edit",
+      "value": "Editar"
+    },
+    {
+      "name": "import_conflicts",
+      "value": "Conflictos"
+    },
+    {
+      "name": "cmp_picker_layer_hint",
+      "value": "Toca una asignatura para subir su capa a la superior"
+    },
+    {
+      "name": "conflict_detail_line",
+      "value": "Conflicto con \"%4$s\": %1$s, períodos %2$s, %3$s"
+    },
+    {
+      "name": "cmp_conflict_line_full",
+      "value": "%5$s entra en conflicto con \"%4$s\": %1$s periodo %2$s %3$s, se solapa de %6$s a %7$s, %8$s minutos en total"
+    },
+    {
+      "name": "cmp_conflict_sheet_sub",
+      "value": "La asignatura nueva se solapa con estas ya existentes"
+    },
+    {
+      "name": "select_courses_title",
+      "value": "Seleccionar asignaturas"
+    },
+    {
+      "name": "select_courses_count",
+      "value": "%1$d de %2$d seleccionadas"
+    },
+    {
+      "name": "select_courses_none",
+      "value": "Deseleccionar todo"
+    },
+    {
+      "name": "select_courses_all",
+      "value": "Seleccionar todo"
+    },
+    {
+      "name": "import_confirm",
+      "value": "Confirmar"
+    },
+    {
+      "name": "period_format_node",
+      "value": "Período %1$s"
+    },
+    {
+      "name": "course_count_format",
+      "value": "%1$d cursos"
+    },
+    {
+      "name": "settings_display_node",
+      "value": "Períodos"
+    },
+    {
+      "name": "today_suffix",
+      "value": " · Hoy"
+    },
+    {
+      "name": "no_course_today",
+      "value": " · Sin clase"
+    },
+    {
+      "name": "cmp_week_num",
+      "value": "Semana %d"
+    },
+    {
+      "name": "cmp_name_required",
+      "value": "Introduce el nombre de la asignatura"
+    },
+    {
+      "name": "cmp_added",
+      "value": "Añadida"
+    },
+    {
+      "name": "table_reminder_save_failed",
+      "value": "No se pudo guardar. Inténtalo de nuevo."
+    },
+    {
+      "name": "cmp_node_range_suffix",
+      "value": "-%d"
+    },
+    {
+      "name": "cmp_consecutive_periods",
+      "value": "Períodos consecutivos"
+    },
+    {
+      "name": "cmp_n_periods",
+      "value": "%d períodos"
+    },
+    {
+      "name": "cmp_saving",
+      "value": "Guardando…"
+    },
+    {
+      "name": "cmp_copy_failed",
+      "value": "No se pudo copiar, inténtalo de nuevo"
+    },
+    {
+      "name": "cmp_copied_clipboard",
+      "value": "Copiado al portapapeles"
+    },
+    {
+      "name": "period_table_share_sheet_title",
+      "value": "Compartir horario"
+    },
+    {
+      "name": "period_table_share_native_title",
+      "value": "Formato nativo Sleepy"
+    },
+    {
+      "name": "period_table_share_native_sub",
+      "value": "Solo horario, importable por Sleepy"
+    },
+    {
+      "name": "period_table_share_json_title",
+      "value": "Formato JSON"
+    },
+    {
+      "name": "period_table_share_json_sub",
+      "value": "Datos de períodos en formato universal"
+    },
+    {
+      "name": "schedule_conflict_dialog_summary_only_this",
+      "value": "solo este horario lo usa"
+    },
+    {
+      "name": "schedule_conflict_dialog_summary_other_count",
+      "value": "otros %1$d horarios vinculados"
+    },
+    {
+      "name": "schedule_conflict_option_sync_sub_other",
+      "value": "Afectará a otros %1$d horarios"
+    },
+    {
+      "name": "schedule_conflict_dialog_title",
+      "value": "¿Dónde aplicar este cambio de horario?"
+    },
+    {
+      "name": "schedule_conflict_dialog_summary",
+      "value": "Horario actual: %1$s (%2$s)"
+    },
+    {
+      "name": "schedule_conflict_option_detach_sub",
+      "value": "Este horario usará su propia pauta y dejará de seguir la pauta compartida"
+    },
+    {
+      "name": "schedule_conflict_option_create_sub",
+      "value": "Crea un horario nuevo con el nombre de este horario; los demás no se afectan"
+    },
+    {
+      "name": "schedule_conflict_option_sync_title",
+      "value": "Sincronizar cambios en la pauta «%1$s»"
+    },
+    {
+      "name": "cmp_save_cancelled",
+      "value": "Guardado cancelado"
+    },
+    {
+      "name": "cmp_saved_file",
+      "value": "Guardado %s"
+    },
+    {
+      "name": "cmp_native_copied",
+      "value": "Formato nativo de Sleepy copiado al portapapeles"
+    },
+    {
+      "name": "cmp_sharetext_copied",
+      "value": "Texto para compartir copiado al portapapeles"
+    },
+    {
+      "name": "share_sheet_title",
+      "value": "Compartir horario"
+    },
+    {
+      "name": "export_native_title",
+      "value": "Nativo de Sleepy"
+    },
+    {
+      "name": "cmp_share_native_sub",
+      "value": "Pega en cualquier app de chat y el receptor podrá importar esta tabla directamente"
+    },
+    {
+      "name": "cmp_native_file_title",
+      "value": "Archivo en formato nativo"
+    },
+    {
+      "name": "cmp_native_file_sub",
+      "value": "Archivo .txt con línea de verificación crc32, para archivar o transferir"
+    },
+    {
+      "name": "cmp_wakeup_json_sub",
+      "value": "Estructura completa de la tabla, importable por apps similares como WakeUp"
+    },
+    {
+      "name": "cmp_ics_sub",
+      "value": "Formato iCalendar estándar, se puede importar al calendario del sistema"
+    },
+    {
+      "name": "edit_period_input",
+      "value": "Entrada"
+    },
+    {
+      "name": "edit_period_duration_label",
+      "value": "Duración por período"
+    },
+    {
+      "name": "unit_minutes",
+      "value": "minutos"
+    },
+    {
+      "name": "edit_period_total_label",
+      "value": "Períodos totales"
+    },
+    {
+      "name": "unit_periods",
+      "value": "períodos"
+    },
+    {
+      "name": "edit_period_first_start",
+      "value": "Primer período"
+    },
+    {
+      "name": "short_break",
+      "value": "Pausa corta"
+    },
+    {
+      "name": "long_break",
+      "value": "Pausa larga"
+    },
+    {
+      "name": "break_assign_hint",
+      "value": "Asignación de pausas (toca para cambiar)"
+    },
+    {
+      "name": "break_min_two_periods",
+      "value": "Necesitas al menos 2 períodos para asignar pausas"
+    },
+    {
+      "name": "period_time_range",
+      "value": "Período %1$s  %2$s ~ %3$s"
+    },
+    {
+      "name": "break_continuous_0",
+      "value": "  ↓ 0 min continuo"
+    },
+    {
+      "name": "cmp_transition_prefix",
+      "value": "  ↓ %d min"
+    },
+    {
+      "name": "add_label",
+      "value": "Añadir %1$s"
+    },
+    {
+      "name": "mode_manual",
+      "value": "Modo manual"
+    },
+    {
+      "name": "mode_auto",
+      "value": "Modo automático"
+    },
+    {
+      "name": "cmp_total_periods",
+      "value": "%d períodos en total"
+    },
+    {
+      "name": "cmp_add_one_period",
+      "value": "+ Añadir un período"
+    },
+    {
+      "name": "course_room",
+      "value": "Aula"
+    },
+    {
+      "name": "cmp_delete_failed_retry",
+      "value": "No se pudo eliminar, inténtalo de nuevo."
+    },
+    {
+      "name": "cmp_save_failed_retry",
+      "value": "No se pudo guardar, inténtalo de nuevo."
+    },
+    {
+      "name": "cmp_occurrence_changed",
+      "value": "La asignatura o el horario ha cambiado. Cierra y vuelve a elegir la asignatura."
+    },
+    {
+      "name": "cmp_date_out_of_semester",
+      "value": "Elige una fecha dentro del semestre actual."
+    },
+    {
+      "name": "cmp_invalid_node_count",
+      "value": "Elige un período inicial y una cuenta consecutiva válidos."
+    },
+    {
+      "name": "cmp_invalid_time_range",
+      "value": "Introduce horas de inicio y fin válidas; el fin debe ser posterior al inicio."
+    },
+    {
+      "name": "cmp_adjust_occurrence",
+      "value": "Ajustar solo esta"
+    },
+    {
+      "name": "cmp_delete_occurrence",
+      "value": "Eliminar solo esta"
+    },
+    {
+      "name": "cmp_custom_time_toggle",
+      "value": "Personalizar hora de inicio y fin de esta ocurrencia"
+    },
+    {
+      "name": "cmp_start_hhmm",
+      "value": "Inicio (HH:mm)"
+    },
+    {
+      "name": "cmp_end_hhmm",
+      "value": "Fin (HH:mm)"
+    },
+    {
+      "name": "cmp_processing",
+      "value": "Procesando…"
+    },
+    {
+      "name": "cmp_save_occurrence",
+      "value": "Guardar solo esta"
+    },
+    {
+      "name": "cmp_delete_occurrence_title",
+      "value": "Eliminar esta ocurrencia"
+    },
+    {
+      "name": "cmp_class_date",
+      "value": "Fecha de la clase"
+    },
+    {
+      "name": "cmp_start_node",
+      "value": "Período inicial"
+    },
+    {
+      "name": "cmp_consecutive_count",
+      "value": "Períodos consecutivos"
+    },
+    {
+      "name": "cmp_count_placeholder",
+      "value": "Cantidad"
+    },
+    {
+      "name": "update_installing",
+      "value": "Descarga completa, abriendo instalador"
+    },
+    {
+      "name": "cmp_downloading_pct",
+      "value": "Descargando %d%%"
+    },
+    {
+      "name": "update_download_failed",
+      "value": "Error de descarga: %1$s"
+    },
+    {
+      "name": "update_download",
+      "value": "Descargar"
+    },
+    {
+      "name": "update_retry",
+      "value": "Reintentar"
+    },
+    {
+      "name": "cmp_preview_failed",
+      "value": "No se pudo generar la vista previa"
+    },
+    {
+      "name": "cmp_calendar_write_failed",
+      "value": "Error al escribir en el calendario"
+    },
+    {
+      "name": "cmp_delete_failed",
+      "value": "Error al eliminar"
+    },
+    {
+      "name": "cmp_cal_adjusted_suffix",
+      "value": " · ajustada"
+    },
+    {
+      "name": "cmp_cal_alarm_suffix",
+      "value": " · alarma intentada"
+    },
+    {
+      "name": "cmp_import_stats_1",
+      "value": "Añadidas %d, actualizadas %d, sin cambios %d, "
+    },
+    {
+      "name": "cmp_import_stats_2",
+      "value": "Omitidas (editadas) %d, omitidas (hora no válida) %d, "
+    },
+    {
+      "name": "cmp_import_stats_3",
+      "value": "Alarma degradada %d, fallidas %d"
+    },
+    {
+      "name": "calendar_permission_denied",
+      "value": "No se concedió el permiso del calendario."
+    },
+    {
+      "name": "calendar_no_writable_calendar",
+      "value": "No se encontró ningún calendario editable. Activa una cuenta o un calendario local en la app de calendario."
+    },
+    {
+      "name": "calendar_target_label",
+      "value": "Calendario de destino"
+    },
+    {
+      "name": "calendar_range_label",
+      "value": "Periodo"
+    },
+    {
+      "name": "calendar_range_week",
+      "value": "Próximos 7 días"
+    },
+    {
+      "name": "calendar_range_month",
+      "value": "Próximo mes"
+    },
+    {
+      "name": "calendar_range_semester",
+      "value": "Resto del semestre"
+    },
+    {
+      "name": "calendar_normal_reminder",
+      "value": "Añadir recordatorio normal del calendario"
+    },
+    {
+      "name": "calendar_minutes_before",
+      "value": "Minutos de antelación"
+    },
+    {
+      "name": "calendar_first_period_alarm",
+      "value": "Intentar una alarma para la primera clase del día"
+    },
+    {
+      "name": "calendar_first_period_scope",
+      "value": "Solo se configura si hay clase en el primer periodo ese día. Si está libre, las clases posteriores no activan esta alarma."
+    },
+    {
+      "name": "calendar_alarm_minutes_before",
+      "value": "Minutos antes de la primera clase"
+    },
+    {
+      "name": "calendar_alarm_disclaimer",
+      "value": "Experimental: guardar el evento no garantiza que suene una alarma. Depende de la app de calendario y de la cuenta. Comprueba las clases importantes en tu calendario."
+    },
+    {
+      "name": "calendar_preview_action",
+      "value": "Vista previa"
+    },
+    {
+      "name": "calendar_preview_count",
+      "value": "Se añadirán %1$d clases"
+    },
+    {
+      "name": "calendar_invalid_skipped",
+      "value": "Se omitirán %1$d clases con horas no válidas"
+    },
+    {
+      "name": "calendar_more_rows",
+      "value": "y %1$d más"
+    },
+    {
+      "name": "calendar_second_confirm_warning",
+      "value": "Los eventos antiguos que ya no coincidan tras cambiar el horario no se eliminan automáticamente. Después puedes borrar por separado las importaciones de Sleepy que no se hayan editado."
+    },
+    {
+      "name": "calendar_confirm_import",
+      "value": "Confirmar importación"
+    },
+    {
+      "name": "calendar_delete_managed",
+      "value": "Eliminar importaciones de Sleepy (%1$d)"
+    },
+    {
+      "name": "calendar_delete_result",
+      "value": "Eliminados %1$d, conservados por edición %2$d, ya no existían %3$d"
+    },
+    {
+      "name": "calendar_final_confirm_title",
+      "value": "Confirmar cambios del calendario"
+    },
+    {
+      "name": "calendar_final_confirm_body",
+      "value": "Se escribirán %1$d eventos de clase en el calendario seleccionado. Los eventos antiguos no se borrarán automáticamente en bloque. La cuenta podría sincronizarlos. ¿Continuar?"
+    },
+    {
+      "name": "calendar_final_import_action",
+      "value": "Añadir clases"
+    },
+    {
+      "name": "calendar_delete_confirm_title",
+      "value": "¿Eliminar importaciones de Sleepy?"
+    },
+    {
+      "name": "calendar_delete_confirm_body",
+      "value": "Sleepy comprobará y eliminará los eventos importados de este horario. Se conservarán los que hayas editado."
+    },
+    {
+      "name": "calendar_delete_action",
+      "value": "Eliminar eventos importados"
+    },
+    {
+      "name": "cmp_source_name_fallback",
+      "value": "Importar"
+    },
+    {
+      "name": "cmp_pure_period_name_fallback",
+      "value": "Períodos importados"
+    },
+    {
+      "name": "cmp_target_table_missing",
+      "value": "No se encontró la tabla de destino"
+    },
+    {
+      "name": "cmp_missing_node_time",
+      "value": "El período %d aún no tiene hora, completa primero los horarios"
+    },
+    {
+      "name": "cmp_import_sheet_title",
+      "value": "Importar horario"
+    },
+    {
+      "name": "cmp_import_flow_hint",
+      "value": "Primero vista previa, luego importar; nunca se sobrescribe la tabla de golpe"
+    },
+    {
+      "name": "cmp_wakeup_hint",
+      "value": "Empieza por 【De WakeUp Horario】"
+    },
+    {
+      "name": "cmp_plain_format_hint",
+      "value": "Un curso por línea, separado por tabulaciones"
+    },
+    {
+      "name": "cmp_dropped_rows_title",
+      "value": "No se pudieron analizar %d líneas"
+    },
+    {
+      "name": "cmp_rows_unexpanded_more",
+      "value": "%d líneas más sin mostrar"
+    },
+    {
+      "name": "cmp_warnings_unexpanded_more",
+      "value": "%d avisos más sin mostrar"
+    },
+    {
+      "name": "cmp_period_times_title",
+      "value": "Horarios de los períodos"
+    },
+    {
+      "name": "cmp_importing",
+      "value": "Importando..."
+    },
+    {
+      "name": "cmp_confirm_import",
+      "value": "Confirmar importación"
+    },
+    {
+      "name": "import_content_empty",
+      "value": "El contenido está vacío"
+    },
+    {
+      "name": "import_failed",
+      "value": "Importación fallida: %1$s"
+    },
+    {
+      "name": "default_table_name",
+      "value": "Predeterminado"
+    },
+    {
+      "name": "import_multi_location_warning_detail",
+      "value": "%1$s tiene %2$d ubicaciones distintas; se mostrarán como periodos separados"
+    },
+    {
+      "name": "import_start_date_required",
+      "value": "Por favor ingrese la fecha de inicio del semestre"
+    },
+    {
+      "name": "import_all_conflict",
+      "value": "Todos los cursos tienen conflictos — nada que añadir"
+    },
+    {
+      "name": "import_jw",
+      "value": "Conectar escuela"
+    },
+    {
+      "name": "import_paste",
+      "value": "Pegar texto"
+    },
+    {
+      "name": "import_paste_hint",
+      "value": "Pega el texto del horario…"
+    },
+    {
+      "name": "import_preview",
+      "value": "Vista previa"
+    },
+    {
+      "name": "import_file",
+      "value": "Importar archivo"
+    },
+    {
+      "name": "import_supported_formats",
+      "value": "Formatos compatibles"
+    },
+    {
+      "name": "format_json_desc",
+      "value": "Archivo .json de exportación"
+    },
+    {
+      "name": "format_ics",
+      "value": "Calendario ICS"
+    },
+    {
+      "name": "format_ics_desc",
+      "value": "Exportable desde el registro escolar"
+    },
+    {
+      "name": "format_csv",
+      "value": "Archivo CSV"
+    },
+    {
+      "name": "format_csv_desc",
+      "value": ".csv con encabezados, separado por comas"
+    },
+    {
+      "name": "format_html",
+      "value": "Tabla HTML"
+    },
+    {
+      "name": "format_html_desc",
+      "value": "<table> formato, analizar por fila después de detectar encabezados"
+    },
+    {
+      "name": "format_plain",
+      "value": "Texto plano"
+    },
+    {
+      "name": "import_preview_title",
+      "value": "Vista previa de importación"
+    },
+    {
+      "name": "import_new_table_hint",
+      "value": "(se creará como un horario nuevo)"
+    },
+    {
+      "name": "import_target_table",
+      "value": "Destino: %1$s"
+    },
+    {
+      "name": "import_courses",
+      "value": "Cursos"
+    },
+    {
+      "name": "import_appendable",
+      "value": "Añadibles"
+    },
+    {
+      "name": "import_table_name",
+      "value": "Nombre del horario de períodos"
+    },
+    {
+      "name": "import_start_date",
+      "value": "Fecha de inicio"
+    },
+    {
+      "name": "import_suggestion",
+      "value": "Sugerencia"
+    },
+    {
+      "name": "import_no_conflict",
+      "value": "Sin conflictos — seguro añadir o sobrescribir"
+    },
+    {
+      "name": "import_conflict_count",
+      "value": "Se encontraron %1$d conflicto(s). Considera importar como nuevo horario o añadir solo cursos sin conflicto."
+    },
+    {
+      "name": "import_conflict_more",
+      "value": "%1$d conflicto(s) más…"
+    },
+    {
+      "name": "import_warnings_title",
+      "value": "Avisos"
+    },
+    {
+      "name": "import_as_new",
+      "value": "Importar como nuevo horario"
+    },
+    {
+      "name": "import_append_only",
+      "value": "Añadir sin conflictos"
+    },
+    {
+      "name": "import_overwrite",
+      "value": "⚠ Sobrescribir actual (precaución)"
+    },
+    {
+      "name": "import_confirm_title",
+      "value": "Confirmar antes de importar"
+    },
+    {
+      "name": "import_confirm_body",
+      "value": "Verifica la fecha de inicio y los horarios — de lo contrario la semana actual será incorrecta."
+    },
+    {
+      "name": "calendar_choose_target",
+      "value": "Elegir calendario"
+    },
+    {
+      "name": "widget_create_schedule",
+      "value": "Por favor cree un horario primero"
+    },
+    {
+      "name": "notif_channel_before_class",
+      "value": "Recordatorio antes de clase"
+    },
+    {
+      "name": "notif_daily_text_first",
+      "value": "Primera clase: %1$s a las %2$s en %3$s"
+    },
+    {
+      "name": "notif_before_class_text",
+      "value": "Próxima clase: %1$s a las %2$s en %3$s"
+    },
+    {
+      "name": "notif_before_class_text_with_teacher",
+      "value": "Próxima clase: %1$s a las %2$s en %3$s, Profesor: %4$s"
+    },
+    {
+      "name": "default_course_name",
+      "value": "Curso"
+    },
+    {
+      "name": "reminder_preview_date",
+      "value": "%1$s (%2$s)"
+    },
+    {
+      "name": "reminder_preview_teacher",
+      "value": ", Profesor: %1$s"
+    },
+    {
+      "name": "reminder_daily_preview_dynamic",
+      "value": "Ejemplo: %1$s: tienes %2$d clases. Primera clase: %3$s a las %4$s en %5$s%6$s"
+    },
+    {
+      "name": "reminder_daily_preview_dynamic_no_course",
+      "value": "Ejemplo: %1$s: no hay clases."
+    },
+    {
+      "name": "reminder_before_class_preview_dynamic",
+      "value": "Ejemplo: %1$s: próxima clase %2$s a las %3$s en %4$s%5$s"
+    },
+    {
+      "name": "reminder_before_class_preview_dynamic_no_course",
+      "value": "Ejemplo: No hay próximas clases que recordar."
+    },
+    {
+      "name": "wc_generic_no_table",
+      "value": "Sin horario"
+    },
+    {
+      "name": "wc_generic_week_title",
+      "value": "Hoy · Semana %d"
+    },
+    {
+      "name": "wc_n_courses",
+      "value": "%d"
+    },
+    {
+      "name": "wc_native_version_too_new",
+      "value": "Este archivo fue exportado por una versión más reciente de Sleepy (v%d). Actualiza Sleepy e impórtalo de nuevo."
+    },
+    {
+      "name": "wc_notif_before_class_expired",
+      "value": "%s ya ha comenzado"
+    },
+    {
+      "name": "wc_notif_before_class_title",
+      "value": "Recordatorio de clase"
+    },
+    {
+      "name": "wc_notif_channel_before_class_desc",
+      "value": "Te notifica sobre la próxima clase antes de que comience cada una"
+    },
+    {
+      "name": "wc_notif_channel_daily",
+      "value": "Recordatorio diario de horario"
+    },
+    {
+      "name": "wc_notif_channel_daily_desc",
+      "value": "Envía un resumen de cursos del mismo día o del siguiente a una hora especificada"
+    },
+    {
+      "name": "wc_notif_daily_first",
+      "value": "Primera clase %s a las %s en %s"
+    },
+    {
+      "name": "wc_notif_daily_no_course",
+      "value": "%s %s — sin clases"
+    },
+    {
+      "name": "wc_notif_daily_text_no_course",
+      "value": "¡Descansa y disfruta el día!"
+    },
+    {
+      "name": "wc_notif_daily_title",
+      "value": "%s %s — %d clases"
+    },
+    {
+      "name": "wc_notif_daily_title_no_course",
+      "value": "Hoy no hay clases"
+    },
+    {
+      "name": "wc_notif_day_tomorrow",
+      "value": "Mañana"
+    },
+    {
+      "name": "wc_notif_no_table_content",
+      "value": "Aún no hay horario hoy. ¡Crea uno!"
+    },
+    {
+      "name": "wc_repo_insert_post_failed",
+      "value": "Error al completar la creación del horario (id=%s): %s"
+    },
+    {
+      "name": "wc_repo_update_group_failed",
+      "value": "Error al actualizar el grupo de cursos: %s"
+    },
+    {
+      "name": "wc_section_single",
+      "value": "Período %d"
+    },
+    {
+      "name": "wc_today_day_title",
+      "value": "Hoy · %s"
+    },
+    {
+      "name": "wc_today_no_course",
+      "value": "No hay clases hoy"
+    },
+    {
+      "name": "wc_today_rest",
+      "value": "Día libre"
+    },
+    {
+      "name": "wc_today_title_nearest_busy",
+      "value": "Próximo día con clases · %s"
+    },
+    {
+      "name": "wc_widget_open_sleepy",
+      "value": "Abre Sleepy para agregar"
+    },
+    {
+      "name": "wc_widget_scroll_hint",
+      "value": "Desliza para ver más clases"
+    },
+    {
+      "name": "wc_widget_twoday_label",
+      "value": "Próximos dos días"
+    },
+    {
+      "name": "wc_ext_import_no_uri",
+      "value": "No se recibió la dirección del archivo a importar"
+    },
+    {
+      "name": "wc_ext_import_empty_file",
+      "value": "El contenido del archivo está vacío"
+    },
+    {
+      "name": "wc_ext_import_too_large",
+      "value": "El archivo supera los 5MB, no parece un archivo de horario"
+    },
+    {
+      "name": "wc_ext_import_unreadable",
+      "value": "No se puede leer este archivo, quizá no hay permiso de acceso"
+    },
+    {
+      "name": "utl_theme_preset_default",
+      "value": "Lila predeterminada"
+    },
+    {
+      "name": "theme_name_spring",
+      "value": "Primavera"
+    },
+    {
+      "name": "theme_name_ocean",
+      "value": "Océano"
+    },
+    {
+      "name": "theme_name_peach",
+      "value": "Melocotón"
+    },
+    {
+      "name": "theme_name_slate",
+      "value": "Pizarra"
+    },
+    {
+      "name": "default_room",
+      "value": "Ubicación"
+    },
+    {
+      "name": "fluid_coloros_capsule",
+      "value": "%1$d min"
+    },
+    {
+      "name": "fluid_coloros_countdown",
+      "value": "En %1$d min"
+    },
+    {
+      "name": "utl_alarm_first_period_expired",
+      "value": "%1$s ya comenzó"
+    },
+    {
+      "name": "utl_alarm_first_period_body",
+      "value": "%1$s está a punto de comenzar en %2$s"
+    },
+    {
+      "name": "utl_alarm_first_period_body_teacher",
+      "value": "%1$s está a punto de comenzar en %2$s, profesor: %3$s"
+    },
+    {
+      "name": "utl_holiday_custom_holiday",
+      "value": "Festivo personalizado"
+    },
+    {
+      "name": "utl_holiday_custom_workday",
+      "value": "Día de recuperación personalizado"
+    },
+    {
+      "name": "utl_holiday_kind_transfer_holiday",
+      "value": "Festivo asignado"
+    },
+    {
+      "name": "utl_holiday_kind_makeup_workday",
+      "value": "Día de recuperación"
+    },
+    {
+      "name": "utl_holiday_kind_ordinary_weekend",
+      "value": "Fin de semana normal"
+    },
+    {
+      "name": "utl_holiday_kind_data_unavailable",
+      "value": "Datos no cubiertos"
+    },
+    {
+      "name": "utl_holiday_kind_normal_weekday",
+      "value": "Día laborable normal"
+    },
+    {
+      "name": "jwx_ucas_unsupported_charset",
+      "value": "Conjunto de caracteres de respuesta no admitido: %s"
+    },
+    {
+      "name": "jwx_wakeup_segment_json_invalid",
+      "value": "Un segmento de los datos para compartir de WakeUP tiene un tipo JSON no válido."
+    },
+    {
+      "name": "jwb_json_not_object",
+      "value": "No es un objeto JSON"
+    },
+    {
+      "name": "jwb_json_not_array",
+      "value": "No es una matriz JSON"
+    },
+    {
+      "name": "jwb_json_missing_field",
+      "value": "Campo faltante: "
+    },
+    {
+      "name": "day_short_1",
+      "value": "L"
+    },
+    {
+      "name": "day_short_2",
+      "value": "M"
+    },
+    {
+      "name": "day_short_3",
+      "value": "X"
+    },
+    {
+      "name": "day_short_4",
+      "value": "J"
+    },
+    {
+      "name": "day_short_5",
+      "value": "V"
+    },
+    {
+      "name": "day_short_6",
+      "value": "S"
+    },
+    {
+      "name": "day_short_7",
+      "value": "D"
+    },
+    {
+      "name": "sw_agenda_date_full",
+      "value": "%4$s %3$s/%2$s/%1$s"
+    },
+    {
+      "name": "occurrence_destination_title",
+      "value": "Elige cómo programar esta sesión"
+    },
+    {
+      "name": "occurrence_destination_message",
+      "value": "%1$s · %2$s\\nEste día usa el horario del %3$s en lugar de sus clases habituales. Por defecto se aplica esta reprogramación."
+    },
+    {
+      "name": "occurrence_follow_transfer",
+      "value": "Aplicar la reprogramación"
+    },
+    {
+      "name": "occurrence_direct",
+      "value": "Programar directamente ese día"
+    },
+    {
+      "name": "occurrence_overwritten_title",
+      "value": "La reprogramación ocultará esta clase"
+    },
+    {
+      "name": "occurrence_overwritten_message",
+      "value": "%1$s · %2$s\\nEste día usa el horario del %3$s. Una clase programada directamente aquí quedará oculta por la reprogramación. Su registro se guardará y aparecerá si se elimina la reprogramación. ¿Programarla directamente de todos modos?"
+    },
+    {
+      "name": "occurrence_direct_anyway",
+      "value": "Programar de todos modos"
+    },
+    {
+      "name": "occurrence_transfer_title",
+      "value": "Esta clase cambiará de fecha"
+    },
+    {
+      "name": "occurrence_transfer_message",
+      "value": "%1$s · %2$s\\nLas clases de este día se trasladan al %3$s."
+    },
+    {
+      "name": "occurrence_continue",
+      "value": "Continuar"
+    },
+    {
+      "name": "occurrence_invalid_date",
+      "value": "Elige una fecha dentro de este semestre."
+    },
+    {
+      "name": "occurrence_transfer_changed",
+      "value": "La reprogramación ha cambiado. Cierra y vuelve a seleccionar la clase."
+    },
+    {
+      "name": "calendar_apply_transfers",
+      "value": "Aplicar los cambios de día de este horario"
+    },
+    {
+      "name": "holiday_makeup_title",
+      "value": "Asignación de días de recuperación"
+    },
+    {
+      "name": "holiday_makeup_subtitle",
+      "value": "Se configura por horario. Los días de recuperación sin asignar conservan su propio horario; no se hacen suposiciones."
+    },
+    {
+      "name": "holiday_makeup_no_table",
+      "value": "Crea un horario antes de configurar días de recuperación"
+    },
+    {
+      "name": "holiday_mapping_explanation",
+      "value": "Un festivo oficial sin configurar sigue siendo festivo legal. Las asignaciones solo se aplican al horario actual y los días de recuperación proceden de los datos. Una asignación afecta al origen de los cursos y a las cuatro vías de recordatorio: resumen diario, aviso previo, Fluid Cloud y DND automático. Los usuarios normales no necesitan asignarla salvo que su centro tenga una disposición especial."
+    },
+    {
+      "name": "holiday_makeup_unset",
+      "value": "Ninguno"
+    },
+    {
+      "name": "holiday_transfer_pick_other",
+      "value": "Otra fecha…"
+    },
+    {
+      "name": "holiday_transfer_orphan_title",
+      "value": "Asignaciones caducadas"
+    },
+    {
+      "name": "holiday_transfer_orphan_hint",
+      "value": "El día festivo ya no existe (residuo tras cambiar de año o eliminar un tramo). Borra manualmente."
+    },
+    {
+      "name": "holiday_transfer_clear",
+      "value": "Borrar"
+    },
+    {
+      "name": "location_permission_reason",
+      "value": "Se usa para buscar escuelas de la misma ciudad al tocar Localizar; las coordenadas no se guardan ni se envían a terceros."
+    },
+    {
+      "name": "export_share_title",
+      "value": "Compartir como texto"
+    },
+    {
+      "name": "export_share_subtitle",
+      "value": "Formato de texto breve, se puede pegar en cualquier app de chat"
+    },
+    {
+      "name": "settings_conflict_style",
+      "value": "Estilo de clases en conflicto"
+    },
+    {
+      "name": "settings_conflict_stack",
+      "value": "Apilado con desplazamiento"
+    },
+    {
+      "name": "settings_conflict_fold",
+      "value": "Esquina doblada"
+    },
+    {
+      "name": "settings_conflict_rail",
+      "value": "Raíl lateral"
+    },
+    {
+      "name": "settings_conflict_stack_inset",
+      "value": "Distancia de desfase"
+    },
+    {
+      "name": "settings_conflict_rail_inset",
+      "value": "Margen derecho"
+    },
+    {
+      "name": "settings_conflict_fold_size",
+      "value": "Tamaño de la esquina doblada"
+    },
+    {
+      "name": "period_table_delete_blocked",
+      "value": "Todavía lo usan %1$d horarios"
+    },
+    {
+      "name": "holiday_data_source",
+      "value": "Fuente de datos"
+    },
+    {
+      "name": "holiday_source_label",
+      "value": "unpkg.com/holiday-calendar · CN"
+    },
+    {
+      "name": "holiday_data_refresh",
+      "value": "Actualizar"
+    },
+    {
+      "name": "holiday_data_failed",
+      "value": "No se pudieron obtener los datos de festivos y días de recuperación. Comprueba la red y reintenta"
+    },
+    {
+      "name": "holiday_data_empty",
+      "value": "Sin datos de festivos ni días de recuperación para este año"
+    }
   ]
 }
