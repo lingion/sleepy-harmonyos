@@ -17,9 +17,16 @@ import { parseSchedule, ParseResult } from '../parser/ScheduleParser';
 import { ParsedPeriodTable } from '../parser/SleepyNativeParser';
 import { CourseSelectionSheet, CourseSelectionResult } from './CourseSelectionSheet';
 import { picker, fileIo } from '@kit.CoreFileKit';
+import { pasteboard } from '@kit.BasicServicesKit';
 
 /** 导入模式 — 对齐 Android ImportApplyMode (五模式) */
 enum ImportApplyMode { NEW_TABLE, REPLACE_CURRENT, APPEND_NON_CONFLICT, APPEND_AS_NEW, APPEND_ALL }
+
+/**
+ * 导入格式标识 — 对齐 Android ImportSheet.kt ImportFormat,
+ * 对应"支持格式"列表的 6 行, 详情弹窗按它取文案。
+ */
+enum ImportFormat { WAKEUP_SHARE, WAKEUP_JSON, ICS, CSV, HTML, PLAIN }
 
 /** 课程冲突 */
 interface CourseConflict { incoming: CourseEntity; existing: CourseEntity; }
@@ -68,6 +75,8 @@ export struct ImportSheet {
   @Prop visible: boolean = false;
   @State textExpanded: boolean = false;
   @State inputText: string = '';
+  /** 格式详情弹窗当前展示的格式 — 对齐 Android detailFormat (null = 关闭) */
+  @State detailFormat: ImportFormat | null = null;
   @State loading: boolean = false;
   @State errorMsg: string = '';
   @State preview: ImportPreview | null = null;
@@ -112,6 +121,7 @@ export struct ImportSheet {
     this.textExpanded = false;
     this.loading = false;
     this.showConfirm = false;
+    this.detailFormat = null;
     this.pendingSelection = null;
     this.pendingSelectionCourses = [];
     this.showCourseSelection = false;
@@ -716,6 +726,8 @@ export struct ImportSheet {
         if (this.preview) { this.PreviewDialog(); }
         // 二次确认对话框
         if (this.showConfirm) { this.ConfirmDialog(); }
+        // 格式详情弹窗 — 对齐 Android detailFormat 非空时挂载 FormatDetailDialog
+        if (this.detailFormat !== null) { this.FormatDetailDialog(); }
         // 逐组勾选弹窗 — 对齐 Android ImportSheet.kt 663-681 的 pendingSelection 分支
         if (this.showCourseSelection) {
           CourseSelectionSheet({
@@ -779,16 +791,16 @@ export struct ImportSheet {
       // 文件导入 — import_file
       this.MethodRow($r('sys.symbol.folder'), $r('app.string.import_file'), () => { this.importFile(); });
 
-      // 支持格式说明 — import_supported_formats + 6 FormatRow
+      // 支持格式说明 — import_supported_formats + 6 FormatRow (每行带 ⓘ 详情入口)
       Column() {
         Text($r('app.string.import_supported_formats')).fontSize(13).fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSurface).margin({ bottom: 6 });
-        this.FormatRow($r('app.string.format_wakeup_share'), $r('app.string.cmp_wakeup_hint'));
-        this.FormatRow('WakeUp JSON', $r('app.string.format_json_desc'));
-        this.FormatRow($r('app.string.format_ics'), $r('app.string.format_ics_desc'));
-        this.FormatRow($r('app.string.format_csv'), $r('app.string.format_csv_desc'));
-        this.FormatRow($r('app.string.format_html'), $r('app.string.format_html_desc'));
-        this.FormatRow($r('app.string.format_plain'), $r('app.string.cmp_plain_format_hint'));
+        this.FormatRow($r('app.string.format_wakeup_share'), $r('app.string.cmp_wakeup_hint'), ImportFormat.WAKEUP_SHARE);
+        this.FormatRow('WakeUp JSON', $r('app.string.format_json_desc'), ImportFormat.WAKEUP_JSON);
+        this.FormatRow($r('app.string.format_ics'), $r('app.string.format_ics_desc'), ImportFormat.ICS);
+        this.FormatRow($r('app.string.format_csv'), $r('app.string.format_csv_desc'), ImportFormat.CSV);
+        this.FormatRow($r('app.string.format_html'), $r('app.string.format_html_desc'), ImportFormat.HTML);
+        this.FormatRow($r('app.string.format_plain'), $r('app.string.cmp_plain_format_hint'), ImportFormat.PLAIN);
       }
       .width('100%').padding(14).margin(16).borderRadius(16)
       .backgroundColor(colors(this.isDark).surfaceContainer);
@@ -805,16 +817,154 @@ export struct ImportSheet {
     }.padding(16).onClick(onClick);
   }
 
+  /**
+   * 格式行 — 对齐 Android FormatRow: 名称+描述+行尾信息图标,
+   * 点击图标打开 FormatDetailDialog (Android L667-704)。
+   */
   @Builder
-  FormatRow(name: ResourceStr, desc: ResourceStr) {
+  FormatRow(name: ResourceStr, desc: ResourceStr, format: ImportFormat) {
     Row() {
       Text('•').fontSize(12).fontColor(colors(this.isDark).primary).margin({ right: 8 });
       Text(name).fontSize(12).fontWeight(FontWeight.Medium)
         .fontColor(colors(this.isDark).onSurface).width(100);
-      Text(desc).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+      Text(desc).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).layoutWeight(1);
+      SymbolGlyph($r('sys.symbol.info_circle')).fontSize(16)
+        .fontColor([colors(this.isDark).onSurfaceVariant])
+        .margin({ left: 6 })
+        .onClick(() => { this.detailFormat = format; });
     }.width('100%').margin({ top: 3, bottom: 3 });
   }
 
+  // ──────────── 格式详情弹窗 — 对齐 Android FormatDetailDialog (L721-890) ────────────
+
+  /** 格式名资源 — 6 格式逐一映射(Android titleRes when 分支) */
+  private formatNameRes(f: ImportFormat | null): Resource {
+    if (f === ImportFormat.WAKEUP_SHARE) { return $r('app.string.format_wakeup_share'); }
+    if (f === ImportFormat.WAKEUP_JSON) { return $r('app.string.format_wakeup_json'); }
+    if (f === ImportFormat.ICS) { return $r('app.string.format_ics'); }
+    if (f === ImportFormat.CSV) { return $r('app.string.format_csv'); }
+    if (f === ImportFormat.HTML) { return $r('app.string.format_html'); }
+    return $r('app.string.format_plain');
+  }
+
+  /** "什么时候用"资源 — Android whenRes when 分支 */
+  private formatWhenRes(f: ImportFormat | null): Resource {
+    if (f === ImportFormat.WAKEUP_SHARE) { return $r('app.string.format_wakeup_share_when'); }
+    if (f === ImportFormat.WAKEUP_JSON) { return $r('app.string.format_wakeup_json_when'); }
+    if (f === ImportFormat.ICS) { return $r('app.string.format_ics_when'); }
+    if (f === ImportFormat.CSV) { return $r('app.string.format_csv_when'); }
+    if (f === ImportFormat.HTML) { return $r('app.string.format_html_when'); }
+    return $r('app.string.format_plain_when');
+  }
+
+  /** "识别要求"数组资源 id — Android specRes when 分支 */
+  private formatSpecId(f: ImportFormat | null): number {
+    if (f === ImportFormat.WAKEUP_SHARE) { return $r('app.strarray.format_wakeup_share_spec').id; }
+    if (f === ImportFormat.WAKEUP_JSON) { return $r('app.strarray.format_wakeup_json_spec').id; }
+    if (f === ImportFormat.ICS) { return $r('app.strarray.format_ics_spec').id; }
+    if (f === ImportFormat.CSV) { return $r('app.strarray.format_csv_spec').id; }
+    if (f === ImportFormat.HTML) { return $r('app.strarray.format_html_spec').id; }
+    return $r('app.strarray.format_plain_spec').id;
+  }
+
+  /** "识别要求"条目 — strarray 资源读出为字符串数组 */
+  private formatSpecItems(f: ImportFormat | null): string[] {
+    return getContext(this).resourceManager.getStringArrayValueSync(this.formatSpecId(f));
+  }
+
+  /** 示例文本资源 — Android exampleRes when 分支 */
+  private formatExampleRes(f: ImportFormat | null): Resource {
+    if (f === ImportFormat.WAKEUP_SHARE) { return $r('app.string.format_wakeup_share_example'); }
+    if (f === ImportFormat.WAKEUP_JSON) { return $r('app.string.format_wakeup_json_example'); }
+    if (f === ImportFormat.ICS) { return $r('app.string.format_ics_example'); }
+    if (f === ImportFormat.CSV) { return $r('app.string.format_csv_example'); }
+    if (f === ImportFormat.HTML) { return $r('app.string.format_html_example'); }
+    return $r('app.string.format_plain_example');
+  }
+
+  /** 复制 AI Prompt — 对齐 Android 复制按钮: 写剪贴板前做 HTML 实体反转义 */
+  private async copyAiPrompt(): Promise<void> {
+    const text: string = getContext(this).resourceManager.getStringSync($r('app.string.ai_prompt_text'));
+    const unescaped: string = text.split('&lt;').join('<')
+      .split('&gt;').join('>')
+      .split('&amp;').join('&');
+    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, unescaped);
+    await pasteboard.getSystemPasteboard().setData(data);
+  }
+
+  @Builder
+  FormatDetailDialog() {
+    Column() {
+      Column() {
+        // 标题 — 格式名
+        if (this.detailFormat !== null) {
+          Text(this.formatNameRes(this.detailFormat)).fontSize(18).fontWeight(FontWeight.Bold).padding(16);
+        }
+        Scroll() {
+          Column() {
+            // 什么时候用
+            if (this.detailFormat !== null) {
+              Text(this.formatWhenRes(this.detailFormat)).fontSize(13)
+                .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16 });
+            }
+            // 识别要求 — 标题 + 逐条
+            Text($r('app.string.format_help_spec')).fontSize(13).fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSurface).margin({ top: 12, bottom: 4, left: 16 });
+            if (this.detailFormat !== null) {
+              ForEach(this.formatSpecItems(this.detailFormat), (item: string, idx: number) => {
+                Row() {
+                  Text('•').fontSize(12).fontColor(colors(this.isDark).primary).margin({ right: 8 });
+                  Text(item).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).layoutWeight(1);
+                }.alignItems(VerticalAlign.Top).width('100%').padding({ left: 16, right: 16, top: 2 });
+              }, (item: string, idx: number) => `spec-${idx}`)
+            }
+            // 示例 — 标题 + monospace 块
+            Text($r('app.string.format_help_example')).fontSize(13).fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSurface).margin({ top: 12, bottom: 4, left: 16 });
+            if (this.detailFormat !== null) {
+              Text(this.formatExampleRes(this.detailFormat)).fontSize(11)
+                .fontColor(colors(this.isDark).onSurface)
+                .padding(12).margin({ left: 16, right: 16 }).borderRadius(10)
+                .backgroundColor(colors(this.isDark).surfaceContainer);
+            }
+            // 纯文本独有: AI 截图转换 Prompt (可复制) — 对齐 Android PLAIN 分支
+            if (this.detailFormat !== null && this.detailFormat === ImportFormat.PLAIN) {
+              Column() {
+                Text($r('app.string.ai_prompt_title')).fontSize(13).fontWeight(FontWeight.Medium)
+                  .fontColor(colors(this.isDark).onPrimaryContainer);
+                Text($r('app.string.ai_prompt_hint')).fontSize(11)
+                  .fontColor(colors(this.isDark).onPrimaryContainer).margin({ top: 6 });
+                Text($r('app.string.ai_prompt_text')).fontSize(10).lineHeight(14)
+                  .fontColor(colors(this.isDark).onPrimaryContainer)
+                  .padding(10).margin({ top: 8 }).borderRadius(10)
+                  .backgroundColor(colors(this.isDark).surfaceContainer);
+                Button($r('app.string.copy_prompt'))
+                  .width('100%').height(40).borderRadius(14).margin({ top: 10 })
+                  .backgroundColor(colors(this.isDark).primaryContainer)
+                  .fontColor(colors(this.isDark).onPrimaryContainer)
+                  .onClick(() => { this.copyAiPrompt(); })
+              }
+              .alignItems(HorizontalAlign.Start)
+              .width('90%').padding(14).margin({ top: 12 }).borderRadius(16)
+              .backgroundColor(colors(this.isDark).primaryContainer);
+            }
+          }
+          .width('100%').alignItems(HorizontalAlign.Start)
+        }
+        .width('100%').constraintSize({ maxHeight: 420 }).scrollBar(BarState.Auto)
+        .align(Alignment.Start);
+        // 关闭按钮 — format_help_close
+        Button($r('app.string.format_help_close'))
+          .width('90%').height(40).borderRadius(14).margin(16)
+          .backgroundColor(colors(this.isDark).secondaryContainer)
+          .fontColor(colors(this.isDark).onSecondaryContainer)
+          .onClick(() => { this.detailFormat = null; });
+      }.backgroundColor(colors(this.isDark).surface).borderRadius(16).width('92%')
+       .hitTestBehavior(HitTestMode.Block);
+    }
+    .width('100%').height('100%').backgroundColor('#66000000').justifyContent(FlexAlign.Center)
+    .onClick(() => { this.detailFormat = null; });
+  }
   // ════════════════ 预览对话框(含指标卡+冲突列表) ════════════════
   @Builder
   PreviewDialog() {
