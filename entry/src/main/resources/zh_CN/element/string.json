@@ -964,5 +964,57 @@
     {"name": "holiday_transfer_clear", "value": "清除"},
     {"name": "location_permission_reason", "value": "用于在你点击「定位」时查找同城学校；坐标不保存、不发送给第三方。"},
     {"name": "export_share_title", "value": "分享文本"},
-    {"name": "export_share_subtitle", "value": "短文本格式，可粘贴到任何聊天工具"}  ]
+    {"name": "export_share_subtitle", "value": "短文本格式，可粘贴到任何聊天工具"},
+    {"name": "meeting_slots_sub", "value": "一个课程可有任意多个时段；每个时段都可多选星期，并可按节次或按时间录入"},
+    {"name": "slot_summary_week_single", "value": "第 %1$d 周"},
+    {"name": "slot_summary_week_range", "value": "第 %1$d–%2$d 周"},
+    {"name": "slot_summary_period_single", "value": "第 %1$d 节"},
+    {"name": "slot_summary_period_range", "value": "第 %1$d–%2$d 节（共 %3$d 节）"},
+    {"name": "slot_summary_time_range", "value": "%1$s–%2$s"},
+    {"name": "slot_summary_teacher", "value": "老师：%1$s"},
+    {"name": "slot_summary_room", "value": "地点：%1$s"},
+    {"name": "slot_week_order", "value": "时段 %1$d 的起始周不能晚于结束周"},
+    {"name": "slot_step_exceeds_max", "value": "时段 %1$d 第 %2$d-%3$d 节已超出课表最大节次（%4$d 节）"},
+    {"name": "select_at_least_one_day", "value": "至少选一天"},
+    {"name": "apply_to_all_slots", "value": "应用到所有时段"},
+    {"name": "week_every", "value": "每周"},
+    {"name": "week_odd", "value": "单周"},
+    {"name": "week_even", "value": "双周"},
+    {"name": "week_custom", "value": "按周次"},
+    {"name": "course_name_exists", "value": "已存在同名课程，接下来怎么做？"},
+    {"name": "course_name_rename", "value": "改名"},
+    {"name": "course_name_modify_existing", "value": "在同名课程基础上修改"},
+    {"name": "irregular_options_section", "value": "非常规选项"},
+    {"name": "irregular_options_section_sub", "value": "边缘槽位 / 自定时间等特殊排课，普通课程无需展开"},
+    {"name": "irregular_time_format", "value": "非常规开始/结束时间格式应为 HH:mm"},
+    {"name": "irregular_time_order", "value": "非常规开始时间必须早于结束时间"},
+    {"name": "irregular_node_required", "value": "时段 %1$d 绑定的非常规节次无效，请重新选择"},
+    {"name": "irregular_node_switch", "value": "非常规节次"},
+    {"name": "irregular_node_switch_sub", "value": "绑定课表边缘槽位（第 0 节 / 第 -1 节 / 第 N+1 节）"},
+    {"name": "irregular_time_switch", "value": "非常规时间"},
+    {"name": "irregular_time_switch_sub", "value": "覆盖本卡起止时间，可完全在槽位时间窗之外"},
+    {"name": "irregular_node_pick", "value": "选择节次"},
+    {"name": "irregular_node_new", "value": "第 %1$d 节（新建）"},
+    {"name": "irregular_node_new_title", "value": "新建第 %1$d 节"},
+    {"name": "irregular_slot_edit_title", "value": "编辑第 %1$d 节默认时间"},
+    {"name": "irregular_duration_label", "value": "持续时长（分钟）"},
+    {"name": "edge_node_label", "value": "第 %1$d 节"},
+    {"name": "edge_node_range", "value": "第 %1$d 节 %2$s – %3$s"},
+    {
+        "name": "edge_insert_start_label",
+        "value": "起始时间"
+    },
+    {
+        "name": "edge_insert_end_label",
+        "value": "结束时间"
+    },
+    {
+        "name": "edge_insert_ok",
+        "value": "添加"
+    },
+    {
+        "name": "occurrence_fixed_single_day",
+        "value": "直接按日期安排的时段只能对应一天；请另加时段来设置重复课程。"
+    }
+]
 }

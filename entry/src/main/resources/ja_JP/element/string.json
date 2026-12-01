@@ -964,5 +964,57 @@
     {"name": "holiday_transfer_clear", "value": "削除"},
     {"name": "location_permission_reason", "value": "「定位」をタップしたときに同じ都市の学校を検索するために使います。座標は保存されず、第三者に送信されません。"},
     {"name": "export_share_title", "value": "共有テキスト"},
-    {"name": "export_share_subtitle", "value": "短いテキスト形式、チャットツールに貼り付け可能"}  ]
+    {"name": "export_share_subtitle", "value": "短いテキスト形式、チャットツールに貼り付け可能"},
+    {"name": "meeting_slots_sub", "value": "任意の数の時限を追加できます。各時限で複数の曜日を選択可能"},
+    {"name": "slot_summary_week_single", "value": "第%1$d週"},
+    {"name": "slot_summary_week_range", "value": "第%1$d～%2$d週"},
+    {"name": "slot_summary_period_single", "value": "%1$d限"},
+    {"name": "slot_summary_period_range", "value": "%1$d～%2$d限（全%3$d限）"},
+    {"name": "slot_summary_time_range", "value": "%1$s～%2$s"},
+    {"name": "slot_summary_teacher", "value": "担当：%1$s"},
+    {"name": "slot_summary_room", "value": "教室：%1$s"},
+    {"name": "slot_week_order", "value": "コマ %1$d の開始週は終了週より後にはできません"},
+    {"name": "slot_step_exceeds_max", "value": "スロット %1$d の %2$d-%3$d 時限は時間割の最大時限（%4$d）を超えています"},
+    {"name": "select_at_least_one_day", "value": "少なくとも1日選択してください"},
+    {"name": "apply_to_all_slots", "value": "すべてのコマに適用"},
+    {"name": "week_every", "value": "毎週"},
+    {"name": "week_odd", "value": "奇数週"},
+    {"name": "week_even", "value": "偶数週"},
+    {"name": "week_custom", "value": "週指定"},
+    {"name": "course_name_exists", "value": "同じ名前の授業がすでにあります。どうしますか？"},
+    {"name": "course_name_rename", "value": "名前を変更"},
+    {"name": "course_name_modify_existing", "value": "既存の授業を編集"},
+    {"name": "irregular_options_section", "value": "詳細設定"},
+    {"name": "irregular_options_section_sub", "value": "端の枠 / 時刻の上書きなど特殊な設定。通常の授業では開く必要なし"},
+    {"name": "irregular_time_format", "value": "通常外の時刻は HH:mm 形式で入力してください"},
+    {"name": "irregular_time_order", "value": "開始時刻は終了時刻より前にしてください"},
+    {"name": "irregular_node_required", "value": "ブロック %1$d の非定期時限が無効です。選び直してください"},
+    {"name": "irregular_node_switch", "value": "非定期時限"},
+    {"name": "irregular_node_switch_sub", "value": "標準グリッド外の枠にバインド（0 限 / -1 限 / N+1 限）"},
+    {"name": "irregular_time_switch", "value": "非定期時刻"},
+    {"name": "irregular_time_switch_sub", "value": "このブロックだけ開始・終了を上書き。枠の時間帯外でも可"},
+    {"name": "irregular_node_pick", "value": "時限を選択"},
+    {"name": "irregular_node_new", "value": "%1$d 限（新規）"},
+    {"name": "irregular_node_new_title", "value": "新規 %1$d 限"},
+    {"name": "irregular_slot_edit_title", "value": "%1$d 限の既定時刻を編集"},
+    {"name": "irregular_duration_label", "value": "連続時間（分）"},
+    {"name": "edge_node_label", "value": "%1$d 限"},
+    {"name": "edge_node_range", "value": "%1$d 限 %2$s – %3$s"},
+    {
+        "name": "edge_insert_start_label",
+        "value": "開始時刻"
+    },
+    {
+        "name": "edge_insert_end_label",
+        "value": "終了時刻"
+    },
+    {
+        "name": "edge_insert_ok",
+        "value": "追加"
+    },
+    {
+        "name": "occurrence_fixed_single_day",
+        "value": "日付を指定した授業枠は1日のみ設定できます。繰り返す授業には別の枠を追加してください。"
+    }
+]
 }

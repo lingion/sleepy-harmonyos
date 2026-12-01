@@ -964,5 +964,57 @@
     {"name": "holiday_transfer_clear", "value": "Clear"},
     {"name": "location_permission_reason", "value": "Used to find nearby schools when you tap Locate; coordinates are never stored or sent to third parties."},
     {"name": "export_share_title", "value": "Share as Text"},
-    {"name": "export_share_subtitle", "value": "Short text format, pasteable into any chat app"}  ]
+    {"name": "export_share_subtitle", "value": "Short text format, pasteable into any chat app"},
+    {"name": "meeting_slots_sub", "value": "A course can have any number of time slots; each can select multiple days"},
+    {"name": "slot_summary_week_single", "value": "Week %1$d"},
+    {"name": "slot_summary_week_range", "value": "Weeks %1$d–%2$d"},
+    {"name": "slot_summary_period_single", "value": "Period %1$d"},
+    {"name": "slot_summary_period_range", "value": "Periods %1$d–%2$d (%3$d total)"},
+    {"name": "slot_summary_time_range", "value": "%1$s–%2$s"},
+    {"name": "slot_summary_teacher", "value": "Teacher: %1$s"},
+    {"name": "slot_summary_room", "value": "Room: %1$s"},
+    {"name": "slot_week_order", "value": "Slot %1$d start week cannot be after its end week"},
+    {"name": "slot_step_exceeds_max", "value": "Slot %1$d periods %2$d-%3$d exceed the timetable max period (%4$d)"},
+    {"name": "select_at_least_one_day", "value": "Select at least one day"},
+    {"name": "apply_to_all_slots", "value": "Apply to all slots"},
+    {"name": "week_every", "value": "Weekly"},
+    {"name": "week_odd", "value": "Odd weeks"},
+    {"name": "week_even", "value": "Even weeks"},
+    {"name": "week_custom", "value": "By weeks"},
+    {"name": "course_name_exists", "value": "A course with this name already exists. What would you like to do?"},
+    {"name": "course_name_rename", "value": "Rename"},
+    {"name": "course_name_modify_existing", "value": "Edit the existing course"},
+    {"name": "irregular_options_section", "value": "Advanced options"},
+    {"name": "irregular_options_section_sub", "value": "Edge slots / custom times for special scheduling — no need to expand for regular courses"},
+    {"name": "irregular_time_format", "value": "Irregular start/end time should be HH:mm format"},
+    {"name": "irregular_time_order", "value": "Irregular start time must be before end time"},
+    {"name": "irregular_node_required", "value": "Invalid irregular period in block %1$d; choose again"},
+    {"name": "irregular_node_switch", "value": "Irregular period"},
+    {"name": "irregular_node_switch_sub", "value": "Bind to an edge slot outside the standard grid (period 0 / -1 / N+1)"},
+    {"name": "irregular_time_switch", "value": "Irregular time"},
+    {"name": "irregular_time_switch_sub", "value": "Override start/end for this block; may fall entirely outside the slot window"},
+    {"name": "irregular_node_pick", "value": "Choose period"},
+    {"name": "irregular_node_new", "value": "Period %1$d (new)"},
+    {"name": "irregular_node_new_title", "value": "New period %1$d"},
+    {"name": "irregular_slot_edit_title", "value": "Edit default time of period %1$d"},
+    {"name": "irregular_duration_label", "value": "Duration (minutes)"},
+    {"name": "edge_node_label", "value": "Period %1$d"},
+    {"name": "edge_node_range", "value": "Period %1$d %2$s – %3$s"},
+    {
+        "name": "edge_insert_start_label",
+        "value": "Start time"
+    },
+    {
+        "name": "edge_insert_end_label",
+        "value": "End time"
+    },
+    {
+        "name": "edge_insert_ok",
+        "value": "Add"
+    },
+    {
+        "name": "occurrence_fixed_single_day",
+        "value": "A fixed-date class must use one day. Add another time block for repeating classes."
+    }
+]
 }
