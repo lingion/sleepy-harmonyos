@@ -391,6 +391,12 @@ export async function checkFluidCastGate(context: common.UIAbilityContext): Prom
  */
 export async function reconcileLiveCard(context: common.Context): Promise<void> {
   primaryContext = context;
+  // 测试投放进行中时整个对账不动作 — 对齐 Android ensureActiveFluidCloud:366
+  // (if (FluidCastState.testCasting) return true): hit 路径 startCard 会把测试卡
+  // 劫持成真实课程卡; miss 路径 requestStop(true) 本就不杀测试投放。
+  if (isTestCasting()) {
+    return;
+  }
   try {
     const hit: CourseLiveCardState | null = await findActiveCourseWindow(context);
     if (hit !== null) {
