@@ -2649,12 +2649,14 @@ struct AddCoursePage {
         this.CustomColorDot(
           block.color.length > 0 && block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM ? block.color : null,
           (): void => {
-            if (block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && block.color.length > 0) {
-              const hsv: [number, number, number] = hexToHsv(block.color);
-              this.hue = hsv[0];
-              this.saturation = hsv[1];
-              this.valueLevel = hsv[2];
-            }
+            // Android AddCourseScreen.kt:2199 initialHex = block.colorState.ifBlank { "#FF6750A4" }:
+            // 每次打开都从当前卡色值出发, 无自定义色时从哨兵紫出发 (Android 弹层关闭即销毁 HSV 状态, 不遗留)
+            const seedHex: string =
+              block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && block.color.length > 0 ? block.color : '#FF6750A4';
+            const hsv: [number, number, number] = hexToHsv(seedHex);
+            this.hue = hsv[0];
+            this.saturation = hsv[1];
+            this.valueLevel = hsv[2];
             this.colorPickerTargetBlockId = block.id;
             this.showColorPicker = true;
           });
@@ -2713,13 +2715,14 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).secondaryContainer)
         .borderRadius(16)
         .onClick((): void => {
+          // Android AddCourseScreen.kt:564 initialHex = groupSourceColorHex.ifBlank { "#FF6750A4" }:
+          // 无自定义组色 (空串/哨兵) 时从哨兵紫出发, 不复用上次打开遗留的 HSV
           const cur: string = this.groupSourceHex();
-          if (hasCustomColorHex(cur)) {
-            const hsv: [number, number, number] = hexToHsv(cur);
-            this.hue = hsv[0];
-            this.saturation = hsv[1];
-            this.valueLevel = hsv[2];
-          }
+          const seedHex: string = cur.length > 0 ? cur : '#FF6750A4';
+          const hsv: [number, number, number] = hexToHsv(seedHex);
+          this.hue = hsv[0];
+          this.saturation = hsv[1];
+          this.valueLevel = hsv[2];
           this.colorPickerTargetBlockId = -1;
           this.showColorPicker = true;
         });
