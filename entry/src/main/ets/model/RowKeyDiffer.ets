@@ -64,10 +64,11 @@ export class RowKey {
       && this.room === o.room && this.teacher === o.teacher && this.fixedDate === o.fixedDate;
   }
 
-  /** ArkTS Map 键需值语义 — 逐字段定序拼接 (associateBy(RowKey::of) 的键形态) */
+  /** ArkTS Map 键需值语义 — 九字段 JSON 序列化, Kotlin data class 结构化 equals 的无损对应物
+   *  (旧竖线拼接存在 room/teacher 携竖线碰撞与 fixedDate null/空串折叠两个有损域, 已修正并记档) */
   keyString(): string {
-    return `${this.day}|${this.startNode}|${this.step}|${this.startWeek}|${this.endWeek}|`
-      + `${this.type}|${this.room}|${this.teacher}|${this.fixedDate ?? ''}`;
+    return JSON.stringify([this.day, this.startNode, this.step, this.startWeek, this.endWeek,
+      this.type, this.room, this.teacher, this.fixedDate]);
   }
 }
 
@@ -149,8 +150,9 @@ export function diff(drafts: CourseEntity[], server: CourseEntity[]): DiffResult
     const dKeys: Map<string, CourseEntity> = new Map();
     for (const row of d) { dKeys.set(RowKey.of(row).keyString(), row); }
 
-    for (const row of d) {
-      const key: string = RowKey.of(row).keyString();
+    // Android RowKeyDiffer.kt:49 遍历的是 dKeyToCourse 去重映射 (associateBy 同键后写覆盖前写):
+    // 每键至多一行 insert/update, 内容取该键最后一次出现的草稿行; 遍历原始列表会把同键重复行双写入库。
+    dKeys.forEach((row: CourseEntity, key: string): void => {
       const serverCourse: CourseEntity | undefined = sKeys.get(key);
       if (serverCourse === undefined) {
         row.id = 0;
@@ -160,7 +162,7 @@ export function diff(drafts: CourseEntity[], server: CourseEntity[]): DiffResult
         updates.push(row);
       }
       // else 完全相同 → 跳过 (RowKeyDiffer.kt:56)
-    }
+    });
     sKeys.forEach((serverCourse: CourseEntity, keyStr: string): void => {
       if (!dKeys.has(keyStr)) { deletes.push(serverCourse.id); }
     });
