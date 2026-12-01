@@ -4455,6 +4455,50 @@
     {
       "name": "jw_err_thu_course_page",
       "value": "尚未偵測到清華大學「整體課表」的課程腳本。請登入選課系統、開啟「整體課表」、選好學期後再點「匯入此頁」"
+    },
+    {
+      "name": "smart_period_invalid_start",
+      "value": "第一節開始時間需為 00:00–23:59，此次修改未套用。"
+    },
+    {
+      "name": "smart_period_invalid_count",
+      "value": "總節數需在 1–1439 之間，並能排入當天，此次修改未套用。"
+    },
+    {
+      "name": "smart_period_invalid_duration",
+      "value": "每節時長必須大於 0，課間不能小於 0，此次修改未套用。"
+    },
+    {
+      "name": "smart_period_exceeds_day",
+      "value": "課程與課間必須在當天 23:59 前結束，此次修改未套用，請減少節數、時長或課間。"
+    },
+    {
+      "name": "duration_assign_hint",
+      "value": "課程時長分配（點擊切換）"
+    },
+    {
+      "name": "short_duration",
+      "value": "短課時"
+    },
+    {
+      "name": "long_duration",
+      "value": "長課時"
+    },
+    {
+      "name": "duration_min_one_period",
+      "value": "至少 1 節才能分配課程時長"
+    },
+    {
+      "name": "duration_period_n",
+      "value": "%1$d 分鐘 %2$s"
+    },
+    {
+      "name": "empty_placeholder",
+      "value": "(空)"
+    },
+    {
+      "name": "break_continuous_n",
+      "value": "  ↓ %1$d 分鐘 %2$s"
     }
   ]
 }

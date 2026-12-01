@@ -4455,6 +4455,50 @@
     {
       "name": "jw_err_thu_course_page",
       "value": "尚未检测到清华大学「整体课表」的课程脚本。请登录选课系统、打开「整体课表」、选好学期后再点「导入此页」"
+    },
+    {
+      "name": "smart_period_invalid_start",
+      "value": "第一节开始时间需为 00:00–23:59，此次修改未应用。"
+    },
+    {
+      "name": "smart_period_invalid_count",
+      "value": "总节数需在 1–1439 之间，并能排入当天，此次修改未应用。"
+    },
+    {
+      "name": "smart_period_invalid_duration",
+      "value": "每节时长必须大于 0，课间不能小于 0，此次修改未应用。"
+    },
+    {
+      "name": "smart_period_exceeds_day",
+      "value": "课程与课间必须在当天 23:59 前结束，此次修改未应用，请减少节数、时长或课间。"
+    },
+    {
+      "name": "duration_assign_hint",
+      "value": "课程时长分配（点击切换）"
+    },
+    {
+      "name": "short_duration",
+      "value": "短课时"
+    },
+    {
+      "name": "long_duration",
+      "value": "长课时"
+    },
+    {
+      "name": "duration_min_one_period",
+      "value": "至少 1 节才能分配课程时长"
+    },
+    {
+      "name": "duration_period_n",
+      "value": "%1$d 分钟 %2$s"
+    },
+    {
+      "name": "empty_placeholder",
+      "value": "(空)"
+    },
+    {
+      "name": "break_continuous_n",
+      "value": "  ↓ %1$d 分钟 %2$s"
     }
   ]
 }

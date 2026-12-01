@@ -18,6 +18,76 @@ import { TimeSlotRow, SmartPeriodConfig } from '../model/ScheduleData';
 import { SmartPeriodEditor } from './SmartPeriodEditor';
 import { WakeUpColorScheme, colors } from '../theme/Theme';
 
+/** Android TimeSlotEditor.kt:93-112 resolveAutoPeriodConfig — 进自动模式的配置归一:
+ *  1) stored 能逐行 derive 出当前标准行 → 原样保留 (保住用户分组/标签);
+ *  2) 否则从当前行重新推断 (previous=stored, 按分钟承接);
+ *  3) 行不可推断 → null (调用方回退)。 */
+function resolveAutoPeriodConfig(rows: TimeSlotRow[],
+  stored: SmartPeriodConfig | null): SmartPeriodConfig | null {
+  const standard: TimeSlotRow[] = rows.filter((r: TimeSlotRow): boolean => r.edgeClass.length === 0)
+    .sort((a: TimeSlotRow, b: TimeSlotRow): number => a.node - b.node);
+  if (standard.length === 0 || standard[0].node !== 1 ||
+    !standard.every((r: TimeSlotRow, i: number): boolean => r.node === i + 1)) {
+    return TimeTableUtils.inferSmartPeriodConfig(standard, stored);
+  }
+  if (stored !== null) {
+    const derived: TimeSlotRow[] = stored.derive();
+    const matches: boolean = derived.length === standard.length &&
+      derived.every((d: TimeSlotRow, i: number): boolean =>
+        d.node === standard[i].node && d.start === standard[i].start && d.end === standard[i].end);
+    if (matches) {
+      return stored;
+    }
+  }
+  return TimeTableUtils.inferSmartPeriodConfig(standard, stored);
+}
+
+/** Android TimeSlotEditor.kt:114-137 mergeAutoRows — 自动行只替换标准行, 保留边缘行:
+ *  after 组撞入标准区间才整体后移 (缩节数不前拉边缘行), before 组原位, 标准位依次取自动行 */
+function mergeAutoRows(existingRows: TimeSlotRow[], derivedStandardRows: TimeSlotRow[]): TimeSlotRow[] {
+  let lastStandardNode: number = 0;
+  for (const r of derivedStandardRows) {
+    if (r.node > lastStandardNode) {
+      lastStandardNode = r.node;
+    }
+  }
+  const afterRows: TimeSlotRow[] = existingRows.filter(
+    (r: TimeSlotRow): boolean => r.edgeClass === 'after');
+  let minAfterAll: number = 0;
+  let hasAfterAll: boolean = false;
+  for (const r of afterRows) {
+    if (!hasAfterAll || r.node < minAfterAll) {
+      minAfterAll = r.node;
+    }
+    hasAfterAll = true;
+  }
+  const hasColliding: boolean = afterRows.some(
+    (r: TimeSlotRow): boolean => r.node >= 1 && r.node <= lastStandardNode);
+  const afterShift: number = hasColliding ? lastStandardNode + 1 - minAfterAll : 0;
+  let nextStandard: number = 0;
+  const merged: TimeSlotRow[] = [];
+  for (const row of existingRows) {
+    if (row.edgeClass === 'after') {
+      if (afterShift === 0) {
+        merged.push(row);
+      } else {
+        merged.push(new TimeSlotRow(row.node + afterShift, row.start, row.end,
+          row.edgeClass, row.pendingManualInsertion));
+      }
+    } else if (row.edgeClass === 'before') {
+      merged.push(row);
+    } else if (nextStandard < derivedStandardRows.length) {
+      merged.push(derivedStandardRows[nextStandard]);
+      nextStandard++;
+    }
+  }
+  while (nextStandard < derivedStandardRows.length) {
+    merged.push(derivedStandardRows[nextStandard]);
+    nextStandard++;
+  }
+  return merged;
+}
+
 enum Mode { Manual, Auto }
 
 @Component
@@ -58,28 +128,39 @@ export struct TimeSlotEditor {
     return [rm.getStringSync($r('app.string.mode_manual')), rm.getStringSync($r('app.string.mode_auto'))];
   }
 
+  /** kt:201-207 switchToAuto — 配置归一: 已匹配配置原样保留, 否则从当前行推断, 全败回默认 */
+  private switchToAuto(): void {
+    const resolved: SmartPeriodConfig = resolveAutoPeriodConfig(this.rows, this.localConfig)
+      ?? (this.localConfig.validationError() === null ? this.localConfig : new SmartPeriodConfig());
+    if (this.onSmartConfigChange) this.onSmartConfigChange(resolved);
+    this.localConfig = resolved;
+    this.mode = Mode.Auto;
+    // kt:193-197 LaunchedEffect(mode, smartConfig): 合法配置立刻经 mergeAutoRows 合并回 rows
+    if (resolved.validationError() === null) {
+      const merged: TimeSlotRow[] = mergeAutoRows(this.rows, resolved.derive());
+      this.rows = merged;
+      if (this.onRowsChange) this.onRowsChange(merged);
+    }
+  }
+
   private onModeChange(newMode: Mode): void {
-    this.mode = newMode;
     if (newMode === Mode.Auto) {
-      // Re-sync from prop in case parent updated it
-      this.localConfig = this.smartConfig;
-      const derived = this.localConfig.derive();
-      this.rows = derived;
-      if (this.onRowsChange) this.onRowsChange(derived);
+      this.switchToAuto();
+    } else {
+      this.mode = newMode;
     }
   }
 
   /** 行内起止时间编辑 — 生成新的行数组回传 */
   private updateRowStart(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
-    const updated = this.rows.slice();
-    updated[index] = new TimeSlotRow(node, value, currentEnd);
+    // Android TimeTableUtils.kt:640-667: 边缘行保身份 + 空白卡完成入序
+    const updated = TimeTableUtils.updateManualRowTime(this.rows, node, value, null);
     this.rows = updated;
     if (this.onRowsChange) this.onRowsChange(updated);
   }
 
   private updateRowEnd(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
-    const updated = this.rows.slice();
-    updated[index] = new TimeSlotRow(node, currentStart, value);
+    const updated = TimeTableUtils.updateManualRowTime(this.rows, node, null, value);
     this.rows = updated;
     if (this.onRowsChange) this.onRowsChange(updated);
   }
@@ -119,10 +200,13 @@ export struct TimeSlotEditor {
           config: $localConfig,
           onConfigChange: (cfg: SmartPeriodConfig) => {
             this.localConfig = cfg;
-            const derived = cfg.derive();
-            this.rows = derived;
             if (this.onSmartConfigChange) this.onSmartConfigChange(cfg);
-            if (this.onRowsChange) this.onRowsChange(derived);
+            // kt:193-197: 自动输出经 mergeAutoRows 合并 (保边缘行), 非盲替换
+            if (cfg.validationError() === null) {
+              const merged: TimeSlotRow[] = mergeAutoRows(this.rows, cfg.derive());
+              this.rows = merged;
+              if (this.onRowsChange) this.onRowsChange(merged);
+            }
           },
           isDark: this.isDark
         });
@@ -248,15 +332,14 @@ export struct TimeSlotEditorManualOnly {
   }
 
   private updateRowStart(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
-    const updated = this.rows.slice();
-    updated[index] = new TimeSlotRow(node, value, currentEnd);
+    // Android TimeTableUtils.kt:640-667: 边缘行保身份 + 空白卡完成入序
+    const updated = TimeTableUtils.updateManualRowTime(this.rows, node, value, null);
     this.rows = updated;
     if (this.onRowsChange) this.onRowsChange(updated);
   }
 
   private updateRowEnd(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
-    const updated = this.rows.slice();
-    updated[index] = new TimeSlotRow(node, currentStart, value);
+    const updated = TimeTableUtils.updateManualRowTime(this.rows, node, null, value);
     this.rows = updated;
     if (this.onRowsChange) this.onRowsChange(updated);
   }

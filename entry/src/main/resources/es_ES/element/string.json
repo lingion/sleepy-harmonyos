@@ -4455,6 +4455,50 @@
     {
       "name": "jw_err_thu_course_page",
       "value": "No se encontró el script de cursos del horario general de THU. Inicie sesión, abra el horario general, elija el semestre y toque Importar esta página."
+    },
+    {
+      "name": "smart_period_invalid_start",
+      "value": "La primera clase debe comenzar entre las 00:00 y las 23:59. No se aplicó el cambio."
+    },
+    {
+      "name": "smart_period_invalid_count",
+      "value": "Indica entre 1 y 1439 clases que quepan en el mismo día. No se aplicó el cambio."
+    },
+    {
+      "name": "smart_period_invalid_duration",
+      "value": "Las clases deben durar más de 0 minutos y los descansos no pueden ser negativos. No se aplicó el cambio."
+    },
+    {
+      "name": "smart_period_exceeds_day",
+      "value": "Las clases y los descansos deben terminar antes de las 23:59 del mismo día. No se aplicó el cambio; reduce la cantidad, la duración o los descansos."
+    },
+    {
+      "name": "duration_assign_hint",
+      "value": "Asignación de duraciones (toca para cambiar)"
+    },
+    {
+      "name": "short_duration",
+      "value": "Duración corta"
+    },
+    {
+      "name": "long_duration",
+      "value": "Duración larga"
+    },
+    {
+      "name": "duration_min_one_period",
+      "value": "Necesitas al menos 1 período para asignar duraciones"
+    },
+    {
+      "name": "duration_period_n",
+      "value": "%1$d min %2$s"
+    },
+    {
+      "name": "empty_placeholder",
+      "value": "(Vacío)"
+    },
+    {
+      "name": "break_continuous_n",
+      "value": "  ↓ %1$d min %2$s"
     }
   ]
 }

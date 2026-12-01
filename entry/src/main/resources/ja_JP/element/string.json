@@ -4455,6 +4455,50 @@
     {
       "name": "jw_err_thu_course_page",
       "value": "清華大学の「全体時間割」の授業スクリプトが見つかりません。ログインし、全体時間割を開いて学期を選び、再度取り込んでください。"
+    },
+    {
+      "name": "smart_period_invalid_start",
+      "value": "最初の時限の開始は 00:00～23:59 にしてください。この変更は適用されませんでした。"
+    },
+    {
+      "name": "smart_period_invalid_count",
+      "value": "当日中に収まる 1～1439 時限を指定してください。この変更は適用されませんでした。"
+    },
+    {
+      "name": "smart_period_invalid_duration",
+      "value": "授業時間は 1 分以上、休憩は 0 分以上にしてください。この変更は適用されませんでした。"
+    },
+    {
+      "name": "smart_period_exceeds_day",
+      "value": "授業と休憩は当日の 23:59 までに終了する必要があります。この変更は適用されませんでした。時限数・授業時間・休憩時間を減らしてください。"
+    },
+    {
+      "name": "duration_assign_hint",
+      "value": "時限割り当て（タップで切替）"
+    },
+    {
+      "name": "short_duration",
+      "value": "短時間"
+    },
+    {
+      "name": "long_duration",
+      "value": "長時間"
+    },
+    {
+      "name": "duration_min_one_period",
+      "value": "時限を割り当てるには最低1時限必要"
+    },
+    {
+      "name": "duration_period_n",
+      "value": "%1$d分 %2$s"
+    },
+    {
+      "name": "empty_placeholder",
+      "value": "(空)"
+    },
+    {
+      "name": "break_continuous_n",
+      "value": "  ↓ %1$d分 %2$s"
     }
   ]
 }

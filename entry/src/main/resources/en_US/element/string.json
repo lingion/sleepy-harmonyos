@@ -4455,6 +4455,50 @@
     {
       "name": "jw_err_thu_course_page",
       "value": "No THU Overall Timetable course script was found. Sign in, open Overall Timetable, select the semester, then tap Import This Page."
+    },
+    {
+      "name": "smart_period_invalid_start",
+      "value": "The first period must start between 00:00 and 23:59. This change was not applied."
+    },
+    {
+      "name": "smart_period_invalid_count",
+      "value": "Use 1–1439 periods that fit within the day. This change was not applied."
+    },
+    {
+      "name": "smart_period_invalid_duration",
+      "value": "Period lengths must be positive and breaks cannot be negative. This change was not applied."
+    },
+    {
+      "name": "smart_period_exceeds_day",
+      "value": "Periods and breaks must finish by 23:59 on the same day. This change was not applied; reduce the count, lengths, or breaks."
+    },
+    {
+      "name": "duration_assign_hint",
+      "value": "Duration assignment (tap to toggle)"
+    },
+    {
+      "name": "short_duration",
+      "value": "Short duration"
+    },
+    {
+      "name": "long_duration",
+      "value": "Long duration"
+    },
+    {
+      "name": "duration_min_one_period",
+      "value": "Need at least 1 period to assign durations"
+    },
+    {
+      "name": "duration_period_n",
+      "value": "%1$d min %2$s"
+    },
+    {
+      "name": "empty_placeholder",
+      "value": "(Empty)"
+    },
+    {
+      "name": "break_continuous_n",
+      "value": "  ↓ %1$d min %2$s"
     }
   ]
 }
