@@ -17,7 +17,7 @@ import {
 } from './AppPrefs';
 
 const MIRROR_RELEASE_PAGE: string =
-  'https://gh.qdp.qzz.io/https://github.com/lingion/sleepy/releases/latest';
+  'https://gh.qdp.qzz.io/lingion/sleepy/releases/latest';
 const DIRECT_RELEASE_PAGE: string = 'https://github.com/lingion/sleepy/releases/latest';
 const TAG_KEY: string = 'sleepy_update_available_version';
 const NOTICE_KEY: string = 'sleepy_update_notice_visible';
