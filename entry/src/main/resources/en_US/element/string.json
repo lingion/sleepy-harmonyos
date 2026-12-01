@@ -3413,6 +3413,14 @@
       "value": "All courses conflict — nothing to append"
     },
     {
+      "name": "import_three_layers_dropped",
+      "value": "Courses on the following days exceed two overlapping layers and were skipped: %s"
+    },
+    {
+      "name": "import_three_layers_kept",
+      "value": "Note: courses on %s overlap more than two layers and were kept (the timetable does not show overlapping courses side by side yet)"
+    },
+    {
       "name": "import_jw",
       "value": "Connect to School"
     },

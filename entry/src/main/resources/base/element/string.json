@@ -3469,6 +3469,14 @@
       "value": "没有可追加课程，全部与现有课表冲突"
     },
     {
+      "name": "import_three_layers_dropped",
+      "value": "以下日期存在超过两层的冲突课程，已跳过:%s"
+    },
+    {
+      "name": "import_three_layers_kept",
+      "value": "提示:%s存在超过两层重叠的课程，已保留（课表暂不支持分栏展示）"
+    },
+    {
       "name": "import_jw",
       "value": "教务直连"
     },

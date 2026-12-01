@@ -8,8 +8,9 @@ import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { UndoManager } from '../model/UndoManager';
 import { DateUtils } from '../utils/DateUtils';
-import { TimeTableUtils, parseTimeSlotRows, parseNodes, firstMissingCourseNode } from '../utils/TimeTableUtils';
+import { TimeTableUtils, parseTimeSlotRows, parseNodes, firstMissingCourseNode, mergeMostComplete } from '../utils/TimeTableUtils';
 import { conflicts as policyConflicts, selectIncoming, timeJsonForAppend } from '../utils/CourseImportPolicy';
+import { daysExceedingTwoLanes } from './ConflictLayout';
 import { remapImportedGroups } from '../utils/ImportGroupPolicy';
 import { validateSchedule } from '../model/EffectivePeriodResolver';
 import { WakeUpColorScheme, SleepyThemeContext, colors } from '../theme/Theme';
@@ -31,6 +32,31 @@ enum ImportApplyMode { NEW_TABLE, REPLACE_CURRENT, APPEND_NON_CONFLICT, APPEND_A
  * 对应"支持格式"列表的 6 行, 详情弹窗按它取文案。
  */
 enum ImportFormat { WAKEUP_SHARE, WAKEUP_JSON, ICS, CSV, HTML, PLAIN }
+
+/**
+ * 星期集合工具 — Kotlin Set<Int> 的 ArkTS 对应物 (元素唯一, 排序后逐位比即集合等值/差集)。
+ * 导入五模式的超层提示需要: 等值 (AppendNonConflict 逐候选试探) / 差集 (kept 提示取新恶化天)。
+ */
+function sameDaySet(a: number[], b: number[]): boolean {
+  if (a.length !== b.length) { return false; }
+  const sa: number[] = a.slice().sort((x: number, y: number): number => x - y);
+  const sb: number[] = b.slice().sort((x: number, y: number): number => x - y);
+  for (let i = 0; i < sa.length; i++) {
+    if (sa[i] !== sb[i]) { return false; }
+  }
+  return true;
+}
+
+function daySetMinus(a: number[], b: number[]): number[] {
+  return a.filter((d: number): boolean => !b.includes(d));
+}
+
+/** 天号 → 本地化星期名, " / " 拼接 — Android ImportSheet.kt dayNames(L1766-1767) 对应物 */
+function dayNamesOf(days: number[], names: string[]): string {
+  return days.slice().sort((x: number, y: number): number => x - y)
+    .map((d: number): string => (d >= 1 && d <= names.length) ? names[d - 1] : '')
+    .join(' / ');
+}
 
 /** 课程冲突 */
 interface CourseConflict { incoming: CourseEntity; existing: CourseEntity; }
@@ -609,6 +635,33 @@ export struct ImportSheet {
       }
       return;
     }
+    if (!appendConflicts) {
+      // Android v7.10.16x 三层闸门相对判定 (feature HEAD ImportSheet.kt L1621-1637):
+      // 绝对判定会把目标表已有超层天上的无辜候选全剔 → 误报全冲突; 相对判定只剔
+      // 「让某天新超 2 层」的候选 (因它而恶化才拦), 原表已有超层不再连坐。
+      // ArkTS 无 CourseEntity 结构化 equals — Kotlin 的 daysExceedingTwoLanes(existing + cand)
+      // 集合等值比较用逐候选试探等价实现 (survivors 与 clean 共享引用, 丢弃差集按引用判)。
+      const beforeDays: number[] = daysExceedingTwoLanes(existing);
+      const survivors: CourseEntity[] = [];
+      for (const cand of clean) {
+        const afterDays: number[] = daysExceedingTwoLanes(existing.concat([cand]));
+        if (sameDaySet(beforeDays, afterDays) === false) { continue; }
+        survivors.push(cand);
+      }
+      if (survivors.length === 0) {
+        // Android: survivors 空 → import_all_conflict 返回 (与首查空集同报)
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_all_conflict'));
+        return;
+      }
+      if (survivors.length < clean.length) {
+        // Android conflictDaysBetween = (clean 与 survivors 引用差集) 的 day 集合 → dropped 提示
+        const dropped: CourseEntity[] = clean.filter((c: CourseEntity): boolean => !survivors.includes(c));
+        const droppedDays: number[] = dropped.map((c: CourseEntity): number => c.day);
+        this.errorMsg = getContext(this).resourceManager.getStringSync(
+          $r('app.string.import_three_layers_dropped'), dayNamesOf(droppedDays,
+            getContext(this).resourceManager.getStringArrayValueSync($r('app.strarray.day_names').id)));
+      }
+    }
     const target = await repo.getTable(p.targetTableId);
     if (target === null) {
       this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.cmp_target_table_missing'));
@@ -673,16 +726,28 @@ export struct ImportSheet {
     confirmedTimeJson: string): Promise<void> {
     const base = p.targetTableId > 0 ? await repo.getTable(p.targetTableId) : null;
     const existing: CourseEntity[] = base !== null ? await repo.getCourses(base.id) : [];
+
+    // Android v7.10.16k: 确认作息优先, 为空白时 mergeMostComplete 兜底 (恒产 1 行以上)。
+    const mergedTimeJson: string = confirmedTimeJson.trim().length > 0 ? confirmedTimeJson : mergeMostComplete(base !== null ? base.timeJson : '', p.timeJson, p.nodesPerDay);
+
     // Android cleanIncoming: 只滤冲突, 不做三层闸门剔除(Android v7.10.16j 同规, 闸门只提示)
     const clean: CourseEntity[] = selectIncoming(p.courses, existing, false, confirmedTimeJson);
 
+    // Android AppendAsNew (L1702-1713): 三层闸门 before/after 集合对比只提示不剔除。
+    const beforeDays: number[] = daysExceedingTwoLanes(existing);
+    const afterDays: number[] = daysExceedingTwoLanes(existing.concat(clean));
+    if (!sameDaySet(beforeDays, afterDays)) {
+      const newBadDays: number[] = daySetMinus(afterDays, beforeDays);
+      this.errorMsg = getContext(this).resourceManager.getStringSync(
+        $r('app.string.import_three_layers_kept'), dayNamesOf(newBadDays,
+          getContext(this).resourceManager.getStringArrayValueSync($r('app.strarray.day_names').id)));
+    }
+
     const tables = await repo.getAllTables();
     const periodTables = await repo.getAllPeriodTables();
-    const rows: TimeSlotRow[] = parseTimeSlotRows(confirmedTimeJson);
-    let nodes: number = 0;
-    for (const r of rows) {
-      if (r.node > nodes) nodes = r.node;
-    }
+    const rows: TimeSlotRow[] = parseTimeSlotRows(mergedTimeJson);
+    // Android: nodesPerDay = 作息行数, 空则 base 缺省 12 (feature HEAD L1686)
+    let nodes: number = rows.length;
     if (nodes <= 0) {
       nodes = base !== null ? base.nodesPerDay : 12;
     }
@@ -697,7 +762,7 @@ export struct ImportSheet {
       startDate: this.confirmedStartDate,
       maxWeek: maxWeek,
       nodesPerDay: nodes,
-      timeJson: confirmedTimeJson,
+      timeJson: mergedTimeJson,
       color: base ? base.color : '#FF6750A4',
       isDefault: false
     });
@@ -1150,12 +1215,11 @@ export struct ImportSheet {
             }.width('100%');
             // 追加冲突课表 + 追加为新课表 — 对齐 Android ImportPreviewDialog 第二排按钮
             Row({ space: 8 }) {
-              // 追加冲突课表 — 危险动作(同格多层), 与覆盖按钮同款 error 描线样式
+              // 追加冲突课表 — 危险动作(同格多层), errorContainer 色块底 + onErrorContainer 文字 (对齐 Android)
               Button($r('app.string.import_append_conflict'))
                 .layoutWeight(1).height(42).borderRadius(14)
-                .fontColor(colors(this.isDark).error)
-                .backgroundColor(Color.Transparent)
-                .border({ width: 1, color: colors(this.isDark).error })
+                .fontColor(colors(this.isDark).onErrorContainer)
+                .backgroundColor(colors(this.isDark).errorContainer)
                 .onClick(() => this.chooseMode(ImportApplyMode.APPEND_ALL));
               Button($r('app.string.import_append_as_new'))
                 .layoutWeight(1).height(42).borderRadius(14)
@@ -1164,9 +1228,8 @@ export struct ImportSheet {
             }.width('100%');
             Button($r('app.string.import_overwrite'))
               .width('100%').height(42).borderRadius(14)
-              .fontColor(colors(this.isDark).error)
-              .backgroundColor(Color.Transparent)
-              .border({ width: 1, color: colors(this.isDark).error })
+              .fontColor(colors(this.isDark).onErrorContainer)
+              .backgroundColor(colors(this.isDark).errorContainer)
               .onClick(() => this.chooseMode(ImportApplyMode.REPLACE_CURRENT));
           }
           Button($r('app.string.cancel')).width('100%').backgroundColor('transparent')

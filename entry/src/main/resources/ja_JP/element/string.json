@@ -3413,6 +3413,14 @@
       "value": "すべて競合しています — 追加できる授業がありません"
     },
     {
+      "name": "import_three_layers_dropped",
+      "value": "次の日付の授業は3層以上重なるためスキップしました:%s"
+    },
+    {
+      "name": "import_three_layers_kept",
+      "value": "注意:%sには3層以上重なる授業があります。保持しました"
+    },
+    {
       "name": "import_jw",
       "value": "学校システムへ接続"
     },

@@ -3413,6 +3413,14 @@
       "value": "Todos los cursos tienen conflictos — nada que añadir"
     },
     {
+      "name": "import_three_layers_dropped",
+      "value": "Se omitieron los cursos de los siguientes días por superar dos capas superpuestas: %s"
+    },
+    {
+      "name": "import_three_layers_kept",
+      "value": "Aviso: hay cursos que se superponen en más de dos capas el %s; se han mantenido"
+    },
+    {
       "name": "import_jw",
       "value": "Conectar escuela"
     },

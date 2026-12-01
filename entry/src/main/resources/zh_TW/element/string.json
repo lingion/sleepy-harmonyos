@@ -3413,6 +3413,14 @@
       "value": "沒有可附加課程，全部與現有課表衝突"
     },
     {
+      "name": "import_three_layers_dropped",
+      "value": "以下日期存在超過兩層的衝突課程,已跳過:%s"
+    },
+    {
+      "name": "import_three_layers_kept",
+      "value": "提示:%s存在超過兩層重疊的課程,已保留"
+    },
+    {
       "name": "import_jw",
       "value": "教務直連"
     },
