@@ -1042,6 +1042,29 @@ export class JwThuCapturePayload {
     return /[0-9]+(?:-[0-9]+)*/.test(values[0]) ? values[0] : null;
   }
 
+  /** Android JwThuCapturePayload.wrap — 采集信封: 学期 + 已校验日历 JSON + HTML。 */
+  static wrap(html: string, semesterJson: string): string {
+    const selected: string | null = JwThuCapturePayload.semester(html);
+    if (selected === null) {
+      throw new Error('未找到唯一的清华学期字段');
+    }
+    let calendar: Record<string, Object> | null = null;
+    try {
+      calendar = asJsonObject(JSON.parse(semesterJson) as Object);
+    } catch (e) {
+      calendar = null;
+    }
+    if (calendar === null || !JwThuCapturePayload.validCalendar(calendar)) {
+      throw new Error('清华学期日历数据无效');
+    }
+    const envelope: Record<string, Object> = {};
+    envelope[CAPTURE_MARKER] = true;
+    envelope['semester'] = selected;
+    envelope['html'] = html;
+    envelope['semesterData'] = calendar as Object;
+    return JSON.stringify(envelope);
+  }
+
   /** Whether two captures declare the same semester. */
   static sameSemester(before: string, after: string): boolean {
     const value: string | null = JwThuCapturePayload.semester(before);

@@ -43,6 +43,10 @@ import { ZF_NEW_FETCH_JS } from '../../jw/JwZfNewFetchJs';
 import { CF_NEW_FETCH_JS } from '../../jw/JwCfNewFetchJs';
 import { FETCH_JS as AHU_FETCH_JS } from '../../jw/JwAhuCapture';
 import { eams5PathPrefixFor, EAMS5_PREFIX_PLACEHOLDER } from '../../jw/Eams5PathPrefix';
+import { CAPTURE_FRAMES_JS } from '../../jw/JwFrameCaptureJs';
+import { FrameCaptureStatus, FrameCaptureResult, FrameSnapshotList, FrameTraversalTree, RenderReadinessChecker, Readiness } from '../../jw/JwWebViewFrameCapture';
+import { LIVE_HTML_JS, JwThuSemesterCapture } from '../../jw/JwThuSemesterCapture';
+import { JwThuCapturePayload } from '../../jw/JwThuparser';
 
 // Android JwWebViewLoginScreen.kt:93/96 — sg_asset 专用超时: 拾光适配脚本逐周
 // 请求可达 60s+, 20s 闸会误杀慢部署; 普通抓取保持 20s。
@@ -115,6 +119,8 @@ export struct JwWebViewLoginScreen {
   @State webError: string = '';
   /** Android wv.url 等价 — onPageBegin 持续跟踪, 路由链用 (AHU/zf_new 判定)。 */
   private currentUrl: string = '';
+  /** THU 学期实况采集令牌 — deliverPageCapture 并发令牌闸 (Android thuCaptureToken)。 */
+  private thuCaptureToken: number = 0;
   private isEmulator: boolean = false;
   private webController: webview.WebviewController = new webview.WebviewController();
   // ── sg_asset 分支状态(Android JwWebViewLoginScreen.kt:167-178 字段映射)──
@@ -522,40 +528,25 @@ export struct JwWebViewLoginScreen {
       return;
     }
     
-    // 普通 HTML 抓取 — 使用 runJavaScript 返回 Promise<string>
-    // SDK 验证: runJavaScript(script: string): Promise<string>
-    try {
-      this.webController.runJavaScript(CAPTURE_HTML_JS)
-        .then((result: string) => {
-          console.log(`[JwWebView] evaluateJavascript returned len=${result ? result.length : 0}`);
-          if (!result || result === 'null' || result === '') {
-            promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_failed_no_response')) });
-            return;
-          }
-          try {
-            const parsed = JSON.parse(result) as Record<string, Object>;
-            const ok = parsed['ok'] === true;
-            if (!ok || !parsed['html']) {
-              const err = (parsed['err'] as string) || "";
-              promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_failed',
-        err !== '' ? err : getContext(this).resourceManager.getStringSync($r('app.string.jw_page_not_loaded')))) });
-              return;
-            }
-            const html = parsed['html'] as string;
-            console.log(`[JwWebView] captured html len=${html.length}`);
-            this.onHtmlCaptured(html, this.school, []);
-          } catch (parseErr) {
-            console.error('[JwWebView] parse capture JSON failed: ' + parseErr);
-            promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_format_error')) });
-          }
-        })
-        .catch((err: Error) => {
-          console.error('[JwWebView] evaluateJavascript failed: ' + err.message);
-          promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_js_failed', err.message)) });
-        });
-    } catch (e) {
-      console.error('[JwWebView] captureHtml failed: ' + e);
-    }
+    // T7: DFS frame 抓取 + ready 重试, 决策在解析层 (Android capture bar JwWebViewLoginScreen.kt:807-829 同构)
+    this.captureWithRetry(0, schoolType, (r: FrameCaptureResult) => {
+      console.log('[JwWebView] captured frame=' + (r.selectedFramePath === null ? 'null' : r.selectedFramePath.join('/'))
+        + ' anchors=' + r.matchedAnchors.join(',') + ' status=' + r.status);
+      // #18: UCAS 入口是 SEP 门户, 学生登录后常停在 SEP 应用列表页点导入
+      // (还没跳到 xkgo 课表页) → hint 换成精确动线指引, WRONG_PAGE 且 hint 非空时优先展示
+      let hint: string = r.diagnosticHint;
+      if (r.status === FrameCaptureStatus.WRONG_PAGE && this.school.type === JwProtocol.TYPE_THU) {
+        hint = getContext(this).resourceManager.getStringSync($r('app.string.jw_err_thu_course_page'));
+      } else if (r.status === FrameCaptureStatus.WRONG_PAGE && this.school.type === JwProtocol.TYPE_UCAS
+        && this.currentUrl.indexOf('sep.ucas.ac.cn') >= 0) {
+        hint = getContext(this).resourceManager.getStringSync($r('app.string.jw_err_ucas_sep_portal'));
+      }
+      if (r.status === FrameCaptureStatus.OK || r.status === FrameCaptureStatus.EMPTY_SEMESTER) {
+        this.deliverPageCapture(r.html);
+      } else {
+        this.onCaptureError(r, hint);
+      }
+    });
   }
 
   // fetch JS 注入超时闸 — 对齐 Android evaluateFetchWithTimeout
@@ -581,6 +572,149 @@ export struct JwWebViewLoginScreen {
   /** 路由链默认入口 — 默认 20s 预算 + 自动 captureId (Android evaluateFetchWithTimeout 默认参数)。 */
   private evaluateFetch(js: string, timeoutMs: number): void {
     this.evaluateFetchWithTimeout(js, timeoutMs, util.generateRandomUUID(false), false);
+  }
+
+  // ── T7 帧捕获流程 (Android captureOnce/captureWithRetry/deliverPageCapture 同构) ──
+
+  /**
+   * 单次抓取: runJavaScript(CAPTURE_FRAMES_JS) → FrameSnapshotList.fromJson → selectBestFrame。
+   * harmony runJavaScript 直接回传脚本结果字符串(SDK 已解引号), 无需 Android JSONTokener 解引号层。
+   * THU: LIVE_HTML_JS 替换模板中的 outerHTML 读取 (Android captureOnce 同款字面替换)。
+   */
+  private captureOnce(declaredType: string | null, onResult: (r: FrameCaptureResult) => void): void {
+    let js: string = CAPTURE_FRAMES_JS;
+    if (declaredType === JwProtocol.TYPE_THU) {
+      js = js.split('win.document.documentElement.outerHTML').join(LIVE_HTML_JS);
+    }
+    try {
+      this.webController.runJavaScript(js + '(8);')
+        .then((raw: string) => {
+          if (!raw || raw.length === 0 || raw === 'null') {
+            onResult(new FrameCaptureResult(null, '', [], FrameCaptureStatus.WRONG_PAGE,
+              0, [], 0, 0, [], 'WebView 未返回响应', []));
+            return;
+          }
+          try {
+            const list: FrameSnapshotList = FrameSnapshotList.fromJson(raw);
+            onResult(FrameTraversalTree.selectBestFrame(list, 8, declaredType));
+          } catch (parseErr) {
+            console.error('[JwWebView] parse frame snapshot failed: ' + parseErr);
+            onResult(new FrameCaptureResult(null, '', [], FrameCaptureStatus.UNKNOWN,
+              0, [], 0, 0, [], '解析抓取结果失败: ' + parseErr, []));
+          }
+        })
+        .catch((err: Error) => {
+          console.error('[JwWebView] runJavaScript frames failed: ' + err.message);
+          onResult(new FrameCaptureResult(null, '', [], FrameCaptureStatus.UNKNOWN,
+            0, [], 0, 0, [], '解析抓取结果失败: ' + err.message, []));
+        });
+    } catch (e) {
+      console.error('[JwWebView] captureOnce failed: ' + e);
+      onResult(new FrameCaptureResult(null, '', [], FrameCaptureStatus.UNKNOWN,
+        0, [], 0, 0, [], '解析抓取结果失败: ' + e, []));
+    }
+  }
+
+  /** 带重试的抓取: 空壳 iframe / 延迟渲染容器按 1500ms 间隔重试, 至多 3 次。 */
+  private captureWithRetry(retryCount: number, declaredType: string | null, onResult: (r: FrameCaptureResult) => void): void {
+    this.captureOnce(declaredType, (first: FrameCaptureResult) => {
+      const readiness: Readiness = RenderReadinessChecker.checkResult(first, retryCount);
+      if (readiness === Readiness.READY) {
+        onResult(first);
+        return;
+      }
+      if (readiness === Readiness.DELAY) {
+        console.log('[JwWebView] frame not ready, retry #' + (retryCount + 1) + ' after 1500ms');
+        setTimeout(() => {
+          this.captureWithRetry(retryCount + 1, declaredType, onResult);
+        }, 1500);
+        return;
+      }
+      // GIVE_UP 状态升格映射 (Android captureWithRetry GIVE_UP 分支)
+      let status: FrameCaptureStatus = first.status;
+      let hint: string = first.diagnosticHint;
+      if (first.status === FrameCaptureStatus.SESSION_EXPIRED) {
+        status = FrameCaptureStatus.SESSION_EXPIRED;
+        hint = first.diagnosticHint;
+      } else if (first.html.trim().length === 0 || RenderReadinessChecker.checkBlankShell(first.html)) {
+        status = FrameCaptureStatus.IFRAME_NAV_PENDING;
+        hint = '课表框架尚未开始加载(重试 ' + retryCount + ' 次), 请等页面完全显示课表后再点导入';
+      } else {
+        status = FrameCaptureStatus.CONTAINER_EMPTY_AFTER_DELAY;
+        hint = '课表容器存在但内容未填充(重试 ' + retryCount + ' 次), 请等待页面完全加载后再点导入';
+      }
+      onResult(new FrameCaptureResult(first.selectedFramePath, first.html, first.matchedAnchors, status,
+        first.courseCount, first.blockedFrames, retryCount, first.maxDepthReached, first.skippedFrames, hint, first.allFrames));
+    });
+  }
+
+  /**
+   * THU 学期实况交付闸 — Android deliverPageCapture 同构: 学期日历原生抓取 →
+   * token + URL 稳定性 + captureOnce 复采 + sameSemester 双检, 通过才 onHtmlCaptured。
+   * Android 另检 webViewRef !== wv; harmony 控制器生命周期同屏, 以 currentUrl 覆盖。
+   */
+  private deliverPageCapture(html: string): void {
+    if (this.school.type !== JwProtocol.TYPE_THU) {
+      this.onHtmlCaptured(html, this.school, []);
+      return;
+    }
+    const initialUrl: string = this.currentUrl;
+    this.thuCaptureToken += 1;
+    const token: number = this.thuCaptureToken;
+    const fail = (message: string): void => {
+      this.onCaptureError(new FrameCaptureResult(null, '', [], FrameCaptureStatus.UNKNOWN,
+        0, [], 0, 0, [], message, []), message);
+    };
+    JwThuSemesterCapture.capture(html).then((payload: string) => {
+      if (token !== this.thuCaptureToken) {
+        return;
+      }
+      if (this.currentUrl !== initialUrl) {
+        fail('采集期间页面已改变，请在所选学期课表重新导入');
+        return;
+      }
+      this.captureOnce(JwProtocol.TYPE_THU, (current: FrameCaptureResult): void => {
+        if (token !== this.thuCaptureToken) {
+          return;
+        }
+        const okStatus: boolean = current.status === FrameCaptureStatus.OK
+          || current.status === FrameCaptureStatus.EMPTY_SEMESTER;
+        if (this.currentUrl !== initialUrl || !okStatus || !JwThuCapturePayload.sameSemester(html, current.html)) {
+          fail('采集期间学期或页面已改变，请重新导入');
+        } else {
+          this.onHtmlCaptured(payload, this.school, []);
+        }
+      });
+    }).catch((err: Error) => {
+      if (token === this.thuCaptureToken) {
+        fail(err.message !== undefined && err.message !== '' ? err.message : '解析抓取结果失败');
+      }
+    });
+  }
+
+  // 分级错误提示 — Android JwImportActivity.kt:1130-1148 onCaptureError 同构 (status→资源串映射)
+  private onCaptureError(result: FrameCaptureResult, hint: string): void {
+    if (result.status === FrameCaptureStatus.CROSS_DOMAIN_IFRAME_BLOCKED) {
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_cross_domain_iframe', hint)) });
+      return;
+    }
+    if (result.status === FrameCaptureStatus.CONTAINER_EMPTY_AFTER_DELAY) {
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_container_empty_after_delay')) });
+      return;
+    }
+    if (result.status === FrameCaptureStatus.IFRAME_NAV_PENDING) {
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_iframe_nav_pending')) });
+      return;
+    }
+    if (result.status === FrameCaptureStatus.WRONG_PAGE) {
+      promptAction.showToast({ message: hint !== '' ? hint : getContext(this).resourceManager.getStringSync($r('app.string.jw_err_wrong_page')) });
+      return;
+    }
+    if (result.status === FrameCaptureStatus.SESSION_EXPIRED) {
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_session_expired')) });
+      return;
+    }
+    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_parse_empty')) });
   }
 
   build() {

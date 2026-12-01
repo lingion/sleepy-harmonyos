@@ -18,6 +18,11 @@ export class JwChengFangParser extends JwParser {
   private literal: ScriptLiteral | null = null;
   private resolved: boolean = false;
 
+  /** The field structure identifies CF; the JavaScript binding is not a protocol identifier. */
+  hasCourseData(): boolean {
+    return this.courseData() !== null;
+  }
+
   private courseData(): ScriptLiteral | null {
     if (this.resolved) {
       return this.literal;
