@@ -279,7 +279,7 @@ class CardTextMeasurer implements TextMeasurer {
     }
   }
 
-  measureWidthPx(text: string, fontSizePx: number): number {
+  measureWidthPx(text: string, fontSizePx: number, weight: string = 'bold'): number {
     if (text.length === 0 || fontSizePx <= 0) {
       return 0;
     }
@@ -288,7 +288,7 @@ class CardTextMeasurer implements TextMeasurer {
         const px: number = this.mu.measureText({
           textContent: text,
           fontSize: `${fontSizePx}vp`,
-          fontWeight: 'bold'
+          fontWeight: weight
         });
         return px / this.density;
       } catch (e) {
@@ -879,6 +879,300 @@ export struct WeekListWidgetCard {
       }));
     } catch (e) {
       console.error('WidgetCards: WeekListCard parseDays failed', e);
+      return [];
+    }
+  }
+
+  private parseScheme(): Record<string, string> {
+    try { return JSON.parse(this.schemeJson); } catch (e) { console.error('WidgetCards: parseScheme failed', e); return {}; }
+  }
+
+  private schemeBg(): string { return this.parseScheme()['bg'] || '#FDFCFF'; }
+  private schemePrimary(): string { return this.parseScheme()['primary'] || '#6750A4'; }
+  private schemeOnSurface(): string { return this.parseScheme()['onSurface'] || '#1C1B1F'; }
+  private schemeOnSurfaceVariant(): string { return this.parseScheme()['onSurfaceVariant'] || '#79747E'; }
+  private schemePrimaryContainer(): string { return this.parseScheme()['primaryContainer'] || '#EADDFF'; }
+  private schemeOnPrimaryContainer(): string { return this.parseScheme()['onPrimaryContainer'] || '#1C1B1F'; }
+  private schemeSurfaceContainer(): string { return this.parseScheme()['surfaceContainer'] || '#F3EDF7'; }
+  private schemeSurfaceVariant(): string { return this.parseScheme()['surfaceVariant'] || '#E7E0EC'; }
+}
+
+// ═══════════════════════════════════════════════════════
+// WeekViewWidgetCard — 本周课表 (纯主题色文字版)
+// 复刻 Android renderWeekViewRegular: 布局与 WeekList 同构 (7 列竖排),
+// 课程名无彩色胶囊 — 纯文字 (today 0.82 alpha onPrimaryContainer / 其余 onSurfaceVariant),
+// maxLines 2 + 可选分隔线 + 列底粗体「+N」; 学期外全宽状态行; 逐列 HEAD 窗口
+// (行数×行高+3dp 尾距, footerH = lineH+3; Android computeWeekViewWindows 同构)。
+// ═══════════════════════════════════════════════════════
+
+const WEEKVIEW_LINE_H_VP: number = 11;
+const WEEKVIEW_FOOTER_VP: number = 14;
+
+// @Entry is intentionally omitted: each form uses its dedicated source in form_config.json.
+// Keep these components reusable for preview/testing without registering multiple entries.
+@Component
+export struct WeekViewWidgetCard {
+  @LocalStorageProp('loading') loading: number = 1;
+  @LocalStorageProp('hasTable') hasTable: number = 0;
+  @LocalStorageProp('isDark') isDark: number = 0;
+  @LocalStorageProp('daysJson') daysJson: string = '[]';
+  @LocalStorageProp('schemeJson') schemeJson: string = '{}';
+  /** 小组件显示别名 — 1 = 用别名, 0 = 用原名 (对齐 Android AppPrefs.isWidgetUseAlias) */
+  @LocalStorageProp('useAlias') useAlias: number = 0;
+  /** 课程名之间是否画分隔线 — WeekView 中为活开关 (Android renderWeekViewRegular 实际使用) */
+  @LocalStorageProp('showSeparator') showSeparator: number = 0;
+  /** 学期外状态 — 0 在学期内, 1 学期前, 2 学期后 (Android WeekData.semesterStatus 同源) */
+  @LocalStorageProp('semesterStatus') semesterStatus: number = 0;
+  /** 列课程区实测高 (vp) — FIXED 窗口预算 (Android availH = hDp - 56 - statusH 同源) */
+  @State colH: number = 0;
+  /** 列实测宽 (vp) — 课程名折行预算 maxTextWidth = colW - 8 (textPad 4dp×2 同源) */
+  @State colW: number = 0;
+  /** 窗口记忆化 — 键 = 星期|payload|实测高|实测宽|滚动开关 */
+  private winMemo: Map<string, WindowResult> = new Map();
+  /** 强制滚动 — payload.scrollEnabled (合并接线: Scroll 滚动闸) */
+  @LocalStorageProp('scrollEnabled') scrollEnabled: number = 0;
+
+  build() {
+    Column() {
+      Column() {
+        if (this.loading) {
+          this.LoadingState()
+        } else if (!this.hasTable) {
+          this.EmptyTableState()
+        } else {
+          if (this.semesterStatus !== 0) {
+            Text(this.semesterStatus === 1 ? $r('app.string.semester_not_started') : $r('app.string.semester_ended'))
+              .fontSize('10fp')
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.schemeOnSurfaceVariant())
+              .width('100%')
+              .textAlign(TextAlign.Center)
+          }
+          this.WeekColumns()
+        }
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(this.schemeBg())
+      .borderRadius('20vp')
+      .padding('6vp')
+      // 周视图卡片整卡点击 → 课表页
+      .onClick(() => {
+        postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, -1, 0, 0);
+      })
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Start)
+  }
+
+  @Builder LoadingState() {
+    Column() {
+      LoadingProgress()
+        .width('32vp')
+        .height('32vp')
+        .color(this.schemePrimary())
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  @Builder EmptyTableState() {
+    Column() {
+      Text($r('app.string.widget_create_schedule'))
+        .fontSize('15fp')
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.schemeOnSurface())
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  @Builder WeekColumns() {
+    Row() {
+      ForEach(this.parseDays(), (day: WeekListDayItem) => {
+        Column() {
+          // Weekday label
+          Text(day.dayLabel)
+            .fontSize('12fp')
+            .fontWeight(FontWeight.Bold)
+            .fontColor(day.isToday ? this.schemeOnPrimaryContainer() : this.schemeOnSurface())
+          Blank(6)
+
+          if (day.courseCount > 0) {
+            // Count chip
+            Text($r('app.string.wc_n_courses', day.courseCount))
+              .fontSize('9fp')
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.schemeOnSurfaceVariant())
+              .backgroundColor(this.schemeSurfaceVariant())
+              .borderRadius('50vp')
+              .padding({ left: '6vp', right: '6vp', top: '2vp', bottom: '2vp' })
+            Blank(4)
+
+            // Course names — Scroll 容器 (scrollEnabled 开才可滚, 关 = FIXED 固定窗口)
+            Scroll() {
+              Column() {
+              if (this.colH > 0 && this.colW > 0) {
+              ForEach(this.wvCourses(day), (course: WeekListCourseItem, idx: number) => {
+              Column() {
+                // 纯文字课名 — today 0.82 alpha onPrimaryContainer / 其余 onSurfaceVariant
+                // (Android renderWeekViewRegular: 0xD1 alpha onPrimaryContainer)
+                Text(displayNameOf(course.courseName, course.alias, this.useAlias === 1))
+                  .fontSize('9fp')
+                  .fontColor(day.isToday ? this.todayTextColor() : this.schemeOnSurfaceVariant())
+                  .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+                // 课程间分隔: 开关 ON → 1vp@40% 线; OFF → 纯 3dp 留白 (Android 同源)
+                if (idx < this.wvCourses(day).length - 1) {
+                  if (this.showSeparator === 1) {
+                    Blank(1.5)
+                    Divider()
+                      .width('100%')
+                      .height('1vp')
+                      .color(this.vlineColor())
+                    Blank(1.5)
+                  } else {
+                    Blank(3)
+                  }
+                }
+              }
+              // 单个课程块点击 → 课表页(带课程定位参数)
+              .onClick(() => {
+                postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, course.id, day.dayOfWeek, course.startNode);
+              })
+              }, (course: WeekListCourseItem) => `wvc-${course.id}`)
+              }
+              }
+              .width('100%')
+            }
+            .width('100%')
+            .layoutWeight(1)
+            .scrollable(this.scrollEnabled === 1 ? ScrollDirection.Vertical : ScrollDirection.None)
+            .scrollBar(BarState.Off)
+            .onAreaChange((oldArea: Area, newArea: Area) => {
+              this.colH = newArea.height as number;
+              this.colW = newArea.width as number;
+            })
+            // 「+N」页脚 — 页脚档 best-effort: 有隐藏才画 (Android footerByCol 仅 footer=true)
+            if (this.wvFooter(day)) {
+              Text(this.wvFooterText(day))
+                .fontSize('9fp')
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.schemeOnSurfaceVariant())
+                .margin({ top: '2vp' })
+            }
+          }
+        }
+        .layoutWeight(1)
+        .height('100%')
+        .padding({ left: '2vp', right: '2vp', top: '6vp', bottom: '6vp' })
+        .backgroundColor(day.isToday ? this.schemePrimaryContainer() : this.schemeSurfaceContainer())
+        .borderRadius('14vp')
+        .alignItems(HorizontalAlign.Center)
+      }, (day: WeekListDayItem) => `wvd-${day.dayOfWeek}`)
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .alignItems(VerticalAlign.Top)
+  }
+
+  // ═══ FIXED 窗口 (Android computeWeekViewWindows 卡面侧对应物) ═══
+
+  /** 课程名折行数 — wrapMax2Lines 对应物: 宽度超列宽按 2 行计 (Android 行数×lineH+3 同源) */
+  private estLines(name: string): number {
+    if (this.colW <= 8) {
+      return 1;
+    }
+    const m = new CardTextMeasurer(this.getUIContext());
+    const w: number = m.measureWidthPx(name, 9, 'normal');
+    const maxW: number = this.colW - 8;
+    return w > maxW ? 2 : 1;
+  }
+
+  /** 每列 HEAD 窗口 — 逐课行高 = 行数×lineH + 3dp 尾距, 页脚档 lineH+3 */
+  private wvWindow(day: WeekListDayItem): WindowResult {
+    const key: string = day.dayOfWeek + '|' + this.daysJson + '|' + this.colH + '|' + this.colW + '|' + this.scrollEnabled;
+    const hit = this.winMemo.get(key);
+    if (hit !== undefined) {
+      return hit;
+    }
+    const entries: WindowEntry[] = [];
+    for (const c of day.courses) {
+      const e = new WindowEntry();
+      e.ids = [c.id];
+      e.heightVp = this.estLines(displayNameOf(c.courseName, c.alias, this.useAlias === 1)) * WEEKVIEW_LINE_H_VP + 3;
+      entries.push(e);
+    }
+    const r = new WindowResult();
+    if (this.scrollEnabled === 1 || this.hasTable !== 1 || entries.length === 0) {
+      r.visible = entries;
+      this.winMemo.set(key, r);
+      return r;
+    }
+    const result = fixedWindow(entries, this.colH, WindowMode.HEAD, -1, 0, WEEKVIEW_FOOTER_VP);
+    this.winMemo.set(key, result);
+    return result;
+  }
+
+  /** 窗内课程 — 窗外课程不渲染 (Android visibleByCol) */
+  private wvCourses(day: WeekListDayItem): WeekListCourseItem[] {
+    const win = this.wvWindow(day);
+    const keep: Map<number, WeekListCourseItem> = new Map();
+    for (const c of day.courses) {
+      keep.set(c.id, c);
+    }
+    const out: WeekListCourseItem[] = [];
+    for (const row of win.visible) {
+      for (const id of row.ids) {
+        const found = keep.get(id);
+        if (found !== undefined) {
+          out.push(found);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** 页脚档 — 仅 footer=true (有隐藏) 画 (Android footerByCol 仅 footer=true) */
+  private wvFooter(day: WeekListDayItem): boolean {
+    if (this.scrollEnabled === 1 || this.hasTable !== 1 || this.colH === 0) {
+      return false;
+    }
+    return this.wvWindow(day).footer;
+  }
+
+  private wvFooterText(day: WeekListDayItem): string {
+    return '+' + this.wvWindow(day).hiddenAheadCourses;
+  }
+
+  /** today 课名颜色 — onPrimaryContainer 叠 0.82 alpha (Android 0xD1 同源) */
+  private todayTextColor(): string {
+    return '#D1' + this.schemeOnPrimaryContainer().replace('#', '').toUpperCase();
+  }
+
+  /** 分隔线颜色 — onSurfaceVariant 叠 40% alpha (Android 0x66000000 同源) */
+  private vlineColor(): string {
+    return '#66' + this.schemeOnSurfaceVariant().replace('#', '').toUpperCase();
+  }
+
+  private parseDays(): WeekListDayItem[] {
+    try {
+      const arr: WeekListDayJson[] = JSON.parse(this.daysJson) as WeekListDayJson[];
+      return arr.map((d: WeekListDayJson): WeekListDayItem => ({
+        dayOfWeek: d.dayOfWeek,
+        dayLabel: d.dayLabel,
+        isToday: d.isToday === 1,
+        courseCount: d.courseCount,
+        courses: JSON.parse(d.coursesJson || '[]') as WeekListCourseItem[],
+      }));
+    } catch (e) {
+      console.error('WidgetCards: WeekViewCard parseDays failed', e);
       return [];
     }
   }

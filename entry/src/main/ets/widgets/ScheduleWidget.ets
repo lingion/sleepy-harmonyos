@@ -180,6 +180,9 @@ export default class ScheduleWidget extends FormExtensionAbility {
         case 'WeekListWidgetCard':
           await this.updateWeekList(formId);
           break;
+        case 'WeekViewWidgetCard':
+          await this.updateWeekView(formId);
+          break;
         case 'WeekGridWidgetCard':
           await this.updateWeekGrid(formId, formDimension);
           break;
@@ -577,6 +580,53 @@ export default class ScheduleWidget extends FormExtensionAbility {
     }
     const total = data.days.reduce((s, d) => s + d.courses.length, 0);
     hilog.info(DOMAIN, TAG, `WeekList updated: hasTable=${data.hasTable}, days=${data.days.length}, courses=${total}`);
+  }
+  // ═══════════════════════════════════════════════════════════════
+  // WeekViewWidgetCard — 本周课表 (周视图), 纯主题色文字版
+  // Android 真源 WeekViewWidget.kt + renderWeekViewRegular: 与 WeekList 布局同构,
+  // 课程名无彩色胶囊 — 纯文字, today 0.82 alpha onPrimaryContainer / 其余 onSurfaceVariant,
+  // 分隔线开关在 WeekView 是活的; 取数与状态归一口径同 loadWeekData (AFTER_END-only 归零)。
+  // ═══════════════════════════════════════════════════════════════
+  private async updateWeekView(formId: string): Promise<void> {
+    const context = this.context;
+    const data = await this.loadWeekData(context, false);
+
+    const scheme = resolveSchemePublic(data.themeKey, data.isDark);
+    const todayDow = todayDayOfWeek(new Date());
+    const dayLabels = ['', STR.day_short_1, STR.day_short_2, STR.day_short_3,
+      STR.day_short_4, STR.day_short_5, STR.day_short_6, STR.day_short_7];
+
+    const daysJson: FormDayData[] = [];
+    // 今天高亮按日期判 — 对齐 Android WeekGridWidgetProvider.kt:363 isDateToday(dayData.date):
+    // 未跳转时与按星期几判逐字节一致; 跳转到其他周时今天不在内容周, 无列高亮。
+    const todayStr: string = formatDate(new Date());
+    for (const d of data.days) {
+      const item = new FormDayData(); item.dayOfWeek=d.dayOfWeek; item.dayLabel=dayLabels[d.dayOfWeek]; item.isToday=(formatDate(d.date) === todayStr) ? 1 : 0; item.courseCount=d.courses.length;
+      const items: FormCourseData[] = [];
+      for (const c of d.courses) { const ci=new FormCourseData(); ci.id=c.id; ci.courseName=c.courseName; ci.room=c.room || ''; ci.startNode=c.startNode; ci.step=c.step; ci.day=c.day || d.dayOfWeek; ci.alias=c.alias; items.push(ci); }
+      item.coursesJson=JSON.stringify(items); daysJson.push(item);
+    }
+    const payload = new FormBindingPayload(); payload.loading=0; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.daysJson=JSON.stringify(daysJson); payload.schemeJson=JSON.stringify(scheme);
+    // 别名开关 + 课程间分隔线 — 对齐 Android: 渲染时读全局 widget_use_alias / widget_separator
+    payload.useAlias = AppPrefs.isWidgetUseAlias(context) ? 1 : 0;
+    payload.showSeparator = AppPrefs.isWidgetSeparator(context) ? 1 : 0;
+    // 滚动开关 — 对齐 Android AppPrefs.isWidgetScrollEnabled, 卡片侧订阅 payload.scrollEnabled
+    payload.scrollEnabled = isWidgetScrollEnabled(context) ? 1 : 0;
+    // 竖排标点形态 — 卡片侧订阅 payload.vertPunct (让 KEY_VERT_PUNCT 开关在真机生效)
+    payload.vertPunct = isVertPunctReplace(context) ? 1 : 0;
+    // semester status for the card status row
+    payload.semesterStatus = data.semesterStatus;
+    const binding = formBindingData.createFormBindingData(payload);
+
+    await formProvider.updateForm(formId, binding);
+    // 边界刷新 — 本卡今日列的行 end (WeekList 虽是 HEAD 列式, 任务指定四卡全排;
+    // Android WidgetBoundaryScheduler 的 BOUNDARY_FAMILIES 不含 WeekList, 刷新多余但无害)
+    const todayRow = data.days.find((d: DayData): boolean => d.dayOfWeek === todayDow);
+    if (todayRow) {
+      await this.scheduleNextBoundary(formId, todayRow.courses, todayRow.timeJson);
+    }
+    const total = data.days.reduce((s, d) => s + d.courses.length, 0);
+    hilog.info(DOMAIN, TAG, `WeekView updated: hasTable=${data.hasTable}, days=${data.days.length}, courses=${total}`);
   }
 
   // ═══════════════════════════════════════════════════════════════
