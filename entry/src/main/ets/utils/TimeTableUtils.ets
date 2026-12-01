@@ -9,7 +9,7 @@
  * Default 12-slot schedule, user-configurable via nodesPerDay.
  */
 
-import { CourseEntity, TimeSlotRow } from '../model/ScheduleData';
+import { BreakOption, CourseEntity, DurationOption, SmartPeriodConfig, TimeSlotRow } from '../model/ScheduleData';
 
 // ─── Default time JSON ────────────────────────────────────
 
@@ -557,19 +557,190 @@ export function firstMissingCourseNode(courses: CourseEntity[], rows: TimeSlotRo
   return null;
 }
 
-/** Delete a node and renumber remaining to 1..N */
-export function removeAndRenumber(rows: TimeSlotRow[], node: number): TimeSlotRow[] {
-  const filtered = rows.filter(r => r.node !== node);
-  return filtered.map((r, idx) => new TimeSlotRow(idx + 1, r.start, r.end));
+/** 未完成空白卡判定 — Android TimeSlotRow.pendingManualInsertion 字段 */
+function isPendingRow(row: TimeSlotRow): boolean {
+  return row.pendingManualInsertion;
 }
 
-/** Append an empty slot row (node = max+1, times blank) */
+/** 行拷贝 — ArkTS 无 Kotlin copy(), 显式构造保留全部身份字段 (含 pending 标志) */
+function copyRow(row: TimeSlotRow): TimeSlotRow {
+  return new TimeSlotRow(row.node, row.start, row.end, row.edgeClass, row.pendingManualInsertion);
+}
+
+/**
+ * 手动行重排 (Android TimeTableUtils.kt:619-628 renumberManualRows): 标准行重编号
+ * 1..N, Before 保留原号, After 顺延为 标准行数+序号+1; 输出顺序 = before +
+ * 已完成标准行 + after + 未完成卡。
+ */
+function renumberManualRows(rows: TimeSlotRow[]): TimeSlotRow[] {
+  const standard: TimeSlotRow[] = [];
+  const before: TimeSlotRow[] = [];
+  const after: TimeSlotRow[] = [];
+  for (const r of rows) {
+    if (r.edgeClass === 'before') {
+      before.push(copyRow(r));
+    } else if (r.edgeClass === 'after') {
+      after.push(copyRow(r));
+    } else {
+      standard.push(copyRow(r));
+    }
+  }
+  for (let i = 0; i < standard.length; i++) {
+    standard[i].node = i + 1;
+  }
+  before.sort((a: TimeSlotRow, b: TimeSlotRow): number => a.node - b.node);
+  for (let i = 0; i < after.length; i++) {
+    after[i].node = standard.length + i + 1;
+  }
+  after.sort((a: TimeSlotRow, b: TimeSlotRow): number => a.node - b.node);
+  const established: TimeSlotRow[] =
+    standard.filter((r: TimeSlotRow): boolean => !r.pendingManualInsertion);
+  const unfinished: TimeSlotRow[] =
+    standard.filter((r: TimeSlotRow): boolean => r.pendingManualInsertion);
+  return [...before, ...established, ...after, ...unfinished];
+}
+
+/**
+ * Android :481-485: 删某 node 后重排 — 保留 Before 身份并顺延 After 节次。
+ */
+export function removeAndRenumber(rows: TimeSlotRow[], node: number): TimeSlotRow[] {
+  return renumberManualRows(rows.filter((r: TimeSlotRow): boolean => r.node !== node));
+}
+
+/**
+ * Android :611-617: 追加标准节次, 时间留空; 节点 = 标准行计数+1 (不计边缘行);
+ * 空白卡挪到视觉尾部 — 即便有边缘行, 用户也在尾部编辑空白卡。
+ */
 export function appendEmptyRow(rows: TimeSlotRow[]): TimeSlotRow[] {
-  const maxNode = rows.length > 0 ? Math.max(...rows.map(r => r.node)) : 0;
-  const nextNode = maxNode + 1;
-  const result = rows.slice();
-  result.push(new TimeSlotRow(nextNode, '', ''));
-  return result;
+  const nextNode: number =
+    rows.filter((r: TimeSlotRow): boolean => r.edgeClass === '').length + 1;
+  const numbered: TimeSlotRow[] =
+    renumberManualRows(rows.concat([new TimeSlotRow(nextNode, '', '')]));
+  let added: TimeSlotRow | null = null;
+  for (const r of numbered) {
+    if (r.edgeClass === '' && r.node === nextNode) {
+      added = r;
+      break;
+    }
+  }
+  // Android single 硬约束的防御式等价: renumber 输出必含该行 (构造保证)
+  if (added === null) {
+    return numbered;
+  }
+  return numbered.filter((r: TimeSlotRow): boolean => r !== added).concat([added]);
+}
+
+/** Android :630-634 completeManualStart: 双钟点合法 (HH:mm 且 end > start) 才算完成 */
+function completeManualStart(row: TimeSlotRow): number | null {
+  const first: number = parsePeriodClock(row.start);
+  const last: number = parsePeriodClock(row.end);
+  if (first < 0 || last < 0 || last <= first) {
+    return null;
+  }
+  return first;
+}
+
+/**
+ * Android :640-667 updateManualRowTime: 新完成的空白卡双钟点合法即按钟序入位
+ * (插入点 = 首个开始时间晚于新卡的已完成行; 等钟点保持既有卡在前);
+ * 未完成/倒序输入原地留置; 改已完成卡保持 node 不动。标准身份 1..N,
+ * After 顺延并保留元数据。持久化沿用各编辑页既有课程重映射/共享表策略。
+ */
+export function updateManualRowTime(rows: TimeSlotRow[], node: number,
+  start: string | null, end: string | null): TimeSlotRow[] {
+  let previous: TimeSlotRow | null = null;
+  for (const r of rows) {
+    if (r.node === node) {
+      previous = r;
+      break;
+    }
+  }
+  if (previous === null) {
+    return rows;
+  }
+  const updated: TimeSlotRow = new TimeSlotRow(node,
+    start !== null ? start : previous.start,
+    end !== null ? end : previous.end,
+    previous.edgeClass, previous.pendingManualInsertion);
+  const completedStart: number | null =
+    previous.edgeClass === '' && previous.pendingManualInsertion
+      ? completeManualStart(updated) : null;
+  const completed: TimeSlotRow = completedStart !== null
+    ? new TimeSlotRow(node, updated.start, updated.end, updated.edgeClass, false)
+    : updated;
+  const edited: TimeSlotRow[] = rows.map((r: TimeSlotRow): TimeSlotRow =>
+    r.node === node ? completed : r);
+  if (completedStart === null) {
+    return edited;
+  }
+  const others: TimeSlotRow[] =
+    edited.filter((r: TimeSlotRow): boolean => r.edgeClass === '' && r.node !== node);
+  const established: TimeSlotRow[] =
+    others.filter((r: TimeSlotRow): boolean => !r.pendingManualInsertion);
+  const unfinished: TimeSlotRow[] =
+    others.filter((r: TimeSlotRow): boolean => r.pendingManualInsertion);
+  let insertionIndex: number = established.length;
+  for (let i = 0; i < established.length; i++) {
+    const st: number = parsePeriodClock(established[i].start);
+    if (st >= 0 && st > completedStart) {
+      insertionIndex = i;
+      break;
+    }
+  }
+  const ordered: TimeSlotRow[] = established.slice(0, insertionIndex)
+    .concat([completed], established.slice(insertionIndex), unfinished);
+  return renumberManualRows(
+    edited.filter((r: TimeSlotRow): boolean => r.edgeClass !== '').concat(ordered));
+}
+
+/**
+ * Android :951-962 removeEdgeNodeIfUnused: 仅边缘行且无课程引用才回收;
+ * 标准节点绝不回收 (edgeClass 硬闸), 仍有引用时原样保留。
+ */
+export function removeEdgeNodeIfUnused(timeJson: string, edgeNode: number,
+  usedNodes: Set<number>): string {
+  const rows: TimeSlotRow[] = parseTimeSlotRows(timeJson);
+  let target: TimeSlotRow | null = null;
+  for (const r of rows) {
+    if (r.node === edgeNode) {
+      target = r;
+      break;
+    }
+  }
+  if (target === null || target.edgeClass === '' || usedNodes.has(edgeNode)) {
+    return timeJson;
+  }
+  return buildTimeJsonFromRows(rows.filter((r: TimeSlotRow): boolean => r.node !== edgeNode));
+}
+
+/**
+ * Android :964-979 reclaimUnusedEdgeNodes: before + after 双向扫描回收
+ * 未被引用的边缘节点。被引用判定: 课的 startNode..startNode+step-1 含该节点号。
+ */
+export function reclaimUnusedEdgeNodes(timeJson: string, usedNodes: Set<number>): string {
+  let json: string = timeJson;
+  for (const n of edgeNodesOf(json, 'before')) {
+    json = removeEdgeNodeIfUnused(json, n, usedNodes);
+  }
+  for (const n of edgeNodesOf(json, 'after')) {
+    json = removeEdgeNodeIfUnused(json, n, usedNodes);
+  }
+  return json;
+}
+
+/**
+ * Android :981-994 edgeNodesOf: 列某方向边缘节点号 — Before 降序 / After 升序
+ * (最近插入的在前, 与用户加节习惯一致)。
+ */
+export function edgeNodesOf(timeJson: string, edgeClass: string): number[] {
+  const nodes: number[] = [];
+  for (const r of parseTimeSlotRows(timeJson)) {
+    if (r.edgeClass === edgeClass) {
+      nodes.push(r.node);
+    }
+  }
+  nodes.sort((a: number, b: number): number => edgeClass === 'before' ? b - a : a - b);
+  return nodes;
 }
 
 // ─── 渲染期槽位方案 (Android TimeTableUtils.kt 用户反馈 2026-09-09/16 1:1) ───
@@ -778,6 +949,143 @@ export function placeholderExpandedWeight(rowHeightDp: number, gapDp: number,
   return Math.min((requiredTextHeightDp + gapDp) / rowHeightDp, 0.99);
 }
 
+/** "HH:mm" 严格解析 → 当日分钟数 (Android LocalTime.parse 等价: 两位数字格式); 非法 → null */
+function parseHHmmStrict(raw: string): number | null {
+  const m: RegExpExecArray | null = /^([01][0-9]|2[0-3]):([0-5][0-9])$/.exec(raw.trim());
+  if (m === null) {
+    return null;
+  }
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+
+/** inferSmartPeriodConfig 行解析产物 */
+interface ParsedRow {
+  start: number;
+  end: number;
+  duration: number;
+}
+
+/**
+ * 从手动标准行推断智慧节次配置 (Android TimeTableUtils.kt:376-438 inferSmartPeriodConfig)。
+ * 边缘行忽略; 行畸形/倒序/断号 → null; previous 非空时按分钟承接既有分组对象。
+ */
+export function inferSmartPeriodConfig(rows: TimeSlotRow[],
+  previous: SmartPeriodConfig | null): SmartPeriodConfig | null {
+  const standard: TimeSlotRow[] = rows.filter((r: TimeSlotRow): boolean => r.edgeClass.length === 0)
+    .sort((a: TimeSlotRow, b: TimeSlotRow): number => a.node - b.node);
+  if (standard.length === 0 || standard[0].node !== 1) {
+    return null;
+  }
+  for (let i = 0; i < standard.length; i++) {
+    if (standard[i].node !== i + 1) {
+      return null;
+    }
+  }
+  const parsed: ParsedRow[] = [];
+  for (const row of standard) {
+    const s: number | null = parseHHmmStrict(row.start);
+    const e: number | null = parseHHmmStrict(row.end);
+    if (s === null || e === null || e <= s) {
+      return null;
+    }
+    parsed.push({ start: s, end: e, duration: e - s });
+  }
+  for (let i = 1; i < parsed.length; i++) {
+    if (parsed[i].start < parsed[i - 1].end) {
+      return null;
+    }
+  }
+  // Kotlin mode(): 众数, 平票取首个出现
+  const modeOf = (values: number[]): number => {
+    const counts = new Map<number, number>();
+    for (const v of values) {
+      counts.set(v, (counts.get(v) ?? 0) + 1);
+    }
+    let best: number = values[0];
+    let bestCount: number = 0;
+    for (const v of values) {
+      const c: number = counts.get(v) ?? 0;
+      if (c > bestCount) {
+        best = v;
+        bestCount = c;
+      }
+    }
+    return best;
+  };
+  const primaryMinutes: number = modeOf(parsed.map((p: ParsedRow): number => p.duration));
+  // 非主流时长 → duration 分组 (首现顺序)
+  const durMins: number[] = [];
+  for (const d of parsed.map((p: ParsedRow): number => p.duration)) {
+    if (d !== primaryMinutes && durMins.indexOf(d) === -1) {
+      durMins.push(d);
+    }
+  }
+  const previousDurations: Map<number, DurationOption> = new Map();
+  if (previous !== null) {
+    for (const opt of previous.durations) {
+      previousDurations.set(opt.minutes, opt);
+    }
+  }
+  const durations: DurationOption[] = durMins.map((minutes: number): DurationOption => {
+    const reused: DurationOption | undefined = previousDurations.get(minutes);
+    return reused !== undefined ? reused
+      : new DurationOption({ minutes: minutes, isLong: minutes > primaryMinutes });
+  });
+  const durationIndex = new Map<number, number>();
+  for (let i = 0; i < durations.length; i++) {
+    durationIndex.set(durations[i].minutes, i);
+  }
+  const periodAssignments: Array<number | null> = parsed.map((p: ParsedRow): number | null => {
+    const idx: number | undefined = durationIndex.get(p.duration);
+    return idx !== undefined ? idx : null;
+  });
+  // 相邻行间隙 → transition 分钟数
+  const transitionMinutes: number[] = [];
+  for (let i = 1; i < parsed.length; i++) {
+    transitionMinutes.push(parsed[i].start - parsed[i - 1].end);
+  }
+  const breakMins: number[] = [];
+  for (const t of transitionMinutes) {
+    if (t > 0 && breakMins.indexOf(t) === -1) {
+      breakMins.push(t);
+    }
+  }
+  let minBreak: number = breakMins.length > 0 ? breakMins[0] : 0;
+  for (const b of breakMins) {
+    if (b < minBreak) {
+      minBreak = b;
+    }
+  }
+  const previousBreaks: Map<number, BreakOption> = new Map();
+  if (previous !== null) {
+    for (const opt of previous.breaks) {
+      previousBreaks.set(opt.minutes, opt);
+    }
+  }
+  const breaks: BreakOption[] = breakMins.map((minutes: number): BreakOption => {
+    const reused: BreakOption | undefined = previousBreaks.get(minutes);
+    return reused !== undefined ? reused
+      : new BreakOption({ minutes: minutes, isLong: minutes > minBreak });
+  });
+  const breakIndex = new Map<number, number>();
+  for (let i = 0; i < breaks.length; i++) {
+    breakIndex.set(breaks[i].minutes, i);
+  }
+  const transitionAssignments: Array<number | null> = transitionMinutes.map((m: number): number | null => {
+    const idx: number | undefined = breakIndex.get(m);
+    return idx !== undefined ? idx : null;
+  });
+  return new SmartPeriodConfig({
+    startTime: `${String(Math.floor(parsed[0].start / 60)).padStart(2, '0')}:${String(parsed[0].start % 60).padStart(2, '0')}`,
+    periodMinutes: primaryMinutes,
+    totalPeriods: parsed.length,
+    breaks: breaks,
+    transitionAssignments: transitionAssignments,
+    durations: durations,
+    periodAssignments: periodAssignments
+  });
+}
+
 export class TimeTableUtils {
   static DEFAULT_TIME_JSON: string = DEFAULT_TIME_JSON;
   static parseTimeSlotRows(json: string): TimeSlotRow[] { return parseTimeSlotRows(json); }
@@ -785,6 +1093,12 @@ export class TimeTableUtils {
   static appendEmptyRow(rows: TimeSlotRow[]): TimeSlotRow[] { return appendEmptyRow(rows); }
   static timeSlotsFor(timeJson: string): TimeSlot[] { return timeSlotsFor(timeJson); }
   static removeAndRenumber(rows: TimeSlotRow[], node: number): TimeSlotRow[] { return removeAndRenumber(rows, node); }
+  // Android TimeTableUtils.kt:640-667: 手动行编辑统一入口 (类包装层, 调用点走 TimeTableUtils.xxx)
+  static updateManualRowTime(rows: TimeSlotRow[], node: number,
+    start: string | null, end: string | null): TimeSlotRow[] { return updateManualRowTime(rows, node, start, end); }
+  // Android TimeSlotEditor.kt:101/:110 调用形态对齐: TimeTableUtils.inferSmartPeriodConfig(...)
+  static inferSmartPeriodConfig(rows: TimeSlotRow[],
+    previous: SmartPeriodConfig | null): SmartPeriodConfig | null { return inferSmartPeriodConfig(rows, previous); }
 }
 
 // ─── Smart defaults for 12-slot schedule ──────────────────

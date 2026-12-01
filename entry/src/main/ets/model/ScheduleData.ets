@@ -64,11 +64,16 @@ export class TimeSlotRow {
   end: string = '';
   /** 边缘节次方向 (issue#23): ''=标准, 'before'/'after' — timeJson 里写 "edge" 键 */
   edgeClass: string = '';
-  constructor(node: number = 0, start: string = '', end: string = '', edgeClass: string = '') {
+  /** 编辑期生命周期标志 (Android TimeTableUtils.kt:362-368): 持久化 JSON 只含钟点与
+   *  边缘身份, 不含本标志; 构造默认 = 起止任一为空, 完成入序后置 false */
+  pendingManualInsertion: boolean = true;
+  constructor(node: number = 0, start: string = '', end: string = '', edgeClass: string = '',
+    pendingManualInsertion: boolean = start === '' || end === '') {
     this.node = node;
     this.start = start;
     this.end = end;
     this.edgeClass = edgeClass;
+    this.pendingManualInsertion = pendingManualInsertion;
   }
 }
 
@@ -299,12 +304,20 @@ interface BreakOptionInit {
   label?: string | null;
 }
 
+interface DurationOptionInit {
+  minutes?: number;
+  isLong?: boolean;
+  label?: string | null;
+}
+
 interface SmartPeriodConfigInit {
   startTime?: string;
   periodMinutes?: number;
   totalPeriods?: number;
   breaks?: BreakOptionInit[];
   transitionAssignments?: Array<number | null>;
+  durations?: DurationOptionInit[];
+  periodAssignments?: Array<number | null>;
 }
 
 
@@ -684,6 +697,36 @@ export class BreakOption {
   }
 }
 
+// ─── DurationOption (时长分组模板) ──────────────────────────────────
+// 来源: SmartPeriodConfig.kt DurationOption data class (1:1)
+
+export class DurationOption {
+  /** 该分组的分钟数 */
+  minutes: number = 0;
+  /** true=长课时, false=短课时 (仅用于颜色/标签展示) */
+  isLong: boolean = false;
+  /** 用户自定义名称 (可选), 默认 null */
+  label: string | null = null;
+
+  constructor(init?: DurationOptionInit) {
+    if (init) {
+      if (init.minutes !== undefined) this.minutes = init.minutes;
+      if (init.isLong !== undefined) this.isLong = init.isLong;
+      if (init.label !== undefined) this.label = init.label;
+    }
+  }
+
+  /**
+   * 展示标签 — 等同 Kotlin DurationOption.displayLabel(index)
+   * @param index 分组在列表中的序号
+   */
+  displayLabel(index: number): string {
+    if (this.label !== null && this.label.trim() !== '') return this.label;
+    const prefix = this.isLong ? '长课时' : '短课时';
+    return `${prefix} ${this.minutes} 分钟`;
+  }
+}
+
 // ─── SmartPeriodConfig (智慧节次配置) ────────────────────────────────
 // 来源: SmartPeriodConfig.kt (lines 22-83)
 //
@@ -705,6 +748,10 @@ export class SmartPeriodConfig {
   totalPeriods: number = 12;
   breaks: BreakOption[] = [];
   transitionAssignments: (number | null)[] = [];
+  /** 每节时长分组 (Android durations): 未指派的节用主时长 periodMinutes */
+  durations: DurationOption[] = [];
+  /** 逐节时长分组指派 (Android periodAssignments): null/越界 = 用主时长 */
+  periodAssignments: (number | null)[] = [];
 
   constructor(init?: SmartPeriodConfigInit) {
     if (init) {
@@ -714,6 +761,8 @@ export class SmartPeriodConfig {
       if (init.totalPeriods !== undefined) this.totalPeriods = init.totalPeriods;
       if (init.breaks) this.breaks = init.breaks.map(b => new BreakOption(b));
       if (init.transitionAssignments) this.transitionAssignments = init.transitionAssignments;
+      if (init.durations) this.durations = init.durations.map(d => new DurationOption(d));
+      if (init.periodAssignments) this.periodAssignments = init.periodAssignments;
     }
   }
 
@@ -735,8 +784,90 @@ export class SmartPeriodConfig {
       periodMinutes: this.periodMinutes,
       totalPeriods: this.totalPeriods,
       breaks: this.breaks,
-      transitionAssignments: this.transitionAssignments
+      transitionAssignments: this.transitionAssignments,
+      durations: this.durations,
+      periodAssignments: this.periodAssignments
     });
+  }
+
+  /**
+   * 取每个 period 的 duration 索引 (带范围保护 + 默认填充)。
+   * null 或越界表示使用主课程时长 [periodMinutes]。
+   * 等同 Kotlin SmartPeriodConfig.effectivePeriodAssignments()
+   */
+  effectivePeriodAssignments(): (number | null)[] {
+    const capped: number =
+      Math.min(Math.max(this.totalPeriods, 0), SmartPeriodConfig.MAX_PERIODS_PER_DAY);
+    const base: (number | null)[] = this.periodAssignments.slice(0, capped);
+    const mapped: (number | null)[] = base.map((v: number | null): number | null =>
+      (v !== null && v >= 0 && v < this.durations.length) ? v : null
+    );
+    const deficit: number = capped - mapped.length;
+    if (deficit > 0) {
+      return mapped.concat(Array(deficit).fill(null));
+    }
+    return mapped;
+  }
+
+  /** 每个 period 的实际分钟数, 未分配时使用主课程时长 (Kotlin effectivePeriodMinutes) */
+  effectivePeriodMinutes(): number[] {
+    return this.effectivePeriodAssignments().map((index: number | null): number => {
+      if (index !== null && index >= 0 && index < this.durations.length) {
+        return this.durations[index].minutes;
+      }
+      return this.periodMinutes;
+    });
+  }
+
+  /**
+   * 校验先行 — 持久化钟点与手动编辑器都止于 23:59 (Kotlin validationError)。
+   * 用直接检查 assignments 的方式, 坏的导入计数/时长不会溢出或撑爆预览。
+   */
+  validationError(): number | null {
+    if (this.startMinute() === null) {
+      return SmartPeriodConfig.SPV_START_TIME;
+    }
+    if (this.totalPeriods < 1 || this.totalPeriods > SmartPeriodConfig.MAX_PERIODS_PER_DAY) {
+      return SmartPeriodConfig.SPV_PERIOD_COUNT;
+    }
+    let badDuration: boolean = this.periodMinutes < 1;
+    for (const d of this.durations) {
+      if (d.minutes < 1) {
+        badDuration = true;
+      }
+    }
+    for (const b of this.breaks) {
+      if (b.minutes < 0) {
+        badDuration = true;
+      }
+    }
+    if (badDuration) {
+      return SmartPeriodConfig.SPV_DURATION;
+    }
+    // 直接逐节累加, 任一节结束越过 23:59 即拒绝 (防溢出/防无限预览)
+    let minute: number = this.startMinute() as number;
+    for (let index = 0; index < this.totalPeriods; index++) {
+      const assign: number | null = index < this.periodAssignments.length
+        ? this.periodAssignments[index] : null;
+      let duration: number = this.periodMinutes;
+      if (assign !== null && assign >= 0 && assign < this.durations.length) {
+        duration = this.durations[assign].minutes;
+      }
+      minute += duration;
+      if (minute > SmartPeriodConfig.LAST_MINUTE_OF_DAY) {
+        return SmartPeriodConfig.SPV_EXCEEDS_DAY;
+      }
+      if (index < this.totalPeriods - 1) {
+        const tAssign: number | null = index < this.transitionAssignments.length
+          ? this.transitionAssignments[index] : null;
+        let tMinutes: number = 0;
+        if (tAssign !== null && tAssign >= 0 && tAssign < this.breaks.length) {
+          tMinutes = this.breaks[tAssign].minutes;
+        }
+        minute += tMinutes;
+      }
+    }
+    return null;
   }
 
   /**
@@ -748,7 +879,9 @@ export class SmartPeriodConfig {
    * 等同 Kotlin SmartPeriodConfig.effectiveAssignments()
    */
   effectiveAssignments(): (number | null)[] {
-    const n = Math.max(0, this.totalPeriods - 1);
+    // Android: n = (totalPeriods.coerceIn(0, MAX_PERIODS_PER_DAY) - 1).coerceAtLeast(0)
+    const capped: number = Math.min(Math.max(this.totalPeriods, 0), SmartPeriodConfig.MAX_PERIODS_PER_DAY);
+    const n: number = Math.max(0, capped - 1);
     const base = this.transitionAssignments.slice(0, n);
     const padded = base.map(v =>
       (v !== null && v >= 0 && v < this.breaks.length) ? v : null
@@ -784,9 +917,16 @@ export class SmartPeriodConfig {
    * 返回 TimeSlotRow[] 供 UI 渲染使用
    */
   derive(): TimeSlotRow[] {
+    // Kotlin derive: 非法配置不生成或截断作息
+    if (this.validationError() !== null) {
+      return [];
+    }
     const rows: TimeSlotRow[] = [];
     const transMins = this.effectiveTransitionMinutes();
-    const startParts = this.parseStart();
+    const startParts: [number, number] | null = this.parseStart();
+    if (startParts === null) {
+      return [];
+    }
     const h0 = startParts[0];
     const m0 = startParts[1];
 
@@ -819,13 +959,41 @@ export class SmartPeriodConfig {
    * 解析 startTime "HH:mm" → [hour, minute]
    * 等同 Kotlin SmartPeriodConfig.parseStart()
    */
-  private parseStart(): [number, number] {
+  private parseStart(): [number, number] | null {
     const parts = this.startTime.split(':');
-    if (parts.length === 2) {
+    if (parts.length === 2 && parts[0].length === 2 && parts[1].length === 2
+      && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(this.startTime)) {
       const h = parseInt(parts[0], 10);
       const m = parseInt(parts[1], 10);
       if (!isNaN(h) && !isNaN(m)) return [h, m];
     }
-    return [8, 0];
+    return null;
   }
+
+  /** Kotlin startMinute(): 非法 startTime → null */
+  private startMinute(): number | null {
+    const parts: [number, number] | null = this.parseStart();
+    return parts !== null ? parts[0] * 60 + parts[1] : null;
+  }
+
+  static LAST_MINUTE_OF_DAY: number = 23 * 60 + 59;
+  static MAX_PERIODS_PER_DAY: number = SmartPeriodConfig.LAST_MINUTE_OF_DAY;
+  static SPV_START_TIME: number = 0;
+  static SPV_PERIOD_COUNT: number = 1;
+  static SPV_DURATION: number = 2;
+  static SPV_EXCEEDS_DAY: number = 3;
+}
+
+/** 删一个时长分组后重映射逐节指派 (Android SmartPeriodConfig.kt:166-179 文件级函数) */
+export function remapDurationAssignmentsAfterDeletion(
+  assignments: (number | null)[], deletedIndex: number): (number | null)[] {
+  return assignments.map((value: number | null): number | null => {
+    if (value === deletedIndex) {
+      return null;
+    }
+    if (value !== null && value > deletedIndex) {
+      return value - 1;
+    }
+    return value;
+  });
 }
