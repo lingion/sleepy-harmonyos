@@ -1,7 +1,7 @@
 import { Context } from '@kit.AbilityKit';
 import { CourseEntity, TimeSlotRow, pickCourseColorWithGroupRows } from '../model/ScheduleData';
 import { SleepyTypography, colors } from '../theme/Theme';
-import { courseTimeString, courseTimeParts } from '../utils/TimeTableUtils';
+import { courseTimeParts } from '../utils/TimeTableUtils';
 import { DateUtils } from '../utils/DateUtils';
 import { CourseHueStore, STORAGE_KEY_COURSE_HUE_VERSION, COURSE_COLOR_MODE_CLASSIC, textColorOnHex } from '../utils/CourseColorUtil';
 import { courseDisplayName } from '../utils/CourseDisplayUtil';
@@ -25,7 +25,7 @@ import {
   TimetableViewportPolicy, VisibleSlots, PinchAnchor,
   MIN_ROW_DP, MAX_ROW_DP, parseEveningStart, getGridEveningStart,
   STORAGE_KEY_GRID_EVENING_START, STORAGE_KEY_GRID_AUTO_HIDE_EMPTY_EVENING,
-  capturePinchAnchor, pinchTargetScrollPx
+  capturePinchAnchor, pinchTargetScrollPx, ROW_GAP_DP
 } from '../utils/TimetableViewportPolicy';
 import { MealBreakDetector } from '../utils/MealBreakDetector';
 import { Span, verticalSegments } from '../utils/GridSeparatorGeometry';
@@ -34,7 +34,8 @@ import {
   findClusters, ConflictCluster, pruneConflictDefaultTop, conflictClusterKeyOfCluster
 } from './ConflictLayout';
 import { ConflictClusterCard, ConflictCoursePickerSheet } from './ConflictCards';
-import { timeSlotsFor, TimeSlot } from '../utils/TimeTableUtils';
+import { timeSlotsFor, TimeSlot, RenderRow, RenderSlotPlan, buildRenderSlotPlan,
+  timeToFractionalRows, placeholderTextFits, placeholderExpandedWeight } from '../utils/TimeTableUtils';
 import { getConflictDefaultTop, setConflictDefaultTop } from '../utils/AppPrefs';
 
 // ─── Layout constants (mirror Android, all in vp) ────────
@@ -49,6 +50,7 @@ const ROW_MIN_DP: number = 36;
 const ROW_MAX_DP: number = 96;
 const ROW_FIT_MAX_DP: number = 56; // 自适应拟合上限 (Android DEFAULT_ROW_DP)
 const BAND_DP: number = 24; // 长课间薄带宽 (×scale)
+const PLACEHOLDER_TEXT_REQUIRED_DP: number = 19; // 占位行时间文字适配所需高度 (Android 同名常量)
 
 /** 夹到 [min, max] — 对齐 Android coerceIn */
 function clampF(v: number, min: number, max: number): number {
@@ -217,6 +219,11 @@ export struct CardsGridView {
   /** 当前 timeJson 对应的 TimeSlot[] 缓存 (冲突卡需要节次表) */
   private tsCacheKey: string = '';
   private tsCache: TimeSlot[] = [];
+  /** 渲染期槽位方案缓存 (timeJson#课程数 为键) — Android renderPlan remember 同义 */
+  private planCacheKey: string = '';
+  private planCache: RenderSlotPlan = new RenderSlotPlan([], null);
+  /** 展开的占位行键集 ("HH:mm-HH:mm") — 会话级展开/折叠态 (Android expandedPlaceholders 同义) */
+  @State expandedKeys: string[] = [];
   /** 捏合滚动补偿锚点 (视口策略接线) */
   private pinchAnchor: PinchAnchor | null = null;
   /** 捏合起始行高 — pinchTargetScrollPx 的 rowPx0 */
@@ -335,21 +342,37 @@ export struct CardsGridView {
     return out;
   }
 
-  /** 可渲染簇 — anchor 节点不在 displayedRows 节点集时跳过渲染 (晚间收起把簇锚行裁掉的口径) */
+  /** 可渲染簇 — 簇内任一课起始节不在渲染行时整簇跳过 (Android inGrid 口径) */
   private renderableClustersFor(day: number): ConflictCluster[] {
-    const nodes: Set<number> = new Set<number>();
-    const rows: TimeSlotRow[] = this.displayedRows();
-    for (let i = 0; i < rows.length; i++) {
-      nodes.add(rows[i].node);
-    }
     const clusters: ConflictCluster[] = this.conflictClustersFor(day);
     const out: ConflictCluster[] = [];
     for (let i = 0; i < clusters.length; i++) {
-      if (nodes.has(this.clusterAnchorNode(clusters[i]))) {
-        out.push(clusters[i]);
+      const courses: CourseEntity[] = clusters[i].courses;
+      for (let j = 0; j < courses.length; j++) {
+        if (this.renderRowIndexOf(courses[j].startNode) >= 0) {
+          out.push(clusters[i]);
+          break;
+        }
       }
     }
     return out;
+  }
+
+  /** 簇锚 y — Android anchor (主课判定序首课) 口径: ownTime 锚课按小数行首定位
+   *  (不再整格吸附丢小数偏移); 锚课节点数据脏 → 0 行顶 (Android coerceAtLeast(0)) */
+  private clusterAnchorY(cluster: ConflictCluster): number {
+    if (cluster.courses.length === 0) {
+      return this.yOfFrac(0);
+    }
+    const anchor: CourseEntity = cluster.courses[0];
+    if (anchor.ownTime && (anchor.startTime ?? '') !== '' && (anchor.endTime ?? '') !== '') {
+      const frac: number[] | null = timeToFractionalRows(anchor.startTime, anchor.endTime, this.renderRows());
+      if (frac !== null) {
+        return this.yOfFrac(frac[0]);
+      }
+    }
+    const idx: number = this.renderRowIndexOf(anchor.startNode);
+    return this.yOfFrac(idx >= 0 ? idx : 0);
   }
 
   /** 簇轮换步数 (会话级 Map, 供 ConflictClusterCard rotationStep) — 无记录 → null */
@@ -413,12 +436,135 @@ export struct CardsGridView {
     return arr;
   }
 
-  /** 每行权重 (无占位行 → 全 1) */
-  private rowWeights(): number[] {
-    const w: number[] = [];
-    const rows: TimeSlotRow[] = this.displayedRows();
+  /** 渲染期槽位方案 — 标准展示行裁剪后按当前课程合成占位行与分钟加权 (Android buildRenderSlotPlan 1:1) */
+  private renderPlan(): RenderSlotPlan {
+    const key: string = `${this.timeJson}#${this.courses.length}`;
+    if (this.planCacheKey !== key) {
+      this.planCacheKey = key;
+      this.planCache = buildRenderSlotPlan(this.courses, this.displayedRows());
+    }
+    return this.planCache;
+  }
+
+  /** 渲染行 (标准 + 占位) */
+  private renderRows(): RenderRow[] {
+    return this.renderPlan().rows;
+  }
+
+  /** 基础每行权重 — 无占位行 → null */
+  private baseWeights(): number[] | null {
+    return this.renderPlan().weights;
+  }
+
+  /** 节点 → 渲染行下标 (占位行不参与); 数据脏 → -1 */
+  private renderRowIndexOf(node: number): number {
+    const rows: RenderRow[] = this.renderRows();
     for (let i = 0; i < rows.length; i++) {
-      w.push(1);
+      if (!rows[i].isPlaceholder && rows[i].node === node) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** 课程卡可渲染 — 起始节不在渲染行(数据脏)静默跳过 (Android slotIndexOf<0 continue 口径) */
+  private renderableCourse(course: CourseEntity): boolean {
+    return course.startNode >= 1 && course.startNode <= this.maxNode()
+      && this.renderRowIndexOf(course.startNode) >= 0;
+  }
+
+  /** 占位行文字适配 — 占位行按生效权重检测, 标准行恒 true */
+  private phTextFits(row: RenderRow, idx: number): boolean {
+    if (!row.isPlaceholder) {
+      return true;
+    }
+    return placeholderTextFits(this.weightAt(idx), this.slotH(), ROW_GAP_DP, PLACEHOLDER_TEXT_REQUIRED_DP);
+  }
+
+  /** 课程卡小数行坐标 — ownTime 有可解析时间走 frac 首行, 否则整格吸附 (Android cardY 口径) */
+  private cardYOf(course: CourseEntity): number {
+    if (course.ownTime && (course.startTime ?? '') !== '' && (course.endTime ?? '') !== '') {
+      const frac: number[] | null = timeToFractionalRows(course.startTime, course.endTime, this.renderRows());
+      if (frac !== null) {
+        return this.yOfFrac(frac[0]);
+      }
+    }
+    return this.yOfFrac(this.renderRowIndexOf(course.startNode));
+  }
+
+  /** 课程卡高 — frac 路径按分钟加权距离 (保底 0.3 行) 减行间 gap; 整格路径按加权行距减末行 gap+带 */
+  private cardHOf(course: CourseEntity): number {
+    const nodeIdx: number = this.renderRowIndexOf(course.startNode);
+    if (course.ownTime && (course.startTime ?? '') !== '' && (course.endTime ?? '') !== '') {
+      const frac: number[] | null = timeToFractionalRows(course.startTime, course.endTime, this.renderRows());
+      if (frac !== null) {
+        const rawH: number = Math.max(this.yOfFrac(frac[1]) - this.yOfFrac(frac[0]), this.slotH() * 0.3);
+        const ei: number = Math.round(frac[1]);
+        const gapCut: number = (Math.abs(frac[1] - ei) < 1e-6 && ei > 0)
+          ? this.gapAfterRowAt(ei - 1) : this.gapH();
+        return rawH - gapCut;
+      }
+    }
+    const steps: number = Math.max(1, Math.min(course.step, this.renderRows().length - nodeIdx));
+    return this.yOfFrac(nodeIdx + steps) - this.yOfFrac(nodeIdx)
+      - this.gapAfterRowAt(nodeIdx + steps - 1);
+  }
+
+  /** 生效每行权重 — 展开的占位行换「正好显示完文字」权重 (Android effectiveWeights 同源) */
+  private effectiveWeights(): number[] | null {
+    const base: number[] | null = this.baseWeights();
+    if (base === null) {
+      return null;
+    }
+    const rows: RenderRow[] = this.renderRows();
+    const out: number[] = [];
+    for (let i = 0; i < base.length; i++) {
+      let w: number = base[i];
+      if (i < rows.length && rows[i].isPlaceholder
+        && this.expandedKeys.indexOf(`${rows[i].start}-${rows[i].end}`) >= 0) {
+        w = Math.max(w, placeholderExpandedWeight(this.slotH(), ROW_GAP_DP, PLACEHOLDER_TEXT_REQUIRED_DP));
+      }
+      out.push(w);
+    }
+    return out;
+  }
+
+  /** 行下标 → 生效权重 (无占位方案 → 1) */
+  private weightAt(i: number): number {
+    const ws: number[] | null = this.effectiveWeights();
+    return ws !== null && i >= 0 && i < ws.length ? ws[i] : 1;
+  }
+
+  /** 行下标 → 行内容高 = slotH × 权重 */
+  private rowHeightAt(i: number): number {
+    return this.slotH() * this.weightAt(i);
+  }
+
+  /** 行下标 → 长课间带厚度 (0 = 无带) */
+  private bandAt(i: number): number {
+    return this.bandAfterIndex().has(i) ? this.bandH() : 0;
+  }
+
+  /** 行下标 → 该行与下一行之间的间隙 = gapH + 长课间带 */
+  private gapAfterRowAt(i: number): number {
+    return this.gapH() + this.bandAt(i);
+  }
+
+  /** 行占距 = 行内容高 + 行间间隙 (加权后非等距) */
+  private rowExtentAt(i: number): number {
+    return this.rowHeightAt(i) + this.gapAfterRowAt(i);
+  }
+
+  /** 捏合锚点权重表 — 无占位方案时全 1 (capturePinchAnchor 需非空数组) */
+  private pinchWeights(): number[] {
+    const w: number[] | null = this.baseWeights();
+    if (w === null) {
+      const rows: RenderRow[] = this.renderRows();
+      const out: number[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        out.push(1);
+      }
+      return out;
     }
     return w;
   }
@@ -457,7 +603,7 @@ export struct CardsGridView {
   /** 行高基座 — 视口策略接线: fitRowHeightDp 拟合 + baseRowHeightDp 基座 (Android TimetableViewportPolicy 1:1) */
   private baseRowH(): number {
     const s: number = this.effScale();
-    const fit: number = TimetableViewportPolicy.fitRowHeightDp(this.viewportH, null, this.displayedRows().length, s);
+    const fit: number = TimetableViewportPolicy.fitRowHeightDp(this.viewportH, this.baseWeights(), this.renderRows().length, s);
     return TimetableViewportPolicy.baseRowHeightDp(this.adaptiveHeightPref, fit, s);
   }
 
@@ -474,11 +620,6 @@ export struct CardsGridView {
   /** 长课间薄带宽: 开 = 24×scale, 关 = 0 */
   private bandH(): number {
     return this.longBreakPref ? BAND_DP * this.effScale() : 0;
-  }
-
-  /** Android: steps = course.step.coerceAtLeast(1).coerceAtMost(maxNode - startNode + 1) */
-  private stepsOf(course: CourseEntity): number {
-    return Math.max(1, Math.min(course.step, this.maxNode() - course.startNode + 1));
   }
 
   /**
@@ -500,27 +641,23 @@ export struct CardsGridView {
     return MealBreakDetector.detectDisplayRowIndexes(this.timeJson, this.courses, ends);
   }
 
-  /** 每行 y 前缀表 — band 让行后的行顶 y (索引 = 展示行下标, 晚间收起只影响展示行集) */
+  /** 每行 y 前缀表 — 分钟加权: 行 i 占 [ys[i], ys[i]+slotH×w(i)) 内容 + 间隙 + 长课间带 */
   private rowYs(): number[] {
     const ys: number[] = [];
-    const bands: Set<number> = this.bandAfterIndex();
-    const rows: TimeSlotRow[] = this.displayedRows();
+    const rows: RenderRow[] = this.renderRows();
     let y: number = 0;
     for (let i = 0; i < rows.length; i++) {
       ys.push(y);
-      y += this.pitch() + (bands.has(i) ? this.bandH() : 0);
+      y += this.rowExtentAt(i);
     }
     return ys;
   }
 
-  /** 节号 → 行顶 y; 数据脏 (节点不在时间轴) → 旧等距口径兜底 */
+  /** 节号 → 行顶 y (渲染行非占位匹配); 数据脏 (节点不在渲染行) → 旧等距口径兜底 */
   private rowY(node: number): number {
-    const ys: number[] = this.rowYs();
-    const rows: TimeSlotRow[] = this.displayedRows();
-    for (let i = 0; i < rows.length; i++) {
-      if (rows[i].node === node) {
-        return ys[i];
-      }
+    const idx: number = this.renderRowIndexOf(node);
+    if (idx >= 0) {
+      return this.rowYAt(idx);
     }
     return (node - 1) * this.pitch();
   }
@@ -531,14 +668,29 @@ export struct CardsGridView {
     return idx >= 0 && idx < ys.length ? ys[idx] : 0;
   }
 
-  /** 网格总高 = 末行顶 y + pitch */
+  /** 小数行坐标 → dp y — Android yOfRows 口径 (1.0 = 一整行), 鸿蒙账本含行间 gap */
+  private yOfFrac(r: number): number {
+    const rows: RenderRow[] = this.renderRows();
+    const n: number = Math.floor(r);
+    if (rows.length === 0 || n >= rows.length) {
+      return this.gridHeight();
+    }
+    const f: number = r - n;
+    let y: number = this.rowYAt(n);
+    if (f > 0) {
+      y += this.slotH() * this.weightAt(n) * f;
+    }
+    return y;
+  }
+
+  /** 网格总高 = 末行占距终点 */
   private gridHeight(): number {
-    const rows: TimeSlotRow[] = this.displayedRows();
+    const rows: RenderRow[] = this.renderRows();
     if (rows.length === 0) {
       return 0;
     }
     const ys: number[] = this.rowYs();
-    return ys[rows.length - 1] + this.pitch();
+    return ys[rows.length - 1] + this.rowExtentAt(rows.length - 1);
   }
 
   /** 分隔线横线 y 集合 — 边界0 = y0, 普通格间 = 间隙中点, 长课间带上下边双线 */
@@ -553,13 +705,13 @@ export struct CardsGridView {
     out.push(0);
     for (let b = 1; b <= rows.length; b++) {
       if (bands.has(b - 1)) {
-        out.push(ys[b - 1] + this.pitch() + this.bandH());
+        out.push(ys[b - 1] + this.rowExtentAt(b - 1) + this.bandH());
       } else {
-        out.push(ys[b - 1] + this.slotH() + this.gapH() / 2);
+        out.push(ys[b - 1] + this.rowHeightAt(b - 1) + this.gapH() / 2);
       }
     }
     bands.forEach((idx: number) => {
-      out.push(ys[idx] + this.pitch());
+      out.push(ys[idx] + this.rowExtentAt(idx));
     });
     return out;
   }
@@ -569,7 +721,7 @@ export struct CardsGridView {
     const ys: number[] = this.rowYs();
     const out: Span[] = [];
     this.bandAfterIndex().forEach((idx: number) => {
-      out.push(new Span(ys[idx] + this.pitch(), ys[idx] + this.pitch() + this.bandH()));
+      out.push(new Span(ys[idx] + this.rowExtentAt(idx), ys[idx] + this.rowExtentAt(idx) + this.bandH()));
     });
     return out;
   }
@@ -653,10 +805,9 @@ export struct CardsGridView {
         Row() {
           // 时间栏 (每节) — Stack 绝对定位, 长课间带让行距非等距; 晚间收起只渲染展示行
           Stack({ alignContent: Alignment.TopStart }) {
-            ForEach(this.displayedRows(), (slot: TimeSlotRow, idx: number) => {
-              this.SingleTimeHead(slot.node, slot.start, slot.end,
-                this.rowYAt(idx), this.slotH());
-            }, (slot: TimeSlotRow) => `time-${slot.node}`);
+            ForEach(this.renderRows(), (row: RenderRow, idx: number) => {
+              this.SingleTimeHead(row, this.rowYAt(idx), this.rowHeightAt(idx), this.phTextFits(row, idx));
+            }, (row: RenderRow) => `time-${row.isPlaceholder ? 'ph' : row.node}-${row.start}-${row.end}`);
           }
           .width(TIME_W * this.effScale())
           .height(this.gridHeight())
@@ -685,9 +836,8 @@ export struct CardsGridView {
               // 课程卡片 — 非簇员课走普通卡 (簇员课由下方冲突簇层渲染, 避免双重渲染);
               // steps clamp 在 stepsOf(), y 走 rowY(), 灰显走 HolidayGrey
               ForEach(this.dayNormalCourses(day), (course: CourseEntity) => {
-                if (course.startNode >= 1 && course.startNode <= this.maxNode()) {
-                  this.CourseOverlayCard(course, this.stepsOf(course),
-                    this.rowY(course.startNode), this.isGreyDay(course.day));
+                if (this.renderableCourse(course)) {
+                  this.CourseOverlayCard(course, this.cardYOf(course), this.cardHOf(course), this.isGreyDay(course.day));
                 }
               }, (course: CourseEntity) => `course-${day}-${course.id}`);
               // 冲突簇层 — ConflictClusterCard 逐簇渲染, 锚在簇内最小起始节行顶
@@ -722,7 +872,7 @@ export struct CardsGridView {
                   }
                 })
                   .width(this.dayColW)
-                  .position({ x: 0, y: this.rowY(this.clusterAnchorNode(cluster)) })
+                  .position({ x: 0, y: this.clusterAnchorY(cluster) })
               }, (cluster: ConflictCluster) => `cluster-${day}-${this.keyOfCluster(cluster)}`);
             }
             .layoutWeight(1)
@@ -789,7 +939,7 @@ export struct CardsGridView {
           this.pitch(),
           this.bandH(),
           this.breakRowsArr(),
-          this.rowWeights());
+          this.pinchWeights());
       })
       .onActionUpdate((event: GestureEvent) => {
         if (!this.pinchZoomPref) {
@@ -843,26 +993,52 @@ export struct CardsGridView {
     .margin({ left: day > 1 ? GAP_W * this.effScale() : 0 });
   }
 
-  // ── 时间栏单元格 (Android SingleTimeHeadCell) — y/h 由 rowYs() 表传入 ──
+  // ── 时间栏单元格 (Android SingleTimeHeadCell) — y/h 由加权 rowYs() 表传入;
+  // 占位行只显示时间不显示节号; 文字放不下 = 灰块, 点击展开/再点折叠 ──
   @Builder
-  SingleTimeHead(node: number, start: string, end: string, y: number, h: number) {
+  SingleTimeHead(row: RenderRow, y: number, h: number, textFits: boolean) {
     Column() {
-      Text(periodLabel(getContext(this), PeriodHeaderFormatter.range(node, node, this.periodHeaderStyle)))
-        .fontSize(11 * this.effScale())
-        .fontWeight(FontWeight.Medium)
-        .fontColor(colors(this.isDark).onSurface)
-        .maxLines(1);
-      Text(`${start}-${end}`)
-        .fontSize(9 * this.effScale())
-        .fontColor(colors(this.isDark).onSurfaceVariant)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis });
+      if (textFits) {
+        if (!row.isPlaceholder) {
+          Text(periodLabel(getContext(this), PeriodHeaderFormatter.range(row.node, row.node, this.periodHeaderStyle)))
+            .fontSize(11 * this.effScale())
+            .fontWeight(FontWeight.Medium)
+            .fontColor(colors(this.isDark).onSurface)
+            .maxLines(1);
+        }
+        Text(`${row.start}-${row.end}`)
+          .fontSize(9 * this.effScale())
+          .fontColor(colors(this.isDark).onSurfaceVariant)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis });
+      }
     }
     .width(TIME_W * this.effScale())
     .height(h)
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
-    .position({ x: 0, y: y });
+    .position({ x: 0, y: y })
+    .onClick(() => {
+      if (row.isPlaceholder && !textFits) {
+        this.togglePlaceholder(row.start + '-' + row.end);
+      }
+    });
+  }
+
+  /** 占位行展开/折叠 — 展开 = 该行权重换展开权重, 下方时间轴同帧下移 */
+  private togglePlaceholder(key: string): void {
+    const idx: number = this.expandedKeys.indexOf(key);
+    if (idx >= 0) {
+      const out: string[] = [];
+      for (let i = 0; i < this.expandedKeys.length; i++) {
+        if (i !== idx) {
+          out.push(this.expandedKeys[i]);
+        }
+      }
+      this.expandedKeys = out;
+    } else {
+      this.expandedKeys = this.expandedKeys.concat([key]);
+    }
   }
 
   // ── 课程卡片 (Android CourseOverlayCard) ──
@@ -870,7 +1046,7 @@ export struct CardsGridView {
   // 冲突课程的 stack/fold/rail 叠层渲染由 ConflictClusterCard 接管 (build() 每日 Stack 的簇层
   // ForEach, 调用点见冲突簇层注释), 本方法只画非簇员课的普通卡。
   @Builder
-  CourseOverlayCard(course: CourseEntity, steps: number, y: number, isGrey: boolean) {
+  CourseOverlayCard(course: CourseEntity, y: number, h: number, isGrey: boolean) {
     Column() {
       if (this.subTextOf(course) === '') {
         Text(courseDisplayName(course, this.useAlias))
@@ -881,13 +1057,6 @@ export struct CardsGridView {
             ? { type: TextDecorationType.LineThrough } : { type: TextDecorationType.None })
           .maxLines(6)
           .textOverflow({ overflow: TextOverflow.Ellipsis });
-        if (steps > 1) {
-          Text(this.cardTimeLabel(course, steps))
-            .fontSize(9 * this.effScale())
-            .fontColor(greyedForeground(this.courseFg(course), isGrey))
-            .opacity(0.65)
-            .maxLines(1);
-        }
       } else {
         Column() {
           Text(courseDisplayName(course, this.useAlias))
@@ -911,7 +1080,7 @@ export struct CardsGridView {
       }
     }
     .width('92%')
-    .height(steps * this.pitch() - this.gapH())
+    .height(h)
     .padding(4 * this.effScale())
     .borderRadius(this.cardRadius())
     .backgroundColor(greyedBackground(this.courseBg(course), isGrey))
@@ -920,15 +1089,6 @@ export struct CardsGridView {
     .onClick(() => { if (this.onCourseClick) { this.onCourseClick(course); } });
   }
 
-  private cardTimeLabel(course: CourseEntity, steps: number): string {
-    const nodeFallback: string = periodRangeLabel(getContext(this), course.startNode, course.startNode + steps - 1);
-    if (this.displayMode === 'time' && this.timeJson) {
-      const t: string | null = courseTimeString(
-        course.startNode, course.step, this.timeJson, course.ownTime, course.startTime, course.endTime);
-      return t ?? nodeFallback;
-    }
-    return nodeFallback;
-  }
 }
 
 // =====================================================================================

@@ -430,6 +430,212 @@ export function appendEmptyRow(rows: TimeSlotRow[]): TimeSlotRow[] {
   return result;
 }
 
+// ─── 渲染期槽位方案 (Android TimeTableUtils.kt 用户反馈 2026-09-09/16 1:1) ───
+
+/** 占位行权重可见下限 — 低于它渲染层减 gap/padding 后内容高度不足, 时间文字隐形 (Android PLACEHOLDER_MIN_WEIGHT) */
+export const PLACEHOLDER_MIN_WEIGHT: number = 0.36;
+
+/** 解析 "HH:mm" → 当日分钟数; 非法 → null */
+function parseHmMinutes(raw: string): number | null {
+  const parts: string[] = raw.split(':');
+  if (parts.length !== 2) {
+    return null;
+  }
+  const h: number = parseInt(parts[0], 10);
+  const m: number = parseInt(parts[1], 10);
+  if (Number.isNaN(h) || Number.isNaN(m) || parts[0].length < 2 || parts[1].length < 2) {
+    return null;
+  }
+  return h * 60 + m;
+}
+
+/** 当日分钟数 → "HH:mm" */
+function hmMinutesToClock(minutes: number): string {
+  const h: number = Math.floor(minutes / 60);
+  const m: number = minutes - h * 60;
+  const hh: string = h < 10 ? '0' + h : '' + h;
+  const mm: string = m < 10 ? '0' + m : '' + m;
+  return `${hh}:${mm}`;
+}
+
+/** 分钟差, 下限 1 (Android minutes coerceAtLeast(1)) */
+function minutesBetween(a: number, b: number): number {
+  return Math.max(1, b - a);
+}
+
+/** 渲染行 — 标准节次行或渲染期合成的占位行 (Android TimeSlot.isPlaceholder 同义) */
+export class RenderRow {
+  node: number = 0;
+  start: string = '';
+  end: string = '';
+  isPlaceholder: boolean = false;
+  constructor(node: number, start: string, end: string, isPlaceholder: boolean) {
+    this.node = node;
+    this.start = start;
+    this.end = end;
+    this.isPlaceholder = isPlaceholder;
+  }
+}
+
+/** 渲染期槽位方案 — 标准行 + 占位行 + 每行渲染权重 (Android RenderSlotPlan 同义) */
+export class RenderSlotPlan {
+  rows: RenderRow[] = [];
+  weights: number[] | null = null;
+  constructor(rows: RenderRow[], weights: number[] | null) {
+    this.rows = rows;
+    this.weights = weights;
+  }
+}
+
+/**
+ * 为当前可见课程合成渲染槽位表 (纯函数, Android buildRenderSlotPlan 1:1):
+ *   非常规课(ownTime)结束时间终止在某节次空隙内时, 该空隙合成一个占位行,
+ *   范围 = 各溢出课与空隙交集的贪心并包; 连续跨节空隙不合成;
+ *   无溢出 → 行表与 baseRows 完全一致 (weights = null)。
+ * 占位行权重 = 自身分钟数 / 左邻标准行分钟数, 下限 PLACEHOLDER_MIN_WEIGHT。
+ * 渲染期合成物, 绝不写回 timeJson。
+ */
+export function buildRenderSlotPlan(courses: CourseEntity[], baseRows: TimeSlotRow[]): RenderSlotPlan {
+  const out: RenderRow[] = [];
+  if (baseRows.length === 0) {
+    return new RenderSlotPlan(out, null);
+  }
+  // 空隙下标 → (占位起点, 占位终点) — 单位: 当日分钟数
+  const gapLo: number[] = [];
+  const gapHi: number[] = [];
+  const hasPh: boolean[] = [];
+  for (let i = 0; i < baseRows.length - 1; i++) {
+    gapLo.push(0);
+    gapHi.push(0);
+    hasPh.push(false);
+  }
+  for (let ci = 0; ci < courses.length; ci++) {
+    const c: CourseEntity = courses[ci];
+    if (!c.ownTime) {
+      continue;
+    }
+    const st: number | null = parseHmMinutes(c.startTime ?? '');
+    const et: number | null = parseHmMinutes(c.endTime ?? '');
+    if (st === null || et === null || et <= st) {
+      continue;
+    }
+    for (let gi = 0; gi < baseRows.length - 1; gi++) {
+      const leftEnd: number | null = parseHmMinutes(baseRows[gi].end);
+      const rightStart: number | null = parseHmMinutes(baseRows[gi + 1].start);
+      if (leftEnd === null || rightStart === null) {
+        continue;
+      }
+      if (et > leftEnd && et <= rightStart) {
+        if (!hasPh[gi]) {
+          hasPh[gi] = true;
+          gapLo[gi] = leftEnd;
+          gapHi[gi] = et;
+        } else {
+          gapLo[gi] = Math.min(gapLo[gi], leftEnd);
+          gapHi[gi] = Math.max(gapHi[gi], et);
+        }
+      }
+    }
+  }
+  let any: boolean = false;
+  for (let i = 0; i < hasPh.length; i++) {
+    if (hasPh[i]) {
+      any = true;
+      break;
+    }
+  }
+  if (!any) {
+    for (let i = 0; i < baseRows.length; i++) {
+      const b: TimeSlotRow = baseRows[i];
+      out.push(new RenderRow(b.node, b.start, b.end, false));
+    }
+    return new RenderSlotPlan(out, null);
+  }
+  const weights: number[] = [];
+  for (let i = 0; i < baseRows.length; i++) {
+    const b: TimeSlotRow = baseRows[i];
+    out.push(new RenderRow(b.node, b.start, b.end, false));
+    weights.push(1);
+    if (i < hasPh.length && hasPh[i]) {
+      out.push(new RenderRow(-1, hmMinutesToClock(gapLo[i]), hmMinutesToClock(gapHi[i]), true));
+      const bs: number | null = parseHmMinutes(b.start);
+      const be: number | null = parseHmMinutes(b.end);
+      const baseMin: number = bs !== null && be !== null ? minutesBetween(bs, be) : 1;
+      weights.push(Math.max(minutesBetween(gapLo[i], gapHi[i]) / baseMin, PLACEHOLDER_MIN_WEIGHT));
+    }
+  }
+  return new RenderSlotPlan(out, weights);
+}
+
+/**
+ * 把课程起止时间映射到「行坐标」: 1.0 = 一整行, 小数 = 该行内按时间的比例
+ * (Android timeToFractionalRows 1:1)。不可解析 / 结束≤开始 / 退化 → null,
+ * 调用方退回整格吸附。
+ */
+export function timeToFractionalRows(startTime: string, endTime: string, rows: RenderRow[]): number[] | null {
+  if (rows.length === 0) {
+    return null;
+  }
+  const st: number | null = parseHmMinutes(startTime);
+  const et: number | null = parseHmMinutes(endTime);
+  if (st === null || et === null || et <= st) {
+    return null;
+  }
+  const firstStart: number | null = parseHmMinutes(rows[0].start);
+  const lastEnd: number | null = parseHmMinutes(rows[rows.length - 1].end);
+  if (firstStart === null || lastEnd === null) {
+    return null;
+  }
+  const fs: number = firstStart as number;
+  const le: number = lastEnd as number;
+  const pos = (t: number): number => {
+    if (t <= fs) {
+      return 0;
+    }
+    if (t >= le) {
+      return rows.length;
+    }
+    for (let i = 0; i < rows.length; i++) {
+      const rs: number | null = parseHmMinutes(rows[i].start);
+      const re: number | null = parseHmMinutes(rows[i].end);
+      if (rs === null || re === null) {
+        continue;
+      }
+      if (t >= rs && t <= re) {
+        const dur: number = minutesBetween(rs, re);
+        return i + minutesBetween(rs, t) / dur;
+      }
+    }
+    // 空隙: 全部归属下一行顶端
+    for (let i = 0; i < rows.length; i++) {
+      const rs: number | null = parseHmMinutes(rows[i].start);
+      if (rs !== null && rs > t) {
+        return i;
+      }
+    }
+    return rows.length;
+  };
+  const startFrac: number = pos(st);
+  const endFrac: number = pos(et);
+  if (endFrac <= startFrac) {
+    return null;
+  }
+  const pair: number[] = [startFrac, endFrac];
+  return pair;
+}
+
+/** 占位行文字适配检测 (Android placeholderTextFits 1:1): 行内容区高放得下要求高度才显示文字 */
+export function placeholderTextFits(rowWeight: number, rowHeightDp: number, gapDp: number,
+  requiredTextHeightDp: number): boolean {
+  return rowHeightDp * rowWeight - gapDp >= requiredTextHeightDp;
+}
+
+/** 占位行展开权重 = 正好显示完时间文字, 恒 < 1 (Android placeholderExpandedWeight 1:1) */
+export function placeholderExpandedWeight(rowHeightDp: number, gapDp: number,
+  requiredTextHeightDp: number): number {
+  return Math.min((requiredTextHeightDp + gapDp) / rowHeightDp, 0.99);
+}
+
 export class TimeTableUtils {
   static DEFAULT_TIME_JSON: string = DEFAULT_TIME_JSON;
   static parseTimeSlotRows(json: string): TimeSlotRow[] { return parseTimeSlotRows(json); }
