@@ -11,8 +11,8 @@
  *   - 调休映射 (HolidayTransferEntry / HolidayTransferOps): 已在 utils/
  *     HolidayTransferOps.ets 1:1 移植; resolve/dates/conflictDetails 与
  *     Android 同样接收 transfers 参数 (Kotlin CourseOccurrence.kt:49-98)。
- *   - TimeSlotRow.edgeClass (非常规槽位标记): 鸿蒙端 timeJson 不带 edge 标记,
- *     标准域判定按 1..maxContiguousFromOne 计算 (见 maxStandardNode)。
+ *   - TimeSlotRow.edgeClass (非常规槽位标记): timeJson round-trip 已保留 edge
+ *     标记 (utils/TimeTableUtils.ets parse/build), 标准域判定按 1..maxContiguousFromOne。
  *
  * ArkTS 约束: 无 TS enum (常量), 无 regex 字面量, 无嵌套函数声明, 无展开/
  * 解构参数, 无索引签名 (用 Map), 无未类型化对象字面量, catch 走 BusinessError。

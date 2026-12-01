@@ -559,14 +559,8 @@ struct EditTablePage {
                       .width(72).padding({ left: 8, right: 8, top: 6, bottom: 6 })
                       .onChange((v: string) => {
                         this.hasChanges = true;
-                        this.applyTimeRows(this.timeRows.map((row: TimeSlotRow, index: number): TimeSlotRow => {
-                          if (index !== i) return row;
-                          const next = new TimeSlotRow();
-                          next.node = row.node;
-                          next.start = v;
-                          next.end = row.end;
-                          return next;
-                        }));
+                        // Android TimeTableUtils.kt:640-667: 边缘行保身份 + 空白卡完成入序
+                        this.applyTimeRows(TimeTableUtils.updateManualRowTime(this.timeRows, r.node, v, null));
                       });
 
                     Text('~').fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
@@ -579,14 +573,7 @@ struct EditTablePage {
                       .width(72).padding({ left: 8, right: 8, top: 6, bottom: 6 })
                       .onChange((v: string) => {
                         this.hasChanges = true;
-                        this.applyTimeRows(this.timeRows.map((row: TimeSlotRow, index: number): TimeSlotRow => {
-                          if (index !== i) return row;
-                          const next = new TimeSlotRow();
-                          next.node = row.node;
-                          next.start = row.start;
-                          next.end = v;
-                          return next;
-                        }));
+                        this.applyTimeRows(TimeTableUtils.updateManualRowTime(this.timeRows, r.node, null, v));
                       });
 
                     Blank();

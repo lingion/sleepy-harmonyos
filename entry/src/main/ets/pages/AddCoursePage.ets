@@ -547,6 +547,8 @@ struct AddCoursePage {
   /** 取色器目标卡 id — 颜色逐卡独立后, 确认时写回发起弹窗的那张卡 */
   @State colorPickerTargetBlockId: number = 0;
   @State hasChanges: boolean = false;
+  /** Android saving (AddCourseScreen.kt:495/:546): 保存防重入闸, 两个保存按钮共同禁用 */
+  @State saving: boolean = false;
   @State showDiscardConfirm: boolean = false;
   @State meetingBlocks: MeetingBlockDraft[] = [];
   /** 当前课表全部课程 — 同名课程检测用 (Android state.courses) */
@@ -577,6 +579,10 @@ struct AddCoursePage {
   private carriedBlocks: MeetingBlockDraft[] = [];
   /** 完整编辑器列表 scroller — 落地跳转 scrollToIndex 用 */
   private listScroller: Scroller = new Scroller();
+  /** Android NewEditorDestination.kt:59-63 禁固定时长导航延迟: 滚动改由布局就绪触发 */
+  private listReady: boolean = false;
+  /** 待执行落地滚动的 List 下标 (-1 = 无), 由首个 block ListItem onAppear 放行 */
+  private landingPendingIndex: number = -1;
   /** issue#23: 新建槽位暂存 (保存时 insertEdgeNode 串接写回, 落库前不污染 timeJson) */
   private pendingEdgeInserts: PendingEdgeInsert[] = [];
   /** issue#23: 已有槽位默认时间编辑暂存 (保存时 updateEdgeNodeTimes 写回) */
@@ -747,6 +753,12 @@ struct AddCoursePage {
       && this.sameNameCourse() === null;
   }
 
+  /** Android AddCourseScreen.kt:310: maxWeek = currentTable?.maxWeek?.coerceIn(1, 30) ?: 30 */
+  private maxWeekClamped(): number {
+    const mw: number = this.table !== null ? this.table.maxWeek : 30;
+    return Math.min(Math.max(mw, 1), 30);
+  }
+
   /** 点「改名」光标回课名框 (Android nameFocus.requestFocus) */
   private focusCourseName(): void {
     this.getUIContext().getFocusController().requestFocus('addCourseNameInput');
@@ -848,13 +860,27 @@ struct AddCoursePage {
     // targetIdx 是 meetingBlocks 下标, 不能直接当 List 下标
     const headerItemCount: number = 4 + (this.validationIssues.length > 0 ? 1 : 0);
     const listIndex: number = headerItemCount + targetIdx;
-    setTimeout((): void => {
-      this.listScroller.scrollToIndex(listIndex, true, ScrollAlign.START);
-    }, 100);
+    this.landingPendingIndex = listIndex;
+    this.performLandingJumpIfReady();
+  }
+
+  /** 布局就绪才执行滚动; 未就绪则暂存, 由 block ListItem onAppear 放行 (禁固定时长延迟) */
+  private performLandingJumpIfReady(): void {
+    if (this.landingPendingIndex < 0 || !this.listReady) {
+      return;
+    }
+    const idx: number = this.landingPendingIndex;
+    this.landingPendingIndex = -1;
+    this.listScroller.scrollToIndex(idx, true, ScrollAlign.START);
   }
 
   // ── Kotlin save logic (lines 384-438) ──
   async save(): Promise<void> {
+    // Android performSave 入口 (AddCourseScreen.kt:495): if (saving) return
+    if (this.saving) {
+      return;
+    }
+    this.saving = true;
     try {
       const draftTimeJson: string = this.effectiveTimeJson();
       const issues: ValidationIssue[] = validateCourseDraft(
@@ -975,6 +1001,9 @@ struct AddCoursePage {
     } catch (e) {
       console.error('AddCoursePage: error', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
+    } finally {
+      // Android AddCourseScreen.kt:546 finally { saving = false }
+      this.saving = false;
     }
   }
 
@@ -1134,6 +1163,11 @@ struct AddCoursePage {
             this.MeetingBlockEditor(block, index, this.getBlockIssues(block),
               this.meetingBlocks.length > 1);
           }
+          .onAppear((): void => {
+            // 首个 block 项出现 = List 完成首轮布局 (Android 首帧组合后即滚)
+            this.listReady = true;
+            this.performLandingJumpIfReady();
+          })
         }, (block: MeetingBlockDraft) => block.id.toString());
 
         // Kotlin lines 356-379: 新增时段按钮
@@ -1193,8 +1227,8 @@ struct AddCoursePage {
             .backgroundColor('#FF6750A4')
             .borderRadius(18)
             .margin({ top: 20 })
-            .enabled(this.canSave())
-            .opacity(this.canSave() ? 1 : 0.5)
+            .enabled(this.canSave() && !this.saving)
+            .opacity(this.canSave() && !this.saving ? 1 : 0.5)
             .onClick(() => { this.save(); });
         }
 
@@ -1374,8 +1408,8 @@ struct AddCoursePage {
           .fontColor('#FFFFFF')
           .backgroundColor('#FF6750A4')
           .borderRadius(18)
-          .enabled(this.canSave())
-          .opacity(this.canSave() ? 1 : 0.5)
+          .enabled(this.canSave() && this.table !== null && !this.saving)
+          .opacity(this.canSave() && this.table !== null && !this.saving ? 1 : 0.5)
           .onClick(() => { this.save(); });
         Button($r('app.string.pg_more'))
           .width('100%')
@@ -1749,7 +1783,7 @@ struct AddCoursePage {
           label: getContext(this).resourceManager.getStringSync($r('app.string.pg_week_start_label')),
           value: block.startWeek,
           min: 1,
-          max: 30,
+          max: this.maxWeekClamped(),
           isDark: this.isDark,
           onValueChange: (v: number): void => {
             this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.startWeek = v; });
@@ -1759,7 +1793,7 @@ struct AddCoursePage {
           label: getContext(this).resourceManager.getStringSync($r('app.string.pg_week_end_label')),
           value: block.endWeek,
           min: 1,
-          max: 30,
+          max: this.maxWeekClamped(),
           isDark: this.isDark,
           onValueChange: (v: number): void => {
             this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.endWeek = v; });

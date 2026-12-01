@@ -257,8 +257,10 @@ export struct OccurrenceEditorSheet {
       edited.step = count;
       edited.ownTime = this.custom;
       edited.isIrregularTime = this.custom;
-      // Android 按行 edgeClass 重算; 鸿蒙端 timeJson 无 edge 标记, 保留原值。
-      edited.isIrregularNode = course.isIrregularNode;
+      // Android OccurrenceEditor.kt:108: 按目标节点 edgeClass 重算该标志
+      const tableRows: TimeSlotRow[] = parseTimeSlotRows(table.timeJson);
+      edited.isIrregularNode = tableRows.some(
+        (r: TimeSlotRow): boolean => r.node === n && r.edgeClass !== '');
       edited.startTime = this.custom ? startValue : '';
       edited.endTime = this.custom ? endValue : '';
       edited.room = savedRoom;
