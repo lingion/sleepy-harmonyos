@@ -1182,7 +1182,7 @@ export class ScheduleRepository {
       if (period !== null) {
         const p: PeriodTableEntity = period;
         p.timeJson = timeJson;
-        p.updatedAt = Date.now();
+        // Android kt:764 为 Kotlin copy(timeJson=...), updatedAt 保留库中原值, 不盖戳
         await this.periodTableDao.update(p);
       } else {
         const t: TimeTableEntity = table;
@@ -1302,7 +1302,7 @@ export class ScheduleRepository {
       if (period !== null) {
         const p: PeriodTableEntity = period;
         p.timeJson = reclaimed;
-        p.updatedAt = Date.now();
+        // Android kt:872 为 Kotlin copy(timeJson = reclaimed), updatedAt 保留库中原值, 不盖戳
         await this.periodTableDao.update(p);
       } else {
         const t: TimeTableEntity = table;
