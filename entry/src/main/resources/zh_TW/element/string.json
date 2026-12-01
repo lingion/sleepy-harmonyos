@@ -475,7 +475,7 @@
     {"name": "pg_time_slots_section", "value": "節次時間表"},
     {"name": "pg_today_courses", "value": "今日課程"},
     {"name": "pg_today_tomorrow", "value": "今日+明日"},
-    {"name": "pg_transfer_note", "value": "說明: 落在週六週日的法定節假日(調休放假日)在鴻蒙端由上面的映射數據一起管, Android 端的獨立開關依賴該數據源, 鴻蒙端沒有該數據源, 所以不提供。"},
+    {"name": "pg_transfer_note", "value": "說明: 調休放假日(落在週六週日的法定節假日)按課表的調休映射判定, 修改調休映射後即時生效。"},
     {"name": "pg_two_column_sub", "value": "詳情面板按天分成兩欄, 減少縱向滾動"},
     {"name": "pg_undo_depth_hint", "value": "請輸入大於零的保留步數。"},
     {"name": "pg_undo_exp_desc", "value": "實驗功能。歷史僅保存在內存中，應用進程結束後清空。"},
@@ -963,5 +963,8 @@
     {"name": "holiday_transfer_clear", "value": "清除"},
     {"name": "location_permission_reason", "value": "用於在你點擊「定位」時查找同城學校；座標不儲存、不傳送給第三方。"},
     {"name": "export_share_title", "value": "分享文字"},
-    {"name": "export_share_subtitle", "value": "短文字格式，可貼上到任何聊天工具"}  ]
+    {"name": "export_share_subtitle", "value": "短文字格式，可貼上到任何聊天工具"},
+    {"name": "pg_transfer_no_reminder", "value": "調休放假日不提醒"},
+    {"name": "pg_transfer_no_reminder_sub", "value": "落在週六週日的法定節假日(按課表調休映射判定)"}
+  ]
 }

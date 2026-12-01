@@ -475,7 +475,7 @@
     {"name": "pg_time_slots_section", "value": "Tabla de tiempos de períodos"},
     {"name": "pg_today_courses", "value": "Clases de hoy"},
     {"name": "pg_today_tomorrow", "value": "Hoy + mañana"},
-    {"name": "pg_transfer_note", "value": "Nota: los festivos que caen en sábado o domingo (días de ajuste) los gestiona en HarmonyOS la asignación de datos de arriba; el interruptor independiente de Android depende de esa fuente, que falta en HarmonyOS, por eso no se ofrece."},
+    {"name": "pg_transfer_note", "value": "Nota: los días de ajuste (festivos en sábado o domingo) siguen la asignación de cada horario; los cambios se aplican de inmediato."},
     {"name": "pg_two_column_sub", "value": "El panel de detalles se divide en dos columnas por día, menos desplazamiento vertical"},
     {"name": "pg_undo_depth_hint", "value": "Introduce una cantidad de pasos mayor que cero."},
     {"name": "pg_undo_exp_desc", "value": "Experimental. El historial solo se guarda en memoria y se borra al terminar el proceso de la app."},
@@ -963,5 +963,8 @@
     {"name": "holiday_transfer_clear", "value": "Borrar"},
     {"name": "location_permission_reason", "value": "Se usa para buscar escuelas de la misma ciudad al tocar Localizar; las coordenadas no se guardan ni se envían a terceros."},
     {"name": "export_share_title", "value": "Compartir como texto"},
-    {"name": "export_share_subtitle", "value": "Formato de texto breve, se puede pegar en cualquier app de chat"}  ]
+    {"name": "export_share_subtitle", "value": "Formato de texto breve, se puede pegar en cualquier app de chat"},
+    {"name": "pg_transfer_no_reminder", "value": "Sin recordatorios en días de ajuste"},
+    {"name": "pg_transfer_no_reminder_sub", "value": "Festivos en sábado o domingo (según la asignación de ajuste del horario)"}
+  ]
 }

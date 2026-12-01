@@ -4,21 +4,20 @@
  * 移植自 Android 真源:
  *   app/src/main/java/com/lingion/sleepy/util/HolidayReminderPolicy.kt   (纯策略)
  *   app/src/main/java/com/lingion/sleepy/util/HolidayReminderPolicyAdapter.kt (取数 + 开关装配)
+ *   app/src/main/java/com/lingion/harmonyos 侧新增 utils/HolidayManager.ets (联网年数据)
  *
- * Android 的节假日数据来自联网 API (holiday-calendar/data/CN/{year}.json),
- * 鸿蒙端没有这套联网数据源, 本文件改用"本地静态规则表":
- *   - 固定公历节日: 元旦 01-01, 劳动节 05-01, 国庆节 10-01 (法定三天/七天范围按规则表给出)
- *   - 清明节: 04-04 或 04-05
- *   - 春节: 农历正月初一, 用一张 2024-2030 的公历对照表换算
- *   - 用户覆盖段: 复用 AppPrefs.KEY_HOLIDAY_OVERRIDES(JSON), 格式与 Android
- *     HolidayRangeOps.encodeOverrides 一致(type: public_holiday / transfer_workday / removed)
+ * 数据面(对齐 Android #143 数据完整性口径):
+ *   联网年数据(holiday-calendar API, 端午/中秋/调休补班日全集) + 用户覆盖段(KEY_HOLIDAY_OVERRIDES)
+ *   + 该表调休映射(getHolidayTransfers → 调休放假日子规则的数据源)。
+ *   静态规则表已退役 — 静态表缺端午/中秋且 2031 起整年放行, Android 同样没有静态表。
  *
- * 与 Android 的差异:
- *   - 数据来源是静态表, 不是联网数据; 未覆盖的年份视为 DATA_UNAVAILABLE(放行提醒),
- *     与 Android "当年数据拉取失败" 的兜底语义一致
- *   - Android 的"调休放假日 → 补班日"映射(用户手选)在鸿蒙端没有数据来源,
- *     TRANSFER_HOLIDAY 分类保留但当前无数据会命中; MAKEUP_WORKDAY 依赖
- *     transfer_workday 类型的覆盖段
+ * 与 Android 的差异(平台现实, 如实记档):
+ *   - Android decide 链路全 suspend; 本端判定入口是同步函数(被 CourseReminderWindow/
+ *     ClassDndScheduler 的同步闭包消费), 取数拆两级: async 入口先 await
+ *     HolidayManager.ensureYearLoaded 预热, 同步判定只读缓存(内存+磁盘),
+ *     预热后与 Android getYearData 后的取值同值。
+ *   - dataAvailable 语义同 Android yearData.available: 有缓存即权威; 无缓存且未失败
+ *     (如从未拉过网络)→ 放行提醒。
  */
 
 import { preferences } from '@kit.ArkData';
@@ -29,8 +28,13 @@ import {
   KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY,
   KEY_HOLIDAY_REMINDER_MAKEUP_WORKDAY,
   KEY_HOLIDAY_REMINDER_ORDINARY_WEEKEND,
-  KEY_HOLIDAY_OVERRIDES
+  KEY_HOLIDAY_OVERRIDES,
+  getHolidayTransfers
 } from '../utils/AppPrefs';
+import {
+  TYPE_PUBLIC_HOLIDAY, TYPE_TRANSFER_WORKDAY,
+  peekYearEntries, yearDataAvailable
+} from '../utils/HolidayManager';
 
 const PREF_FILE: string = 'sleepy_prefs';
 
@@ -64,49 +68,15 @@ export class HolidayRangeEntry {
 }
 
 export class HolidayReminderPolicy {
-  // ── 静态规则表 ──────────────────────────────────────────────
-
-  /**
-   * 固定公历节日区间(闭区间)。
-   * 每项: 名称, 月, 日, 持续天数。
-   */
-  private static readonly FIXED_RANGES: string[][] = [
-    ['元旦', '1', '1', '1'],
-    ['劳动节', '5', '1', '5'],
-    ['国庆节', '10', '1', '7'],
-  ];
-
-  /** 清明节: 04-04 或 04-05 */
-  private static readonly QINGMING: number[][] = [
-    [4, 4],
-    [4, 5]
-  ];
-
-  /**
-   * 春节(农历正月初一) 公历对照表 2024-2030。
-   * 每年持续 7 天(除夕至初六)。
-   */
-  private static readonly SPRING_FESTIVAL: number[][] = [
-    [2024, 2, 10],
-    [2025, 1, 29],
-    [2026, 2, 17],
-    [2027, 2, 6],
-    [2028, 1, 26],
-    [2029, 2, 13],
-    [2030, 2, 3]
-  ];
-
-  private static readonly SPRING_FESTIVAL_DAYS: number = 7;
-
   // ── 策略判定 ────────────────────────────────────────────────
 
   /**
    * 纯判定 — 对齐 Android HolidayReminderPolicy.decide。
    *
    * @param date 目标日期
-   * @param publicHolidays 法定节假日集合(内部用 "yyyy-MM-dd" 字符串)
+   * @param publicHolidays 法定节假日集合("yyyy-MM-dd")
    * @param transferWorkdays 补班日集合
-   * @param transferSources 调休放假日集合(命中即为 TRANSFER_HOLIDAY)
+   * @param transferSources 调休放假日集合(该表调休映射的 sourceDate, 命中即为 TRANSFER_HOLIDAY)
    * @param rulesEnabled 节假日提醒规则总开关
    * @param publicHolidayReminder 法定节假日是否提醒
    * @param transferHolidayReminder 调休放假日是否提醒
@@ -144,21 +114,11 @@ export class HolidayReminderPolicy {
       case HolidayCategory.NORMAL_WEEKDAY:
         result.allowReminder = true;
         break;
-      case HolidayCategory.PUBLIC_HOLIDAY:
-        result.allowReminder = publicHolidayReminder;
-        break;
-      case HolidayCategory.TRANSFER_HOLIDAY:
-        result.allowReminder = transferHolidayReminder;
-        break;
-      case HolidayCategory.MAKEUP_WORKDAY:
-        result.allowReminder = makeupWorkdayReminder;
-        break;
-      case HolidayCategory.ORDINARY_WEEKEND:
-        result.allowReminder = ordinaryWeekendReminder;
-        break;
-      default:
-        result.allowReminder = true;
-        break;
+      case HolidayCategory.PUBLIC_HOLIDAY: result.allowReminder = publicHolidayReminder; break;
+      case HolidayCategory.TRANSFER_HOLIDAY: result.allowReminder = transferHolidayReminder; break;
+      case HolidayCategory.MAKEUP_WORKDAY: result.allowReminder = makeupWorkdayReminder; break;
+      case HolidayCategory.ORDINARY_WEEKEND: result.allowReminder = ordinaryWeekendReminder; break;
+      default: result.allowReminder = true; break;
     }
     return result;
   }
@@ -179,7 +139,41 @@ export class HolidayReminderPolicy {
     return HolidayCategory.NORMAL_WEEKDAY;
   }
 
-  // ── 静态规则取数 ────────────────────────────────────────────
+  // ── 网络数据 + 覆盖段 → 集合 ────────────────────────────────
+
+  /**
+   * 网络条目 + 用户覆盖段 → 当年(法定节假日, 补班日)集合。
+   * removed 覆盖段按日期段删除(与 utils/HolidayRules.resolvePublicHolidays 同一口径);
+   * public_holiday / transfer_workday 覆盖段整段加入 — 对齐 Android HolidayRangeOps
+   * mergeSegments(toSets) 的生效集合结果。
+   */
+  private static effectiveSets(
+    context: Context,
+    year: number,
+    overrides: HolidayRangeEntry[]
+  ): [Set<string>, Set<string>] {
+    const holidays: Set<string> = new Set<string>();
+    const workdays: Set<string> = new Set<string>();
+    for (const entry of peekYearEntries(context, year)) {
+      if (entry.type === TYPE_PUBLIC_HOLIDAY) holidays.add(entry.date);
+      else if (entry.type === TYPE_TRANSFER_WORKDAY) workdays.add(entry.date);
+    }
+    for (const ov of overrides) {
+      if (ov.type !== 'removed') continue;
+      HolidayReminderPolicy.expandRange(ov.start, ov.end, holidays, true);
+      HolidayReminderPolicy.expandRange(ov.start, ov.end, workdays, true);
+    }
+    for (const ov of overrides) {
+      if (ov.type === 'public_holiday') {
+        HolidayReminderPolicy.expandRange(ov.start, ov.end, holidays, false);
+      } else if (ov.type === 'transfer_workday') {
+        HolidayReminderPolicy.expandRange(ov.start, ov.end, workdays, false);
+      }
+    }
+    return [holidays, workdays];
+  }
+
+  // ── 覆盖段与调休映射的读取 ──────────────────────────────────
 
   /** "yyyy-MM-dd" */
   static formatDate(date: Date): string {
@@ -189,60 +183,7 @@ export class HolidayReminderPolicy {
     return `${y}-${m}-${d}`;
   }
 
-  /**
-   * 某年的法定节假日集合(静态表 + 用户覆盖段)。
-   * 返回的 Set 里是 "yyyy-MM-dd" 字符串。
-   */
-  static publicHolidaysForYear(year: number, overrides: HolidayRangeEntry[]): Set<string> {
-    const set: Set<string> = new Set<string>();
-    for (const range of HolidayReminderPolicy.FIXED_RANGES) {
-      const month: number = Number(range[1]);
-      const day: number = Number(range[2]);
-      const days: number = Number(range[3]);
-      for (let i = 0; i < days; i++) {
-        const d: Date = new Date(year, month - 1, day + i);
-        set.add(HolidayReminderPolicy.formatDate(d));
-      }
-    }
-    for (const q of HolidayReminderPolicy.QINGMING) {
-      const d: Date = new Date(year, q[0] - 1, q[1]);
-      set.add(HolidayReminderPolicy.formatDate(d));
-    }
-    for (const s of HolidayReminderPolicy.SPRING_FESTIVAL) {
-      if (s[0] !== year) continue;
-      const start: Date = new Date(s[0], s[1] - 1, s[2]);
-      for (let i = 0; i < HolidayReminderPolicy.SPRING_FESTIVAL_DAYS; i++) {
-        const d: Date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-        set.add(HolidayReminderPolicy.formatDate(d));
-      }
-    }
-    // 用户覆盖段
-    for (const ov of overrides) {
-      if (ov.type === 'transfer_workday' || ov.type === 'removed') continue;
-      HolidayReminderPolicy.expandRange(ov.start, ov.end, set);
-    }
-    return set;
-  }
-
-  /** 某年的补班日集合(静态表没有, 只能来自用户覆盖段) */
-  static transferWorkdaysForYear(year: number, overrides: HolidayRangeEntry[]): Set<string> {
-    const set: Set<string> = new Set<string>();
-    for (const ov of overrides) {
-      if (ov.type !== 'transfer_workday') continue;
-      HolidayReminderPolicy.expandRange(ov.start, ov.end, set);
-    }
-    return set;
-  }
-
-  /** 静态表是否覆盖该年(春节表只到 2030) */
-  static dataAvailableForYear(year: number): boolean {
-    for (const s of HolidayReminderPolicy.SPRING_FESTIVAL) {
-      if (s[0] === year) return true;
-    }
-    return false;
-  }
-
-  private static expandRange(start: string, end: string, into: Set<string>): void {
+  private static expandRange(start: string, end: string, into: Set<string>, remove: boolean): void {
     if (start === '' || end === '') return;
     const s: Date = HolidayReminderPolicy.parseDate(start);
     const e: Date = HolidayReminderPolicy.parseDate(end);
@@ -251,7 +192,8 @@ export class HolidayReminderPolicy {
     const last: Date = new Date(e.getFullYear(), e.getMonth(), e.getDate());
     if (cur.getTime() > last.getTime()) return;
     while (cur.getTime() <= last.getTime()) {
-      into.add(HolidayReminderPolicy.formatDate(cur));
+      if (remove) into.delete(HolidayReminderPolicy.formatDate(cur));
+      else into.add(HolidayReminderPolicy.formatDate(cur));
       cur.setDate(cur.getDate() + 1);
     }
   }
@@ -300,16 +242,24 @@ export class HolidayReminderPolicy {
   // ── 上下文装配(对应 Android HolidayReminderPolicyAdapter) ────
 
   /**
-   * 取某日期的节假日提醒判定结果。
-   * 与 Android decide(ctx, date, tableId) 等价(tableId 在鸿蒙端无对应语义, 忽略)。
+   * 取某日期的节假日提醒判定结果 — 对齐 Android HolidayReminderPolicyAdapter.decide(ctx, date, tableId)。
+   *
+   * @param tableId 所属课表(调休放假日子规则按表读该表的调休映射); 缺省 = 不带映射数据源
    */
-  static decideForDate(context: Context, date: Date): HolidayDecision {
+  static decideForDate(context: Context, date: Date, tableId?: number): HolidayDecision {
     const year: number = date.getFullYear();
     const overrides: HolidayRangeEntry[] = HolidayReminderPolicy.readOverrides(context);
-    const holidays: Set<string> = HolidayReminderPolicy.publicHolidaysForYear(year, overrides);
-    const workdays: Set<string> = HolidayReminderPolicy.transferWorkdaysForYear(year, overrides);
-    // 鸿蒙端没有"放假日 → 补班日"映射数据源, 故 transferSources 恒为空
+    const sets: [Set<string>, Set<string>] = HolidayReminderPolicy.effectiveSets(context, year, overrides);
+    const holidays: Set<string> = sets[0];
+    const workdays: Set<string> = sets[1];
+    // 调休放假日数据源 = 该表调休映射的放假日(sourceDate) — 对齐 Android adapter
+    // transfers = AppPrefs.getHolidayTransfers(ctx, tableId) 后 classify 的 sourceDate 命中。
     const transferSources: Set<string> = new Set<string>();
+    if (tableId !== undefined && tableId >= 0) {
+      for (const t of getHolidayTransfers(context, tableId)) {
+        transferSources.add(t.sourceDate);
+      }
+    }
 
     const rulesEnabled: boolean = HolidayReminderPolicy.readBool(
       context, KEY_HOLIDAY_REMINDER_RULES_ENABLED, false);
@@ -321,7 +271,7 @@ export class HolidayReminderPolicy {
       context, KEY_HOLIDAY_REMINDER_MAKEUP_WORKDAY, true);
     const ordinaryWeekendReminder: boolean = HolidayReminderPolicy.readBool(
       context, KEY_HOLIDAY_REMINDER_ORDINARY_WEEKEND, true);
-    const dataAvailable: boolean = HolidayReminderPolicy.dataAvailableForYear(year);
+    const dataAvailable: boolean = yearDataAvailable(context, year);
 
     return HolidayReminderPolicy.decide(
       date, holidays, workdays, transferSources,
@@ -330,9 +280,9 @@ export class HolidayReminderPolicy {
   }
 
   /** 该日期是否允许提醒 — 供调度器直接使用 */
-  static allowsReminder(context: Context, date: Date): boolean {
+  static allowsReminder(context: Context, date: Date, tableId?: number): boolean {
     try {
-      return HolidayReminderPolicy.decideForDate(context, date).allowReminder;
+      return HolidayReminderPolicy.decideForDate(context, date, tableId).allowReminder;
     } catch (e) {
       console.error('HolidayReminderPolicy: allowsReminder failed', e);
       return true;

@@ -475,7 +475,7 @@
     {"name": "pg_time_slots_section", "value": "時限時間表"},
     {"name": "pg_today_courses", "value": "今日の授業"},
     {"name": "pg_today_tomorrow", "value": "今日+明日"},
-    {"name": "pg_transfer_note", "value": "説明: 土日に落ちる法定祝日（振替休日）は HarmonyOS では上のマッピングデータで管理します。Android 側の独立スイッチはそのデータソースに依存しますが、HarmonyOS にはそれがなく、は提供されません。"},
+    {"name": "pg_transfer_note", "value": "説明: 振替休日(土日に落ちる法定祝日)は時間割の振替マッピングで判定します。変更は即時反映されます。"},
     {"name": "pg_two_column_sub", "value": "詳細パネルを曜日ごとに 2 欄に分割し、縦スクロールを減らします"},
     {"name": "pg_undo_depth_hint", "value": "ゼロより大きい保持ステップ数を入力してください。"},
     {"name": "pg_undo_exp_desc", "value": "実験機能。履歴はメモリ上のみに保存され、アプリプロセス終了時に消えます。"},
@@ -963,5 +963,8 @@
     {"name": "holiday_transfer_clear", "value": "削除"},
     {"name": "location_permission_reason", "value": "「定位」をタップしたときに同じ都市の学校を検索するために使います。座標は保存されず、第三者に送信されません。"},
     {"name": "export_share_title", "value": "共有テキスト"},
-    {"name": "export_share_subtitle", "value": "短いテキスト形式、チャットツールに貼り付け可能"}  ]
+    {"name": "export_share_subtitle", "value": "短いテキスト形式、チャットツールに貼り付け可能"},
+    {"name": "pg_transfer_no_reminder", "value": "振替休日はリマインドしない"},
+    {"name": "pg_transfer_no_reminder_sub", "value": "土日に落ちる法定祝日(時間割の振替マッピングで判定)"}
+  ]
 }
