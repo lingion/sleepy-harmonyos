@@ -850,6 +850,10 @@ export struct CardsGridView {
                   style: '',
                   topOverrideId: this.topOverrideFor(cluster),
                   colW: this.dayColW,
+                  // 加权 dp 同一真值 — 簇内一切跨度换算走分钟加权 y 表 (Android spanDpOf 注入)
+                  spanDpOf: (fromRow: number, toRow: number): number => {
+                    return this.yOfFrac(toRow) - this.yOfFrac(fromRow);
+                  },
                   rowH: this.pitch(),
                   gapH: this.gapH(),
                   maxNode: this.maxNode(),
