@@ -661,13 +661,16 @@ export class TwoDayData {
   hasTable: boolean;
   isDark: boolean;
   themeKey: string;
+  /** 学期状态数值 — 0 IN_RANGE, 1 BEFORE_START, 2 AFTER_END (Android TwoDayData.semesterStatus) */
+  semesterStatus: number;
 
   constructor(days: DayData[], hasTable: boolean, isDark: boolean = false,
-    themeKey: string = KEY_DEFAULT) {
+    themeKey: string = KEY_DEFAULT, semesterStatus: number = 0) {
     this.days = days;
     this.hasTable = hasTable;
     this.isDark = isDark;
     this.themeKey = themeKey;
+    this.semesterStatus = semesterStatus;
   }
 
   /** 序列化为 formBindingData */

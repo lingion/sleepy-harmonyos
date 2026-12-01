@@ -585,6 +585,7 @@
     {"name": "semester_ended", "value": "Semester is over"},
     {"name": "semester_not_started", "value": "Semester hasn\\'t started"},
     {"name": "semester_out_of_range", "value": "Current date is outside the semester range"},
+    {"name": "wc_today_semester_out_hint", "value": "Outside the semester range — classes shown for reference"},
     {"name": "settings_appearance_workday_visible", "value": "Do not dim make-up workdays"},
     {"name": "settings_display_mode", "value": "Time Display"},
     {"name": "settings_display_node_sub", "value": "All courses show as \\\"Period N\\\""},

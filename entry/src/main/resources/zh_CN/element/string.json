@@ -585,6 +585,7 @@
     {"name": "semester_ended", "value": "学期已结束"},
     {"name": "semester_not_started", "value": "学期未开始"},
     {"name": "semester_out_of_range", "value": "当前不在学期范围内"},
+    {"name": "wc_today_semester_out_hint", "value": "学期范围外，课程仅供参考"},
     {"name": "settings_appearance_workday_visible", "value": "补班日不灰显"},
     {"name": "settings_display_mode", "value": "课程时间显示"},
     {"name": "settings_display_node_sub", "value": "所有课程显示为「第N节」"},

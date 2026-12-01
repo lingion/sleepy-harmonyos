@@ -102,6 +102,10 @@ export class FormBindingPayload {
   todayTitle: string = '';
   /** 导航态标记 — 1 = 正在看今天, 0 = 看其他日期 (回今天钮显示) */
   isToday: number = 1;
+  /** 学期状态 — 0 在学期内, 1 未开始, 2 已结束 (两日卡学期外屏幕) */
+  semesterStatus: number = 0;
+  /** 列头日期显示 — 1 = 显示 (对齐 Android AppPrefs.isShowDate) */
+  showDate: number = 1;
 }
 export class FormLoadingData { loading: number = 1; }
 export class GenericCourseCard { id: number = 0; name: string = ''; room: string = ''; time: string = ''; color: string = ''; day: number = 0; alias: string = ''; }
@@ -717,6 +721,9 @@ export default class ScheduleWidget extends FormExtensionAbility {
     // 竖排标点形态 — 卡片侧订阅 payload.vertPunct (让 KEY_VERT_PUNCT 开关在真机生效)
     payload.vertPunct = isVertPunctReplace(context) ? 1 : 0;
     payload.compactTodayFirst = todayFirst ? 1 : 0;
+    // 学期外屏幕 + 列头日期闸 — 对齐 Android renderTwoDay 学期外分支 / showDate 门
+    payload.semesterStatus = data.semesterStatus;
+    payload.showDate = AppPrefs.isShowDate(context) ? 1 : 0;
     const binding = formBindingData.createFormBindingData(payload);
 
     await formProvider.updateForm(formId, binding);
@@ -786,7 +793,10 @@ export default class ScheduleWidget extends FormExtensionAbility {
       return new TwoDayData([
         new DayData(windowStart, startDow, startCourses, table.timeJson),
         new DayData(windowSecond, secondDow, secondCourses, table.timeJson),
-      ], true, isDark, themeKey);
+      ], true, isDark, themeKey, this.twoDayStatusNum(table, windowStart, [
+        new DayData(windowStart, startDow, startCourses, table.timeJson),
+        new DayData(windowSecond, secondDow, secondCourses, table.timeJson),
+      ]));
     } catch (e) {
       hilog.error(DOMAIN, TAG, `loadTwoDayData failed: ${e}`);
       return new TwoDayData([], false, isDark, themeKey);
@@ -811,7 +821,30 @@ export default class ScheduleWidget extends FormExtensionAbility {
         .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
       days.push(new DayData(date, dow, courses, table.timeJson));
     }
-    return new TwoDayData(days, true, isDark, themeKey);
+    return new TwoDayData(days, true, isDark, themeKey, this.twoDayStatusNum(table, dates[0], days));
+  }
+
+  /** 学期状态数值 (Android TwoDayWidget.kt:210/226): 有课一律按在学期内, 无课才暴露未开始/已结束 */
+  private twoDayStatusNum(table: TimeTableEntity, firstDate: Date, days: DayData[]): number {
+    const st: SemesterStatus = semesterStatus(table.startDate, table.maxWeek, firstDate);
+    if (st === SemesterStatus.BEFORE_START) {
+      let any = false;
+      for (const d of days) {
+        if (d.courses.length > 0) {
+          any = true;
+          break;
+        }
+      }
+      return any ? 0 : 1;
+    }
+    if (st === SemesterStatus.AFTER_END) {
+      let any = false;
+      for (const d of days) {
+        if (d.courses.length > 0) { any = true; break; }
+      }
+      return any ? 0 : 2;
+    }
+    return 0;
   }
 
   /**

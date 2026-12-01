@@ -24,13 +24,15 @@ import {
 } from '../utils/VerticalText';
 import {
   window as fixedWindow, entriesOfCourses, WinCourseInput,
-  WindowEntry, WindowResult, WindowStatus, WindowMode
+  WindowEntry, WindowResult, WindowStatus, WindowMode, FOOTER_H_DP
 } from './FixedWindowCore';
 
 /** 今日卡课程行模板高 (vp) — 卡面 CourseRow 模板 (8+8 padding + 双行文字); FIXED 窗口行高 */
 const TODAY_ROW_H_VP: number = 50;
 /** 今日卡行距 (vp) — CourseList ListItem 底边距 (Android ROW_GAP_DP 4dp 对应物) */
 const TODAY_ROW_GAP_VP: number = 6;
+/** 两日卡课程行高 (vp) — 行体约 36vp (5+5 padding + 双行文字) + 行距 6vp 折叠 */
+const TWODAY_ROW_VP: number = 42;
 
 // ═══════════════════════════════════════════════════════
 // 卡片点击路由
@@ -1383,22 +1385,27 @@ export struct TwoDayWidgetCard {
   @LocalStorageProp('schemeJson') schemeJson: string = '{}';
   /** 小组件显示别名 — 1 = 用别名, 0 = 用原名 (对齐 Android AppPrefs.isWidgetUseAlias) */
   @LocalStorageProp('useAlias') useAlias: number = 0;
-
+  /** 强制滚动 (实验) — 1 = 全列表可滚, 0 = FIXED 窗口 (Android forceScroll 同款闸) */
+  @LocalStorageProp('scrollEnabled') scrollEnabled: number = 0;
+  /** 学期外屏幕 — 0 在学期内, 1 学期未开始, 2 学期已结束 (Android renderTwoDay 学期外分支) */
+  @LocalStorageProp('semesterStatus') semesterStatus: number = 0;
+  /** 列头日期显示闸 — 1 = 显示 (对齐 Android AppPrefs.isShowDate, renderTwoDay:1390) */
+  @LocalStorageProp('showDate') showDate: number = 1;
+  /** 列内容区实测高 (vp) — FIXED 窗口预算 (Android availH = hDp - 44 卡面同源) */
+  @State colH: number = 0;
+  /** 窗口记忆化 — 键含列号与今天列标记 (今天列 TIME_WINDOW / 其他列 HEAD) */
+  private winMemo: Map<string, WindowResult> = new Map();
   build() {
     Column() {
       Column() {
-        Text($r('app.string.wc_widget_twoday_label'))
-          .fontSize('13fp')
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.schemePrimary())
-        Blank(8)
-
         if (this.loading) {
           this.LoadingState()
         } else if (!this.hasTable) {
           this.EmptyTableState()
+        } else if (this.semesterStatus !== 0) {
+          this.OutOfSemesterState()
         } else {
-          this.DayContent()
+          this.DayColumns()
         }
       }
       .width('100%')
@@ -1415,7 +1422,6 @@ export struct TwoDayWidgetCard {
     .height('100%')
     .justifyContent(FlexAlign.Start)
   }
-
   @Builder LoadingState() {
     Column() {
       LoadingProgress()
@@ -1428,7 +1434,6 @@ export struct TwoDayWidgetCard {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
   }
-
   @Builder EmptyTableState() {
     Column() {
       Text($r('app.string.widget_create_schedule'))
@@ -1445,79 +1450,190 @@ export struct TwoDayWidgetCard {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
   }
-
-  @Builder DayContent() {
-    List() {
-      // ForEach key 用日期标签 (M/d, 两列日期必不同): 跳转最近有课日时两列都非今天/明天,
-      // 旧键 (isToday ? 'today' : 'tomorrow') 会撞成重复键导致渲染异常。
+  /** 学期外屏幕 — 状态标题 + 提示行 (Android renderTwoDayRegular:1349-1361) */
+  @Builder OutOfSemesterState() {
+    Column() {
+      Text(this.semesterStatus === 1 ? $r('app.string.semester_not_started') : $r('app.string.semester_ended'))
+        .fontSize('15fp')
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.schemeOnSurface())
+      Blank(4)
+      Text($r('app.string.wc_today_semester_out_hint'))
+        .fontSize('11fp')
+        .fontColor(this.schemeOnSurfaceVariant())
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .justifyContent(FlexAlign.Start)
+    .alignItems(HorizontalAlign.Start)
+  }
+  /** 左右两栏 (Android renderTwoDayRegular:1364-1366): 每天一列, 中间竖直分隔 */
+  @Builder DayColumns() {
+    Row() {
       ForEach(this.parseDays(), (day: TwoDayItem, dayIdx: number) => {
-        ListItem() {
-          Column() {
-            // Day header
-            Row() {
-              Text(day.title)
-                .fontSize('12fp')
-                .fontWeight(FontWeight.Bold)
-                .fontColor(this.schemePrimary())
+        Column() {
+          // 列头: 标题 + 日期 (showDate 闸 — Android renderTwoDayRegular:1390)
+          Row() {
+            Text(day.title)
+              .fontSize('12fp')
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.schemePrimary())
+            if (this.showDate === 1) {
               Blank(6)
               Text(day.dayLabel)
                 .fontSize('10fp')
                 .fontColor(this.schemeOnSurfaceVariant())
             }
-            .width('100%')
-            .alignItems(VerticalAlign.Center)
-
-            if (day.courses.length === 0) {
-              Blank(2)
-              Text($r('app.string.no_course'))
-                .fontSize('11fp')
-                .fontColor(this.schemeOnSurfaceVariant())
-            } else {
-              ForEach(day.courses, (course: TwoDayCourseItem) => {
-                Row() {
-                  Column() {
-                    Text(displayNameOf(course.courseName, course.alias, this.useAlias === 1))
-                      .fontSize('11fp')
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor(this.courseTextColor(course.bgColor))
-                      .maxLines(1)
-                    Text(course.timeStr + (course.room ? `  ·  ${course.room}` : ''))
-                      .fontSize('9fp')
-                      .fontColor(this.courseTextColor(course.bgColor))
-                      .opacity(0.72)
-                      .maxLines(1)
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+          Blank(6)
+          // 列内容 + 底部「+N」胶囊 overlay (胶囊画在内容层上方, Android:1472-1474 同层)
+          Stack({ alignContent: Alignment.Bottom }) {
+            Column() {
+              if (this.colH > 0) {
+                if (this.allDoneCol(day, dayIdx)) {
+                  // ALL_DONE 列不画课程行 — 「+0」胶囊是唯一结束标记 (Android:1399-1401)
+                } else if (this.colCourses(day, dayIdx).length === 0) {
+                  Text($r('app.string.no_course'))
+                    .fontSize('11fp')
+                    .fontColor(this.schemeOnSurfaceVariant())
+                } else {
+                  List() {
+                    ForEach(this.colCourses(day, dayIdx), (course: TwoDayCourseItem) => {
+                      ListItem() {
+                        Row() {
+                          Column() {
+                            Text(displayNameOf(course.courseName, course.alias, this.useAlias === 1))
+                              .fontSize('11fp')
+                              .fontWeight(FontWeight.Medium)
+                              .fontColor(this.courseTextColor(course.bgColor))
+                              .maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                            Text(course.timeStr + (course.room ? `  ·  ${course.room}` : ''))
+                              .fontSize('9fp')
+                              .fontColor(this.courseTextColor(course.bgColor))
+                              .opacity(0.72)
+                              .maxLines(1)
+                          }
+                          .layoutWeight(1)
+                        }
+                        .width('100%')
+                        .backgroundColor(course.bgColor)
+                        .borderRadius('8vp')
+                        .padding('5vp')
+                        .margin({ top: '6vp' })
+                        .alignItems(VerticalAlign.Center)
+                        // 单个课程块点击 → 课表页(带课程定位参数)
+                        .onClick(() => {
+                          postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, course.id, day.dayOfWeek, course.startNode);
+                        })
+                      }
+                    }, (course: TwoDayCourseItem) => `wtdc-${course.id}|${dayIdx}`)
                   }
-                  .layoutWeight(1)
+                  .width('100%')
+                  .height('100%')
+                  .scrollBar(BarState.Off)
                 }
-                .width('100%')
-                .backgroundColor(course.bgColor)
-                .borderRadius('8vp')
-                .padding('5vp')
-                .margin({ top: '3vp' })
-                .alignItems(VerticalAlign.Center)
-                // 单个课程块点击 → 课表页(带课程定位参数)
-                .onClick(() => {
-                  postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, course.id, day.dayOfWeek, course.startNode);
-                })
-              }, (course: TwoDayCourseItem) => `wtdc-${course.id}`)
+              }
+            }
+            .width('100%')
+            .height('100%')
+            .onAreaChange((oldArea: Area, newArea: Area) => {
+              this.colH = newArea.height as number;
+            })
+            // 「+N」胶囊 — 每列独立恒画 (+0 = 结束标记, Android:1461-1478)
+            if (this.windowsActive()) {
+              Text(`+${this.hiddenCol(day, dayIdx)}`)
+                .fontSize('11fp')
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.schemeOnSurfaceVariant())
+                .backgroundColor(this.schemeSurfaceVariant())
+                .borderRadius('9vp')
+                .padding({ left: '8vp', right: '8vp', top: '2vp', bottom: '2vp' })
             }
           }
+          .width('100%')
+          .layoutWeight(1)
         }
-
-        if (dayIdx < this.parseDays().length - 1) {
-          ListItem() {
-            Divider()
-              .width('100%')
-              .height('1vp')
-              .color('#3379747E')
-              .margin({ top: '6vp', bottom: '6vp' })
-          }
+        .layoutWeight(1)
+        .height('100%')
+        // 列间竖直分隔线 (Android:1454-1458)
+        if (dayIdx === 0) {
+          Divider()
+            .vertical(true)
+            .strokeWidth(1)
+            .color('#2079747E')
         }
       }, (day: TwoDayItem) => `wtd-${day.dayLabel}`)
     }
     .width('100%')
     .layoutWeight(1)
-    .scrollBar(BarState.Off)
+    .alignItems(VerticalAlign.Top)
+  }
+  // ═══ FIXED 窗口 (Android computeTwoDayWindows 卡面侧对应物) ═══
+
+  /** 窗口闸 (Android TwoDayWidget.kt:48-50): 滚动开/学期外/无表 → 不裁窗 */
+  private windowsActive(): boolean {
+    return this.scrollEnabled === 0 && this.semesterStatus === 0 && this.hasTable === 1;
+  }
+
+  /** 每列窗口 — 今天列 TIME_WINDOW / 其他列 HEAD (Android:167-169); 记忆化同分钟零成本 */
+  private twoDayWindowCol(day: TwoDayItem, colIdx: number): WindowResult {
+    const now = new Date();
+    const nowMin: number = now.getHours() * 60 + now.getMinutes();
+    const key: string = colIdx + '|' + this.daysJson + '|' + this.colH + '|' + this.scrollEnabled + '|' + (day.isToday ? 1 : 0) + '|' + nowMin;
+    const hit = this.winMemo.get(key);
+    if (hit !== undefined) {
+      return hit;
+    }
+    const inputs: WinCourseInput[] = [];
+    for (const c of day.courses) {
+      const w = new WinCourseInput();
+      w.id = c.id;
+      w.timeStr = c.timeStr;
+      inputs.push(w);
+    }
+    const entries = entriesOfCourses(inputs, TWODAY_ROW_VP);
+    const r = new WindowResult();
+    if (this.scrollEnabled === 1 || this.semesterStatus !== 0 || entries.length === 0) {
+      // 滚动开 / 学期外 / 无课列 → 全量行 + 计数 0 (Android wins=null 同档)
+      r.visible = entries;
+      this.winMemo.set(key, r);
+      return r;
+    }
+    const result = fixedWindow(entries, this.colH,
+      day.isToday ? WindowMode.TIME_WINDOW : WindowMode.HEAD,
+      nowMin, 0, FOOTER_H_DP);
+    this.winMemo.set(key, result);
+    return result;
+  }
+  /** 窗内课程 — 平铺行 ids 展开保序过滤 (鸿蒙平铺模型) */
+  private colCourses(day: TwoDayItem, colIdx: number): TwoDayCourseItem[] {
+    const win = this.twoDayWindowCol(day, colIdx);
+    const keep: Map<number, TwoDayCourseItem> = new Map();
+    for (const c of day.courses) {
+      keep.set(c.id, c);
+    }
+    const out: TwoDayCourseItem[] = [];
+    for (const row of win.visible) {
+      for (const id of row.ids) {
+        const found = keep.get(id);
+        if (found !== undefined) {
+          out.push(found);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** ALL_DONE 列 (Android statusByCol) — 仅今天列可能出现 */
+  private allDoneCol(day: TwoDayItem, colIdx: number): boolean {
+    return day.isToday ? this.twoDayWindowCol(day, colIdx).status === WindowStatus.ALL_DONE : false;
+  }
+  /** 「+N」胶囊计数 — 窗尾之后隐藏课程数 (Android footerTexts) */
+  private hiddenCol(day: TwoDayItem, colIdx: number): number {
+    return this.twoDayWindowCol(day, colIdx).hiddenAheadCourses;
   }
 
   private parseDays(): TwoDayItem[] {
@@ -1545,6 +1661,7 @@ export struct TwoDayWidgetCard {
   private schemePrimary(): string { return this.parseScheme()['primary'] || '#6750A4'; }
   private schemeOnSurface(): string { return this.parseScheme()['onSurface'] || '#1C1B1F'; }
   private schemeOnSurfaceVariant(): string { return this.parseScheme()['onSurfaceVariant'] || '#79747E'; }
+  private schemeSurfaceVariant(): string { return this.parseScheme()['surfaceVariant'] || '#E7E0EC'; }
 
   /** 课程块文字色 — 按底色亮度自适应 (对齐 Android CourseColorUtil.textColorOn) */
   private courseTextColor(bg: string): string {

@@ -585,6 +585,7 @@
     {"name": "semester_ended", "value": "El semestre terminó"},
     {"name": "semester_not_started", "value": "El semestre aún no comienza"},
     {"name": "semester_out_of_range", "value": "La fecha actual está fuera del rango del semestre"},
+    {"name": "wc_today_semester_out_hint", "value": "Fuera del rango del semestre: las clases son solo de referencia"},
     {"name": "settings_appearance_workday_visible", "value": "No atenuar los días laborables compensatorios"},
     {"name": "settings_display_mode", "value": "Visualización de hora"},
     {"name": "settings_display_node_sub", "value": "Todos los cursos muestran \\\"Período N\\\""},

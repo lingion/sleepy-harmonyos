@@ -585,6 +585,7 @@
     {"name": "semester_ended", "value": "学期は終了しました"},
     {"name": "semester_not_started", "value": "学期はまだ始まっていません"},
     {"name": "semester_out_of_range", "value": "現在は学期の範囲外です"},
+    {"name": "wc_today_semester_out_hint", "value": "学期範囲外のため、授業は参考です"},
     {"name": "settings_appearance_workday_visible", "value": "振替出勤日は薄く表示しない"},
     {"name": "settings_display_mode", "value": "時間表示"},
     {"name": "settings_display_node_sub", "value": "すべての授業を「第N時限」と表示"},
