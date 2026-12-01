@@ -985,6 +985,16 @@
     {"name": "format_ics_example", "value": "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Calculus\nLOCATION:A101\nDESCRIPTION:第1 - 2節\\nA101\\nJohn\nDTSTART:20260907T010000Z\nDTEND:20260907T015500Z\nRRULE:FREQ=WEEKLY;UNTIL=20261227T010000Z\nEND:VEVENT\nEND:VCALENDAR"},
     {"name": "format_csv_example", "value": "course,teacher,room,weekday,period,weeks,type,start time,end time,custom time\nCalculus,John,A101,Monday,1-2,1-16,weekly,08:00,08:45,\nEvening class,Mary,C301,3,11-12,1-16,weekly,20:50,22:00,yes\nEnglish,Lee,B202,3,3-4,1-16,odd,,,"},
     {"name": "format_html_example", "value": "<table>\n<tr><td>course</td><td>teacher</td><td>room</td><td>weekday</td><td>period</td><td>weeks</td><td>start time</td><td>end time</td><td>custom time</td></tr>\n<tr><td>Calculus</td><td>John</td><td>A101</td><td>1</td><td>1-2</td><td>1-16</td><td>08:00</td><td>08:45</td><td></td></tr>\n<tr><td>Evening class</td><td>Mary</td><td>C301</td><td>3</td><td>11-12</td><td>1-16</td><td>20:50</td><td>22:00</td><td>yes</td></tr>\n</table>"},
-    {"name": "format_plain_example", "value": "#sleepy-v1\nT私の時間割|2026-03-02|20|12\nNd\nC高等数学A|1|1-2|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC体育|4|5-6|3-4定||||||\nC晚课|3|11-12|1-16|李四|C301|||20:50-22:00|\nC影视鉴赏|7|6|10-16双||||||"}
+    {"name": "format_plain_example", "value": "#sleepy-v1\nT私の時間割|2026-03-02|20|12\nNd\nC高等数学A|1|1-2|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC体育|4|5-6|3-4定||||||\nC晚课|3|11-12|1-16|李四|C301|||20:50-22:00|\nC影视鉴赏|7|6|10-16双||||||"},
+    {"name": "import_drafts", "value": "インポート下書き"},
+    {"name": "import_drafts_empty", "value": "保存されたインポート下書きはありません"},
+    {"name": "import_draft_restore", "value": "下書きを復元"},
+    {"name": "import_draft_delete", "value": "下書きを削除"},
+    {"name": "import_draft_saved_at", "value": "保存日時: %1$s"},
+    {"name": "jw_import_exit_title", "value": "インポートを終了しますか？"},
+    {"name": "jw_import_exit_message", "value": "インポートはまだ完了していません。下書きを保存して後で続行できます。"},
+    {"name": "jw_import_exit_continue", "value": "続ける"},
+    {"name": "jw_import_exit_keep_draft", "value": "下書き保存"},
+    {"name": "jw_import_exit_delete_draft", "value": "下書き削除"}
   ]
 }

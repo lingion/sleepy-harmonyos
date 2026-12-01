@@ -985,6 +985,16 @@
     {"name": "format_ics_example", "value": "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:高等數學\nLOCATION:A101\nDESCRIPTION:第1 - 2節\\nA101\\n張三\nDTSTART:20260907T010000Z\nDTEND:20260907T015500Z\nRRULE:FREQ=WEEKLY;UNTIL=20261227T010000Z\nEND:VEVENT\nEND:VCALENDAR"},
     {"name": "format_csv_example", "value": "課程名,教師,教室,星期,節次,週次,類型,開始時間,結束時間,自訂時間\n高等數學,張三,A101,週一,1-2,1-16,每週,08:00,08:45,\n晚課,李四,C301,3,11-12,1-16,每週,20:50,22:00,是\n大學英語,王五,B202,3,3-4,1-16,單週,,,"},
     {"name": "format_html_example", "value": "<table>\n<tr><td>課程名</td><td>教師</td><td>教室</td><td>星期</td><td>節次</td><td>週次</td><td>開始時間</td><td>結束時間</td><td>自訂時間</td></tr>\n<tr><td>高等數學</td><td>張三</td><td>A101</td><td>1</td><td>1-2</td><td>1-16</td><td>08:00</td><td>08:45</td><td></td></tr>\n<tr><td>晚課</td><td>李四</td><td>C301</td><td>3</td><td>11-12</td><td>1-16</td><td>20:50</td><td>22:00</td><td>是</td></tr>\n</table>"},
-    {"name": "format_plain_example", "value": "#sleepy-v1\nT我的課表|2026-03-02|20|12\nNd\nC高等數學A|1|1-2|1-16|張三|A101||||\nC大學英語|2|3-4|1-15單|李四|C301||||\nC體育|4|5-6|3-4定||||||\nC晚課|3|11-12|1-16|李四|C301|||20:50-22:00|\nC影視鑑賞|7|6|10-16雙||||||"}
+    {"name": "format_plain_example", "value": "#sleepy-v1\nT我的課表|2026-03-02|20|12\nNd\nC高等數學A|1|1-2|1-16|張三|A101||||\nC大學英語|2|3-4|1-15單|李四|C301||||\nC體育|4|5-6|3-4定||||||\nC晚課|3|11-12|1-16|李四|C301|||20:50-22:00|\nC影視鑑賞|7|6|10-16雙||||||"},
+    {"name": "import_drafts", "value": "匯入草稿"},
+    {"name": "import_drafts_empty", "value": "目前沒有已儲存的匯入草稿"},
+    {"name": "import_draft_restore", "value": "恢復草稿"},
+    {"name": "import_draft_delete", "value": "刪除草稿"},
+    {"name": "import_draft_saved_at", "value": "儲存於 %1$s"},
+    {"name": "jw_import_exit_title", "value": "退出匯入？"},
+    {"name": "jw_import_exit_message", "value": "目前匯入尚未完成，退出後可以保留草稿供稍後繼續。"},
+    {"name": "jw_import_exit_continue", "value": "繼續匯入"},
+    {"name": "jw_import_exit_keep_draft", "value": "保留草稿"},
+    {"name": "jw_import_exit_delete_draft", "value": "刪除草稿"}
   ]
 }

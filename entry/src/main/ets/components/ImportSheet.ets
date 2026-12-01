@@ -16,8 +16,12 @@ import { WakeUpColorScheme, SleepyThemeContext, colors } from '../theme/Theme';
 import { parseSchedule, ParseResult } from '../parser/ScheduleParser';
 import { ParsedPeriodTable } from '../parser/SleepyNativeParser';
 import { CourseSelectionSheet, CourseSelectionResult } from './CourseSelectionSheet';
+import { ImportDraftSheet, ImportDraftItem } from './ImportDraftSheet';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { pasteboard } from '@kit.BasicServicesKit';
+import { router } from '@kit.ArkUI';
+import { JwImportDraftCodec, JwImportDraftSnapshot } from '../jw/JwImportDraft';
+import { ImportDraftEntity } from '../model/ImportDraftData';
 
 /** 导入模式 — 对齐 Android ImportApplyMode (五模式) */
 enum ImportApplyMode { NEW_TABLE, REPLACE_CURRENT, APPEND_NON_CONFLICT, APPEND_AS_NEW, APPEND_ALL }
@@ -77,6 +81,10 @@ export struct ImportSheet {
   @State inputText: string = '';
   /** 格式详情弹窗当前展示的格式 — 对齐 Android detailFormat (null = 关闭) */
   @State detailFormat: ImportFormat | null = null;
+  /** 草稿箱开关 — 对齐 Android showDrafts */
+  @State showDrafts: boolean = false;
+  /** 草稿列表 — 对齐 Android drafts (MainActivity observeAll 订阅) */
+  @State drafts: ImportDraftItem[] = [];
   @State loading: boolean = false;
   @State errorMsg: string = '';
   @State preview: ImportPreview | null = null;
@@ -133,6 +141,7 @@ export struct ImportSheet {
       // 页面创建时就带着外部文本(@Watch 不触发初始值, 这里补一次) → 直接解析进导入预览
       this.buildPreview(this.externalText);
     }
+    this.reloadDrafts();
   }
 
   /**
@@ -364,6 +373,52 @@ export struct ImportSheet {
       console.error('ImportSheet: importFile failed', e);
       this.errorMsg = e instanceof Error ? e.message : String(e);
     } finally { this.loading = false; }
+  }
+
+  // ════════════════ 导入草稿箱 — 对齐 Android ImportSheet 草稿入口 + MainActivity 装配 ════════════════
+
+  /** 载入草稿列表 — 对齐 Android MainActivity: observeAll → JwImportDraftCodec.fromJson 映射 */
+  async reloadDrafts(): Promise<void> {
+    try {
+      const repo = new ScheduleRepository(await SleepyDatabase.init(getContext(this)));
+      const entities: ImportDraftEntity[] = await repo.getAllImportDrafts();
+      const items: ImportDraftItem[] = [];
+      const coursesLabel: string =
+        getContext(this).resourceManager.getStringSync($r('app.string.import_courses'));
+      for (const entity of entities) {
+        const snapshot: JwImportDraftSnapshot | null = JwImportDraftCodec.fromJson(entity.payloadJson);
+        if (snapshot === null) {
+          continue;
+        }
+        const item: ImportDraftItem = {
+          id: entity.id,
+          name: snapshot.tableName.trim().length > 0 ? snapshot.tableName : snapshot.school.name,
+          details: `${snapshot.courses.length} ${coursesLabel}`
+        };
+        items.push(item);
+      }
+      this.drafts = items;
+    } catch (e) {
+      console.error('ImportSheet: reloadDrafts failed', e);
+    }
+  }
+
+  /** 恢复草稿 — 对齐 Android onRestoreDraft: 带 EXTRA_DRAFT_ID 进教务导入流程 */
+  private restoreDraft(id: string): void {
+    this.showDrafts = false;
+    if (this.onDismiss) this.onDismiss();
+    router.pushUrl({ url: 'pages/imports/JwImportPage', params: { draftId: id } });
+  }
+
+  /** 删除草稿 — 对齐 Android onDeleteDraft */
+  private async deleteDraft(id: string): Promise<void> {
+    try {
+      const repo = new ScheduleRepository(await SleepyDatabase.init(getContext(this)));
+      await repo.deleteImportDraft(id);
+      await this.reloadDrafts();
+    } catch (e) {
+      console.error('ImportSheet: deleteDraft failed', e);
+    }
   }
 
   /** 用户在预览框选了模式 → 弹二次确认 */
@@ -738,6 +793,17 @@ export struct ImportSheet {
             onDismiss: () => { this.onCourseSelectionDismissed(); }
           });
         }
+        // 导入草稿箱 — 对齐 Android ImportDraftSheet (showDrafts 时挂载)
+        if (this.showDrafts) {
+          ImportDraftSheet({
+            visible: true,
+            drafts: this.drafts,
+            isDark: this.isDark,
+            onRestore: (id: string) => { this.restoreDraft(id); },
+            onDelete: (id: string) => { this.deleteDraft(id); },
+            onDismiss: () => { this.showDrafts = false; }
+          });
+        }
       }
     }
     .width('100%').height('100%').backgroundColor('#40000000').alignContent(Alignment.Bottom);
@@ -747,12 +813,24 @@ export struct ImportSheet {
   @Builder
   SheetBody() {
     Column() {
-      // Header — cmp_import_sheet_title + cmp_import_flow_hint
+      // Header — cmp_import_sheet_title + 草稿箱图标(Inventory2 同位) + 关闭
       Row() {
         Text($r('app.string.cmp_import_sheet_title')).fontSize(20).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
+        // 草稿箱 — 对齐 Android 标题栏 Inventory2 IconButton (2026-09-16 用户: 带盖收纳箱)
+        Row() {
+          SymbolGlyph($r('sys.symbol.doc_text')).fontSize(18)
+            .fontColor([colors(this.isDark).onPrimaryContainer]);
+        }
+        .width(40).height(40).borderRadius(20)
+        .backgroundColor(colors(this.isDark).primaryContainer)
+        .justifyContent(FlexAlign.Center)
+        .onClick(() => {
+          this.reloadDrafts().then(() => { this.showDrafts = true; });
+        });
         Image($r('sys.symbol.xmark')).width(24).height(24).fillColor(colors(this.isDark).onSurfaceVariant)
-          .onClick(() => { if (this.onDismiss) this.onDismiss(); });
+          .onClick(() => { if (this.onDismiss) this.onDismiss(); })
+          .margin({ left: 12 });
       }.padding(20);
       Text($r('app.string.cmp_import_flow_hint')).fontSize(13)
         .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 20, bottom: 12 });

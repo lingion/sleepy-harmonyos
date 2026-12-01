@@ -985,6 +985,16 @@
     {"name": "format_ics_example", "value": "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Calculus\nLOCATION:A101\nDESCRIPTION:第1 - 2节\\nA101\\nJohn\nDTSTART:20260907T010000Z\nDTEND:20260907T015500Z\nRRULE:FREQ=WEEKLY;UNTIL=20261227T010000Z\nEND:VEVENT\nEND:VCALENDAR"},
     {"name": "format_csv_example", "value": "course,teacher,room,weekday,period,weeks,type,start time,end time,custom time\nCalculus,John,A101,Monday,1-2,1-16,weekly,08:00,08:45,\nEvening class,Mary,C301,3,11-12,1-16,weekly,20:50,22:00,yes\nEnglish,Lee,B202,3,3-4,1-16,odd,,,"},
     {"name": "format_html_example", "value": "<table>\n<tr><td>course</td><td>teacher</td><td>room</td><td>weekday</td><td>period</td><td>weeks</td><td>start time</td><td>end time</td><td>custom time</td></tr>\n<tr><td>Calculus</td><td>John</td><td>A101</td><td>1</td><td>1-2</td><td>1-16</td><td>08:00</td><td>08:45</td><td></td></tr>\n<tr><td>Evening class</td><td>Mary</td><td>C301</td><td>3</td><td>11-12</td><td>1-16</td><td>20:50</td><td>22:00</td><td>yes</td></tr>\n</table>"},
-    {"name": "format_plain_example", "value": "#sleepy-v1\nTMy timetable|2026-03-02|20|12\nNd\nC高等数学A|1|1-2|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC体育|4|5-6|3-4定||||||\nC晚课|3|11-12|1-16|李四|C301|||20:50-22:00|\nC影视鉴赏|7|6|10-16双||||||"}
+    {"name": "format_plain_example", "value": "#sleepy-v1\nTMy timetable|2026-03-02|20|12\nNd\nC高等数学A|1|1-2|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC体育|4|5-6|3-4定||||||\nC晚课|3|11-12|1-16|李四|C301|||20:50-22:00|\nC影视鉴赏|7|6|10-16双||||||"},
+    {"name": "import_drafts", "value": "Import drafts"},
+    {"name": "import_drafts_empty", "value": "No saved import drafts"},
+    {"name": "import_draft_restore", "value": "Restore draft"},
+    {"name": "import_draft_delete", "value": "Delete draft"},
+    {"name": "import_draft_saved_at", "value": "Saved %1$s"},
+    {"name": "jw_import_exit_title", "value": "Exit import?"},
+    {"name": "jw_import_exit_message", "value": "This import is not finished. You can keep a draft and continue later."},
+    {"name": "jw_import_exit_continue", "value": "Continue"},
+    {"name": "jw_import_exit_keep_draft", "value": "Keep draft"},
+    {"name": "jw_import_exit_delete_draft", "value": "Delete draft"}
   ]
 }
