@@ -27,6 +27,22 @@ import { SleepyThemeContext, WakeUpColorScheme, SleepyTypography } from '../../t
 import { SchoolEntry, JwSgAssetBridge, quoteJsString } from '../../jw/JwSgAssetBridge';
 import { JwSgAssetInteraction, SgDialogSnapshot, SG_KIND_PROMPT,
   SG_KIND_SELECTION } from '../../jw/JwSgAssetInteraction';
+import { scriptForTreewise } from '../../jw/JwTreewiseJsonCapture';
+import { scriptForPaged } from '../../jw/JwPagedSchoolCapture';
+import { scriptForJson } from '../../jw/JwJsonSchoolCapture';
+import { scriptForBuaa } from '../../jw/JwBuaaCapture';
+import { scriptForUstc } from '../../jw/JwUstcCapture';
+import { FETCH_JS as FDU_FETCH_JS } from '../../jw/JwFduCapture';
+import { scriptForSchoolApi } from '../../jw/JwSchoolApiCapture';
+import { WISEDU_FETCH_JS, NUIT_FETCH_JS, KUST_FETCH_JS, NEU_FETCH_JS,
+  YETHAN_FETCH_JS, CQU_FETCH_JS, CHAOXING_FETCH_JS, QZ_APP_FETCH_JS,
+  BOYA_PP_FETCH_JS, WHUT_FETCH_JS, EAMS5_FETCH_JS, CLASSIC_EAMS_FETCH_JS,
+  BJTU_FETCH_JS, SEU_WISEDU_PATCH } from '../../jw/JwLoginFetchJs';
+import { shouldUseZfNewFetch, scopeJwFetchScript } from '../../jw/JwFetchRouting';
+import { ZF_NEW_FETCH_JS } from '../../jw/JwZfNewFetchJs';
+import { CF_NEW_FETCH_JS } from '../../jw/JwCfNewFetchJs';
+import { FETCH_JS as AHU_FETCH_JS } from '../../jw/JwAhuCapture';
+import { eams5PathPrefixFor, EAMS5_PREFIX_PLACEHOLDER } from '../../jw/Eams5PathPrefix';
 
 // Android JwWebViewLoginScreen.kt:93/96 — sg_asset 专用超时: 拾光适配脚本逐周
 // 请求可达 60s+, 20s 闸会误杀慢部署; 普通抓取保持 20s。
@@ -66,79 +82,6 @@ class SslProceedWebModifier implements AttributeModifier<WebAttribute> {
 }
 
 // ─── Wisedu Fetch JS（完整保留原 Kotlin 逻辑）───────
-const WISEDU_FETCH_JS = `
-(function(){
-  try {
-    if (location.href.indexOf('/jwapp/') < 0) {
-      window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false, err:'请先登录并进入教务系统课表页面再点导入'}));
-      return;
-    }
-    fetch('/jwapp/sys/wdkb/*default/index.do', {credentials:'include'})
-    .then(function(){
-      return fetch('/jwapp/sys/wdkb/modules/jshkcb/dqxnxq.do', {
-        method:'POST',
-        headers:{'X-Requested-With':'XMLHttpRequest'},
-        credentials:'include'
-      });
-    })
-    .then(function(r){ return r.json(); })
-    .then(function(d){
-      var xnxq = '';
-      try { xnxq = d.datas.dqxnxq.rows[0].DM; } catch(e) {}
-      if (!xnxq) throw new Error('无法获取当前学期');
-      return fetch('/jwapp/sys/wdkb/modules/xskcb/xskcb.do', {
-        method:'POST',
-        headers:{'Content-Type':'application/x-www-form-urlencoded','X-Requested-With':'XMLHttpRequest'},
-        body:'XNXQDM='+encodeURIComponent(xnxq),
-        credentials:'include'
-      }).then(function(r){ return r.text().then(function(txt){
-        return {xnxq:xnxq, txt:txt};
-      });});
-    })
-    .then(function(o){
-      var periods = [];
-      try {
-        var nodes = document.querySelectorAll('[class*="jc"],[class*="jcdm"],[class*="jcbz"],[id*="node"],[id*="jc"]');
-        var seen = {};
-        for (var i = 0; i < nodes.length; i++) {
-          var txt = (nodes[i].innerText || nodes[i].textContent || '').trim();
-          var m = txt.match(/^([0-9]{1,2})[:\\s]+([0-2]?[0-9]:[0-5][0-9])[~～-]([0-2]?[0-9]:[0-5][0-9])$/);
-          if (m && !seen[m[1]]) {
-            seen[m[1]] = true;
-            periods.push({node:parseInt(m[1],10), start:m[2], end:m[3]});
-          }
-        }
-        if (periods.length === 0) {
-          var allText = document.body.innerText || '';
-          var re = /([0-9]{1,2})[:\\s]\\s*([0-2]?[0-9]:[0-5][0-9])[~～-]([0-2]?[0-9]:[0-5][0-9])/g;
-          var mm;
-          while ((mm = re.exec(allText)) !== null) {
-            var n = parseInt(mm[1], 10);
-            if (n >= 1 && n <= 20 && !seen[n]) {
-              seen[n] = true;
-              periods.push({node:n, start:mm[2], end:mm[3]});
-            }
-          }
-        }
-        periods.sort(function(a,b){ return a.node - b.node; });
-      } catch(e) { periods = []; }
-      window.__sleepyBridge.onWiseduResult(JSON.stringify({
-        ok:true,
-        data:o.txt,
-        xnxq:o.xnxq,
-        periods:periods
-      }));
-    })
-    .catch(function(e){
-      window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false, err:String(e)}));
-    });
-  } catch(err) {
-    window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false, err:String(err)}));
-  }
-})();
-`;
-
-// ─── 普通 HTML 抓取 JS（完整保留原 Kotlin 逻辑）─────
 const CAPTURE_HTML_JS = `
 (function() {
     try {
@@ -170,6 +113,8 @@ export struct JwWebViewLoginScreen {
   @State progress: number = 0;
   @State isWebReady: boolean = false;
   @State webError: string = '';
+  /** Android wv.url 等价 — onPageBegin 持续跟踪, 路由链用 (AHU/zf_new 判定)。 */
+  private currentUrl: string = '';
   private isEmulator: boolean = false;
   private webController: webview.WebviewController = new webview.WebviewController();
   // ── sg_asset 分支状态(Android JwWebViewLoginScreen.kt:167-178 字段映射)──
@@ -471,6 +416,23 @@ export struct JwWebViewLoginScreen {
 
     promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_fetching')) });
 
+    const schoolType: string = this.school.type ?? '';
+
+    // ── 协议级 fetch 路由链 (Android capture bar JwWebViewLoginScreen.kt:612-830 同序同构) ──
+    const treewise: string | null = scriptForTreewise(schoolType);
+    if (treewise !== null) { this.evaluateFetch(treewise, FETCH_TIMEOUT_MS); return; }
+    const paged: string | null = scriptForPaged(schoolType);
+    if (paged !== null) { this.evaluateFetch(paged, 65000); return; }
+    const jsonSchool: string | null = scriptForJson(schoolType);
+    if (jsonSchool !== null) { this.evaluateFetch(jsonSchool, 65000); return; }
+    const buaaScript: string | null = scriptForBuaa(schoolType);
+    if (buaaScript !== null) { this.evaluateFetch(buaaScript, FETCH_TIMEOUT_MS); return; }
+    const ustcScript: string | null = scriptForUstc(schoolType);
+    if (ustcScript !== null) { this.evaluateFetch(ustcScript, FETCH_TIMEOUT_MS); return; }
+    if (this.school.type === JwProtocol.TYPE_FDU) { this.evaluateFetch(FDU_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    const schoolApi: string | null = scriptForSchoolApi(schoolType);
+    if (schoolApi !== null) { this.evaluateFetch(schoolApi, FETCH_TIMEOUT_MS); return; }
+    
     // sg_asset (拾光适配脚本通用通路, 上游 shiguang_warehouse MIT):
     // 按 vendor manifest 取该校拾光 JS, 前置桥接 shim 后整段 evaluate。
     // 解码唯一落点 = JwSgAssetParser (shim 只传输)。脚本可跑数十秒,
@@ -509,16 +471,57 @@ export struct JwWebViewLoginScreen {
       return;
     }
 
-    // wisedu (金智 jwapp)：课表数据在 JSON API 不在页面 HTML，改用 fetch 拿 JSON
+    // wisedu (金智 jwapp)：课表在 JSON API — 预算 + captureId 封装注入 (Android 697-699 同构)
     if (this.school.type === JwProtocol.TYPE_WISEDU) {
-      try {
-        this.webController.runJavaScript(WISEDU_FETCH_JS);
-      } catch (e) {
-        console.error('[JwWebView] runJavaScript wisedu failed: ' + e);
-      }
+      this.evaluateFetch(WISEDU_FETCH_JS, FETCH_TIMEOUT_MS);
       return;
     }
 
+    if (this.school.type === JwProtocol.TYPE_NEU) { this.evaluateFetch(NEU_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // 东南大学 (ehall.seu.edu.cn/jwapp 网关): WISEDU 模板双字面替换 (Android 700-714 同构)。
+    if (this.school.type === JwProtocol.TYPE_SEU) {
+      const seuJs: string = WISEDU_FETCH_JS
+        .split("var pathOk = location.pathname.indexOf('/jwapp/') >= 0;").join(
+          "var pathOk = location.pathname.indexOf('/jwapp/') >= 0 || location.hostname.toLowerCase() === 'ehall.seu.edu.cn';")
+        .split("var selects = document.querySelectorAll('select');").join(SEU_WISEDU_PATCH);
+      this.evaluateFetch(seuJs, FETCH_TIMEOUT_MS);
+      return;
+    }
+    if (this.school.type === JwProtocol.TYPE_NUIT) { this.evaluateFetch(NUIT_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    if (this.school.type === JwProtocol.TYPE_KUST) { this.evaluateFetch(KUST_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // SWJTU YETHAN 逐专平台: cookie 取 ytoken (getItem 兜底), 同源 GET 课表 JSON; 不发送采集包中的真实 token。
+    if (this.school.type === JwProtocol.TYPE_YETHAN) { this.evaluateFetch(YETHAN_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // CQU (重庆大学门户): JS 桥 fetch 四个 REST API, Bearer token 取自 localStorage。
+    if (this.school.type === JwProtocol.TYPE_CQU) { this.evaluateFetch(CQU_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // 新青果 NTSS: FullCalendar getCalendarWeekDatas JSON, 逐周并行 POST 1..22 周合并 (cf_new)。
+    if (this.school.type === JwProtocol.TYPE_CF_NEW) { this.evaluateFetch(CF_NEW_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // WHUT: 金智 jwapp 变体 — kcbcxby 微应用三段 fetch。
+    if (this.school.type === JwProtocol.TYPE_WHUT) { this.evaluateFetch(WHUT_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // 超星综合教务: getMenuList 取学期 → queryKbForGrdb 个人课表 → getZclistByXnxq 节次时间。
+    if (this.school.type === JwProtocol.TYPE_CHAOXING) { this.evaluateFetch(CHAOXING_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // 博雅研究生平台: term 列表取学期+开学日 → setting/current 节次时间 → 逐周 byStudent。
+    if (this.school.type === JwProtocol.TYPE_BOYA_PP) { this.evaluateFetch(BOYA_PP_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // 强智移动教务 SPA: serverconfig.json 发现 ApiUrl + sessionStorage.Token POST 课表。
+    if (this.school.type === JwProtocol.TYPE_QZ_APP) { this.evaluateFetch(QZ_APP_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // 北交大 AA 平台 (issue #19): /course_selection/ 双端点 HTML 拼组合源, JwBjtuParser 切段。
+    if (this.school.type === JwProtocol.TYPE_BJTU) { this.evaluateFetch(BJTU_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // NBCC 经典正方 EAMS 形态B: enableFetch 恒 false 的 48 校零影响。
+    if (this.school.type === JwProtocol.TYPE_CLASSIC_EAMS && this.school.enableFetch) { this.evaluateFetch(CLASSIC_EAMS_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // 合工大 EAMS5: 四段 fetch; supwisdom 前缀按校推断; 安大自建新教务走 AHU 变体。
+    if (this.school.type === JwProtocol.TYPE_EAMS5) {
+      const prefix: string = eams5PathPrefixFor(this.school.url);
+      const hasAhu: boolean = this.school.url.toLowerCase().indexOf('ahu.edu.cn') >= 0 ||
+        this.currentUrl.toLowerCase().indexOf('ahu.edu.cn') >= 0;
+      const js5: string = hasAhu ? AHU_FETCH_JS : EAMS5_FETCH_JS;
+      this.evaluateFetch(js5.split(EAMS5_PREFIX_PLACEHOLDER).join(prefix), FETCH_TIMEOUT_MS);
+      return;
+    }
+    // T5: 新版正方 — WebView 内 fetch kbList JSON (显式 zf_new 或 /jwglxt/ 或 /kbcx/ 或 WebVPN 重写)。
+    if (shouldUseZfNewFetch(schoolType, this.currentUrl)) {
+      this.evaluateFetch(ZF_NEW_FETCH_JS, FETCH_TIMEOUT_MS);
+      return;
+    }
+    
     // 普通 HTML 抓取 — 使用 runJavaScript 返回 Promise<string>
     // SDK 验证: runJavaScript(script: string): Promise<string>
     try {
@@ -569,10 +572,15 @@ export struct JwWebViewLoginScreen {
       }
     }
     try {
-      this.webController.runJavaScript(js);
+      this.webController.runJavaScript(sgAsset ? js : scopeJwFetchScript(js, captureId));
     } catch (e) {
       console.error('[JwWebView] runJavaScript fetch failed: ' + e);
     }
+  }
+
+  /** 路由链默认入口 — 默认 20s 预算 + 自动 captureId (Android evaluateFetchWithTimeout 默认参数)。 */
+  private evaluateFetch(js: string, timeoutMs: number): void {
+    this.evaluateFetchWithTimeout(js, timeoutMs, util.generateRandomUUID(false), false);
   }
 
   build() {
@@ -642,6 +650,7 @@ export struct JwWebViewLoginScreen {
           // SDK 验证: onPageBegin(callback: Callback<OnPageBeginEvent>), event.url: string
           .onPageBegin((event) => {
             if (event) {
+          this.currentUrl = event.url;
               console.log(`[JwWebView] onPageBegin url=${event.url}`);
             }
             // Android onPageStarted (JwWebViewLoginScreen.kt:873):
