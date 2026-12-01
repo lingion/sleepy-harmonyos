@@ -17,6 +17,7 @@ import {
   AGENDA_EXTRA_DATE, subscribeDeepLink, takePendingDeepLink
 } from '../entryability/CardDeepLink';
 import { dismissUpdateNotice, openReleasePage } from '../utils/UpdateNotifier';
+import { withAlpha } from '../utils/HolidayGrey';
 
 @Entry
 @Component
@@ -30,6 +31,8 @@ struct MainPage {
   @StorageProp('sleepy_update_notice_visible') updateNoticeVisible: boolean = false;
   /** 横幅展示的新版本号 — UpdateNotifier 写入 (形如 1.2.3, 不带 v 前缀) */
   @StorageProp('sleepy_update_available_version') updateAvailableVersion: string = '';
+  /** 宽屏双栏态 — 容器宽 >= 600vp 时启用 (Android WindowWidthSizeClass 非 Compact 阈值) */
+  @State isWideScreen: boolean = false;
   private navItems: NavItem[] = MainPage.createNavItems();
   /** 深链退订函数 */
   private unsubscribeDeepLink: (() => void) | null = null;
@@ -274,13 +277,198 @@ struct MainPage {
   }
 
   /**
+   * 宽屏右半区当前页签 — Android SleepyNavHost.kt:433 effectiveRightTab 派生:
+   * 当前在课表页签时右半区派生为今日, 否则右半区跟随当前页签。
+   */
+  private effectiveRightTab(): number {
+    return this.selectedIndex === 0 ? 1 : this.selectedIndex;
+  }
+
+  /**
+   * 宽屏双栏 (Master-Detail) — 完整翻译 SleepyNavHost.kt:426-584 非 Compact 分支:
+   *   左 50% = SchedulePage 永久固定; 右 50% = 今日/课表管理/我的 (跟用户切 rail 项);
+   *   Rail: 当前选中的页签跟课表组合成跑道胶囊(强高亮 primaryContainer), 其余两个普通单图标;
+   *   两侧圆角 16 surfaceContainerLow, 中间 12vp 暗沟槽 (Android SleepyNavHost.kt:561-568)。
+   */
+  @Builder
+  wideScreenLayout() {
+    Row() {
+      this.navigationRailBuilder();
+      Row() {
+        // 左: 课表永久固定 (Android SleepyNavHost.kt:549-560)
+        Column() {
+          SchedulePage({ onGoManage: (): void => { this.selectedIndex = 2; } });
+        }
+        .layoutWeight(1)
+        .height('100%')
+        .borderRadius(16)
+        .backgroundColor(colors(this.isDark).surfaceContainerLow)
+        .clip(true)
+
+        // 12vp 沟槽 — 背景即 background, 左右各 16 间距 (Android spacedBy(16) + 12dp Box)
+        Column()
+          .width(12)
+          .height('100%')
+          .backgroundColor(colors(this.isDark).background)
+          .margin({ left: 16, right: 16 })
+
+        // 右: 今日/课表管理/我的 (Android RightHalfContent, SleepyNavHost.kt:781-871)
+        Column() {
+          this.rightPane();
+        }
+        .layoutWeight(1)
+        .height('100%')
+        .borderRadius(16)
+        .backgroundColor(colors(this.isDark).surfaceContainerLow)
+        .clip(true)
+      }
+      .layoutWeight(1)
+      .height('100%')
+      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+    }
+    .width('100%')
+    .layoutWeight(1)
+  }
+
+  /** 右半区内容 — Android RightHalfContent: 今日/课表管理/我的三页分发 (else 分支回落今日) */
+  @Builder
+  rightPane() {
+    if (this.effectiveRightTab() === 1) {
+      TodayPage();
+    } else if (this.effectiveRightTab() === 2) {
+      ManagementPage({
+        onImportRequested: (): void => { router.pushUrl({ url: 'pages/imports/JwImportPage' }); },
+        onCreateRequested: (tableId: number): void => { router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: tableId } }); },
+        onManualAddRequested: (tableId: number): void => { router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: tableId } }); },
+        onEditRequested: (tableId: number): void => { router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: tableId } }); }
+      });
+    } else if (this.effectiveRightTab() === 3) {
+      MinePage();
+    } else {
+      TodayPage();
+    }
+  }
+
+  /**
+   * NavigationRail — Android SleepyNavHost.kt:442-533:
+   * 当前选中的页签与课表合成跑道胶囊(强高亮), 其余两个普通 NavigationRailItem 单图标;
+   * 我的项带更新提醒红点 (updateNoticeVisible), 三种导航形态共用同一状态。
+   */
+  @Builder
+  navigationRailBuilder() {
+    Column({ space: 4 }) {
+      if (this.effectiveRightTab() === 1) {
+        this.railCapsule(1);
+      } else {
+        this.railPlain(1, false);
+      }
+      if (this.effectiveRightTab() === 2) {
+        this.railCapsule(2);
+      } else {
+        this.railPlain(2, false);
+      }
+      if (this.effectiveRightTab() === 3) {
+        this.railCapsule(3);
+      } else {
+        this.railPlain(3, this.updateNoticeVisible);
+      }
+    }
+    .width(80)
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(colors(this.isDark).background)
+  }
+
+  /**
+   * 跑道胶囊导航项 — CombinedRailItem (SleepyNavHost.kt:704-756):
+   * 56 宽全圆角胶囊, 上下两半各塞图标, 中线分隔; 选中整组强高亮 primaryContainer;
+   * 底半图标右上角可带 7 红点 (我的 + 更新提醒可见时)。
+   */
+  @Builder
+  railCapsule(slot: number) {
+    Column() {
+      Column() {
+        Stack() {
+          Image(this.navItems[0].icon)
+            .width(22).height(22)
+            .fillColor(colors(this.isDark).onPrimaryContainer);
+        }
+        .width(28)
+        .height(28)
+
+        Row()
+          .height(0.5)
+          .width(36)
+          .backgroundColor(withAlpha(colors(this.isDark).onSurfaceVariant, 0.3))
+          .margin({ left: 10, right: 10 })
+
+        Stack() {
+          Image(this.navItems[slot].icon)
+            .width(22).height(22)
+            .fillColor(colors(this.isDark).onPrimaryContainer);
+          if (slot === 3 && this.updateNoticeVisible) {
+            Row()
+              .width(7)
+              .height(7)
+              .borderRadius(4)
+              .backgroundColor(colors(this.isDark).primary)
+              .offset({ x: 10, y: -10 })
+          }
+        }
+        .width(28)
+        .height(28)
+      }
+      .width(56)
+      .borderRadius(28)
+      .backgroundColor(colors(this.isDark).primaryContainer)
+      .padding({ top: 4, bottom: 4 })
+      .alignItems(HorizontalAlign.Center)
+    }
+    .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+    .onClick((): void => { this.selectedIndex = slot; })
+  }
+
+  /**
+   * 普通导航项 — PlainRailItem (SleepyNavHost.kt:762-774): 单图标 + 标签,
+   * Android 该路径恒传 selected=false (非选中样式 onSurfaceVariant), 仅我的可带红点。
+   */
+  @Builder
+  railPlain(slot: number, showDot: boolean) {
+    Column({ space: 4 }) {
+      Stack() {
+        Image(this.navItems[slot].icon)
+          .width(24).height(24)
+          .fillColor(colors(this.isDark).onSurfaceVariant)
+        if (showDot) {
+          Row()
+            .width(7)
+            .height(7)
+            .borderRadius(4)
+            .backgroundColor(colors(this.isDark).primary)
+            .offset({ x: 11, y: -11 })
+        }
+      }
+      .width(24)
+      .height(24)
+
+      Text(this.navItems[slot].label)
+        .fontSize(12)
+        .fontColor(colors(this.isDark).onSurfaceVariant)
+    }
+    .alignItems(HorizontalAlign.Center)
+    .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+    .onClick((): void => { this.selectedIndex = slot; })
+  }
+
+  /**
    * 返回键 — 对齐 Android SleepyNavHost.MainRoute 的两级 BackHandler:
    *   不在默认主页 → 先回默认主页
    *   在默认主页   → 2 秒内再按一次才退出, 否则提示「再按一次返回退出」
-   * 默认主页 = start_view 决定的第一个页签 (today → 今日, 否则 课表)。
+   * 默认主页 = start_view 决定的第一个页签 (today → 今日, 否则 课表);
+   * 宽屏双栏时默认主页恒为课表 (Android 宽屏分支 BackHandler: 非 Schedule → 回 Schedule)。
    */
   onBackPress(): boolean {
-    const homeIndex: number = this.startView === START_VIEW_TODAY ? 1 : 0;
+    const homeIndex: number = this.isWideScreen ? 0 : (this.startView === START_VIEW_TODAY ? 1 : 0);
     if (this.selectedIndex !== homeIndex) {
       this.selectedIndex = homeIndex;
       return true;
@@ -360,27 +548,40 @@ struct MainPage {
         .alignItems(VerticalAlign.Center);
       }
 
-      Stack() {
-        // 页签切换入场 — 对齐 Android MainActivity.kt:385 MainTabContent -> SinglePageTabContent
-        // (TabPage.kt:44-49: 旧页立即离场, 新页 0.97 缩放 + 8 上移入场)
-        SinglePageTabContent({
-          targetState: this.selectedIndex,
-          isDark: this.isDark,
-          content: (): void => { this.tabContentBuilder(); }
-        })
-      }
-      .layoutWeight(1)
-      .width('100%');
+      if (this.isWideScreen) {
+        // 宽屏双栏 (Android SleepyNavHost 非 Compact 分支): Rail + 左课表右副页, 无底栏
+        this.wideScreenLayout();
+      } else {
+        Stack() {
+          // 页签切换入场 — 对齐 Android MainActivity.kt:385 MainTabContent -> SinglePageTabContent
+          // (TabPage.kt:44-49: 旧页立即离场, 新页 0.97 缩放 + 8 上移入场)
+          SinglePageTabContent({
+            targetState: this.selectedIndex,
+            isDark: this.isDark,
+            content: (): void => { this.tabContentBuilder(); }
+          })
+        }
+        .layoutWeight(1)
+        .width('100%');
 
-      PillNavigationBar({
-        selectedIndex: this.selectedOrderedIndex(),
-        items: this.orderedNavItems(),
-        isDark: this.isDark,
-        onSelect: (index: number) => { this.selectTab(index); }
-      });
+        PillNavigationBar({
+          selectedIndex: this.selectedOrderedIndex(),
+          items: this.orderedNavItems(),
+          isDark: this.isDark,
+          onSelect: (index: number) => { this.selectTab(index); }
+        });
+      }
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(colors(this.isDark).background);
+    .backgroundColor(colors(this.isDark).background)
+    .onAreaChange((_: Area, now: Area) => {
+      // 宽屏判定 — Android calculateWindowSizeClass 非 Compact 阈值 (>=600dp); ArkUI 组件宽单位 vp 等价
+      const w: number = typeof now.width === 'number' ? now.width : 0;
+      const wide: boolean = w >= 600;
+      if (wide !== this.isWideScreen) {
+        this.isWideScreen = wide;
+      }
+    });
   }
 }
