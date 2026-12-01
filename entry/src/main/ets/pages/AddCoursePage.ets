@@ -6,8 +6,9 @@
  *   MultiDayPicker / NumberField / TimeField / AutoColorDot / CustomColorDot /
  *   ColorPickerDialog / SVPanel / HueSlider
  */
-import { router, promptAction } from '@kit.ArkUI';
+import { router, promptAction, focusControl } from '@kit.ArkUI';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
+import { importNameKey } from '../utils/ImportGroupPolicy';
 import { CourseOccurrences } from '../model/CourseOccurrence';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
@@ -72,6 +73,10 @@ class MeetingBlockDraft {
   /** 每时段独立颜色; 空串 = 自动(默认紫) */
   color: string;
 
+  /** 新建出来的卡刚建好时保存会写出的行 (Android blankRows)。null = 用户填的内容,
+   *  「在同名课程基础上修改」靠它认出没动过的空白卡, 这样的卡不带进已有的课。 */
+  blankRows: CourseEntity[] | null = null;
+
   constructor(init: MeetingBlockDraftInit) {
     this.id = init.id;
     this.days = [...init.days];  // defensive copy
@@ -111,8 +116,8 @@ interface ValidationIssue {
 //  KOTLIN → ARKTS 辅助函数 (lines 509-657)
 // ═══════════════════════════════════════════════════════════
 
-/** Kotlin initialMeetingBlock (line 509) */
-function initialMeetingBlock(course: CourseEntity | null): MeetingBlockDraft {
+/** Kotlin initialMeetingBlock (line 509/1062) — id 可指定 (adopt 带过来的卡接着编) */
+function initialMeetingBlock(course: CourseEntity | null, id: number = 1): MeetingBlockDraft {
   if (course === null) {
     const init: MeetingBlockDraftInit = {
       id: 1, days: [1], mode: 0, startNode: 1, step: 2,
@@ -143,7 +148,7 @@ function initialMeetingBlock(course: CourseEntity | null): MeetingBlockDraft {
 /** Kotlin buildCourseEntity (line 533) — issue#22: 内容字段/周次逐卡取 */
 function buildCourseEntity(
   tableId: number, groupId: string, courseName: string,
-  day: number, block: MeetingBlockDraft, alias: string
+  day: number, block: MeetingBlockDraft, alias: string = ''
 ): CourseEntity {
   const ownTime: boolean = block.mode === 1;
   return new CourseEntity({
@@ -165,6 +170,72 @@ function buildCourseEntity(
     startTime: ownTime ? block.startTime : '',
     endTime: ownTime ? block.endTime : ''
   });
+}
+
+/** Kotlin freshBlockId (line 1000): 新卡编号接着当前最后一张往下编, 编号不能重复 */
+function freshBlockId(blocks: MeetingBlockDraft[]): number {
+  let max: number = 0;
+  for (const b of blocks) {
+    if (b.id > max) {
+      max = b.id;
+    }
+  }
+  return max + 1;
+}
+
+/** Kotlin savedRowsOf (line 1004): 这张卡现在保存会写出的行。
+ *  课表/课名/别名取固定值 — 只用来比较同一张卡前后是不是一样。 */
+function savedRowsOf(block: MeetingBlockDraft): CourseEntity[] {
+  const sorted: number[] = [...block.days].sort((a: number, b: number): number => a - b);
+  return sorted.map((day: number): CourseEntity => buildCourseEntity(0, '', '', day, block));
+}
+
+/** CourseEntity 草稿行逐字段比较 (savedRowsOf 前后对照用) */
+function rowsEqual(a: CourseEntity, b: CourseEntity): boolean {
+  return a.groupId === b.groupId && a.tableId === b.tableId && a.courseName === b.courseName
+    && a.alias === b.alias && a.teacher === b.teacher && a.room === b.room
+    && a.note === b.note && a.day === b.day && a.startNode === b.startNode
+    && a.step === b.step && a.startWeek === b.startWeek && a.endWeek === b.endWeek
+    && a.type === b.type && a.color === b.color && a.colorMode === b.colorMode
+    && a.ownTime === b.ownTime && a.startTime === b.startTime && a.endTime === b.endTime
+    && a.isIrregularNode === b.isIrregularNode && a.isIrregularTime === b.isIrregularTime
+    && a.fixedDate === b.fixedDate;
+}
+
+/** Kotlin isUntouchedBlankCard (line 1008): 用户新建课时没动过的空白卡 — 刚建出来
+ *  是什么样现在还是什么样。它不算填过的时段, adopt 时不带进已有的课。 */
+function isUntouchedBlankCard(block: MeetingBlockDraft): boolean {
+  const blank: CourseEntity[] | null = block.blankRows;
+  if (blank === null) {
+    return false;
+  }
+  const now: CourseEntity[] = savedRowsOf(block);
+  if (now.length !== blank.length) {
+    return false;
+  }
+  for (let i: number = 0; i < now.length; i++) {
+    if (!rowsEqual(now[i], blank[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Kotlin findSameNameCourse (line 1016): 当前课表里与课名同名的那门课 (取 id 最小行);
+ *  没有同名课或课名为空时返回 null。同名口径与导入归组一致 (importNameKey):
+ *  忽略大小写、首尾空格和连续空格的数量, 中间有没有空格算不同名。 */
+function findSameNameCourse(existing: CourseEntity[], courseName: string): CourseEntity | null {
+  if (courseName.trim().length === 0) {
+    return null;
+  }
+  const wanted: string = importNameKey(courseName);
+  let best: CourseEntity | null = null;
+  for (const row of existing) {
+    if (importNameKey(row.courseName) === wanted && (best === null || row.id < best.id)) {
+      best = row;
+    }
+  }
+  return best;
 }
 
 /** Kotlin validateCourseDraft (line 567) */
@@ -407,6 +478,8 @@ struct AddCoursePage {
   @State hasChanges: boolean = false;
   @State showDiscardConfirm: boolean = false;
   @State meetingBlocks: MeetingBlockDraft[] = [];
+  /** 当前课表全部课程 — 同名课程检测用 (Android state.courses) */
+  @State courses: CourseEntity[] = [];
   // Kotlin ColorPickerDialog HSV state (lines 1072-1074)
   @State hue: number = 267;
   @State saturation: number = 0.5;
@@ -440,12 +513,14 @@ struct AddCoursePage {
       SleepyThemeContext.fromPrefs(this.isDark, this.currentThemeKey);
       const db: SleepyDatabase = await SleepyDatabase.init(getContext(this));
       this.repo = new ScheduleRepository(db);
-      this.nextBlockId = 2;
+      this.nextBlockId = 1;
       if (this.tableId > 0) {
         this.table = await this.repo.getTable(this.tableId);
         if (this.table !== null) {
           this.timeJson = this.table.timeJson;
         }
+        // 同名课程检测的数据源 (Android state.courses)
+        this.courses = await this.repo.getCourses(this.tableId);
       }
 
       const editingId: number = (params?.['editingCourseId'] as number) ?? 0;
@@ -458,53 +533,9 @@ struct AddCoursePage {
         this.startWeek = this.editingCourse.startWeek;
         this.endWeek = this.editingCourse.endWeek;
 
-        // Kotlin lines 149-177: fill blocks from group courses
-        if (this.editingCourse.groupId) {
-          const group: CourseEntity[] = await this.repo!.getGroupCourses(
-            this.tableId, this.editingCourse.groupId
-          );
-          if (group.length > 0) {
-            // issue#22 v4 (Android groupSlotsForEdit): 完整特征分组 key —
-            // day|ownTime|startNode|step|startTime|endTime|startWeek|endWeek|type|room|teacher|fixedDate,
-            // 特征不同的行不并卡 (同名多地点/多老师/不同周次各自独立)。
-            const slotMap: Map<string, CourseEntity[]> = new Map();
-            for (const c of group) {
-              const key: string = `${c.day}|${c.ownTime ? 1 : 0}|${c.startNode}|${c.step}|${c.startTime}|${c.endTime}|${c.startWeek}|${c.endWeek}|${c.type}|${c.room}|${c.teacher}|${c.fixedDate !== null && c.fixedDate !== undefined ? c.fixedDate : ''}`;
-              if (!slotMap.has(key)) {
-                slotMap.set(key, []);
-              }
-              slotMap.get(key)!.push(c);
-            }
-            const blocks: MeetingBlockDraft[] = [];
-            let bid: number = 1;
-            for (const entry of slotMap.entries()) {
-              const courses: CourseEntity[] = entry[1];
-              const first: CourseEntity = courses[0];
-              const daySet: Set<number> = new Set<number>();
-              for (const course of courses) daySet.add(course.day);
-              const days: number[] = Array.from(daySet).sort((a: number, b: number): number => a - b);
-              const init: MeetingBlockDraftInit = {
-                id: bid++,
-                days: days,
-                mode: first.ownTime ? 1 : 0,
-                startNode: first.startNode,
-                step: first.step,
-                startTime: first.startTime ? first.startTime : '08:00',
-                endTime: first.endTime ? first.endTime : '09:40',
-                weekType: first.type,
-                startWeek: first.startWeek,
-                endWeek: first.endWeek,
-                teacher: first.teacher,
-                room: first.room,
-                note: first.note,
-                color: (first.color === '#FF6750A4' || !first.color) ? '' : first.color
-              };
-              blocks.push(new MeetingBlockDraft(init));
-            }
-            this.meetingBlocks = blocks;
-            this.nextBlockId = blocks.length + 1;
-          }
-        }
+        // Kotlin lines 149-177: fill blocks from group courses (回填逻辑抽成 backfillGroup,
+        // adopt「在同名课程基础上修改」复用同一条回填管线)
+        await this.backfillGroup(this.editingCourse.groupId, []);
 
         // Initialize HSV from editing course color
         if (this.editingCourse.color && this.editingCourse.color !== '#FF6750A4') {
@@ -519,6 +550,10 @@ struct AddCoursePage {
     // Kotlin line 144: default block
     if (this.meetingBlocks.length === 0) {
       this.meetingBlocks = [initialMeetingBlock(this.editingCourse)];
+      // 从「添加课程」进来的空白卡: 记下它刚建出来的样子 (Android blankRows)
+      if (this.editingCourse === null) {
+        this.meetingBlocks[0].blankRows = savedRowsOf(this.meetingBlocks[0]);
+      }
     }
     // 对齐 Android showFullEditor = initialSlot == null || editingCourse != null:
     // 鸿蒙端无初始槽位参数 → 新建 = 紧凑单次课表单, 编辑 = 完整编辑器。
@@ -527,6 +562,106 @@ struct AddCoursePage {
       console.error('AddCoursePage: error', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
     }
+  }
+
+  /** Kotlin 回填 (LaunchedEffect editingCourse?.groupId) — 编辑模式查同 groupId 全部课程,
+   *  按 groupSlotsForEdit 完整特征分组回填多卡; carried 是 adopt 带过来的卡, 保留原编号、
+   *  回填卡接着往下编, 回填完成后排在已有时段之后 (Android carriedBlocks 追加)。 */
+  private async backfillGroup(groupId: string, carried: MeetingBlockDraft[]): Promise<void> {
+    if (!this.repo || groupId.length === 0) {
+      return;
+    }
+    const group: CourseEntity[] = await this.repo.getGroupCourses(this.tableId, groupId);
+    if (group.length === 0) {
+      return;
+    }
+    // issue#22 v4 (Android groupSlotsForEdit): 完整特征分组 key —
+    // day|ownTime|startNode|step|startTime|endTime|startWeek|endWeek|type|room|teacher|fixedDate,
+    // 特征不同的行不并卡 (同名多地点/多老师/不同周次各自独立)。
+    const slotMap: Map<string, CourseEntity[]> = new Map();
+    for (const c of group) {
+      const key: string = `${c.day}|${c.ownTime ? 1 : 0}|${c.startNode}|${c.step}|${c.startTime}|${c.endTime}|${c.startWeek}|${c.endWeek}|${c.type}|${c.room}|${c.teacher}|${c.fixedDate !== null && c.fixedDate !== undefined ? c.fixedDate : ''}`;
+      if (!slotMap.has(key)) {
+        slotMap.set(key, []);
+      }
+      slotMap.get(key)!.push(c);
+    }
+    const blocks: MeetingBlockDraft[] = [];
+    let bid: number = this.nextBlockId;
+    for (const entry of slotMap.entries()) {
+      const courses: CourseEntity[] = entry[1];
+      const first: CourseEntity = courses[0];
+      const daySet: Set<number> = new Set<number>();
+      for (const course of courses) daySet.add(course.day);
+      const days: number[] = Array.from(daySet).sort((a: number, b: number): number => a - b);
+      const init: MeetingBlockDraftInit = {
+        id: bid++,
+        days: days,
+        mode: first.ownTime ? 1 : 0,
+        startNode: first.startNode,
+        step: first.step,
+        startTime: first.startTime ? first.startTime : '08:00',
+        endTime: first.endTime ? first.endTime : '09:40',
+        weekType: first.type,
+        startWeek: first.startWeek,
+        endWeek: first.endWeek,
+        teacher: first.teacher,
+        room: first.room,
+        note: first.note,
+        color: (first.color === '#FF6750A4' || !first.color) ? '' : first.color
+      };
+      blocks.push(new MeetingBlockDraft(init));
+    }
+    this.meetingBlocks = carried.length > 0 ? [...carried, ...blocks] : blocks;
+    this.nextBlockId = freshBlockId(this.meetingBlocks);
+  }
+
+  /** Kotlin sameNameCourse (line 471): 新建时课名与当前课表已有课同名 → 那门课。
+   *  编辑已有课程时不查 (editingCourse 非空恒 null)。 */
+  private sameNameCourse(): CourseEntity | null {
+    if (this.editingCourse !== null) {
+      return null;
+    }
+    return findSameNameCourse(this.courses, this.courseName);
+  }
+
+  /** Kotlin canSave (line 473): 同名时「创建课程」不可点, 两个保存按钮都受它管 */
+  private canSave(): boolean {
+    return this.courseName.trim().length > 0 && this.meetingBlocks.length > 0
+      && this.sameNameCourse() === null;
+  }
+
+  /** 点「改名」光标回课名框 (Android nameFocus.requestFocus) */
+  private focusCourseName(): void {
+    focusControl.requestFocus('addCourseNameInput');
+  }
+
+  /** Kotlin adoptExisting (line 518): 「在同名课程基础上修改」— 本页填过的时段卡带过去
+   *  (没动过的空白卡不带, isUntouchedBlankCard), 页面原地转成那门课的编辑态并回填整组。 */
+  private async adoptExisting(existing: CourseEntity): Promise<void> {
+    const carried: MeetingBlockDraft[] =
+      this.meetingBlocks.filter((b: MeetingBlockDraft): boolean => !isUntouchedBlankCard(b));
+    this.editingCourse = existing;
+    this.courseName = existing.courseName;
+    this.courseAlias = existing.alias;
+    this.startWeek = existing.startWeek;
+    this.endWeek = existing.endWeek;
+    this.validationIssues = [];
+    this.errorMessage = '';
+    this.hasChanges = true;
+    this.showFullEditor = true;
+    // 带过来的卡保留原编号, 回填卡接着往下编 (Android freshBlockId(carriedBlocks));
+    // 占位卡 id 同号, 回填时被整组替换
+    this.nextBlockId = freshBlockId(carried);
+    this.meetingBlocks = [initialMeetingBlock(existing, this.nextBlockId), ...carried];
+    // 组色初值来源: 编辑课的颜色 (页面级取色器初值)
+    if (existing.color && existing.color !== '#FF6750A4') {
+      const hsv: [number, number, number] = hexToHsv(existing.color);
+      this.hue = hsv[0];
+      this.saturation = hsv[1];
+      this.valueLevel = hsv[2];
+    }
+    await this.backfillGroup(existing.groupId, carried);
   }
 
   // ── Kotlin save logic (lines 384-438) ──
@@ -755,7 +890,10 @@ struct AddCoursePage {
                 note: '',
                 color: ''
               };
-              this.meetingBlocks = [...this.meetingBlocks, new MeetingBlockDraft(init)];
+              const newBlock: MeetingBlockDraft = new MeetingBlockDraft(init);
+              // 新卡刚建出来的样子记下来 — adopt「在同名课程基础上修改」时不带没动过的空白卡
+              newBlock.blankRows = savedRowsOf(newBlock);
+              this.meetingBlocks = [...this.meetingBlocks, newBlock];
               this.nextBlockId += 1;
             });
 
@@ -768,8 +906,8 @@ struct AddCoursePage {
             .backgroundColor('#FF6750A4')
             .borderRadius(18)
             .margin({ top: 20 })
-            .enabled(this.courseName.trim().length > 0 && this.meetingBlocks.length > 0)
-            .opacity(this.courseName.trim().length > 0 && this.meetingBlocks.length > 0 ? 1 : 0.5)
+            .enabled(this.canSave())
+            .opacity(this.canSave() ? 1 : 0.5)
             .onClick(() => { this.save(); });
 
           // Kotlin lines 452-489: 删除按钮（编辑模式）
@@ -862,12 +1000,17 @@ struct AddCoursePage {
                 .margin({ top: 6 });
             }
             TextInput({ text: this.courseName, placeholder: $r('app.string.pg_course_name_placeholder') })
+              .id('addCourseNameInput')
               .width('100%')
               .height(48)
               .borderRadius(18)
               .backgroundColor(colors(this.isDark).surfaceContainerLowest)
               .margin({ top: 12 })
               .onChange((value: string): void => { this.courseName = value; this.hasChanges = true; });
+            // 同名课程提示: 紧跟课名输入框下方 (Android SingleOccurrenceCourseForm 同款)
+            if (this.sameNameCourse() !== null) {
+              this.SameNameCoursePrompt();
+            }
             TextInput({ text: this.courseAlias, placeholder: $r('app.string.pg_course_alias_optional') })
               .width('100%')
               .height(48)
@@ -927,8 +1070,8 @@ struct AddCoursePage {
           .fontColor('#FFFFFF')
           .backgroundColor('#FF6750A4')
           .borderRadius(18)
-          .enabled(this.courseName.trim().length > 0 && this.meetingBlocks.length > 0)
-          .opacity(this.courseName.trim().length > 0 && this.meetingBlocks.length > 0 ? 1 : 0.5)
+          .enabled(this.canSave())
+          .opacity(this.canSave() ? 1 : 0.5)
           .onClick(() => { this.save(); });
         Button($r('app.string.pg_more'))
           .width('100%')
@@ -1096,6 +1239,7 @@ struct AddCoursePage {
     Column() {
       // Kotlin lines 221-229: 课程名称
       TextInput({ text: this.courseName, placeholder: $r('app.string.pg_course_name_placeholder') })
+        .id('addCourseNameInput')
         .width('100%')
         .height(48)
         .borderRadius(18)
@@ -1113,7 +1257,50 @@ struct AddCoursePage {
         .onChange((value: string): void => { this.courseAlias = value; this.hasChanges = true; });
 
       // issue#22: teacher/room/note/color 已下沉到每张时段卡 (见 MeetingBlockEditor)
+
+      // 同名课程提示: 永远紧跟课名输入框下方, 排在别名输入框之前 (Android SameNameCoursePrompt)
+      if (this.sameNameCourse() !== null) {
+        this.SameNameCoursePrompt();
+      }
     };
+  }
+
+  /** Kotlin SameNameCoursePrompt (line 1026): 单段红字 + 两按钮; 「改名」永远在前,
+   *  「在同名课程基础上修改」永远在后。点「改名」光标回课名框。 */
+  @Builder
+  SameNameCoursePrompt() {
+    Column() {
+      Text($r('app.string.course_name_exists'))
+        .fontSize(12)
+        .fontColor(colors(this.isDark).error)
+        .width('100%');
+      Row() {
+        Button($r('app.string.course_name_rename'))
+          .height(40)
+          .fontSize(13)
+          .fontColor(colors(this.isDark).onSecondaryContainer)
+          .backgroundColor(colors(this.isDark).secondaryContainer)
+          .borderRadius(16)
+          .onClick(() => { this.focusCourseName(); });
+        Button($r('app.string.course_name_modify_existing'))
+          .height(40)
+          .fontSize(13)
+          .fontColor(colors(this.isDark).onSecondaryContainer)
+          .backgroundColor(colors(this.isDark).secondaryContainer)
+          .borderRadius(16)
+          .margin({ left: 8 })
+          .onClick(() => {
+            const existing: CourseEntity | null = this.sameNameCourse();
+            if (existing !== null) {
+              this.adoptExisting(existing);
+            }
+          });
+      }
+      .width('100%')
+      .margin({ top: 8 });
+    }
+    .width('100%')
+    .margin({ top: 8 });
   }
 
   // ── Kotlin 周范围行 (lines 296-319) ──
