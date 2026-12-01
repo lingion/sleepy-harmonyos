@@ -950,6 +950,9 @@ struct AddCoursePage {
     // issue#22: 周次随卡走 — 页面级 startWeek/endWeek 只作「应用到所有时段」的源
     // Kotlin lines 399-415: build drafts — 内容字段/周次逐卡取
     const drafts: CourseEntity[] = [];
+    // Android AddCourseScreen.kt:503 — 编辑路径草稿行必须携带被编辑组的 groupId 才能进 RowKeyDiffer 同组桶做增量 diff (未变行 id 稳定);
+    // 新建路径传空串由 assignGroupIds 分配组 id (Android 草稿带的新 UUID 同样被 assignGroupIds 覆写, 净效果一致)。
+    const draftGid: string = this.editingCourse !== null ? this.editingCourse.groupId : '';
     for (const block of this.meetingBlocks) {
       const sortedDays: number[] = [...block.days].sort((a: number, b: number): number => a - b);
       for (const day of sortedDays) {
@@ -961,9 +964,15 @@ struct AddCoursePage {
             return;
           }
         }
-        drafts.push(buildCourseEntity(
-          this.tableId, '', this.courseName.trim(), day, block, this.courseAlias.trim(), draftTimeJson
-        ));
+        const row: CourseEntity = buildCourseEntity(
+          this.tableId, draftGid, this.courseName.trim(), day, block, this.courseAlias.trim(), draftTimeJson
+        );
+        // Android AddCourseScreen.kt:514-520: row.copy(fixedDate = dateOfWeek(...)) 只盖本卡本日新建的行,
+        // 固定日期 = 表首日 + 本卡周次 + 该星期几推算 (单日单周守卫已保证该卡当日唯一)。
+        if (block.fixedDate !== null && this.table !== null) {
+          row.fixedDate = DateUtils.fullDate(DateUtils.dateOfWeek(this.table.startDate, block.startWeek, day));
+        }
+        drafts.push(row);
       }
     }
 
@@ -978,24 +987,6 @@ struct AddCoursePage {
     if (!this.repo) {
       this.errorMessage = getContext(this).resourceManager.getStringSync($r('app.string.pg_db_not_init'));
       return;
-    }
-
-    // 固定日期行: 落库前把 fixedDate 还原为本卡周次+单日的实际日期 (Android row.copy)
-    for (const block of this.meetingBlocks) {
-      if (block.fixedDate !== null && this.table !== null) {
-        if (block.startWeek !== block.endWeek || block.days.length !== 1) {
-          this.errorMessage =
-            getContext(this).resourceManager.getStringByNameSync('occurrence_fixed_single_day');
-          return;
-        }
-        const theDay: number = block.days[0];
-        for (const row of drafts) {
-          // 草稿行不含 id, 按 day 对齐本卡当日的行
-          if (row.day === theDay) {
-            row.fixedDate = DateUtils.fullDate(DateUtils.dateOfWeek(this.table.startDate, block.startWeek, theDay));
-          }
-        }
-      }
     }
 
     // 冲突闸门 — 对齐 Android AddCourseScreen.kt:536-541: 保存前 CourseOccurrences.conflictDetails
