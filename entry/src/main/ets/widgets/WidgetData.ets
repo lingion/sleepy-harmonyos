@@ -616,10 +616,13 @@ export class WeekData {
   displayMode: string;
   showDate: boolean;
   visibleDays: number[];
+  /** 学期状态数值 — 0 IN_RANGE, 1 BEFORE_START, 2 AFTER_END (Android WeekData.semesterStatus) */
+  semesterStatus: number;
 
   constructor(days: DayData[], hasTable: boolean, isDark: boolean = false,
     themeKey: string = KEY_DEFAULT, displayMode: string = 'node',
-    showDate: boolean = false, visibleDays: number[] = [1, 2, 3, 4, 5, 6, 7]) {
+    showDate: boolean = false, visibleDays: number[] = [1, 2, 3, 4, 5, 6, 7],
+    semesterStatus: number = 0) {
     this.days = days;
     this.hasTable = hasTable;
     this.isDark = isDark;
@@ -627,6 +630,7 @@ export class WeekData {
     this.displayMode = displayMode;
     this.showDate = showDate;
     this.visibleDays = visibleDays;
+    this.semesterStatus = semesterStatus;
   }
 
   /** 序列化为 formBindingData */

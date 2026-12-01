@@ -535,10 +535,17 @@ export default class ScheduleWidget extends FormExtensionAbility {
     const data = await this.loadWeekData(context, false);
 
     const scheme = resolveSchemePublic(data.themeKey, data.isDark);
+    // 课程颜色上下文 — 对齐 Android renderWeekListRegular: 胶囊底色走统一取色入口
+    const colorCtx = await this.buildColorContext(context, data.isDark, data.themeKey);
     const todayDow = todayDayOfWeek(new Date());
     const dayLabels = ['', STR.day_short_1, STR.day_short_2, STR.day_short_3,
       STR.day_short_4, STR.day_short_5, STR.day_short_6, STR.day_short_7];
 
+    // 全周课程 — AUTO 模式按行号散色需要同组全部行 (对齐 Android pickCourseColorIntWithGroupRows)
+    const allWeekCourses: CourseEntity[] = [];
+    for (const d of data.days) {
+      for (const c of d.courses) allWeekCourses.push(c);
+    }
     const daysJson: FormDayData[] = [];
     // 今天高亮按日期判 — 对齐 Android WeekGridWidgetProvider.kt:363 isDateToday(dayData.date):
     // 未跳转时与按星期几判逐字节一致; 跳转到其他周时今天不在内容周, 无列高亮。
@@ -546,7 +553,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
     for (const d of data.days) {
       const item = new FormDayData(); item.dayOfWeek=d.dayOfWeek; item.dayLabel=dayLabels[d.dayOfWeek]; item.isToday=(formatDate(d.date) === todayStr) ? 1 : 0; item.courseCount=d.courses.length;
       const items: FormCourseData[] = [];
-      for (const c of d.courses) { const ci=new FormCourseData(); ci.id=c.id; ci.courseName=c.courseName; ci.room=c.room || ''; ci.startNode=c.startNode; ci.step=c.step; ci.day=c.day || d.dayOfWeek; ci.alias=c.alias; items.push(ci); }
+      for (const c of d.courses) { const ci=new FormCourseData(); ci.id=c.id; ci.courseName=c.courseName; ci.room=c.room || ''; ci.startNode=c.startNode; ci.step=c.step; ci.day=c.day || d.dayOfWeek; ci.alias=c.alias; ci.bgColor=widgetCourseColor(c, this.groupRowsOf(allWeekCourses, c), colorCtx); ci.isDarkOn=isDarkOnColor(ci.bgColor) ? 1 : 0; items.push(ci); }
       item.coursesJson=JSON.stringify(items); daysJson.push(item);
     }
     const payload = new FormBindingPayload(); payload.loading=0; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.daysJson=JSON.stringify(daysJson); payload.schemeJson=JSON.stringify(scheme);
@@ -557,6 +564,8 @@ export default class ScheduleWidget extends FormExtensionAbility {
     payload.scrollEnabled = isWidgetScrollEnabled(context) ? 1 : 0;
     // 竖排标点形态 — 卡片侧订阅 payload.vertPunct (让 KEY_VERT_PUNCT 开关在真机生效)
     payload.vertPunct = isVertPunctReplace(context) ? 1 : 0;
+    // semester status for the card status row
+    payload.semesterStatus = data.semesterStatus;
     const binding = formBindingData.createFormBindingData(payload);
 
     await formProvider.updateForm(formId, binding);
@@ -910,11 +919,27 @@ export default class ScheduleWidget extends FormExtensionAbility {
       }
 
       hilog.info(DOMAIN, TAG, `loadWeekData: table=${table.id}, week=${contentWeek}, totalCourses=${days.reduce((s, d) => s + d.courses.length, 0)}`);
-      return new WeekData(days, true, isDark, themeKey, displayMode, showDate, visibleDays);
+      // 学期状态 — 对齐 Android WeekList/WeekView loadDataSync: 仅学期后且有课 → 回 IN_RANGE
+      // (学期前预览课保留 BEFORE_START, 状态行照画 — Android renderWeekList 学期外状态行同源)
+      const st: SemesterStatus = semesterStatus(table.startDate, table.maxWeek, anchorDate);
+      return new WeekData(days, true, isDark, themeKey, displayMode, showDate, visibleDays,
+        this.weekStatusNumOf(st, days));
     } catch (e) {
       hilog.error(DOMAIN, TAG, `loadWeekData failed: ${e}`);
       return new WeekData([], false, isDark, themeKey, displayMode, showDate, visibleDays);
     }
+  }
+
+  /** 周域学期状态数值 (Android WeekList/WeekView loadDataSync): 仅学期后且有课归零, 学期前预览保留 BEFORE_START */
+  private weekStatusNumOf(st: SemesterStatus, days: DayData[]): number {
+    if (st === SemesterStatus.AFTER_END) {
+      let any = false;
+      for (const d of days) {
+        if (d.courses.length > 0) { any = true; break; }
+      }
+      return any ? 0 : 2;
+    }
+    return st === SemesterStatus.BEFORE_START ? 1 : 0;
   }
 
   // ═══════════════════════════════════════════════════════════════

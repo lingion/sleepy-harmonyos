@@ -658,6 +658,8 @@ export struct WeekListWidgetCard {
   private winMemo: Map<string, WindowResult> = new Map();
   /** 强制滚动 — payload.scrollEnabled (合并接线: List 滚动闸) */
   @LocalStorageProp('scrollEnabled') scrollEnabled: number = 0;
+  /** 学期外状态 — 0 在学期内, 1 学期前, 2 学期后 (Android WeekData.semesterStatus 同源) */
+  @LocalStorageProp('semesterStatus') semesterStatus: number = 0;
 
   build() {
     Column() {
@@ -667,6 +669,14 @@ export struct WeekListWidgetCard {
         } else if (!this.hasTable) {
           this.EmptyTableState()
         } else {
+          if (this.semesterStatus !== 0) {
+            Text(this.semesterStatus === 1 ? $r('app.string.semester_not_started') : $r('app.string.semester_ended'))
+              .fontSize('10fp')
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.schemeOnSurfaceVariant())
+              .width('100%')
+              .textAlign(TextAlign.Center)
+          }
           this.WeekColumns()
         }
       }
@@ -741,24 +751,23 @@ export struct WeekListWidgetCard {
               if (this.colH > 0) {
               ForEach(this.wlCourses(day), (course: WeekListCourseItem, idx: number) => {
               Column() {
-                Text(displayNameOf(course.courseName, course.alias, this.useAlias === 1))
-                  .fontSize('9fp')
-                  .fontColor(day.isToday ? this.schemeOnPrimaryContainer() : this.schemeOnSurfaceVariant())
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-                // 课程间分隔线 — 对齐 Android: 开关 ON → 1dp@40% 线; OFF → 纯留白
+                // 彩色胶囊 — 对齐 Android renderWeekListRegular (coursePad 3dp, rowH 16dp, radius 4dp, courseGap 3dp)
+                Column() {
+                  Text(displayNameOf(course.courseName, course.alias, this.useAlias === 1))
+                    .fontSize('9fp')
+                    .fontColor(widgetCourseTextColor(course.bgColor, this.isDark === 1, this.schemeOnSurface()))
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+                .width('100%')
+                .height('16vp')
+                .backgroundColor(course.bgColor)
+                .borderRadius('4vp')
+                .justifyContent(FlexAlign.Center)
+                .alignItems(HorizontalAlign.Start)
+                .padding({ left: '5vp', right: '5vp' })
                 if (idx < day.courses.length - 1) {
-                  if (this.showSeparator === 1) {
-                    Blank(1)
-                    Divider()
-                      .width('100%')
-                      .height('1vp')
-                      .color('#5979747E')
-                    Blank(1)
-                  } else {
-                    Blank(3)
-                  }
+                  Blank(3)
                 }
               }
               // 单个课程块点击 → 课表页(带课程定位参数)
@@ -780,6 +789,7 @@ export struct WeekListWidgetCard {
             // 「+N」页脚 — 页脚档 best-effort: 有隐藏才画 (Android footerByCol 仅 footer=true)
             if (this.wlFooter(day)) {
               Text(this.wlFooterText(day))
+                .fontWeight(FontWeight.Bold)
                 .fontSize('9fp')
                 .fontColor(this.schemeOnSurfaceVariant())
                 .margin({ top: '2vp' })
@@ -1778,6 +1788,7 @@ class WeekListCourseItem {
   room: string = '';
   startNode: number = 0;
   step: number = 0;
+  bgColor: string = '';
   day: number = 0;
 }
 class WeekListDayItem {
