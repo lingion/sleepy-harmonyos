@@ -20,6 +20,8 @@
     {"name": "about_update_check_detail", "value": "Checks GitHub Releases on app start; a banner appears on the About page when a new version is found"},
     {"name": "about_update_checking", "value": "Checking for updates…"},
     {"name": "about_update_latest", "value": "You\\'re on the latest version v%1$s"},
+    {"name": "about_update_available", "value": "Version %1$s is available — tap to view"},
+    {"name": "about_update_dismiss", "value": "Dismiss update banner"},
     {"name": "about_version", "value": "Version"},
     {"name": "about_version_detail", "value": "Version %1$s (Build %2$d)"},
     {"name": "action_close", "value": "Close"},

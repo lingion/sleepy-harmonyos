@@ -21,9 +21,10 @@ import { http } from '@kit.NetworkKit';
 import { pasteboard, deviceInfo, BusinessError } from '@kit.BasicServicesKit';
 import { i18n } from '@kit.LocalizationKit';
 import { AppPrefs, isUpdateCheckEnabled, setUpdateCheckEnabled } from '../utils/AppPrefs';
-import { clearUpdateCache } from '../utils/UpdateNotifier';
+import { clearUpdateCache, dismissUpdateNotice, openReleasePage } from '../utils/UpdateNotifier';
 import { getVersionName, getVersionCode, compareVersion } from '../utils/VersionUtils';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { withAlpha } from '../utils/HolidayGrey';
 import { UpdateChangelogDialog, UpdateDialogPhase, EMBEDDED_CHANGELOG } from '../components/UpdateChangelogDialog';
 
 /** GitHub Releases API — 与 Android util/UpdateManager.kt 的 GITHUB_API 同址 */
@@ -73,6 +74,10 @@ struct AboutPage {
   @State updateChecking: boolean = false;
   /** 自动检查更新开关 — 对齐 Android AboutScreen.updateCheckEnabled (AppPrefs update_check_enabled) */
   @State updateCheckEnabled: boolean = true;
+  /** 冷启动检查到新版的提醒可见性 — UpdateNotifier 发布 (Android AboutScreen.updateNoticeVisible 同源) */
+  @StorageProp('sleepy_update_notice_visible') updateNoticeVisible: boolean = false;
+  /** 提醒的新版本号 — 形如 1.2.3 (不带 v 前缀) */
+  @StorageProp('sleepy_update_available_version') updateAvailableVersion: string = '';
   /** release body 带强制更新标记 (对齐 Android parseReleaseJson 的 force 分支) */
   private forceUpdate: boolean = false;
 
@@ -384,6 +389,37 @@ struct AboutPage {
 
       Scroll() {
         Column({ space: 12 }) {
+          // ── 页内更新横幅 (Android AboutScreen.kt:256-268 UpdateBanner): 仅提醒可见时渲染,
+          //    点击跳 GitHub Releases tag 页 (openReleasePage), 叉号按版本关闭提醒 ──
+          if (this.updateNoticeVisible && this.updateAvailableVersion.length > 0) {
+            Row() {
+              Image($r('sys.symbol.exclamationmark_circle'))
+                .width(20).height(20).fillColor(colors(this.isDark).primary);
+              Text($r('app.string.about_update_available', 'v' + this.updateAvailableVersion))
+                .fontSize(14).fontWeight(FontWeight.Bold)
+                .fontColor(colors(this.isDark).primary)
+                .layoutWeight(1)
+                .margin({ left: 10 });
+              Image($r('sys.symbol.arrow_up_right'))
+                .width(18).height(18).fillColor(colors(this.isDark).primary);
+              Image($r('sys.symbol.xmark'))
+                .width(20).height(20).fillColor(colors(this.isDark).primary)
+                .padding(12)
+                .margin({ left: 4 })
+                .onClick(() => {
+                  dismissUpdateNotice(getContext(this), this.updateAvailableVersion);
+                });
+            }
+            .width('100%')
+            .borderRadius(16)
+            .backgroundColor(withAlpha(colors(this.isDark).primary, 0.12))
+            .padding({ left: 16, right: 4, top: 8, bottom: 8 })
+            .alignItems(VerticalAlign.Center)
+            .onClick(() => {
+              openReleasePage(getContext(this), this.updateAvailableVersion);
+            });
+          }
+
           // ── App 名 + 版本 ──
           Column() {
             Text($r('app.string.app_name'))
@@ -393,7 +429,6 @@ struct AboutPage {
               .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
           }
           .width('100%').alignItems(HorizontalAlign.Center).padding({ top: 8, bottom: 8 });
-
           // ── 版本信息卡 ──
           Column() {
             Row() {
@@ -562,7 +597,11 @@ struct AboutPage {
       }
       .layoutWeight(1).scrollBar(BarState.Off);
     }
-    .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+    .width('100%').height('100%')
+    // 远端有新版且未按版本关闭时: 整页底色轻刷主题色 alpha 5% (Android AboutScreen.kt:245-250)
+    .backgroundColor(this.updateNoticeVisible
+      ? withAlpha(colors(this.isDark).primary, 0.05)
+      : colors(this.isDark).background);
 
     // ── 更新日志对话框 (Android AboutScreen §584-594) ──
     // Downloading / Installing 状态在鸿蒙端不触发(无 APK 分发通道),

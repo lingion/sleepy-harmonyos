@@ -35,10 +35,14 @@ export function dismissUpdateNotice(context: Context, version: string): void {
   AppStorage.setOrCreate<boolean>(NOTICE_KEY, false);
 }
 
-/** 用户点横幅 — 打开 release 页 (startAbility viewData Want, 鸿蒙无 Intent ACTION_VIEW) */
-export function openReleasePage(context: Context): void {
+/** 用户点横幅 — 打开 release 页 (startAbility viewData Want, 鸿蒙无 Intent ACTION_VIEW);
+ *  传 version 时精确跳 v<version> tag 页 (Android AboutScreen UpdateBanner 口径), 空串回 latest。 */
+export function openReleasePage(context: Context, version: string = ''): void {
   try {
-    const want: Want = { action: 'ohos.want.action.viewData', uri: DIRECT_RELEASE_PAGE };
+    const uri: string = version.length > 0
+      ? 'https://github.com/lingion/sleepy/releases/tag/v' + version
+      : DIRECT_RELEASE_PAGE;
+    const want: Want = { action: 'ohos.want.action.viewData', uri: uri };
     (context as common.UIAbilityContext).startAbility(want);
   } catch (e) {
     console.error('UpdateNotifier: openReleasePage failed');

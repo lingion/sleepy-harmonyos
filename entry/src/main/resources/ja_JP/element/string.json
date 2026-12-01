@@ -20,6 +20,8 @@
     {"name": "about_update_check_detail", "value": "起動時に GitHub Releases を確認し、新バージョンがあれば「について」ページ上部にバナーを表示します"},
     {"name": "about_update_checking", "value": "更新を確認中…"},
     {"name": "about_update_latest", "value": "最新バージョン v%1$s です"},
+    {"name": "about_update_available", "value": "新バージョン %1$s があります — タップで表示"},
+    {"name": "about_update_dismiss", "value": "更新のお知らせを閉じる"},
     {"name": "about_version", "value": "バージョン情報"},
     {"name": "about_version_detail", "value": "バージョン %1$s（ビルド %2$d）"},
     {"name": "action_close", "value": "閉じる"},

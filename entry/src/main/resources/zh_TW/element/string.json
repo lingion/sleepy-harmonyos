@@ -20,6 +20,8 @@
     {"name": "about_update_check_detail", "value": "啟動時自動檢查 GitHub Releases, 發現新版本會在「關於」頁頂部提示"},
     {"name": "about_update_checking", "value": "正在檢查更新…"},
     {"name": "about_update_latest", "value": "目前已是最新版本 v%1$s"},
+    {"name": "about_update_available", "value": "新版 %1$s 可用,點此查看"},
+    {"name": "about_update_dismiss", "value": "關閉更新提示"},
     {"name": "about_version", "value": "版本資訊"},
     {"name": "about_version_detail", "value": "版本 %1$s（建構 %2$d）"},
     {"name": "action_close", "value": "關閉"},

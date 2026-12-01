@@ -20,6 +20,8 @@
     {"name": "about_update_check_detail", "value": "Comprueba GitHub Releases al iniciar; aparecerá un aviso en la página Acerca cuando haya una versión nueva"},
     {"name": "about_update_checking", "value": "Comprobando actualizaciones…"},
     {"name": "about_update_latest", "value": "Ya tienes la última versión v%1$s"},
+    {"name": "about_update_available", "value": "Versión %1$s disponible — toca para ver"},
+    {"name": "about_update_dismiss", "value": "Descartar el aviso de actualización"},
     {"name": "about_version", "value": "Versión"},
     {"name": "about_version_detail", "value": "Versión %1$s (Compilación %2$d)"},
     {"name": "action_close", "value": "Cerrar"},
