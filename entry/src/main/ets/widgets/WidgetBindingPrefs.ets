@@ -114,3 +114,39 @@ export function setCompactTodayFirst(context: Context, v: boolean): void {
     console.error('WidgetBindingPrefs: write compactTodayFirst failed', e);
   }
 }
+
+// ═══════════════════════════════════════════════════════════════════
+// WeekGrid 宽档日期标签侧 — 对齐 Android WeekGridWideSettingsStore:
+//   Android 是 per-widgetId 一档 (widget_wide_grid prefs, key = side_<widgetId>,
+//   LEFT/RIGHT 字符串; mode 由 receiver 类名固定, 不持久化)。
+//   鸿蒙端与滚动/紧凑窗口同因 (Form Kit 无 per-instance 应用侧存储) 走全局一档;
+//   mode 由 form 名固定 (WeekGridWideWidgetCard=竖排, WeekGridWideHWidgetCard=横排)。
+// ═══════════════════════════════════════════════════════════════════
+export const KEY_WIDE_GRID_LABEL_SIDE = 'wide_grid_label_side';
+
+/** payload 键 — 宽档卡片侧订阅: 1 = 标签在左, 2 = 标签在右 (Android WeekGridWideLabelSide 同构) */
+export const PAYLOAD_KEY_WIDE_LABEL_SIDE = 'labelSide';
+
+/** 默认 LEFT — 对齐 Android WeekGridWideLabelSide.LEFT 缺省 */
+export function isWideGridLabelRight(context: Context): boolean {
+  const prefs = getPrefs(context);
+  if (prefs === null) return false;
+  try {
+    const value = prefs.getSync(KEY_WIDE_GRID_LABEL_SIDE, 'LEFT');
+    return (value as string) === 'RIGHT';
+  } catch (e) {
+    console.error('WidgetBindingPrefs: read wide label side failed', e);
+    return false;
+  }
+}
+
+export function setWideGridLabelRight(context: Context, v: boolean): void {
+  const prefs = getPrefs(context);
+  if (prefs === null) return;
+  try {
+    prefs.putSync(KEY_WIDE_GRID_LABEL_SIDE, v ? 'RIGHT' : 'LEFT');
+    prefs.flush();
+  } catch (e) {
+    console.error('WidgetBindingPrefs: write wide label side failed', e);
+  }
+}

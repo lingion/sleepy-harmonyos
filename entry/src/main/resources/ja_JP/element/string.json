@@ -1102,5 +1102,10 @@
     {"name": "holiday_transfer_edit_segment", "value": "この期間を編集"},
     {"name": "holiday_delete_range", "value": "削除"},
     {"name": "all_tables_duplicate", "value": "複製を作成"}
-  ]
+,
+    {"name": "pg_wide_label_section", "value": "ワイドカードのラベル側"},
+    {"name": "pg_wide_label_section_sub", "value": "横並びワイドカードの日付ラベル列の位置"},
+    {"name": "pg_wide_label_left", "value": "左"},
+    {"name": "pg_wide_label_right", "value": "右"}
+]
 }

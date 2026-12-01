@@ -60,7 +60,7 @@ import { formProvider, formInfo, formBindingData } from '@kit.FormKit';
 import { AppPrefs } from '../utils/AppPrefs';
 import {
   isWidgetScrollEnabled, setWidgetScrollEnabled,
-  isCompactTodayFirst, setCompactTodayFirst
+  isCompactTodayFirst, setCompactTodayFirst, isWideGridLabelRight, setWideGridLabelRight
 } from '../widgets/WidgetBindingPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
@@ -99,6 +99,8 @@ struct WidgetSettingsPage {
   @State scrollToggleTick: number = 0;
   /** 紧凑窗口方向 — 对齐 Android WidgetEditCompactWindowSection, 默认 true = 今日居第一位 */
   @State compactTodayFirst: boolean = true;
+  /** 宽档日期标签侧 — 对齐 Android WidgetEditWideGridSection 的全局一档 (横排脸日期列在左/右) */
+  @State wideLabelRight: boolean = false;
   /** 小组件当前跟随的课表名 — Android WidgetEditScheduleSection 的鸿蒙全局一档只读版 */
   @State boundTableName: string = '';
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
@@ -114,6 +116,7 @@ struct WidgetSettingsPage {
     this.vertPunct = AppPrefs.isVertPunctReplace();
     this.scrollEnabled = isWidgetScrollEnabled(getContext(this));
     this.compactTodayFirst = isCompactTodayFirst(getContext(this));
+    this.wideLabelRight = isWideGridLabelRight(getContext(this));
     await this.loadBoundTable();
     await this.loadPlaced();
   }
@@ -250,6 +253,26 @@ struct WidgetSettingsPage {
     setCompactTodayFirst(getContext(this), value);
     this.refreshWidgets();
   }
+  /** 宽档日期标签侧切换 — 写全局一档后立即刷新已放置宽卡 (updateForms)**/
+  private setWideLabelRight(value: boolean): void {
+    this.wideLabelRight = value;
+    setWideGridLabelRight(getContext(this), value);
+    this.refreshWideCards();
+  }
+
+  /** 已放置宽卡即时重推 — 对齐 Android 编辑页改标签侧后 RemoteViews 立刷 */
+  private async refreshWideCards(): Promise<void> {
+    try {
+      const hosts: formInfo.RunningFormInfo[] = await formProvider.getPublishedRunningFormInfos();
+      for (const host of hosts) {
+        if (host.formName === 'WeekGridWideWidgetCard' || host.formName === 'WeekGridWideHWidgetCard') {
+          await formProvider.updateForm(host.formId, formBindingData.createFormBindingData({}));
+        }
+      }
+    } catch (e) {
+      console.error('WidgetSettingsPage: refreshWideCards failed', e);
+    }
+  }
 
   /** 打开系统小组件管理页(鸿蒙端加卡片的唯一途径) */
   private openFormManager(): void {
@@ -362,6 +385,20 @@ struct WidgetSettingsPage {
           }.width('100%').padding(16).borderRadius(20)
            .backgroundColor(colors(this.isDark).surfaceContainer);
 
+          // ── 宽档日期标签侧 (对齐 Android WidgetEditWideGridSection; 鸿蒙全局一档, 横排脸生效) ──
+          this.SectionHeader($r('app.string.pg_wide_label_section'), $r('app.string.pg_wide_label_section_sub'));
+
+          Column() {
+            this.WideLabelOptionRow($r('app.string.pg_wide_label_left'), false, this.wideLabelRight, (): void => {
+              this.setWideLabelRight(false);
+            });
+            Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
+            this.WideLabelOptionRow($r('app.string.pg_wide_label_right'), true, this.wideLabelRight, (): void => {
+              this.setWideLabelRight(true);
+            });
+          }.width('100%').padding(16).borderRadius(20)
+           .backgroundColor(colors(this.isDark).surfaceContainer);
+
           // ── 课表绑定 (对齐 Android WidgetEditScheduleSection; 鸿蒙无 per-instance 载体, 全局跟随当前课表) ──
           this.SectionHeader($r('app.string.pg_table_bind_section'), $r('app.string.pg_table_bind_section_sub'));
 
@@ -464,6 +501,17 @@ struct WidgetSettingsPage {
   @Builder CompactOptionRow(label: Resource, value: boolean, current: boolean, onSelect: () => void) {
     Row() {
       Radio({ value: getContext(this).resourceManager.getStringSync(label), group: 'compactWindow' })
+        .checked(value === current)
+        .onChange((on: boolean): void => {
+          if (on) { onSelect(); }
+        })
+      Text(label).fontSize(15).fontColor(colors(this.isDark).onSurface).margin({ left: 8 });
+    }.width('100%').padding({ top: 8, bottom: 8, left: 4, right: 4 });
+  }
+
+  @Builder WideLabelOptionRow(label: Resource, value: boolean, current: boolean, onSelect: () => void) {
+    Row() {
+      Radio({ value: getContext(this).resourceManager.getStringSync(label), group: 'wideLabel' })
         .checked(value === current)
         .onChange((on: boolean): void => {
           if (on) { onSelect(); }

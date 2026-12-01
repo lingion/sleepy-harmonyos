@@ -1102,5 +1102,10 @@
     {"name": "holiday_transfer_edit_segment", "value": "編輯本假期段"},
     {"name": "holiday_delete_range", "value": "刪除"},
     {"name": "all_tables_duplicate", "value": "建立副本"}
-  ]
+,
+    {"name": "pg_wide_label_section", "value": "寬卡標籤側"},
+    {"name": "pg_wide_label_section_sub", "value": "橫排寬卡的日期標籤列位置"},
+    {"name": "pg_wide_label_left", "value": "左側"},
+    {"name": "pg_wide_label_right", "value": "右側"}
+]
 }

@@ -2137,3 +2137,323 @@ interface WeekGridCardItem {
 }
 interface WeekGridSlotItem { node: number; start: string; period: number; }
 interface WeekGridLineItem { x: number; y: number; w: number; h: number; }
+
+// ═══════════════════════════════════════════════════════════════════════
+// WeekGridWideWidgetCard — 4x2 宽档专用脸 (Android WeekGridWideRenderer 移植)
+// 双排布由 form 名固定 (对齐 Android 双 receiver):
+//   wideMode=1 VERTICAL   — 7 天横排 + 左侧节次号列, 时间窗滚到当前节
+//   wideMode=2 HORIZONTAL — 今日起 3 天纵排 + 顶部节次表头(号+起止时刻), 日期标签列
+// ═══════════════════════════════════════════════════════════════════════
+export const WIDE_MODE_VERTICAL: number = 1;
+export const WIDE_MODE_HORIZONTAL: number = 2;
+
+interface WideDayItem {
+  dow: number; dayName: string; dateStr: string; isToday: number; isGrey: number;
+  courses: WideCourseItem[];
+}
+interface WideCourseItem {
+  id: number; courseName: string; alias: string; room: string; bgColor: string;
+  startSpan: number; spanLen: number; laneStart: number; laneW: number; grey: number;
+}
+interface WidePeriodItem { node: number; startMinute: number; endMinute: number; hasTime: number; }
+interface WideCardRect {
+  x: number; y: number; w: number; h: number; name: string; room: string;
+  bg: string; fg: string; grey: number; radius: number; inset: number; maxLines: number;
+}
+interface WideLineItem { x: number; y: number; w: number; h: number; }
+
+@Component
+export struct WeekGridWideWidgetCard {
+  @LocalStorageProp('loading') loading: number = 1;
+  @LocalStorageProp('hasTable') hasTable: number = 0;
+  @LocalStorageProp('isDark') isDark: number = 0;
+  @LocalStorageProp('schemeJson') schemeJson: string = '{}';
+  @LocalStorageProp('daysJson') daysJson: string = '[]';
+  @LocalStorageProp('periodsJson') periodsJson: string = '[]';
+  @LocalStorageProp('wideMode') wideMode: number = 1;
+  @LocalStorageProp('labelSide') labelSide: number = 1;
+  @LocalStorageProp('showSeparators') showSeparators: number = 0;
+  @LocalStorageProp('wDp') wDp: number = 640;
+  @LocalStorageProp('hDp') hDp: number = 140;
+  @LocalStorageProp('useAlias') useAlias: number = 0;
+  @LocalStorageProp('colorless') colorless: number = 0;
+  /** 删除线样式 — 1 = 灰显课名画删除线 (对齐 Android getHolidayStyle==strikethrough) */
+  @LocalStorageProp('strike') strike: number = 0;
+
+  private parseDays(): WideDayItem[] {
+    try { return JSON.parse(this.daysJson) as WideDayItem[]; } catch (e) { return []; }
+  }
+  private periodsSorted(): WidePeriodItem[] {
+    try {
+      const arr: WidePeriodItem[] = JSON.parse(this.periodsJson) as WidePeriodItem[];
+      return arr.slice().sort((a: WidePeriodItem, b: WidePeriodItem): number => a.node - b.node);
+    } catch (e) { return []; }
+  }
+  private parseScheme(): Record<string, string> {
+    try { return JSON.parse(this.schemeJson); } catch (e) { return {}; }
+  }
+  private schemeBg(): string { return this.parseScheme()['bg'] || '#FDFCFF'; }
+  private schemePrimary(): string { return this.parseScheme()['primary'] || '#6750A4'; }
+  private schemeOnSurface(): string { return this.parseScheme()['onSurface'] || '#1C1B1F'; }
+  private schemeOnSurfaceVariant(): string { return this.parseScheme()['onSurfaceVariant'] || '#79747E'; }
+  private schemeSurfaceVariant(): string { return this.parseScheme()['surfaceVariant'] || '#E7E0EC'; }
+  /** 亮度文字色 — 对齐 Android renderBitmap: lum<145 白, 否则 #1D1B20 */
+  private fgOf(hex: string): string {
+    const body: string = hex.startsWith('#') ? hex.substring(1) : hex;
+    const rgb: string = body.length === 8 ? body.substring(2) : body;
+    const r: number = parseInt(rgb.substring(0, 2), 16);
+    const g: number = parseInt(rgb.substring(2, 4), 16);
+    const b: number = parseInt(rgb.substring(4, 6), 16);
+    const lum: number = r * 0.299 + g * 0.587 + b * 0.114;
+    return lum < 145 ? '#FFFFFF' : '#1D1B20';
+  }
+  private vertical(): boolean { return this.wideMode === WIDE_MODE_VERTICAL; }
+  private labelW(): number { return this.vertical() ? 22 : 34; }
+  private headerH(): number { return this.vertical() ? 0 : 34; }
+  private leftLabels(): boolean { return this.vertical() || this.labelSide === 1; }
+  private bodyL(): number { return 6 + (this.leftLabels() ? this.labelW() : 0); }
+  private bodyT(): number { return 6 + this.headerH(); }
+  private bodyR(): number { return Math.max(this.wDp - 6 - (this.leftLabels() ? 0 : this.labelW()), 6 + this.labelW() + 1); }
+  private bodyB(): number { return Math.max(this.hDp - 6, 6 + this.headerH() + 1); }
+  private bodyW(): number { return this.bodyR() - this.bodyL(); }
+  private bodyH(): number { return this.bodyB() - this.bodyT(); }
+  private nowMinute(): number { const d: Date = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+  /** 窗口容量 — 对齐 Android capacity: floor((hDp-12)/(36*fontScale)), ArkUI fp 自动缩放故 fontScale=1 */
+  private capacity(): number { return Math.max(Math.floor((this.hDp - 12) / 36), 4); }
+  private winCount(): number {
+    const ps: WidePeriodItem[] = this.periodsSorted();
+    if (ps.length === 0) { return 0; }
+    return Math.min(Math.max(this.capacity(), 4), ps.length);
+  }
+  /** 已结束的头部节次数 (takeWhile end<=now), 不越过 len-count — 对齐 visiblePeriods */
+  private winStartIdx(): number {
+    const ps: WidePeriodItem[] = this.periodsSorted();
+    let finished: number = 0;
+    for (const p of ps) {
+      if (p.hasTime === 1 && this.nowMinute() >= p.endMinute) { finished++; } else { break; }
+    }
+    return Math.min(finished, Math.max(ps.length - this.winCount(), 0));
+  }
+  private periodExtent(): number {
+    const wc: number = this.winCount();
+    const extent: number = this.vertical() ? this.bodyH() : this.bodyW();
+    return extent / Math.max(wc, 1);
+  }
+  private dayExtent(): number {
+    const days: WideDayItem[] = this.parseDays();
+    const extent: number = this.vertical() ? this.bodyW() : this.bodyH();
+    return extent / Math.max(days.length, 1);
+  }
+  /** 卡片内缩 — 对齐 Android layoutText: min(3dp, w*0.08, h*0.08) */
+  private cardInset(w: number, h: number): number {
+    return Math.min(3, Math.min(w * 0.08, h * 0.08));
+  }
+  /** 标题最大行数 — 标题区 = 内区 * (有教室? 0.64 : 1), 行高 15vp */
+  private titleMaxLines(h: number, hasRoom: boolean): number {
+    const innerH: number = h - 2 * this.cardInset(10, h);
+    const areaH: number = innerH * (hasRoom ? 0.64 : 1);
+    return Math.max(Math.floor(areaH / 15), 1);
+  }
+  /** 底色不透明度表 — Android paint.alpha: colorless 灰153/常255; 彩色 灰120/常220 */
+  private cardOpacity(grey: number): number {
+    if (this.colorless === 1) { return grey === 1 ? 153 / 255 : 1.0; }
+    return grey === 1 ? 120 / 255 : 220 / 255;
+  }
+  /** 渲染项列表 — 对齐 Android layout() 卡片矩形: 窗口交集 + 栏位分数 + 1vp 内缩 */
+  private cardRects(): WideCardRect[] {
+    const out: WideCardRect[] = [];
+    const days: WideDayItem[] = this.parseDays();
+    const ps: WidePeriodItem[] = this.periodsSorted();
+    if (ps.length === 0) { return out; }
+    const ws: number = this.winStartIdx();
+    const wc: number = this.winCount();
+    if (wc === 0) { return out; }
+    const dExt: number = this.dayExtent();
+    const pExt: number = this.periodExtent();
+    const bL: number = this.bodyL(); const bT: number = this.bodyT();
+    days.forEach((day: WideDayItem, i: number) => {
+      for (const c of day.courses) {
+        const start: number = Math.max(c.startSpan, ws) - ws;
+        const finish: number = Math.min(c.startSpan + c.spanLen, ws + wc) - ws;
+        if (finish <= start) { continue; }
+        const dayStart: number = i + c.laneStart;
+        const dayEnd: number = dayStart + c.laneW;
+        let x: number; let y: number; let w: number; let h: number;
+        if (this.vertical()) {
+          x = bL + dayStart * dExt; y = bT + start * pExt;
+          w = c.laneW * dExt; h = (finish - start) * pExt;
+        } else {
+          x = bL + start * pExt; y = bT + dayStart * dExt;
+          w = (finish - start) * pExt; h = c.laneW * dExt;
+        }
+        x += 1; y += 1; w -= 2; h -= 2;
+        if (w <= 0 || h <= 0) { continue; }
+        const ins: number = this.cardInset(w, h);
+        const it: WideCardRect = {
+          x: x, y: y, w: w, h: h,
+          name: displayNameOf(c.courseName, c.alias, this.useAlias === 1),
+          room: c.room, bg: c.bgColor, fg: this.fgOf(c.bgColor), grey: c.grey,
+          radius: Math.min(6, h / 4), inset: ins,
+          maxLines: this.titleMaxLines(h, c.room.length > 0),
+        };
+        out.push(it);
+      }
+    });
+    return out;
+  }
+  /** 分隔线 — showSeparators 开时画在日期轴分隔处, surfaceVariant 0.5vp */
+  private sepLines(): WideLineItem[] {
+    if (this.showSeparators !== 1) { return []; }
+    const days: WideDayItem[] = this.parseDays();
+    const bL: number = this.bodyL(); const bT: number = this.bodyT();
+    const bW: number = this.bodyW(); const bH: number = this.bodyH();
+    const dExt: number = this.dayExtent();
+    const out: WideLineItem[] = [];
+    for (let i = 1; i < days.length; i++) {
+      if (this.vertical()) {
+        out.push({ x: bL + i * dExt, y: bT, w: 0.5, h: bH });
+      } else {
+        out.push({ x: bL, y: bT + i * dExt, w: bW, h: 0.5 });
+      }
+    }
+    return out;
+  }
+  /** 窗口内节次 — periodsSorted 切窗 */
+  private windowPeriods(): WidePeriodItem[] {
+    const ps: WidePeriodItem[] = this.periodsSorted();
+    const ws: number = this.winStartIdx();
+    const wc: number = this.winCount();
+    return ps.slice(ws, ws + wc);
+  }
+  private minuteStr(m: number): string {
+    const hh: number = Math.floor(m / 60);
+    const mm: number = m % 60;
+    const p = (n: number): string => (n < 10 ? '0' : '') + n;
+    return p(hh) + ':' + p(mm);
+  }
+
+  build() {
+    Stack() {
+      if (this.loading) {
+        LoadingProgress()
+          .width('32vp').height('32vp')
+          .color(this.schemePrimary())
+      } else if (!this.hasTable) {
+        Text($r('app.string.widget_create_schedule'))
+          .fontSize('12fp')
+          .fontColor(this.schemeOnSurface())
+      } else {
+        ForEach(this.sepLines(), (l: WideLineItem) => {
+          Column()
+            .width(`${l.w}vp`).height(`${l.h}vp`)
+            .backgroundColor(this.schemeSurfaceVariant())
+            .position({ x: `${l.x}vp`, y: `${l.y}vp` })
+        }, (l: WideLineItem) => `wsl-${l.x}-${l.y}`)
+        ForEach(this.cardRects(), (c: WideCardRect) => {
+          Column() {
+            Column() {
+              Text(c.name)
+                .maxFontSize('11fp')
+                .minFontSize('4fp')
+                .maxLines(c.maxLines)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .heightAdaptivePolicy(TextHeightAdaptivePolicy.MIN_FONT_SIZE_FIRST)
+                .fontColor(c.fg)
+                .decoration({ type: (c.grey === 1 && this.strike === 1) ? TextDecorationType.LineThrough : TextDecorationType.None })
+            }
+            .layoutWeight(1).width('100%')
+            .justifyContent(FlexAlign.Center)
+            .alignItems(HorizontalAlign.Center)
+            if (c.room !== '') {
+              Text(c.room)
+                .fontSize('8fp').maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .fontColor(c.fg)
+                .decoration({ type: (c.grey === 1 && this.strike === 1) ? TextDecorationType.LineThrough : TextDecorationType.None })
+            }
+          }
+          .width(`${c.w}vp`).height(`${c.h}vp`)
+          .backgroundColor(c.bg)
+          .borderRadius(`${c.radius}vp`)
+          .padding(`${c.inset}vp`)
+          .opacity(this.cardOpacity(c.grey))
+          .position({ x: `${c.x}vp`, y: `${c.y}vp` })
+        }, (c: WideCardRect) => `wcr-${c.x}-${c.y}-${c.name}`)
+        if (this.vertical()) {
+          Column() {
+            ForEach(this.windowPeriods(), (p: WidePeriodItem) => {
+              Row() {
+                Text(`${p.node}`)
+                  .fontSize('9fp')
+                  .fontColor(this.schemeOnSurfaceVariant())
+              }
+              .width('100%')
+              .height(`${this.periodExtent()}vp`)
+              .justifyContent(FlexAlign.Center)
+              .alignItems(VerticalAlign.Center)
+            }, (p: WidePeriodItem) => `wvp-${p.node}`)
+          }
+          .width(`${this.bodyL()}vp`)
+          .height(`${this.bodyH()}vp`)
+          .position({ x: 0, y: `${this.bodyT()}vp` })
+        } else {
+          Row() {
+            ForEach(this.windowPeriods(), (p: WidePeriodItem) => {
+              Column() {
+                Text(`${p.node}`)
+                  .fontSize('9fp')
+                  .fontColor(this.schemeOnSurfaceVariant())
+                if (p.hasTime === 1) {
+                  Text(this.minuteStr(p.startMinute))
+                  .fontSize('7fp')
+                  .fontColor(this.schemeOnSurfaceVariant())
+                  Text(this.minuteStr(p.endMinute))
+                  .fontSize('7fp')
+                  .fontColor(this.schemeOnSurfaceVariant())
+                }
+              }
+              .width(`${this.periodExtent()}vp`)
+              .height('100%')
+              .justifyContent(FlexAlign.Start)
+              .alignItems(HorizontalAlign.Center)
+            }, (p: WidePeriodItem) => `whp-${p.node}`)
+          }
+          .width(`${this.bodyW()}vp`)
+          .height(`${this.headerH()}vp`)
+          .position({ x: `${this.bodyL()}vp`, y: 6 })
+          .clip(true)
+        }
+        if (!this.vertical()) {
+          Column() {
+            ForEach(this.parseDays(), (d: WideDayItem) => {
+              Column() {
+                Text(d.dayName)
+                  .fontSize('9fp')
+                  .fontColor(this.schemeOnSurfaceVariant())
+                if (d.dateStr !== '') {
+                  Text(d.dateStr)
+                  .fontSize('8fp')
+                  .fontColor(this.schemeOnSurfaceVariant())
+                }
+              }
+              .width('100%')
+              .height(`${this.dayExtent()}vp`)
+              .justifyContent(FlexAlign.Center)
+              .alignItems(HorizontalAlign.Center)
+            }, (d: WideDayItem) => `whd-${d.dow}`)
+          }
+          .width(`${this.labelW()}vp`)
+          .height(`${this.bodyH()}vp`)
+          .position({ x: `${this.leftLabels() ? 0 : this.bodyR()}vp`, y: `${this.bodyT()}vp` })
+        }
+      }
+    }
+    .width('100%').height('100%')
+    .backgroundColor(this.schemeBg())
+    .borderRadius('16vp')
+    .clip(true)
+    .onClick(() => {
+      postCardRoute(this.getUIContext(), CARD_TARGET_SCHEDULE, -1, 0, 0);
+    })
+  }
+}

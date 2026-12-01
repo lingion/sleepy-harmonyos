@@ -523,6 +523,72 @@ export function findClusters(courses: CourseEntity[], timeJson: string): Conflic
  * 按起始升序贪心: 每课放进第一个右端不越过它起点的既有栏, 否则新开一栏。
  * 返回 courseId → 栏号 (0 起), 栏数 = 最大值 + 1。
  */
+
+// ═══════════════════════════════════════════════════════════════════
+// v7.10.8 WeekGrid 网格小组件冲突分栏 — 与 App 周视图同一引擎, 一份真相源
+// (对齐 Android ConflictLayoutEngine.gridDayLanes; WeekGrid 宽档 2*4 用)
+// ═══════════════════════════════════════════════════════════════════
+
+/** 网格小组件单日冲突分栏结果 — 每课一段: 横向起点比例与宽度比例 (0..1) */
+export class GridLaneRect {
+  course: CourseEntity;
+  laneStartFraction: number;
+  laneWidthFraction: number;
+  constructor(course: CourseEntity, laneStartFraction: number, laneWidthFraction: number) {
+    this.course = course;
+    this.laneStartFraction = laneStartFraction;
+    this.laneWidthFraction = laneWidthFraction;
+  }
+}
+
+/**
+ * 网格小组件单日分栏 (纯函数) — WeekGrid 宽档渲染器对每天的课调一次。
+ * 输入无须预排序; 输出按 startNode 升序。laneGap 由渲染器自行扣除
+ * (本函数只给比例, 像素几何归渲染器)。
+ *
+ * timeJson 非空: ownTime 课先 normalizeNode, 区域划分按分钟域
+ * (mergeOverlappingByTime, 混合域不成簇), 与 App 周视图同一真值。
+ */
+export function gridDayLanes(courses: CourseEntity[], timeJson: string): GridLaneRect[] {
+  if (courses.length === 0) {
+    return [];
+  }
+  const out: GridLaneRect[] = [];
+  const prepared: CourseEntity[] = timeJson.length > 0
+    ? courses.map((c: CourseEntity): CourseEntity => c.normalizeNode(timeJson))
+    : courses;
+  const sorted: CourseEntity[] = prepared.slice().sort(
+    (a: CourseEntity, b: CourseEntity): number => {
+      if (a.startNode !== b.startNode) {
+        return a.startNode - b.startNode;
+      }
+      if (a.step !== b.step) {
+        return a.step - b.step;
+      }
+      return a.id - b.id;
+    });
+  const useTime: boolean = timeJson.length > 0;
+  const regions: CourseEntity[][] = useTime
+    ? mergeOverlappingByTime(sorted, timeJson)
+    : mergeOverlapping(sorted);
+  for (const region of regions) {
+    if (region.length < 2) {
+      for (const c of region) {
+        out.push(new GridLaneRect(c, 0, 1));
+      }
+      continue;
+    }
+    const lanes: CourseEntity[][] = chainGroups(region);
+    const w: number = 1 / lanes.length;
+    for (let laneIdx = 0; laneIdx < lanes.length; laneIdx++) {
+      const lane: CourseEntity[] = lanes[laneIdx];
+      for (const c of lane) {
+        out.push(new GridLaneRect(c, laneIdx * w, w));
+      }
+    }
+  }
+  return out.sort((a: GridLaneRect, b: GridLaneRect): number => a.course.startNode - b.course.startNode);
+}
 export function assignLanes(intervals: LaneInput[]): Map<number, number> {
   const sorted: LaneInput[] = intervals.slice().sort(
     (a: LaneInput, b: LaneInput): number => {

@@ -46,13 +46,17 @@ import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import {
   CardLinkParams, parseCardEvent,
-  CARD_TARGET_TODAY, CARD_TARGET_SCHEDULE,
+  CARD_TARGET_TODAY, CARD_TARGET_SCHEDULE, WIDE_MODE_VERTICAL, WIDE_MODE_HORIZONTAL,
   TODAY_NAV_PREV, TODAY_NAV_NEXT, TODAY_NAV_RESET,
   FORM_BUNDLE_NAME, FORM_MODULE_NAME, FORM_ABILITY_NAME
 } from './WidgetCards';
 import { todayNavTarget, hasTodayNavigation, shiftTodayNav, removeTodayNav } from '../utils/WidgetDateNavPrefs';
 import { semesterStatus, SemesterStatus } from '../utils/DateUtils';
-import { isWidgetScrollEnabled, isCompactTodayFirst } from './WidgetBindingPrefs';
+import { isWidgetScrollEnabled, isCompactTodayFirst, isWideGridLabelRight } from './WidgetBindingPrefs';
+import { gridDayLanes, timeToFractionalRowsJson, parseClockMinutes } from '../components/ConflictLayout';
+import { holidayGreyOptions, holidayOverrides, isStrikethroughStyle } from '../utils/HolidayGrey';
+import { shouldGreyDate } from '../utils/HolidayRules';
+import { isGridShowSeparators } from '../utils/ScheduleDisplayPrefs';
 import { isVertPunctReplace } from '../utils/AppPrefs';
 
 const TAG = 'ScheduleWidget';
@@ -106,6 +110,18 @@ export class FormBindingPayload {
   semesterStatus: number = 0;
   /** WeekGrid 最小档标记 — 1 = 今日脸 (无导航钮), 0 = 常规网格 (Android weekGridMinimumTodayData) */
   minMode: number = 0;
+  /** 宽档排布 — 1 = 竖排时间轴 (7天x节次窗), 2 = 横排日期行 (3天x全节次表头)。卡侧订阅 wideMode */
+  wideMode: number = 1;
+  /** 宽档日期标签侧 — 1 = 左, 2 = 右 (Android WeekGridWideLabelSide, 鸿蒙全局一档) */
+  labelSide: number = 1;
+  /** 宽档网格分隔线 — 对齐 Android AppPrefs.isGridShowSeparators */
+  showSeparators: number = 0;
+  /** 宽档灰显删除线样式 — 对齐 Android getHolidayStyle == strikethrough */
+  strike: number = 0;
+  /** 宽档统一底色 — 对齐 Android AppPrefs.isWidgetColorless (透明度表分支用) */
+  colorless: number = 0;
+  /** 宽档节次表 — node/起止分钟序列化 (卡侧窗口滚动用) */
+  periodsJson: string = '[]';
   /** 列头日期显示 — 1 = 显示 (对齐 Android AppPrefs.isShowDate) */
   showDate: number = 1;
 }
@@ -138,6 +154,35 @@ class TwoDaySerialCourse {
   /** 课程别名(可选)— 展示名, 空 = 原名 */
   alias: string = '';
 }
+
+/** 宽档数据载体 — loadWideData 输出 (Android WeekData 宽档同构) */
+class WidePeriodBuild { node: number; startMinute: number; endMinute: number; hasTime: number;
+  constructor(node: number, startMinute: number, endMinute: number, hasTime: number) {
+    this.node = node; this.startMinute = startMinute; this.endMinute = endMinute; this.hasTime = hasTime;
+  }
+}
+class WideDayBuild {
+  date: Date; dayOfWeek: number; courses: CourseEntity[]; timeJson: string; isGrey: boolean;
+  constructor(date: Date, dayOfWeek: number, courses: CourseEntity[], timeJson: string, isGrey: boolean) {
+    this.date = date; this.dayOfWeek = dayOfWeek; this.courses = courses; this.timeJson = timeJson; this.isGrey = isGrey;
+  }
+}
+class WideDataBuild {
+  days: WideDayBuild[]; periods: WidePeriodBuild[]; hasTable: boolean; isDark: boolean; themeKey: string;
+  constructor(days: WideDayBuild[], periods: WidePeriodBuild[], hasTable: boolean, isDark: boolean, themeKey: string) {
+    this.days = days; this.periods = periods; this.hasTable = hasTable; this.isDark = isDark; this.themeKey = themeKey;
+  }
+}
+/** 宽档序列化 — WeekGridWideWidgetCard.parseDays/parsePeriods 消费格式 */
+class WideSerialDay {
+  dow: number = 0; dayName: string = ''; dateStr: string = ''; isToday: number = 0; isGrey: number = 0;
+  courses: WideSerialCourse[] = [];
+}
+class WideSerialCourse {
+  id: number = 0; courseName: string = ''; alias: string = ''; room: string = ''; bgColor: string = '';
+  startSpan: number = 0; spanLen: number = 0; laneStart: number = 0; laneW: number = 1; grey: number = 0;
+}
+class WideSerialPeriod { node: number = 0; startMinute: number = 0; endMinute: number = 0; hasTime: number = 0; }
 
 export default class ScheduleWidget extends FormExtensionAbility {
   onAddForm(want: Want): formBindingData.FormBindingData {
@@ -187,6 +232,12 @@ export default class ScheduleWidget extends FormExtensionAbility {
           break;
         case 'WeekGridWidgetCard':
           await this.updateWeekGrid(formId, formDimension);
+          break;
+        case 'WeekGridWideWidgetCard':
+          await this.updateWeekGridWide(formId, WIDE_MODE_VERTICAL);
+          break;
+        case 'WeekGridWideHWidgetCard':
+          await this.updateWeekGridWide(formId, WIDE_MODE_HORIZONTAL);
           break;
         case 'TwoDayWidgetCard':
           await this.updateTwoDay(formId);
@@ -753,6 +804,162 @@ export default class ScheduleWidget extends FormExtensionAbility {
     hilog.info(DOMAIN, TAG, `WeekGrid updated: hasTable=${data.hasTable}, courses=${total}, maxNode=${maxNode}`);
   }
 
+  // ═══════════════════════════════════════════════════════════════
+  // WeekGridWideWidgetCard — 4x2 宽档双脸 (Android WeekGridWideRenderer 移植)
+  // ═══════════════════════════════════════════════════════════════
+  private async updateWeekGridWide(formId: string, wideMode: number): Promise<void> {
+    const context = this.context;
+    const wd: WideDataBuild = await this.loadWideData(context, wideMode);
+    const scheme = resolveSchemePublic(wd.themeKey, wd.isDark);
+    const colorCtx = await this.buildColorContext(context, wd.isDark, wd.themeKey);
+    const today: Date = new Date();
+    const todayStr: string = formatDate(today);
+    // groupRows = 全窗口日期课程并集 (Android: data.days.flatMap { it.courses })
+    const allWide: CourseEntity[] = [];
+    for (const d of wd.days) {
+      for (const c of d.courses) { allWide.push(c); }
+    }
+    const daysJsonArr: WideSerialDay[] = [];
+    for (const d of wd.days) {
+      const dayItem = new WideSerialDay();
+      dayItem.dow = d.dayOfWeek;
+      dayItem.dayName = localizedDay(d.dayOfWeek);
+      dayItem.dateStr = shortDate(d.date);
+      dayItem.isToday = (formatDate(d.date) === todayStr) ? 1 : 0;
+      dayItem.isGrey = d.isGrey ? 1 : 0;
+      const lanes = gridDayLanes(d.courses, d.timeJson);
+      for (const lane of lanes) {
+        const c = lane.course;
+        const fc = new WideSerialCourse();
+        fc.id = c.id;
+        fc.courseName = c.courseName;
+        fc.alias = c.alias;
+        fc.room = c.room || '';
+        fc.bgColor = widgetCourseColor(c, this.groupRowsOf(allWide, c), colorCtx);
+        // 节次区间 — Android renderer 的 first/end 计算; 小数行保留全空间, 交集卡侧算
+        const first: number = wd.periods.findIndex((p: WidePeriodBuild): boolean => p.node >= c.startNode);
+        let lastIdx: number = -1;
+        for (let pi = wd.periods.length - 1; pi >= 0; pi--) {
+          if (wd.periods[pi].node < c.startNode + Math.max(c.step, 1)) { lastIdx = pi; break; }
+        }
+        const endIdx: number = lastIdx + 1;
+        if (first < 0 || endIdx <= first) { continue; }
+        let spanStart: number = first;
+        let spanEnd: number = endIdx;
+        if (c.ownTime || c.isIrregularTime) {
+          const frac = timeToFractionalRowsJson(c.startTime, c.endTime, d.timeJson);
+          if (frac !== null) { spanStart = frac.startFrac; spanEnd = frac.endFrac; }
+        }
+        fc.startSpan = spanStart;
+        fc.spanLen = spanEnd - spanStart;
+        fc.laneStart = lane.laneStartFraction;
+        fc.laneW = lane.laneWidthFraction;
+        fc.grey = d.isGrey ? 1 : 0;
+        dayItem.courses.push(fc);
+      }
+      daysJsonArr.push(dayItem);
+    }
+    const periodsArr: WideSerialPeriod[] = [];
+    for (const p of wd.periods) {
+      const sp = new WideSerialPeriod();
+      sp.node = p.node; sp.startMinute = p.startMinute; sp.endMinute = p.endMinute; sp.hasTime = p.hasTime;
+      periodsArr.push(sp);
+    }
+    const payload = new FormBindingPayload();
+    payload.loading = 0;
+    payload.hasTable = wd.hasTable ? 1 : 0;
+    payload.isDark = wd.isDark ? 1 : 0;
+    payload.schemeJson = JSON.stringify(scheme);
+    payload.wDp = 640;
+    payload.hDp = 140;
+    payload.daysJson = JSON.stringify(daysJsonArr);
+    payload.periodsJson = JSON.stringify(periodsArr);
+    payload.wideMode = wideMode;
+    payload.labelSide = isWideGridLabelRight(context) ? 2 : 1;
+    payload.showSeparators = isGridShowSeparators(context) ? 1 : 0;
+    payload.colorless = isWidgetColorlessWithoutContext() ? 1 : 0;
+    payload.strike = isStrikethroughStyle(context) ? 1 : 0;
+    payload.useAlias = AppPrefs.isWidgetUseAlias(context) ? 1 : 0;
+    const binding = formBindingData.createFormBindingData(payload);
+
+    await formProvider.updateForm(formId, binding);
+    // 边界刷新 — 今日课程行末 (宽档时间窗随节次推进, 对齐 Android WidgetBoundaryScheduler)
+    const todayWide = wd.days.find((d: WideDayBuild): boolean => formatDate(d.date) === todayStr);
+    if (todayWide && todayWide.courses.length > 0) {
+      await this.scheduleNextBoundary(formId, todayWide.courses, todayWide.timeJson);
+    }
+    const total = allWide.length;
+    hilog.info(DOMAIN, TAG, `WeekGridWide updated: mode=${wideMode}, days=${wd.days.length}, courses=${total}, hasTable=${wd.hasTable}`);
+  }
+
+  /** Android WeekGridWideWindowCore.visibleDates: 横排=今日起3天, 竖排=周一整周 */
+  private wideVisibleDates(today: Date, wideMode: number): Date[] {
+    if (wideMode === WIDE_MODE_HORIZONTAL) {
+      return [today, plusDays(today, 1), plusDays(today, 2)];
+    }
+    const wideDays: Date[] = [];
+    for (let i = 0; i < 7; i++) {
+      wideDays.push(plusDays(today, i - (dayOfWeek(today) - 1)));
+    }
+    return wideDays;
+  }
+
+  /** 节次表 — parseTimeSlots + parseClockMinutes 得 node/起止分钟 (Android periods() 同构) */
+  private widePeriodsOf(timeJson: string): WidePeriodBuild[] {
+    const out: WidePeriodBuild[] = [];
+    try {
+      const slots: TimeSlotEntry[] = parseTimeSlots(timeJson);
+      for (const s of slots) {
+        const sm: number = parseClockMinutes(s.start);
+        const em: number = parseClockMinutes(s.end);
+        const ok: boolean = sm >= 0 && em > sm;
+        out.push(new WidePeriodBuild(s.node, sm, em, ok ? 1 : 0));
+      }
+      out.sort((a: WidePeriodBuild, b: WidePeriodBuild): number => a.node - b.node);
+    } catch (e) {
+      console.error('ScheduleWidget: widePeriodsOf failed', e);
+    }
+    return out;
+  }
+
+  /**
+   * Android WeekGridWideWidgetProvider.dataForSource 鸿蒙版:
+   * 日期窗 + coursesForDate (调休映射 + 学期前预习行 inWeek(1)) + per-date 灰显。
+   * 节次表 = 首日 timeJson (Android renderer periods(data.days.first()) 同源)。
+   */
+  private async loadWideData(context: Context, wideMode: number): Promise<WideDataBuild> {
+    const isDark: boolean = AppPrefs.isDarkMode(context);
+    const themeKey: string = AppPrefs.getThemeKey(context);
+    const table = await WidgetTableResolver.resolveCurrentTable();
+    if (!table) { return new WideDataBuild([], [], false, isDark, themeKey); }
+    const db = SleepyDatabase.getInstance();
+    if (!db) { return new WideDataBuild([], [], false, isDark, themeKey); }
+    const rows: CourseEntity[] = await db.courseDao.getByTable(table.id);
+    const transfers = getHolidayTransfers(context, table.id);
+    const gOpts = holidayGreyOptions(context);
+    const gOver = holidayOverrides(context);
+    const today: Date = new Date();
+    const dates: Date[] = this.wideVisibleDates(today, wideMode);
+    const days: WideDayBuild[] = [];
+    for (const d of dates) {
+      const key: string = formatDate(d);
+      const src: string | null = HolidayTransferOps.courseDateForDate(key, transfers);
+      const actual = HolidayTransferOps.coursesForDate(key, table.startDate, table.maxWeek, rows, transfers)
+        .sort((a: CourseEntity, b: CourseEntity): number => a.startNode - b.startNode);
+      const untouched: boolean = transfers.every((t) => t.sourceDate !== key && t.targetDate !== key);
+      if (untouched && src === null && semesterStatus(table.startDate, table.maxWeek, d) === SemesterStatus.BEFORE_START) {
+        const dow: number = dayOfWeek(d);
+        const preview = rows.filter((c: CourseEntity): boolean => c.fixedDate === null && c.day === dow && c.inWeek(1))
+          .sort((a: CourseEntity, b: CourseEntity): number => a.startNode - b.startNode);
+        for (const c of preview) { actual.push(c); }
+      }
+      const grey: boolean = shouldGreyDate(d, gOver, gOpts, transfers);
+      days.push(new WideDayBuild(d, dayOfWeek(d), actual, table.timeJson, grey));
+    }
+    const tj: string = days.length > 0 ? days[0].timeJson : DEFAULT_TIME_JSON;
+    const periods: WidePeriodBuild[] = this.widePeriodsOf(tj);
+    return new WideDataBuild(days, periods, true, isDark, themeKey);
+  }
   // ═══════════════════════════════════════════════════════════════
   // TwoDayWidgetCard — 今明两天
   // ═══════════════════════════════════════════════════════════════

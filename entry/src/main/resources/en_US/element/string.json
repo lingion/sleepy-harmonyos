@@ -1102,5 +1102,10 @@
     {"name": "holiday_transfer_edit_segment", "value": "Edit this holiday segment"},
     {"name": "holiday_delete_range", "value": "Delete"},
     {"name": "all_tables_duplicate", "value": "Duplicate"}
-  ]
+,
+    {"name": "pg_wide_label_section", "value": "Wide card label side"},
+    {"name": "pg_wide_label_section_sub", "value": "Date label column position on the horizontal wide card"},
+    {"name": "pg_wide_label_left", "value": "Left"},
+    {"name": "pg_wide_label_right", "value": "Right"}
+]
 }
