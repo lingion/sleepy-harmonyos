@@ -1,14 +1,15 @@
 ﻿/**
  * WidgetTableResolver — 完整翻译 WidgetTableResolver.kt
- * 策略：
- * 1. 若存在非默认表（用户导入/手动创建的）→ 取有课最多的一个
- * 2. 否则用 default 表
- * 3. 否则返回有课的任意表
- * 4. 否则 null（widget 显示"请先创建课表"）
+ * 策略 (与 App 内选中口径一致, Android resolveCurrentTable 同源):
+ * 1. 用户当前选中表 (AppPrefs current_selected_table_id 命中现存表)
+ * 2. 否则默认表 (isDefault=true) 且有课
+ * 3. 否则任意有课的表 (按课程数最多)
+ * 4. 否则 null (widget 显示"请先创建课表")
  */
 
 import { TimeTableEntity } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
+import { getCurrentTableIdWithoutContext } from '../utils/AppPrefs';
 
 const TAG = 'WidgetTableResolver';
 
@@ -26,45 +27,36 @@ export class WidgetTableResolver {
       if (dao === null) return null;
       const all = await dao.getAll();
 
-      // 优先：用户非默认表且有课的
-      let userTableWithCourses: TimeTableEntity | null = null;
-      let maxUserCourses = 0;
-      for (const t of all) {
-        if (t.isDefault) continue;
-        try {
-          const count = await db.courseDao.countByTable(t.id);
-          if (count > 0 && count > maxUserCourses) {
-            maxUserCourses = count;
-            userTableWithCourses = t;
-          }
-        } catch (e) { console.error('WidgetTableResolver: countByTable failed (user)', e); }
-      }
-      if (userTableWithCourses) return userTableWithCourses;
+      // 当前选中优先 — Android WidgetTableResolver.kt:32-37 selectedHit 同口径
+      const currentSelectedId: number | null = getCurrentTableIdWithoutContext();
 
-      // 次选：默认表
-      const def = await db.timeTableDao.getDefault();
-      if (def) {
-        try {
-          const count = await db.courseDao.countByTable(def.id);
-          if (count > 0) return def;
-        } catch (e) { console.error('WidgetTableResolver: countByTable failed (default)', e); }
-      }
+      let selectedHit: TimeTableEntity | null = null;
+      let defaultHit: TimeTableEntity | null = null;
+      let best: TimeTableEntity | null = null;
+      let bestCount = -1;
 
-      // 最后：任意有课的表
-      let anyWithCourses: TimeTableEntity | null = null;
-      let maxAny = 0;
       for (const t of all) {
+        let count = 0;
         try {
-          const count = await db.courseDao.countByTable(t.id);
-          if (count > 0 && count > maxAny) {
-            maxAny = count;
-            anyWithCourses = t;
-          }
-        } catch (error) {
-          console.error(`${TAG}: count courses for table ${t.id} failed`, error);
+          count = await db.courseDao.countByTable(t.id);
+        } catch (e) { console.error('WidgetTableResolver: countByTable failed', e); }
+        if (currentSelectedId !== null && t.id === currentSelectedId) {
+          selectedHit = t;
+        }
+        if (t.isDefault && count > 0 && defaultHit === null) {
+          defaultHit = t;
+        }
+        if (count > bestCount) {
+          best = t;
+          bestCount = count;
         }
       }
-      return anyWithCourses;
+
+      // issue#40 语义: 选中 → 默认(有课) → 有课最多 → null。
+      // (鸿蒙装载链无 period-table 水合步骤, Android hydratedWith 对应物在
+      // 装载方 effectivePeriodTable, 保持原架构不动。)
+      const chosen = selectedHit ?? defaultHit ?? (bestCount > 0 ? best : null);
+      return chosen;
     } catch (error) {
       console.error(`${TAG}: resolveCurrentTable failed`, error);
       return null;

@@ -29,7 +29,7 @@ import { CourseEntity, TimeTableEntity, parseNodes, NodeTime } from '../model/Sc
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { HolidayReminderPolicy } from '../widgets/HolidayReminderPolicy';
-import { AppPrefs, getHolidayTransfers } from '../utils/AppPrefs';
+import { AppPrefs, getHolidayTransfers, getCurrentTableId } from '../utils/AppPrefs';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
@@ -155,9 +155,9 @@ export class Agenda {
  * 计算某表的提醒是否生效 — 对齐 Android ReminderTableScope.resolveReminderTableScope。
  *
  * 有任何一张表做过手动覆盖 → 只看每张表自己的 reminderOverride;
- * 否则 → 只有选中的那张表(默认表)参与提醒。
+ * 否则 → 只有当前选中的那张表(current_selected_table_id, 缺省回退默认表)参与提醒。
  */
-export function resolveReminderScope(tables: TimeTableEntity[]): boolean[] {
+export function resolveReminderScope(tables: TimeTableEntity[], currentTableId: number | null): boolean[] {
   let customized: boolean = false;
   for (const t of tables) {
     if (t.reminderOverride !== null && t.reminderOverride !== undefined) {
@@ -166,7 +166,9 @@ export function resolveReminderScope(tables: TimeTableEntity[]): boolean[] {
     }
   }
   const selected: TimeTableEntity | undefined =
-    tables.find((t: TimeTableEntity) => t.isDefault) ?? tables[0];
+    (currentTableId !== null ? tables.find((t: TimeTableEntity) => t.id === currentTableId) : undefined)
+      ?? tables.find((t: TimeTableEntity) => t.isDefault)
+      ?? tables[0];
   const selectedId: number = selected ? selected.id : -1;
   const result: boolean[] = [];
   for (const t of tables) {
@@ -335,7 +337,9 @@ struct DailyAgendaPage {
     const dateText: string = formatDate(target);
 
     const tables: TimeTableEntity[] = await this.repo.getAllTables();
-    const scope: boolean[] = resolveReminderScope(tables);
+    // 提醒范围按当前选中表圈定 — 对齐 Android ScheduleRepository.resolveReminderTables
+    // (resolveReminderTableScope(tables, AppPrefs.getCurrentTableId(...)) 同口径)
+    const scope: boolean[] = resolveReminderScope(tables, getCurrentTableId(getContext(this)));
     const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
 
     const enabledTables: TimeTableEntity[] = [];
