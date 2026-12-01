@@ -33,6 +33,10 @@ const TODAY_ROW_H_VP: number = 50;
 const TODAY_ROW_GAP_VP: number = 6;
 /** 两日卡课程行高 (vp) — 行体约 36vp (5+5 padding + 双行文字) + 行距 6vp 折叠 */
 const TWODAY_ROW_VP: number = 42;
+/** WeekList 课程行距 (vp) — 单行 9fp 行体 + 3vp 间隔折叠 (Android 16+3=19dp 同构) */
+const WEEKLIST_ROW_VP: number = 16;
+/** WeekList 页脚高 (vp) — Android footerH 19dp 同构 */
+const WEEKLIST_FOOTER_VP: number = 16;
 
 // ═══════════════════════════════════════════════════════
 // 卡片点击路由
@@ -648,6 +652,10 @@ export struct WeekListWidgetCard {
   @LocalStorageProp('useAlias') useAlias: number = 0;
   /** 课程名之间是否画分隔线 — 对齐 Android AppPrefs.isWidgetSeparator */
   @LocalStorageProp('showSeparator') showSeparator: number = 0;
+  /** 列课程区实测高 (vp) — FIXED 窗口预算 (Android availH = hDp - 58 - statusH 同源) */
+  @State colH: number = 0;
+  /** 窗口记忆化 — 键 = 星期|payload|实测高|滚动开关 */
+  private winMemo: Map<string, WindowResult> = new Map();
   /** 强制滚动 — payload.scrollEnabled (合并接线: List 滚动闸) */
   @LocalStorageProp('scrollEnabled') scrollEnabled: number = 0;
 
@@ -730,12 +738,13 @@ export struct WeekListWidgetCard {
             // (d.ts 全文 grep 实证), Scroll.scrollable(ScrollDirection) 是唯一滚动态开关。
             Scroll() {
               Column() {
-              ForEach(day.courses, (course: WeekListCourseItem, idx: number) => {
+              if (this.colH > 0) {
+              ForEach(this.wlCourses(day), (course: WeekListCourseItem, idx: number) => {
               Column() {
                 Text(displayNameOf(course.courseName, course.alias, this.useAlias === 1))
                   .fontSize('9fp')
                   .fontColor(day.isToday ? this.schemeOnPrimaryContainer() : this.schemeOnSurfaceVariant())
-                  .maxLines(2)
+                  .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
 
                 // 课程间分隔线 — 对齐 Android: 开关 ON → 1dp@40% 线; OFF → 纯留白
@@ -758,12 +767,23 @@ export struct WeekListWidgetCard {
               })
               }, (course: WeekListCourseItem) => `wlc-${course.id}`)
               }
+              }
               .width('100%')
             }
             .width('100%')
             .layoutWeight(1)
             .scrollable(this.scrollEnabled === 1 ? ScrollDirection.Vertical : ScrollDirection.None)
             .scrollBar(BarState.Off)
+            .onAreaChange((oldArea: Area, newArea: Area) => {
+              this.colH = newArea.height as number;
+            })
+            // 「+N」页脚 — 页脚档 best-effort: 有隐藏才画 (Android footerByCol 仅 footer=true)
+            if (this.wlFooter(day)) {
+              Text(this.wlFooterText(day))
+                .fontSize('9fp')
+                .fontColor(this.schemeOnSurfaceVariant())
+                .margin({ top: '2vp' })
+            }
           }
         }
         .layoutWeight(1)
@@ -777,6 +797,64 @@ export struct WeekListWidgetCard {
     .width('100%')
     .layoutWeight(1)
     .alignItems(VerticalAlign.Top)
+  }
+
+  // ═══ FIXED 窗口 (Android computeWeekListWindows 卡面侧对应物) ═══
+
+  /** 每列 HEAD 窗口 — 平铺行 16vp 折叠 3vp 间隔, 页脚档 footerH 16vp (Android 19dp 同构) */
+  private wlWindow(day: WeekListDayItem): WindowResult {
+    const key: string = day.dayOfWeek + '|' + this.daysJson + '|' + this.colH + '|' + this.scrollEnabled;
+    const hit = this.winMemo.get(key);
+    if (hit !== undefined) {
+      return hit;
+    }
+    const inputs: WinCourseInput[] = [];
+    for (const c of day.courses) {
+      const w = new WinCourseInput();
+      w.id = c.id;
+      w.timeStr = '';
+      inputs.push(w);
+    }
+    const entries = entriesOfCourses(inputs, WEEKLIST_ROW_VP);
+    const r = new WindowResult();
+    if (this.scrollEnabled === 1 || this.hasTable !== 1 || entries.length === 0) {
+      r.visible = entries;
+      this.winMemo.set(key, r);
+      return r;
+    }
+    const result = fixedWindow(entries, this.colH, WindowMode.HEAD, -1, 0, WEEKLIST_FOOTER_VP);
+    this.winMemo.set(key, result);
+    return result;
+  }
+
+  /** 窗内课程 — 窗外课程不渲染 (Android visibleByCol) */
+  private wlCourses(day: WeekListDayItem): WeekListCourseItem[] {
+    const win = this.wlWindow(day);
+    const keep: Map<number, WeekListCourseItem> = new Map();
+    for (const c of day.courses) {
+      keep.set(c.id, c);
+    }
+    const out: WeekListCourseItem[] = [];
+    for (const row of win.visible) {
+      for (const id of row.ids) {
+        const found = keep.get(id);
+        if (found !== undefined) {
+          out.push(found);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** 页脚档 — 仅 footer=true (有隐藏) 画 (Android footerByCol 仅 footer=true) */
+  private wlFooter(day: WeekListDayItem): boolean {
+    if (this.scrollEnabled === 1 || this.hasTable !== 1 || this.colH === 0) {
+      return false;
+    }
+    return this.wlWindow(day).footer;
+  }
+  private wlFooterText(day: WeekListDayItem): string {
+    return '+' + this.wlWindow(day).hiddenAheadCourses;
   }
 
   private parseDays(): WeekListDayItem[] {
