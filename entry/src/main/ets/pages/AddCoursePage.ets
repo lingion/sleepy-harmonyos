@@ -17,6 +17,7 @@ import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { TimeTableUtils } from '../utils/TimeTableUtils';
+import { SegmentedSwitcher } from '../components/SegmentedSwitcher';
 
 interface ImportTimeSlotRow { node: number; start: string; end: string; }
 
@@ -37,6 +38,8 @@ interface MeetingBlockDraftInit {
   step: number;
   startTime: string;
   endTime: string;
+  /** 周次类型 (Android #491): 0=每周 1=单周 2=双周 3=按周次 */
+  weekType: number;
 }
 // ArkTS: plain class with direct mutation (matches existing codebase pattern)
 @Observed
@@ -48,6 +51,8 @@ class MeetingBlockDraft {
   step: number;
   startTime: string;
   endTime: string;
+  /** 周次类型 (Android #491): 0=每周 1=单周 2=双周 3=按周次 */
+  weekType: number;
 
   constructor(init: MeetingBlockDraftInit) {
     this.id = init.id;
@@ -57,6 +62,16 @@ class MeetingBlockDraft {
     this.step = init.step;
     this.startTime = init.startTime;
     this.endTime = init.endTime;
+    this.weekType = init.weekType;
+  }
+
+  /** 深拷贝本卡 — updateMeetingBlock 的不可变更新基础 */
+  clone(): MeetingBlockDraft {
+    return new MeetingBlockDraft({
+      id: this.id, days: this.days, mode: this.mode, startNode: this.startNode,
+      step: this.step, startTime: this.startTime, endTime: this.endTime,
+      weekType: this.weekType
+    });
   }
 }
 
@@ -76,7 +91,7 @@ function initialMeetingBlock(course: CourseEntity | null): MeetingBlockDraft {
   if (course === null) {
     const init: MeetingBlockDraftInit = {
       id: 1, days: [1], mode: 0, startNode: 1, step: 2,
-      startTime: '08:00', endTime: '09:40'
+      startTime: '08:00', endTime: '09:40', weekType: 0
     };
     return new MeetingBlockDraft(init);
   }
@@ -87,7 +102,8 @@ function initialMeetingBlock(course: CourseEntity | null): MeetingBlockDraft {
     startNode: course.startNode,
     step: course.step,
     startTime: ifBlank(course.startTime, '08:00'),
-    endTime: ifBlank(course.endTime, '09:40')
+    endTime: ifBlank(course.endTime, '09:40'),
+    weekType: course.type
   };
   return new MeetingBlockDraft(init);
 }
@@ -112,7 +128,7 @@ function buildCourseEntity(
     step: block.step,
     startWeek: startWeek,
     endWeek: endWeek,
-    type: 0,
+    type: block.weekType,
     color: ifBlank(courseColor, '#FF6750A4'),
     ownTime: ownTime,
     startTime: ownTime ? block.startTime : '',
@@ -443,7 +459,8 @@ struct AddCoursePage {
                 startNode: first.startNode,
                 step: first.step,
                 startTime: first.startTime ? first.startTime : '08:00',
-                endTime: first.endTime ? first.endTime : '09:40'
+                endTime: first.endTime ? first.endTime : '09:40',
+                weekType: first.type
               };
               blocks.push(new MeetingBlockDraft(init));
             }
@@ -584,10 +601,7 @@ struct AddCoursePage {
     this.hasChanges = true;
     const updated: MeetingBlockDraft[] = this.meetingBlocks.map((item: MeetingBlockDraft) => {
       if (item.id !== id) return item;
-      const next = new MeetingBlockDraft({
-        id: item.id, days: item.days, mode: item.mode, startNode: item.startNode,
-        step: item.step, startTime: item.startTime, endTime: item.endTime
-      });
+      const next: MeetingBlockDraft = item.clone();
       update(next);
       return next;
     });
@@ -697,7 +711,8 @@ struct AddCoursePage {
                 startNode: 3,
                 step: 2,
                 startTime: '10:00',
-                endTime: '11:40'
+                endTime: '11:40',
+                weekType: 0
               };
               this.meetingBlocks = [...this.meetingBlocks, new MeetingBlockDraft(init)];
               this.nextBlockId += 1;
@@ -1276,6 +1291,18 @@ struct AddCoursePage {
         }
         .margin({ top: 6 });
       }
+
+      // 单双周/按周次 — 4 态 SegmentedSwitcher (Android #491):
+      // 0=每周 1=单周 2=双周 3=按周次列实际指定的周。落库 type = block.weekType。
+      SegmentedSwitcher({
+        labels: this.weekTypeLabels(),
+        selectedIndex: block.weekType >= 0 && block.weekType <= 3 ? block.weekType : 0,
+        isDark: this.isDark,
+        onSelect: (idx: number): void => {
+          this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.weekType = idx; });
+        }
+      })
+        .margin({ top: 10 });
     }
     .width('100%')
     .padding(16)
@@ -1297,6 +1324,17 @@ struct AddCoursePage {
       labels.push(names[day - 1]);
     }
     return labels.join(' / ');
+  }
+
+  /** 单双周切换器标签 — Android #491 四档: 每周/单周/双周/按周次 */
+  private weekTypeLabels(): string[] {
+    const ctx: Context = getContext(this);
+    return [
+      ctx.resourceManager.getStringByNameSync('week_every'),
+      ctx.resourceManager.getStringByNameSync('week_odd'),
+      ctx.resourceManager.getStringByNameSync('week_even'),
+      ctx.resourceManager.getStringByNameSync('week_custom')
+    ];
   }
 
   /** 多日选择器的星期标签 — day_names 数组资源, 对齐 Android MultiDayPicker */
