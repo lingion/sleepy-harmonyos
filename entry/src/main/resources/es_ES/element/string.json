@@ -971,6 +971,18 @@
     {"name": "reminder_fluid_field_countdown", "value": "Cuenta atrás"},
     {"name": "reminder_mode_fluid_sub", "value": "Tarjetas de curso en tiempo real en dispositivos compatibles; puede no mostrarse si no es compatible"},
     {"name": "reminder_experimental_tag", "value": "Experimental"},
+    {"name": "settings_reminder_test_compatibility", "value": "Pruebas y compatibilidad"},
+    {"name": "reminder_fluid_test_button", "value": "Prueba de tarjeta en vivo"},
+    {"name": "reminder_fluid_test_status_casting", "value": "Proyectando"},
+    {"name": "reminder_fluid_test_stop_button", "value": "Detener proyección"},
+    {"name": "reminder_fluid_test_stop_failed", "value": "No se pudo detener la prueba de tarjeta en vivo. Inténtalo de nuevo."},
+    {"name": "reminder_fluid_gate_title", "value": "Comprobación de permisos antes de enviar"},
+    {"name": "reminder_fluid_gate_message", "value": "Estas condiciones no se cumplen. Enviar ahora puede no mostrar la tarjeta en vivo:"},
+    {"name": "reminder_fluid_gate_notification", "value": "Permiso de notificaciones no concedido"},
+    {"name": "reminder_fluid_gate_vendor", "value": "Capacidad de tarjeta en vivo del proveedor anormal"},
+    {"name": "reminder_fluid_gate_cast_anyway", "value": "Enviar de todos modos"},
+    {"name": "reminder_fluid_test_course", "value": "Clase de prueba"},
+    {"name": "reminder_fluid_test_room", "value": "Aula de prueba"},
     {"name": "pg_transfer_no_reminder", "value": "Sin recordatorios en días de ajuste"},
     {"name": "pg_transfer_no_reminder_sub", "value": "Festivos en sábado o domingo (según la asignación de ajuste del horario)"}
   ]

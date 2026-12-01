@@ -971,6 +971,18 @@
     {"name": "reminder_fluid_field_countdown", "value": "倒數計時"},
     {"name": "reminder_mode_fluid_sub", "value": "在支援的裝置上顯示即時課程卡片;系統不支援時可能不顯示"},
     {"name": "reminder_experimental_tag", "value": "實驗"},
+    {"name": "settings_reminder_test_compatibility", "value": "測試與相容性"},
+    {"name": "reminder_fluid_test_button", "value": "流體雲測試"},
+    {"name": "reminder_fluid_test_status_casting", "value": "投放中"},
+    {"name": "reminder_fluid_test_stop_button", "value": "結束投放"},
+    {"name": "reminder_fluid_test_stop_failed", "value": "流體雲測試停止失敗，請重試"},
+    {"name": "reminder_fluid_gate_title", "value": "投放前權限檢查"},
+    {"name": "reminder_fluid_gate_message", "value": "以下條件未滿足，直接投放可能看不到流體雲："},
+    {"name": "reminder_fluid_gate_notification", "value": "通知權限未授權"},
+    {"name": "reminder_fluid_gate_vendor", "value": "廠商即時卡片能力異常"},
+    {"name": "reminder_fluid_gate_cast_anyway", "value": "仍要投放"},
+    {"name": "reminder_fluid_test_course", "value": "測試課程"},
+    {"name": "reminder_fluid_test_room", "value": "測試地點"},
     {"name": "pg_transfer_no_reminder", "value": "調休放假日不提醒"},
     {"name": "pg_transfer_no_reminder_sub", "value": "落在週六週日的法定節假日(按課表調休映射判定)"}
   ]

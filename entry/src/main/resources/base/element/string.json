@@ -985,6 +985,18 @@
     {"name": "reminder_fluid_field_countdown", "value": "倒计时"},
     {"name": "reminder_mode_fluid_sub", "value": "在支持的设备上显示实时课程卡片;系统不支持时可能不显示"},
     {"name": "reminder_experimental_tag", "value": "实验"},
+    {"name": "settings_reminder_test_compatibility", "value": "测试与兼容性"},
+    {"name": "reminder_fluid_test_button", "value": "流体云测试"},
+    {"name": "reminder_fluid_test_status_casting", "value": "投放中"},
+    {"name": "reminder_fluid_test_stop_button", "value": "结束投放"},
+    {"name": "reminder_fluid_test_stop_failed", "value": "流体云测试停止失败，请重试"},
+    {"name": "reminder_fluid_gate_title", "value": "投放前权限检查"},
+    {"name": "reminder_fluid_gate_message", "value": "以下条件未满足，直接投放可能看不到流体云："},
+    {"name": "reminder_fluid_gate_notification", "value": "通知权限未授权"},
+    {"name": "reminder_fluid_gate_vendor", "value": "厂商实时卡片能力异常"},
+    {"name": "reminder_fluid_gate_cast_anyway", "value": "仍要投放"},
+    {"name": "reminder_fluid_test_course", "value": "测试课程"},
+    {"name": "reminder_fluid_test_room", "value": "测试地点"},
     {"name": "pg_transfer_no_reminder", "value": "调休放假日不提醒"},
     {"name": "pg_transfer_no_reminder_sub", "value": "落在周六周日的法定节假日(按课表调休映射判定)"}
   ]

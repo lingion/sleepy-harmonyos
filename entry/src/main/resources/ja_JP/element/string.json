@@ -971,6 +971,18 @@
     {"name": "reminder_fluid_field_countdown", "value": "カウントダウン"},
     {"name": "reminder_mode_fluid_sub", "value": "対応するデバイスでリアルタイム授業カードを表示。非対応の場合は表示されないことがあります"},
     {"name": "reminder_experimental_tag", "value": "実験"},
+    {"name": "settings_reminder_test_compatibility", "value": "テストと互換性"},
+    {"name": "reminder_fluid_test_button", "value": "ライブ更新テスト"},
+    {"name": "reminder_fluid_test_status_casting", "value": "投影中"},
+    {"name": "reminder_fluid_test_stop_button", "value": "投影を終了"},
+    {"name": "reminder_fluid_test_stop_failed", "value": "ライブ更新テストの停止に失敗しました。もう一度お試しください。"},
+    {"name": "reminder_fluid_gate_title", "value": "配信前の権限チェック"},
+    {"name": "reminder_fluid_gate_message", "value": "以下の条件が未充足のため、配信してもライブカードが表示されない可能性があります："},
+    {"name": "reminder_fluid_gate_notification", "value": "通知権限が許可されていません"},
+    {"name": "reminder_fluid_gate_vendor", "value": "ベンダーライブカード機能に異常"},
+    {"name": "reminder_fluid_gate_cast_anyway", "value": "それでも配信"},
+    {"name": "reminder_fluid_test_course", "value": "テスト授業"},
+    {"name": "reminder_fluid_test_room", "value": "テスト教室"},
     {"name": "pg_transfer_no_reminder", "value": "振替休日はリマインドしない"},
     {"name": "pg_transfer_no_reminder_sub", "value": "土日に落ちる法定祝日(時間割の振替マッピングで判定)"}
   ]
