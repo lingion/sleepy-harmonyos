@@ -30,7 +30,7 @@ export class JwSgSourceMetadata {
     const metadata: Record<string, Object> = {};
     metadata['schemaVersion'] = 1;
     metadata['config'] = configValue;
-    if ('adapter' in root) {
+    if (root['adapter'] !== undefined) {
       const adapterValue: Object | undefined = root['adapter'];
       if (adapterValue === undefined || typeof adapterValue !== 'object' || adapterValue === null ||
         Array.isArray(adapterValue)) {
@@ -61,7 +61,7 @@ export class JwSgSourceMetadata {
       return null;
     }
     const config: Record<string, Object> = configValue as Record<string, Object>;
-    if ('adapter' in root) {
+    if (root['adapter'] !== undefined) {
       const adapterValue: Object | undefined = root['adapter'];
       if (adapterValue === undefined || typeof adapterValue !== 'object' || adapterValue === null ||
         Array.isArray(adapterValue)) {
@@ -70,7 +70,7 @@ export class JwSgSourceMetadata {
       const adapter: Record<string, Object> = adapterValue as Record<string, Object>;
       const keys: string[] = ['schoolId', 'adapterId', 'name', 'category', 'importUrl'];
       for (const key of keys) {
-        if (key in adapter) {
+        if (adapter[key] !== undefined) {
           const value: Object | undefined = adapter[key];
           if (typeof value !== 'string') {
             return null;
@@ -78,7 +78,7 @@ export class JwSgSourceMetadata {
         }
       }
     }
-    if ('semesterStartDate' in config && config['semesterStartDate'] !== null) {
+    if (config['semesterStartDate'] !== undefined && config['semesterStartDate'] !== null) {
       const dateValue: Object | undefined = config['semesterStartDate'];
       if (dateValue === undefined || typeof dateValue !== 'string') {
         return null;
@@ -95,7 +95,7 @@ export class JwSgSourceMetadata {
       { key: 'defaultBreakDuration', min: 0, max: 9007199254740991 },
     ];
     for (const spec of specs) {
-      if (spec.key in config) {
+      if (config[spec.key] !== undefined) {
         const value: Object | undefined = config[spec.key];
         if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isInteger(value)) {
           return null;

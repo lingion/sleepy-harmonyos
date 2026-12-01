@@ -27,7 +27,7 @@ import { STORAGE_KEY_IS_DARK } from '../../theme/Theme';
 import { touchRecentJwSchool } from '../../jw/RecentJwSchoolsPrefs';
 import { ImportDraftEntity } from '../../model/ImportDraftData';
 import { DRAFT_PHASE_WEBVIEW_LOGIN, DRAFT_PHASE_CONFIGURE_CONFIRM,
-  JwImportDraftCodec, JwImportDraftSnapshot } from '../../jw/JwImportDraft';
+  JwImportDraftCodec, JwImportDraftSnapshot, JwImportDraftPeriod } from '../../jw/JwImportDraft';
 import { promptAction } from '@kit.ArkUI';
 import { router } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
