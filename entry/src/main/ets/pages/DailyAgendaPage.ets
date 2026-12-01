@@ -29,6 +29,9 @@ import { CourseEntity, TimeTableEntity, parseNodes, NodeTime } from '../model/Sc
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { HolidayReminderPolicy } from '../widgets/HolidayReminderPolicy';
+import { ensureYearLoaded } from '../utils/HolidayManager';
+import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
+import { WidgetTableResolver } from '../widgets/WidgetTableResolver';
 import { AppPrefs, getHolidayTransfers } from '../utils/AppPrefs';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
@@ -149,34 +152,6 @@ export class Agenda {
   items: AgendaItem[] = [];
   /** 参与本次议程的课表数 — 对齐 Android DailyAgenda.tableCount */
   tableCount: number = 0;
-}
-
-/**
- * 计算某表的提醒是否生效 — 对齐 Android ReminderTableScope.resolveReminderTableScope。
- *
- * 有任何一张表做过手动覆盖 → 只看每张表自己的 reminderOverride;
- * 否则 → 只有选中的那张表(默认表)参与提醒。
- */
-export function resolveReminderScope(tables: TimeTableEntity[]): boolean[] {
-  let customized: boolean = false;
-  for (const t of tables) {
-    if (t.reminderOverride !== null && t.reminderOverride !== undefined) {
-      customized = true;
-      break;
-    }
-  }
-  const selected: TimeTableEntity | undefined =
-    tables.find((t: TimeTableEntity) => t.isDefault) ?? tables[0];
-  const selectedId: number = selected ? selected.id : -1;
-  const result: boolean[] = [];
-  for (const t of tables) {
-    if (customized) {
-      result.push(t.reminderOverride === true);
-    } else {
-      result.push(t.id === selectedId && t.reminderEnabled);
-    }
-  }
-  return result;
 }
 
 /**
@@ -334,21 +309,35 @@ struct DailyAgendaPage {
     }
     const dateText: string = formatDate(target);
 
-    const tables: TimeTableEntity[] = await this.repo.getAllTables();
-    const scope: boolean[] = resolveReminderScope(tables);
-    const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
-
-    const enabledTables: TimeTableEntity[] = [];
-    for (let i: number = 0; i < tables.length; i++) {
-      if (scope[i]) {
-        enabledTables.push(tables[i]);
-      }
+    // 节假日年数据预热 — 同步判定(HolidayReminderPolicy)前 await 取数,
+    // 预热后与 Android suspend 链路同值(两级取数口径见 HolidayManager 头注释)。
+    const ctx0: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+    try {
+      await ensureYearLoaded(ctx0, [target.getFullYear()]);
+    } catch (e) {
+      console.warn('DailyAgendaPage: holiday warm-up failed', e);
     }
 
-    // 节假日提醒闸门 — 对齐 Android activeTables 过滤
+    // 每表独立提醒 — 对齐 Android loadDailyAgenda 的 getReminderTables():
+    // 复用 widgets/ReminderTableScope 的作用域解析(当前表 = WidgetTableResolver 口径),
+    // 不再留本页的旧副本(旧副本按"默认表"选表, 与 #143 语义不一致)。
+    const tables: TimeTableEntity[] = await this.repo.getAllTables();
+    const current: TimeTableEntity | null = await WidgetTableResolver.resolveCurrentTable();
+    const scope: Map<number, boolean> =
+      resolveReminderTableScope(tables, current === null ? -1 : current.id);
+
+    const enabledTables: TimeTableEntity[] = [];
+    for (const t of tables) {
+      if (scope.get(t.id) === true) {
+        enabledTables.push(t);
+      }
+    }
+    const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+
+    // 节假日提醒闸门 — 对齐 Android activeTables 过滤(按表传 tableId, 调休放假日规则按表判定)
     const activeTables: TimeTableEntity[] = [];
     for (const t of enabledTables) {
-      if (HolidayReminderPolicy.allowsReminder(ctx, target)) {
+      if (HolidayReminderPolicy.allowsReminder(ctx, target, t.id)) {
         activeTables.push(t);
       }
     }

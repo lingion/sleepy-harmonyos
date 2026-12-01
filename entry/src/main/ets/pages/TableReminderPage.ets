@@ -25,6 +25,7 @@ import { AppPrefs } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
+import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { TimeTableEntity } from '../model/ScheduleData';
 
 @Entry
@@ -78,19 +79,26 @@ struct TableReminderPage {
   }
 
   private async onToggle(table: TimeTableEntity, enabled: boolean): Promise<void> {
-    if (!this.db) return;
+    if (!this.repo) return;
     try {
-      await this.db.timeTableDao.setReminderEnabled(table.id, enabled);
-      table.reminderEnabled = enabled;
-      table.reminderOverride = enabled;
-      this.tables = [...this.tables];
-      // 刷新课表页与小组件对数据的观察
-      if (this.repo) {
-        await this.repo.updateTable(table);
+      // #143: 走仓库层写入 — 首次手动改动冻结全部生效值为 override 后再改目标表
+      // (对齐 Android setTableReminderEnabled), 写完回读真实库态刷新整卡列表。
+      const changed: boolean = await this.repo.setTableReminderEnabled(table.id, enabled);
+      this.tables = await this.repo.getAllTables();
+      if (changed) {
+        // 与提醒页开关同口径: 开关变化立即重排, 不等下次回前台
+        const scheduler = new CourseNotificationScheduler(getContext(this));
+        await scheduler.scheduleAll();
       }
     } catch (e) {
       console.error('TableReminderPage: setReminderEnabled failed', e);
-      this.tables = [...this.tables];
+      try {
+        this.errorMessage = getContext(this).resourceManager
+          .getStringSync($r('app.string.table_reminder_save_failed'));
+      } catch (resourceError) {
+        console.error('TableReminderPage: load error text failed', resourceError);
+      }
+      this.tables = await this.repo.getAllTables();
     }
   }
 

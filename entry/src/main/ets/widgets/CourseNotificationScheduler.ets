@@ -28,6 +28,7 @@ import reminderAgentManager from '@ohos.reminderAgentManager';
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { CourseEntity, NodeTime, TimeTableEntity, parseNodes } from '../model/ScheduleData';
+import { PeriodTableEntity } from '../model/PeriodTableData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { STR, initStr } from './WidgetData';
 import {
@@ -40,7 +41,14 @@ import { WidgetTableResolver } from './WidgetTableResolver';
 import { coursesForDate, courseStartTime } from './ReminderPreview';
 import { CourseReminderWindow, ReminderSlot, REMINDER_WINDOW_DAYS } from './CourseReminderWindow';
 import { HolidayReminderPolicy } from './HolidayReminderPolicy';
+import { ensureYearLoaded } from '../utils/HolidayManager';
 import { ClassDndScheduler, ClassInterval } from './ClassDndScheduler';
+import {
+  resolveReminderTableScope, notificationSourceLabels
+} from './ReminderTableScope';
+import {
+  DailyAgenda, DailyAgendaItem, buildDailyAgenda
+} from './DailyAgenda';
 import {
   DEEP_LINK_TARGET_AGENDA, AGENDA_PARAM_DATE, AGENDA_URI_PREFIX
 } from '../entryability/CardDeepLink';
@@ -142,6 +150,22 @@ export class CourseNotificationScheduler {
   async scheduleAll(): Promise<void> {
     // 六语言支持: 排程前先载入当前语言的字符串资源 (STR 字段 + 通知文案)
     initStr(this.context);
+    // 节假日年数据预热 — 节假日判定闭包是同步的(见 HolidayReminderPolicy 头注释),
+    // 先把排程窗口覆盖的年份(今天..今天+8 天, 跨年也被窗口覆盖)拉进缓存, 预热后
+    // 同步判定与 Android suspend 取数同值; 失败不中断排程(网络失败 = 放行提醒,
+    // 与 Android fetchFailed 语义一致)。
+    try {
+      const warmBase: Date = new Date();
+      const years: number[] = [];
+      for (let i = 0; i <= 8; i++) {
+        const d = new Date(warmBase.getFullYear(), warmBase.getMonth(), warmBase.getDate() + i);
+        const y: number = d.getFullYear();
+        if (years.indexOf(y) < 0) years.push(y);
+      }
+      await ensureYearLoaded(this.context, years);
+    } catch (e) {
+      console.error(`${TAG}: holiday warm-up failed`, e);
+    }
     await this.cancelAll();
 
     if (!isReminderEnabled(this.context)) return;
@@ -216,29 +240,49 @@ export class CourseNotificationScheduler {
    * @param targetDate 须与深链 agendaDate 同源, 否则标题说的那天点不开对应议程
    * @param isTomorrow true = 明日预告(notif_tomorrow_* 键), false = 今日摘要
    */
-  private async buildSummaryContent(targetDate: Date, isTomorrow: boolean): Promise<SummaryNotificationContent> {
+  private async buildSummaryContent(
+    tables: TimeTableEntity[], targetDate: Date, isTomorrow: boolean
+  ): Promise<SummaryNotificationContent> {
     const result: SummaryNotificationContent = new SummaryNotificationContent();
     const rm = this.context.resourceManager;
     try {
-      const table: TimeTableEntity | null = await WidgetTableResolver.resolveCurrentTable();
       const db: SleepyDatabase | null = SleepyDatabase.getInstance();
-      if (table === null || db === null) {
+      if (db === null) {
         return this.buildNoCourseContent(isTomorrow);
       }
-      const nodes: NodeTime[] = parseNodes(table.timeJson);
-      const all: CourseEntity[] = await db.courseDao.getByTable(table.id);
-      // 与提醒页预览走同一个取课函数, 保证"预览里写的"和"通知里发的"是同一批课。
-      const visible: CourseEntity[] = coursesForDate(targetDate, table, all, nodes);
-      if (visible.length === 0) {
+      // 多表聚合 — 对齐 Android DailyAgendaLoader.loadDailyAgenda + buildDailyAgenda:
+      // 逐表取当天课 → Identity 合并 → 标题计合并条目数, 正文 = agenda_first(首条)。
+      const courses: CourseEntity[] = [];
+      const starts: string[] = [];
+      const ends: string[] = [];
+      const tableByCourseId: Map<number, TimeTableEntity> = new Map<number, TimeTableEntity>();
+      for (const table of tables) {
+        const nodes: NodeTime[] = parseNodes(await this.effectiveTimeJson(table, targetDate));
+        const all: CourseEntity[] = await db.courseDao.getByTable(table.id);
+        // 与提醒页预览走同一个取课函数, 保证"预览里写的"和"通知里发的"是同一批课。
+        for (const course of coursesForDate(targetDate, table, all, nodes)) {
+          courses.push(course);
+          starts.push(courseStartTime(course, nodes));
+          ends.push(this.courseEndTime(course, nodes));
+          tableByCourseId.set(course.id, table);
+        }
+      }
+      if (courses.length === 0) {
         return this.buildNoCourseContent(isTomorrow);
       }
-      const first: CourseEntity = visible[0];
-      const startTime: string = courseStartTime(first, nodes);
+      const agenda: DailyAgenda = buildDailyAgenda(courses, starts, ends, tables, tableByCourseId);
+      if (agenda.items.length === 0) {
+        return this.buildNoCourseContent(isTomorrow);
+      }
       const unknownTime: string = rm.getStringByNameSync('agenda_time_unknown');
-      const room: string = first.room.trim() === '' ? rm.getStringByNameSync('notif_room_unknown') : first.room;
-      const line: string = `${startTime === '' ? unknownTime : startTime} · ${first.courseName} · ${room}`;
-      result.title = rm.getStringByNameSync(isTomorrow ? 'notif_tomorrow_title' : 'notif_daily_title', visible.length);
-      result.content = rm.getStringByNameSync('agenda_first', line);
+      const unknownRoom: string = rm.getStringByNameSync('notif_room_unknown');
+      // 来源标注含全部开启提醒的表(含当天被节假日拦掉的) — 对齐 Android
+      // buildDailyAgenda(date, summary, enabledTables) 的 sourceTables 口径。
+      const labels: Map<number, string> =
+        notificationSourceLabels(tables, rm.getStringByNameSync('agenda_table_unknown'));
+      const first: DailyAgendaItem = agenda.items[0];
+      result.title = rm.getStringByNameSync(isTomorrow ? 'notif_tomorrow_title' : 'notif_daily_title', agenda.items.length);
+      result.content = rm.getStringByNameSync('agenda_first', first.notificationLine(unknownTime, unknownRoom, labels));
       return result;
     } catch (e) {
       console.error(`${TAG}: buildSummaryContent failed`, e);
@@ -246,6 +290,57 @@ export class CourseNotificationScheduler {
       result.content = STR.notif_channel_daily_desc;
       return result;
     }
+  }
+
+  /**
+   * 每表独立提醒: 开启提醒的全部课表(ReminderTableScope 语义) —
+   * 对齐 Android ScheduleRepository.getReminderTables()。
+   * "选中的表"取鸿蒙端现行当前表口径(WidgetTableResolver), 行为等价
+   * Android getCurrentTableId 缺省时的回退链(默认表 → 第一张)。
+   */
+  private async resolveReminderTables(): Promise<TimeTableEntity[]> {
+    const db: SleepyDatabase | null = SleepyDatabase.getInstance();
+    if (db === null) return [];
+    const tables: TimeTableEntity[] = await db.timeTableDao.getAll();
+    const current: TimeTableEntity | null = await WidgetTableResolver.resolveCurrentTable();
+    const scope: Map<number, boolean> =
+      resolveReminderTableScope(tables, current === null ? -1 : current.id);
+    const enabled: TimeTableEntity[] = [];
+    for (const t of tables) {
+      if (scope.get(t.id) === true) enabled.push(t);
+    }
+    return enabled;
+  }
+
+  /**
+   * 有效作息 timeJson — 绑定独立作息表时用绑定表的作息(组合作息按日期水合),
+   * 否则自身兼容列 — 对齐 Android hydratedWith(periodTable, date) 的取值口径。
+   */
+  private async effectiveTimeJson(table: TimeTableEntity, date: Date): Promise<string> {
+    try {
+      const db: SleepyDatabase | null = SleepyDatabase.getInstance();
+      if (db === null) return table.timeJson;
+      const boundId: number | null = table.periodTableId;
+      if (boundId === null) return table.timeJson;
+      const period: PeriodTableEntity | null = await db.periodTableDao.getById(boundId);
+      if (period !== null) {
+        const ymd: number = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+        return period.effectiveTimeJson(ymd);
+      }
+    } catch (e) {
+      console.error(`${TAG}: effectiveTimeJson failed`, e);
+    }
+    return table.timeJson;
+  }
+
+  /** 课次结束 "HH:mm" — 对齐 Android DailyAgendaItem 的 end 解析 */
+  private courseEndTime(course: CourseEntity, nodes: NodeTime[]): string {
+    if (course.ownTime && course.endTime.trim() !== '') {
+      return course.endTime.trim();
+    }
+    const endNode: number = course.startNode + course.step - 1;
+    const node: NodeTime | undefined = nodes.find((n: NodeTime): boolean => n.node === endNode);
+    return node ? node.end : '';
   }
 
   /** no-course 分支 — 对齐 Android agenda.items.isEmpty() 段, 文案按 isTomorrow 选键 */
@@ -278,16 +373,22 @@ export class CourseNotificationScheduler {
       // 目标日期 = 今天 — 对齐 Android DailyNotifyReceiver 的 LocalDate.now(AppClock)。
       // 正文与深链日期共用同一个 Date 实例, 保证"正文说的那天"和"点开的议程那天"一致。
       const targetDate: Date = new Date();
-      // 节假日闸门 — 对齐 Android sendScheduleSummary 的 loaded.suppressed 提前返回
-      // (DailyNotifyReceiver 与 TomorrowNotifyReceiver 共用该函数, 闸门对今日摘要与
-      // 明日预告都生效): 排程时刻预判, 与明日预告同口径, 目标日期 = 今天。
-      const gateTable = await WidgetTableResolver.resolveCurrentTable();
-      if (gateTable !== null && !HolidayReminderPolicy.allowsReminder(this.context, targetDate)) {
+      // 每表独立提醒 + 节假日闸门 — 对齐 Android loadDailyAgenda 的 suppressed 语义:
+      // 开启提醒的表(ReminderTableScope)逐表过 HolidayReminderPolicy, 全被拦 → 整体静默不发;
+      // 放行的表聚合出正文(Android 在触发时刻现算, 鸿蒙排程时预计算, 重排时刷新)。
+      const tables: TimeTableEntity[] = await this.resolveReminderTables();
+      const active: TimeTableEntity[] = [];
+      for (const t of tables) {
+        if (HolidayReminderPolicy.allowsReminder(this.context, targetDate, t.id)) {
+          active.push(t);
+        }
+      }
+      if (tables.length > 0 && active.length === 0) {
         console.info(`${TAG}: daily reminder suppressed by holiday policy for ` +
           `${CourseReminderWindow.formatDate(targetDate)}`);
         return;
       }
-      const summary: SummaryNotificationContent = await this.buildSummaryContent(targetDate, false);
+      const summary: SummaryNotificationContent = await this.buildSummaryContent(active, targetDate, false);
       const request = new DailyAlarmRequest();
       request.hour = hour;
       request.minute = minute;
@@ -346,20 +447,26 @@ export class CourseNotificationScheduler {
       const targetDate: Date = new Date(nextFiring.getTime());
       targetDate.setDate(targetDate.getDate() + 1);
 
-      // 节假日闸门 — 对齐 Android sendScheduleSummary 的 loaded.suppressed 提前返回
-      // (DailyAgendaLoader: enabledTables 非空且全部 allowReminder=false → suppressed → 不发通知)。
+      // 每表独立提醒 + 节假日闸门 — 对齐 Android loadDailyAgenda 的 suppressed 语义
+      // (开启提醒的表逐表过 HolidayReminderPolicy, 全被拦 → 整体静默不发)。
       // Android 在触发时刻判定; 鸿蒙没有触发回调, 在排程时刻预判同一条件:
-      // 当前课表存在且目标日期(下一次触发日的次日)被 HolidayReminderPolicy 判定为
-      // 不允许提醒(法定节假日/调休放假日按子开关、普通周末按子开关)时, 不发布这条明日预告。
-      // 闹钟本体是每天重复的, 下一次 app 启动/回前台/改设置的重排会按新目标日期重新判定。
-      const gateTable = await WidgetTableResolver.resolveCurrentTable();
-      if (gateTable !== null && !HolidayReminderPolicy.allowsReminder(this.context, targetDate)) {
+      // 目标日期 = 下一次触发日的次日(对齐 Android TomorrowNotifyReceiver 的
+      // LocalDate.now(AppClock).plusDays(1))。闹钟本体每天重复, 下一次 app 启动/
+      // 回前台/改设置的重排会按新目标日期重新判定。
+      const tables: TimeTableEntity[] = await this.resolveReminderTables();
+      const active: TimeTableEntity[] = [];
+      for (const t of tables) {
+        if (HolidayReminderPolicy.allowsReminder(this.context, targetDate, t.id)) {
+          active.push(t);
+        }
+      }
+      if (tables.length > 0 && active.length === 0) {
         console.info(`${TAG}: tomorrow reminder suppressed by holiday policy for ` +
           `${CourseReminderWindow.formatDate(targetDate)}`);
         return;
       }
 
-      const summary: SummaryNotificationContent = await this.buildSummaryContent(targetDate, true);
+      const summary: SummaryNotificationContent = await this.buildSummaryContent(active, targetDate, true);
       const request = new DailyAlarmRequest();
       request.hour = hour;
       request.minute = minute;
@@ -432,61 +539,87 @@ export class CourseNotificationScheduler {
     }
     await this.saveLedger([]);
 
-    const table = await WidgetTableResolver.resolveCurrentTable();
-    if (!table) {
-      console.info(`${TAG}: no table, skip before-class scheduling`);
+    // 每表独立提醒 — 对齐 Android resyncBeforeClassLocked: 逐张开启提醒的表收集
+    // 未来槽位(courseId 全局唯一, 跨表通知 id 不冲突); 无可提醒表 → 不排任何课前提醒。
+    const tables: TimeTableEntity[] = await this.resolveReminderTables();
+    if (tables.length === 0) {
+      console.info(`${TAG}: no reminder-enabled table, skip before-class scheduling`);
       return;
     }
 
     const db = SleepyDatabase.getInstance();
     if (!db) return;
 
-    const allCourses: CourseEntity[] = await db.courseDao.getByTable(table.id);
-    const coursesByDow: Map<number, CourseEntity[]> = new Map<number, CourseEntity[]>();
-    for (const c of allCourses) {
-      if (!coursesByDow.has(c.day)) coursesByDow.set(c.day, []);
-      const bucket: CourseEntity[] = coursesByDow.get(c.day) as CourseEntity[];
-      bucket.push(c);
-    }
+    // 来源标注 — 对齐 Android notificationSourceLabels(enabledTables): 仅多表时有标注
+    const rm = this.context.resourceManager;
+    const labels: Map<number, string> =
+      notificationSourceLabels(tables, rm.getStringByNameSync('agenda_table_unknown'));
+    // 流体云单卡严格跟随当前表 — 对齐 Android BeforeClassNotifyReceiver 的
+    // isFluid && currentTableId != resolvedTableId → drop; 鸿蒙把触发改在排程时。
+    const currentTable: TimeTableEntity | null = await WidgetTableResolver.resolveCurrentTable();
+    const currentTableId: number = currentTable === null ? -1 : currentTable.id;
 
     const minutes: number = getBeforeClassMinutes(this.context);
     const nowMs: number = Date.now();
 
-    // 节假日闸门(与 Android HolidayReminderPolicyAdapter 同一口径)
-    const allowDate = (date: Date): boolean => {
-      try {
-        return HolidayReminderPolicy.allowsReminder(this.context, date);
-      } catch (e) {
-        console.error(`${TAG}: holiday policy failed`, e);
-        return true;
-      }
-    };
-
-    const slots: ReminderSlot[] = CourseReminderWindow.buildSlots(
-      table, coursesByDow, minutes, nowMs, allowDate);
-
-    // 上课勿扰: 落在上课区间内的提醒不排(平台差异, 见 ClassDndScheduler 头注释)
-    const dndEnabled: boolean = ClassDndScheduler.isEnabled(this.context);
-    let intervals: ClassInterval[] = [];
-    if (dndEnabled) {
-      // issue#44: 勿扰窗口走映射口径取课 (补班日覆盖挪来的课, 放假日不排)
-      intervals = ClassDndScheduler.buildIntervals(this.context, table, allCourses, allowDate);
-    }
-
     const published: number[] = [];
     let suppressed: number = 0;
+    const dndEnabled: boolean = ClassDndScheduler.isEnabled(this.context);
 
-    for (const slot of slots) {
-      if (dndEnabled && ClassDndScheduler.isSuppressed(intervals, slot.notifyEpochMs)) {
-        suppressed++;
-        continue;
+    for (const table of tables) {
+      const allCourses: CourseEntity[] = await db.courseDao.getByTable(table.id);
+      const coursesByDow: Map<number, CourseEntity[]> = new Map<number, CourseEntity[]>();
+      for (const c of allCourses) {
+        if (!coursesByDow.has(c.day)) coursesByDow.set(c.day, []);
+        const bucket: CourseEntity[] = coursesByDow.get(c.day) as CourseEntity[];
+        bucket.push(c);
       }
-      const reminderId: number = await this.publishBeforeClass(slot);
-      if (reminderId > 0) published.push(reminderId);
+
+      // 每天按日期水合作息节点(组合作息按日期切换) — 对齐 Android hydratedWith(periodTable, date)
+      const boundId: number | null = table.periodTableId;
+      const period: PeriodTableEntity | null = boundId !== null
+        ? await db.periodTableDao.getById(boundId) : null;
+      const nodesForDate = (date: Date): NodeTime[] => {
+        if (period !== null) {
+          const ymd: number = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+          return parseNodes(period.effectiveTimeJson(ymd));
+        }
+        return parseNodes(table.timeJson);
+      };
+
+      // 节假日闸门(与 Android HolidayReminderPolicyAdapter 同一口径, 按表传 tableId)
+      const allowDate = (date: Date): boolean => {
+        try {
+          return HolidayReminderPolicy.allowsReminder(this.context, date, table.id);
+        } catch (e) {
+          console.error(`${TAG}: holiday policy failed`, e);
+          return true;
+        }
+      };
+
+      const slots: ReminderSlot[] = CourseReminderWindow.buildSlots(
+        table, coursesByDow, minutes, nowMs, allowDate, nodesForDate);
+
+      // 上课勿扰: 落在上课区间内的提醒不排(平台差异, 见 ClassDndScheduler 头注释)
+      let intervals: ClassInterval[] = [];
+      if (dndEnabled) {
+        // issue#44: 勿扰窗口走映射口径取课 (补班日覆盖挪来的课, 放假日不排)
+        intervals = ClassDndScheduler.buildIntervals(this.context, table, allCourses, allowDate);
+      }
+
+      for (const slot of slots) {
+        if (dndEnabled && ClassDndScheduler.isSuppressed(intervals, slot.notifyEpochMs)) {
+          suppressed++;
+          continue;
+        }
+        const reminderId: number = await this.publishBeforeClass(
+          slot, labels.get(slot.tableId) ?? '', currentTableId);
+        if (reminderId > 0) published.push(reminderId);
+      }
     }
 
     await this.saveLedger(published);
-    console.info(`${TAG}: before-class window scheduled: slots=${slots.length}, ` +
+    console.info(`${TAG}: before-class window scheduled: tables=${tables.length}, ` +
       `published=${published.length}, dndSuppressed=${suppressed}, ` +
       `windowDays=${REMINDER_WINDOW_DAYS}`);
   }
@@ -495,12 +628,19 @@ export class CourseNotificationScheduler {
    * 排一条课前提醒。
    * 返回 reminderId(>0 表示已发布, -1 表示失败)。
    */
-  private async publishBeforeClass(slot: ReminderSlot): Promise<number> {
+  private async publishBeforeClass(slot: ReminderSlot, sourceLabel: string, currentTableId: number): Promise<number> {
     const app = this.context;
 
-    // Android line 420: banner / fluid 两个形态都关 → 不排
+    // Android BeforeClassNotifyReceiver: 流体云单卡严格跟随当前表 —
+    // isFluid && currentTableId != resolvedTableId → 整条不弹; 鸿蒙在排程时判定。
+    // 非 fluid(横幅)形态下非当前表的提醒照发, 文本尾带〔表名〕来源标注。
     const fluid: boolean = isBeforeClassFluidEnabled(app);
     const banner: boolean = isBeforeClassBannerEnabled(app);
+    if (fluid && currentTableId >= 0 && slot.tableId !== currentTableId) {
+      console.info(`${TAG}: skip fluid-mode slot from non-current table ` +
+        `${slot.tableId} (current ${currentTableId})`);
+      return -1;
+    }
     if (!banner && !fluid) return -1;
 
     const courseName: string = slot.courseName;
@@ -508,13 +648,17 @@ export class CourseNotificationScheduler {
     const roomStr: string = slot.room ? slot.room : STR.notif_room_unknown;
     const teacher: string = slot.teacher ? slot.teacher : '';
 
-    // Android: banner 标准通知文本 (Android 同名资源 notif_before_class_text[_with_teacher])
+    // Android: banner 标准通知文本 (Android 同名资源 notif_before_class_text[_with_teacher]);
+    // 多表来源标注〔表名〕 — 对齐 Android notif_before_class_compact + source?.let { "〔$it〕" }。
     const rm = app.resourceManager;
     let contentText: string;
     if (teacher === '') {
       contentText = rm.getStringByNameSync('notif_before_class_text', courseName, startTime, roomStr);
     } else {
       contentText = rm.getStringByNameSync('notif_before_class_text_with_teacher', courseName, startTime, roomStr, teacher);
+    }
+    if (sourceLabel !== '') {
+      contentText = `${contentText}〔${sourceLabel}〕`;
     }
 
     // Android: fluid 文本由 fields 组装 (name,time,room,teacher · 分隔)
