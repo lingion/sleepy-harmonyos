@@ -107,6 +107,7 @@ export const THEME_MODE_LIGHT = 'light';
 export const THEME_MODE_DARK = 'dark';
 export const THEME_MODE_SYSTEM = 'system';
 export const KEY_CURRENT_TABLE_ID = 'current_selected_table_id';
+export const KEY_SYSTEM_DARK = 'system_dark'; // 鸿蒙平台桥接键 (Android 无): 系统深浅快照, 三态跟随系统求值与小组件进程消费用
 export const KEY_HOLIDAY_GREY_HOLIDAY = 'holiday_grey_holiday';
 export const KEY_HOLIDAY_GREY_WEEKEND = 'holiday_grey_weekend';
 export const KEY_HOLIDAY_STYLE = 'holiday_style';
@@ -154,8 +155,46 @@ export function writePref(context: Context, key: string, value: preferences.Valu
   }
 }
 
-export function isDarkMode(context: Context): boolean { return readPref(context, KEY_DARK, false); }
+// ─── Theme mode 三态 (对齐 Android AppPrefs.kt:179-202) ──────────────────
+// 旧 boolean dark_mode 键仅在未写过三态 theme_mode 时兜底 (向后兼容, Android
+// legacy fallback 同语义: contains 检查用空串哨兵, 合法存值 light/dark/system
+// 永不为空串)。
+export function isDarkMode(context: Context, isSystemDark: boolean = false): boolean {
+  const stored = readPref<string>(context, KEY_THEME_MODE, '');
+  if (stored === '') {
+    return readPref<boolean>(context, KEY_DARK, false);
+  }
+  const mode = getThemeMode(context);
+  if (mode === THEME_MODE_DARK) return true;
+  if (mode === THEME_MODE_LIGHT) return false;
+  return isSystemDark;
+}
 export function setDarkMode(context: Context, v: boolean): void { writePref(context, KEY_DARK, v); }
+
+/** theme_mode 读 — 默认 system (Android AppPrefs.kt:196-197 同语义) */
+export function getThemeMode(context: Context): string {
+  return readPref<string>(context, KEY_THEME_MODE, THEME_MODE_SYSTEM) || THEME_MODE_SYSTEM;
+}
+/** theme_mode 写 — 非法值忽略并告警 (鸿蒙端对齐 setStartView 的容错口径, 不抛异常) */
+export function setThemeMode(context: Context, mode: string): void {
+  if (mode !== THEME_MODE_LIGHT && mode !== THEME_MODE_DARK && mode !== THEME_MODE_SYSTEM) {
+    console.warn('AppPrefs: setThemeMode 忽略非法值 ' + mode);
+    return;
+  }
+  writePref(context, KEY_THEME_MODE, mode);
+  AppStorage.setOrCreate<string>(STORAGE_KEY_THEME_MODE, mode);
+}
+
+/** 系统深浅快照 — 鸿蒙平台桥接 (Android 各进程直读系统 config, 鸿蒙小组件进程拿不到) */
+export function getSystemDarkSnapshot(context: Context): boolean {
+  return readPref<boolean>(context, KEY_SYSTEM_DARK, false);
+}
+export function setSystemDarkSnapshot(context: Context, v: boolean): void {
+  writePref(context, KEY_SYSTEM_DARK, v);
+}
+
+/** AppStorage 键 — 三态切换跨页实时同步 (写入即广播, 同 STORAGE_KEY_START_VIEW 先例) */
+export const STORAGE_KEY_THEME_MODE = 'sleepy_theme_mode';
 
 // ─── Theme ─────────────────────────────────────────────────
 export function getThemeKey(context: Context): string { return readPref(context, KEY_THEME, KEY_DEFAULT) || KEY_DEFAULT; }
@@ -581,12 +620,13 @@ export function getThemeKeyWithoutContext(): string {
 
 /**
  * 深浅模式 — 无 context 版 (小组件扩展进程 / 后台写侧用)。
+ * 三态求值: 系统档读持久化系统深浅快照 (App 进程 MainPage mediaquery 落盘),
  * 取不到 context → false (浅色, 与出厂默认一致)。
  */
 export function isDarkModeWithoutContext(): boolean {
   const ctx: Context | null = prefsContextOrNull();
   if (ctx === null) return false;
-  return isDarkMode(ctx);
+  return isDarkMode(ctx, getSystemDarkSnapshot(ctx));
 }
 
 /**
@@ -731,6 +771,8 @@ export class AppPrefs {
   static ctx(): Context { if (AppPrefs.context === null) throw new Error('AppPrefs not initialized'); return AppPrefs.context; }
   static isDarkMode(): boolean { return isDarkMode(AppPrefs.ctx()); }
   static setDarkMode(v: boolean): void { setDarkMode(AppPrefs.ctx(), v); }
+  static getThemeMode(): string { return getThemeMode(AppPrefs.ctx()); }
+  static setThemeMode(mode: string): void { setThemeMode(AppPrefs.ctx(), mode); }
   static getCurrentTableId(): number | null { return getCurrentTableId(AppPrefs.ctx()); }
   static setCurrentTableId(v: number): void { setCurrentTableId(AppPrefs.ctx(), v); }
   static clearCurrentTableId(): void { clearCurrentTableId(AppPrefs.ctx()); }

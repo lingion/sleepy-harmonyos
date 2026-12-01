@@ -1,10 +1,11 @@
-﻿import { router, promptAction } from '@kit.ArkUI';
+﻿import { router, promptAction, mediaquery } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { systemDateTime } from '@kit.BasicServicesKit';
 import {
-  AppPrefs, START_VIEW_CARDS, START_VIEW_TODAY, STORAGE_KEY_START_VIEW
+  AppPrefs, START_VIEW_CARDS, START_VIEW_TODAY, STORAGE_KEY_START_VIEW,
+  getThemeMode, isDarkMode, setSystemDarkSnapshot, THEME_MODE_SYSTEM
 } from '../utils/AppPrefs';
-import { colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { PillNavigationBar, NavItem, NavIconMotionKey, SinglePageTabContent } from '../components/NavigationComponents';
 import { SchedulePage } from './SchedulePage';
 import { TodayPage } from './TodayPage';
@@ -17,6 +18,7 @@ import {
   AGENDA_EXTRA_DATE, subscribeDeepLink, takePendingDeepLink
 } from '../entryability/CardDeepLink';
 import { dismissUpdateNotice, openReleasePage } from '../utils/UpdateNotifier';
+import { WidgetUpdater } from '../widgets/WidgetUpdater';
 
 @Entry
 @Component
@@ -39,6 +41,8 @@ struct MainPage {
   private pendingAgendaDate: string = '';
   /** 页面是否已显示 — 只有显示后才做 router 操作 */
   private pageShown: boolean = false;
+  /** 系统深浅 mediaquery 监听 — prefers-color-scheme 信号源 (theme_mode 跟随系统档) */
+  private systemDarkQuery: mediaquery.MediaQueryListener | null = null;
 
   private static createNavItems(): NavItem[] {
     const items: NavItem[] = [];
@@ -154,15 +158,52 @@ struct MainPage {
           this.handleDeepLink(pending);
         }
       }
+
+      // 系统深浅监听 — 对齐 Android MainActivity.kt:163-168 uiMode 配置变化重算 dark。
+      // 鸿蒙 UIAbility config.colorMode 在应用未 setColorMode 时恒 NOT_SET 拿不到系统值,
+      // 用 ArkUI mediaquery prefers-color-scheme 做同语义信号源; 快照落盘供小组件进程
+      // 三态求值 (Android 各进程直读系统 config, 鸿蒙平台差异桥接)。
+      if (!this.systemDarkQuery) {
+        const q = this.getUIContext().getMediaQuery().matchMediaSync('(prefers-color-scheme: dark)');
+        this.systemDarkQuery = q;
+        setSystemDarkSnapshot(getContext(this), q.matches);
+        this.applyThemeFollowSystem(q.matches);
+        q.on('change', (result: mediaquery.MediaQueryResult) => {
+          try {
+            const ctx = getContext(this);
+            setSystemDarkSnapshot(ctx, result.matches);
+            this.applyThemeFollowSystem(result.matches);
+          } catch (err) {
+            console.error('[MainPage] system dark change failed:', err);
+          }
+        });
+      }
     } catch (e) {
       console.error(`[MainPage] aboutToAppear failed: ${e}`);
     }
+  }
+
+  /**
+   * 系统深浅联动 — 对齐 Android MainActivity applyTheme: 系统档下系统深浅变化时
+   * 重算有效深浅并广播 + 刷新小组件 (Android onThemeModeChange → applyTheme +
+   * WidgetUpdater.notifyDataChanged 同口径)。
+   */
+  private applyThemeFollowSystem(systemDark: boolean): void {
+    if (getThemeMode(getContext(this)) !== THEME_MODE_SYSTEM) {
+      return;
+    }
+    SleepyThemeContext.fromPrefs(isDarkMode(getContext(this), systemDark), AppPrefs.getThemeKey());
+    WidgetUpdater.refreshAll();
   }
 
   aboutToDisappear(): void {
     if (this.unsubscribeDeepLink) {
       this.unsubscribeDeepLink();
       this.unsubscribeDeepLink = null;
+    }
+    if (this.systemDarkQuery) {
+      this.systemDarkQuery.off('change');
+      this.systemDarkQuery = null;
     }
   }
 
