@@ -12,6 +12,7 @@
     "pages/CustomThemeEditorPage",
     "pages/GeneralSettingsPage",
     "pages/AboutPage",
+    "pages/LicensePage",
     "pages/CourseListPage",
     "pages/ScheduleDisplayPage",
     "pages/PeriodHeaderSettingsPage",

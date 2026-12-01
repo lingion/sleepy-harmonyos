@@ -581,17 +581,27 @@ struct AboutPage {
           .width('100%').padding(20).borderRadius(20)
           .backgroundColor(colors(this.isDark).surfaceContainer);
 
-          // ── 许可卡 ──
+          // ── 许可入口行 (Android AboutScreen.kt:517-546): 长卡拆独立二级页, 这里只留入口 ──
           Column() {
-            Text($r('app.string.about_license_title'))
-              .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
-            Text($r('app.string.pg_about_license_detail'))
-              .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 8 })
-              .lineHeight(20);
+            Row() {
+              Column() {
+                Text($r('app.string.about_license_title'))
+                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.about_license_detail'))
+                  .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start);
+              Image($r('sys.symbol.chevron_right'))
+                .width(20).height(20)
+                .fillColor(colors(this.isDark).onSurfaceVariant);
+            }
+            .width('100%');
           }
           .width('100%').padding(20).borderRadius(20)
           .backgroundColor(colors(this.isDark).surfaceContainer)
-          .alignItems(HorizontalAlign.Start);
+          .alignItems(HorizontalAlign.Start)
+          .onClick(() => { router.pushUrl({ url: 'pages/LicensePage' }); });
         }
         .width('100%').padding({ left: 16, right: 16, bottom: 32 });
       }
