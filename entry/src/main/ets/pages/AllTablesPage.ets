@@ -7,7 +7,7 @@ import { router } from '@kit.ArkUI';
 import { TimeTableEntity, DEFAULT_TIME_JSON } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
-import { AppPrefs } from "../utils/AppPrefs";
+import { AppPrefs, setCurrentTableId } from "../utils/AppPrefs";
 import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { currentWeek, fullDate, lastMondayDate } from '../utils/DateUtils';
 
@@ -66,6 +66,8 @@ struct AllTablesPage {
       if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
       await this.repo.setDefault(id);
       this.selectedTableId = id;
+      // 持久化选中 — 对齐 Android AllTablesScreen → ScheduleViewModel.selectTable 写盘口径
+      setCurrentTableId(getContext(this), id);
       const t = this.tables.find(tbl => tbl.id === id);
       if (t) this.activeWeek = currentWeek(t.startDate);
       router.back();

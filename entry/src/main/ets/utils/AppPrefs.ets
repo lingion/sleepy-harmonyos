@@ -197,6 +197,28 @@ export function setLanguage(context: Context, lang: string): void { writePref(co
 export function getDisplayMode(context: Context): string { return readPref(context, KEY_DISPLAY_MODE, 'node') || 'node'; }
 export function setDisplayMode(context: Context, mode: string): void { writePref(context, KEY_DISPLAY_MODE, mode); }
 
+// ─── 当前选中课表 (对齐 Android AppPrefs.kt:1119-1130 同名三函数) ───
+// 重启恢复上次在课表页浏览的表; 小组件装载与提醒范围同源消费
+// (Android ScheduleViewModel / WidgetTableResolver / resolveReminderTableScope 同口径)。
+// 无存值或值非法(<=0) → null, 调用方回退默认表启发式。
+export function getCurrentTableId(context: Context): number | null {
+  const id = readPref<number>(context, KEY_CURRENT_TABLE_ID, -1);
+  return id > 0 ? id : null;
+}
+export function setCurrentTableId(context: Context, tableId: number): void {
+  writePref(context, KEY_CURRENT_TABLE_ID, tableId);
+}
+export function clearCurrentTableId(context: Context): void {
+  const prefs = getPrefs(context);
+  if (!prefs) return;
+  try {
+    prefs.deleteSync(KEY_CURRENT_TABLE_ID);
+    prefs.flush();
+  } catch (e) {
+    console.error('AppPrefs: clearCurrentTableId failed', e);
+  }
+}
+
 // ─── Grid show date ────────────────────────────────────────
 export function isShowDate(context: Context): boolean { return readPref(context, KEY_SHOW_DATE, false); }
 export function setShowDate(context: Context, v: boolean): void { writePref(context, KEY_SHOW_DATE, v); }
@@ -567,6 +589,16 @@ export function isDarkModeWithoutContext(): boolean {
   return isDarkMode(ctx);
 }
 
+/**
+ * 当前选中课表 id — 无 context 版 (小组件扩展进程装载链用)。
+ * 取不到 context → null, 装载链回退默认表启发式 (Android WidgetTableResolver 同口径)。
+ */
+export function getCurrentTableIdWithoutContext(): number | null {
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return null;
+  return getCurrentTableId(ctx);
+}
+
 // ─── issue#44 调休映射(按课表隔离, 放假日→补班日) ─────────────────────
 // 对齐 Android util/AppPrefs.kt:1055-1106 同名函数 + :29-30 缓存形态。
 //
@@ -699,6 +731,9 @@ export class AppPrefs {
   static ctx(): Context { if (AppPrefs.context === null) throw new Error('AppPrefs not initialized'); return AppPrefs.context; }
   static isDarkMode(): boolean { return isDarkMode(AppPrefs.ctx()); }
   static setDarkMode(v: boolean): void { setDarkMode(AppPrefs.ctx(), v); }
+  static getCurrentTableId(): number | null { return getCurrentTableId(AppPrefs.ctx()); }
+  static setCurrentTableId(v: number): void { setCurrentTableId(AppPrefs.ctx(), v); }
+  static clearCurrentTableId(): void { clearCurrentTableId(AppPrefs.ctx()); }
   static getThemeKey(): string { return getThemeKey(AppPrefs.ctx()); }
   static setThemeKey(k: string): void { setThemeKey(AppPrefs.ctx(), k); }
   static isReminderEnabled(): boolean { return isReminderEnabled(AppPrefs.ctx()); }

@@ -9,7 +9,7 @@ import { ScheduleRepository } from '../model/ScheduleRepository';
 import { CourseOccurrences, CourseOccurrence } from '../model/CourseOccurrence';
 import { DateUtils, SemesterStatus } from '../utils/DateUtils';
 import { TimeTableUtils } from '../utils/TimeTableUtils';
-import { AppPrefs, START_VIEW_CARDS, START_VIEW_FULL, STORAGE_KEY_SHOW_VIEW_SWITCHER, STORAGE_KEY_HOLIDAY_TRANSFERS, readPrefWithoutContext, KEY_NEAREST_BUSY_DAY, getHolidayTransfers } from '../utils/AppPrefs';
+import { AppPrefs, START_VIEW_CARDS, START_VIEW_FULL, STORAGE_KEY_SHOW_VIEW_SWITCHER, STORAGE_KEY_HOLIDAY_TRANSFERS, readPrefWithoutContext, KEY_NEAREST_BUSY_DAY, getHolidayTransfers, getCurrentTableId, setCurrentTableId, clearCurrentTableId } from '../utils/AppPrefs';
 import { WeekDisplayResolver, WeekDisplayContext, HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { FullWeekView, CardsGridView } from '../components/CourseTableView';
@@ -127,13 +127,20 @@ export struct SchedulePage {
       this.unsubscribeTables = this.repo.observeAllTables((tables: TimeTableEntity[]) => {
         this.tables = tables;
         if (tables.length === 0) {
+          // 表全删光 → 清持久化选中 (Android ScheduleViewModel.kt:340 clearCurrentTableId 同口径)
+          clearCurrentTableId(getContext(this));
           this.selectedTableId = 0;
           this.courses = [];
           return;
         }
         let targetId: number = this.selectedTableId;
         if (!(this.manualSelectDone && targetId !== 0 && tables.find(t => t.id === targetId))) {
-          targetId = tables.find(t => t.isDefault)?.id ?? tables[0].id;
+          // 持久化选中读回 — 对齐 Android ScheduleViewModel.kt:352-354
+          // (!manualSelectDone && prefId 命中现存表 → 用 prefId), 否则回退默认表/首表。
+          const prefId = getCurrentTableId(getContext(this));
+          const prefHit = prefId !== null ? tables.find(t => t.id === prefId) : undefined;
+          targetId = (prefId !== null && prefHit !== undefined) ? prefId
+            : (tables.find(t => t.isDefault)?.id ?? tables[0].id);
         }
         if (targetId !== this.selectedTableId) {
           this.selectedTableId = targetId;
@@ -154,13 +161,18 @@ export struct SchedulePage {
   async loadTables(): Promise<void> {
     this.tables = await this.repo!.getAllTables();
     if (this.tables.length === 0) {
+      // 表全删光 → 清持久化选中 (Android ScheduleViewModel.kt:340 同口径)
+      clearCurrentTableId(getContext(this));
       this.selectedTableId = 0;
       this.courses = [];
       return;
     }
-    // 如果没有手动选择，则取默认表或第一张表
+    // 没有手动选择时: 持久化选中读回 (Android :352-354), 未命中再回退默认表或第一张表
     if (!(this.manualSelectDone && this.selectedTableId && this.tables.find(t => t.id === this.selectedTableId))) {
-      this.selectedTableId = this.tables.find(t => t.isDefault)?.id ?? this.tables[0].id;
+      const prefId = getCurrentTableId(getContext(this));
+      const prefHit = prefId !== null ? this.tables.find(t => t.id === prefId) : undefined;
+      this.selectedTableId = (prefId !== null && prefHit !== undefined) ? prefId
+        : (this.tables.find(t => t.isDefault)?.id ?? this.tables[0].id);
     }
     await this.loadCourses();
   }
@@ -240,6 +252,8 @@ export struct SchedulePage {
       // 切表清零手动翻周旗标 — 对齐 Android ScheduleViewModel.kt:369 (changed → false)
       this.weekSelectionManual = false;
       this.selectedTableId = id;
+      // 持久化选中 — 对齐 Android ScheduleViewModel.selectTable (AppPrefs.setCurrentTableId)
+      setCurrentTableId(getContext(this), id);
       this.error = '';
       // 切表换映射 — 对齐 Android ScheduleViewModel.kt:403 (activeTableId 变更 → transfers 重拉)
       this.refreshTransfer();
@@ -279,6 +293,8 @@ export struct SchedulePage {
     this.tables = await this.repo!.getAllTables();
     this.manualSelectDone = true;
     this.selectedTableId = id;
+    // 建表即持久化选中 — 对齐 Android ScheduleViewModel insertTable commitSelection 分支 (:522)
+    setCurrentTableId(getContext(this), id);
     this.isReady = true;
     this.isLoading = false;
     this.error = '';
