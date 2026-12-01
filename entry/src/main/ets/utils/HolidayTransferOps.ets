@@ -81,6 +81,39 @@ export class HolidayTransferOps {
     return dowOf(d);
   }
 
+  /**
+   * 渲染期 daySwap 应用层 — 对齐 Android HolidayRange.HolidayTransferOps.applyDaySwap
+   * (da553ed6, issue#145): daySwap 形如 {sourceDow -> targetDow}。源日课改写到目标日;
+   * 补班日(targetDow)原本属于它的课(day===targetDow 且不在 daySwap.keys 的)被屏蔽,
+   * 避免与调过去的课在同一列叠加显示。daySwap 为空 -> 原样返回(零成本快路径)。
+   */
+  static applyDaySwap(courses: CourseEntity[], daySwap: Map<number, number>): CourseEntity[] {
+    if (daySwap.size === 0) {
+      return courses;
+    }
+    const targetDays: Set<number> = new Set<number>(Array.from(daySwap.values()));
+    const sourceDays: Set<number> = new Set<number>(Array.from(daySwap.keys()));
+    return courses
+      .filter(c => !(targetDays.has(c.day) && !sourceDays.has(c.day)))
+      .map(c => {
+        const mapped: number | undefined = daySwap.get(c.day);
+        if (mapped === undefined || mapped === c.day) {
+          return c;
+        }
+        const copy = new CourseEntity({
+          id: c.id, groupId: c.groupId, tableId: c.tableId,
+          courseName: c.courseName, teacher: c.teacher, room: c.room,
+          note: c.note, alias: c.alias, day: mapped, startNode: c.startNode, step: c.step,
+          startWeek: c.startWeek, endWeek: c.endWeek, type: c.type,
+          color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+          isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
+          startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
+          fixedDate: c.fixedDate
+        });
+        return copy;
+      });
+  }
+
   /** Reverse one-step lookup — 对齐 Android courseDateForDate (:151-155) */
   static courseDateForDate(date: string, transfers: HolidayTransferEntry[]): string | null {
     let hit: HolidayTransferEntry | null = null;

@@ -8,6 +8,7 @@ import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { CourseOccurrences, CourseOccurrence } from '../model/CourseOccurrence';
 import { DateUtils, SemesterStatus } from '../utils/DateUtils';
+import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { TimeTableUtils } from '../utils/TimeTableUtils';
 import { AppPrefs, START_VIEW_CARDS, START_VIEW_FULL, STORAGE_KEY_SHOW_VIEW_SWITCHER, STORAGE_KEY_HOLIDAY_TRANSFERS, readPrefWithoutContext, KEY_NEAREST_BUSY_DAY, getHolidayTransfers } from '../utils/AppPrefs';
 import { WeekDisplayResolver, WeekDisplayContext, HolidayTransferEntry } from '../utils/WeekDisplayResolver';
@@ -482,11 +483,28 @@ export struct SchedulePage {
 
   /** 当前周课程（含 normalizeNode） */
   getWeekCourses(week: number): CourseEntity[] {
-    return this.courses.filter(c => c.inWeek(week))
+    const base: CourseEntity[] = this.courses.filter(c => c.inWeek(week))
       .map(c => {
         const tj = this.currentTable?.timeJson;
         return tj ? c.normalizeNode(tj) : c;
       });
+    // issue#44 调休改写 + issue#145 补班日屏蔽 (Android ScheduleScreen renderCourses 口径):
+    // 本周各天日期命中调休映射则该列改按映射目标星期渲染; 补班日列原本属于它的课屏蔽,
+    // 渲染期替身, 不写库; 未映射日期原样。
+    const start: string = this.currentTable?.startDate ?? '';
+    if (start === '' || this.transfers.length === 0) {
+      return base;
+    }
+    const daySwap: Map<number, number> = new Map<number, number>();
+    for (let d = 1; d <= 7; d++) {
+      const date: Date = DateUtils.dateOfWeek(start, week, d);
+      const natural: number = date.getDay() === 0 ? 7 : date.getDay();
+      const display: number = HolidayTransferOps.effectiveDayOfWeek(DateUtils.fullDate(date), this.transfers);
+      if (display !== natural) {
+        daySwap.set(natural, display);
+      }
+    }
+    return HolidayTransferOps.applyDaySwap(base, daySwap);
   }
 
   /** 实际周（当前日期所在周） */
