@@ -22,6 +22,15 @@ import {
   TextMeasurer, NameToken, VerticalCardSpec, VerticalLayout, VerticalItem,
   TT_CJK, ELLIPSIS_VERTICAL, ELLIPSIS_HORIZONTAL
 } from '../utils/VerticalText';
+import {
+  window as fixedWindow, entriesOfCourses, WinCourseInput,
+  WindowEntry, WindowResult, WindowStatus, WindowMode
+} from './FixedWindowCore';
+
+/** 今日卡课程行模板高 (vp) — 卡面 CourseRow 模板 (8+8 padding + 双行文字); FIXED 窗口行高 */
+const TODAY_ROW_H_VP: number = 50;
+/** 今日卡行距 (vp) — CourseList ListItem 底边距 (Android ROW_GAP_DP 4dp 对应物) */
+const TODAY_ROW_GAP_VP: number = 6;
 
 // ═══════════════════════════════════════════════════════
 // 卡片点击路由
@@ -318,6 +327,13 @@ export struct TodayWidgetCard {
   @LocalStorageProp('todayTitle') todayTitle: string = '';
   /** 导航态标记 — 1 = 正在看今天 (回今天钮隐藏), 0 = 看其他日期 (Android data.isToday 取反下发) */
   @LocalStorageProp('isToday') isToday: number = 1;
+  /** 强制滚动(实验) — 1 = 全列表可滚, 0 = FIXED 固定窗口 (Android forceScroll 同款闸) */
+  @LocalStorageProp('scrollEnabled') scrollEnabled: number = 0;
+  /** 内容区实测高 (vp) — FIXED 窗口预算 (Android computeTodayWindow availH 卡面同源) */
+  @State listH: number = 0;
+  private winKey: string = '';
+  private winHas: boolean = false;
+  private winResult: WindowResult | null = null;
 
   build() {
     Column() {
@@ -338,19 +354,37 @@ export struct TodayWidgetCard {
 
         Blank(8)
 
-        if (this.loading) {
-          this.LoadingState()
-        } else if (!this.hasTable) {
-          this.EmptyTableState()
-        } else if (!this.coursesJson || this.coursesJson === '[]') {
-          this.NoCourseState()
-        } else {
-          this.CourseList()
+        // 内容区容器 — 实测高喂 FIXED 窗口预算 (Android computeTodayWindow availH 卡面同源;
+        // 底部导航条在容器外, 满足「条高在预算外恒扣」的填满档前提)
+        Column() {
+          if (this.loading) {
+            this.LoadingState()
+          } else if (!this.hasTable) {
+            this.EmptyTableState()
+          } else if (!this.coursesJson || this.coursesJson === '[]') {
+            this.NoCourseState()
+          } else if (this.allDone()) {
+            // Android ALL_DONE 公共闸: 无课程行; +0 胶囊即「已结束」标记 (状态行已退场)
+            Column().width('100%')
+          } else {
+            this.CourseList()
+          }
         }
+        .width('100%')
+        .layoutWeight(1)
+        .onAreaChange((oldArea: Area, newArea: Area) => {
+          this.listH = newArea.height as number;
+        })
 
         // 底部日期导航条 — Android configureTodayBar: ◀ 前一天 / 回今天 / ▶ 后一天
         // (回今天仅导航态显示; 「+N」胶囊随 FIXED 窗口移植落地)
         Row() {
+          Text(this.hiddenCount() > 0 ? `+${this.hiddenCount()}` : '+0')
+            .fontSize('10fp')
+            .fontColor(this.schemeOnSurfaceVariant)
+            .backgroundColor(this.schemeSurfaceVariant)
+            .borderRadius('50vp')
+            .padding({ left: '8vp', right: '8vp', top: '2vp', bottom: '2vp' })
           Blank()
           Text('◀')
             .fontSize('12fp')
@@ -451,17 +485,19 @@ export struct TodayWidgetCard {
 
   @Builder CourseList() {
     List() {
-      ForEach(this.parseCourses(), (course: CourseCardData, index: number) => {
+      ForEach(this.windowedCourses(), (course: CourseCardData, index: number) => {
         ListItem() {
           this.CourseRow(course)
         }
         .margin({ bottom: '6vp' })
       }, (course: CourseCardData) => `${course.id}`)
 
-      ListItem() {
-        Text($r('app.string.wc_widget_scroll_hint'))
-          .fontSize('10fp')
-          .fontColor(this.schemeOnSurfaceVariant)
+      if (this.scrollEnabled === 1) {
+        ListItem() {
+          Text($r('app.string.wc_widget_scroll_hint'))
+            .fontSize('10fp')
+            .fontColor(this.schemeOnSurfaceVariant)
+        }
       }
     }
     .width('100%')
@@ -504,6 +540,69 @@ export struct TodayWidgetCard {
     return widgetCourseTextColor(bg, this.isDark === 1, this.schemeOnSurface);
   }
 
+  // ═══ FIXED 窗口 (Android computeTodayWindow 卡面侧对应物) ═══
+
+  /** 窗口结果 — 按 (payload, 实测高, 分钟, 导航态) 记忆化; 同分钟内重复调用零成本 */
+  private todayWindow(): WindowResult {
+    const now = new Date();
+    const nowMin: number = now.getHours() * 60 + now.getMinutes();
+    const key: string = `${this.coursesJson}|${this.listH}|${this.scrollEnabled}|${this.isToday}|${nowMin}`;
+    if (this.winHas && this.winKey === key && this.winResult !== null) {
+      return this.winResult;
+    }
+    const parsed: CourseCardData[] = this.parseCourses();
+    const inputs: WinCourseInput[] = [];
+    for (const c of parsed) {
+      const w = new WinCourseInput();
+      w.id = c.id;
+      w.timeStr = c.timeStr;
+      inputs.push(w);
+    }
+    const entries = entriesOfCourses(inputs, TODAY_ROW_H_VP);
+    const r = new WindowResult();
+    if (this.scrollEnabled === 1 || this.hasTable !== 1 || entries.length === 0) {
+      // 滚动实验开关开 / 无表 / 无课 → 不裁窗: 全量行 + 计数 0 (Android forceScroll / 空数据档)
+      r.visible = entries;
+      this.winKey = key; this.winHas = true; this.winResult = r;
+      return r;
+    }
+    const result = fixedWindow(entries, this.listH,
+      this.isToday === 1 ? WindowMode.TIME_WINDOW : WindowMode.HEAD,
+      nowMin, TODAY_ROW_GAP_VP, 0);
+    this.winKey = key; this.winHas = true; this.winResult = result;
+    return result;
+  }
+
+
+  /** 窗内课程 — 行序展开 ids 后按 parseCourses 保序过滤 */
+  private windowedCourses(): CourseCardData[] {
+    const win = this.todayWindow();
+    const all = this.parseCourses();
+    const keep: Map<number, CourseCardData> = new Map();
+    for (const c of all) {
+      keep.set(c.id, c);
+    }
+    const out: CourseCardData[] = [];
+    for (const row of win.visible) {
+      for (const id of row.ids) {
+        const found = keep.get(id);
+        if (found !== undefined) {
+          out.push(found);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** 「+N」胶囊计数 — 窗尾之后隐藏课程数 (Android hiddenAheadCourses) */
+  private hiddenCount(): number {
+    return this.todayWindow().hiddenAheadCourses;
+  }
+
+  /** 全部课程已结束 (Android ALL_DONE 公共闸) — 仅固定窗口档可能出现 */
+  private allDone(): boolean {
+    return this.todayWindow().status === WindowStatus.ALL_DONE;
+  }
   private parseCourses(): CourseCardData[] {
     try {
       const arr: CourseCardJson[] = JSON.parse(this.coursesJson) as CourseCardJson[];
