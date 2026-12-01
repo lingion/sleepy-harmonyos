@@ -43,13 +43,14 @@
  * 分组结构对齐 Android ScheduleDisplayScreen:
  *   共同设置(CommonDisplaySettings) / 周视图(WeekDisplaySettings) / 网格(GridDisplaySettings)
  *
- * 不显示(等冲突渲染落地后再开):
- *   conflict_style / conflict_*_inset / conflict_fold_size  Android 的冲突课程样式。
- *   冲突渲染由 ConflictLayout/ConflictCards (独立代理) 接管, 落地前做成控件就是假入口;
- *   几何真值已备好: utils/ConflictStyleOptions.ets 纯函数模块。
+ * 冲突课程样式 — 对齐 Android ScheduleDisplayScreen.kt:64-127:
+ *   conflict_style (stack/fold/rail 三选) + 随样式切换的参数滑杆
+ *   (stack_inset / rail_inset 4~20dp, fold_size 8~28dp)。
+ *   写 utils/ScheduleDisplayPrefs, 渲染层 ConflictCards.ets @StorageProp
+ *   订阅同名 AppStorage 键, 一改即刻重渲染。
  *
  * 其余 Android 课表显示设置已全部接入 — 读写层 utils/ScheduleDisplayPrefs.ets,
- * 渲染消费点 components/CourseTableView.ets, 控件在本页 (12 项):
+ * 渲染消费点 components/CourseTableView.ets, 控件在本页 (12 项 + 冲突样式 4 项):
  *   grid_scale / week_scale / grid_corner_ratio   缩放与圆角滑杆
  *   grid_sub_info                                  网格卡片副信息三档(教室/教师/无)
  *   grid_row_scale / grid_pinch_zoom / grid_adaptive_height  行高系三项
@@ -71,9 +72,16 @@ import {
   setGridAdaptiveHeight, setGridPinchZoom, setGridRowScale,
   setGridShowSeparators, setGridLongBreakSpacing,
   setWeekTwoColumn, setWeekTwoColumnMode, setWeekHideEmptyDays,
+  getConflictStyle, setConflictStyle,
+  getConflictStackInset, setConflictStackInset,
+  getConflictRailInset, setConflictRailInset,
+  getConflictFoldSize, setConflictFoldSize,
   SCALE_MIN, SCALE_MAX, CORNER_RATIO_MIN, CORNER_RATIO_MAX,
   GRID_SUB_INFO_ROOM, GRID_SUB_INFO_TEACHER, GRID_SUB_INFO_NONE,
-  TWO_COLUMN_MODE_DAYS, TWO_COLUMN_MODE_BALANCE
+  TWO_COLUMN_MODE_DAYS, TWO_COLUMN_MODE_BALANCE,
+  CONFLICT_STYLE_STACK, CONFLICT_STYLE_FOLD, CONFLICT_STYLE_RAIL,
+  CONFLICT_INSET_MIN, CONFLICT_INSET_MAX,
+  CONFLICT_FOLD_SIZE_MIN, CONFLICT_FOLD_SIZE_MAX
 } from '../utils/ScheduleDisplayPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { DateUtils } from '../utils/DateUtils';
@@ -121,6 +129,15 @@ struct ScheduleDisplayPage {
   @State weekTwoColumnMode: string = TWO_COLUMN_MODE_DAYS;
   /** 周视图隐藏无课日 */
   @State weekHideEmpty: boolean = false;
+  // ── 冲突课程样式 4 项 (读写层 ScheduleDisplayPrefs, 渲染消费 ConflictCards) ──
+  /** 冲突课程样式 stack/fold/rail — 对齐 Android ScheduleDisplayScreen.kt:40 (默认 rail) */
+  @State conflictStyle: string = CONFLICT_STYLE_RAIL;
+  /** 冲突叠层让宽 dp — 量程 4~20 (Android CONFLICT_TOP_INSET_RANGE) */
+  @State conflictStackInset: number = 7;
+  /** 冲突竖轨让宽 dp — 量程 4~20 (Android CONFLICT_TOP_INSET_RANGE) */
+  @State conflictRailInset: number = 7;
+  /** 冲突折角幅度 dp — 量程 8~28 (Android CONFLICT_FOLD_SIZE_RANGE) */
+  @State conflictFoldSize: number = 16;
   /** 法定节假日课程灰显 — 对齐 Android HolidayDisplaySettings.holidayGrey (默认 true) */
   @State greyHoliday: boolean = true;
   /** 周末课程灰显 — 对齐 Android HolidayDisplaySettings.weekendGrey (默认 true) */
@@ -163,6 +180,11 @@ struct ScheduleDisplayPage {
     this.weekTwoColumn = isWeekTwoColumn(ctx);
     this.weekTwoColumnMode = getWeekTwoColumnMode(ctx);
     this.weekHideEmpty = isWeekHideEmptyDays(ctx);
+    // 冲突课程样式 4 项 — 默认值与 Android AppPrefs 一致 (rail / 7 / 7 / 16)
+    this.conflictStyle = getConflictStyle(ctx);
+    this.conflictStackInset = getConflictStackInset(ctx);
+    this.conflictRailInset = getConflictRailInset(ctx);
+    this.conflictFoldSize = getConflictFoldSize(ctx);
   }
 
   private refreshWidgets(): void {
@@ -303,6 +325,54 @@ struct ScheduleDisplayPage {
   private setWeekHideEmpty(value: boolean): void {
     this.weekHideEmpty = value;
     setWeekHideEmptyDays(getContext(this), value);
+  }
+
+  // ── 冲突课程样式 — 对齐 Android ScheduleDisplayScreen.kt:72-127 ──
+  // 频率语义与页内其他滑杆一致: 拖动只动本地回显, 松手才落库。
+
+  /** 样式分段下标 — stack=0, fold=1, rail=2 (对齐 Android options 顺序) */
+  private conflictStyleIndex(): number {
+    if (this.conflictStyle === CONFLICT_STYLE_STACK) {
+      return 0;
+    }
+    if (this.conflictStyle === CONFLICT_STYLE_FOLD) {
+      return 1;
+    }
+    return 2;
+  }
+
+  /** 样式切换 — 对齐 Android onSelect: 写 setConflictStyle, 滑杆随样式切换 */
+  private setConflictStyleByIndex(index: number): void {
+    this.conflictStyle = index === 0 ? CONFLICT_STYLE_STACK
+      : (index === 1 ? CONFLICT_STYLE_FOLD : CONFLICT_STYLE_RAIL);
+    setConflictStyle(getContext(this), this.conflictStyle);
+  }
+
+  private moveConflictStackInset(v: number): void {
+    this.conflictStackInset = Math.round(v);
+  }
+
+  private commitConflictStackInset(v: number): void {
+    this.conflictStackInset = Math.round(v);
+    setConflictStackInset(getContext(this), this.conflictStackInset);
+  }
+
+  private moveConflictRailInset(v: number): void {
+    this.conflictRailInset = Math.round(v);
+  }
+
+  private commitConflictRailInset(v: number): void {
+    this.conflictRailInset = Math.round(v);
+    setConflictRailInset(getContext(this), this.conflictRailInset);
+  }
+
+  private moveConflictFoldSize(v: number): void {
+    this.conflictFoldSize = Math.round(v);
+  }
+
+  private commitConflictFoldSize(v: number): void {
+    this.conflictFoldSize = Math.round(v);
+    setConflictFoldSize(getContext(this), this.conflictFoldSize);
   }
 
   // ── 节假日显示(灰显) — 对齐 Android ScheduleDisplayGroups.HolidayDisplaySettings ──
@@ -522,6 +592,42 @@ struct ScheduleDisplayPage {
           }.width('100%').padding(16).borderRadius(20)
            .backgroundColor(colors(this.isDark).surfaceContainer);
 
+          // ── 冲突课程样式 — 对齐 Android ScheduleDisplayScreen.kt:64-127: 子标题 +
+          //    三档分段 (stack/fold/rail) + 随样式切换的参数滑杆。写 ScheduleDisplayPrefs,
+          //    渲染层 ConflictCards.ets @StorageProp 订阅即刻重渲染 ──
+          Column() {
+            Text($r('app.string.settings_conflict_style')).fontSize(14).fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .padding({ left: 4, bottom: 4 });
+            SegmentedSwitcher({
+              labels: [
+                getContext(this).resourceManager.getStringSync($r('app.string.settings_conflict_stack')),
+                getContext(this).resourceManager.getStringSync($r('app.string.settings_conflict_fold')),
+                getContext(this).resourceManager.getStringSync($r('app.string.settings_conflict_rail'))
+              ],
+              selectedIndex: this.conflictStyleIndex(),
+              isDark: this.isDark,
+              onSelect: (index: number) => { this.setConflictStyleByIndex(index); }
+            });
+            if (this.conflictStyle === CONFLICT_STYLE_STACK) {
+              this.DpSliderRow($r('app.string.settings_conflict_stack_inset'), this.conflictStackInset,
+                CONFLICT_INSET_MIN, CONFLICT_INSET_MAX,
+                (v: number) => { this.moveConflictStackInset(v); },
+                (v: number) => { this.commitConflictStackInset(v); });
+            } else if (this.conflictStyle === CONFLICT_STYLE_FOLD) {
+              this.DpSliderRow($r('app.string.settings_conflict_fold_size'), this.conflictFoldSize,
+                CONFLICT_FOLD_SIZE_MIN, CONFLICT_FOLD_SIZE_MAX,
+                (v: number) => { this.moveConflictFoldSize(v); },
+                (v: number) => { this.commitConflictFoldSize(v); });
+            } else {
+              this.DpSliderRow($r('app.string.settings_conflict_rail_inset'), this.conflictRailInset,
+                CONFLICT_INSET_MIN, CONFLICT_INSET_MAX,
+                (v: number) => { this.moveConflictRailInset(v); },
+                (v: number) => { this.commitConflictRailInset(v); });
+            }
+          }.width('100%').padding(16).borderRadius(20)
+           .backgroundColor(colors(this.isDark).surfaceContainer);
+
           // 网格卡片副信息 — 三档分段 (对齐 Android SegmentedSwitcher room/teacher/none)
           Column() {
             Text($r('app.string.settings_grid_sub_info')).fontSize(15).fontWeight(FontWeight.Bold)
@@ -694,6 +800,33 @@ struct ScheduleDisplayPage {
             onCommit(v);
           } else {
             onMove(v);
+          }
+        });
+    }.width('100%');
+  }
+
+  /**
+   * dp 值滑杆 (冲突课程参数) — 对齐 Android DisplaySlider 的 dp 口径:
+   * 值文本 "${v}dp", 取整步进 1 (Android onValueChange 里 roundToInt)。
+   */
+  @Builder DpSliderRow(label: ResourceStr, value: number, min: number, max: number,
+    onMove: (v: number) => void, onCommit: (v: number) => void) {
+    Column() {
+      Row() {
+        Text(label).fontSize(15).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
+        Text(`${Math.round(value)}dp`)
+          .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+      }.width('100%').padding({ top: 4, bottom: 2, left: 4, right: 4 });
+      Slider({ value: value, min: min, max: max, step: 1, style: SliderStyle.OutSet })
+        .width('100%')
+        .selectedColor(colors(this.isDark).primary)
+        .blockColor(colors(this.isDark).primary)
+        .trackColor(colors(this.isDark).surfaceContainerHighest)
+        .onChange((v: number, mode: SliderChangeMode) => {
+          if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+            onCommit(Math.round(v));
+          } else {
+            onMove(Math.round(v));
           }
         });
     }.width('100%');

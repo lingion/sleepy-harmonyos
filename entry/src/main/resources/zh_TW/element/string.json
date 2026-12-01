@@ -963,5 +963,13 @@
     {"name": "holiday_transfer_clear", "value": "清除"},
     {"name": "location_permission_reason", "value": "用於在你點擊「定位」時查找同城學校；座標不儲存、不傳送給第三方。"},
     {"name": "export_share_title", "value": "分享文字"},
-    {"name": "export_share_subtitle", "value": "短文字格式，可貼上到任何聊天工具"}  ]
+    {"name": "export_share_subtitle", "value": "短文字格式，可貼上到任何聊天工具"},
+    {"name": "settings_conflict_style", "value": "衝突課程樣式"},
+    {"name": "settings_conflict_stack", "value": "疊層偏移"},
+    {"name": "settings_conflict_fold", "value": "摺角揭示"},
+    {"name": "settings_conflict_rail", "value": "側邊豎軌"},
+    {"name": "settings_conflict_stack_inset", "value": "疊層偏移量"},
+    {"name": "settings_conflict_rail_inset", "value": "右緣讓寬"},
+    {"name": "settings_conflict_fold_size", "value": "摺角幅度"}
+  ]
 }
