@@ -227,6 +227,10 @@ struct PeriodTableEditPage {
   @State pendingPreview: PeriodTablePreview | null = null;
   @State pendingBoundCount: number = 0;
   @State showDeleteConfirm: boolean = false;
+  /** 删除守卫拦截弹窗 (对齐 Android 删除守卫: 被绑定作息表禁止删除) */
+  @State showDeleteBlocked: boolean = false;
+  /** 拦截弹窗展示的绑定数 */
+  @State blockedBoundCount: number = 0;
   @State showCopyDialog: boolean = false;
   @State copyName: string = '';
   /** 分享格式选择弹窗 — 对齐 Android PeriodTableEditScreen 的 showShareSheet */
@@ -600,8 +604,15 @@ struct PeriodTableEditPage {
       if (!this.repo || this.periodTable === null) {
         throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_period_not_deletable')));
       }
-      await this.repo.deletePeriodTable(this.periodTable.id);
+      const ok: boolean = await this.repo.deletePeriodTable(this.periodTable.id);
       this.showDeleteConfirm = false;
+      if (!ok) {
+        // 删除守卫拦截 — 仍有课表绑定本表, 禁止删除; 弹拦截提示, 停在本页
+        // (对齐 Android PeriodTableEditScreen.kt:425-435 检查返回值 + 448-465 拦截弹窗)
+        this.blockedBoundCount = await this.repo.boundTableCount(this.periodTable.id);
+        this.showDeleteBlocked = true;
+        return;
+      }
       router.back();
     } catch (e) {
       console.error('PeriodTableEditPage: deletePeriodTable failed', e);
@@ -795,6 +806,11 @@ struct PeriodTableEditPage {
         this.DeleteConfirmDialog();
       }
 
+      // ── 删除拦截弹窗 (对齐 Android PeriodTableEditScreen.kt:448-465 删除守卫拦截提示) ──
+      if (this.showDeleteBlocked) {
+        this.DeleteBlockedDialog();
+      }
+
       // ── 复制命名弹窗 ──
       if (this.showCopyDialog) {
         CopyNameDialog({
@@ -963,6 +979,52 @@ struct PeriodTableEditPage {
             .borderRadius(12)
             .layoutWeight(1)
             .onClick(() => { this.deletePeriodTable(); });
+        }
+        .width('100%')
+        .padding({ left: 24, right: 24, top: 20, bottom: 24 });
+      }
+      .width('84%')
+      .borderRadius(24)
+      .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+      .shadow({ radius: 16, color: '#00000020' });
+    }
+    .width('100%').height('100%');
+  }
+
+  // ── 删除拦截弹窗 — 对齐 Android PeriodTableEditScreen.kt:448-465:
+  //    被课表绑定的作息表禁止删除, 弹「仍有 N 张课表绑着本表」拦截提示 ──
+  @Builder
+  DeleteBlockedDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#00000040')
+        .onClick(() => { this.showDeleteBlocked = false; });
+
+      Column() {
+        Text($r('app.string.period_table_delete_confirm'))
+          .fontSize(18).fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onSurface)
+          .width('100%')
+          .padding({ top: 24, left: 24, right: 24 });
+
+        Column() {
+          Text($r('app.string.period_table_delete_blocked', this.blockedBoundCount))
+            .fontSize(14)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .width('100%');
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .padding({ top: 14, left: 24, right: 24 });
+
+        Row({ space: 12 }) {
+          Button($r('app.string.ok'))
+            .fontSize(14).fontColor(colors(this.isDark).onPrimary)
+            .backgroundColor(colors(this.isDark).primary)
+            .borderRadius(12)
+            .layoutWeight(1)
+            .onClick(() => { this.showDeleteBlocked = false; });
         }
         .width('100%')
         .padding({ left: 24, right: 24, top: 20, bottom: 24 });

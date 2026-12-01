@@ -22,6 +22,7 @@ import { CalendarImportRecordEntity } from './CalendarImportRecordData';
 import { CourseColorEntity, GLOBAL_TABLE_KEY } from './CourseColorData';
 import { UndoManager, UndoSnapshot } from './UndoManager';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
+import { suggestUniqueName } from '../utils/TimeTableUtils';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { WidgetTableResolver } from '../widgets/WidgetTableResolver';
 import { Context } from '@kit.AbilityKit';
@@ -681,6 +682,96 @@ export class ScheduleRepository {
   }
 
   /** 复制时间节次表 — 原表与原绑定关系零改动, 返回新副本 id。源不存在返回 -1 */
+  /**
+   * v7.10.15 创建课表副本(一键, 无弹窗) — 全量复制表配置+全部课程:
+   *   - 命名按「原名2/3」自动顺延去重 (suggestUniqueName, 名单含课表名与作息表名,
+   *     全域互斥, 与 Android 同口径从"原名2"起跳)
+   *   - 副本不接管默认表 (isDefault=false), 不切当前选中
+   *   - reminderOverride 清空 / 教务源字段清空 (Android source.copy 同款);
+   *     preBindSnapshotJson / importSourceJson / periodTableId 原样携带 (Android copy 未清)
+   *   - groupId 整组映射新 UUID — 同一门课的节次共享新组 ID, 副本内仍可整组编辑;
+   *     走 insertCoursesKeepingGroups 绕过认亲, 携带的组 ID 不被重分配
+   *   - 建表+插课是一个撤回动作 — beginBatch 保首快照, 撤回一次整步回退
+   *     (v7.10.16w: 此前两步写两次覆盖快照, 撤回只删掉课程行留下空表壳)
+   *
+   * 等同 Android ScheduleViewModel.duplicateTable (ledger 核实的一键口径):
+   * 源不存在返回 -1。
+   */
+  async duplicateTable(id: number): Promise<number> {
+    const source: TimeTableEntity | null = await this.getTable(id);
+    if (source === null) return -1;
+    const tables: TimeTableEntity[] = await this.getAllTables();
+    const periods: PeriodTableEntity[] = await this.getAllPeriodTables();
+    const name: string = suggestUniqueName(
+      source.name,
+      tables.map((t: TimeTableEntity): string => t.name),
+      periods.map((p: PeriodTableEntity): string => p.name)
+    );
+    const courses: CourseEntity[] = await this.getCourses(id);
+    UndoManager.beginBatch();
+    let newId: number = -1;
+    try {
+      const copy: TimeTableEntity = new TimeTableEntity({
+        name: name,
+        startDate: source.startDate,
+        maxWeek: source.maxWeek,
+        nodesPerDay: source.nodesPerDay,
+        timeJson: source.timeJson,
+        color: source.color,
+        isDefault: false,
+        smartConfigJson: source.smartConfigJson,
+        createdAt: Date.now(),
+        periodTableId: source.periodTableId,
+        preBindSnapshotJson: source.preBindSnapshotJson,
+        reminderEnabled: source.reminderEnabled,
+        reminderOverride: null,
+        importSourceJson: source.importSourceJson,
+        jwSchoolSourceJson: '',
+        jwSchoolSourceVerified: false
+      });
+      newId = await this.insertTable(copy);
+      if (courses.length > 0 && newId > 0) {
+        // groupId 整组映射新 UUID — 同一门课的节次共享新组 ID, 副本内仍可整组编辑
+        const groupMap: Map<string, string> = new Map<string, string>();
+        for (const c of courses) {
+          groupMap.set(c.groupId, randomUUID());
+        }
+        await this.insertCoursesKeepingGroups(courses.map((c: CourseEntity): CourseEntity => {
+          return new CourseEntity({
+            id: 0,
+            groupId: groupMap.get(c.groupId) ?? c.groupId,
+            tableId: newId,
+            courseName: c.courseName,
+            teacher: c.teacher,
+            room: c.room,
+            note: c.note,
+            alias: c.alias,
+            day: c.day,
+            startNode: c.startNode,
+            step: c.step,
+            startWeek: c.startWeek,
+            endWeek: c.endWeek,
+            type: c.type,
+            color: c.color,
+            colorMode: c.colorMode,
+            ownTime: c.ownTime,
+            isIrregularNode: c.isIrregularNode,
+            isIrregularTime: c.isIrregularTime,
+            startTime: c.startTime,
+            endTime: c.endTime,
+            credit: c.credit,
+            level: c.level,
+            fixedDate: c.fixedDate
+          });
+        }));
+      }
+    } finally {
+      UndoManager.endBatch();
+    }
+    this.notifyWidget();
+    return newId;
+  }
+
   async copyPeriodTable(sourceId: number): Promise<number> {
     return this.copyPeriodTableAs(sourceId, '');
   }
@@ -714,10 +805,25 @@ export class ScheduleRepository {
     await this.periodTableDao.update(table);
   }
 
-  /** 删除时间节次表 — 返回是否真的删掉了 */
-  async deletePeriodTable(id: number): Promise<boolean> {
+  /**
+   * 删除时间节次表 — 返回是否真的删掉了。
+   * 删除守卫(设计 §7): 被引用的时间节次表禁止删除(返回 false), 无绑定才真删。
+   * 禁止产生悬空引用 — 对齐 Android ScheduleRepository.kt:438-445 删除守卫
+   * (boundTableCount 在拍快照与删行之前先行拦截)。
+   *
+   * [ignoreBoundGuard] 仅限备份覆盖恢复的全量重建流程使用 (BackupArchive OVERWRITE,
+   * 对位 Android MigrationExecutor 绕过仓库层守卫直接清库), 其余调用方一律保持 false。
+   */
+  async deletePeriodTable(id: number, ignoreBoundGuard: boolean = false): Promise<boolean> {
     const existing: PeriodTableEntity | null = await this.periodTableDao.getById(id);
     if (existing === null) return false;
+    // 删除守卫 — 有课表绑定本作息表时直接拒绝, 不拍快照不删行
+    if (!ignoreBoundGuard) {
+      const bound: number = await this.periodTableDao.boundTableCount(id);
+      if (bound > 0) {
+        return false;
+      }
+    }
     // 删作息表前拍快照 — 撤回后作息表回来
     // (对齐 Android deletePeriodTable 的 captureUndo)
     await this.captureForUndo();

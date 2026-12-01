@@ -1,39 +1,43 @@
 /**
- * HolidayManager — 联网按年拉取法定节假日数据(提醒拦截数据面, Android #143 同源)
+ * HolidayManager — 节假日数据联网拉取层 + 网络段合并纯函数
  *
- * 移植自 Android 真源 util/HolidayManager.kt 的取数层:
- *   API: https://unpkg.com/holiday-calendar/data/CN/{year}.json
- *   格式: {"year":2025,"region":"CN","dates":[{"date":"2025-01-01","name":"元旦","type":"public_holiday"}]}
- *   类型: public_holiday(法定节假日) / transfer_workday(调休补班日)
+ * 对齐 Android util/HolidayManager.kt 的取数核 (getYearEntries / refreshYearEntries /
+ * parseEntries / 内存+磁盘缓存 / yearFetchFailed) 与 util/HolidayRange.kt 的段模型
+ * (aggregateSegments / mergeSegments / REMOVED 哨兵 / sourceKey 挂接)。
  *
- * 取数顺序(1:1): 内存缓存 → 磁盘缓存(拉成功一次即落盘, 进程重启后仍有效) → 网络。
- * 空年份(该年确实无数据)也视为已缓存; 网络失败不缓存失败态。
+ * API: https://unpkg.com/holiday-calendar/data/CN/{year}.json
+ * 格式: {"year":2025,"region":"CN","dates":[{"date":"2025-01-01","name":"元旦","type":"public_holiday"}]}
  *
- * 与 Android 的差异(平台现实, 如实记档):
- *   - Android decide 链路全 suspend, 本端 HolidayReminderPolicy 判定入口是同步函数
- *     (被 CourseReminderWindow/ClassDndScheduler 的同步闭包消费), 所以取数拆成两级:
- *       await HolidayManager.ensureYearLoaded(...) 预热(排程/对账等 async 入口调用);
- *       同步判定只读缓存(HolidayManager.peekYearEntries → 内存+磁盘), 行为与 Android
- *       getCachedYearEntries 的"cache-only 快路径"一致, 预热后与 Android 同值。
- *   - Android 磁盘缓存落在 SharedPreferences("sleepy_prefs"), 本端同名偏好文件同键, 语义一致。
+ * 与 Android 的差异(必须让调用方知晓):
+ *   - Android 判定层(灰显/提醒)直接消费本管理器; 鸿蒙判定层(utils/HolidayRules.ets)
+ *     仍走静态表 + 覆盖段, 本管理器先服务节假日设置页, 判定接线由提醒波次完成。
+ *   - 鸿蒙有静态表兜底: 静态表年份(2024-2027)在网络不可用时回退静态表
+ *     (HOLIDAY_RULE_YEARS, 数据同样来自 holiday-calendar CN), Android 无此层。
+ *   - 段模型复用 HolidayOverrideEntry(与 Android HolidayRange 同一 JSON 格式),
+ *     编解码走 HolidayRules.ets 既有的 read/writeHolidayOverrides, 不重复造轮子。
  */
 
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { http } from '@kit.NetworkKit';
+import {
+  HolidayDateKind,
+  HolidayOverrideEntry,
+  HOLIDAY_RULE_YEARS,
+  HOLIDAY_OVERRIDE_REMOVED,
+  holidayRuleEntriesForYear
+} from './HolidayRules';
 
-const TAG = 'HolidayManager';
-
-/** API 条目类型 — 对齐 Android HolidayManager.TYPE_PUBLIC_HOLIDAY / TYPE_TRANSFER_WORKDAY */
+/** API 条目类型: 法定节假日 / 补班日(周末但要上课) — 与 Android HolidayManager 常量一致 */
 export const TYPE_PUBLIC_HOLIDAY: string = 'public_holiday';
 export const TYPE_TRANSFER_WORKDAY: string = 'transfer_workday';
 
-const BASE_URL: string = 'https://unpkg.com/holiday-calendar/data/CN/';
-const PREF_FILE: string = 'sleepy_prefs';
-const CACHE_KEY_PREFIX: string = 'holiday_entries_';
-const CACHE_LOADED_SUFFIX: string = '_loaded';
-const CONNECT_TIMEOUT_MS: number = 5000;
-const READ_TIMEOUT_MS: number = 5000;
+const BASE_URL = 'https://unpkg.com/holiday-calendar/data/CN/';
+const PREFS_NAME = 'sleepy_prefs';
+const CONNECT_TIMEOUT_MS = 5000;
+const READ_TIMEOUT_MS = 5000;
+const CACHE_KEY_PREFIX = 'holiday_entries_';
+const CACHE_LOADED_SUFFIX = '_loaded';
 
 /** 带名称的节假日/补班日条目 — 对齐 Android HolidayEntry */
 export class HolidayEntry {
@@ -42,147 +46,391 @@ export class HolidayEntry {
   name: string = '';
   /** public_holiday / transfer_workday */
   type: string = '';
+
+  constructor(date: string = '', name: string = '', type: string = '') {
+    this.date = date;
+    this.name = name;
+    this.type = type;
+  }
 }
 
-/** 某年数据是否拉取失败(内存态) — 对齐 Android yearFetchFailed */
-const yearFetchFailed: Map<number, boolean> = new Map<number, boolean>();
-/** 内存缓存 — 对齐 Android entriesCache */
-const entriesCache: Map<number, HolidayEntry[]> = new Map<number, HolidayEntry[]>();
-/** 并发去重: 同一年同时只发一个网络请求 */
-const inFlight: Map<number, Promise<HolidayEntry[]>> = new Map<number, Promise<HolidayEntry[]>>();
-
-/** "yyyy-MM-dd" */
-export function holidayManagerFormatDate(date: Date): string {
-  const y: number = date.getFullYear();
-  const m: string = String(date.getMonth() + 1).padStart(2, '0');
-  const d: string = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+/** 某年数据可用性 — 对齐 Android HolidayYearData.available 语义 */
+export class HolidayYearData {
+  entries: HolidayEntry[] = [];
+  available: boolean = false;
 }
 
-/** 磁盘缓存读取 — 对齐 Android diskCache: loaded 标记与数据同写, 空年份也视为已缓存 */
+// ─── 内存缓存 ─────────────────────────────────────────────────────────
+
+const entriesCache: Map<number, HolidayEntry[]> = new Map();
+const yearFetchFailed: Map<number, boolean> = new Map();
+
+/** 某年数据是否因网络原因拉取失败 — 对齐 Android isYearFetchFailed */
+export function isYearFetchFailed(year: number): boolean {
+  return yearFetchFailed.get(year) === true;
+}
+
+// ─── 静态表兜底 (鸿蒙侧独有: 离线仍可用 2024-2027) ────────────────────
+
+/** 静态表是否覆盖该年 */
+export function staticHolidayAvailableForYear(year: number): boolean {
+  return HOLIDAY_RULE_YEARS.indexOf(year) >= 0;
+}
+
+/** 静态表条目转为 API 同构条目 (type 字符串口径) */
+export function staticYearEntries(year: number): HolidayEntry[] {
+  const out: HolidayEntry[] = [];
+  for (const e of holidayRuleEntriesForYear(year)) {
+    const type: string =
+      e.kind === HolidayDateKind.MAKEUP_WORKDAY ? TYPE_TRANSFER_WORKDAY : TYPE_PUBLIC_HOLIDAY;
+    out.push(new HolidayEntry(e.date, e.name, type));
+  }
+  return out;
+}
+
+// ─── 磁盘缓存 — 与 Android 同文件同键 (sleepy_prefs / holiday_entries_{year}) ──
+
 function diskCache(context: Context, year: number): HolidayEntry[] | null {
+  let prefs: preferences.Preferences | undefined;
   try {
-    const prefs: preferences.Preferences | undefined =
-      preferences.getPreferencesSync(context, { name: PREF_FILE });
-    if (!prefs) return null;
-    const loaded: boolean = prefs.getSync(`${CACHE_KEY_PREFIX}${year}${CACHE_LOADED_SUFFIX}`, false) === true;
-    if (!loaded) return null;
-    const json: string = (prefs.getSync(`${CACHE_KEY_PREFIX}${year}`, '') as string) || '';
-    if (json.length === 0) return [];
-    const arr: Object[] = JSON.parse(json) as Object[];
-    const entries: HolidayEntry[] = [];
-    for (const item of arr) {
-      const obj: Record<string, Object> = item as Record<string, Object>;
-      const entry = new HolidayEntry();
-      entry.date = (obj['date'] as string) || '';
-      entry.name = (obj['name'] as string) || '';
-      entry.type = (obj['type'] as string) || '';
-      if (entry.date === '') continue;
-      entries.push(entry);
-    }
-    return entries;
+    prefs = preferences.getPreferencesSync(context, { name: PREFS_NAME });
   } catch (e) {
-    console.error(`${TAG}: diskCache failed`, e);
+    return null;
+  }
+  if (!prefs) return null;
+  try {
+    // loaded 标记与数据同写: 空年份(该年确实无数据)也视为已缓存, 否则每次启动都会重复请求
+    const loaded: preferences.ValueType = prefs.getSync(cacheKey(year) + CACHE_LOADED_SUFFIX, false);
+    if (loaded !== true) return null;
+    const json: preferences.ValueType = prefs.getSync(cacheKey(year), '');
+    if (typeof json !== 'string' || (json as string).length === 0) return null;
+    return parseEntries(json as string);
+  } catch (e) {
     return null;
   }
 }
 
-/** 磁盘缓存写入 — 对齐 Android writeDiskCache */
 function writeDiskCache(context: Context, year: number, entries: HolidayEntry[]): void {
+  let prefs: preferences.Preferences | undefined;
   try {
-    const prefsHandle: preferences.Preferences | undefined =
-      preferences.getPreferencesSync(context, { name: PREF_FILE });
-    if (!prefsHandle) return;
+    prefs = preferences.getPreferencesSync(context, { name: PREFS_NAME });
+  } catch (e) {
+    return;
+  }
+  if (!prefs) return;
+  try {
     const items: string[] = [];
     for (const e of entries) {
-      items.push(`{"date":${JSON.stringify(e.date)},"name":${JSON.stringify(e.name)},"type":${JSON.stringify(e.type)}}`);
+      items.push(`{"date":${jsonStr(e.date)},"name":${jsonStr(e.name)},"type":${jsonStr(e.type)}}`);
     }
-    prefsHandle.putSync(`${CACHE_KEY_PREFIX}${year}`, `[${items.join(',')}]`);
-    prefsHandle.putSync(`${CACHE_KEY_PREFIX}${year}${CACHE_LOADED_SUFFIX}`, true);
-    prefsHandle.flush();
+    prefs.putSync(cacheKey(year), `[${items.join(',')}]`);
+    prefs.putSync(cacheKey(year) + CACHE_LOADED_SUFFIX, true);
+    prefs.flush();
   } catch (e) {
-    console.error(`${TAG}: writeDiskCache failed`, e);
+    console.error('HolidayManager: writeDiskCache failed', e);
   }
 }
 
-/** 网络拉取某年条目 — 对齐 Android fetchEntries (HttpURLConnection) */
-async function fetchEntries(year: number): Promise<HolidayEntry[]> {
-  const request = http.createHttp();
-  try {
-    const response = await request.request(`${BASE_URL}${year}.json`, {
-      method: http.RequestMethod.GET,
-      header: {
-        'User-Agent': 'Sleepy-HarmonyOS'
-      } as Record<string, string>,
-      expectDataType: http.HttpDataType.STRING,
-      connectTimeout: CONNECT_TIMEOUT_MS,
-      readTimeout: READ_TIMEOUT_MS,
-      usingCache: false
-    });
-    if (response.responseCode !== 200) {
-      throw new Error(`holiday-calendar HTTP ${response.responseCode}`);
-    }
-    const raw: Object = response.result;
-    if (typeof raw !== 'string') {
-      throw new Error('holiday-calendar payload not text');
-    }
-    const payload = JSON.parse(raw as string) as Record<string, Object>;
-    const dates: Object[] = (payload['dates'] as Object[]) || [];
-    const entries: HolidayEntry[] = [];
-    for (const item of dates) {
-      const obj: Record<string, Object> = item as Record<string, Object>;
-      const date: string = (obj['date'] as string) || '';
-      const name: string = (obj['name'] as string) || '';
-      const type: string = (obj['type'] as string) || '';
-      if (date === '') continue;
-      if (type !== TYPE_PUBLIC_HOLIDAY && type !== TYPE_TRANSFER_WORKDAY) continue;
-      const entry = new HolidayEntry();
-      entry.date = date;
-      entry.name = name;
-      entry.type = type;
-      entries.push(entry);
-    }
-    return entries;
-  } finally {
-    request.destroy();
-  }
+function cacheKey(year: number): string {
+  return CACHE_KEY_PREFIX + year;
 }
+
+function jsonStr(s: string): string {
+  let out: string = '"';
+  for (let i = 0; i < s.length; i++) {
+    const ch: string = s.charAt(i);
+    const code: number = s.charCodeAt(i);
+    if (ch === '"') out += '\\"';
+    else if (ch === '\\') out += '\\\\';
+    else if (ch === '\n') out += '\\n';
+    else if (ch === '\r') out += '\\r';
+    else if (ch === '\t') out += '\\t';
+    else if (code < 0x20) out += `\\u${code.toString(16).padStart(4, '0')}`;
+    else out += ch;
+  }
+  return out + '"';
+}
+
+// ─── 取数: 内存缓存 → 磁盘缓存 → 静态兜底(拉取失败时) → 网络 ────────────
 
 /**
- * 取某年全部原始网络条目 — 对齐 Android getYearEntries:
- * 内存 → 磁盘 → 网络; 成功(含空年份)才落盘, 网络失败不缓存失败态。
- * 同一年并发请求去重为一次网络调用。
+ * 获取某年全部原始网络条目(节假日+补班日, 带名称, 不含用户覆盖)。
+ * 取数顺序: 内存缓存 → 磁盘缓存 → 网络; 网络失败且静态表覆盖该年 → 回退静态表。
+ * 空列表 + [isYearFetchFailed] 为 true 表示网络失败而非"该年无数据"。
  */
 export async function getYearEntries(context: Context, year: number): Promise<HolidayEntry[]> {
-  const cached: HolidayEntry[] | undefined = entriesCache.get(year);
-  if (cached !== undefined) return cached;
+  const mem: HolidayEntry[] | undefined = entriesCache.get(year);
+  if (mem !== undefined) return mem;
   const disk: HolidayEntry[] | null = diskCache(context, year);
   if (disk !== null) {
     entriesCache.set(year, disk);
     return disk;
   }
-  const pending: Promise<HolidayEntry[]> | undefined = inFlight.get(year);
-  if (pending !== undefined) return pending;
-  const task: Promise<HolidayEntry[]> = fetchEntries(year)
-    .then((entries: HolidayEntry[]): HolidayEntry[] => {
-      entriesCache.set(year, entries);
-      yearFetchFailed.delete(year);
-      writeDiskCache(context, year, entries);
-      return entries;
-    })
-    .catch((e: Object): HolidayEntry[] => {
-      console.error(`${TAG}: fetchEntries(${year}) failed`, e);
-      yearFetchFailed.set(year, true);
-      return [];
-    });
-  inFlight.set(year, task);
-  return task;
+  const entries: HolidayEntry[] = await fetchEntries(year);
+  if (entries.length > 0 || !isYearFetchFailed(year)) {
+    // 成功(含空年份, loaded 标记保证空数据也算已缓存)才落盘; 网络失败不缓存失败态
+    entriesCache.set(year, entries);
+    writeDiskCache(context, year, entries);
+    return entries;
+  }
+  // 网络失败 — 静态表兜底(进程内存缓存, 不落盘, 刷新仍可强制重拉)
+  if (staticHolidayAvailableForYear(year)) {
+    const fallback: HolidayEntry[] = staticYearEntries(year);
+    entriesCache.set(year, fallback);
+    return fallback;
+  }
+  return entries;
 }
 
 /**
- * 预热某年数据(async 入口在同步判定前调用) — 预热后 peekYearEntries 与
- * Android getYearData 后的缓存读同值。
+ * 强制重新拉取某年条目(设置页"刷新"按钮用): 绕过内存+磁盘缓存。
+ * 失败时回退旧缓存(含静态兜底), 与 Android refreshedEntries 同语义。
  */
+export async function refreshYearEntries(context: Context, year: number): Promise<HolidayEntry[]> {
+  const cached: HolidayEntry[] | undefined = entriesCache.get(year);
+  const fromDisk: HolidayEntry[] | null = cached !== undefined ? cached : diskCache(context, year);
+  const cachedEntries: HolidayEntry[] | null = fromDisk !== null ? fromDisk : (cached ?? null);
+  if (cachedEntries !== null) entriesCache.set(year, cachedEntries);
+  yearFetchFailed.delete(year);
+
+  const fetched: HolidayEntry[] = await fetchEntries(year);
+  if (!isYearFetchFailed(year)) {
+    entriesCache.set(year, fetched);
+    writeDiskCache(context, year, fetched);
+    return fetched;
+  }
+  if (cachedEntries !== null) return cachedEntries;
+  if (staticHolidayAvailableForYear(year)) {
+    const fallback: HolidayEntry[] = staticYearEntries(year);
+    entriesCache.set(year, fallback);
+    return fallback;
+  }
+  return [];
+}
+
+/** 拉取并解析某年全部条目 — 对齐 Android fetchEntries (5s 超时, UA Sleepy/holiday) */
+async function fetchEntries(year: number): Promise<HolidayEntry[]> {
+  const request = http.createHttp();
+  try {
+    const response = await request.request(`${BASE_URL}${year}.json`, {
+      method: http.RequestMethod.GET,
+      header: { 'User-Agent': 'Sleepy/holiday' } as Record<string, string>,
+      expectDataType: http.HttpDataType.STRING,
+      connectTimeout: CONNECT_TIMEOUT_MS,
+      readTimeout: READ_TIMEOUT_MS,
+      usingCache: false
+    });
+    if (response.responseCode < 200 || response.responseCode > 299) {
+      yearFetchFailed.set(year, true);
+      return [];
+    }
+    const raw: Object = response.result;
+    if (typeof raw !== 'string') {
+      yearFetchFailed.set(year, true);
+      return [];
+    }
+    const entries: HolidayEntry[] = parseEntries(raw);
+    if (entries.length === 0 && (raw as string).indexOf('"dates"') < 0) {
+      // 返回体异常(非预期结构)视为失败
+      yearFetchFailed.set(year, true);
+    } else {
+      yearFetchFailed.delete(year);
+    }
+    return entries;
+  } catch (e) {
+    yearFetchFailed.set(year, true);
+    return [];
+  } finally {
+    request.destroy();
+  }
+}
+
+/** 解析 API JSON 为条目列表(纯函数) — 对齐 Android parseEntries */
+export function parseEntries(json: string): HolidayEntry[] {
+  const out: HolidayEntry[] = [];
+  if (json.length === 0) return out;
+  let root: Record<string, Object>;
+  try {
+    root = JSON.parse(json) as Record<string, Object>;
+  } catch (e) {
+    return out;
+  }
+  const dates: Object | undefined = root['dates'];
+  if (dates === undefined || !Array.isArray(dates)) return out;
+  for (const item of dates as Object[]) {
+    const obj: Record<string, Object> = item as Record<string, Object>;
+    const date: string = (obj['date'] as string) || '';
+    if (!validDateKey(date)) continue;
+    out.push(new HolidayEntry(date, (obj['name'] as string) || '', (obj['type'] as string) || ''));
+  }
+  out.sort((a: HolidayEntry, b: HolidayEntry): number => {
+    if (a.date < b.date) return -1;
+    if (a.date > b.date) return 1;
+    return 0;
+  });
+  return out;
+}
+
+function validDateKey(s: string): boolean {
+  if (s.length !== 10) return false;
+  for (let i = 0; i < s.length; i++) {
+    const c: string = s.charAt(i);
+    if (i === 4 || i === 7) {
+      if (c !== '-') return false;
+    } else if (c < '0' || c > '9') {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** 预加载当前年和明年的节假日数据 — 对齐 Android HolidayManager.preload */
+export async function preloadHolidayData(context: Context): Promise<void> {
+  const year: number = new Date().getFullYear();
+  await getYearEntries(context, year);
+  await getYearEntries(context, year + 1);
+}
+
+// ═══ 段模型 — 对齐 Android HolidayRange.kt HolidayRangeOps ═══════════════
+//
+// 网络逐日条目 → 连续段(name+type 相同 + 日期连续), 与用户覆盖段按 sourceKey
+// 挂接合并; REMOVED 型覆盖 = 用户删除段, 展示在"已删除"区块可恢复。
+// 段类型复用 HolidayOverrideEntry(与 Android HolidayRange 同一 JSON 格式)。
+
+function newSegmentId(): string {
+  let out: string = '';
+  for (let i = 0; i < 4; i++) {
+    out += (Math.floor(Math.random() * 256)).toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+/** 新段 id — 4 随机字节 hex, 对齐 Android HolidayRangeOps.newId */
+export function newHolidaySegmentId(): string {
+  return newSegmentId();
+}
+
+/** 网络段键: "holiday:<start>"/"workday:<start>", 与 mergeSegments 命中规则一致 */
+export function holidayNetworkKeyOf(type: string, start: string): string {
+  return `${type === TYPE_TRANSFER_WORKDAY ? 'workday' : 'holiday'}:${start}`;
+}
+
+/** 网络逐日条目 → 连续段 — 对齐 Android aggregateSegments */
+export function aggregateHolidaySegments(entries: HolidayEntry[]): HolidayOverrideEntry[] {
+  const sorted: HolidayEntry[] = entries.slice().sort((a: HolidayEntry, b: HolidayEntry): number => {
+    if (a.date < b.date) return -1;
+    if (a.date > b.date) return 1;
+    return 0;
+  });
+  const result: HolidayOverrideEntry[] = [];
+  for (const e of sorted) {
+    const last: HolidayOverrideEntry | undefined = result.length > 0 ? result[result.length - 1] : undefined;
+    if (last !== undefined && last.name === e.name && last.type === e.type &&
+      nextDayKey(last.end) === e.date) {
+      last.end = e.date;
+    } else {
+      const seg: HolidayOverrideEntry = new HolidayOverrideEntry(newSegmentId(), e.name, e.date, e.date, e.type);
+      result.push(seg);
+    }
+  }
+  return result;
+}
+
+/** 合并结果: active=生效段, removed=被用户删除的网络段(展示在"已删除"区块) */
+export class HolidayMergeResult {
+  active: HolidayOverrideEntry[] = [];
+  removed: HolidayOverrideEntry[] = [];
+}
+
+/**
+ * 网络条目 + 用户覆盖段 → 合并 — 对齐 Android mergeSegments。
+ * 按 overrides 顺序应用: sourceKey 命中网络段(sourceKey 为空的段) → 整段抹除;
+ * 同 sourceKey 的先前用户段被后者替换。removed 型只在其 sourceKey 确实对应
+ * 网络段时进入 removed 列表。
+ */
+export function mergeHolidaySegments(network: HolidayEntry[], overrides: HolidayOverrideEntry[]): HolidayMergeResult {
+  const result: HolidayMergeResult = new HolidayMergeResult();
+  const active: HolidayOverrideEntry[] = aggregateHolidaySegments(network);
+  const networkKeys: Set<string> = new Set();
+  for (const seg of active) {
+    networkKeys.add(holidayNetworkKeyOf(seg.type, seg.start));
+  }
+  for (const ov of overrides) {
+    const sk: string = ov.sourceKey;
+    if (sk.length > 0) {
+      for (let i = active.length - 1; i >= 0; i--) {
+        const seg: HolidayOverrideEntry = active[i];
+        const segKey: string = seg.sourceKey.length > 0 ? seg.sourceKey : holidayNetworkKeyOf(seg.type, seg.start);
+        if (seg.sourceKey.length === 0 ? segKey === sk : (seg.sourceKey === sk && seg.id !== ov.id)) {
+          active.splice(i, 1);
+        }
+      }
+    }
+    if (ov.type === HOLIDAY_OVERRIDE_REMOVED) {
+      if (sk.length > 0 && networkKeys.has(sk)) {
+        result.removed.push(ov);
+      }
+    } else {
+      active.push(ov);
+    }
+  }
+  result.active = active.sort((a: HolidayOverrideEntry, b: HolidayOverrideEntry): number => {
+    if (a.start < b.start) return -1;
+    if (a.start > b.start) return 1;
+    return 0;
+  });
+  return result;
+}
+
+/** 展开段日期为逐日 "yyyy-MM-dd" 升序数组 */
+export function expandSegmentDates(seg: HolidayOverrideEntry): string[] {
+  const out: string[] = [];
+  const startDate: Date = parseDay(seg.start);
+  const endDate: Date = parseDay(seg.end);
+  if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) return out;
+  if (startDate.getTime() > endDate.getTime()) return out;
+  const cur: Date = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  while (cur.getTime() <= endDate.getTime()) {
+    out.push(dateKeyOf(cur));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return out;
+}
+
+function parseDay(s: string): Date {
+  const parts: string[] = s.split('-');
+  if (parts.length !== 3) return new Date(NaN);
+  return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+}
+
+function dateKeyOf(d: Date): string {
+  const m: string = String(d.getMonth() + 1).padStart(2, '0');
+  const day: string = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function nextDayKey(dateKey: string): string {
+  const d: Date = parseDay(dateKey);
+  if (isNaN(d.getTime())) return dateKey;
+  d.setDate(d.getDate() + 1);
+  return dateKeyOf(d);
+}
+
+
+// ─── 提醒波次附加 (merge 双波次并档): 两级取数口与权威判定 ───────────────
+// (reminder 波次 API: async 预热 + 同步 cache-only 快路径 + 权威可用性;
+//  内部走上方同一 entriesCache/diskCache — 同文件同键, 两波次共用一份缓存)
+
+/** 某年数据是否拉取失败 (合并说明: 与 isYearFetchFailed 同义, 提醒侧沿用旧名) */
+export function yearDataAvailable(context: Context, year: number): boolean {
+  const cached: HolidayEntry[] | undefined = entriesCache.get(year);
+  if (cached !== undefined) {
+    return true;
+  }
+  return diskCache(context, year) !== null || !isYearFetchFailed(year);
+}
+
+/** 预热某年数据(async 入口在同步判定前调用) — 预热后 peekYearEntries 与缓存读同值 */
 export async function ensureYearLoaded(context: Context, years: number[]): Promise<void> {
   const tasks: Promise<HolidayEntry[]>[] = [];
   for (const year of years) {
@@ -191,10 +439,12 @@ export async function ensureYearLoaded(context: Context, years: number[]): Promi
   await Promise.all(tasks);
 }
 
-/** Cache-only 快路径 — 对齐 Android peekYearEntries/getCachedYearEntries: 只读内存+磁盘 */
+/** Cache-only 快路径 — 只读内存+磁盘, 不触发网络 */
 export function peekYearEntries(context: Context, year: number): HolidayEntry[] {
   const cached: HolidayEntry[] | undefined = entriesCache.get(year);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    return cached;
+  }
   const disk: HolidayEntry[] | null = diskCache(context, year);
   if (disk !== null) {
     entriesCache.set(year, disk);
@@ -203,18 +453,10 @@ export function peekYearEntries(context: Context, year: number): HolidayEntry[] 
   return [];
 }
 
-/** 某年数据是否因网络原因拉取失败 — 对齐 Android isYearFetchFailed */
-export function isYearFetchFailed(year: number): boolean {
-  return yearFetchFailed.get(year) === true;
-}
-
-/**
- * 当年数据是否可作权威 — 对齐 Android HolidayManager.yearData 的 available 语义:
- * 有缓存(内存或磁盘)即视为可用; 无缓存且未失败(如从未拉过)时, 与 Android
- * "hasCachedData=false && fetchFailed=false → available=true" 的语义一致(放行提醒)。
- */
-export function yearDataAvailable(context: Context, year: number): boolean {
-  const cached: HolidayEntry[] | undefined = entriesCache.get(year);
-  if (cached !== undefined) return true;
-  return diskCache(context, year) !== null || !isYearFetchFailed(year);
+/** "yyyy-MM-dd" (提醒侧消费者共用) */
+export function holidayManagerFormatDate(date: Date): string {
+  const y: number = date.getFullYear();
+  const m: string = String(date.getMonth() + 1).padStart(2, '0');
+  const d: string = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }

@@ -1,7 +1,8 @@
 ﻿/**
  * AllTablesPage — 课表列表管理
  * 完整翻译 AllTablesScreen.kt (160L)
- * 保留：isCurrent 选中态、CheckCircle icon、Settings 按钮、FilledTonalButton 新建
+ * 保留：isCurrent 选中态、CheckCircle icon、复制按钮(一键建副本)、Settings 按钮、
+ * FilledTonalButton 新建
  */
 import { router } from '@kit.ArkUI';
 import { TimeTableEntity, DEFAULT_TIME_JSON } from '../model/ScheduleData';
@@ -100,6 +101,21 @@ struct AllTablesPage {
     }
   }
 
+  /**
+   * 一键复制课表 — 对齐 Android AllTablesScreen.kt:149-157 → duplicateTable:
+   * 建副本(命名自动顺延)后刷新列表; 不接管默认表也不切当前选中。
+   */
+  async duplicateTableAndRefresh(id: number): Promise<void> {
+    try {
+      if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
+      await this.repo.duplicateTable(id);
+      await this.loadTables();
+    } catch (e) {
+      console.error('AllTablesPage: duplicateTable failed', e);
+      this.errorMessage = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   build() {
     Column() {
       if (this.errorMessage) {
@@ -179,6 +195,16 @@ struct AllTablesPage {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .margin({ left: 12 });
+
+      // 复制按钮 — 对齐 Android AllTablesScreen.kt:149-157 每行 ContentCopy IconButton
+      // → ScheduleViewModel.duplicateTable 一键建副本(命名自动顺延, 不切选中)
+      Image($r('sys.symbol.square_on_square_fill'))
+        .width(20).height(20)
+        .fillColor(colors(this.isDark).onSurfaceVariant)
+        .padding(8)
+        .onClick(() => {
+          this.duplicateTableAndRefresh(table.id);
+        });
 
       // 设置按钮
       Image($r('sys.symbol.gearshape'))

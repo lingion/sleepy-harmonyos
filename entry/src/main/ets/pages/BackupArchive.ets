@@ -309,7 +309,8 @@ export class BackupArchive {
       }
       const existingPeriods: PeriodTableEntity[] = await repo.getAllPeriodTables();
       for (const pt of existingPeriods) {
-        await repo.deletePeriodTable(pt.id);
+        // 覆盖恢复是全量重建, 走绕过绑定守卫的通道 (对位 Android MigrationExecutor 清库)
+        await repo.deletePeriodTable(pt.id, true);
       }
     }
 
