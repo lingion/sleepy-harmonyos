@@ -566,6 +566,11 @@ struct HolidaySettingsPage {
     writePref(getContext(this), key, value);
   }
 
+  /** 规则开关拨动立即重排提醒 — 对齐 Android ReminderScreen.kt 每个子开关后跟 ReminderRescheduler.request() */
+  private rescheduleReminders(): void {
+    new CourseNotificationScheduler(getContext(this)).scheduleAll();
+  }
+
   // ── 节假日显示(灰显) ─────────────────────────────────────────────────
 
   /**
@@ -1170,6 +1175,8 @@ struct HolidaySettingsPage {
                 .onChange((v: boolean) => {
                   this.rulesEnabled = v;
                   this.setBool(KEY_HOLIDAY_REMINDER_RULES_ENABLED, v);
+                  // 规则开关拨动立即重排 — 对齐 Android ReminderScreen.kt:1117-1128
+                  this.rescheduleReminders();
                 })
                 .selectedColor(colors(this.isDark).primary);
             }.width('100%').padding({ top: 6, bottom: 6, left: 4, right: 4 });
@@ -1179,6 +1186,7 @@ struct HolidaySettingsPage {
             this.ToggleRow($r('app.string.pg_public_no_reminder'), $r('app.string.pg_public_no_reminder_sub'), this.publicHolidayReminder, (v: boolean) => {
               this.publicHolidayReminder = v;
               this.setBool(KEY_HOLIDAY_REMINDER_PUBLIC_HOLIDAY, v);
+              this.rescheduleReminders();
             });
             Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
 
@@ -1186,18 +1194,21 @@ struct HolidaySettingsPage {
             this.ToggleRow($r('app.string.pg_transfer_no_reminder'), $r('app.string.pg_transfer_no_reminder_sub'), this.transferHolidayReminder, (v: boolean) => {
               this.transferHolidayReminder = v;
               this.setBool(KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY, v);
+              this.rescheduleReminders();
             });
             Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
 
             this.ToggleRow($r('app.string.pg_workday_no_reminder'), $r('app.string.pg_workday_no_reminder_sub'), this.makeupWorkdayReminder, (v: boolean) => {
               this.makeupWorkdayReminder = v;
               this.setBool(KEY_HOLIDAY_REMINDER_MAKEUP_WORKDAY, v);
+              this.rescheduleReminders();
             });
             Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
 
             this.ToggleRow($r('app.string.pg_weekend_no_reminder'), $r('app.string.pg_weekend_no_reminder_sub'), this.ordinaryWeekendReminder, (v: boolean) => {
               this.ordinaryWeekendReminder = v;
               this.setBool(KEY_HOLIDAY_REMINDER_ORDINARY_WEEKEND, v);
+              this.rescheduleReminders();
             });
             Text($r('app.string.pg_transfer_note'))
               .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).padding({ top: 8, left: 4 });
