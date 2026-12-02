@@ -3365,18 +3365,6 @@
       "value": "1行1コース、タブ区切り"
     },
     {
-      "name": "cmp_dropped_rows_title",
-      "value": "%d 行を解析できませんでした"
-    },
-    {
-      "name": "cmp_rows_unexpanded_more",
-      "value": "残り %d 行を非表示"
-    },
-    {
-      "name": "cmp_warnings_unexpanded_more",
-      "value": "残り %d 件のヒントを非表示"
-    },
-    {
       "name": "cmp_period_times_title",
       "value": "時限の時刻"
     },
@@ -3523,18 +3511,6 @@
     {
       "name": "import_warnings_title",
       "value": "ヒント"
-    },
-    {
-      "name": "import_as_new",
-      "value": "新規時間割として追加"
-    },
-    {
-      "name": "import_append_only",
-      "value": "競合なしのみ追加"
-    },
-    {
-      "name": "import_overwrite",
-      "value": "⚠ 現在のものを上書き（注意）"
     },
     {
       "name": "import_confirm_title",
@@ -4185,14 +4161,6 @@
       "value": "WakeUp JSON"
     },
     {
-      "name": "import_append_conflict",
-      "value": "衝突を含めて追加"
-    },
-    {
-      "name": "import_append_as_new",
-      "value": "新規時間割に統合"
-    },
-    {
       "name": "format_help_spec",
       "value": "識別条件"
     },
@@ -4539,6 +4507,90 @@
     {
       "name": "occurrence_draft_stale",
       "value": "授業または時限設定が変更されました。確認してから保存してください。"
+    },
+    {
+      "name": "import_ai_title",
+      "value": "AI でスクリーンショット変換"
+    },
+    {
+      "name": "import_ai_subtitle",
+      "value": "プロンプトをコピーし、AI に時間割の画像を sleepy-v1 テキストに変換してもらいます"
+    },
+    {
+      "name": "import_ai_copied",
+      "value": "プロンプトをコピーしました。時間割のスクリーンショットと一緒に AI へ送り、返答を「テキストを貼り付け」に貼ってプレビューしてください。"
+    },
+    {
+      "name": "import_success",
+      "value": "インポート成功"
+    },
+    {
+      "name": "import_backup_name",
+      "value": "%1$s - バックアップ"
+    },
+    {
+      "name": "more_unexpanded",
+      "value": "他に %1$d 件あります"
+    },
+    {
+      "name": "import_multi_location_warning",
+      "value": "複数の場所がある授業があります"
+    },
+    {
+      "name": "import_dropped_title",
+      "value": "%1$d 行を認識できませんでした"
+    },
+    {
+      "name": "import_dropped_hint",
+      "value": "これらの行はスキップされました。形式を確認して再インポートしてください："
+    },
+    {
+      "name": "import_backup_original",
+      "value": "元の時間割をバックアップ"
+    },
+    {
+      "name": "import_backup_original_sub",
+      "value": "追加前に元の時間割をコピーします"
+    },
+    {
+      "name": "import_append_conflicts_option",
+      "value": "競合する授業も追加"
+    },
+    {
+      "name": "import_append_conflicts_option_sub",
+      "value": "オフにすると既存授業と競合する授業を除外します"
+    },
+    {
+      "name": "period_table_import_title",
+      "value": "時程表をインポート"
+    },
+    {
+      "name": "period_table_import_body",
+      "value": "時程表の内容だけが検出されたため、時程表だけを作成します。"
+    },
+    {
+      "name": "period_table_import_confirm",
+      "value": "時程表をインポート"
+    },
+    {
+      "name": "period_table_unbound",
+      "value": "未バインド（この時間割の時限を使用）"
+    },
+    {
+      "name": "period_tables_tab",
+      "value": "時程表"
+    },
+    {
+      "name": "add_course_from_existing",
+      "value": "既存の時間割から"
+    },
+    {
+      "name": "add_course_no_source",
+      "value": "他の時間割がありません。先に時間割を追加してください。"
+    },
+    {
+      "name": "manage_create_blank_table",
+      "value": "空の時間割を作成"
     }
   ]
 }

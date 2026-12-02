@@ -22,6 +22,7 @@ import { JwWebViewLoginScreen } from './JwWebViewLoginScreen';
 import { TimeTableEntity, DEFAULT_TIME_JSON, CourseEntity } from '../../model/ScheduleData';
 import { SleepyDatabase } from '../../database/SleepyDatabase';
 import { ScheduleRepository } from '../../model/ScheduleRepository';
+import { applyNewTableImport } from '../../utils/ImportApplier';
 import { CourseSelectionSheet, CourseSelectionResult } from '../../components/CourseSelectionSheet';
 import { STORAGE_KEY_IS_DARK } from '../../theme/Theme';
 import { touchRecentJwSchool } from '../../jw/RecentJwSchoolsPrefs';
@@ -661,40 +662,39 @@ struct JwImportPage {
       // 使用已初始化的数据库实例创建 Repository
       this.repo = new ScheduleRepository(this.db);
 
-      // 创建课表 → 插入课程（对应 Kotlin jwViewModel.importAsNewTable）
+      // 对齐 Android JwImportActivity: 走共享 applyNewTableImport
+      // (建私有作息表 + 分组归一 + maxWeek 契约 max(20, 课程最大结束周) + jwSchoolSourceVerified)
       const tableName = getContext(this).resourceManager.getStringSync($r('app.string.jw_import_title', this.selectedSchool?.name || ''));
-      const tableId = await this.repo.insertTable(new TimeTableEntity({
-        name: tableName,
-        startDate: this.configStartDate,
-        maxWeek: 20,
-        nodesPerDay: maxNode,
-        timeJson: this.configTimeJson || DEFAULT_TIME_JSON,
-        isDefault: false
-      }));
+      let courseMaxEndWeek: number = 0;
+      for (const c of this.selectedCourses) {
+        if (c.endWeek > courseMaxEndWeek) { courseMaxEndWeek = c.endWeek; }
+      }
+      const tableId: number = await applyNewTableImport(
+        getContext(this),
+        {
+          courses: this.selectedCourses,
+          maxWeek: Math.max(20, courseMaxEndWeek),
+          nodesPerDay: maxNode,
+          importSourceJson: '',
+          jwSchoolSourceJson: JwImportDraftCodec.toSchoolSourceJson(school),
+          comboScheduleJson: '',
+          periodTable: null,
+          groupIdsAuthoritative: false
+        },
+        this.configStartDate,
+        tableName,
+        this.configTimeJson || DEFAULT_TIME_JSON,
+        '',
+        null,
+        true
+      );
 
-      // 只落库用户勾选确认过的课程(过滤后的集合), 未勾选的课程不进库
-      // ArkTS 不支持结构化类型, 逐字段复制(与 ScheduleRepository.insertCoursesKeepingGroups 同写法)
-      const entities: CourseEntity[] = this.selectedCourses.map(
-        (c: CourseEntity): CourseEntity => {
-          const tagged: CourseEntity = new CourseEntity({
-            id: c.id, groupId: c.groupId, tableId: tableId, courseName: c.courseName,
-            teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
-            startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
-            type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
-            isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
-            startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
-            fixedDate: c.fixedDate
-          });
-          return tagged;
-        });
-      await this.repo.insertCourses(entities);
-
-      console.log(`[JwImport] importAsNewTable tableId=${tableId} courses=${entities.length}`);
+      console.log(`[JwImport] importAsNewTable tableId=${tableId} courses=${this.selectedCourses.length}`);
       // Android JwImportActivity.kt:302 — 成功导入后把 stableKey 提进最近学校。
       if (school) {
         touchRecentJwSchool(school);
       }
-      this.statusMsg = getContext(this).resourceManager.getStringSync($r('app.string.jw_import_success', entities.length));
+      this.statusMsg = getContext(this).resourceManager.getStringSync($r('app.string.jw_import_success', this.selectedCourses.length));
       // Android completeImport — 导入成功即删除进行中的草稿
       await this.completeImport();
       this.importFinished = true;

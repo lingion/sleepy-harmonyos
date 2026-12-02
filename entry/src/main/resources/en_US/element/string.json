@@ -3365,18 +3365,6 @@
       "value": "One course per line, tab-separated"
     },
     {
-      "name": "cmp_dropped_rows_title",
-      "value": "%d lines could not be parsed"
-    },
-    {
-      "name": "cmp_rows_unexpanded_more",
-      "value": "%d more lines not shown"
-    },
-    {
-      "name": "cmp_warnings_unexpanded_more",
-      "value": "%d more tips not shown"
-    },
-    {
       "name": "cmp_period_times_title",
       "value": "Period times"
     },
@@ -3523,18 +3511,6 @@
     {
       "name": "import_warnings_title",
       "value": "Notes"
-    },
-    {
-      "name": "import_as_new",
-      "value": "Import as new schedule"
-    },
-    {
-      "name": "import_append_only",
-      "value": "Append non-conflicting"
-    },
-    {
-      "name": "import_overwrite",
-      "value": "⚠ Overwrite current (caution)"
     },
     {
       "name": "import_confirm_title",
@@ -4185,14 +4161,6 @@
       "value": "WakeUp JSON"
     },
     {
-      "name": "import_append_conflict",
-      "value": "Append with conflicts"
-    },
-    {
-      "name": "import_append_as_new",
-      "value": "Merge into new schedule"
-    },
-    {
       "name": "format_help_spec",
       "value": "Recognition requirements"
     },
@@ -4539,6 +4507,90 @@
     {
       "name": "occurrence_draft_stale",
       "value": "The schedule changed. Review it and save again."
+    },
+    {
+      "name": "import_ai_title",
+      "value": "AI screenshot conversion"
+    },
+    {
+      "name": "import_ai_subtitle",
+      "value": "Copy a prompt and let AI turn your timetable screenshot into sleepy-v1 text"
+    },
+    {
+      "name": "import_ai_copied",
+      "value": "Prompt copied. Send it to an AI with your timetable screenshot, then paste the reply under \\\"Paste Text\\\" to preview."
+    },
+    {
+      "name": "import_success",
+      "value": "Import successful"
+    },
+    {
+      "name": "import_backup_name",
+      "value": "%1$s - Backup"
+    },
+    {
+      "name": "more_unexpanded",
+      "value": "%1$d more unexpanded"
+    },
+    {
+      "name": "import_multi_location_warning",
+      "value": "Some courses have multiple locations"
+    },
+    {
+      "name": "import_dropped_title",
+      "value": "%1$d lines could not be parsed"
+    },
+    {
+      "name": "import_dropped_hint",
+      "value": "These lines were skipped. Check their format and re-import:"
+    },
+    {
+      "name": "import_backup_original",
+      "value": "Back up original timetable"
+    },
+    {
+      "name": "import_backup_original_sub",
+      "value": "Copy the original timetable before adding these courses"
+    },
+    {
+      "name": "import_append_conflicts_option",
+      "value": "Append conflicting courses"
+    },
+    {
+      "name": "import_append_conflicts_option_sub",
+      "value": "When off, courses conflicting with existing ones are skipped"
+    },
+    {
+      "name": "period_table_import_title",
+      "value": "Import bell schedule"
+    },
+    {
+      "name": "period_table_import_body",
+      "value": "Only bell schedule data was detected. Only one bell schedule will be created."
+    },
+    {
+      "name": "period_table_import_confirm",
+      "value": "Import bell schedule"
+    },
+    {
+      "name": "period_table_unbound",
+      "value": "Not bound (use this table\\'s periods)"
+    },
+    {
+      "name": "period_tables_tab",
+      "value": "Bell schedule"
+    },
+    {
+      "name": "add_course_from_existing",
+      "value": "From Existing Timetable"
+    },
+    {
+      "name": "add_course_no_source",
+      "value": "No other timetables available. Add a timetable first."
+    },
+    {
+      "name": "manage_create_blank_table",
+      "value": "Create Blank Timetable"
     }
   ]
 }

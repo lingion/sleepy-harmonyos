@@ -84,6 +84,28 @@ export function fullDate(date: Date): string {
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
+/**
+ * yyyy-MM-dd -> snap to that week's Monday (previous-or-same day) -
+ * 等同 Android DateUtils.normalizeStartDate。解析失败 -> 原样返回输入, 不猜。
+ */
+export function normalizeStartDate(input: string): string {
+  const parts = input.split('-');
+  if (parts.length !== 3) { return input; }
+  const y = Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  if (!isFinite(y) || !isFinite(m) || !isFinite(d) || m < 1 || m > 12 || d < 1 || d > 31) {
+    return input;
+  }
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) {
+    return input;
+  }
+  const dow = dt.getDay(); // 0=Sun..6=Sat
+  const daysSinceMonday = dow === 0 ? 6 : dow - 1;
+  dt.setDate(dt.getDate() - daysSinceMonday);
+  return fullDate(dt);
+}
 
 /** Chinese weekday name */
 export function chineseDay(dayOfWeek: number): string {
@@ -142,6 +164,7 @@ export class DateUtils {
   static dateOfWeekDay(ref: Date, day: number): Date { return dateOfWeekDay(ref, day); }
   static shortDate(date: Date): string { return shortDate(date); }
   static fullDate(date: Date): string { return fullDate(date); }
+  static normalizeStartDate(input: string): string { return normalizeStartDate(input); }
   static chineseDay(day: number): string { return chineseDay(day); }
   static lastMonday(today?: Date): Date { return lastMondayDate(today); }
 }

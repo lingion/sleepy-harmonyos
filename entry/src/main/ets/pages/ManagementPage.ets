@@ -172,6 +172,11 @@ export struct ManagementPage {
           // 新建课表语义 — 对齐 Android AddTableScreen 的 addingCourses = false
           // (鸿蒙端当前没有"向指定课表加课"的入口, 保持新建课表模式)
           addingCourses: false,
+          // 对齐 Android AddTable route: onCreateNewTable → createEmptyTable (与「新建课表」卡片同路径)
+          onCreateNewTable: () => {
+            this.showImportSheet = false;
+            this.createTable();
+          },
           onDismiss: () => { this.showImportSheet = false; },
           onJwImport: () => {
             this.showImportSheet = false;

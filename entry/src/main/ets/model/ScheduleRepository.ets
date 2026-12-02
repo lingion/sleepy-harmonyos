@@ -38,7 +38,8 @@ import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
 import { diff as rowKeyDiff, courseEquals, courseListEquals, tableEquals, periodEquals, DiffResult } from './RowKeyDiffer';
 import { getHolidayTransfers } from '../utils/AppPrefs';
 import { CourseOccurrences } from './CourseOccurrence';
-import { reclaimUnusedEdgeNodes, timeToNode } from '../utils/TimeTableUtils';
+import { reclaimUnusedEdgeNodes, timeToNode, parseTimeSlotRows, firstMissingCourseNode } from '../utils/TimeTableUtils';
+import { selectIncoming, timeJsonForAppend } from '../utils/CourseImportPolicy';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 
 /**
@@ -640,6 +641,249 @@ export class ScheduleRepository {
     await this.persistNewGroupHuesForNewRows(withGroupIds);
     this.notifyWidget();
     this.notifyCoursesForTable(tableId);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════
+  // 导入写入路径 — 对齐 Android ScheduleRepository.kt:133-308 (github/main c55bed567)
+  // ═══════════════════════════════════════════════════════════════════
+
+  /**
+   * Back up and append in one action; a failed write leaves no partial backup.
+   * 对齐 Android appendImportedCourses (ScheduleRepository.kt:134-195):
+   * Android 包在 Room withTransaction; 鸿蒙 RDB 无事务等价物, 按仓内既有导入写路径
+   * 同款顺序写 (快照在前, 失败由撤回兜底, 与 applySnapshot 注释同口径)。
+   */
+  async appendImportedCourses(
+    tableId: number,
+    incoming: CourseEntity[],
+    incomingTimeJson: string,
+    incomingNodes: number,
+    backupOriginal: boolean,
+    appendConflicts: boolean,
+    authoritativeGroups: boolean,
+    backupName: string
+  ): Promise<number> {
+    const table: TimeTableEntity | null = await this.tableDao.getById(tableId);
+    if (table === null) {
+      throw new Error('Target timetable no longer exists');
+    }
+    const bound: PeriodTableEntity | null = table.periodTableId !== null
+      ? await this.periodTableDao.getById(table.periodTableId)
+      : null;
+    const effectiveTimeJson: string = bound !== null ? bound.timeJson : table.timeJson;
+    const effectiveNodesPerDay: number = bound !== null ? bound.nodesPerDay : table.nodesPerDay;
+    const existing: CourseEntity[] = await this.courseDao.getByTable(tableId);
+    let incomingMaxEnd: number = 0;
+    for (const c of incoming) {
+      const end: number = c.startNode + c.step - 1;
+      if (end > incomingMaxEnd) { incomingMaxEnd = end; }
+    }
+    const extended: string = timeJsonForAppend(
+      effectiveTimeJson, incomingTimeJson, Math.max(incomingNodes, incomingMaxEnd), bound !== null);
+    const accepted: CourseEntity[] = selectIncoming(incoming, existing, appendConflicts, extended);
+    if (accepted.length === 0) { return 0; }
+    // 覆核: 课程必须都有对应作息行 (Android requireImportPeriodCoverage → slot_time_required)
+    const missingNode: number | null = firstMissingCourseNode(accepted, parseTimeSlotRows(extended));
+    if (missingNode !== null) {
+      const ctx: Context | null = prefsContextOrNull();
+      const msg: string = ctx !== null
+        ? ctx.resourceManager.getStringByNameSync('slot_time_required', missingNode)
+        : `slot_time_required:${missingNode}`;
+      throw new Error(msg);
+    }
+    await this.captureForUndo();
+    if (backupOriginal) {
+      const tableNames: string[] = (await this.tableDao.getAll()).map((t: TimeTableEntity): string => t.name);
+      const periodNames: string[] = (await this.periodTableDao.getAll()).map((p: PeriodTableEntity): string => p.name);
+      const name: string = suggestUniqueName(backupName, tableNames, periodNames);
+      // Freeze the effective bell schedule so a later shared-schedule update cannot change the backup.
+      const backup: TimeTableEntity = new TimeTableEntity({
+        id: 0,
+        name: name,
+        startDate: table.startDate,
+        maxWeek: table.maxWeek,
+        nodesPerDay: effectiveNodesPerDay,
+        timeJson: effectiveTimeJson,
+        color: table.color,
+        isDefault: false,
+        periodTableId: null,
+        smartConfigJson: bound !== null ? bound.smartConfigJson : table.smartConfigJson,
+        importSourceJson: table.importSourceJson,
+        preBindSnapshotJson: '',
+        reminderEnabled: false,
+        reminderOverride: null,
+        jwSchoolSourceJson: '',
+        jwSchoolSourceVerified: false,
+        createdAt: Date.now()
+      });
+      const backupId: number = await this.insertTableForImport(backup);
+      const backupCourses: CourseEntity[] = existing.map((c: CourseEntity): CourseEntity => {
+        return this.copyCourseForTable(c, backupId, c.groupId);
+      });
+      await this.insertCoursesForImport(backupCourses);
+    }
+    // Imported group IDs must not merge with a group already present in the target.
+    const groups: Map<string, string> = new Map();
+    const emptyRoster: Map<string, string> = new Map();
+    const base: CourseEntity[] = authoritativeGroups
+      ? accepted
+      : this.assignGroupIds(accepted, emptyRoster);
+    const prepared: CourseEntity[] = base.map((c: CourseEntity): CourseEntity => {
+      if (c.groupId.trim().length === 0) {
+        return this.copyCourseForTable(c, tableId, randomUUID());
+      }
+      let mapped: string | undefined = groups.get(c.groupId);
+      if (mapped === undefined) {
+        mapped = randomUUID();
+        groups.set(c.groupId, mapped);
+      }
+      return this.copyCourseForTable(c, tableId, mapped);
+    });
+    await this.insertCoursesForImport(prepared);
+    await this.persistNewGroupHuesForNewRows(prepared);
+    let maxNode: number = effectiveNodesPerDay;
+    for (const r of parseTimeSlotRows(extended)) {
+      if (r.node > maxNode) { maxNode = r.node; }
+    }
+    let acceptedMaxEndWeek: number = 0;
+    for (const c of accepted) {
+      if (c.endWeek > acceptedMaxEndWeek) { acceptedMaxEndWeek = c.endWeek; }
+    }
+    table.maxWeek = Math.max(table.maxWeek, acceptedMaxEndWeek);
+    table.timeJson = bound !== null ? table.timeJson : extended;
+    table.nodesPerDay = bound !== null ? table.nodesPerDay : maxNode;
+    await this.tableDao.update(table);
+    // The import result, never its backup, remains the active timetable.
+    await this.tableDao.setDefault(tableId);
+    this.notifyAllTables();
+    this.notifyTable(tableId);
+    this.notifyCoursesForTable(tableId);
+    this.notifyWidget();
+    return accepted.length;
+  }
+
+  /**
+   * Create a timetable from parsed import data — new-table write path.
+   * Android wraps this in Room withTransaction; harmony follows the documented
+   * sequential order with a leading snapshot (same rationale as
+   * appendImportedCourses). 对齐 Android importNewTable:
+   * 周数正数闸 → 绑定作息存在闸 → 课程节次覆核 → 快照 → 首表默认 →
+   * 作息落库(名称避让) → 课表落库(名称避让, 首表默认) → 课程落库 → 认亲/保留分组。
+   */
+  async importNewTable(
+    table: TimeTableEntity,
+    courses: CourseEntity[],
+    periodTable: PeriodTableEntity | null,
+    bindPeriodTableId: number | null,
+    keepGroups: boolean
+  ): Promise<number> {
+    if (table.maxWeek <= 0) {
+      throw new Error('Week count must be positive');
+    }
+    const bound: PeriodTableEntity | null = bindPeriodTableId !== null
+      ? await this.periodTableDao.getById(bindPeriodTableId)
+      : null;
+    if (bindPeriodTableId !== null && bound === null) {
+      throw new Error('Selected period table no longer exists');
+    }
+    if (bindPeriodTableId === null || bound !== null) {
+      const coverageJson: string = bound !== null ? bound.timeJson
+        : (periodTable !== null ? periodTable.timeJson : table.timeJson);
+      const missing: number | null = firstMissingCourseNode(courses, parseTimeSlotRows(coverageJson));
+      if (missing !== null) {
+        const ctx: Context | null = prefsContextOrNull();
+        throw new Error(ctx !== null
+          ? ctx.resourceManager.getStringByNameSync('slot_time_required', missing)
+          : `slot_time_required:${missing}`);
+      }
+    }
+    await this.captureForUndo();
+    const tableNames: string[] = (await this.tableDao.getAll()).map((t: TimeTableEntity): string => t.name);
+    const periodNames: string[] = (await this.periodTableDao.getAll()).map((p: PeriodTableEntity): string => p.name);
+    const isFirst: boolean = (await this.tableDao.count()) === 0;
+    let periodId: number | null = bindPeriodTableId;
+    if (periodId === null && periodTable !== null) {
+      const period = new PeriodTableEntity({
+        name: suggestUniqueName(periodTable.name, tableNames.concat([table.name]), periodNames),
+        nodesPerDay: periodTable.nodesPerDay,
+        timeJson: periodTable.timeJson,
+        smartConfigJson: periodTable.smartConfigJson,
+        comboScheduleJson: periodTable.comboScheduleJson
+      });
+      periodId = await this.periodTableDao.insert(period);
+    }
+    table.periodTableId = periodId;
+    table.isDefault = isFirst;
+    table.name = suggestUniqueName(table.name, tableNames, periodNames);
+    const newId: number = await this.insertTableForImport(table);
+    const rows: CourseEntity[] = courses.map((c: CourseEntity): CourseEntity => {
+      return this.copyCourseForTable(c, newId, c.groupId);
+    });
+    const prepared: CourseEntity[] = keepGroups
+      ? rows
+      : normalizedImportGroups(rows, await this.knownNameRoster(), randomUUID);
+    await this.insertCoursesForImport(prepared);
+    await this.persistNewGroupHuesForNewRows(prepared);
+    if (isFirst) {
+      await this.tableDao.setDefault(newId);
+    }
+    this.notifyAllTables();
+    this.notifyTable(newId);
+    this.notifyCoursesForTable(newId);
+    this.notifyWidget();
+    return newId;
+  }
+
+  /**
+   * Per-field course copy for the import write path — id reset to 0 so the
+   * DAO inserts a fresh row; only tableId/groupId are overridden.
+   */
+  private copyCourseForTable(c: CourseEntity, tableId: number, groupId: string): CourseEntity {
+    return new CourseEntity({
+      id: 0, groupId: groupId, tableId: tableId, courseName: c.courseName,
+      teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
+      startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
+      type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+      isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
+      startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
+      fixedDate: c.fixedDate
+    });
+  }
+
+  /**
+   * Raw table insert for the import path — no captureForUndo (the caller
+   * takes one snapshot for the whole import), no setDefault, no notifications.
+   * Mirrors the Previewer mock like insertTable so UI tests still navigate.
+   */
+  private async insertTableForImport(table: TimeTableEntity): Promise<number> {
+    const databaseId: number = await this.tableDao.insert(table);
+    const id: number = databaseId > 0 ? databaseId : ScheduleRepository.previewNextTableId++;
+    table.id = id;
+    if (databaseId <= 0) {
+      const copy = new TimeTableEntity({
+        id: id, name: table.name, startDate: table.startDate, maxWeek: table.maxWeek,
+        nodesPerDay: table.nodesPerDay, timeJson: table.timeJson, color: table.color,
+        isDefault: table.isDefault, smartConfigJson: table.smartConfigJson, createdAt: table.createdAt || Date.now()
+      });
+      ScheduleRepository.previewTables.push(copy);
+    }
+    return id;
+  }
+
+  /**
+   * Raw bulk insert for the import path — no captureForUndo, no hues, no
+   * notifications; mirrors the Previewer mock like insertCoursesKeepingGroups.
+   */
+  private async insertCoursesForImport(rows: CourseEntity[]): Promise<void> {
+    const ids = await this.courseDao.insertAll(rows);
+    for (let i = 0; i < rows.length; i++) {
+      const databaseId = ids[i];
+      const id = databaseId > 0 ? databaseId : ScheduleRepository.previewNextCourseId++;
+      rows[i].id = id;
+      if (databaseId <= 0) {
+        ScheduleRepository.previewCourses.push(rows[i]);
+      }
+    }
   }
 
   // ═══════════════════════════════════════════════════════════════════

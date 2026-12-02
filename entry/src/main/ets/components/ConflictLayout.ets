@@ -354,40 +354,6 @@ function mergeOverlapping(sorted: CourseEntity[]): CourseEntity[][] {
   return clusters;
 }
 
-/**
- * 冲突深度闸门 — 对齐 Android ConflictLayoutEngine.daysExceedingTwoLanes (ConflictLayoutEngine.kt:598-605)。
- * 同一天同一冲突区域最多 2 栏, 第三层禁止存在。返回超 2 栏的天集合(空集 = 合法)。
- * 逐天: 按 (startNode, step, id) 排序 → mergeOverlapping 分簇 → 各簇 chainGroups 层数取最大, > 2 记违规。
- * 检查的是「合并后的全量课」(已存库 + 新候选), 与 Android 一致取节点域。
- */
-export function daysExceedingTwoLanes(courses: CourseEntity[]): number[] {
-  const bad: number[] = [];
-  const byDay: Map<number, CourseEntity[]> = new Map();
-  for (const c of courses) {
-    const bucket: CourseEntity[] | undefined = byDay.get(c.day);
-    if (bucket === undefined) {
-      byDay.set(c.day, [c]);
-    } else {
-      bucket.push(c);
-    }
-  }
-  byDay.forEach((dayCourses: CourseEntity[], day: number): void => {
-    const sorted: CourseEntity[] = dayCourses.slice().sort(
-      (a: CourseEntity, b: CourseEntity): number => {
-        if (a.startNode !== b.startNode) { return a.startNode - b.startNode; }
-        if (a.step !== b.step) { return a.step - b.step; }
-        return a.id - b.id;
-      });
-    const regions: CourseEntity[][] = mergeOverlapping(sorted);
-    let maxLanes: number = 0;
-    for (const region of regions) {
-      const lanes: number = chainGroups(region).length;
-      if (lanes > maxLanes) { maxLanes = lanes; }
-    }
-    if (maxLanes > 2) { bad.push(day); }
-  });
-  return bad;
-}
 
 /**
  * 真实时间区间 (分钟级) 聚簇 — 线性扫按 startNode 排序的课, 相邻课真实时间

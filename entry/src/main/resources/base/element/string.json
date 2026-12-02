@@ -3421,18 +3421,6 @@
       "value": "一行一课，制表符分隔"
     },
     {
-      "name": "cmp_dropped_rows_title",
-      "value": "有 %d 行没能解析"
-    },
-    {
-      "name": "cmp_rows_unexpanded_more",
-      "value": "还有 %d 行未展开"
-    },
-    {
-      "name": "cmp_warnings_unexpanded_more",
-      "value": "还有 %d 条提示未展开"
-    },
-    {
       "name": "cmp_period_times_title",
       "value": "节次时间"
     },
@@ -3579,18 +3567,6 @@
     {
       "name": "import_warnings_title",
       "value": "提示"
-    },
-    {
-      "name": "import_as_new",
-      "value": "导入为新课表"
-    },
-    {
-      "name": "import_append_only",
-      "value": "仅追加无冲突"
-    },
-    {
-      "name": "import_overwrite",
-      "value": "⚠ 覆盖当前（谨慎）"
     },
     {
       "name": "import_confirm_title",
@@ -4241,14 +4217,6 @@
       "value": "WakeUp JSON"
     },
     {
-      "name": "import_append_conflict",
-      "value": "追加冲突课表"
-    },
-    {
-      "name": "import_append_as_new",
-      "value": "追加为新课表"
-    },
-    {
       "name": "format_help_spec",
       "value": "识别要求"
     },
@@ -4595,6 +4563,90 @@
     {
       "name": "occurrence_draft_stale",
       "value": "课程或作息已变化，请重新检查后保存。"
+    },
+    {
+      "name": "import_ai_title",
+      "value": "AI 截图转换"
+    },
+    {
+      "name": "import_ai_subtitle",
+      "value": "复制提示词，让 AI 把课表截图转成 sleepy-v1 文本"
+    },
+    {
+      "name": "import_ai_copied",
+      "value": "提示词已复制。发给 AI 并附上课表截图，再把它的回复粘贴到「粘贴课表文本」即可预览"
+    },
+    {
+      "name": "import_success",
+      "value": "导入成功"
+    },
+    {
+      "name": "import_backup_name",
+      "value": "%1$s-备份"
+    },
+    {
+      "name": "more_unexpanded",
+      "value": "还有 %1$d 条未展开"
+    },
+    {
+      "name": "import_multi_location_warning",
+      "value": "部分课程存在多个上课地点"
+    },
+    {
+      "name": "import_dropped_title",
+      "value": "有 %1$d 行没能识别"
+    },
+    {
+      "name": "import_dropped_hint",
+      "value": "这些行被跳过了，检查格式后可以重新导入："
+    },
+    {
+      "name": "import_backup_original",
+      "value": "备份原课表"
+    },
+    {
+      "name": "import_backup_original_sub",
+      "value": "开启后先复制原课表作为备份，再添加本次课程"
+    },
+    {
+      "name": "import_append_conflicts_option",
+      "value": "追加冲突课程"
+    },
+    {
+      "name": "import_append_conflicts_option_sub",
+      "value": "关闭后放弃与现有课程冲突的课程"
+    },
+    {
+      "name": "period_table_import_title",
+      "value": "导入作息表"
+    },
+    {
+      "name": "period_table_import_body",
+      "value": "检测到输入仅包含作息表内容，将只创建一张作息表。"
+    },
+    {
+      "name": "period_table_import_confirm",
+      "value": "确认导入作息表"
+    },
+    {
+      "name": "period_table_unbound",
+      "value": "未绑定（使用本表作息）"
+    },
+    {
+      "name": "period_tables_tab",
+      "value": "作息表"
+    },
+    {
+      "name": "add_course_from_existing",
+      "value": "从现有课表"
+    },
+    {
+      "name": "add_course_no_source",
+      "value": "没有其他可用课表，请先添加课表"
+    },
+    {
+      "name": "manage_create_blank_table",
+      "value": "新建空白课表"
     }
   ]
 }

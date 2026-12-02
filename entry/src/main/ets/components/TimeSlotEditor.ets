@@ -88,7 +88,14 @@ function mergeAutoRows(existingRows: TimeSlotRow[], derivedStandardRows: TimeSlo
   return merged;
 }
 
-enum Mode { Manual, Auto }
+enum Mode { Manual, Auto, Bind }
+
+/** 绑定选择行数据 — 等同 Android TimeSlotEditor.kt:247 PeriodTableOption */
+export interface PeriodTableOption {
+  id: number;
+  name: string;
+  nodesPerDay: number;
+}
 
 @Component
 export struct TimeSlotEditor {
@@ -100,11 +107,19 @@ export struct TimeSlotEditor {
   @State private mode: Mode = Mode.Manual;
   /** Local mutable copy of smartConfig — kept in sync for Auto mode persistence */
   @State private localConfig: SmartPeriodConfig = new SmartPeriodConfig();
+  /** 绑定选择 — 对齐 Android TimeSlotEditor 第三 Tab「作息表」(可选, 缺省不渲染) */
+  periodTableOptions: PeriodTableOption[] = [];
+  selectedPeriodTableId: number | null = null;
+  onSelectPeriodTable?: (id: number | null) => void;
+  /** 选中态本地镜像 — plain 传值仅挂载时生效, 点选后本地流转并回调父层 */
+  @State private selectedLocal: number | null = null;
 
   aboutToAppear(): void {
     try {
       // Initialize local config from prop; keep in sync with parent
       this.localConfig = this.smartConfig;
+      // 绑定选中态镜像种子 — 对齐 Android caller-owned selection; 组件挂载时取传入值
+      this.selectedLocal = this.selectedPeriodTableId;
       // Auto 模式下同步 derive 结果
       if (this.mode === Mode.Auto) {
         this.localConfig = this.smartConfig;
@@ -122,10 +137,19 @@ export struct TimeSlotEditor {
     return colors(this.isDark);
   }
 
-  /** 手动模式标签 */
+  /** 手动模式标签 — 绑定选项可用时追加第三 Tab「作息表」(Android: options 非空或已选时才存在) */
   private modeLabels(): string[] {
     const rm = getContext(this).resourceManager;
-    return [rm.getStringSync($r('app.string.mode_manual')), rm.getStringSync($r('app.string.mode_auto'))];
+    const labels: string[] = [rm.getStringSync($r('app.string.mode_manual')), rm.getStringSync($r('app.string.mode_auto'))];
+    if (this.showBindTab()) {
+      labels.push(rm.getStringSync($r('app.string.period_tables_tab')));
+    }
+    return labels;
+  }
+
+  /** 第三 Tab 是否渲染 — 对齐 Android: periodTableOptions 非空或已选绑定时出现 */
+  private showBindTab(): boolean {
+    return this.periodTableOptions.length > 0 || this.selectedLocal !== null;
   }
 
   /** kt:201-207 switchToAuto — 配置归一: 已匹配配置原样保留, 否则从当前行推断, 全败回默认 */
@@ -195,6 +219,8 @@ export struct TimeSlotEditor {
       // ── Mode content ──
       if (this.mode === Mode.Manual) {
         this.ManualEditorBuilder();
+      } else if (this.mode === Mode.Bind) {
+        this.BindTabBuilder();
       } else {
         SmartPeriodEditor({
           config: $localConfig,
@@ -226,12 +252,55 @@ export struct TimeSlotEditor {
       .backgroundColor(this.isModeSelected(idx) ? this.palette().primary : '#00000000')
       .layoutWeight(1)
       .onClick(() => {
-        this.onModeChange(idx === 0 ? Mode.Manual : Mode.Auto);
+        const target: Mode = idx === 0 ? Mode.Manual : (idx === 1 ? Mode.Auto : Mode.Bind);
+        this.onModeChange(target);
       });
   }
 
   private isModeSelected(idx: number): boolean {
-    return (idx === 0 && this.mode === Mode.Manual) || (idx === 1 && this.mode === Mode.Auto);
+    return (idx === 0 && this.mode === Mode.Manual) || (idx === 1 && this.mode === Mode.Auto)
+      || (idx === 2 && this.mode === Mode.Bind);
+  }
+
+  /** 第三 Tab「作息表」— 绑定已有共享作息表, 未选则用解析出的节次 (对齐 Android PeriodTableBindTab) */
+  @Builder
+  BindTabBuilder() {
+    Scroll() {
+      Column() {
+        this.BindChoiceRow(
+          getContext(this).resourceManager.getStringSync($r('app.string.period_table_unbound')),
+          '',
+          this.selectedLocal === null,
+          (): void => { if (this.onSelectPeriodTable) this.onSelectPeriodTable(null); });
+        ForEach(this.periodTableOptions, (opt: PeriodTableOption) => {
+          this.BindChoiceRow(
+            opt.name,
+            getContext(this).resourceManager.getStringByNameSync('period_table_nodes_count', opt.nodesPerDay),
+            this.selectedLocal === opt.id,
+            (): void => { if (this.onSelectPeriodTable) this.onSelectPeriodTable(opt.id); });
+        }, (opt: PeriodTableOption) => `bind-${opt.id}`);
+      }.width('100%')
+    }
+    .width('100%').constraintSize({ maxHeight: 240 }).scrollBar(BarState.Off);
+  }
+
+  /** 绑定选择行 — 选中 primaryContainer+对勾, 未选 surface (对齐 Android BindChoiceRow) */
+  @Builder
+  BindChoiceRow(label: string, subtitle: string, selected: boolean, onTap: () => void) {
+    Row() {
+      Column() {
+        Text(label).fontSize(14).fontColor(selected ? this.palette().onPrimaryContainer : this.palette().onSurface);
+        if (subtitle.length > 0) {
+          Text(subtitle).fontSize(12).fontColor(this.palette().onSurfaceVariant).margin({ top: 2 });
+        }
+      }.alignItems(HorizontalAlign.Start).layoutWeight(1);
+      if (selected) {
+        SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18).fontColor([this.palette().onPrimaryContainer]);
+      }
+    }
+    .width('100%').padding(12).borderRadius(12)
+    .backgroundColor(selected ? this.palette().primaryContainer : this.palette().surface)
+    .onClick((): void => { onTap(); });
   }
 
   @Builder

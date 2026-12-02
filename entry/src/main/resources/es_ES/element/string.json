@@ -3365,18 +3365,6 @@
       "value": "Un curso por línea, separado por tabulaciones"
     },
     {
-      "name": "cmp_dropped_rows_title",
-      "value": "No se pudieron analizar %d líneas"
-    },
-    {
-      "name": "cmp_rows_unexpanded_more",
-      "value": "%d líneas más sin mostrar"
-    },
-    {
-      "name": "cmp_warnings_unexpanded_more",
-      "value": "%d avisos más sin mostrar"
-    },
-    {
       "name": "cmp_period_times_title",
       "value": "Horarios de los períodos"
     },
@@ -3523,18 +3511,6 @@
     {
       "name": "import_warnings_title",
       "value": "Avisos"
-    },
-    {
-      "name": "import_as_new",
-      "value": "Importar como nuevo horario"
-    },
-    {
-      "name": "import_append_only",
-      "value": "Añadir sin conflictos"
-    },
-    {
-      "name": "import_overwrite",
-      "value": "⚠ Sobrescribir actual (precaución)"
     },
     {
       "name": "import_confirm_title",
@@ -4185,14 +4161,6 @@
       "value": "WakeUp JSON"
     },
     {
-      "name": "import_append_conflict",
-      "value": "Añadir con conflictos"
-    },
-    {
-      "name": "import_append_as_new",
-      "value": "Fusionar en horario nuevo"
-    },
-    {
       "name": "format_help_spec",
       "value": "Requisitos de reconocimiento"
     },
@@ -4539,6 +4507,90 @@
     {
       "name": "occurrence_draft_stale",
       "value": "Las clases o los períodos han cambiado. Revisa los datos antes de guardar."
+    },
+    {
+      "name": "import_ai_title",
+      "value": "Conversión de captura con IA"
+    },
+    {
+      "name": "import_ai_subtitle",
+      "value": "Copia el prompt y deja que la IA convierta tu captura del horario en texto sleepy-v1"
+    },
+    {
+      "name": "import_ai_copied",
+      "value": "Prompt copiado. Envíalo a una IA junto con la captura del horario y pega la respuesta en \\\"Pegar texto\\\" para previsualizar."
+    },
+    {
+      "name": "import_success",
+      "value": "Importación exitosa"
+    },
+    {
+      "name": "import_backup_name",
+      "value": "%1$s - Copia"
+    },
+    {
+      "name": "more_unexpanded",
+      "value": "%1$d más sin expandir"
+    },
+    {
+      "name": "import_multi_location_warning",
+      "value": "Algunos cursos tienen varias ubicaciones"
+    },
+    {
+      "name": "import_dropped_title",
+      "value": "%1$d líneas no se pudieron analizar"
+    },
+    {
+      "name": "import_dropped_hint",
+      "value": "Estas líneas se omitieron. Revisa su formato y vuelve a importar:"
+    },
+    {
+      "name": "import_backup_original",
+      "value": "Hacer copia del horario original"
+    },
+    {
+      "name": "import_backup_original_sub",
+      "value": "Copia el horario original antes de añadir estos cursos"
+    },
+    {
+      "name": "import_append_conflicts_option",
+      "value": "Añadir cursos en conflicto"
+    },
+    {
+      "name": "import_append_conflicts_option_sub",
+      "value": "Desactivado: se omiten los cursos que entren en conflicto"
+    },
+    {
+      "name": "period_table_import_title",
+      "value": "Importar horario de períodos"
+    },
+    {
+      "name": "period_table_import_body",
+      "value": "Solo se detectó contenido del horario; se creará únicamente un horario."
+    },
+    {
+      "name": "period_table_import_confirm",
+      "value": "Importar horario de períodos"
+    },
+    {
+      "name": "period_table_unbound",
+      "value": "Sin vincular (usa los períodos de este horario)"
+    },
+    {
+      "name": "period_tables_tab",
+      "value": "Horario de períodos"
+    },
+    {
+      "name": "add_course_from_existing",
+      "value": "Desde un horario existente"
+    },
+    {
+      "name": "add_course_no_source",
+      "value": "No hay otros horarios. Añade un horario primero."
+    },
+    {
+      "name": "manage_create_blank_table",
+      "value": "Crear horario vacío"
     }
   ]
 }
