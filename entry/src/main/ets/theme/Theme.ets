@@ -78,24 +78,29 @@ export interface SleepyTypographyData {
   sectionHead: TypographyStyle; labelSmall: TypographyStyle; labelMedium: TypographyStyle;
   labelLarge: TypographyStyle; bodySmall: TypographyStyle; bodyMedium: TypographyStyle;
   bodyLarge: TypographyStyle; titleSmall: TypographyStyle; titleMedium: TypographyStyle;
-  titleLarge: TypographyStyle; headlineMedium: TypographyStyle; displaySmall: TypographyStyle;
+  titleLarge: TypographyStyle; headlineMedium: TypographyStyle; headlineSmall: TypographyStyle; displaySmall: TypographyStyle;
+  displayLarge: TypographyStyle; displayMedium: TypographyStyle; headlineLarge: TypographyStyle;
 }
 export const SleepyTypography: SleepyTypographyData = {
   micro: { fontSize: 9, lineHeight: 11 },
   smallMeta: { fontSize: 10, lineHeight: 14 },
   dayLabel: { fontSize: 13, lineHeight: 18 },
   sectionHead: { fontSize: 15, lineHeight: 22 },
-  labelSmall: { fontSize: 11, lineHeight: 14 },
+  labelSmall: { fontSize: 11, lineHeight: 16 },
   labelMedium: { fontSize: 12, lineHeight: 16 },
   labelLarge: { fontSize: 14, lineHeight: 20 },
-  bodySmall: { fontSize: 12, lineHeight: 18 },
+  bodySmall: { fontSize: 12, lineHeight: 16 },
   bodyMedium: { fontSize: 14, lineHeight: 20 },
-  bodyLarge: { fontSize: 16, lineHeight: 22 },
+  bodyLarge: { fontSize: 16, lineHeight: 24 },
   titleSmall: { fontSize: 14, lineHeight: 20 },
-  titleMedium: { fontSize: 16, lineHeight: 22 },
-  titleLarge: { fontSize: 20, lineHeight: 26 },
-  headlineMedium: { fontSize: 22, lineHeight: 28 },
-  displaySmall: { fontSize: 28, lineHeight: 36 },
+  titleMedium: { fontSize: 16, lineHeight: 24 },
+  titleLarge: { fontSize: 22, lineHeight: 28 },
+  headlineMedium: { fontSize: 28, lineHeight: 36 },
+  headlineSmall: { fontSize: 24, lineHeight: 32 },
+  displaySmall: { fontSize: 36, lineHeight: 44 },
+  displayLarge: { fontSize: 57, lineHeight: 64 },
+  displayMedium: { fontSize: 45, lineHeight: 52 },
+  headlineLarge: { fontSize: 32, lineHeight: 40 },
 };
 
 // ═══════════════════════════════════════════════════════════════
@@ -109,7 +114,25 @@ export const SleepyShapes: SleepyShapesData = {
   small: 8,
   medium: 12,
   large: 16,
-  extraLarge: 24,
+  extraLarge: 28,
+};
+
+// ═══════════════════════════════════════════════════════════════
+// Spacing — 统一 4/8vp 间距网格
+// 对齐 Android Theme.kt 的 SleepyTheme.Spacing (commit e1b61c5c0 / PR #519),
+// 与 Material 3 8dp spacing system 同构。单位: vp (ArkTS 长度单位, 对应 Android 的 dp)。
+// 命名保持 xxs/xs/sm/md/lg/xl 与 Android 逐一对应, 便于设置页/子页脚手架跨端对照。
+// ═══════════════════════════════════════════════════════════════
+export interface SleepySpacingData {
+  xxs: number; xs: number; sm: number; md: number; lg: number; xl: number;
+}
+export const SleepySpacing: SleepySpacingData = {
+  xxs: 4,
+  xs: 8,
+  sm: 12,
+  md: 16,
+  lg: 24,
+  xl: 32,
 };
 
 // ═══════════════════════════════════════════════════════════════

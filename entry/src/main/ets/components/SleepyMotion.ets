@@ -39,6 +39,44 @@ export function sleepyThumbSpring(): ICurve {
   return curves.springCurve(0, 1, SLEEPY_SPRING_STIFFNESS_HIGH, 200);
 }
 
+/** 区间覆盖率 0..1 (PillNavigationBar.kt:342-347 同式移植) */
+export function intervalCoverage(aStart: number, aEnd: number,
+  bStart: number, bEnd: number): number {
+  const width: number = bEnd - bStart;
+  if (width <= 0) {
+    return 0;
+  }
+  return Math.min(Math.max(Math.min(aEnd, bEnd) - Math.max(aStart, bStart), 0), width) / width;
+}
+
+/** Android Compose lerp 的 ArkUI hex 映射; 输入为 '#RRGGBB' 或 '#AARRGGBB' */
+export function sleepyColorLerp(fromColor: string, toColor: string, progressRaw: number): string {
+  const progress: number = Math.min(Math.max(progressRaw, 0), 1);
+  const normalize = (value: string): number[] => {
+    const body: string = value.startsWith('#') ? value.substring(1) : value;
+    if (body.length === 6) {
+      return [255,
+        parseInt(body.substring(0, 2), 16),
+        parseInt(body.substring(2, 4), 16),
+        parseInt(body.substring(4, 6), 16)];
+    }
+    if (body.length === 8) {
+      return [parseInt(body.substring(0, 2), 16),
+        parseInt(body.substring(2, 4), 16),
+        parseInt(body.substring(4, 6), 16),
+        parseInt(body.substring(6, 8), 16)];
+    }
+    throw new Error('Sleepy color must use #RRGGBB or #AARRGGBB');
+  };
+  const from: number[] = normalize(fromColor);
+  const to: number[] = normalize(toColor);
+  const channel = (index: number): string => {
+    const value: number = Math.round(from[index] + (to[index] - from[index]) * progress);
+    return value.toString(16).padStart(2, '0');
+  };
+  return `#${channel(0)}${channel(1)}${channel(2)}${channel(3)}`;
+}
+
 /**
  * popup 家族进出场过渡 — sleepyPopupEnter/sleepyPopupExit 的 ArkUI 映射
  * (SleepyMotion.kt:50-62): 透明度 + 从 0.8 起缩放, 进出成对 (transition 进出自动互逆)。

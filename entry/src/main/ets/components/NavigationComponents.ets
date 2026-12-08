@@ -16,3 +16,4 @@ export { NavItem } from './PillNavigationBar';
 export { SinglePageTabContent } from './TabPage';
 export { DialogActionButtons } from './DialogActionButtons';
 export { NavIconMotionKey } from './NavIconMotion';
+export { NavDockSpec } from './PillNavigationBar';
