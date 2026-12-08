@@ -17,6 +17,10 @@
       "value": "GitHub Issue でバグやアイデアを報告するか、メールで作者に連絡できます"
     },
     {
+      "name": "about_feedback_email",
+      "value": "メール"
+    },
+    {
       "name": "about_feedback_email_body",
       "value": "問題やアイデアを説明してください：\\n\\n— 環境 —\\n（任意）\\n"
     },
@@ -25,20 +29,48 @@
       "value": "[Sleepy フィードバック]"
     },
     {
+      "name": "about_feedback_github",
+      "value": "GitHub Issue"
+    },
+    {
       "name": "about_feedback_no_mail_app",
       "value": "メールアプリが見つかりません。GitHub Issue を使用してください。"
+    },
+    {
+      "name": "about_license_body",
+      "value": "本アプリの一部の履修取り込みアダプタは、以下のオープンソースプロジェクトの公開実装を参考にしています。跨校(複数大学共通の基盤的)プロジェクトと単校(各校固有)プロジェクトの二層構造に整理し、単校カードはタップで展開して当該校が参考にした全ての学生プロジェクトを確認できます。\n\n跨校基盤的プロジェクト:WakeUp Schedule (YZune, Apache-2.0) および WakeupSchedule_BUPT (dIT8Zv, Apache-2.0) — 12 種類の教育システムパーサー(強智系・旧正方・URP・青果・湖南科技大学等)と中間データ構造のリファレンス実装;WakeupSchedule_Kotlin (Apache-2.0) クラシック金智 EAMS;cqu.js(時光課程表重慶大学アダプタ)重慶大学ポータル REST;shiguang_warehouse (XingHeYuZhuan, MIT) 武漢理工大学 kcbcxby・クラシック EAMS・新正方グリッドビュー;zfn_api (openschoolcn, MPL-2.0) と FlowCourse (jiaweiyaya, GPL-3.0) 新正方 kbList 形式のクロスバリデーション;iwut (TokenTeam, AGPL-3.0、プロトコル形式のみ参考) 武漢理工大学のコマ割りマッピング;「上课」shangkeschedule (qiqqqqq517, Apache-2.0) と WakeUp Schedule 学校登録データは、リスト照合に活用。\n\n単校プロジェクト（1 校 1 カード、展開で明細）—— 合肥工業大学 HFUT:HFUT-Schedule (Chiu-xaH, MIT)、HfutOpenApi (BoynChan, MIT)、hfut_schedule_hacker (Aoi-cn)、django-hfut-auth (elonzh, MIT)、hfut-api (hfut-soft-ware)、hfut-api (SnowingFox)、hfut_api_service (onlineG2)、HFUTer (BrikerMan)、HFUTICS (ssyu0808)、AiSchedule-for-hfut (imnuke, GPL-3.0)、AISchedule (HualiNox)、classduck (luyishui);東南大学 SEU:SEUTimetable (sakimidare, Apache-2.0)、Aetik-yue/hormone、luzy99/SEUAutoLogin;浙江大学 ZJU:zju-ical-py (Xecades, LGPL-2.1);中国科学技術大学 USTC:USTC-timetable-to-ics (1970633640)、ustc-course-timetable (HowardZorn, GPL-3.0)、ustc-timetable (kirsh1, AGPL-3.0);四川大学 SCU:ScuTimetable (Z-P-J);東北部大学 NEU:neu_wisedu2wakeup (CreamPig233)、PopulusYang/NeuTimetable、neucn/elise、RekaYOO/NEU-JWXT-Toolkit、PeterPtroc/neu-jwxt-to-wakeup、leavesvv-source/NEU-Timetable;重慶大学 CQU:321CQU/pymycqu、BillYang2016/CQU-class2ics、haowang02/CourseMonitor、LengerHu/CQU_classtabletoics、Hagb/cqu_timetable_new、VayneDuan/CQU-Grade-Monitor、weearc/cm-http-api、barryZZJ/course_to_calander_converter;武漢理工大学 WHUT:courseTable (acm910);電子科技大学 UESTC:MilLoong/UESTC-EAMS-Helper-App、MilLoong/UESTC-EAMS-Helper-Python、KaranocaVe/UESTCJWCWatchdog、whtsky/uestc-eams-cleartimeout-userscript、Sunmxt/UESTC-EAMS;広東工業大学 GDUT:N0tExpectErr0r/GDUT-ClassTimeTable、Richard-Zheng/GDUT-Schedule-ng、StarArchive/gdut-course-frontend、StarArchive/gdut-course-backend、HoneQ7/GDUT_iOS_Timetable;広東財経大学 GDUFE:jkgeekJack/Android-GDUFE-JWC-SDK-1.0.0、Kiteio/GDUFE-wrapper;広東金融学院 GDUf:Kiteio/Punica、gduf-finmind;広東外語外貿大学 GDUFS:yongjianzheng/Gdufszhushou、Crazioker/agency;広東医科大学 GDMU:ユーザー提供のキャプチャで zf_new プロトコル確定 (新正方 zftal-ui-v5 素 /kbcx/ パス)、docs/release-notes-v1.0.49.md 参照;長沙理工大学 CSUST:zHElEARN/CSUSTKit、CreaMakers/EduSpider、timeisthe/CSUSTDataGet、Julius-lq/EduAdminSystem、JS-CAUTION/csust-course-schedule;北京郵電大学 BUPT:helium777/bupt-course-grab、JmPotato/BUPT-Grader、Seizzzz/Auto-Login-BUPT;北京大学 PKU:zhongxinghong/PKUAutoElective、thezzisu/pku-elective、Hovennnnn/PKUAutoElective2023、Lihhan/AutoElective_4_PKU、AuYang261/PKU_Elective_Toolset;北京化工大学 BUCT:MarkYangKp/ZhengFangJY;中国科学院大学 UCAS:ldiex/UCAS_Course_Schedule_Convertor (Python, 13 節次 + 選課周次マッピング)、Hurray0/UCAS_GET_Course (Python, xkgo.ucas.ac.cn 選課取得スクリプト)、cld378632668/ucas_course_tool (Java, UCAS コースユーティリティ)、GentleCP/UCAS-Helper (TypeScript, UCAS コース/成績ヘルパー)、wirsbf/TraintimePda-UCAS (Dart, SEP ログインチェーンの CDP 取得 2026-09: 303 チェーン + JSESSIONID 単一 cookie + slogin RSA フォーム)、tbjuechen/sep-api (Python MIT, 非公式 SEP API クライアント);北京航空航天大学 BUAA:APassbyDreg/BUAA_JW_Utils (Python 工具集, ieas2.1 选课 + 评教 URL 锚点)、SE2020-TopUnderstanding/BUAA-Campus-Tools-Backend (Python, jwxt-7001.e2.buaa.edu.cn/ieas2.1/kbcx/queryGrkb 课表 endpoint 实锤)、fondoger/buaa-teacher-evaluation (MIT, 一键评教 sso.buaa.edu.cn CAS)、Cauchy1412/BUAAGetCourse (Python 抢课脚本)、KKRainbow/JWOneShotEval (PHP, 校内 IP 錨点等価);BUAA byxt.buaa.edu.cn 2026-09-19 跨倉検証 (新增/復用):fontlos/buaa-api (Rust, MIT);BUAASubnet/UBAA (Kotlin, MIT, 245★, 協議層 + schedule 端點對照);CoolwindHF/buaa2wakeup (Python, MIT, 本科 jwapp 課表格式對照);awesome-buaa-cs/buaa-curriculum (API.md 旁證);cantBeFoundGroup/OpenBUAA (Python, AasApi 形態);el-ev/BUAA-ics-gen (Python, MIT, titleDetail 週數提取參考);Krignd/KAgenda (Kotlin, WebScheduleEngine 鉤子設計 + cellDetail 解析對照);Yiki21/iclass_buaa_tui (Rust, GPL-3.0, 13★, getMyScheduleDetail 欄位集確認);Lidozs55/BUAAer-Smart-Schedule-on-electron (Vue, teachingSchedule 端點對照);WhXcjm/buaa-byxt-aischedule (JS, GPL-3.0, 小愛適配 parser.js 教研形態);MeanZhang/buaa-ai-schedule (archived, MIT, 本科老版 形態旁證);Alyssumira/BUAA-Schedule (Kotlin, MIT, cellDetail 教師週次 + titleDetail 上課地點 雙形態參考);lyy1119/BuaaScheduleRender (Go, MIT, GSMIS 週次點陣圖算法參考);zjafb/BUAA-Hangzhou-Schedule (MIT, UBAA fork, 杭州キャンパス旁証);北京林業大学 BJFU:Bloomberg2000/bjfu_course_ics_generator、Bloomberg2000/bjfu_util.py;安徽大学 AHU:Tonyseth/AHU_JW_GPA_Calculator、Ahu_Plus (abydym, GPL-3.0);東北林業大学 NEFU:bboy-xp/nefu-crawler、heyMahalo/crouse_select;東華大学 DHU:tk.dcmmcc、Bad-086/DHU_CourseMonitor;雲南財経大学 YNUFE:NINIYOYYO/ynufe-campus-app、MiaoWuNYA/ynufeRealLogin;北京理工大学 BIT:BIT-Login (BIT101-dev);北京信息科技大学 BISTU:iBistu (ProjektMing);安徽建築大学 AHU-JZ:JdaAssist (CH4019, MIT);重慶邮电大学移通学院 CQYTU:CQYTZFCheckScores (xM3GAN, Apache-2.0);華南農業大学 SCAU:ScheduleXParser_SCAU (greyovo);斉魯工業大学 QLU:JW-spider (Zhy423310825);渤海大学 BHU:BohaiServiceDome (joun233);東北石油大学 NEPU:WeNEPU (cutiechi);南京理工大学 NUST:HeraldStudentCurriculum (idailylife);北京交通大学 BJTU:bjtu_mis_Android (wan300, MIT);BJTU-MIS-HarmonyOS (Anyes666, MIT);BJTUselfService (HFDLYS, MIT);bjtu-cli (fish2lab);BJTUselfService-macOS (fish2lab);BJTU-course-assistant (s1y4x1);ZiuChen/userscript (MIT);BJTU-iCalendar-Generator (ymzhang-cs, MIT);bjtu-timetable (Moliseeee);BJTU-course-autoget-program (hyskr);BjtuCoursePlatform (57Darling02);bjtuDean (jlytwhx, MIT);bjtubox_python (jlytwhx);Campus-Mate (Orien233);BJTU-STU-MCP (ymzhang-cs);CourseRobber (xschur);Futuremind-BJTU;BJTU_ezRate (Yukikasu, MIT);bjtu_teaching_assessment (xxxand, MIT);BJTU-script (Coconut00);BJTU-CC (aooxin);CourseTable (etherealviator, MIT);ZF-Assistant (mcdona1d);Greasy Fork 430918 北交大iCalender课表生成;江蘇海洋大学 JOU:醬海帯 jianghaidai (sunjingquan, クローズドソース参考, プロトコル分析のみ)、JOU-Campus-Guide (sunjingquan)、jou_course_bot (brodamndamn)、Wehhit-server (dengjj)、Wehhit (zqy1)、Grain (LeeReindeer, GPL-3.0)、家計簿 finance (GeorgeLeoo)、finance-server (GeorgeLeoo)、JStore (GeorgeLeoo)、RSSHub jou ルート (RSSHub, MIT)。燕山大学 YSU / boya_pp: LzBsA (github.com/LzBsA, 元のプロトコル対応)、qnxg/hnu_query (AGPL-3.0)、qnxg/weihuda_backend (qnxg)、heriec/suda-yjs-shedule (heriec)、dlutor/chaoxingbook (MIT)。西南交通大學 SWJTU：AmaneSuzuha000/SWJTU_Login (YHXT CAS + ytoken cookie + common API 直接證據)、1-nuo/swjtu-course-grabber (ytoken 请求头 + JWT sub 學號 + SM2 選課加密)、Arex-lbb/auto-course-grabber (JWT + SM2 + A0422 失效碼)、1837634311/SWJTU-Course-Management-Script (GPL-3.0, TMS/vatuu 反向證據)、HackSwjtu/Postime (MIT, 老教務網反向證據)、lpzams/swjtu-course-crawler (旧 vatuu 反向證據)、949144093/SWJTU-JiaoWuAutoLogin (旧 vatuu 反向證據)、kakasearch/course_download (旧 vatuu 反向證據)、zx1411057234/VatuuSpider (旧 vatuu 反向證據)、kashaku/no-vatuu-evaluation (旧 vatuu 反向證據)、Joe-create-star/swjtu-dektx-reminder (MIT, OCW/YETHAN 多租戶旁證)。WakeUp protocol family cross-verification (2026-09): Dawn-Course (HF-CYGG, GPL-3.0), WakeUp_SHU (ershiyidian), CourseHelper (jiangyiqi99, GPL-3.0), aischedule-lit-kingosoft (icepie, MIT), XiaoAISchedule_hebust (web1n), ai-schedule-chaoxing (moeshin, MIT), tzvcst-schedule-chaoxing (Sittymin, AGPL-3.0), xiaoai-shuwei-course (ZKJJaker, negative evidence), jxufe-auto-evaluate (wzj1122, MIT), KINGOSOFT-LOGIN (52funny), xiaoaiSchedule (xiaxiaoyu8), mi-schedule (Kou-JunHao, MIT), AISchedule-xjsf (ltxhhz, MIT), AIScheduleSCAU (greyovo), MI_AI_Course_Schedule (ceresOPA), AISchedule-QiangZhi (MyLikeGirl), classpush (sungithub270, GPL-3.0), XiaoAiScheduleOfSUOT (trueWangSyutung), XiaoAiCurriculumSchedule (LukeJean), getICS (Konata09), WITClassScheduleToCalendar (DOROMOLLL, MIT), CrawlerCourseTable (canliture), SYU_KINGGOClassSel (XTAI9), hait_AICourseTable (zzzsq1), AIShedule_cqwu (cqwu-ehall, AGPL-3.0), WakeUpSchedule (Daydream357, MIT), shike-android (sw7943604-del), shiguang_Tester (XingHeYuZhuan, MIT), dutsso (yuanyuanzijin), pub-docs (zfman, Qingguo API docs), eduData-GoBack (huhu415)、SCAU-Grad-Automatically-Fill-Evaluation-Form-JS (jiefing, Gworkファミリーのコントロール命名の傍証), NUISTTable (zyc-816); 4校プロトコル横断検証: dream2333/NWUPL-Pure-EMS、linling-zy/kust-schedule、3056810551/nuit-class-schedule;清華大学 THU (2026-10 SOP クロス検証、4 リポジトリ POSITIVE コンセンサス):WakeUp THUParser.java (YZune、Apache-2.0、メイン�ファレンス — セクション↔大節マッピング + gridColumns/gridData)、Starrah/THUCourseHelper (MIT、strHTML1 += ステートマシン + blue_red_none PAT_C2)、piggyham/thu_timetable (HarmonyOS ArkTS、異言語傍証)、BistuSchedule (THU プロトコル移植参考)、AdoreCN (THU プロトコル微調整傍証);浙大城市学院 HZCU (issue #90, 2026-10)：ユーザー提供のキャプチャで zf_new プロトコル確定 (新正方 zftal-ui-v5 素 /kbcx/ パス、SSO /sso/ddlogin 専用入口)、qiqqqqq517/shangkeschedule (Apache-2.0、同校 zhengfang_new エントリによる相互確認)、Xu-Jack11/MySchedule (MIT、同一エンドポイントの直接裏付け)、LanternCX/HZCUCourseChoose (MIT、履修登録エンドポイントの裏付け)。湖北商貿学院 HBSM (2026-10)：ユーザー提供のキャプチャで zf_new プロトコル確定 (新正方 zftal-ui-v5 素 /kbcx/ パス、xskbcx_cxXsgrkb kbList JSON)、qiqqqqq517/shangkeschedule (Apache-2.0、同校 zhengfang_new エントリによる相互確認)、LonelyMarch/OpenWakeUp (AGPL-3.0、同ドメイン type=zf アンブレラ収録の裏付け、コード未再利用)。"
+    },
+    {
+      "name": "about_license_detail",
+      "value": "ライセンスと謝辞"
     },
     {
       "name": "about_license_title",
       "value": "オープンソース宣言"
     },
     {
+      "name": "about_privacy",
+      "value": "プライバシーポリシー"
+    },
+    {
+      "name": "about_privacy_url",
+      "value": "sleepy.qdp.qzz.io/privacy"
+    },
+    {
       "name": "about_qq_copied",
       "value": "グループ番号をコピーしました。QQ で参加してください"
     },
     {
+      "name": "about_qq_copy_action",
+      "value": "グループ番号をコピー"
+    },
+    {
       "name": "about_qq_detail",
       "value": "グループ番号 %1$s · タップでコピーして QQ を開く"
+    },
+    {
+      "name": "about_qq_group_number",
+      "value": "1063407652"
     },
     {
       "name": "about_qq_no_qq",
@@ -65,6 +97,10 @@
       "value": "更新を確認"
     },
     {
+      "name": "about_update_available",
+      "value": "新バージョン %1$s があります — タップで表示"
+    },
+    {
       "name": "about_update_check",
       "value": "自動的にアップデートを確認"
     },
@@ -77,16 +113,16 @@
       "value": "更新を確認中…"
     },
     {
-      "name": "about_update_latest",
-      "value": "最新バージョン v%1$s です"
-    },
-    {
-      "name": "about_update_available",
-      "value": "新バージョン %1$s があります — タップで表示"
+      "name": "about_update_detail",
+      "value": "GitHub が利用できない場合は、自動でミラーにフォールバックします"
     },
     {
       "name": "about_update_dismiss",
       "value": "更新のお知らせを閉じる"
+    },
+    {
+      "name": "about_update_latest",
+      "value": "最新バージョン v%1$s です"
     },
     {
       "name": "about_version",
@@ -97,20 +133,52 @@
       "value": "バージョン %1$s（ビルド %2$d）"
     },
     {
+      "name": "accordion_collapsed",
+      "value": "折りたたみ済み"
+    },
+    {
+      "name": "accordion_expanded",
+      "value": "展開済み"
+    },
+    {
       "name": "action_close",
       "value": "閉じる"
+    },
+    {
+      "name": "action_confirm",
+      "value": "OK"
+    },
+    {
+      "name": "action_settings",
+      "value": "設定"
+    },
+    {
+      "name": "add_course_from_existing",
+      "value": "既存の時間割から"
     },
     {
       "name": "add_course_manual",
       "value": "授業を手動で追加"
     },
     {
+      "name": "add_course_no_source",
+      "value": "他の時間割がありません。先に時間割を追加してください。"
+    },
+    {
       "name": "add_course_title",
       "value": "授業を追加"
     },
     {
+      "name": "add_label",
+      "value": "%1$sを追加"
+    },
+    {
       "name": "add_period",
       "value": "時限を追加"
+    },
+    {
+      "name": "add_slot",
+      "value": "＋ 時限を追加"
     },
     {
       "name": "agenda_count",
@@ -141,12 +209,28 @@
       "value": "一日の予定"
     },
     {
+      "name": "ai_prompt_hint",
+      "value": "下のプロンプトをコピーして Doubao・ChatGPT などの AI に送り、時間割のスクリーンショットも一緒に送ってください。AI は #sleepy-v1 形式のテキストを出力するので、全体をコピーして上の入力欄に貼り付けるとインポートできます。"
+    },
+    {
+      "name": "ai_prompt_text",
+      "value": "タスク：これから送る時間割のスクリーンショット（またはファイル内容）を、sleepy-v1 プレーンテキスト形式に変換して出力してください。変換結果以外は一切出力しないこと（説明・挨拶・Markdownコードフェンス禁止）。出力の1行目は必ず #sleepy-v1。\n\n========== 一、書式ルール ==========\n\n1行目は必ず：#sleepy-v1\n\n2行目以降は1行1レコード、列は縦棒 | で区切る。行は3種類：\n\n1. T 行（テーブル情報、省略可、最大1行）：\nTテーブル名|学期開始日|総週数|1日のコマ数\n· 開始日の形式は YYYY-MM-DD、第1週の月曜日であること\n· 時間割に明記されている項目のみ記入し、無い項目は空のまま。値がある列まで書けばOK（例：T|2026-03-02）\n· 時間割に全く言及がなければ T 行自体を出力しない。推測禁止\n\n2. N 行（各コマの開始・終了時刻、省略可、1コマ1行）：\nN番号|開始時刻|終了時刻\n· 例：N3|10:00|10:45\n· 時間割に時限表が明記されている場合のみ出力。時刻は24時間制 HH:mm（8:00 は 08:00 と書く）\n· 時限表がなければ N 行は一切出力しない\n\n3. C 行（科目、本体、1時限1行）：\nC科目名|曜日|コマ|週|教員|教室|色|備考|時刻|グループ\n常に10列・縦棒9個。空の列は空のまま、ただし縦棒は省略しない。各列の規則：\n  第1列 科目名：時間割の原文を一字一句そのまま写す（言語不問）\n  第2列 曜日：月〜日 = 1 2 3 4 5 6 7\n  第3列 コマ：3-4時限なら 3-4、単一時限は 6\n  第4列 週：「二、週のルール」参照\n  第5列 教員：時間割にあればそのまま、無ければ空\n  第6列 教室：同上\n  第7列 色：常に空\n  第8列 備考：時間割に備考があれば記入、無ければ空\n  第9列 時刻：時間割が科目ごとに具体的時刻（夜間授業などの非標準時刻）を明記する場合のみ HH:mm-HH:mm。この時刻は科目固有の開始・終了時刻であり、共通の N 行にはしません。無ければ空\n  第10列 グループ：常に空\n\n========== 二、週のルール ==========\n\n各科目の開催週集合を抽出し、順に判定：\n1. 連続範囲かつ奇数・偶数の制約なし → S-E（例：1-16）\n2. 範囲内すべて奇数週（「奇数週」の表記）→ S-E单（例：1-15单）\n3. 範囲内すべて偶数週（「偶数週」の表記）→ S-E双（例：2-16双）\n4. 飛び飛びの週（例：1-8週、10週、12-16週）→ 連続する区間ごとに分割し、それぞれ独立した C 行に。他の列はそのままコピー：\n   · 全週の連続区間 → S-E（例：1-8、12-16）\n   · 孤立した単週 → S定（例：10定）\n   · 純奇数の連続 → S-E单、純偶数の連続 → S-E双\n   · 連続でなく純奇偶でもない → S-E定（例：6,7週 → 6-7定）\n5. 週の記載がなければ 1-16\n\n========== 三、抽出ルール ==========\n\n· 同じ科目が1週間に複数回（別日・別コマ）→ 複数の C 行、1時限1行。1行にまとめない\n· コマ番号は時間割の「X時限」から読む。時限がなく時刻のみなら、重複しない時間帯を朝から 1, 2, 3… と採番し、対応する N 行も出力\n· 科目名・教員・教室は原文のまま。テキストに | \\ \" &lt; { ( が含まれる場合は各文字の前に \\ を付ける。文中の改行は \n の2文字、タブは \t\n· 時間割に無い情報はすべて空。教員・教室・時刻・週を捏造しないこと\n\n========== 四、出力セルフチェック（心中で確認。出力しない） ==========\n\n· 1行目が #sleepy-v1 で、他に余計な文字が一切ない\n· 各 C 行は正確に縦棒9個・10列\n· 曜日は 1-7 の数字。時刻は時が2桁（8:00 でなく 08:00）\n· 週の列は S-E、S-E单、S-E双、S-E定、S定 の5形態のみ\n· 科目名は時間割の原文と一致。捏造なし\n\n========== 五、出力例 ==========\n\n#sleepy-v1\nT|2026-03-02\nN1|08:00|08:45\nN2|08:55|09:40\nN3|10:00|10:45\nN4|10:55|11:40\nN5|14:00|14:45\nN6|14:55|15:40\nN7|16:00|16:45\nN8|16:55|17:40\nN9|19:00|19:45\nN10|19:55|20:40\nC高等数学A|1|1-2|1-16|张三|A101||||\nC高等数学A|3|3-4|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC数据结构|4|3-4|2-16双|王五|C302||||\nC体育|4|5-6|3-4定||||||\nCJava实战|3|9-10|1-16||机房|||19:00-21:30|\nC影视鉴赏|7|6|10-16双||||||\nC形势与政策|5|8-9|1-8||||||\nC形势与政策|5|8-9|12-16||||||"
+    },
+    {
+      "name": "ai_prompt_title",
+      "value": "AIにスクショを変換させる（Sleepyネイティブ形式）"
+    },
+    {
       "name": "all_period_tables",
       "value": "すべての時程表"
     },
     {
       "name": "all_tables",
       "value": "すべての時間割"
+    },
+    {
+      "name": "all_tables_duplicate",
+      "value": "複製を作成"
     },
     {
       "name": "all_tables_new",
@@ -173,8 +257,20 @@
       "value": "時間行を表示しない"
     },
     {
+      "name": "appearance_header_hide_time_sub",
+      "value": "旧式ヘッダーで限のみ表示（実験的、デフォルト OFF）"
+    },
+    {
       "name": "appearance_header_layout",
       "value": "レイアウト"
+    },
+    {
+      "name": "appearance_header_preview",
+      "value": "ライブプレビュー"
+    },
+    {
+      "name": "appearance_header_show_x",
+      "value": "「第 X 限」を表示"
     },
     {
       "name": "appearance_header_style",
@@ -193,8 +289,16 @@
       "value": "3行ヘッダー"
     },
     {
+      "name": "appearance_period_header",
+      "value": "時限ヘッダー"
+    },
+    {
       "name": "appearance_section_course_color",
       "value": "科目の色"
+    },
+    {
+      "name": "appearance_section_dock_theme",
+      "value": "インターフェーススタイル"
     },
     {
       "name": "appearance_section_theme",
@@ -205,8 +309,92 @@
       "value": "ウィジェット"
     },
     {
+      "name": "apply_to_all_slots",
+      "value": "すべてのコマに適用"
+    },
+    {
       "name": "back",
       "value": "戻る"
+    },
+    {
+      "name": "break_assign_hint",
+      "value": "休み割り当て（タップで切替）"
+    },
+    {
+      "name": "break_continuous_0",
+      "value": "  ↓ 0分連続"
+    },
+    {
+      "name": "break_continuous_n",
+      "value": "  ↓ %1$d分 %2$s"
+    },
+    {
+      "name": "break_min_two_periods",
+      "value": "休みを割り当てるには最低2時限必要"
+    },
+    {
+      "name": "calendar_alarm_disclaimer",
+      "value": "実験機能です。予定を保存してもアラームが鳴るとは限りません。カレンダーアプリとアカウントに依存します。重要な授業はカレンダーで確認してください。"
+    },
+    {
+      "name": "calendar_alarm_minutes_before",
+      "value": "1限の何分前"
+    },
+    {
+      "name": "calendar_apply_transfers",
+      "value": "この時間割の振替設定を適用"
+    },
+    {
+      "name": "calendar_choose_target",
+      "value": "カレンダーを選択"
+    },
+    {
+      "name": "calendar_confirm_import",
+      "value": "追加を確認"
+    },
+    {
+      "name": "calendar_delete_action",
+      "value": "追加した予定を削除"
+    },
+    {
+      "name": "calendar_delete_confirm_body",
+      "value": "この時間割から追加された予定を確認して削除します。手動で編集された予定は残します。"
+    },
+    {
+      "name": "calendar_delete_confirm_title",
+      "value": "Sleepyの追加分を削除しますか？"
+    },
+    {
+      "name": "calendar_delete_managed",
+      "value": "Sleepyの追加分を削除（%1$d）"
+    },
+    {
+      "name": "calendar_delete_result",
+      "value": "削除%1$d、編集済みで保持%2$d、既に存在せず%3$d"
+    },
+    {
+      "name": "calendar_final_confirm_body",
+      "value": "選択したカレンダーに授業予定を%1$d件書き込みます。古い予定は一括で自動削除されません。アカウントによって同期されます。続行しますか？"
+    },
+    {
+      "name": "calendar_final_confirm_title",
+      "value": "カレンダーへの書き込みを確認"
+    },
+    {
+      "name": "calendar_final_import_action",
+      "value": "授業を追加"
+    },
+    {
+      "name": "calendar_first_period_alarm",
+      "value": "1限にアラーム通知を試す"
+    },
+    {
+      "name": "calendar_first_period_scope",
+      "value": "その日に1限の授業がある場合のみ設定します。1限が空きで後の授業だけの場合は設定しません。"
+    },
+    {
+      "name": "calendar_import_loading",
+      "value": "選択した時間割を読み込み中…"
     },
     {
       "name": "calendar_import_subtitle",
@@ -217,20 +405,376 @@
       "value": "システムカレンダーに追加"
     },
     {
+      "name": "calendar_invalid_skipped",
+      "value": "時刻が無効な%1$d件は除外します"
+    },
+    {
+      "name": "calendar_minutes_before",
+      "value": "何分前"
+    },
+    {
+      "name": "calendar_more_rows",
+      "value": "ほか%1$d件"
+    },
+    {
+      "name": "calendar_no_writable_calendar",
+      "value": "書き込み可能なカレンダーがありません。カレンダーアプリでアカウントまたはローカルカレンダーを有効にしてください。"
+    },
+    {
+      "name": "calendar_normal_reminder",
+      "value": "通常のカレンダー通知を追加"
+    },
+    {
+      "name": "calendar_permission_denied",
+      "value": "カレンダー権限が許可されていません。"
+    },
+    {
+      "name": "calendar_preview_action",
+      "value": "追加内容を確認"
+    },
+    {
+      "name": "calendar_preview_count",
+      "value": "%1$d件の授業を追加します"
+    },
+    {
+      "name": "calendar_range_label",
+      "value": "追加する期間"
+    },
+    {
+      "name": "calendar_range_month",
+      "value": "今後1か月"
+    },
+    {
+      "name": "calendar_range_semester",
+      "value": "今学期の残り"
+    },
+    {
+      "name": "calendar_range_week",
+      "value": "今後7日間"
+    },
+    {
+      "name": "calendar_second_confirm_warning",
+      "value": "時間割変更後に不要となった古い予定は自動削除されません。手動編集されていないSleepyの予定は、後から個別に削除できます。"
+    },
+    {
+      "name": "calendar_target_label",
+      "value": "追加先カレンダー"
+    },
+    {
       "name": "cancel",
       "value": "キャンセル"
+    },
+    {
+      "name": "cannot_read_file",
+      "value": "選択したファイルを読み取れません"
+    },
+    {
+      "name": "change_group_color",
+      "value": "グループ色を変更"
+    },
+    {
+      "name": "cmp_add_one_period",
+      "value": "+ 1コマ追加"
+    },
+    {
+      "name": "cmp_added",
+      "value": "追加しました"
+    },
+    {
+      "name": "cmp_adjust_occurrence",
+      "value": "この回を調整"
+    },
+    {
+      "name": "cmp_cal_adjusted_suffix",
+      "value": " · 調整済み"
+    },
+    {
+      "name": "cmp_cal_alarm_suffix",
+      "value": " · アラーム試行"
+    },
+    {
+      "name": "cmp_calendar_write_failed",
+      "value": "カレンダーへの書き込みに失敗しました"
+    },
+    {
+      "name": "cmp_class_date",
+      "value": "授業日"
+    },
+    {
+      "name": "cmp_confirm_import",
+      "value": "インポートを確認"
+    },
+    {
+      "name": "cmp_conflict_line_full",
+      "value": "%5$s が「%4$s」と衝突: %1$s %2$s限目 %3$s、重複 %6$s〜%7$s、計 %8$s 分"
+    },
+    {
+      "name": "cmp_conflict_sheet_sub",
+      "value": "追加した授業が以下の既存授業と時間重複しています"
+    },
+    {
+      "name": "cmp_consecutive_count",
+      "value": "連続コマ数"
+    },
+    {
+      "name": "cmp_consecutive_periods",
+      "value": "連続コマ数"
+    },
+    {
+      "name": "cmp_copied_clipboard",
+      "value": "クリップボードにコピーしました"
+    },
+    {
+      "name": "cmp_copy_failed",
+      "value": "コピーに失敗しました。もう一度お試しください"
+    },
+    {
+      "name": "cmp_count_placeholder",
+      "value": "コマ数"
+    },
+    {
+      "name": "cmp_custom_time_toggle",
+      "value": "この回の開始・終了時刻をカスタム設定"
+    },
+    {
+      "name": "cmp_date_label",
+      "value": "日付"
+    },
+    {
+      "name": "cmp_date_out_of_semester",
+      "value": "現在の学期内の日付を選択してください。"
+    },
+    {
+      "name": "cmp_delete_failed",
+      "value": "削除に失敗しました"
+    },
+    {
+      "name": "cmp_delete_failed_retry",
+      "value": "削除に失敗しました。もう一度お試しください。"
+    },
+    {
+      "name": "cmp_delete_occurrence",
+      "value": "この回を削除"
+    },
+    {
+      "name": "cmp_delete_occurrence_title",
+      "value": "この回の授業を削除"
+    },
+    {
+      "name": "cmp_downloading_pct",
+      "value": "ダウンロード中 %d%%"
+    },
+    {
+      "name": "cmp_edit_this_once",
+      "value": "この回だけ編集"
+    },
+    {
+      "name": "cmp_end_hhmm",
+      "value": "終了（HH:mm）"
+    },
+    {
+      "name": "cmp_ics_sub",
+      "value": "標準 iCalendar 形式で、システムカレンダーにインポートできます"
+    },
+    {
+      "name": "cmp_import_flow_hint",
+      "value": "先にプレビュー、その後インポート。時間割を一括上書きしません"
+    },
+    {
+      "name": "cmp_import_sheet_title",
+      "value": "時間割インポート"
+    },
+    {
+      "name": "cmp_import_stats_1",
+      "value": "追加 %d、更新 %d、変更なし %d、"
+    },
+    {
+      "name": "cmp_import_stats_2",
+      "value": "手動編集のためスキップ %d、時刻無効のためスキップ %d、"
+    },
+    {
+      "name": "cmp_import_stats_3",
+      "value": "アラームフォールバック %d、失敗 %d"
+    },
+    {
+      "name": "cmp_importing",
+      "value": "インポート中..."
+    },
+    {
+      "name": "cmp_invalid_node_count",
+      "value": "有効な開始コマと連続コマ数を選択してください。"
+    },
+    {
+      "name": "cmp_invalid_time_range",
+      "value": "有効な開始・終了時刻を入力してください。終了時刻は開始より後である必要があります。"
+    },
+    {
+      "name": "cmp_missing_node_time",
+      "value": "%d 限目の時刻が未設定です。先に時刻表を完成させてください"
+    },
+    {
+      "name": "cmp_n_periods",
+      "value": "%dコマ"
+    },
+    {
+      "name": "cmp_name_required",
+      "value": "授業名を入力してください"
+    },
+    {
+      "name": "cmp_native_copied",
+      "value": "Sleepy ネイティブ形式をクリップボードにコピーしました"
+    },
+    {
+      "name": "cmp_native_file_sub",
+      "value": "crc32 チェック行付きの .txt ファイル。保存や転送に使えます"
+    },
+    {
+      "name": "cmp_native_file_title",
+      "value": "ネイティブ形式ファイル"
+    },
+    {
+      "name": "cmp_node_range_suffix",
+      "value": "-%d"
+    },
+    {
+      "name": "cmp_note_colon",
+      "value": "メモ："
+    },
+    {
+      "name": "cmp_occurrence_changed",
+      "value": "授業または時間割が変わりました。閉じてから授業を選び直してください。"
+    },
+    {
+      "name": "cmp_period_times_title",
+      "value": "時限の時刻"
+    },
+    {
+      "name": "cmp_picker_layer_hint",
+      "value": "授業をタップしてその層を最上位に切り替えます"
+    },
+    {
+      "name": "cmp_plain_format_hint",
+      "value": "1行1コース、タブ区切り"
+    },
+    {
+      "name": "cmp_preview_failed",
+      "value": "プレビューの生成に失敗しました"
+    },
+    {
+      "name": "cmp_processing",
+      "value": "処理中…"
+    },
+    {
+      "name": "cmp_pure_period_name_fallback",
+      "value": "インポート時刻表"
+    },
+    {
+      "name": "cmp_room_colon",
+      "value": "教室："
+    },
+    {
+      "name": "cmp_save_cancelled",
+      "value": "保存をキャンセルしました"
+    },
+    {
+      "name": "cmp_save_failed_retry",
+      "value": "保存に失敗しました。もう一度お試しください。"
+    },
+    {
+      "name": "cmp_save_occurrence",
+      "value": "この回を保存"
+    },
+    {
+      "name": "cmp_saved_file",
+      "value": "%s を保存しました"
+    },
+    {
+      "name": "cmp_saving",
+      "value": "保存中…"
+    },
+    {
+      "name": "cmp_share_native_sub",
+      "value": "任意のチャットアプリに貼り付けると、相手がこの時間割を直接インポートできます"
+    },
+    {
+      "name": "cmp_sharetext_copied",
+      "value": "共有テキストをクリップボードにコピーしました"
+    },
+    {
+      "name": "cmp_source_name_fallback",
+      "value": "インポート"
+    },
+    {
+      "name": "cmp_start_hhmm",
+      "value": "開始（HH:mm）"
+    },
+    {
+      "name": "cmp_start_node",
+      "value": "開始コマ"
+    },
+    {
+      "name": "cmp_target_table_missing",
+      "value": "対象の時間割が見つかりません"
+    },
+    {
+      "name": "cmp_teacher_colon",
+      "value": "講師："
+    },
+    {
+      "name": "cmp_total_periods",
+      "value": "合計 %d コマ"
+    },
+    {
+      "name": "cmp_transition_prefix",
+      "value": "  ↓ %d 分"
+    },
+    {
+      "name": "cmp_wakeup_hint",
+      "value": "【WakeUp時間割から】で始まる"
+    },
+    {
+      "name": "cmp_wakeup_json_sub",
+      "value": "WakeUp など同種アプリが直接インポートできる完全な時間割構造"
+    },
+    {
+      "name": "cmp_web_link_copied",
+      "value": "コピーしました"
+    },
+    {
+      "name": "cmp_week_num",
+      "value": "第%d曜日"
+    },
+    {
+      "name": "cmp_weeks_colon",
+      "value": "週：第%d-%d週"
     },
     {
       "name": "collapse",
       "value": "タップして閉じる"
     },
     {
+      "name": "color_custom_switch",
+      "value": "カスタムカラー"
+    },
+    {
+      "name": "color_group_auto",
+      "value": "自動（黄金角）"
+    },
+    {
       "name": "confirm_delete",
       "value": "削除の確認"
     },
     {
+      "name": "conflict_default_top_title",
+      "value": "既定で最上部に固定する授業を選択"
+    },
+    {
       "name": "conflict_detail_go_back",
       "value": "戻って修正"
+    },
+    {
+      "name": "conflict_detail_line",
+      "value": "%4$s と衝突 — %1$s %2$s限目、%3$s"
     },
     {
       "name": "conflict_detail_save_anyway",
@@ -239,6 +783,26 @@
     {
       "name": "conflict_detail_title",
       "value": "既存の授業と時間が重複しています"
+    },
+    {
+      "name": "copied",
+      "value": "コピーしました"
+    },
+    {
+      "name": "copy_prompt",
+      "value": "プロンプトをコピー"
+    },
+    {
+      "name": "course_alias",
+      "value": "別名 (任意)"
+    },
+    {
+      "name": "course_basic_info",
+      "value": "基本情報"
+    },
+    {
+      "name": "course_basic_info_sub",
+      "value": "教員・教室は共通。1つの授業に複数の時限を設定できます"
     },
     {
       "name": "course_color_classic",
@@ -251,6 +815,10 @@
     {
       "name": "course_color_follow_theme",
       "value": "テーマに追随"
+    },
+    {
+      "name": "course_color_preview",
+      "value": "プレビュー"
     },
     {
       "name": "course_color_recalc",
@@ -269,6 +837,18 @@
       "value": "統一色"
     },
     {
+      "name": "course_count_format",
+      "value": "%1$d コマ"
+    },
+    {
+      "name": "course_detail_edit",
+      "value": "編集"
+    },
+    {
+      "name": "course_detail_edit_course",
+      "value": "この授業を編集"
+    },
+    {
       "name": "course_detail_title",
       "value": "授業詳細"
     },
@@ -277,8 +857,28 @@
       "value": "色"
     },
     {
+      "name": "course_field_name",
+      "value": "授業"
+    },
+    {
       "name": "course_field_note",
       "value": "メモ"
+    },
+    {
+      "name": "course_field_room",
+      "value": "教室"
+    },
+    {
+      "name": "course_field_teacher",
+      "value": "教員"
+    },
+    {
+      "name": "course_field_week",
+      "value": "時間"
+    },
+    {
+      "name": "course_group_color",
+      "value": "グループの色"
     },
     {
       "name": "course_list_arrangements",
@@ -301,24 +901,152 @@
       "value": "授業名が必要です"
     },
     {
+      "name": "course_name_exists",
+      "value": "同じ名前の授業がすでにあります。どうしますか？"
+    },
+    {
+      "name": "course_name_modify_existing",
+      "value": "既存の授業を編集"
+    },
+    {
+      "name": "course_name_rename",
+      "value": "名前を変更"
+    },
+    {
+      "name": "course_name_required",
+      "value": "授業名を入力してください"
+    },
+    {
       "name": "course_node_format",
       "value": "第%1$s時限"
+    },
+    {
+      "name": "course_note",
+      "value": "メモ（任意）"
     },
     {
       "name": "course_period_range",
       "value": "%1$d-%2$d時限"
     },
     {
+      "name": "course_room",
+      "value": "教室"
+    },
+    {
+      "name": "course_teacher",
+      "value": "教員"
+    },
+    {
       "name": "course_week_range",
       "value": "%1$s (%2$d-%3$d週)"
+    },
+    {
+      "name": "create_course",
+      "value": "授業を作成"
     },
     {
       "name": "create_course_btn",
       "value": "作成"
     },
     {
+      "name": "create_table_title",
+      "value": "新しい時間割を作成"
+    },
+    {
+      "name": "current_table_week",
+      "value": "現在 · 第%1$d週"
+    },
+    {
       "name": "custom_url_entry",
       "value": "カスタムURL"
+    },
+    {
+      "name": "custom_url_entry_hint",
+      "value": "リストにない学校は URL を貼り付けてインポート"
+    },
+    {
+      "name": "date_long_format",
+      "value": "%1$d月%2$d日"
+    },
+    {
+      "name": "day_short_1",
+      "value": "月"
+    },
+    {
+      "name": "day_short_2",
+      "value": "火"
+    },
+    {
+      "name": "day_short_3",
+      "value": "水"
+    },
+    {
+      "name": "day_short_4",
+      "value": "木"
+    },
+    {
+      "name": "day_short_5",
+      "value": "金"
+    },
+    {
+      "name": "day_short_6",
+      "value": "土"
+    },
+    {
+      "name": "day_short_7",
+      "value": "日"
+    },
+    {
+      "name": "debug_unlock_action",
+      "value": "有効にする"
+    },
+    {
+      "name": "debug_unlock_active",
+      "value": "デバッグモードが有効です"
+    },
+    {
+      "name": "debug_unlock_backoff",
+      "value": "試行回数が多すぎます。しばらくしてから再試行してください。"
+    },
+    {
+      "name": "debug_unlock_description",
+      "value": "キーを入力すると今回の起動中のみ有効になります。アプリを再起動すると無効になります。"
+    },
+    {
+      "name": "debug_unlock_expired",
+      "value": "解錠期限が切れました。キャンセルしてバージョンを再び7回タップしてください。"
+    },
+    {
+      "name": "debug_unlock_key",
+      "value": "キー"
+    },
+    {
+      "name": "debug_unlock_service_failed",
+      "value": "デバッグサービスを起動できません。後でもう一度お試しください。"
+    },
+    {
+      "name": "debug_unlock_stop",
+      "value": "デバッグモードを無効にする"
+    },
+    {
+      "name": "debug_unlock_title",
+      "value": "デバッグモードを有効にする"
+    },
+    {
+      "name": "debug_unlock_wrong_key",
+      "value": "キーが正しくありません。再試行してください。"
+    },
+    {
+      "name": "default_course_name",
+      "value": "授業"
+    },
+    {
+      "name": "default_room",
+      "value": "教室"
+    },
+    {
+      "name": "default_table_name",
+      "value": "デフォルト"
     },
     {
       "name": "default_table_with_num",
@@ -337,8 +1065,76 @@
       "value": "授業「%1$s」を削除しますか？この操作は取り消せません。"
     },
     {
+      "name": "delete_period",
+      "value": "この時限を削除"
+    },
+    {
+      "name": "delete_slot",
+      "value": "時限を削除"
+    },
+    {
+      "name": "dock_theme_classic",
+      "value": "Material Design"
+    },
+    {
+      "name": "dock_theme_experimental",
+      "value": "実験"
+    },
+    {
+      "name": "dock_theme_liquid_glass",
+      "value": "リキッドガラス"
+    },
+    {
+      "name": "duration_assign_hint",
+      "value": "時限割り当て（タップで切替）"
+    },
+    {
+      "name": "duration_min_one_period",
+      "value": "時限を割り当てるには最低1時限必要"
+    },
+    {
+      "name": "duration_period_n",
+      "value": "%1$d分 %2$s"
+    },
+    {
+      "name": "edge_insert_end_label",
+      "value": "終了時刻"
+    },
+    {
+      "name": "edge_insert_ok",
+      "value": "追加"
+    },
+    {
+      "name": "edge_insert_start_label",
+      "value": "開始時刻"
+    },
+    {
+      "name": "edge_node_label",
+      "value": "%1$d 限"
+    },
+    {
+      "name": "edge_node_range",
+      "value": "%1$d 限 %2$s – %3$s"
+    },
+    {
       "name": "edit_course",
       "value": "授業を編集"
+    },
+    {
+      "name": "edit_period_duration_label",
+      "value": "1時限の時間"
+    },
+    {
+      "name": "edit_period_first_start",
+      "value": "1時限目開始"
+    },
+    {
+      "name": "edit_period_input",
+      "value": "入力"
+    },
+    {
+      "name": "edit_period_total_label",
+      "value": "総時限数"
     },
     {
       "name": "edit_table_basic_info",
@@ -349,8 +1145,24 @@
       "value": "時間割を削除"
     },
     {
+      "name": "edit_table_delete_confirm",
+      "value": "削除の確認"
+    },
+    {
       "name": "edit_table_delete_msg",
       "value": "時間割「%1$s」を削除しますか？この操作は取り消せません。"
+    },
+    {
+      "name": "edit_table_delete_msg_count",
+      "value": "時間割「%1$s」を削除しますか？%2$d 件の授業も一緒に削除されます。この操作は元に戻せません。"
+    },
+    {
+      "name": "edit_table_max_week",
+      "value": "総週数"
+    },
+    {
+      "name": "edit_table_max_week_error",
+      "value": "総週数は 1 以上の整数で入力してください"
     },
     {
       "name": "edit_table_name",
@@ -361,8 +1173,16 @@
       "value": "時間割が見つかりません"
     },
     {
+      "name": "edit_table_period_loading",
+      "value": "時間割データを読み込み中です。しばらくしてから再試行してください。"
+    },
+    {
       "name": "edit_table_save",
       "value": "設定を保存"
+    },
+    {
+      "name": "edit_table_start_date",
+      "value": "学期開始日"
     },
     {
       "name": "edit_table_time_slots",
@@ -373,8 +1193,24 @@
       "value": "時間割を編集"
     },
     {
+      "name": "edit_table_validation_error",
+      "value": "日付は yyyy-MM-dd、時刻は HH:mm で開始が終了より前である必要があります"
+    },
+    {
+      "name": "empty_placeholder",
+      "value": "(空)"
+    },
+    {
+      "name": "end_label",
+      "value": "終了"
+    },
+    {
       "name": "end_time",
       "value": "終了時刻"
+    },
+    {
+      "name": "error_unknown",
+      "value": "不明なエラー"
     },
     {
       "name": "exit_press_back_again",
@@ -385,32 +1221,340 @@
       "value": "タップして展開"
     },
     {
+      "name": "export_copied_hint",
+      "value": "共有パネルを開きました"
+    },
+    {
       "name": "export_course_count",
       "value": "%1$d 授業"
+    },
+    {
+      "name": "export_current_table_badge",
+      "value": "現在の時間割"
+    },
+    {
+      "name": "export_failed",
+      "value": "エクスポート失敗、再試行してください"
+    },
+    {
+      "name": "export_ics_subtitle",
+      "value": "標準 iCalendar 形式、システムカレンダー / Google / Apple Calendar にインポート可能"
     },
     {
       "name": "export_ics_title",
       "value": "ICS カレンダー"
     },
     {
+      "name": "export_json_subtitle",
+      "value": "完全な時間割構造、WakeUp などの同種アプリから直接インポート可能"
+    },
+    {
       "name": "export_json_title",
       "value": "WakeUp 互換 JSON"
+    },
+    {
+      "name": "export_native_subtitle",
+      "value": "完全バックアップ · 最小サイズ · 移行に最適"
+    },
+    {
+      "name": "export_native_title",
+      "value": "Sleepy ネイティブ"
     },
     {
       "name": "export_no_table",
       "value": "エクスポート可能な時間割がありません"
     },
     {
+      "name": "export_pick_table",
+      "value": "エクスポートする時間割を選択"
+    },
+    {
+      "name": "export_saved_to",
+      "value": "Download/Sleepy/%1$s に保存しました"
+    },
+    {
+      "name": "export_share_subtitle",
+      "value": "短いテキスト形式、チャットツールに貼り付け可能"
+    },
+    {
+      "name": "export_share_title",
+      "value": "共有テキスト"
+    },
+    {
       "name": "export_start_date",
       "value": "学期開始 %1$s"
+    },
+    {
+      "name": "export_title",
+      "value": "時間割・時程表をエクスポート"
+    },
+    {
+      "name": "export_web_link_subtitle",
+      "value": "暗号化リンクを作成し、Sleepy Webで時間割をすぐ表示"
+    },
+    {
+      "name": "export_web_link_title",
+      "value": "Webプレビューリンクを共有"
+    },
+    {
+      "name": "export_xiaoai_empty",
+      "value": "この課題表に授業がなく、書き出せません"
+    },
+    {
+      "name": "export_xiaoai_invalid",
+      "value": "非対応の時間割または無効な時限設定です。週・日付・時限を確認してください。"
+    },
+    {
+      "name": "export_xiaoai_launched",
+      "value": "小愛課題表を開きました。プレビュー画面で取り込みを確認してください"
+    },
+    {
+      "name": "export_xiaoai_missing_period_time",
+      "value": "「%1$s」は %2$d 時限目を使用していますが、時限表にその時刻がありません。時刻を追加するか授業の時限を確認してから、もう一度お試しください。"
+    },
+    {
+      "name": "export_xiaoai_not_installed",
+      "value": "小愛が見つかりません。先に小愛アプリ（小愛課題表同梱）をインストールしてください"
+    },
+    {
+      "name": "export_xiaoai_subtitle",
+      "value": "端末で時間割を準備し、小愛アプリでプレビュー・取り込み"
+    },
+    {
+      "name": "export_xiaoai_title",
+      "value": "小愛課題表"
+    },
+    {
+      "name": "fix_issues_first",
+      "value": "最初にこれらの問題を修正してください"
+    },
+    {
+      "name": "fluid_coloros_capsule",
+      "value": "%1$d分後"
+    },
+    {
+      "name": "fluid_coloros_countdown",
+      "value": "%1$d分後に開始"
+    },
+    {
+      "name": "format_csv",
+      "value": "CSVファイル"
+    },
+    {
+      "name": "format_csv_desc",
+      "value": "ヘッダー付き.csv、カンマ区切り"
+    },
+    {
+      "name": "format_csv_example",
+      "value": "course,teacher,room,weekday,period,weeks,type,start time,end time,custom time\nCalculus,John,A101,Monday,1-2,1-16,weekly,08:00,08:45,\nEvening class,Mary,C301,3,11-12,1-16,weekly,20:50,22:00,yes\nEnglish,Lee,B202,3,3-4,1-16,odd,,,"
+    },
+    {
+      "name": "format_csv_when",
+      "value": "教務課からエクスポートされた表、または Excel で「CSV (カンマ区切り)」として保存した内容。"
+    },
+    {
+      "name": "format_detail_content_desc",
+      "value": "フォーマットの詳細を見る"
+    },
+    {
+      "name": "format_help_close",
+      "value": "閉じる"
+    },
+    {
+      "name": "format_help_example",
+      "value": "例"
+    },
+    {
+      "name": "format_help_spec",
+      "value": "識別条件"
+    },
+    {
+      "name": "format_html",
+      "value": "HTMLテーブル"
+    },
+    {
+      "name": "format_html_desc",
+      "value": "<table>形式、ヘッダー検出後に行ごとに解析"
+    },
+    {
+      "name": "format_html_example",
+      "value": "<table>\n<tr><td>course</td><td>teacher</td><td>room</td><td>weekday</td><td>period</td><td>weeks</td><td>start time</td><td>end time</td><td>custom time</td></tr>\n<tr><td>Calculus</td><td>John</td><td>A101</td><td>1</td><td>1-2</td><td>1-16</td><td>08:00</td><td>08:45</td><td></td></tr>\n<tr><td>Evening class</td><td>Mary</td><td>C301</td><td>3</td><td>11-12</td><td>1-16</td><td>20:50</td><td>22:00</td><td>yes</td></tr>\n</table>"
+    },
+    {
+      "name": "format_html_when",
+      "value": "時間割ページを .html として保存したもの、コピーしたテーブルのソース、またはファイルマネージャーで .html をタップして Sleepy を選択。"
+    },
+    {
+      "name": "format_ics",
+      "value": "ICSカレンダー"
+    },
+    {
+      "name": "format_ics_desc",
+      "value": "学校の教務課からエクスポート可能"
+    },
+    {
+      "name": "format_ics_example",
+      "value": "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Calculus\nLOCATION:A101\nDESCRIPTION:第1 - 2節\\nA101\\nJohn\nDTSTART:20260907T010000Z\nDTEND:20260907T015500Z\nRRULE:FREQ=WEEKLY;UNTIL=20261227T010000Z\nEND:VEVENT\nEND:VCALENDAR"
+    },
+    {
+      "name": "format_ics_when",
+      "value": "学校システムや WakeUp がエクスポートしたカレンダーファイル（.ics）。「ファイルからインポート」で選ぶか、ファイルマネージャーでタップして Sleepy を選択、またはテキストエディタで開いて全て貼り付け。"
+    },
+    {
+      "name": "format_json_desc",
+      "value": ".jsonファイルをエクスポート"
+    },
+    {
+      "name": "format_plain",
+      "value": "プレーンテキスト"
+    },
+    {
+      "name": "format_plain_desc",
+      "value": "Sleepyネイティブ形式、1行1科目、縦棒区切り。スクリーンショットからAIで生成も可能"
+    },
+    {
+      "name": "format_plain_example",
+      "value": "#sleepy-v1\nT私の時間割|2026-03-02|20|12\nNd\nC高等数学A|1|1-2|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC体育|4|5-6|3-4定||||||\nC晚课|3|11-12|1-16|李四|C301|||20:50-22:00|\nC影视鉴赏|7|6|10-16双||||||"
+    },
+    {
+      "name": "format_plain_when",
+      "value": "Sleepyネイティブ形式（sleepy-v1）：コンパクトで整然、寛容性が高い。手入力にも、AI によるスクショ変換（下のプロンプト参照）にも最適。旧のタブ区切り形式（科目名 教員 教室 曜日 コマ 週 種別、続けて開始・終了時刻も指定可）も引き続きインポート可能。"
+    },
+    {
+      "name": "format_wakeup_desc",
+      "value": "共有テキスト・共有コード"
+    },
+    {
+      "name": "format_wakeup_json",
+      "value": "WakeUp JSON"
+    },
+    {
+      "name": "format_wakeup_json_example",
+      "value": "{\n  \"name\": \"My table\",\n  \"startDate\": \"2026-09-07\",\n  \"courses\": [\n    {\"name\":\"Calculus\",\"teacher\":\"John\",\"position\":\"A101\",\"day\":1,\"startNode\":1,\"step\":2,\"startWeek\":1,\"endWeek\":16,\"type\":0}\n  ]\n}"
+    },
+    {
+      "name": "format_wakeup_json_when",
+      "value": "WakeUp がエクスポートした .json ファイルの中身、または同じ構造で自分で書いた JSON。"
     },
     {
       "name": "format_wakeup_share",
       "value": "WakeUp 共有テキスト"
     },
     {
+      "name": "format_wakeup_share_example",
+      "value": "【来自WakeUp课程表】\n课程分享:\n{\"name\":\"My table\",\"startDate\":\"2026-09-07\",\"courseDetailJson\":\"%5B%7B%22name%22…%5D\"}"
+    },
+    {
+      "name": "format_wakeup_share_when",
+      "value": "WakeUp アプリからの乗り換え。WakeUp の「コース共有」で生成されたテキスト全体をそのまま貼り付け。"
+    },
+    {
+      "name": "group_color_confirm_msg",
+      "value": "グループ色は、それに従うすべての時限に反映されます。"
+    },
+    {
+      "name": "group_color_confirm_title",
+      "value": "グループ色の変更を確認"
+    },
+    {
+      "name": "holiday_add_entry",
+      "value": "カスタム日付を追加"
+    },
+    {
+      "name": "holiday_add_title",
+      "value": "カスタム日付を追加"
+    },
+    {
+      "name": "holiday_data_empty",
+      "value": "この年の祝日・振替出勤日データはありません"
+    },
+    {
+      "name": "holiday_data_failed",
+      "value": "祝日・振替出勤日データの取得に失敗しました。ネットワークを確認して再試行してください"
+    },
+    {
+      "name": "holiday_data_refresh",
+      "value": "データを更新"
+    },
+    {
+      "name": "holiday_data_source",
+      "value": "データソース"
+    },
+    {
+      "name": "holiday_date_invalid",
+      "value": "日付が無効、または終了日が開始日より前です"
+    },
+    {
+      "name": "holiday_delete_range",
+      "value": "削除"
+    },
+    {
+      "name": "holiday_edit_title",
+      "value": "カスタム日付を編集"
+    },
+    {
+      "name": "holiday_makeup_no_table",
+      "value": "設定の前に時間割を作成してください"
+    },
+    {
+      "name": "holiday_makeup_subtitle",
+      "value": "時間割ごとに設定します。未設定の振替出勤日はその曜日自体の時間割を表示し、自動で推測しません。"
+    },
+    {
+      "name": "holiday_makeup_title",
+      "value": "振替出勤日の授業曜日"
+    },
+    {
+      "name": "holiday_makeup_unset",
+      "value": "なし"
+    },
+    {
+      "name": "holiday_mapping_explanation",
+      "value": "未設定の法定祝日は法定祝日として扱われます。振替設定は現在の時間割だけに適用され、振替出勤日はデータに基づきます。設定は授業の参照元と4つの通知経路（毎日の概要、授業前通知、Fluid Cloud、自動DND）に反映されます。特別な学校行事がなければ、通常は設定不要です。"
+    },
+    {
+      "name": "holiday_name_label",
+      "value": "名前"
+    },
+    {
+      "name": "holiday_name_label_date",
+      "value": "開始日"
+    },
+    {
+      "name": "holiday_name_label_end",
+      "value": "終了日"
+    },
+    {
+      "name": "holiday_removed_section",
+      "value": "削除済み"
+    },
+    {
       "name": "holiday_restore",
       "value": "元に戻す"
+    },
+    {
+      "name": "holiday_source_label",
+      "value": "unpkg.com/holiday-calendar · CN"
+    },
+    {
+      "name": "holiday_transfer_clear",
+      "value": "削除"
+    },
+    {
+      "name": "holiday_transfer_edit_segment",
+      "value": "この期間を編集"
+    },
+    {
+      "name": "holiday_transfer_orphan_hint",
+      "value": "対応する休日が存在しなくなりました（年切り替えや期間削除の残り）。手動で削除できます。"
+    },
+    {
+      "name": "holiday_transfer_orphan_title",
+      "value": "無効な振替設定"
+    },
+    {
+      "name": "holiday_transfer_pick_other",
+      "value": "その他の日付…"
     },
     {
       "name": "holiday_type_holiday",
@@ -429,16 +1573,256 @@
       "value": "前の年"
     },
     {
+      "name": "import_ai_copied",
+      "value": "プロンプトをコピーしました。時間割のスクリーンショットと一緒に AI へ送り、返答を「テキストを貼り付け」に貼ってプレビューしてください。"
+    },
+    {
+      "name": "import_ai_subtitle",
+      "value": "プロンプトをコピーし、AI に時間割の画像を sleepy-v1 テキストに変換してもらいます"
+    },
+    {
+      "name": "import_ai_title",
+      "value": "AI でスクリーンショット変換"
+    },
+    {
+      "name": "import_all_conflict",
+      "value": "すべて競合しています — 追加できる授業がありません"
+    },
+    {
+      "name": "import_append_conflicts_option",
+      "value": "競合する授業も追加"
+    },
+    {
+      "name": "import_append_conflicts_option_sub",
+      "value": "オフにすると既存授業と競合する授業を除外します"
+    },
+    {
+      "name": "import_appendable",
+      "value": "追加可能"
+    },
+    {
+      "name": "import_backup_name",
+      "value": "%1$s - バックアップ"
+    },
+    {
+      "name": "import_backup_original",
+      "value": "元の時間割をバックアップ"
+    },
+    {
+      "name": "import_backup_original_sub",
+      "value": "追加前に元の時間割をコピーします"
+    },
+    {
+      "name": "import_confirm",
+      "value": "確認"
+    },
+    {
+      "name": "import_confirm_body",
+      "value": "学期開始日と時限時間を確認してください。現在の週が不正確になります。"
+    },
+    {
+      "name": "import_confirm_title",
+      "value": "インポート前の確認"
+    },
+    {
+      "name": "import_conflict_count",
+      "value": "%1$d 件の競合があります。新規時間割としてインポートするか、競合しない授業のみ追加することを推奨します。"
+    },
+    {
+      "name": "import_conflict_more",
+      "value": "他 %1$d 件の競合…"
+    },
+    {
+      "name": "import_conflicts",
+      "value": "競合"
+    },
+    {
+      "name": "import_content_empty",
+      "value": "内容が空です"
+    },
+    {
+      "name": "import_courses",
+      "value": "授業数"
+    },
+    {
+      "name": "import_draft_delete",
+      "value": "下書きを削除"
+    },
+    {
+      "name": "import_draft_restore",
+      "value": "下書きを復元"
+    },
+    {
+      "name": "import_draft_saved_at",
+      "value": "保存日時: %1$s"
+    },
+    {
+      "name": "import_drafts",
+      "value": "インポート下書き"
+    },
+    {
+      "name": "import_drafts_empty",
+      "value": "保存されたインポート下書きはありません"
+    },
+    {
+      "name": "import_dropped_hint",
+      "value": "これらの行はスキップされました。形式を確認して再インポートしてください："
+    },
+    {
+      "name": "import_dropped_title",
+      "value": "%1$d 行を認識できませんでした"
+    },
+    {
+      "name": "import_failed",
+      "value": "インポート失敗：%1$s"
+    },
+    {
+      "name": "import_file",
+      "value": "ファイルから"
+    },
+    {
+      "name": "import_jw",
+      "value": "学校システムへ接続"
+    },
+    {
+      "name": "import_multi_location_warning",
+      "value": "複数の場所がある授業があります"
+    },
+    {
+      "name": "import_multi_location_warning_detail",
+      "value": "%1$sには異なる場所が%2$d件あります。インポート後は別の時限として表示されます"
+    },
+    {
+      "name": "import_new_table_hint",
+      "value": "（新しい時間割として作成されます）"
+    },
+    {
+      "name": "import_no_conflict",
+      "value": "競合なし — 追加または上書き可能"
+    },
+    {
       "name": "import_parsing",
       "value": "解析中…"
+    },
+    {
+      "name": "import_paste",
+      "value": "テキストを貼り付け"
+    },
+    {
+      "name": "import_paste_hint",
+      "value": "時間割テキストを貼り付け…"
+    },
+    {
+      "name": "import_preview",
+      "value": "プレビュー"
+    },
+    {
+      "name": "import_preview_title",
+      "value": "インポートプレビュー"
     },
     {
       "name": "import_selection_empty",
       "value": "授業が選択されていません"
     },
     {
+      "name": "import_start_date",
+      "value": "学期開始日"
+    },
+    {
+      "name": "import_start_date_required",
+      "value": "学期開始日を入力してください"
+    },
+    {
+      "name": "import_success",
+      "value": "インポート成功"
+    },
+    {
+      "name": "import_suggestion",
+      "value": "提案"
+    },
+    {
+      "name": "import_supported_formats",
+      "value": "対応形式"
+    },
+    {
+      "name": "import_table_name",
+      "value": "時間割名"
+    },
+    {
+      "name": "import_target_table",
+      "value": "対象：%1$s"
+    },
+    {
+      "name": "import_three_layers_dropped",
+      "value": "次の日付の授業は3層以上重なるためスキップしました:%s"
+    },
+    {
+      "name": "import_three_layers_kept",
+      "value": "注意:%sには3層以上重なる授業があります。保持しました"
+    },
+    {
+      "name": "import_warnings_title",
+      "value": "ヒント"
+    },
+    {
       "name": "import_week_start",
       "value": "第1週の開始日"
+    },
+    {
+      "name": "irregular_duration_label",
+      "value": "連続時間（分）"
+    },
+    {
+      "name": "irregular_node_new",
+      "value": "%1$d 限（新規）"
+    },
+    {
+      "name": "irregular_node_new_title",
+      "value": "新規 %1$d 限"
+    },
+    {
+      "name": "irregular_node_pick",
+      "value": "時限を選択"
+    },
+    {
+      "name": "irregular_node_required",
+      "value": "ブロック %1$d の非定期時限が無効です。選び直してください"
+    },
+    {
+      "name": "irregular_node_switch",
+      "value": "非定期時限"
+    },
+    {
+      "name": "irregular_node_switch_sub",
+      "value": "標準グリッド外の枠にバインド（0 限 / -1 限 / N+1 限）"
+    },
+    {
+      "name": "irregular_options_section",
+      "value": "詳細設定"
+    },
+    {
+      "name": "irregular_options_section_sub",
+      "value": "端の枠 / 時刻の上書きなど特殊な設定。通常の授業では開く必要なし"
+    },
+    {
+      "name": "irregular_slot_edit_title",
+      "value": "%1$d 限の既定時刻を編集"
+    },
+    {
+      "name": "irregular_time_format",
+      "value": "通常外の時刻は HH:mm 形式で入力してください"
+    },
+    {
+      "name": "irregular_time_order",
+      "value": "開始時刻は終了時刻より前にしてください"
+    },
+    {
+      "name": "irregular_time_switch",
+      "value": "非定期時刻"
+    },
+    {
+      "name": "irregular_time_switch_sub",
+      "value": "このブロックだけ開始・終了を上書き。枠の時間帯外でも可"
     },
     {
       "name": "jw_after_login",
@@ -465,6 +1849,118 @@
       "value": "インポートを確認"
     },
     {
+      "name": "jw_config_title",
+      "value": "インポート前の確認"
+    },
+    {
+      "name": "jw_dated_calendar_rebase_hint",
+      "value": "第1週の日付を変更すると授業の週数を再計算し、実際の授業日は維持します。"
+    },
+    {
+      "name": "jw_dated_calendar_required",
+      "value": "ページには授業日がありますが、学期開始日は確認できません。第1週の日付を入力してください。その週の月曜日から週数を計算します。選択した表示期間を第1週として扱うことはありません。"
+    },
+    {
+      "name": "jw_diag_campus_vpn_hint",
+      "value": "この学校の教務システムは学内ネットワークまたはVPNが必要な場合があります"
+    },
+    {
+      "name": "jw_diag_empty_semester",
+      "value": "%1$sのページは今学期に授業がないと報告しています。学期を確認してください"
+    },
+    {
+      "name": "jw_diag_export_btn",
+      "value": "診断パッケージをエクスポート"
+    },
+    {
+      "name": "jw_diag_export_chooser",
+      "value": "診断パッケージを共有"
+    },
+    {
+      "name": "jw_diag_export_failed",
+      "value": "パッケージの生成に失敗: %1$s"
+    },
+    {
+      "name": "jw_diag_export_saved",
+      "value": "Download/Sleepy/教务日志/%1$s に保存しました"
+    },
+    {
+      "name": "jw_diag_header_no_node",
+      "value": "%1$sの時間割に時限ごとの行見出しがありません"
+    },
+    {
+      "name": "jw_diag_image_cells",
+      "value": "%1$sの時間割セルは画像のため認識できません。HTML/CSVまたは手動入力を使ってください"
+    },
+    {
+      "name": "jw_diag_no_container",
+      "value": "%1$sのページに時間割コンテナが見つかりません。読み込み中か、画像時間割、フレーム、システム変更の可能性があります"
+    },
+    {
+      "name": "jw_diag_qz_vpn_hint",
+      "value": "強智が読み込めない場合、セッション切れまたはネットワーク制限の可能性があります"
+    },
+    {
+      "name": "jw_diag_session_expired",
+      "value": "%1$sのセッションが期限切れか、未ログインです。再ログインして個人時間割ページを開いてください"
+    },
+    {
+      "name": "jw_diag_success_expand",
+      "value": "インポート成功後も解析結果に問題がありますか？"
+    },
+    {
+      "name": "jw_diag_unknown_empty",
+      "value": "%1$sの解析結果が空です。再試行または報告してください。特徴：%2$s"
+    },
+    {
+      "name": "jw_diag_wrong_protocol",
+      "value": "%1$sに設定されたプロトコルとページが一致しません。学校がシステムを変更した可能性があります"
+    },
+    {
+      "name": "jw_edit_url",
+      "value": "URLを編集"
+    },
+    {
+      "name": "jw_err_container_empty_after_delay",
+      "value": "時間割領域は見つかりましたが、まだ読み込み中です。時間割が完全に表示されてから「このページをインポート」をもう一度タップしてください"
+    },
+    {
+      "name": "jw_err_cross_domain_iframe",
+      "value": "クロスオリジンのフレームを検出したため時間割を読み込めません（%1$s）。キャンパス網/VPN で直接時間割ページを開いてから再試行してください"
+    },
+    {
+      "name": "jw_err_dismiss",
+      "value": "了解"
+    },
+    {
+      "name": "jw_err_empty_semester",
+      "value": "今学期の授業はありません。正しい学期を選択したか確認してください。画像形式の時間割はインポートできません"
+    },
+    {
+      "name": "jw_err_iframe_nav_pending",
+      "value": "時間割フレームがまだ読み込みを開始していません。時間割が完全に表示されてから「このページをインポート」をもう一度タップしてください"
+    },
+    {
+      "name": "jw_err_session_expired",
+      "value": "セッションが期限切れです。ページで再度ログインしてから「このページをインポート」をタップしてください"
+    },
+    {
+      "name": "jw_err_thu_course_page",
+      "value": "清華大学の「全体時間割」の授業スクリプトが見つかりません。ログインし、全体時間割を開いて学期を選び、再度取り込んでください。"
+    },
+    {
+      "name": "jw_err_ucas_sep_portal",
+      "value": "まだ UCAS SEP ポータルページにいます。ログイン後、アプリ一覧から「履修登録システム」を開き、時間割ページでインポートしてください"
+    },
+    {
+      "name": "jw_err_wrong_page",
+      "value": "このページは時間割ページではありません。ログインして個人時間割を開いてください"
+    },
+    {
+      "name": "jw_error_dialog_title",
+      "value": "インポート中に問題が発生しました"
+    },
+    {
       "name": "jw_fetch_failed",
       "value": "取得失敗：%1$s"
     },
@@ -473,16 +1969,76 @@
       "value": "取得失敗：ページが応答しません（読み込み中かも）"
     },
     {
+      "name": "jw_fetch_fallback_periods",
+      "value": "ポータルが時限の時刻を返さなかったため、西南交通大学の標準時間割で自動補完しました"
+    },
+    {
       "name": "jw_fetch_format_error",
       "value": "取得データの形式が異常です"
+    },
+    {
+      "name": "jw_fetch_no_courses",
+      "value": "取得は成功しましたが授業を解析できませんでした：ページに今学期の時間割が表示されているか、学期選択が正しいか確認してください"
+    },
+    {
+      "name": "jw_fetch_timeout",
+      "value": "取得がタイムアウトしました：サーバーが長時間応答しません。ネットワークを確認して再試行してください"
     },
     {
       "name": "jw_fetching",
       "value": "時間割を取得中…"
     },
     {
+      "name": "jw_glass_drag_hint",
+      "value": "コントロールがページを隠す場合は長押しでドラッグできます"
+    },
+    {
+      "name": "jw_import_exit_continue",
+      "value": "続ける"
+    },
+    {
+      "name": "jw_import_exit_delete_draft",
+      "value": "下書き削除"
+    },
+    {
+      "name": "jw_import_exit_keep_draft",
+      "value": "下書き保存"
+    },
+    {
+      "name": "jw_import_exit_message",
+      "value": "インポートはまだ完了していません。下書きを保存して後で続行できます。"
+    },
+    {
+      "name": "jw_import_exit_title",
+      "value": "インポートを終了しますか？"
+    },
+    {
       "name": "jw_import_page",
       "value": "このページをインポート"
+    },
+    {
+      "name": "jw_import_report_copy",
+      "value": "報告をコピー"
+    },
+    {
+      "name": "jw_import_report_done",
+      "value": "完了"
+    },
+    {
+      "name": "jw_import_report_hint",
+      "value": "この学校の学務ポートは未検証でした。あなたの成功がそのまま実証になります。下の報告テキストをコピーし、QQグループ %1$s に参加して貼り付けてください。確認され次第、次バージョンではこの学校に再表示されません。"
+    },
+    {
+      "name": "jw_import_report_join_qq",
+      "value": "QQ グループに参加"
+    },
+    {
+      "name": "jw_import_report_qq_manual",
+      "value": "QQ が検出されませんでした。グループ番号 %1$s：QQ を手動で開いて検索してください。"
+    },
+    {
+      "name": "jw_import_report_title",
+      "value": "インポート成功 — ひとつお願いがあります"
     },
     {
       "name": "jw_import_success",
@@ -493,8 +2049,20 @@
       "value": "インポート - %1$s"
     },
     {
+      "name": "jw_invalid_semester_weeks",
+      "value": "総週数は %1$d から 366 の範囲で入力してください"
+    },
+    {
       "name": "jw_nav_hint",
       "value": "「個人時間割」ページに移動し、右のボタンをタップ"
+    },
+    {
+      "name": "jw_nav_hint_kingo_new",
+      "value": "「主控」の「教学安排」、または「班级课表」の「格式二」を開き、検索してから取り込んでください。"
+    },
+    {
+      "name": "jw_nav_hint_thu",
+      "value": "履修システムの「全体時間割」を開き、学期を選んでから「このページを取り込む」をタップ"
     },
     {
       "name": "jw_page_not_loaded",
@@ -517,12 +2085,140 @@
       "value": "未対応"
     },
     {
+      "name": "jw_refresh",
+      "value": "再読み込み"
+    },
+    {
+      "name": "jw_select_academic_adapter",
+      "value": "教務システムを選択"
+    },
+    {
+      "name": "jw_source_break_minutes",
+      "value": "休憩時間：%1$s 分"
+    },
+    {
+      "name": "jw_source_class_minutes",
+      "value": "授業時間：%1$s 分"
+    },
+    {
+      "name": "jw_source_entry",
+      "value": "教務システム：%1$s"
+    },
+    {
+      "name": "jw_source_first_weekday",
+      "value": "週の開始曜日：%1$s"
+    },
+    {
+      "name": "jw_source_suggestions",
+      "value": "参考用に保存した元の設定"
+    },
+    {
+      "name": "jw_table_name_label",
+      "value": "時間割名"
+    },
+    {
+      "name": "jw_thu_skipped_courses",
+      "value": "THUの授業予定%1$d件は情報不足、または週・時間帯の形式に対応できず除外されました。教務システムの時間割を確認し、手動で追加してください。"
+    },
+    {
+      "name": "jw_toggle_desktop_ua",
+      "value": "デスクトップ版サイトに切り替え"
+    },
+    {
+      "name": "jw_toggle_mobile_ua",
+      "value": "モバイル版サイトに切り替え"
+    },
+    {
+      "name": "jw_url_hint",
+      "value": "URLを入力"
+    },
+    {
+      "name": "jw_url_invalid",
+      "value": "有効なHTTPまたはHTTPSのURLを入力してください"
+    },
+    {
+      "name": "jw_url_submit",
+      "value": "URLを開く"
+    },
+    {
       "name": "jw_webview_not_ready",
       "value": "WebViewの準備ができていません"
     },
     {
+      "name": "jwb_json_missing_field",
+      "value": "フィールドがありません: "
+    },
+    {
+      "name": "jwb_json_not_array",
+      "value": "JSON配列ではありません"
+    },
+    {
+      "name": "jwb_json_not_object",
+      "value": "JSONオブジェクトではありません"
+    },
+    {
+      "name": "jwx_ucas_unsupported_charset",
+      "value": "未対応の応答文字セット: %s"
+    },
+    {
+      "name": "jwx_wakeup_segment_json_invalid",
+      "value": "WakeUP 共有データのセグメントの JSON 型が無効です。"
+    },
+    {
+      "name": "license_attribution_note",
+      "value": "一部の教务システム取り込みアダプタは、以下のオープンソースプロジェクトの公開実装を参考にしています。皆様に感謝申し上げます。"
+    },
+    {
+      "name": "license_attribution_section",
+      "value": "教务システムアダプタの謝辞"
+    },
+    {
+      "name": "license_contributor_section",
+      "value": "貢献者"
+    },
+    {
+      "name": "license_foundational_section",
+      "value": "複数大学共通の基盤プロジェクト"
+    },
+    {
+      "name": "license_gpl_section",
+      "value": "ライセンス"
+    },
+    {
+      "name": "license_page_title",
+      "value": "ライセンスと謝辞"
+    },
+    {
+      "name": "license_perschool_section",
+      "value": "大学別の謝辞"
+    },
+    {
       "name": "loading",
       "value": "読み込み中…"
+    },
+    {
+      "name": "location_permission_reason",
+      "value": "「定位」をタップしたときに同じ都市の学校を検索するために使います。座標は保存されず、第三者に送信されません。"
+    },
+    {
+      "name": "long_break",
+      "value": "長い休み"
+    },
+    {
+      "name": "long_duration",
+      "value": "長時間"
+    },
+    {
+      "name": "manage_add_table",
+      "value": "時間割を追加"
+    },
+    {
+      "name": "manage_add_table_sub",
+      "value": "時間割をインポート、または空の時間割を作成"
+    },
+    {
+      "name": "manage_create_blank_table",
+      "value": "空の時間割を作成"
     },
     {
       "name": "manage_current_table",
@@ -537,6 +2233,22 @@
       "value": "名前・日付・時限時間を編集"
     },
     {
+      "name": "manage_export",
+      "value": "バックアップとエクスポート"
+    },
+    {
+      "name": "manage_export_sub",
+      "value": "時間割・時程表をエクスポート"
+    },
+    {
+      "name": "manage_manual_add",
+      "value": "授業を追加"
+    },
+    {
+      "name": "manage_manual_add_sub",
+      "value": "時間割から取り込む・手動で授業を追加"
+    },
+    {
       "name": "manage_new_table",
       "value": "新規作成"
     },
@@ -549,12 +2261,36 @@
       "value": "時間割がありません"
     },
     {
+      "name": "manage_no_table_hint",
+      "value": "下の「時間割を追加」からインポートまたは作成できます"
+    },
+    {
+      "name": "manage_period_tables",
+      "value": "時程表の管理"
+    },
+    {
+      "name": "manage_period_tables_sub",
+      "value": "時程表を追加・編集・削除"
+    },
+    {
       "name": "manage_title",
       "value": "時間割管理"
     },
     {
+      "name": "manage_view_all_tables",
+      "value": "すべて表示"
+    },
+    {
       "name": "meeting_slots",
       "value": "時限"
+    },
+    {
+      "name": "meeting_slots_sub",
+      "value": "任意の数の時限を追加できます。各時限で複数の曜日を選択可能"
+    },
+    {
+      "name": "mine_appearance",
+      "value": "外観とテーマ"
     },
     {
       "name": "mine_general",
@@ -573,8 +2309,16 @@
       "value": "すべてのウィジェットを更新しました"
     },
     {
+      "name": "mine_schedule_settings",
+      "value": "時間割設定"
+    },
+    {
       "name": "mine_stat_courses",
       "value": "授業数"
+    },
+    {
+      "name": "mine_stat_period_tables",
+      "value": "時程表数"
     },
     {
       "name": "mine_stat_tables",
@@ -589,6 +2333,14 @@
       "value": "マイ"
     },
     {
+      "name": "mine_widget",
+      "value": "ウィジェット"
+    },
+    {
+      "name": "mode_auto",
+      "value": "自動モード"
+    },
+    {
       "name": "mode_by_node",
       "value": "時限で"
     },
@@ -597,8 +2349,16 @@
       "value": "時刻で"
     },
     {
+      "name": "mode_manual",
+      "value": "手動モード"
+    },
+    {
       "name": "month_day_format",
       "value": "%1$d/%2$d"
+    },
+    {
+      "name": "more_unexpanded",
+      "value": "他に %1$d 件あります"
     },
     {
       "name": "n_course_periods",
@@ -613,6 +2373,34 @@
       "value": "空き"
     },
     {
+      "name": "no_course_today",
+      "value": " ・授業なし"
+    },
+    {
+      "name": "no_school_found",
+      "value": "一致する学校がありません"
+    },
+    {
+      "name": "notif_before_class_compact",
+      "value": "%1$s 開始 · %2$s"
+    },
+    {
+      "name": "notif_before_class_text",
+      "value": "次の授業：%1$s %2$s @ %3$s"
+    },
+    {
+      "name": "notif_before_class_text_with_teacher",
+      "value": "次の授業：%1$s %2$s @ %3$s、担当：%4$s"
+    },
+    {
+      "name": "notif_channel_before_class",
+      "value": "授業前リマインダー"
+    },
+    {
+      "name": "notif_daily_text_first",
+      "value": "最初の授業：%1$s %2$s @ %3$s"
+    },
+    {
       "name": "notif_daily_text_no_course",
       "value": "ゆっくり休んで、一日を楽しんでください！"
     },
@@ -623,6 +2411,10 @@
     {
       "name": "notif_daily_title_no_course",
       "value": "今日は授業なし"
+    },
+    {
+      "name": "notif_room_unknown",
+      "value": "教室不明"
     },
     {
       "name": "notif_tomorrow_text_no_course",
@@ -637,20 +2429,184 @@
       "value": "明日は授業なし"
     },
     {
-      "name": "notif_room_unknown",
-      "value": "教室不明"
+      "name": "occurrence_add_more",
+      "value": "詳細設定"
+    },
+    {
+      "name": "occurrence_add_title",
+      "value": "1回のみの授業を追加"
+    },
+    {
+      "name": "occurrence_adjust",
+      "value": "今回の授業を変更"
+    },
+    {
+      "name": "occurrence_busy",
+      "value": "保存中…"
+    },
+    {
+      "name": "occurrence_continue",
+      "value": "続行"
+    },
+    {
+      "name": "occurrence_custom_time",
+      "value": "今回の開始・終了時刻を指定"
+    },
+    {
+      "name": "occurrence_date",
+      "value": "授業日"
+    },
+    {
+      "name": "occurrence_delete",
+      "value": "今回の授業を削除"
+    },
+    {
+      "name": "occurrence_delete_title",
+      "value": "今回の授業を削除しますか？"
+    },
+    {
+      "name": "occurrence_destination_message",
+      "value": "%1$s · %2$s\\nこの日は %3$s の時間割に振り替えられ、通常の授業は表示されません。既定では振替設定に従います。"
+    },
+    {
+      "name": "occurrence_destination_title",
+      "value": "今回の授業の配置を選択"
+    },
+    {
+      "name": "occurrence_direct",
+      "value": "当日に直接配置"
+    },
+    {
+      "name": "occurrence_direct_anyway",
+      "value": "それでも直接配置"
+    },
+    {
+      "name": "occurrence_draft_stale",
+      "value": "授業または時限設定が変更されました。確認してから保存してください。"
+    },
+    {
+      "name": "occurrence_end",
+      "value": "終了（HH:mm）"
+    },
+    {
+      "name": "occurrence_fixed_single_day",
+      "value": "日付を指定した授業枠は1日のみ設定できます。繰り返す授業には別の枠を追加してください。"
+    },
+    {
+      "name": "occurrence_follow_transfer",
+      "value": "振替設定に従う"
+    },
+    {
+      "name": "occurrence_invalid_date",
+      "value": "現在の学期内の日付を選択してください。"
+    },
+    {
+      "name": "occurrence_invalid_nodes",
+      "value": "有効な開始時限と連続する時限数を選択してください。"
+    },
+    {
+      "name": "occurrence_invalid_time",
+      "value": "有効な時刻を入力してください。終了は開始より後にしてください。"
+    },
+    {
+      "name": "occurrence_node",
+      "value": "開始時限"
+    },
+    {
+      "name": "occurrence_overwritten_message",
+      "value": "%1$s · %2$s\\nこの日は %3$s の時間割に振り替えられます。当日に直接配置した授業は振替によって隠され、当日の時間割に表示されません。授業の記録は保存され、振替を解除すると表示されます。それでも直接配置しますか？"
+    },
+    {
+      "name": "occurrence_overwritten_title",
+      "value": "振替によりこの授業は表示されません"
+    },
+    {
+      "name": "occurrence_quick_add",
+      "value": "%1$d～%2$d 限目に授業を追加。タップして続行、上下の端をドラッグして時限を調整。"
+    },
+    {
+      "name": "occurrence_quick_add_end",
+      "value": "ドラッグして終了時限を変更"
+    },
+    {
+      "name": "occurrence_quick_add_start",
+      "value": "ドラッグして開始時限を変更"
+    },
+    {
+      "name": "occurrence_save",
+      "value": "今回の授業を保存"
+    },
+    {
+      "name": "occurrence_save_error_title",
+      "value": "保存できません"
+    },
+    {
+      "name": "occurrence_save_failed",
+      "value": "保存できませんでした。もう一度お試しください。"
+    },
+    {
+      "name": "occurrence_stale",
+      "value": "授業または時限設定が変更されました。閉じて授業を選び直してください。"
+    },
+    {
+      "name": "occurrence_start",
+      "value": "開始（HH:mm）"
+    },
+    {
+      "name": "occurrence_step",
+      "value": "連続する時限数"
+    },
+    {
+      "name": "occurrence_table_changed",
+      "value": "時間割が変更されました。戻って枠を選び直してください。"
+    },
+    {
+      "name": "occurrence_transfer_changed",
+      "value": "振替設定が変更されました。閉じて授業を選び直してください。"
+    },
+    {
+      "name": "occurrence_transfer_message",
+      "value": "%1$s · %2$s\\nこの日の授業は %3$s に移動します。"
+    },
+    {
+      "name": "occurrence_transfer_title",
+      "value": "授業は振替先に移動します"
     },
     {
       "name": "ok",
       "value": "OK"
     },
     {
+      "name": "period_conflict_detected_banner",
+      "value": "時限設定を確認してください：%1$s。編集画面で修正してください。元の時刻は自動変更されていません。"
+    },
+    {
+      "name": "period_format_node",
+      "value": "第%1$s時限"
+    },
+    {
+      "name": "period_table_bind_preview_body",
+      "value": "切り替え後、この時間割は新しい時程表で時限を解釈します。カスタム時刻の授業は影響しません"
+    },
+    {
+      "name": "period_table_bind_preview_title",
+      "value": "切り替え確認"
+    },
+    {
       "name": "period_table_bound_count",
       "value": "%1$d 件の時間割に使用中"
     },
     {
+      "name": "period_table_copy",
+      "value": "時程表を複製"
+    },
+    {
       "name": "period_table_copy_dialog_title",
       "value": "時程表をコピー"
+    },
+    {
+      "name": "period_table_delete_blocked",
+      "value": "まだ %1$d 個の時間割がこの設定を使っています"
     },
     {
       "name": "period_table_delete_bound_hint",
@@ -663,6 +2619,18 @@
     {
       "name": "period_table_delete_msg_body",
       "value": "時程表「%1$s」を削除しますか？"
+    },
+    {
+      "name": "period_table_import_body",
+      "value": "時程表の内容だけが検出されたため、時程表だけを作成します。"
+    },
+    {
+      "name": "period_table_import_confirm",
+      "value": "時程表をインポート"
+    },
+    {
+      "name": "period_table_import_title",
+      "value": "時程表をインポート"
     },
     {
       "name": "period_table_name_label",
@@ -697,6 +2665,42 @@
       "value": "保存前に確認"
     },
     {
+      "name": "period_table_share_json_sub",
+      "value": "汎用形式の時間データ"
+    },
+    {
+      "name": "period_table_share_json_title",
+      "value": "JSON 形式"
+    },
+    {
+      "name": "period_table_share_native_sub",
+      "value": "時程表のみ・他の Sleepy でインポート可能"
+    },
+    {
+      "name": "period_table_share_native_title",
+      "value": "Sleepy ネイティブ形式"
+    },
+    {
+      "name": "period_table_share_sheet_title",
+      "value": "時程表を共有"
+    },
+    {
+      "name": "period_table_unbound",
+      "value": "未バインド（この時間割の時限を使用）"
+    },
+    {
+      "name": "period_tables_tab",
+      "value": "時程表"
+    },
+    {
+      "name": "period_tables_title",
+      "value": "時程表"
+    },
+    {
+      "name": "period_time_range",
+      "value": "第%1$s時限  %2$s ~ %3$s"
+    },
+    {
       "name": "period_validation_duplicate_node",
       "value": "時限番号 %1$d が重複しています。時限設定を修正してください。"
     },
@@ -709,6 +2713,10 @@
       "value": "第 %1$d 限の終了時刻は開始時刻より後である必要があります (%2$s–%3$s)"
     },
     {
+      "name": "period_validation_invalid_data",
+      "value": "時限データが不完全か解析できません。時限番号と開始・終了時刻を確認してください。"
+    },
+    {
       "name": "period_validation_invalid_format",
       "value": "第 %1$d 限の時刻形式が正しくありません (HH:mm)"
     },
@@ -719,42 +2727,6 @@
     {
       "name": "pg_about_license_detail",
       "value": "Sleepy はオープンソースのスマート時間割アプリで、GNU General Public License v3.0 のもとで公開されています。誰でも自由に利用・改変・再配布できます。GitHub での貢献を歓迎します。"
-    },
-    {
-      "name": "license_page_title",
-      "value": "ライセンスと謝辞"
-    },
-    {
-      "name": "license_gpl_section",
-      "value": "ライセンス"
-    },
-    {
-      "name": "license_attribution_section",
-      "value": "教务システムアダプタの謝辞"
-    },
-    {
-      "name": "license_attribution_note",
-      "value": "一部の教务システム取り込みアダプタは、以下のオープンソースプロジェクトの公開実装を参考にしています。皆様に感謝申し上げます。"
-    },
-    {
-      "name": "license_foundational_section",
-      "value": "複数大学共通の基盤プロジェクト"
-    },
-    {
-      "name": "license_perschool_section",
-      "value": "大学別の謝辞"
-    },
-    {
-      "name": "license_contributor_section",
-      "value": "貢献者"
-    },
-    {
-      "name": "about_license_detail",
-      "value": "ライセンスと謝辞"
-    },
-    {
-      "name": "about_license_body",
-      "value": "本アプリの一部の履修取り込みアダプタは、以下のオープンソースプロジェクトの公開実装を参考にしています。跨校(複数大学共通の基盤的)プロジェクトと単校(各校固有)プロジェクトの二層構造に整理し、単校カードはタップで展開して当該校が参考にした全ての学生プロジェクトを確認できます。\n\n跨校基盤的プロジェクト:WakeUp Schedule (YZune, Apache-2.0) および WakeupSchedule_BUPT (dIT8Zv, Apache-2.0) — 12 種類の教育システムパーサー(強智系・旧正方・URP・青果・湖南科技大学等)と中間データ構造のリファレンス実装;WakeupSchedule_Kotlin (Apache-2.0) クラシック金智 EAMS;cqu.js(時光課程表重慶大学アダプタ)重慶大学ポータル REST;shiguang_warehouse (XingHeYuZhuan, MIT) 武漢理工大学 kcbcxby・クラシック EAMS・新正方グリッドビュー;zfn_api (openschoolcn, MPL-2.0) と FlowCourse (jiaweiyaya, GPL-3.0) 新正方 kbList 形式のクロスバリデーション;iwut (TokenTeam, AGPL-3.0、プロトコル形式のみ参考) 武漢理工大学のコマ割りマッピング;「上课」shangkeschedule (qiqqqqq517, Apache-2.0) と WakeUp Schedule 学校登録データは、リスト照合に活用。\n\n単校プロジェクト（1 校 1 カード、展開で明細）—— 合肥工業大学 HFUT:HFUT-Schedule (Chiu-xaH, MIT)、HfutOpenApi (BoynChan, MIT)、hfut_schedule_hacker (Aoi-cn)、django-hfut-auth (elonzh, MIT)、hfut-api (hfut-soft-ware)、hfut-api (SnowingFox)、hfut_api_service (onlineG2)、HFUTer (BrikerMan)、HFUTICS (ssyu0808)、AiSchedule-for-hfut (imnuke, GPL-3.0)、AISchedule (HualiNox)、classduck (luyishui);東南大学 SEU:SEUTimetable (sakimidare, Apache-2.0)、Aetik-yue/hormone、luzy99/SEUAutoLogin;浙江大学 ZJU:zju-ical-py (Xecades, LGPL-2.1);中国科学技術大学 USTC:USTC-timetable-to-ics (1970633640)、ustc-course-timetable (HowardZorn, GPL-3.0)、ustc-timetable (kirsh1, AGPL-3.0);四川大学 SCU:ScuTimetable (Z-P-J);東北部大学 NEU:neu_wisedu2wakeup (CreamPig233)、PopulusYang/NeuTimetable、neucn/elise、RekaYOO/NEU-JWXT-Toolkit、PeterPtroc/neu-jwxt-to-wakeup、leavesvv-source/NEU-Timetable;重慶大学 CQU:321CQU/pymycqu、BillYang2016/CQU-class2ics、haowang02/CourseMonitor、LengerHu/CQU_classtabletoics、Hagb/cqu_timetable_new、VayneDuan/CQU-Grade-Monitor、weearc/cm-http-api、barryZZJ/course_to_calander_converter;武漢理工大学 WHUT:courseTable (acm910);電子科技大学 UESTC:MilLoong/UESTC-EAMS-Helper-App、MilLoong/UESTC-EAMS-Helper-Python、KaranocaVe/UESTCJWCWatchdog、whtsky/uestc-eams-cleartimeout-userscript、Sunmxt/UESTC-EAMS;広東工業大学 GDUT:N0tExpectErr0r/GDUT-ClassTimeTable、Richard-Zheng/GDUT-Schedule-ng、StarArchive/gdut-course-frontend、StarArchive/gdut-course-backend、HoneQ7/GDUT_iOS_Timetable;広東財経大学 GDUFE:jkgeekJack/Android-GDUFE-JWC-SDK-1.0.0、Kiteio/GDUFE-wrapper;広東金融学院 GDUf:Kiteio/Punica、gduf-finmind;広東外語外貿大学 GDUFS:yongjianzheng/Gdufszhushou、Crazioker/agency;広東医科大学 GDMU:ユーザー提供のキャプチャで zf_new プロトコル確定 (新正方 zftal-ui-v5 素 /kbcx/ パス)、docs/release-notes-v1.0.49.md 参照;長沙理工大学 CSUST:zHElEARN/CSUSTKit、CreaMakers/EduSpider、timeisthe/CSUSTDataGet、Julius-lq/EduAdminSystem、JS-CAUTION/csust-course-schedule;北京郵電大学 BUPT:helium777/bupt-course-grab、JmPotato/BUPT-Grader、Seizzzz/Auto-Login-BUPT;北京大学 PKU:zhongxinghong/PKUAutoElective、thezzisu/pku-elective、Hovennnnn/PKUAutoElective2023、Lihhan/AutoElective_4_PKU、AuYang261/PKU_Elective_Toolset;北京化工大学 BUCT:MarkYangKp/ZhengFangJY;中国科学院大学 UCAS:ldiex/UCAS_Course_Schedule_Convertor (Python, 13 節次 + 選課周次マッピング)、Hurray0/UCAS_GET_Course (Python, xkgo.ucas.ac.cn 選課取得スクリプト)、cld378632668/ucas_course_tool (Java, UCAS コースユーティリティ)、GentleCP/UCAS-Helper (TypeScript, UCAS コース/成績ヘルパー)、wirsbf/TraintimePda-UCAS (Dart, SEP ログインチェーンの CDP 取得 2026-09: 303 チェーン + JSESSIONID 単一 cookie + slogin RSA フォーム)、tbjuechen/sep-api (Python MIT, 非公式 SEP API クライアント);北京航空航天大学 BUAA:APassbyDreg/BUAA_JW_Utils (Python 工具集, ieas2.1 选课 + 评教 URL 锚点)、SE2020-TopUnderstanding/BUAA-Campus-Tools-Backend (Python, jwxt-7001.e2.buaa.edu.cn/ieas2.1/kbcx/queryGrkb 课表 endpoint 实锤)、fondoger/buaa-teacher-evaluation (MIT, 一键评教 sso.buaa.edu.cn CAS)、Cauchy1412/BUAAGetCourse (Python 抢课脚本)、KKRainbow/JWOneShotEval (PHP, 校内 IP 錨点等価);BUAA byxt.buaa.edu.cn 2026-09-19 跨倉検証 (新增/復用):fontlos/buaa-api (Rust, MIT);BUAASubnet/UBAA (Kotlin, MIT, 245★, 協議層 + schedule 端點對照);CoolwindHF/buaa2wakeup (Python, MIT, 本科 jwapp 課表格式對照);awesome-buaa-cs/buaa-curriculum (API.md 旁證);cantBeFoundGroup/OpenBUAA (Python, AasApi 形態);el-ev/BUAA-ics-gen (Python, MIT, titleDetail 週數提取參考);Krignd/KAgenda (Kotlin, WebScheduleEngine 鉤子設計 + cellDetail 解析對照);Yiki21/iclass_buaa_tui (Rust, GPL-3.0, 13★, getMyScheduleDetail 欄位集確認);Lidozs55/BUAAer-Smart-Schedule-on-electron (Vue, teachingSchedule 端點對照);WhXcjm/buaa-byxt-aischedule (JS, GPL-3.0, 小愛適配 parser.js 教研形態);MeanZhang/buaa-ai-schedule (archived, MIT, 本科老版 形態旁證);Alyssumira/BUAA-Schedule (Kotlin, MIT, cellDetail 教師週次 + titleDetail 上課地點 雙形態參考);lyy1119/BuaaScheduleRender (Go, MIT, GSMIS 週次點陣圖算法參考);zjafb/BUAA-Hangzhou-Schedule (MIT, UBAA fork, 杭州キャンパス旁証);北京林業大学 BJFU:Bloomberg2000/bjfu_course_ics_generator、Bloomberg2000/bjfu_util.py;安徽大学 AHU:Tonyseth/AHU_JW_GPA_Calculator、Ahu_Plus (abydym, GPL-3.0);東北林業大学 NEFU:bboy-xp/nefu-crawler、heyMahalo/crouse_select;東華大学 DHU:tk.dcmmcc、Bad-086/DHU_CourseMonitor;雲南財経大学 YNUFE:NINIYOYYO/ynufe-campus-app、MiaoWuNYA/ynufeRealLogin;北京理工大学 BIT:BIT-Login (BIT101-dev);北京信息科技大学 BISTU:iBistu (ProjektMing);安徽建築大学 AHU-JZ:JdaAssist (CH4019, MIT);重慶邮电大学移通学院 CQYTU:CQYTZFCheckScores (xM3GAN, Apache-2.0);華南農業大学 SCAU:ScheduleXParser_SCAU (greyovo);斉魯工業大学 QLU:JW-spider (Zhy423310825);渤海大学 BHU:BohaiServiceDome (joun233);東北石油大学 NEPU:WeNEPU (cutiechi);南京理工大学 NUST:HeraldStudentCurriculum (idailylife);北京交通大学 BJTU:bjtu_mis_Android (wan300, MIT);BJTU-MIS-HarmonyOS (Anyes666, MIT);BJTUselfService (HFDLYS, MIT);bjtu-cli (fish2lab);BJTUselfService-macOS (fish2lab);BJTU-course-assistant (s1y4x1);ZiuChen/userscript (MIT);BJTU-iCalendar-Generator (ymzhang-cs, MIT);bjtu-timetable (Moliseeee);BJTU-course-autoget-program (hyskr);BjtuCoursePlatform (57Darling02);bjtuDean (jlytwhx, MIT);bjtubox_python (jlytwhx);Campus-Mate (Orien233);BJTU-STU-MCP (ymzhang-cs);CourseRobber (xschur);Futuremind-BJTU;BJTU_ezRate (Yukikasu, MIT);bjtu_teaching_assessment (xxxand, MIT);BJTU-script (Coconut00);BJTU-CC (aooxin);CourseTable (etherealviator, MIT);ZF-Assistant (mcdona1d);Greasy Fork 430918 北交大iCalender课表生成;江蘇海洋大学 JOU:醬海帯 jianghaidai (sunjingquan, クローズドソース参考, プロトコル分析のみ)、JOU-Campus-Guide (sunjingquan)、jou_course_bot (brodamndamn)、Wehhit-server (dengjj)、Wehhit (zqy1)、Grain (LeeReindeer, GPL-3.0)、家計簿 finance (GeorgeLeoo)、finance-server (GeorgeLeoo)、JStore (GeorgeLeoo)、RSSHub jou ルート (RSSHub, MIT)。燕山大学 YSU / boya_pp: LzBsA (github.com/LzBsA, 元のプロトコル対応)、qnxg/hnu_query (AGPL-3.0)、qnxg/weihuda_backend (qnxg)、heriec/suda-yjs-shedule (heriec)、dlutor/chaoxingbook (MIT)。西南交通大學 SWJTU：AmaneSuzuha000/SWJTU_Login (YHXT CAS + ytoken cookie + common API 直接證據)、1-nuo/swjtu-course-grabber (ytoken 请求头 + JWT sub 學號 + SM2 選課加密)、Arex-lbb/auto-course-grabber (JWT + SM2 + A0422 失效碼)、1837634311/SWJTU-Course-Management-Script (GPL-3.0, TMS/vatuu 反向證據)、HackSwjtu/Postime (MIT, 老教務網反向證據)、lpzams/swjtu-course-crawler (旧 vatuu 反向證據)、949144093/SWJTU-JiaoWuAutoLogin (旧 vatuu 反向證據)、kakasearch/course_download (旧 vatuu 反向證據)、zx1411057234/VatuuSpider (旧 vatuu 反向證據)、kashaku/no-vatuu-evaluation (旧 vatuu 反向證據)、Joe-create-star/swjtu-dektx-reminder (MIT, OCW/YETHAN 多租戶旁證)。WakeUp protocol family cross-verification (2026-09): Dawn-Course (HF-CYGG, GPL-3.0), WakeUp_SHU (ershiyidian), CourseHelper (jiangyiqi99, GPL-3.0), aischedule-lit-kingosoft (icepie, MIT), XiaoAISchedule_hebust (web1n), ai-schedule-chaoxing (moeshin, MIT), tzvcst-schedule-chaoxing (Sittymin, AGPL-3.0), xiaoai-shuwei-course (ZKJJaker, negative evidence), jxufe-auto-evaluate (wzj1122, MIT), KINGOSOFT-LOGIN (52funny), xiaoaiSchedule (xiaxiaoyu8), mi-schedule (Kou-JunHao, MIT), AISchedule-xjsf (ltxhhz, MIT), AIScheduleSCAU (greyovo), MI_AI_Course_Schedule (ceresOPA), AISchedule-QiangZhi (MyLikeGirl), classpush (sungithub270, GPL-3.0), XiaoAiScheduleOfSUOT (trueWangSyutung), XiaoAiCurriculumSchedule (LukeJean), getICS (Konata09), WITClassScheduleToCalendar (DOROMOLLL, MIT), CrawlerCourseTable (canliture), SYU_KINGGOClassSel (XTAI9), hait_AICourseTable (zzzsq1), AIShedule_cqwu (cqwu-ehall, AGPL-3.0), WakeUpSchedule (Daydream357, MIT), shike-android (sw7943604-del), shiguang_Tester (XingHeYuZhuan, MIT), dutsso (yuanyuanzijin), pub-docs (zfman, Qingguo API docs), eduData-GoBack (huhu415)、SCAU-Grad-Automatically-Fill-Evaluation-Form-JS (jiefing, Gworkファミリーのコントロール命名の傍証), NUISTTable (zyc-816); 4校プロトコル横断検証: dream2333/NWUPL-Pure-EMS、linling-zy/kust-schedule、3056810551/nuit-class-schedule;清華大学 THU (2026-10 SOP クロス検証、4 リポジトリ POSITIVE コンセンサス):WakeUp THUParser.java (YZune、Apache-2.0、メイン�ファレンス — セクション↔大節マッピング + gridColumns/gridData)、Starrah/THUCourseHelper (MIT、strHTML1 += ステートマシン + blue_red_none PAT_C2)、piggyham/thu_timetable (HarmonyOS ArkTS、異言語傍証)、BistuSchedule (THU プロトコル移植参考)、AdoreCN (THU プロトコル微調整傍証);浙大城市学院 HZCU (issue #90, 2026-10)：ユーザー提供のキャプチャで zf_new プロトコル確定 (新正方 zftal-ui-v5 素 /kbcx/ パス、SSO /sso/ddlogin 専用入口)、qiqqqqq517/shangkeschedule (Apache-2.0、同校 zhengfang_new エントリによる相互確認)、Xu-Jack11/MySchedule (MIT、同一エンドポイントの直接裏付け)、LanternCX/HZCUCourseChoose (MIT、履修登録エンドポイントの裏付け)。湖北商貿学院 HBSM (2026-10)：ユーザー提供のキャプチャで zf_new プロトコル確定 (新正方 zftal-ui-v5 素 /kbcx/ パス、xskbcx_cxXsgrkb kbList JSON)、qiqqqqq517/shangkeschedule (Apache-2.0、同校 zhengfang_new エントリによる相互確認)、LonelyMarch/OpenWakeUp (AGPL-3.0、同ドメイン type=zf アンブレラ収録の裏付け、コード未再利用)。"
     },
     {
       "name": "pg_about_update_desc",
@@ -847,6 +2819,10 @@
     {
       "name": "pg_backup_invalid_json",
       "value": "バックアップファイルが有効な JSON ではありません"
+    },
+    {
+      "name": "pg_backup_newer_version",
+      "value": "このバックアップは新しいバージョンの Sleepy のものです。完全に復元できない可能性があります。"
     },
     {
       "name": "pg_backup_not_sleepy",
@@ -1023,34 +2999,6 @@
     {
       "name": "pg_dark_mode_sub",
       "value": "ダーク/ライトの外観を切り替えます"
-    },
-    {
-      "name": "theme_mode_system",
-      "value": "明暗はシステムに従う"
-    },
-    {
-      "name": "theme_mode_light",
-      "value": "ライト"
-    },
-    {
-      "name": "theme_mode_dark",
-      "value": "ダーク"
-    },
-    {
-      "name": "settings_appearance_navigation",
-      "value": "下部ナビゲーション"
-    },
-    {
-      "name": "settings_nav_style",
-      "value": "下部バーのスタイル"
-    },
-    {
-      "name": "settings_nav_style_docked",
-      "value": "下部固定"
-    },
-    {
-      "name": "settings_nav_style_floating",
-      "value": "フローティング"
     },
     {
       "name": "pg_date_placeholder",
@@ -1973,6 +3921,14 @@
       "value": "今日+明日"
     },
     {
+      "name": "pg_transfer_no_reminder",
+      "value": "振替休日はリマインドしない"
+    },
+    {
+      "name": "pg_transfer_no_reminder_sub",
+      "value": "土日に落ちる法定祝日(時間割の振替マッピングで判定)"
+    },
+    {
       "name": "pg_transfer_note",
       "value": "説明: 土日に落ちる法定祝日（振替休日）は HarmonyOS では上のマッピングデータで管理します。Android 側の独立スイッチはそのデータソースに依存しますが、HarmonyOS にはそれがなく、は提供されません。"
     },
@@ -2177,6 +4133,22 @@
       "value": "振替を含まない土日"
     },
     {
+      "name": "pg_wide_label_left",
+      "value": "左"
+    },
+    {
+      "name": "pg_wide_label_right",
+      "value": "右"
+    },
+    {
+      "name": "pg_wide_label_section",
+      "value": "ワイドカードのラベル側"
+    },
+    {
+      "name": "pg_wide_label_section_sub",
+      "value": "横並びワイドカードの日付ラベル列の位置"
+    },
+    {
       "name": "pg_widget_alias",
       "value": "ウィジェット表示エイリアス"
     },
@@ -2241,6 +4213,30 @@
       "value": "プレビュー"
     },
     {
+      "name": "read_failed",
+      "value": "読み取り失敗: %1$s"
+    },
+    {
+      "name": "recent_import_schools",
+      "value": "最近インポートした学校"
+    },
+    {
+      "name": "recent_import_schools_hint",
+      "value": "取り込み成功後に自動保存 · 最大3校"
+    },
+    {
+      "name": "reminder_before_class_preview",
+      "value": "例：次の授業 高等数学 08:00 @ 教学棟A101"
+    },
+    {
+      "name": "reminder_before_class_preview_dynamic",
+      "value": "例：%1$s、次の授業は「%2$s」、%3$s、教室%4$s%5$s"
+    },
+    {
+      "name": "reminder_before_class_preview_dynamic_no_course",
+      "value": "例：通知対象の授業はありません。"
+    },
+    {
       "name": "reminder_before_class_sub",
       "value": "各授業の開始前に次の授業情報をリマインド"
     },
@@ -2255,6 +4251,26 @@
     {
       "name": "reminder_before_minutes_unit",
       "value": "分"
+    },
+    {
+      "name": "reminder_class_dnd_sub",
+      "value": "授業時間帯におやすみモードを自動で有効にし、終了後に復元します"
+    },
+    {
+      "name": "reminder_class_dnd_title",
+      "value": "授業中はおやすみモード"
+    },
+    {
+      "name": "reminder_daily_preview",
+      "value": "例：今日 15 日、授業は 3 コマ。最初の授業 高等数学 08:00 @ 教学棟A101"
+    },
+    {
+      "name": "reminder_daily_preview_dynamic",
+      "value": "例：%1$s、授業は%2$dコマ。最初の授業は「%3$s」、%4$s、教室%5$s%6$s"
+    },
+    {
+      "name": "reminder_daily_preview_dynamic_no_course",
+      "value": "例：%1$s、授業はありません。"
     },
     {
       "name": "reminder_daily_sub",
@@ -2277,6 +4293,50 @@
       "value": "今日のサマリー"
     },
     {
+      "name": "reminder_date_rules_advanced_button",
+      "value": "祝日設定を開く"
+    },
+    {
+      "name": "reminder_date_rules_advanced_subtitle",
+      "value": "オンのときだけ有効です。振替は時間割ごとに管理し、週末は祝日とは別に扱います。4種類すべての通知に反映されます。"
+    },
+    {
+      "name": "reminder_date_rules_inactive",
+      "value": "現在は無効です。オフの間はすべての日に通知し、子項目の選択は保持します。"
+    },
+    {
+      "name": "reminder_date_rules_makeup_workday",
+      "value": "振替出勤日のリマインダー"
+    },
+    {
+      "name": "reminder_date_rules_ordinary_weekend",
+      "value": "通常の週末のリマインダー"
+    },
+    {
+      "name": "reminder_date_rules_public_holiday",
+      "value": "祝日のリマインダー"
+    },
+    {
+      "name": "reminder_date_rules_subtitle",
+      "value": "オフではすべての日に通知します。オンにすると日付の種類ごとに設定できます。日次概要、授業前通知、フローティング通知、授業中のおやすみモードに適用されます。"
+    },
+    {
+      "name": "reminder_date_rules_title",
+      "value": "日付ごとにリマインダーを設定"
+    },
+    {
+      "name": "reminder_date_rules_transfer_holiday",
+      "value": "振替休日のリマインダー"
+    },
+    {
+      "name": "reminder_experimental_tag",
+      "value": "実験"
+    },
+    {
+      "name": "reminder_fluid_field_countdown",
+      "value": "カウントダウン"
+    },
+    {
       "name": "reminder_fluid_field_name",
       "value": "授業名"
     },
@@ -2293,12 +4353,72 @@
       "value": "カプセルメイン表示内容"
     },
     {
+      "name": "reminder_fluid_fields_hint",
+      "value": "メイン表示内容を選択"
+    },
+    {
+      "name": "reminder_fluid_gate_cast_anyway",
+      "value": "それでも配信"
+    },
+    {
+      "name": "reminder_fluid_gate_message",
+      "value": "以下の条件が未充足のため、配信してもライブカードが表示されない可能性があります："
+    },
+    {
+      "name": "reminder_fluid_gate_notification",
+      "value": "通知権限が許可されていません"
+    },
+    {
+      "name": "reminder_fluid_gate_title",
+      "value": "配信前の権限チェック"
+    },
+    {
+      "name": "reminder_fluid_gate_vendor",
+      "value": "ベンダーライブカード機能に異常"
+    },
+    {
       "name": "reminder_fluid_go_to_settings",
       "value": "設定を開く"
     },
     {
       "name": "reminder_fluid_note",
       "value": "通知をタップすると授業詳細を展開できます。Fluid Cloud / Super Island として表示されるかどうかは、スマホのシステム、通知権限、メーカーのサービス資格によって決まります。"
+    },
+    {
+      "name": "reminder_fluid_test_button",
+      "value": "ライブ更新テスト"
+    },
+    {
+      "name": "reminder_fluid_test_course",
+      "value": "テスト授業"
+    },
+    {
+      "name": "reminder_fluid_test_permission_denied",
+      "value": "通知が許可されていないため、ライブカードは表示されません"
+    },
+    {
+      "name": "reminder_fluid_test_room",
+      "value": "テスト教室"
+    },
+    {
+      "name": "reminder_fluid_test_start_failed",
+      "value": "ライブ更新テストの開始に失敗しました。もう一度お試しください。"
+    },
+    {
+      "name": "reminder_fluid_test_started",
+      "value": "テストカードを投稿しました。通知シェード上部を確認してください"
+    },
+    {
+      "name": "reminder_fluid_test_status_casting",
+      "value": "投影中"
+    },
+    {
+      "name": "reminder_fluid_test_stop_button",
+      "value": "投影を終了"
+    },
+    {
+      "name": "reminder_fluid_test_stop_failed",
+      "value": "ライブ更新テストの停止に失敗しました。もう一度お試しください。"
     },
     {
       "name": "reminder_fluid_title",
@@ -2313,8 +4433,88 @@
       "value": "リマインダーを有効化"
     },
     {
+      "name": "reminder_mode_banner",
+      "value": "バナー"
+    },
+    {
+      "name": "reminder_mode_banner_sub",
+      "value": "通知バーに表示する通常のスワイプ削除可能バナー。ウェアラブル同期に影響なし"
+    },
+    {
+      "name": "reminder_mode_fluid",
+      "value": "リアルタイムカード"
+    },
+    {
+      "name": "reminder_mode_fluid_sub",
+      "value": "対応するデバイスでリアルタイム授業カードを表示。非対応の場合は表示されないことがあります"
+    },
+    {
+      "name": "reminder_mode_label",
+      "value": "リマインダー形態"
+    },
+    {
+      "name": "reminder_preview_date",
+      "value": "%1$s（%2$s）"
+    },
+    {
+      "name": "reminder_preview_teacher",
+      "value": "、担当：%1$s"
+    },
+    {
+      "name": "reminder_reliability_battery",
+      "value": "バッテリー最適化：%s"
+    },
+    {
+      "name": "reminder_reliability_degraded",
+      "value": "縮退動作"
+    },
+    {
+      "name": "reminder_reliability_exact_alarm",
+      "value": "正確なアラーム：%1$s"
+    },
+    {
+      "name": "reminder_reliability_missing",
+      "value": "未設定"
+    },
+    {
+      "name": "reminder_reliability_not_applicable",
+      "value": "非対象"
+    },
+    {
+      "name": "reminder_reliability_notification",
+      "value": "通知権限：%s"
+    },
+    {
+      "name": "reminder_reliability_promoted",
+      "value": "ライブアップデート権限：%s"
+    },
+    {
+      "name": "reminder_reliability_ready",
+      "value": "有効"
+    },
+    {
+      "name": "reminder_reliability_title",
+      "value": "バックグラウンドの信頼性"
+    },
+    {
+      "name": "reminder_reliability_unknown",
+      "value": "不明"
+    },
+    {
+      "name": "reminder_reliability_vendor",
+      "value": "ベンダー対応ライブカード：%s"
+    },
+    {
+      "name": "reminder_reliability_widget",
+      "value": "ホームウィジェット：%s"
+    },
+    {
       "name": "reminder_title",
       "value": "リマインダー"
+    },
+    {
+      "name": "reminder_tomorrow_preview",
+      "value": "例：明日 16 日、授業は 3 コマ。最初の授業 高等数学 08:00 @ 教学棟A101"
     },
     {
       "name": "reminder_tomorrow_time_label",
@@ -2329,12 +4529,20 @@
       "value": "明日のプレビュー"
     },
     {
+      "name": "reset_group_color",
+      "value": "デフォルトに戻す"
+    },
+    {
       "name": "save",
       "value": "保存"
     },
     {
       "name": "save_course",
       "value": "保存"
+    },
+    {
+      "name": "schedule_add_course",
+      "value": "授業を追加"
     },
     {
       "name": "schedule_conflict_banner_format",
@@ -2345,8 +4553,32 @@
       "value": "変更"
     },
     {
+      "name": "schedule_conflict_dialog_summary",
+      "value": "現在の時程：%1$s（%2$s）"
+    },
+    {
+      "name": "schedule_conflict_dialog_summary_only_this",
+      "value": "この時間割のみ使用"
+    },
+    {
+      "name": "schedule_conflict_dialog_summary_other_count",
+      "value": "ほか %1$d 件の時間割が紐付け済み"
+    },
+    {
+      "name": "schedule_conflict_dialog_title",
+      "value": "この時程の変更をどこに適用しますか？"
+    },
+    {
+      "name": "schedule_conflict_option_create_sub",
+      "value": "この時間割名で新しい時程表を作成し、他には影響しません"
+    },
+    {
       "name": "schedule_conflict_option_create_title",
       "value": "新しい時程表を作成して紐付け"
+    },
+    {
+      "name": "schedule_conflict_option_detach_sub",
+      "value": "この時間割は独自の時程を使い、共有時程表に従わなくなります"
     },
     {
       "name": "schedule_conflict_option_detach_title",
@@ -2357,12 +4589,40 @@
       "value": "この時程はこの時間割のみが使用"
     },
     {
+      "name": "schedule_conflict_option_sync_sub_other",
+      "value": "ほか %1$d 件の時間割に影響します"
+    },
+    {
+      "name": "schedule_conflict_option_sync_title",
+      "value": "時程表「%1$s」に同期反映"
+    },
+    {
+      "name": "schedule_current_week",
+      "value": "第 %1$d 週"
+    },
+    {
       "name": "schedule_empty",
       "value": "時間割がまだありません"
     },
     {
+      "name": "schedule_empty_create_table",
+      "value": "最初の時間割を作成"
+    },
+    {
+      "name": "schedule_empty_hint",
+      "value": "「管理」からインポートするか、最初の時間割を手動で作成してください。"
+    },
+    {
+      "name": "schedule_empty_import",
+      "value": "最初の時間割をインポート"
+    },
+    {
       "name": "schedule_empty_name",
       "value": "「%1$s」はまだ空です"
+    },
+    {
+      "name": "schedule_empty_name_hint",
+      "value": "この時間割に授業を追加するか、新しい時間割をインポート"
     },
     {
       "name": "schedule_go_manage",
@@ -2373,12 +4633,40 @@
       "value": "週にジャンプ"
     },
     {
+      "name": "schedule_manual_first",
+      "value": "授業を手動で追加"
+    },
+    {
+      "name": "schedule_nearest_busy_day",
+      "value": "直近の授業日"
+    },
+    {
       "name": "schedule_no_course_today",
       "value": "今日は授業がありません"
     },
     {
+      "name": "schedule_redo",
+      "value": "やり直す"
+    },
+    {
       "name": "schedule_redo_none",
       "value": "やり直せる操作はありません"
+    },
+    {
+      "name": "schedule_scale_keep",
+      "value": "倍率を保持"
+    },
+    {
+      "name": "schedule_share_table",
+      "value": "時間割を共有"
+    },
+    {
+      "name": "schedule_switch_table",
+      "value": "時間割の切り替え"
+    },
+    {
+      "name": "schedule_undo",
+      "value": "元に戻す"
     },
     {
       "name": "schedule_undo_none",
@@ -2389,16 +4677,144 @@
       "value": "第 %1$d 週"
     },
     {
+      "name": "school_location_accuracy_compact",
+      "value": "位置の精度が不足しています"
+    },
+    {
+      "name": "school_location_accuracy_insufficient",
+      "value": "位置の精度が不足しているか都市の境界に重なっています。再試行するか設定で正確な位置を許可してください。"
+    },
+    {
+      "name": "school_location_city",
+      "value": "現在の都市：%1$s · %2$d校"
+    },
+    {
+      "name": "school_location_city_hint",
+      "value": "学校の所在都市に基づく候補です。キャンパスの場所は異なる場合があります"
+    },
+    {
+      "name": "school_location_collapse",
+      "value": "折りたたむ"
+    },
+    {
+      "name": "school_location_denied",
+      "value": "位置情報の権限がありません。学校を検索できます。"
+    },
+    {
+      "name": "school_location_denied_compact",
+      "value": "位置情報の権限が必要です"
+    },
+    {
+      "name": "school_location_disabled",
+      "value": "位置情報が無効です。学校を検索できます。"
+    },
+    {
+      "name": "school_location_disabled_compact",
+      "value": "端末の位置情報がオフです"
+    },
+    {
+      "name": "school_location_enable",
+      "value": "位置情報を許可"
+    },
+    {
+      "name": "school_location_hint",
+      "value": "位置を取得するボタンで同じ都市の学校を探します"
+    },
+    {
+      "name": "school_location_hint_compact",
+      "value": "近くの学校を検索"
+    },
+    {
+      "name": "school_location_loading",
+      "value": "現在の都市を取得中…"
+    },
+    {
       "name": "school_location_locate",
       "value": "位置を取得"
+    },
+    {
+      "name": "school_location_no_fix",
+      "value": "現在位置を取得できません。端末の位置設定を確認して再試行してください。"
+    },
+    {
+      "name": "school_location_no_fix_compact",
+      "value": "現在位置を取得できません"
+    },
+    {
+      "name": "school_location_no_matches",
+      "value": "この都市に一致する学校がありません。下の検索を使用してください。"
+    },
+    {
+      "name": "school_location_permission_settings",
+      "value": "位置情報の権限"
+    },
+    {
+      "name": "school_location_retry",
+      "value": "再取得"
+    },
+    {
+      "name": "school_location_settings",
+      "value": "位置情報を有効化"
+    },
+    {
+      "name": "school_location_show_all",
+      "value": "同じ都市の学校をすべて表示"
+    },
+    {
+      "name": "school_location_unavailable",
+      "value": "位置は取得できましたが、都市が一致しません。学校を検索できます。"
+    },
+    {
+      "name": "school_location_unavailable_compact",
+      "value": "近くの都市が見つかりません"
+    },
+    {
+      "name": "school_match_count",
+      "value": "%1$d 件一致"
+    },
+    {
+      "name": "school_pinyin_hint",
+      "value": "ピンイン頭文字 / 学校の英語略称 に対応（例: hrbeu）"
+    },
+    {
+      "name": "search_school_url",
+      "value": "学校を検索または URL を入力…"
     },
     {
       "name": "section_node_format",
       "value": "第%1$d–%2$d限"
     },
     {
+      "name": "select_at_least_one_day",
+      "value": "少なくとも1日選択してください"
+    },
+    {
+      "name": "select_courses_all",
+      "value": "すべて選択"
+    },
+    {
+      "name": "select_courses_count",
+      "value": "%1$d / %2$d 件選択"
+    },
+    {
+      "name": "select_courses_none",
+      "value": "すべて解除"
+    },
+    {
+      "name": "select_courses_title",
+      "value": "授業を選択"
+    },
+    {
+      "name": "select_date",
+      "value": "日付を選択"
+    },
+    {
       "name": "select_school",
       "value": "学校を選択"
+    },
+    {
+      "name": "selected",
+      "value": "選択済み"
     },
     {
       "name": "semester_ended",
@@ -2413,32 +4829,164 @@
       "value": "現在は学期の範囲外です"
     },
     {
-      "name": "wc_today_semester_out_hint",
-      "value": "学期範囲外のため、授業は参考です"
+      "name": "settings_appearance_advanced_experimental",
+      "value": "詳細設定（試験的）"
+    },
+    {
+      "name": "settings_appearance_break_scope",
+      "value": "アプリのグリッド時間割と対応するグリッドウィジェットで、昼と夕方の長い休憩に余白を追加します。"
+    },
+    {
+      "name": "settings_appearance_common",
+      "value": "共通設定"
+    },
+    {
+      "name": "settings_appearance_default_view",
+      "value": "既定の時間割表示"
+    },
+    {
+      "name": "settings_appearance_default_view_sub",
+      "value": "アプリの新規起動時と別のページから時間割に戻るときの初期表示です。"
+    },
+    {
+      "name": "settings_appearance_header_date",
+      "value": "見出しに日付を表示"
+    },
+    {
+      "name": "settings_appearance_header_date_sub",
+      "value": "アプリのグリッド時間割と対応するウィジェットに適用されます。"
+    },
+    {
+      "name": "settings_appearance_holidays",
+      "value": "祝日の表示"
+    },
+    {
+      "name": "settings_appearance_navigation",
+      "value": "下部ナビゲーション"
+    },
+    {
+      "name": "settings_appearance_separator_scope",
+      "value": "アプリのグリッド時間割と対応するグリッドウィジェットに行と列の区切り線を表示します。"
+    },
+    {
+      "name": "settings_appearance_time_scope",
+      "value": "時間割と授業時刻の表示に対応するウィジェットに適用されます。"
     },
     {
       "name": "settings_appearance_workday_visible",
       "value": "振替出勤日は薄く表示しない"
     },
     {
+      "name": "settings_backup",
+      "value": "バックアップと復元"
+    },
+    {
+      "name": "settings_backup_create",
+      "value": "完全バックアップを作成"
+    },
+    {
+      "name": "settings_backup_restore",
+      "value": "バックアップから復元"
+    },
+    {
+      "name": "settings_conflict_fold",
+      "value": "折り返しマーク"
+    },
+    {
+      "name": "settings_conflict_fold_size",
+      "value": "折り返しの大きさ"
+    },
+    {
+      "name": "settings_conflict_rail",
+      "value": "サイドレール"
+    },
+    {
+      "name": "settings_conflict_rail_inset",
+      "value": "右端の余白"
+    },
+    {
+      "name": "settings_conflict_stack",
+      "value": "重ねてずらして表示"
+    },
+    {
+      "name": "settings_conflict_stack_inset",
+      "value": "重ねのずらし幅"
+    },
+    {
+      "name": "settings_conflict_style",
+      "value": "コマの重なり表示"
+    },
+    {
       "name": "settings_display_mode",
       "value": "時間表示"
+    },
+    {
+      "name": "settings_display_node",
+      "value": "時限"
     },
     {
       "name": "settings_display_node_sub",
       "value": "すべての授業を「第N時限」と表示"
     },
     {
+      "name": "settings_display_shared_footer",
+      "value": "一部の基本表示設定はホーム画面ウィジェットにも反映されます。"
+    },
+    {
+      "name": "settings_display_time",
+      "value": "時刻"
+    },
+    {
       "name": "settings_display_time_sub",
       "value": "すべての授業を「HH:mm–HH:mm」と表示"
+    },
+    {
+      "name": "settings_display_views_section",
+      "value": "ビュー別設定"
+    },
+    {
+      "name": "settings_editing",
+      "value": "編集操作"
+    },
+    {
+      "name": "settings_export_calendar_assistants",
+      "value": "カレンダーとアシスタント"
+    },
+    {
+      "name": "settings_export_native_file_sub",
+      "value": "この時間割と時限を共有します。すべての時間割、設定、ウィジェットの保存にはバックアップと復元を使ってください。"
+    },
+    {
+      "name": "settings_export_native_file_title",
+      "value": "Sleepy 時間割ファイル"
+    },
+    {
+      "name": "settings_export_sharing",
+      "value": "共有"
     },
     {
       "name": "settings_grid_adaptive_height",
       "value": "時間割の行の高さ自動調整"
     },
     {
+      "name": "settings_grid_adaptive_height_sub",
+      "value": "画面に収まるよう行の高さを自動調整します"
+    },
+    {
       "name": "settings_grid_alias",
       "value": "グリッドビューで別名を表示"
+    },
+    {
+      "name": "settings_grid_auto_hide_evening",
+      "value": "空いている夜間コマを自動で隠す"
+    },
+    {
+      "name": "settings_grid_auto_hide_evening_sub",
+      "value": "学期全体に夜間授業がない場合、夜間のコマを自動で隠します"
+    },
+    {
+      "name": "settings_grid_evening_start",
+      "value": "夜間の開始時刻"
     },
     {
       "name": "settings_grid_long_break_spacing",
@@ -2447,6 +4995,10 @@
     {
       "name": "settings_grid_pinch_zoom",
       "value": "ピンチで行の高さを調整"
+    },
+    {
+      "name": "settings_grid_pinch_zoom_sub",
+      "value": "時間割上で2本指の上下ピンチを行の高さ変更に使います。オフでは無効"
     },
     {
       "name": "settings_grid_show_separators",
@@ -2473,8 +5025,28 @@
       "value": "教員"
     },
     {
+      "name": "settings_group_appearance_display",
+      "value": "外観と表示"
+    },
+    {
+      "name": "settings_group_general_data",
+      "value": "一般とデータ"
+    },
+    {
+      "name": "settings_group_schedule_reminders",
+      "value": "リマインダーと予定"
+    },
+    {
       "name": "settings_high_refresh",
       "value": "高リフレッシュレート"
+    },
+    {
+      "name": "settings_holiday_dates",
+      "value": "日付の管理"
+    },
+    {
+      "name": "settings_holiday_dates_scope",
+      "value": "日付の範囲はすべての時間割で共有されます。振替の設定は上で選択した時間割にのみ適用されます。"
     },
     {
       "name": "settings_holiday_entry_sub",
@@ -2489,6 +5061,10 @@
       "value": "祝日（国民の祝日など）の授業をグレーで表示します"
     },
     {
+      "name": "settings_holiday_maintenance",
+      "value": "メンテナンス"
+    },
+    {
       "name": "settings_holiday_style",
       "value": "表示スタイル"
     },
@@ -2499,6 +5075,10 @@
     {
       "name": "settings_holiday_style_strikethrough",
       "value": "灰色＋取り消し線"
+    },
+    {
+      "name": "settings_holiday_title_rules",
+      "value": "祝日と振替授業"
     },
     {
       "name": "settings_holiday_weekend",
@@ -2513,16 +5093,132 @@
       "value": "週末のグレー表示が有効なとき、振替出勤日はグレー表示しません"
     },
     {
+      "name": "settings_holidays",
+      "value": "祝日と振替授業"
+    },
+    {
       "name": "settings_language",
       "value": "言語 / Language"
+    },
+    {
+      "name": "settings_migration_export_fail",
+      "value": "書き出しに失敗しました"
+    },
+    {
+      "name": "settings_migration_export_ok",
+      "value": ".sleepybackup を書き出しました"
+    },
+    {
+      "name": "settings_migration_export_sub",
+      "value": ".sleepybackup ファイルを作成"
+    },
+    {
+      "name": "settings_migration_import_dialog_text",
+      "value": "上書きは端末の全時間割と設定を消してからバックアップから復元します。統合は端末のデータを残し、バックアップの内容を追加するだけです。"
+    },
+    {
+      "name": "settings_migration_import_dialog_title",
+      "value": "移行バックアップを取り込む"
+    },
+    {
+      "name": "settings_migration_import_done",
+      "value": "取り込み完了：時間割 %1$d 件・科目 %2$d 件"
+    },
+    {
+      "name": "settings_migration_import_fail",
+      "value": "取り込み失敗：バックアップを読み込めません"
+    },
+    {
+      "name": "settings_migration_import_merge",
+      "value": "統合"
+    },
+    {
+      "name": "settings_migration_import_overwrite",
+      "value": "上書き"
+    },
+    {
+      "name": "settings_migration_import_sub",
+      "value": ".sleepybackup ファイルを選択して復元"
+    },
+    {
+      "name": "settings_migration_sub",
+      "value": "すべての時間割・時程・設定・ウィジェット設定を .sleepybackup ファイルにまとめ、新しい端末で復元できます"
+    },
+    {
+      "name": "settings_name_alias",
+      "value": "別名"
+    },
+    {
+      "name": "settings_name_original",
+      "value": "元の名前"
+    },
+    {
+      "name": "settings_nav_style",
+      "value": "下部バーのスタイル"
+    },
+    {
+      "name": "settings_nav_style_docked",
+      "value": "下部固定"
+    },
+    {
+      "name": "settings_nav_style_floating",
+      "value": "フローティング"
     },
     {
       "name": "settings_nearest_busy_day",
       "value": "授業がないとき直近の授業日を表示"
     },
     {
+      "name": "settings_nearest_busy_day_scope_schedule",
+      "value": "時間割タブ"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_today",
+      "value": "今日タブ"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_widget_today",
+      "value": "今日ウィジェット"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_widget_twoday",
+      "value": "2日ウィジェット"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_widget_weekgrid",
+      "value": "週間グリッドウィジェット"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_widget_weekgrid_sub",
+      "value": "標準・小・4×2 横/縦グリッドを含む"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_widget_weeklist",
+      "value": "週間リスト・週間ビューウィジェット"
+    },
+    {
       "name": "settings_nearest_busy_day_sub",
       "value": "今日の授業が終わったとき、アプリとウィジェットに直近の授業日を表示します"
+    },
+    {
+      "name": "settings_nearest_busy_day_trigger",
+      "value": "切り替えタイミング"
+    },
+    {
+      "name": "settings_nearest_busy_day_trigger_after_classes",
+      "value": "今日の授業終了後"
+    },
+    {
+      "name": "settings_nearest_busy_day_trigger_empty_day",
+      "value": "今日が終日休講のときのみ"
+    },
+    {
+      "name": "settings_nearest_busy_day_trigger_sub",
+      "value": "直近の授業日に切り替える条件を選択します"
+    },
+    {
+      "name": "settings_performance",
+      "value": "パフォーマンス"
     },
     {
       "name": "settings_pill_corner",
@@ -2537,6 +5233,22 @@
       "value": "週表示の拡大率"
     },
     {
+      "name": "settings_reminder_permissions",
+      "value": "権限とバックグラウンド動作"
+    },
+    {
+      "name": "settings_reminder_permissions_attention",
+      "value": "通知の権限を確認"
+    },
+    {
+      "name": "settings_reminder_test_compatibility",
+      "value": "テストと互換性"
+    },
+    {
+      "name": "settings_reminder_widget_optional",
+      "value": "ウィジェットは診断の参考情報です。通知を受け取るために設置する必要はありません。"
+    },
+    {
       "name": "settings_show_view_switcher",
       "value": "表示切り替えバーを表示"
     },
@@ -2549,6 +5261,22 @@
       "value": "週表示"
     },
     {
+      "name": "settings_state_off",
+      "value": "オフ"
+    },
+    {
+      "name": "settings_state_on",
+      "value": "オン"
+    },
+    {
+      "name": "settings_table_reminder_scope",
+      "value": "通知する時間割"
+    },
+    {
+      "name": "settings_undo_count_hint",
+      "value": "保存する回数を正の整数で入力してください。"
+    },
+    {
       "name": "settings_undo_depth",
       "value": "取り消しの保持ステップ数"
     },
@@ -2557,12 +5285,40 @@
       "value": "取り消し保持ステップ数の入力欄"
     },
     {
+      "name": "settings_undo_experiment",
+      "value": "試験的機能。履歴はメモリ内にのみ保存され、アプリのプロセス終了時に消去されます。"
+    },
+    {
+      "name": "settings_undo_limited",
+      "value": "回数指定"
+    },
+    {
+      "name": "settings_undo_mode",
+      "value": "履歴の上限"
+    },
+    {
+      "name": "settings_undo_off",
+      "value": "無効"
+    },
+    {
+      "name": "settings_undo_unlimited",
+      "value": "無制限"
+    },
+    {
+      "name": "settings_update_available_short",
+      "value": "更新あり"
+    },
+    {
       "name": "settings_vert_punct_sub",
       "value": "ウィジェットでコマ名を縦書き表示する際、（）《》などを縦書き用の字形に置き換えます"
     },
     {
       "name": "settings_visible_days",
       "value": "表示曜日"
+    },
+    {
+      "name": "settings_visible_days_sub",
+      "value": "チェックを外した曜日は時間割ページとウィジェットで非表示になります"
     },
     {
       "name": "settings_week_alias",
@@ -2589,6 +5345,10 @@
       "value": "ウィジェット設定"
     },
     {
+      "name": "settings_widget_advanced",
+      "value": "詳細設定"
+    },
+    {
       "name": "settings_widget_colorless",
       "value": "ウィジェットの授業色を統一"
     },
@@ -2597,12 +5357,40 @@
       "value": "ウィジェットのコマ背景色だけを中立色に統一。アプリ内やカスタム色には影響しません"
     },
     {
+      "name": "settings_widget_global_appearance",
+      "value": "全体の外観"
+    },
+    {
       "name": "settings_widget_separator",
       "value": "週ウィジェットの区切り線"
     },
     {
       "name": "settings_widget_separator_sub",
       "value": "週リストウィジェットでコマ名の間に区切り線を表示するかどうか"
+    },
+    {
+      "name": "settings_widget_shared_display",
+      "value": "共通の時間割表示"
+    },
+    {
+      "name": "settings_widget_shared_display_sub",
+      "value": "表示する曜日と、授業がないときに次の授業日を表示するかを設定します。アプリと対応ウィジェットに適用されます。"
+    },
+    {
+      "name": "settings_widget_vert_punct_experimental",
+      "value": "ウィジェットの縦書き句読点（試験的）"
+    },
+    {
+      "name": "share_sheet_title",
+      "value": "時間割を共有"
+    },
+    {
+      "name": "short_break",
+      "value": "短い休み"
+    },
+    {
+      "name": "short_duration",
+      "value": "短時間"
     },
     {
       "name": "slot_at_least_one_day",
@@ -2617,8 +5405,40 @@
       "value": "スロット %1$d の開始時限は0より大きくなければなりません"
     },
     {
+      "name": "slot_step_exceeds_max",
+      "value": "スロット %1$d の %2$d-%3$d 時限は時間割の最大時限（%4$d）を超えています"
+    },
+    {
       "name": "slot_step_positive",
       "value": "スロット %1$d の連続時限数は0より大きくなければなりません"
+    },
+    {
+      "name": "slot_summary_period_range",
+      "value": "%1$d～%2$d限（全%3$d限）"
+    },
+    {
+      "name": "slot_summary_period_single",
+      "value": "%1$d限"
+    },
+    {
+      "name": "slot_summary_room",
+      "value": "教室：%1$s"
+    },
+    {
+      "name": "slot_summary_teacher",
+      "value": "担当：%1$s"
+    },
+    {
+      "name": "slot_summary_time_range",
+      "value": "%1$s～%2$s"
+    },
+    {
+      "name": "slot_summary_week_range",
+      "value": "第%1$d～%2$d週"
+    },
+    {
+      "name": "slot_summary_week_single",
+      "value": "第%1$d週"
     },
     {
       "name": "slot_time_invalid",
@@ -2633,12 +5453,44 @@
       "value": "第%1$d時限の時間が必要です"
     },
     {
+      "name": "slot_week_order",
+      "value": "コマ %1$d の開始週は終了週より後にはできません"
+    },
+    {
+      "name": "slot_weeks_required",
+      "value": "%1$d 番目の時限で少なくとも 1 週を選択してください"
+    },
+    {
+      "name": "smart_period_exceeds_day",
+      "value": "授業と休憩は当日の 23:59 までに終了する必要があります。この変更は適用されませんでした。時限数・授業時間・休憩時間を減らしてください。"
+    },
+    {
+      "name": "smart_period_invalid_count",
+      "value": "当日中に収まる 1～1439 時限を指定してください。この変更は適用されませんでした。"
+    },
+    {
+      "name": "smart_period_invalid_duration",
+      "value": "授業時間は 1 分以上、休憩は 0 分以上にしてください。この変更は適用されませんでした。"
+    },
+    {
+      "name": "smart_period_invalid_start",
+      "value": "最初の時限の開始は 00:00～23:59 にしてください。この変更は適用されませんでした。"
+    },
+    {
       "name": "start_date_format",
       "value": "日付形式はYYYY-MM-DDで入力してください"
     },
     {
+      "name": "start_label",
+      "value": "開始"
+    },
+    {
       "name": "start_time",
       "value": "開始時刻"
+    },
+    {
+      "name": "sw_agenda_date_full",
+      "value": "%1$s年%2$s月%3$s日%4$s"
     },
     {
       "name": "tab_manage",
@@ -2657,8 +5509,40 @@
       "value": "今日"
     },
     {
+      "name": "table_created_at",
+      "value": "インポート日時 %1$s"
+    },
+    {
+      "name": "table_info",
+      "value": "開始日: %1$s  |  第%2$d週  |  %3$dコマ"
+    },
+    {
+      "name": "table_reminder_empty",
+      "value": "時間割がありません。先に追加またはインポートしてください。"
+    },
+    {
+      "name": "table_reminder_master_off",
+      "value": "通知はオフです。時間割ごとの設定は、通知のメインスイッチをオンにすると有効になります。"
+    },
+    {
+      "name": "table_reminder_save_failed",
+      "value": "保存できませんでした。もう一度お試しください。"
+    },
+    {
+      "name": "table_reminder_subtitle",
+      "value": "通知を受け取る時間割を選択"
+    },
+    {
       "name": "table_reminder_title",
       "value": "時間割の通知"
+    },
+    {
+      "name": "table_start_date",
+      "value": "開始日: %1$s"
+    },
+    {
+      "name": "theme_appearance",
+      "value": "外観"
     },
     {
       "name": "theme_custom_default_name",
@@ -2717,6 +5601,34 @@
       "value": "ランダムな配色を生成。気に入らなければもう一度"
     },
     {
+      "name": "theme_mode_dark",
+      "value": "ダーク"
+    },
+    {
+      "name": "theme_mode_light",
+      "value": "ライト"
+    },
+    {
+      "name": "theme_mode_system",
+      "value": "明暗はシステムに従う"
+    },
+    {
+      "name": "theme_name_ocean",
+      "value": "オーシャン"
+    },
+    {
+      "name": "theme_name_peach",
+      "value": "ピーチ"
+    },
+    {
+      "name": "theme_name_slate",
+      "value": "スレート"
+    },
+    {
+      "name": "theme_name_spring",
+      "value": "スプリング"
+    },
+    {
       "name": "theme_new",
       "value": "新しいテーマ"
     },
@@ -2757,8 +5669,32 @@
       "value": "システムに従う"
     },
     {
+      "name": "theme_system_desc",
+      "value": "Material You ダイナミックカラー (Android 12+)"
+    },
+    {
+      "name": "timeslot_row_blank_hint",
+      "value": "空白行はどこにでも移動できます"
+    },
+    {
+      "name": "today_back_to_today",
+      "value": "今日に戻る"
+    },
+    {
+      "name": "today_nearest_busy_day_banner",
+      "value": "直近の授業日 · %1$d月%2$d日"
+    },
+    {
       "name": "today_no_course",
       "value": "今日は授業がありません"
+    },
+    {
+      "name": "today_semester_out_hint",
+      "value": "学期範囲外のため、授業は参考です"
+    },
+    {
+      "name": "today_suffix",
+      "value": " ・今日"
     },
     {
       "name": "today_today",
@@ -2769,808 +5705,136 @@
       "value": "明日"
     },
     {
-      "name": "update_found_title",
-      "value": "新しいバージョン v%1$s があります"
-    },
-    {
-      "name": "view_full",
-      "value": "週表示"
-    },
-    {
-      "name": "webdav_directory",
-      "value": "バックアップフォルダー"
-    },
-    {
-      "name": "webdav_section_title",
-      "value": "WebDAV バックアップ"
-    },
-    {
-      "name": "week_must_be_positive",
-      "value": "週は0より大きくなければなりません"
-    },
-    {
-      "name": "widget_edit_section_scroll",
-      "value": "スクロール"
-    },
-    {
-      "name": "widget_gallery_title",
-      "value": "ウィジェットを追加"
-    },
-    {
-      "name": "cmp_date_label",
-      "value": "日付"
-    },
-    {
-      "name": "course_field_week",
-      "value": "時間"
-    },
-    {
-      "name": "cmp_teacher_colon",
-      "value": "講師："
-    },
-    {
-      "name": "cmp_room_colon",
-      "value": "教室："
-    },
-    {
-      "name": "cmp_note_colon",
-      "value": "メモ："
-    },
-    {
-      "name": "cmp_weeks_colon",
-      "value": "週：第%d-%d週"
-    },
-    {
-      "name": "cmp_edit_this_once",
-      "value": "この回だけ編集"
-    },
-    {
-      "name": "course_detail_edit",
-      "value": "編集"
-    },
-    {
-      "name": "import_conflicts",
-      "value": "競合"
-    },
-    {
-      "name": "cmp_picker_layer_hint",
-      "value": "授業をタップしてその層を最上位に切り替えます"
-    },
-    {
-      "name": "conflict_detail_line",
-      "value": "%4$s と衝突 — %1$s %2$s限目、%3$s"
-    },
-    {
-      "name": "cmp_conflict_line_full",
-      "value": "%5$s が「%4$s」と衝突: %1$s %2$s限目 %3$s、重複 %6$s〜%7$s、計 %8$s 分"
-    },
-    {
-      "name": "cmp_conflict_sheet_sub",
-      "value": "追加した授業が以下の既存授業と時間重複しています"
-    },
-    {
-      "name": "select_courses_title",
-      "value": "授業を選択"
-    },
-    {
-      "name": "select_courses_count",
-      "value": "%1$d / %2$d 件選択"
-    },
-    {
-      "name": "select_courses_none",
-      "value": "すべて解除"
-    },
-    {
-      "name": "select_courses_all",
-      "value": "すべて選択"
-    },
-    {
-      "name": "import_confirm",
-      "value": "確認"
-    },
-    {
-      "name": "period_format_node",
-      "value": "第%1$s時限"
-    },
-    {
-      "name": "course_count_format",
-      "value": "%1$d コマ"
-    },
-    {
-      "name": "settings_display_node",
-      "value": "時限"
-    },
-    {
-      "name": "today_suffix",
-      "value": " ・今日"
-    },
-    {
-      "name": "no_course_today",
-      "value": " ・授業なし"
-    },
-    {
-      "name": "cmp_week_num",
-      "value": "第%d曜日"
-    },
-    {
-      "name": "cmp_name_required",
-      "value": "授業名を入力してください"
-    },
-    {
-      "name": "cmp_added",
-      "value": "追加しました"
-    },
-    {
-      "name": "table_reminder_save_failed",
-      "value": "保存できませんでした。もう一度お試しください。"
-    },
-    {
-      "name": "cmp_node_range_suffix",
-      "value": "-%d"
-    },
-    {
-      "name": "cmp_consecutive_periods",
-      "value": "連続コマ数"
-    },
-    {
-      "name": "cmp_n_periods",
-      "value": "%dコマ"
-    },
-    {
-      "name": "cmp_saving",
-      "value": "保存中…"
-    },
-    {
-      "name": "cmp_copy_failed",
-      "value": "コピーに失敗しました。もう一度お試しください"
-    },
-    {
-      "name": "cmp_copied_clipboard",
-      "value": "クリップボードにコピーしました"
-    },
-    {
-      "name": "period_table_share_sheet_title",
-      "value": "時程表を共有"
-    },
-    {
-      "name": "period_table_share_native_title",
-      "value": "Sleepy ネイティブ形式"
-    },
-    {
-      "name": "period_table_share_native_sub",
-      "value": "時程表のみ・他の Sleepy でインポート可能"
-    },
-    {
-      "name": "period_table_share_json_title",
-      "value": "JSON 形式"
-    },
-    {
-      "name": "period_table_share_json_sub",
-      "value": "汎用形式の時間データ"
-    },
-    {
-      "name": "schedule_conflict_dialog_summary_only_this",
-      "value": "この時間割のみ使用"
-    },
-    {
-      "name": "schedule_conflict_dialog_summary_other_count",
-      "value": "ほか %1$d 件の時間割が紐付け済み"
-    },
-    {
-      "name": "schedule_conflict_option_sync_sub_other",
-      "value": "ほか %1$d 件の時間割に影響します"
-    },
-    {
-      "name": "schedule_conflict_dialog_title",
-      "value": "この時程の変更をどこに適用しますか？"
-    },
-    {
-      "name": "schedule_conflict_dialog_summary",
-      "value": "現在の時程：%1$s（%2$s）"
-    },
-    {
-      "name": "schedule_conflict_option_detach_sub",
-      "value": "この時間割は独自の時程を使い、共有時程表に従わなくなります"
-    },
-    {
-      "name": "schedule_conflict_option_create_sub",
-      "value": "この時間割名で新しい時程表を作成し、他には影響しません"
-    },
-    {
-      "name": "schedule_conflict_option_sync_title",
-      "value": "時程表「%1$s」に同期反映"
-    },
-    {
-      "name": "cmp_save_cancelled",
-      "value": "保存をキャンセルしました"
-    },
-    {
-      "name": "cmp_saved_file",
-      "value": "%s を保存しました"
-    },
-    {
-      "name": "cmp_native_copied",
-      "value": "Sleepy ネイティブ形式をクリップボードにコピーしました"
-    },
-    {
-      "name": "cmp_sharetext_copied",
-      "value": "共有テキストをクリップボードにコピーしました"
-    },
-    {
-      "name": "share_sheet_title",
-      "value": "時間割を共有"
-    },
-    {
-      "name": "export_native_title",
-      "value": "Sleepy ネイティブ"
-    },
-    {
-      "name": "cmp_share_native_sub",
-      "value": "任意のチャットアプリに貼り付けると、相手がこの時間割を直接インポートできます"
-    },
-    {
-      "name": "cmp_native_file_title",
-      "value": "ネイティブ形式ファイル"
-    },
-    {
-      "name": "cmp_native_file_sub",
-      "value": "crc32 チェック行付きの .txt ファイル。保存や転送に使えます"
-    },
-    {
-      "name": "cmp_wakeup_json_sub",
-      "value": "WakeUp など同種アプリが直接インポートできる完全な時間割構造"
-    },
-    {
-      "name": "cmp_ics_sub",
-      "value": "標準 iCalendar 形式で、システムカレンダーにインポートできます"
-    },
-    {
-      "name": "edit_period_input",
-      "value": "入力"
-    },
-    {
-      "name": "edit_period_duration_label",
-      "value": "1時限の時間"
-    },
-    {
       "name": "unit_minutes",
       "value": "分"
-    },
-    {
-      "name": "edit_period_total_label",
-      "value": "総時限数"
     },
     {
       "name": "unit_periods",
       "value": "コマ"
     },
     {
-      "name": "edit_period_first_start",
-      "value": "1時限目開始"
-    },
-    {
-      "name": "short_break",
-      "value": "短い休み"
-    },
-    {
-      "name": "long_break",
-      "value": "長い休み"
-    },
-    {
-      "name": "break_assign_hint",
-      "value": "休み割り当て（タップで切替）"
-    },
-    {
-      "name": "break_min_two_periods",
-      "value": "休みを割り当てるには最低2時限必要"
-    },
-    {
-      "name": "period_time_range",
-      "value": "第%1$s時限  %2$s ~ %3$s"
-    },
-    {
-      "name": "break_continuous_0",
-      "value": "  ↓ 0分連続"
-    },
-    {
-      "name": "cmp_transition_prefix",
-      "value": "  ↓ %d 分"
-    },
-    {
-      "name": "add_label",
-      "value": "%1$sを追加"
-    },
-    {
-      "name": "mode_manual",
-      "value": "手動モード"
-    },
-    {
-      "name": "mode_auto",
-      "value": "自動モード"
-    },
-    {
-      "name": "cmp_total_periods",
-      "value": "合計 %d コマ"
-    },
-    {
-      "name": "cmp_add_one_period",
-      "value": "+ 1コマ追加"
-    },
-    {
-      "name": "course_room",
-      "value": "教室"
-    },
-    {
-      "name": "cmp_delete_failed_retry",
-      "value": "削除に失敗しました。もう一度お試しください。"
-    },
-    {
-      "name": "cmp_save_failed_retry",
-      "value": "保存に失敗しました。もう一度お試しください。"
-    },
-    {
-      "name": "cmp_occurrence_changed",
-      "value": "授業または時間割が変わりました。閉じてから授業を選び直してください。"
-    },
-    {
-      "name": "cmp_date_out_of_semester",
-      "value": "現在の学期内の日付を選択してください。"
-    },
-    {
-      "name": "cmp_invalid_node_count",
-      "value": "有効な開始コマと連続コマ数を選択してください。"
-    },
-    {
-      "name": "cmp_invalid_time_range",
-      "value": "有効な開始・終了時刻を入力してください。終了時刻は開始より後である必要があります。"
-    },
-    {
-      "name": "cmp_adjust_occurrence",
-      "value": "この回を調整"
-    },
-    {
-      "name": "cmp_delete_occurrence",
-      "value": "この回を削除"
-    },
-    {
-      "name": "cmp_custom_time_toggle",
-      "value": "この回の開始・終了時刻をカスタム設定"
-    },
-    {
-      "name": "cmp_start_hhmm",
-      "value": "開始（HH:mm）"
-    },
-    {
-      "name": "cmp_end_hhmm",
-      "value": "終了（HH:mm）"
-    },
-    {
-      "name": "cmp_processing",
-      "value": "処理中…"
-    },
-    {
-      "name": "cmp_save_occurrence",
-      "value": "この回を保存"
-    },
-    {
-      "name": "cmp_delete_occurrence_title",
-      "value": "この回の授業を削除"
-    },
-    {
-      "name": "cmp_class_date",
-      "value": "授業日"
-    },
-    {
-      "name": "cmp_start_node",
-      "value": "開始コマ"
-    },
-    {
-      "name": "cmp_consecutive_count",
-      "value": "連続コマ数"
-    },
-    {
-      "name": "cmp_count_placeholder",
-      "value": "コマ数"
-    },
-    {
-      "name": "update_installing",
-      "value": "ダウンロード完了、インストーラーを起動中"
-    },
-    {
-      "name": "cmp_downloading_pct",
-      "value": "ダウンロード中 %d%%"
+      "name": "update_download",
+      "value": "ダウンロード"
     },
     {
       "name": "update_download_failed",
       "value": "ダウンロード失敗: %1$s"
     },
     {
-      "name": "update_download",
-      "value": "ダウンロード"
+      "name": "update_found_title",
+      "value": "新しいバージョン v%1$s があります"
+    },
+    {
+      "name": "update_from_jw",
+      "value": "教務システムから更新"
+    },
+    {
+      "name": "update_from_jw_confirm",
+      "value": "Update"
+    },
+    {
+      "name": "update_from_jw_no_changes",
+      "value": "No timetable changes found"
+    },
+    {
+      "name": "update_from_jw_summary",
+      "value": "Added %1$d, changed %2$d, removed %3$d"
+    },
+    {
+      "name": "update_from_jw_title",
+      "value": "Confirm timetable update"
+    },
+    {
+      "name": "update_installing",
+      "value": "ダウンロード完了、インストーラーを起動中"
     },
     {
       "name": "update_retry",
       "value": "再試行"
     },
     {
-      "name": "cmp_preview_failed",
-      "value": "プレビューの生成に失敗しました"
+      "name": "url_auto_detect",
+      "value": "プロトコルを自動検出"
     },
     {
-      "name": "cmp_calendar_write_failed",
-      "value": "カレンダーへの書き込みに失敗しました"
+      "name": "url_detected",
+      "value": "検出："
     },
     {
-      "name": "cmp_delete_failed",
-      "value": "削除に失敗しました"
+      "name": "url_direct_login",
+      "value": "この URL でログイン"
     },
     {
-      "name": "cmp_cal_adjusted_suffix",
-      "value": " · 調整済み"
+      "name": "url_match_school",
+      "value": "一致した学校：%s"
     },
     {
-      "name": "cmp_cal_alarm_suffix",
-      "value": " · アラーム試行"
+      "name": "utl_alarm_first_period_body",
+      "value": "まもなく %2$s で %1$s が始まります"
     },
     {
-      "name": "cmp_import_stats_1",
-      "value": "追加 %d、更新 %d、変更なし %d、"
+      "name": "utl_alarm_first_period_body_teacher",
+      "value": "まもなく %2$s で %1$s が始まります。担当教員：%3$s"
     },
     {
-      "name": "cmp_import_stats_2",
-      "value": "手動編集のためスキップ %d、時刻無効のためスキップ %d、"
+      "name": "utl_alarm_first_period_expired",
+      "value": "%1$s が始まりました"
     },
     {
-      "name": "cmp_import_stats_3",
-      "value": "アラームフォールバック %d、失敗 %d"
+      "name": "utl_holiday_custom_holiday",
+      "value": "カスタム休日"
     },
     {
-      "name": "calendar_permission_denied",
-      "value": "カレンダー権限が許可されていません。"
+      "name": "utl_holiday_custom_workday",
+      "value": "カスタム振替出勤日"
     },
     {
-      "name": "calendar_no_writable_calendar",
-      "value": "書き込み可能なカレンダーがありません。カレンダーアプリでアカウントまたはローカルカレンダーを有効にしてください。"
+      "name": "utl_holiday_kind_data_unavailable",
+      "value": "データ対象外"
     },
     {
-      "name": "calendar_target_label",
-      "value": "追加先カレンダー"
+      "name": "utl_holiday_kind_makeup_workday",
+      "value": "振替出勤日"
     },
     {
-      "name": "calendar_range_label",
-      "value": "追加する期間"
+      "name": "utl_holiday_kind_normal_weekday",
+      "value": "通常の平日"
     },
     {
-      "name": "calendar_range_week",
-      "value": "今後7日間"
+      "name": "utl_holiday_kind_ordinary_weekend",
+      "value": "通常の週末"
     },
     {
-      "name": "calendar_range_month",
-      "value": "今後1か月"
+      "name": "utl_holiday_kind_transfer_holiday",
+      "value": "振替休日"
     },
     {
-      "name": "calendar_range_semester",
-      "value": "今学期の残り"
+      "name": "utl_theme_preset_default",
+      "value": "デフォルトのライラック"
     },
     {
-      "name": "calendar_normal_reminder",
-      "value": "通常のカレンダー通知を追加"
+      "name": "view_cards",
+      "value": "グリッド"
     },
     {
-      "name": "calendar_minutes_before",
-      "value": "何分前"
+      "name": "view_full",
+      "value": "週表示"
     },
     {
-      "name": "calendar_first_period_alarm",
-      "value": "1限にアラーム通知を試す"
+      "name": "wc_ext_import_empty_file",
+      "value": "ファイルの内容が空です"
     },
     {
-      "name": "calendar_first_period_scope",
-      "value": "その日に1限の授業がある場合のみ設定します。1限が空きで後の授業だけの場合は設定しません。"
+      "name": "wc_ext_import_no_uri",
+      "value": "インポートするファイルのアドレスを取得できませんでした"
     },
     {
-      "name": "calendar_alarm_minutes_before",
-      "value": "1限の何分前"
+      "name": "wc_ext_import_too_large",
+      "value": "ファイルが5MBを超えています。時間割ファイルではないようです"
     },
     {
-      "name": "calendar_alarm_disclaimer",
-      "value": "実験機能です。予定を保存してもアラームが鳴るとは限りません。カレンダーアプリとアカウントに依存します。重要な授業はカレンダーで確認してください。"
-    },
-    {
-      "name": "calendar_preview_action",
-      "value": "追加内容を確認"
-    },
-    {
-      "name": "calendar_preview_count",
-      "value": "%1$d件の授業を追加します"
-    },
-    {
-      "name": "calendar_invalid_skipped",
-      "value": "時刻が無効な%1$d件は除外します"
-    },
-    {
-      "name": "calendar_more_rows",
-      "value": "ほか%1$d件"
-    },
-    {
-      "name": "calendar_second_confirm_warning",
-      "value": "時間割変更後に不要となった古い予定は自動削除されません。手動編集されていないSleepyの予定は、後から個別に削除できます。"
-    },
-    {
-      "name": "calendar_confirm_import",
-      "value": "追加を確認"
-    },
-    {
-      "name": "calendar_delete_managed",
-      "value": "Sleepyの追加分を削除（%1$d）"
-    },
-    {
-      "name": "calendar_delete_result",
-      "value": "削除%1$d、編集済みで保持%2$d、既に存在せず%3$d"
-    },
-    {
-      "name": "calendar_final_confirm_title",
-      "value": "カレンダーへの書き込みを確認"
-    },
-    {
-      "name": "calendar_final_confirm_body",
-      "value": "選択したカレンダーに授業予定を%1$d件書き込みます。古い予定は一括で自動削除されません。アカウントによって同期されます。続行しますか？"
-    },
-    {
-      "name": "calendar_final_import_action",
-      "value": "授業を追加"
-    },
-    {
-      "name": "calendar_delete_confirm_title",
-      "value": "Sleepyの追加分を削除しますか？"
-    },
-    {
-      "name": "calendar_delete_confirm_body",
-      "value": "この時間割から追加された予定を確認して削除します。手動で編集された予定は残します。"
-    },
-    {
-      "name": "calendar_delete_action",
-      "value": "追加した予定を削除"
-    },
-    {
-      "name": "cmp_source_name_fallback",
-      "value": "インポート"
-    },
-    {
-      "name": "cmp_pure_period_name_fallback",
-      "value": "インポート時刻表"
-    },
-    {
-      "name": "cmp_target_table_missing",
-      "value": "対象の時間割が見つかりません"
-    },
-    {
-      "name": "cmp_missing_node_time",
-      "value": "%d 限目の時刻が未設定です。先に時刻表を完成させてください"
-    },
-    {
-      "name": "cmp_import_sheet_title",
-      "value": "時間割インポート"
-    },
-    {
-      "name": "cmp_import_flow_hint",
-      "value": "先にプレビュー、その後インポート。時間割を一括上書きしません"
-    },
-    {
-      "name": "cmp_wakeup_hint",
-      "value": "【WakeUp時間割から】で始まる"
-    },
-    {
-      "name": "cmp_plain_format_hint",
-      "value": "1行1コース、タブ区切り"
-    },
-    {
-      "name": "cmp_period_times_title",
-      "value": "時限の時刻"
-    },
-    {
-      "name": "cmp_importing",
-      "value": "インポート中..."
-    },
-    {
-      "name": "cmp_confirm_import",
-      "value": "インポートを確認"
-    },
-    {
-      "name": "import_content_empty",
-      "value": "内容が空です"
-    },
-    {
-      "name": "import_failed",
-      "value": "インポート失敗：%1$s"
-    },
-    {
-      "name": "default_table_name",
-      "value": "デフォルト"
-    },
-    {
-      "name": "import_multi_location_warning_detail",
-      "value": "%1$sには異なる場所が%2$d件あります。インポート後は別の時限として表示されます"
-    },
-    {
-      "name": "import_start_date_required",
-      "value": "学期開始日を入力してください"
-    },
-    {
-      "name": "import_all_conflict",
-      "value": "すべて競合しています — 追加できる授業がありません"
-    },
-    {
-      "name": "import_three_layers_dropped",
-      "value": "次の日付の授業は3層以上重なるためスキップしました:%s"
-    },
-    {
-      "name": "import_three_layers_kept",
-      "value": "注意:%sには3層以上重なる授業があります。保持しました"
-    },
-    {
-      "name": "import_jw",
-      "value": "学校システムへ接続"
-    },
-    {
-      "name": "import_paste",
-      "value": "テキストを貼り付け"
-    },
-    {
-      "name": "import_paste_hint",
-      "value": "時間割テキストを貼り付け…"
-    },
-    {
-      "name": "import_preview",
-      "value": "プレビュー"
-    },
-    {
-      "name": "import_file",
-      "value": "ファイルから"
-    },
-    {
-      "name": "import_supported_formats",
-      "value": "対応形式"
-    },
-    {
-      "name": "format_json_desc",
-      "value": ".jsonファイルをエクスポート"
-    },
-    {
-      "name": "format_ics",
-      "value": "ICSカレンダー"
-    },
-    {
-      "name": "format_ics_desc",
-      "value": "学校の教務課からエクスポート可能"
-    },
-    {
-      "name": "format_csv",
-      "value": "CSVファイル"
-    },
-    {
-      "name": "format_csv_desc",
-      "value": "ヘッダー付き.csv、カンマ区切り"
-    },
-    {
-      "name": "format_html",
-      "value": "HTMLテーブル"
-    },
-    {
-      "name": "format_html_desc",
-      "value": "<table>形式、ヘッダー検出後に行ごとに解析"
-    },
-    {
-      "name": "format_plain",
-      "value": "プレーンテキスト"
-    },
-    {
-      "name": "import_preview_title",
-      "value": "インポートプレビュー"
-    },
-    {
-      "name": "import_new_table_hint",
-      "value": "（新しい時間割として作成されます）"
-    },
-    {
-      "name": "import_target_table",
-      "value": "対象：%1$s"
-    },
-    {
-      "name": "import_courses",
-      "value": "授業数"
-    },
-    {
-      "name": "import_appendable",
-      "value": "追加可能"
-    },
-    {
-      "name": "import_table_name",
-      "value": "時間割名"
-    },
-    {
-      "name": "import_start_date",
-      "value": "学期開始日"
-    },
-    {
-      "name": "import_suggestion",
-      "value": "提案"
-    },
-    {
-      "name": "import_no_conflict",
-      "value": "競合なし — 追加または上書き可能"
-    },
-    {
-      "name": "import_conflict_count",
-      "value": "%1$d 件の競合があります。新規時間割としてインポートするか、競合しない授業のみ追加することを推奨します。"
-    },
-    {
-      "name": "import_conflict_more",
-      "value": "他 %1$d 件の競合…"
-    },
-    {
-      "name": "import_warnings_title",
-      "value": "ヒント"
-    },
-    {
-      "name": "import_confirm_title",
-      "value": "インポート前の確認"
-    },
-    {
-      "name": "import_confirm_body",
-      "value": "学期開始日と時限時間を確認してください。現在の週が不正確になります。"
-    },
-    {
-      "name": "calendar_choose_target",
-      "value": "カレンダーを選択"
-    },
-    {
-      "name": "widget_create_schedule",
-      "value": "最初に時間割を作成してください"
-    },
-    {
-      "name": "notif_channel_before_class",
-      "value": "授業前リマインダー"
-    },
-    {
-      "name": "notif_daily_text_first",
-      "value": "最初の授業：%1$s %2$s @ %3$s"
-    },
-    {
-      "name": "notif_before_class_text",
-      "value": "次の授業：%1$s %2$s @ %3$s"
-    },
-    {
-      "name": "notif_before_class_text_with_teacher",
-      "value": "次の授業：%1$s %2$s @ %3$s、担当：%4$s"
-    },
-    {
-      "name": "default_course_name",
-      "value": "授業"
-    },
-    {
-      "name": "reminder_preview_date",
-      "value": "%1$s（%2$s）"
-    },
-    {
-      "name": "reminder_preview_teacher",
-      "value": "、担当：%1$s"
-    },
-    {
-      "name": "reminder_daily_preview_dynamic",
-      "value": "例：%1$s、授業は%2$dコマ。最初の授業は「%3$s」、%4$s、教室%5$s%6$s"
-    },
-    {
-      "name": "reminder_daily_preview_dynamic_no_course",
-      "value": "例：%1$s、授業はありません。"
-    },
-    {
-      "name": "reminder_before_class_preview_dynamic",
-      "value": "例：%1$s、次の授業は「%2$s」、%3$s、教室%4$s%5$s"
-    },
-    {
-      "name": "reminder_before_class_preview_dynamic_no_course",
-      "value": "例：通知対象の授業はありません。"
+      "name": "wc_ext_import_unreadable",
+      "value": "このファイルを読み取れません。アクセス権がない可能性があります"
     },
     {
       "name": "wc_generic_no_table",
@@ -3661,6 +5925,10 @@
       "value": "休み / 自習 でもOK"
     },
     {
+      "name": "wc_today_semester_out_hint",
+      "value": "学期範囲外のため、授業は参考です"
+    },
+    {
       "name": "wc_today_title_nearest_busy",
       "value": "直近の授業日 · %s"
     },
@@ -3677,920 +5945,428 @@
       "value": "直近2日"
     },
     {
-      "name": "wc_ext_import_no_uri",
-      "value": "インポートするファイルのアドレスを取得できませんでした"
+      "name": "webdav_config_forgotten",
+      "value": "この端末から WebDAV 設定を削除しました"
     },
     {
-      "name": "wc_ext_import_empty_file",
-      "value": "ファイルの内容が空です"
+      "name": "webdav_config_saved",
+      "value": "WebDAV 接続を確認し、設定を保存しました"
     },
     {
-      "name": "wc_ext_import_too_large",
-      "value": "ファイルが5MBを超えています。時間割ファイルではないようです"
+      "name": "webdav_config_title",
+      "value": "WebDAV の設定"
     },
     {
-      "name": "wc_ext_import_unreadable",
-      "value": "このファイルを読み取れません。アクセス権がない可能性があります"
+      "name": "webdav_configured_sub",
+      "value": "サーバー：%1$s"
     },
     {
-      "name": "utl_theme_preset_default",
-      "value": "デフォルトのライラック"
+      "name": "webdav_confirm_upload",
+      "value": "アップロードを確認"
     },
     {
-      "name": "theme_name_spring",
-      "value": "スプリング"
+      "name": "webdav_date_unknown",
+      "value": "不明"
     },
     {
-      "name": "theme_name_ocean",
-      "value": "オーシャン"
+      "name": "webdav_directory",
+      "value": "バックアップフォルダー"
     },
     {
-      "name": "theme_name_peach",
-      "value": "ピーチ"
+      "name": "webdav_directory_create_notice",
+      "value": "接続テスト時に、このアカウント内へ指定したフォルダーを作成することがあります。"
     },
     {
-      "name": "theme_name_slate",
-      "value": "スレート"
+      "name": "webdav_directory_hint",
+      "value": "上記の WebDAV アドレスからの相対パスです。複数階層を指定できます"
     },
     {
-      "name": "default_room",
-      "value": "教室"
+      "name": "webdav_error_authentication",
+      "value": "ユーザー名またはパスワードが拒否されました。確認して再試行してください。"
     },
     {
-      "name": "fluid_coloros_capsule",
-      "value": "%1$d分後"
+      "name": "webdav_error_configuration",
+      "value": "サーバーアドレス、バックアップ先フォルダー、ユーザー名を確認してください。"
     },
     {
-      "name": "fluid_coloros_countdown",
-      "value": "%1$d分後に開始"
+      "name": "webdav_error_forbidden",
+      "value": "このフォルダーへのアクセスが拒否されました。アカウント権限を確認してください。"
     },
     {
-      "name": "utl_alarm_first_period_expired",
-      "value": "%1$s が始まりました"
+      "name": "webdav_error_generic",
+      "value": "WebDAV 操作に失敗しました。設定を確認して再試行してください。"
     },
     {
-      "name": "utl_alarm_first_period_body",
-      "value": "まもなく %2$s で %1$s が始まります"
+      "name": "webdav_error_http_status",
+      "value": "サーバーがエラーを返しました（HTTP %1$d）。"
     },
     {
-      "name": "utl_alarm_first_period_body_teacher",
-      "value": "まもなく %2$s で %1$s が始まります。担当教員：%3$s"
+      "name": "webdav_error_https",
+      "value": "サーバーアドレスは HTTPS 必須です。"
     },
     {
-      "name": "utl_holiday_custom_holiday",
-      "value": "カスタム休日"
+      "name": "webdav_error_network",
+      "value": "サーバーに接続できません。ネットワークと HTTPS 証明書を確認してください。"
     },
     {
-      "name": "utl_holiday_custom_workday",
-      "value": "カスタム振替出勤日"
+      "name": "webdav_error_response",
+      "value": "サーバーが返した WebDAV データを解釈できませんでした。"
     },
     {
-      "name": "utl_holiday_kind_transfer_holiday",
-      "value": "振替休日"
+      "name": "webdav_error_too_large",
+      "value": "バックアップファイルが 100 MB の上限を超えています。"
     },
     {
-      "name": "utl_holiday_kind_makeup_workday",
-      "value": "振替出勤日"
+      "name": "webdav_forget_configuration",
+      "value": "この端末から設定を削除"
     },
     {
-      "name": "utl_holiday_kind_ordinary_weekend",
-      "value": "通常の週末"
+      "name": "webdav_forget_title",
+      "value": "WebDAV 設定を削除しますか？"
     },
     {
-      "name": "utl_holiday_kind_data_unavailable",
-      "value": "データ対象外"
+      "name": "webdav_forget_warning",
+      "value": "サーバーアドレスと保存済みパスワードをこの端末から削除します。サーバー上のバックアップは削除されません。"
     },
     {
-      "name": "utl_holiday_kind_normal_weekday",
-      "value": "通常の平日"
+      "name": "webdav_password",
+      "value": "パスワード（任意）"
     },
     {
-      "name": "jwx_ucas_unsupported_charset",
-      "value": "未対応の応答文字セット: %s"
+      "name": "webdav_password_hide",
+      "value": "パスワードを隠す"
     },
     {
-      "name": "jwx_wakeup_segment_json_invalid",
-      "value": "WakeUP 共有データのセグメントの JSON 型が無効です。"
+      "name": "webdav_password_keep_hint",
+      "value": "空欄の場合、保存済みのパスワードを保持します。消去するには設定を削除してください。"
     },
     {
-      "name": "jwb_json_not_object",
-      "value": "JSONオブジェクトではありません"
+      "name": "webdav_password_optional_hint",
+      "value": "認証が不要なサーバーでは空欄にできます"
     },
     {
-      "name": "jwb_json_not_array",
-      "value": "JSON配列ではありません"
+      "name": "webdav_password_reentry_notice",
+      "value": "保存済みのパスワードを復号できませんでした。再入力してから接続をテストしてください。"
     },
     {
-      "name": "jwb_json_missing_field",
-      "value": "フィールドがありません: "
+      "name": "webdav_password_show",
+      "value": "パスワードを表示"
     },
     {
-      "name": "day_short_1",
-      "value": "月"
+      "name": "webdav_privacy_notice",
+      "value": "アップロードを押したときだけ HTTPS で送信します。バックアップファイル自体は暗号化されていないため、サーバー管理者が内容を読める場合があります。パスワードはこの端末の Android Keystore で暗号化して保存し、バックアップには含めません。"
     },
     {
-      "name": "day_short_2",
-      "value": "火"
+      "name": "webdav_remote_empty",
+      "value": "このサーバーフォルダーに .sleepybackup ファイルはありません"
     },
     {
-      "name": "day_short_3",
-      "value": "水"
+      "name": "webdav_remote_file_detail",
+      "value": "更新日時：%1$s · サイズ：%2$s"
     },
     {
-      "name": "day_short_4",
-      "value": "木"
+      "name": "webdav_remote_title",
+      "value": "リモートバックアップを選択"
     },
     {
-      "name": "day_short_5",
-      "value": "金"
+      "name": "webdav_restore",
+      "value": "サーバー上のバックアップから復元"
     },
     {
-      "name": "day_short_6",
-      "value": "土"
+      "name": "webdav_section_sub",
+      "value": "任意：自分の WebDAV サーバーにバックアップできます"
     },
     {
-      "name": "day_short_7",
-      "value": "日"
+      "name": "webdav_section_title",
+      "value": "WebDAV バックアップ"
     },
     {
-      "name": "sw_agenda_date_full",
-      "value": "%1$s年%2$s月%3$s日%4$s"
+      "name": "webdav_server_url",
+      "value": "HTTPS WebDAV アドレス"
     },
     {
-      "name": "occurrence_destination_title",
-      "value": "今回の授業の配置を選択"
+      "name": "webdav_test_and_save",
+      "value": "接続をテストして保存"
     },
     {
-      "name": "occurrence_destination_message",
-      "value": "%1$s · %2$s\\nこの日は %3$s の時間割に振り替えられ、通常の授業は表示されません。既定では振替設定に従います。"
+      "name": "webdav_testing",
+      "value": "テスト中"
     },
     {
-      "name": "occurrence_follow_transfer",
-      "value": "振替設定に従う"
+      "name": "webdav_upload",
+      "value": "すべてのデータをバックアップ"
     },
     {
-      "name": "occurrence_direct",
-      "value": "当日に直接配置"
+      "name": "webdav_upload_confirm_target",
+      "value": "バックアップの送信先：%1$s/%2$s"
     },
     {
-      "name": "occurrence_overwritten_title",
-      "value": "振替によりこの授業は表示されません"
+      "name": "webdav_upload_confirm_title",
+      "value": "完全バックアップをアップロードしますか？"
     },
     {
-      "name": "occurrence_overwritten_message",
-      "value": "%1$s · %2$s\\nこの日は %3$s の時間割に振り替えられます。当日に直接配置した授業は振替によって隠され、当日の時間割に表示されません。授業の記録は保存され、振替を解除すると表示されます。それでも直接配置しますか？"
+      "name": "webdav_upload_done",
+      "value": "アップロード済み：%1$s"
     },
     {
-      "name": "occurrence_direct_anyway",
-      "value": "それでも直接配置"
+      "name": "webdav_username",
+      "value": "ユーザー名（任意）"
     },
     {
-      "name": "occurrence_transfer_title",
-      "value": "授業は振替先に移動します"
-    },
-    {
-      "name": "occurrence_transfer_message",
-      "value": "%1$s · %2$s\\nこの日の授業は %3$s に移動します。"
-    },
-    {
-      "name": "occurrence_continue",
-      "value": "続行"
-    },
-    {
-      "name": "occurrence_invalid_date",
-      "value": "現在の学期内の日付を選択してください。"
-    },
-    {
-      "name": "occurrence_transfer_changed",
-      "value": "振替設定が変更されました。閉じて授業を選び直してください。"
-    },
-    {
-      "name": "calendar_apply_transfers",
-      "value": "この時間割の振替設定を適用"
-    },
-    {
-      "name": "holiday_makeup_title",
-      "value": "振替出勤日の授業曜日"
-    },
-    {
-      "name": "holiday_makeup_subtitle",
-      "value": "時間割ごとに設定します。未設定の振替出勤日はその曜日自体の時間割を表示し、自動で推測しません。"
-    },
-    {
-      "name": "holiday_makeup_no_table",
-      "value": "設定の前に時間割を作成してください"
-    },
-    {
-      "name": "holiday_mapping_explanation",
-      "value": "未設定の法定祝日は法定祝日として扱われます。振替設定は現在の時間割だけに適用され、振替出勤日はデータに基づきます。設定は授業の参照元と4つの通知経路（毎日の概要、授業前通知、Fluid Cloud、自動DND）に反映されます。特別な学校行事がなければ、通常は設定不要です。"
-    },
-    {
-      "name": "holiday_makeup_unset",
-      "value": "なし"
-    },
-    {
-      "name": "holiday_transfer_pick_other",
-      "value": "その他の日付…"
-    },
-    {
-      "name": "holiday_transfer_orphan_title",
-      "value": "無効な振替設定"
-    },
-    {
-      "name": "holiday_transfer_orphan_hint",
-      "value": "対応する休日が存在しなくなりました（年切り替えや期間削除の残り）。手動で削除できます。"
-    },
-    {
-      "name": "holiday_transfer_clear",
-      "value": "削除"
-    },
-    {
-      "name": "location_permission_reason",
-      "value": "「定位」をタップしたときに同じ都市の学校を検索するために使います。座標は保存されず、第三者に送信されません。"
-    },
-    {
-      "name": "export_share_title",
-      "value": "共有テキスト"
-    },
-    {
-      "name": "export_share_subtitle",
-      "value": "短いテキスト形式、チャットツールに貼り付け可能"
-    },
-    {
-      "name": "meeting_slots_sub",
-      "value": "任意の数の時限を追加できます。各時限で複数の曜日を選択可能"
-    },
-    {
-      "name": "slot_summary_week_single",
-      "value": "第%1$d週"
-    },
-    {
-      "name": "slot_summary_week_range",
-      "value": "第%1$d～%2$d週"
-    },
-    {
-      "name": "slot_summary_period_single",
-      "value": "%1$d限"
-    },
-    {
-      "name": "slot_summary_period_range",
-      "value": "%1$d～%2$d限（全%3$d限）"
-    },
-    {
-      "name": "slot_summary_time_range",
-      "value": "%1$s～%2$s"
-    },
-    {
-      "name": "slot_summary_teacher",
-      "value": "担当：%1$s"
-    },
-    {
-      "name": "slot_summary_room",
-      "value": "教室：%1$s"
-    },
-    {
-      "name": "slot_week_order",
-      "value": "コマ %1$d の開始週は終了週より後にはできません"
-    },
-    {
-      "name": "slot_step_exceeds_max",
-      "value": "スロット %1$d の %2$d-%3$d 時限は時間割の最大時限（%4$d）を超えています"
-    },
-    {
-      "name": "select_at_least_one_day",
-      "value": "少なくとも1日選択してください"
-    },
-    {
-      "name": "apply_to_all_slots",
-      "value": "すべてのコマに適用"
-    },
-    {
-      "name": "week_every",
-      "value": "毎週"
-    },
-    {
-      "name": "week_odd",
-      "value": "奇数週"
-    },
-    {
-      "name": "week_even",
-      "value": "偶数週"
+      "name": "webdav_working",
+      "value": "処理中"
     },
     {
       "name": "week_custom",
       "value": "週指定"
     },
     {
-      "name": "course_name_exists",
-      "value": "同じ名前の授業がすでにあります。どうしますか？"
+      "name": "week_even",
+      "value": "偶数週"
     },
     {
-      "name": "course_name_rename",
-      "value": "名前を変更"
+      "name": "week_every",
+      "value": "毎週"
     },
     {
-      "name": "course_name_modify_existing",
-      "value": "既存の授業を編集"
+      "name": "week_must_be_positive",
+      "value": "週は0より大きくなければなりません"
     },
     {
-      "name": "irregular_options_section",
-      "value": "詳細設定"
+      "name": "week_odd",
+      "value": "奇数週"
     },
     {
-      "name": "irregular_options_section_sub",
-      "value": "端の枠 / 時刻の上書きなど特殊な設定。通常の授業では開く必要なし"
+      "name": "week_pick_summary",
+      "value": "%1$d 週を選択済み"
     },
     {
-      "name": "irregular_time_format",
-      "value": "通常外の時刻は HH:mm 形式で入力してください"
+      "name": "week_range",
+      "value": "週の範囲"
     },
     {
-      "name": "irregular_time_order",
-      "value": "開始時刻は終了時刻より前にしてください"
+      "name": "week_range_sub",
+      "value": "コマのデフォルト週範囲。「すべてのコマに適用」で一括上書きできます"
     },
     {
-      "name": "irregular_node_required",
-      "value": "ブロック %1$d の非定期時限が無効です。選び直してください"
+      "name": "widget_add_unsupported_hint",
+      "value": "このランチャーはクイック追加に対応していません。ホーム画面を長押し → ウィジェット → Sleepy を選択してください。"
     },
     {
-      "name": "irregular_node_switch",
-      "value": "非定期時限"
+      "name": "widget_create_schedule",
+      "value": "最初に時間割を作成してください"
     },
     {
-      "name": "irregular_node_switch_sub",
-      "value": "標準グリッド外の枠にバインド（0 限 / -1 限 / N+1 限）"
+      "name": "widget_edit_compact_title",
+      "value": "3日間ウィンドウ"
     },
     {
-      "name": "irregular_time_switch",
-      "value": "非定期時刻"
+      "name": "widget_edit_compact_today_first",
+      "value": "今日を1番目に"
     },
     {
-      "name": "irregular_time_switch_sub",
-      "value": "このブロックだけ開始・終了を上書き。枠の時間帯外でも可"
+      "name": "widget_edit_compact_today_second",
+      "value": "今日を2番目に"
     },
     {
-      "name": "irregular_node_pick",
-      "value": "時限を選択"
+      "name": "widget_edit_default_label",
+      "value": "デフォルト（現在の時間割に従う）"
     },
     {
-      "name": "irregular_node_new",
-      "value": "%1$d 限（新規）"
+      "name": "widget_edit_scroll_subtitle",
+      "value": "既定は固定ウィンドウで全メーカーのホーム画面に対応。有効にすると超過分をスクロールできます（実験的）"
     },
     {
-      "name": "irregular_node_new_title",
-      "value": "新規 %1$d 限"
+      "name": "widget_edit_section_alias",
+      "value": "科目名の表示"
     },
     {
-      "name": "irregular_slot_edit_title",
-      "value": "%1$d 限の既定時刻を編集"
+      "name": "widget_edit_section_schedule",
+      "value": "表示する時間割"
     },
     {
-      "name": "irregular_duration_label",
-      "value": "連続時間（分）"
+      "name": "widget_edit_section_scroll",
+      "value": "スクロール"
     },
     {
-      "name": "edge_node_label",
-      "value": "%1$d 限"
+      "name": "widget_edit_title",
+      "value": "ウィジェットを編集"
     },
     {
-      "name": "edge_node_range",
-      "value": "%1$d 限 %2$s – %3$s"
+      "name": "widget_gallery_title",
+      "value": "ウィジェットを追加"
     },
     {
-      "name": "edge_insert_start_label",
-      "value": "開始時刻"
+      "name": "widget_manage_empty_v2",
+      "value": "右上の＋からウィジェットを追加できます。クイック追加非対応のランチャーでは、ホーム画面を長押し → ウィジェット → Sleepy を選択してください。"
     },
     {
-      "name": "edge_insert_end_label",
-      "value": "終了時刻"
+      "name": "widget_manage_entry",
+      "value": "ウィジェットを追加・管理"
     },
     {
-      "name": "edge_insert_ok",
-      "value": "追加"
+      "name": "widget_manage_title",
+      "value": "ウィジェットを追加・管理"
     },
     {
-      "name": "occurrence_fixed_single_day",
-      "value": "日付を指定した授業枠は1日のみ設定できます。繰り返す授業には別の枠を追加してください。"
+      "name": "widget_multi_size_suffix",
+      "value": "%1$s（複数サイズ）"
     },
     {
-      "name": "reminder_mode_label",
-      "value": "リマインダー形態"
+      "name": "widget_scroll_dialog_body",
+      "value": "スクロールはシステムのウィジェットサービスに依存するため、一部のメーカー ROM（Xiaomi、vivo など）では空白表示・動作の重さ・更新不能が起こる可能性があります。異常が起きたらこのスイッチをオフにして固定ウィンドウに戻してください。"
     },
     {
-      "name": "reminder_mode_banner",
-      "value": "バナー"
+      "name": "widget_scroll_dialog_cancel",
+      "value": "キャンセル"
     },
     {
-      "name": "reminder_mode_fluid",
-      "value": "リアルタイムカード"
+      "name": "widget_scroll_dialog_confirm",
+      "value": "実験的に有効にする"
     },
     {
-      "name": "reminder_mode_banner_sub",
-      "value": "通知バーに表示する通常のスワイプ削除可能バナー。ウェアラブル同期に影響なし"
+      "name": "widget_scroll_dialog_title",
+      "value": "強制スクロールを有効にしますか（実験的）？"
     },
     {
-      "name": "reminder_fluid_field_countdown",
-      "value": "カウントダウン"
+      "name": "widget_today_label",
+      "value": "今日の授業"
     },
     {
-      "name": "reminder_mode_fluid_sub",
-      "value": "対応するデバイスでリアルタイム授業カードを表示。非対応の場合は表示されないことがあります"
+      "name": "widget_today_small_label",
+      "value": "今日 · 小"
     },
     {
-      "name": "reminder_experimental_tag",
-      "value": "実験"
+      "name": "widget_today_wide_label",
+      "value": "今日 · 中"
     },
     {
-      "name": "settings_reminder_test_compatibility",
-      "value": "テストと互換性"
+      "name": "widget_twoday_label",
+      "value": "直近2日"
     },
     {
-      "name": "reminder_fluid_test_button",
-      "value": "ライブ更新テスト"
+      "name": "widget_twoday_small_label",
+      "value": "直近2日 · 小"
     },
     {
-      "name": "reminder_fluid_test_status_casting",
-      "value": "投影中"
+      "name": "widget_twoday_wide_label",
+      "value": "2日間 · 中"
     },
     {
-      "name": "reminder_fluid_test_stop_button",
-      "value": "投影を終了"
+      "name": "widget_week_grid_horizontal_label",
+      "value": "週間時間割・横向き3日間・4×2"
     },
     {
-      "name": "reminder_fluid_test_stop_failed",
-      "value": "ライブ更新テストの停止に失敗しました。もう一度お試しください。"
+      "name": "widget_week_grid_label",
+      "value": "今週の時間割（グリッド）"
     },
     {
-      "name": "reminder_fluid_gate_title",
-      "value": "配信前の権限チェック"
+      "name": "widget_week_grid_small_label",
+      "value": "今週の時間割（グリッド）· 小"
     },
     {
-      "name": "reminder_fluid_gate_message",
-      "value": "以下の条件が未充足のため、配信してもライブカードが表示されない可能性があります："
+      "name": "widget_week_grid_vertical_label",
+      "value": "週間時間割・縦向き7日間・4×2"
     },
     {
-      "name": "reminder_fluid_gate_notification",
-      "value": "通知権限が許可されていません"
+      "name": "widget_week_list_label",
+      "value": "今週の時間割（リスト）"
     },
     {
-      "name": "reminder_fluid_gate_vendor",
-      "value": "ベンダーライブカード機能に異常"
+      "name": "widget_week_list_small_label",
+      "value": "今週の時間割（リスト）· 小"
     },
     {
-      "name": "reminder_fluid_gate_cast_anyway",
-      "value": "それでも配信"
+      "name": "widget_week_list_wide_label",
+      "value": "週リスト · 中"
     },
     {
-      "name": "reminder_fluid_test_course",
-      "value": "テスト授業"
+      "name": "widget_week_view_label",
+      "value": "今週の時間割（ビュー）"
     },
     {
-      "name": "reminder_fluid_test_room",
-      "value": "テスト教室"
+      "name": "widget_week_view_small_label",
+      "value": "今週の時間割（ビュー）· 小"
     },
     {
-      "name": "pg_transfer_no_reminder",
-      "value": "振替休日はリマインドしない"
+      "name": "widget_wide_grid_empty",
+      "value": "プレビュー期間に授業はありません"
     },
     {
-      "name": "pg_transfer_no_reminder_sub",
-      "value": "土日に落ちる法定祝日(時間割の振替マッピングで判定)"
+      "name": "widget_wide_grid_horizontal",
+      "value": "横向きの3日間・日ごとに移動"
     },
     {
-      "name": "format_wakeup_json",
-      "value": "WakeUp JSON"
+      "name": "widget_wide_grid_left",
+      "value": "曜日ラベルを左側に表示"
     },
     {
-      "name": "format_help_spec",
-      "value": "識別条件"
+      "name": "widget_wide_grid_preview",
+      "value": "ウィジェットのプレビュー"
     },
     {
-      "name": "format_help_example",
-      "value": "例"
+      "name": "widget_wide_grid_preview_error",
+      "value": "プレビューを読み込めませんでした。戻ってもう一度お試しください。"
     },
     {
-      "name": "format_help_close",
-      "value": "閉じる"
+      "name": "widget_wide_grid_right",
+      "value": "曜日ラベルを右側に表示"
     },
     {
-      "name": "format_detail_content_desc",
-      "value": "フォーマットの詳細を見る"
+      "name": "widget_wide_grid_unavailable",
+      "value": "このウィジェットは削除されたか利用できません"
     },
     {
-      "name": "copy_prompt",
-      "value": "プロンプトをコピー"
+      "name": "widget_wide_grid_vertical",
+      "value": "縦向きの7日間・時限ごとに移動"
     },
     {
-      "name": "ai_prompt_title",
-      "value": "AIにスクショを変換させる（Sleepyネイティブ形式）"
+      "name": "jw_diag_exporting",
+      "value": "診断パッケージを生成中…"
     },
     {
-      "name": "ai_prompt_hint",
-      "value": "下のプロンプトをコピーして Doubao・ChatGPT などの AI に送り、時間割のスクリーンショットも一緒に送ってください。AI は #sleepy-v1 形式のテキストを出力するので、全体をコピーして上の入力欄に貼り付けるとインポートできます。"
+      "name": "jw_diag_progress_step",
+      "value": "ステップ %1$d / %2$d"
     },
     {
-      "name": "ai_prompt_text",
-      "value": "タスク：これから送る時間割のスクリーンショット（またはファイル内容）を、sleepy-v1 プレーンテキスト形式に変換して出力してください。変換結果以外は一切出力しないこと（説明・挨拶・Markdownコードフェンス禁止）。出力の1行目は必ず #sleepy-v1。\n\n========== 一、書式ルール ==========\n\n1行目は必ず：#sleepy-v1\n\n2行目以降は1行1レコード、列は縦棒 | で区切る。行は3種類：\n\n1. T 行（テーブル情報、省略可、最大1行）：\nTテーブル名|学期開始日|総週数|1日のコマ数\n· 開始日の形式は YYYY-MM-DD、第1週の月曜日であること\n· 時間割に明記されている項目のみ記入し、無い項目は空のまま。値がある列まで書けばOK（例：T|2026-03-02）\n· 時間割に全く言及がなければ T 行自体を出力しない。推測禁止\n\n2. N 行（各コマの開始・終了時刻、省略可、1コマ1行）：\nN番号|開始時刻|終了時刻\n· 例：N3|10:00|10:45\n· 時間割に時限表が明記されている場合のみ出力。時刻は24時間制 HH:mm（8:00 は 08:00 と書く）\n· 時限表がなければ N 行は一切出力しない\n\n3. C 行（科目、本体、1時限1行）：\nC科目名|曜日|コマ|週|教員|教室|色|備考|時刻|グループ\n常に10列・縦棒9個。空の列は空のまま、ただし縦棒は省略しない。各列の規則：\n  第1列 科目名：時間割の原文を一字一句そのまま写す（言語不問）\n  第2列 曜日：月〜日 = 1 2 3 4 5 6 7\n  第3列 コマ：3-4時限なら 3-4、単一時限は 6\n  第4列 週：「二、週のルール」参照\n  第5列 教員：時間割にあればそのまま、無ければ空\n  第6列 教室：同上\n  第7列 色：常に空\n  第8列 備考：時間割に備考があれば記入、無ければ空\n  第9列 時刻：時間割が科目ごとに具体的時刻（夜間授業などの非標準時刻）を明記する場合のみ HH:mm-HH:mm。この時刻は科目固有の開始・終了時刻であり、共通の N 行にはしません。無ければ空\n  第10列 グループ：常に空\n\n========== 二、週のルール ==========\n\n各科目の開催週集合を抽出し、順に判定：\n1. 連続範囲かつ奇数・偶数の制約なし → S-E（例：1-16）\n2. 範囲内すべて奇数週（「奇数週」の表記）→ S-E单（例：1-15单）\n3. 範囲内すべて偶数週（「偶数週」の表記）→ S-E双（例：2-16双）\n4. 飛び飛びの週（例：1-8週、10週、12-16週）→ 連続する区間ごとに分割し、それぞれ独立した C 行に。他の列はそのままコピー：\n   · 全週の連続区間 → S-E（例：1-8、12-16）\n   · 孤立した単週 → S定（例：10定）\n   · 純奇数の連続 → S-E单、純偶数の連続 → S-E双\n   · 連続でなく純奇偶でもない → S-E定（例：6,7週 → 6-7定）\n5. 週の記載がなければ 1-16\n\n========== 三、抽出ルール ==========\n\n· 同じ科目が1週間に複数回（別日・別コマ）→ 複数の C 行、1時限1行。1行にまとめない\n· コマ番号は時間割の「X時限」から読む。時限がなく時刻のみなら、重複しない時間帯を朝から 1, 2, 3… と採番し、対応する N 行も出力\n· 科目名・教員・教室は原文のまま。テキストに | \\ \" &lt; { ( が含まれる場合は各文字の前に \\ を付ける。文中の改行は \n の2文字、タブは \t\n· 時間割に無い情報はすべて空。教員・教室・時刻・週を捏造しないこと\n\n========== 四、出力セルフチェック（心中で確認。出力しない） ==========\n\n· 1行目が #sleepy-v1 で、他に余計な文字が一切ない\n· 各 C 行は正確に縦棒9個・10列\n· 曜日は 1-7 の数字。時刻は時が2桁（8:00 でなく 08:00）\n· 週の列は S-E、S-E单、S-E双、S-E定、S定 の5形態のみ\n· 科目名は時間割の原文と一致。捏造なし\n\n========== 五、出力例 ==========\n\n#sleepy-v1\nT|2026-03-02\nN1|08:00|08:45\nN2|08:55|09:40\nN3|10:00|10:45\nN4|10:55|11:40\nN5|14:00|14:45\nN6|14:55|15:40\nN7|16:00|16:45\nN8|16:55|17:40\nN9|19:00|19:45\nN10|19:55|20:40\nC高等数学A|1|1-2|1-16|张三|A101||||\nC高等数学A|3|3-4|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC数据结构|4|3-4|2-16双|王五|C302||||\nC体育|4|5-6|3-4定||||||\nCJava实战|3|9-10|1-16||机房|||19:00-21:30|\nC影视鉴赏|7|6|10-16双||||||\nC形势与政策|5|8-9|1-8||||||\nC形势与政策|5|8-9|12-16||||||"
+      "name": "jw_diag_progress_percent",
+      "value": "%1$d%%"
     },
     {
-      "name": "format_wakeup_share_when",
-      "value": "WakeUp アプリからの乗り換え。WakeUp の「コース共有」で生成されたテキスト全体をそのまま貼り付け。"
+      "name": "jw_diag_stage_dom_inventory",
+      "value": "DOM 操作要素を取得中…"
     },
     {
-      "name": "format_wakeup_json_when",
-      "value": "WakeUp がエクスポートした .json ファイルの中身、または同じ構造で自分で書いた JSON。"
+      "name": "jw_diag_stage_storage",
+      "value": "Web Storage を取得中…"
     },
     {
-      "name": "format_ics_when",
-      "value": "学校システムや WakeUp がエクスポートしたカレンダーファイル（.ics）。「ファイルからインポート」で選ぶか、ファイルマネージャーでタップして Sleepy を選択、またはテキストエディタで開いて全て貼り付け。"
+      "name": "jw_diag_stage_links",
+      "value": "リンクと選択肢を取得中…"
     },
     {
-      "name": "format_csv_when",
-      "value": "教務課からエクスポートされた表、または Excel で「CSV (カンマ区切り)」として保存した内容。"
+      "name": "jw_diag_stage_network_snapshot",
+      "value": "通信スナップショットを取得中…"
     },
     {
-      "name": "format_html_when",
-      "value": "時間割ページを .html として保存したもの、コピーしたテーブルのソース、またはファイルマネージャーで .html をタップして Sleepy を選択。"
+      "name": "jw_diag_stage_network_replay",
+      "value": "通信をリプレイ中（≤30秒）…"
     },
     {
-      "name": "format_plain_when",
-      "value": "Sleepyネイティブ形式（sleepy-v1）：コンパクトで整然、寛容性が高い。手入力にも、AI によるスクショ変換（下のプロンプト参照）にも最適。旧のタブ区切り形式（科目名 教員 教室 曜日 コマ 週 種別、続けて開始・終了時刻も指定可）も引き続きインポート可能。"
+      "name": "jw_diag_stage_resource_replay",
+      "value": "リソースを再取得中（≤16秒）…"
     },
     {
-      "name": "format_wakeup_share_example",
-      "value": "【来自WakeUp课程表】\n课程分享:\n{\"name\":\"My table\",\"startDate\":\"2026-09-07\",\"courseDetailJson\":\"%5B%7B%22name%22…%5D\"}"
+      "name": "jw_diag_stage_cookies",
+      "value": "Cookie 全量を取得中…"
     },
     {
-      "name": "format_wakeup_json_example",
-      "value": "{\n  \"name\": \"My table\",\n  \"startDate\": \"2026-09-07\",\n  \"courses\": [\n    {\"name\":\"Calculus\",\"teacher\":\"John\",\"position\":\"A101\",\"day\":1,\"startNode\":1,\"step\":2,\"startWeek\":1,\"endWeek\":16,\"type\":0}\n  ]\n}"
+      "name": "jw_diag_stage_zip",
+      "value": "診断パッケージを生成中…"
     },
     {
-      "name": "format_ics_example",
-      "value": "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Calculus\nLOCATION:A101\nDESCRIPTION:第1 - 2節\\nA101\\nJohn\nDTSTART:20260907T010000Z\nDTEND:20260907T015500Z\nRRULE:FREQ=WEEKLY;UNTIL=20261227T010000Z\nEND:VEVENT\nEND:VCALENDAR"
-    },
-    {
-      "name": "format_csv_example",
-      "value": "course,teacher,room,weekday,period,weeks,type,start time,end time,custom time\nCalculus,John,A101,Monday,1-2,1-16,weekly,08:00,08:45,\nEvening class,Mary,C301,3,11-12,1-16,weekly,20:50,22:00,yes\nEnglish,Lee,B202,3,3-4,1-16,odd,,,"
-    },
-    {
-      "name": "format_html_example",
-      "value": "<table>\n<tr><td>course</td><td>teacher</td><td>room</td><td>weekday</td><td>period</td><td>weeks</td><td>start time</td><td>end time</td><td>custom time</td></tr>\n<tr><td>Calculus</td><td>John</td><td>A101</td><td>1</td><td>1-2</td><td>1-16</td><td>08:00</td><td>08:45</td><td></td></tr>\n<tr><td>Evening class</td><td>Mary</td><td>C301</td><td>3</td><td>11-12</td><td>1-16</td><td>20:50</td><td>22:00</td><td>yes</td></tr>\n</table>"
-    },
-    {
-      "name": "format_plain_example",
-      "value": "#sleepy-v1\nT私の時間割|2026-03-02|20|12\nNd\nC高等数学A|1|1-2|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC体育|4|5-6|3-4定||||||\nC晚课|3|11-12|1-16|李四|C301|||20:50-22:00|\nC影视鉴赏|7|6|10-16双||||||"
-    },
-    {
-      "name": "import_drafts",
-      "value": "インポート下書き"
-    },
-    {
-      "name": "import_drafts_empty",
-      "value": "保存されたインポート下書きはありません"
-    },
-    {
-      "name": "import_draft_restore",
-      "value": "下書きを復元"
-    },
-    {
-      "name": "import_draft_delete",
-      "value": "下書きを削除"
-    },
-    {
-      "name": "import_draft_saved_at",
-      "value": "保存日時: %1$s"
-    },
-    {
-      "name": "jw_import_exit_title",
-      "value": "インポートを終了しますか？"
-    },
-    {
-      "name": "jw_import_exit_message",
-      "value": "インポートはまだ完了していません。下書きを保存して後で続行できます。"
-    },
-    {
-      "name": "jw_import_exit_continue",
-      "value": "続ける"
-    },
-    {
-      "name": "jw_import_exit_keep_draft",
-      "value": "下書き保存"
-    },
-    {
-      "name": "jw_import_exit_delete_draft",
-      "value": "下書き削除"
-    },
-    {
-      "name": "settings_conflict_style",
-      "value": "コマの重なり表示"
-    },
-    {
-      "name": "settings_conflict_stack",
-      "value": "重ねてずらして表示"
-    },
-    {
-      "name": "settings_conflict_fold",
-      "value": "折り返しマーク"
-    },
-    {
-      "name": "settings_conflict_rail",
-      "value": "サイドレール"
-    },
-    {
-      "name": "settings_conflict_stack_inset",
-      "value": "重ねのずらし幅"
-    },
-    {
-      "name": "settings_conflict_rail_inset",
-      "value": "右端の余白"
-    },
-    {
-      "name": "settings_conflict_fold_size",
-      "value": "折り返しの大きさ"
-    },
-    {
-      "name": "period_table_delete_blocked",
-      "value": "まだ %1$d 個の時間割がこの設定を使っています"
-    },
-    {
-      "name": "holiday_data_source",
-      "value": "データソース"
-    },
-    {
-      "name": "holiday_source_label",
-      "value": "unpkg.com/holiday-calendar · CN"
-    },
-    {
-      "name": "holiday_data_refresh",
-      "value": "データを更新"
-    },
-    {
-      "name": "holiday_data_failed",
-      "value": "祝日・振替出勤日データの取得に失敗しました。ネットワークを確認して再試行してください"
-    },
-    {
-      "name": "holiday_data_empty",
-      "value": "この年の祝日・振替出勤日データはありません"
-    },
-    {
-      "name": "settings_holiday_dates",
-      "value": "日付の管理"
-    },
-    {
-      "name": "settings_holiday_dates_scope",
-      "value": "日付の範囲はすべての時間割で共有されます。振替の設定は上で選択した時間割にのみ適用されます。"
-    },
-    {
-      "name": "holiday_removed_section",
-      "value": "削除済み"
-    },
-    {
-      "name": "holiday_add_entry",
-      "value": "カスタム日付を追加"
-    },
-    {
-      "name": "holiday_add_title",
-      "value": "カスタム日付を追加"
-    },
-    {
-      "name": "holiday_edit_title",
-      "value": "カスタム日付を編集"
-    },
-    {
-      "name": "holiday_name_label",
-      "value": "名前"
-    },
-    {
-      "name": "holiday_name_label_date",
-      "value": "開始日"
-    },
-    {
-      "name": "holiday_name_label_end",
-      "value": "終了日"
-    },
-    {
-      "name": "holiday_date_invalid",
-      "value": "日付が無効、または終了日が開始日より前です"
-    },
-    {
-      "name": "holiday_transfer_edit_segment",
-      "value": "この期間を編集"
-    },
-    {
-      "name": "holiday_delete_range",
-      "value": "削除"
-    },
-    {
-      "name": "all_tables_duplicate",
-      "value": "複製を作成"
-    },
-    {
-      "name": "pg_wide_label_section",
-      "value": "ワイドカードのラベル側"
-    },
-    {
-      "name": "pg_wide_label_section_sub",
-      "value": "横並びワイドカードの日付ラベル列の位置"
-    },
-    {
-      "name": "pg_wide_label_left",
-      "value": "左"
-    },
-    {
-      "name": "pg_wide_label_right",
-      "value": "右"
-    },
-    {
-      "name": "jw_err_cross_domain_iframe",
-      "value": "クロスオリジンのフレームを検出したため時間割を読み込めません（%1$s）。キャンパス網/VPN で直接時間割ページを開いてから再試行してください"
-    },
-    {
-      "name": "jw_err_container_empty_after_delay",
-      "value": "時間割領域は見つかりましたが、まだ読み込み中です。時間割が完全に表示されてから「このページをインポート」をもう一度タップしてください"
-    },
-    {
-      "name": "jw_err_iframe_nav_pending",
-      "value": "時間割フレームがまだ読み込みを開始していません。時間割が完全に表示されてから「このページをインポート」をもう一度タップしてください"
-    },
-    {
-      "name": "jw_err_wrong_page",
-      "value": "このページは時間割ページではありません。ログインして個人時間割を開いてください"
-    },
-    {
-      "name": "jw_err_ucas_sep_portal",
-      "value": "まだ UCAS SEP ポータルページにいます。ログイン後、アプリ一覧から「履修登録システム」を開き、時間割ページでインポートしてください"
-    },
-    {
-      "name": "jw_err_session_expired",
-      "value": "セッションが期限切れです。ページで再度ログインしてから「このページをインポート」をタップしてください"
-    },
-    {
-      "name": "jw_err_empty_semester",
-      "value": "今学期の授業はありません。正しい学期を選択したか確認してください。画像形式の時間割はインポートできません"
-    },
-    {
-      "name": "jw_err_thu_course_page",
-      "value": "清華大学の「全体時間割」の授業スクリプトが見つかりません。ログインし、全体時間割を開いて学期を選び、再度取り込んでください。"
-    },
-    {
-      "name": "smart_period_invalid_start",
-      "value": "最初の時限の開始は 00:00～23:59 にしてください。この変更は適用されませんでした。"
-    },
-    {
-      "name": "smart_period_invalid_count",
-      "value": "当日中に収まる 1～1439 時限を指定してください。この変更は適用されませんでした。"
-    },
-    {
-      "name": "smart_period_invalid_duration",
-      "value": "授業時間は 1 分以上、休憩は 0 分以上にしてください。この変更は適用されませんでした。"
-    },
-    {
-      "name": "smart_period_exceeds_day",
-      "value": "授業と休憩は当日の 23:59 までに終了する必要があります。この変更は適用されませんでした。時限数・授業時間・休憩時間を減らしてください。"
-    },
-    {
-      "name": "duration_assign_hint",
-      "value": "時限割り当て（タップで切替）"
-    },
-    {
-      "name": "short_duration",
-      "value": "短時間"
-    },
-    {
-      "name": "long_duration",
-      "value": "長時間"
-    },
-    {
-      "name": "duration_min_one_period",
-      "value": "時限を割り当てるには最低1時限必要"
-    },
-    {
-      "name": "duration_period_n",
-      "value": "%1$d分 %2$s"
-    },
-    {
-      "name": "empty_placeholder",
-      "value": "(空)"
-    },
-    {
-      "name": "break_continuous_n",
-      "value": "  ↓ %1$d分 %2$s"
-    },
-    {
-      "name": "course_group_color",
-      "value": "グループの色"
-    },
-    {
-      "name": "change_group_color",
-      "value": "グループ色を変更"
-    },
-    {
-      "name": "color_group_auto",
-      "value": "自動（黄金角）"
-    },
-    {
-      "name": "color_custom_switch",
-      "value": "カスタムカラー"
-    },
-    {
-      "name": "group_color_confirm_title",
-      "value": "グループ色の変更を確認"
-    },
-    {
-      "name": "group_color_confirm_msg",
-      "value": "グループ色は、それに従うすべての時限に反映されます。"
-    },
-    {
-      "name": "action_confirm",
-      "value": "OK"
-    },
-    {
-      "name": "occurrence_draft_stale",
-      "value": "授業または時限設定が変更されました。確認してから保存してください。"
-    },
-    {
-      "name": "import_ai_title",
-      "value": "AI でスクリーンショット変換"
-    },
-    {
-      "name": "import_ai_subtitle",
-      "value": "プロンプトをコピーし、AI に時間割の画像を sleepy-v1 テキストに変換してもらいます"
-    },
-    {
-      "name": "import_ai_copied",
-      "value": "プロンプトをコピーしました。時間割のスクリーンショットと一緒に AI へ送り、返答を「テキストを貼り付け」に貼ってプレビューしてください。"
-    },
-    {
-      "name": "import_success",
-      "value": "インポート成功"
-    },
-    {
-      "name": "import_backup_name",
-      "value": "%1$s - バックアップ"
-    },
-    {
-      "name": "more_unexpanded",
-      "value": "他に %1$d 件あります"
-    },
-    {
-      "name": "import_multi_location_warning",
-      "value": "複数の場所がある授業があります"
-    },
-    {
-      "name": "import_dropped_title",
-      "value": "%1$d 行を認識できませんでした"
-    },
-    {
-      "name": "import_dropped_hint",
-      "value": "これらの行はスキップされました。形式を確認して再インポートしてください："
-    },
-    {
-      "name": "import_backup_original",
-      "value": "元の時間割をバックアップ"
-    },
-    {
-      "name": "import_backup_original_sub",
-      "value": "追加前に元の時間割をコピーします"
-    },
-    {
-      "name": "import_append_conflicts_option",
-      "value": "競合する授業も追加"
-    },
-    {
-      "name": "import_append_conflicts_option_sub",
-      "value": "オフにすると既存授業と競合する授業を除外します"
-    },
-    {
-      "name": "period_table_import_title",
-      "value": "時程表をインポート"
-    },
-    {
-      "name": "period_table_import_body",
-      "value": "時程表の内容だけが検出されたため、時程表だけを作成します。"
-    },
-    {
-      "name": "period_table_import_confirm",
-      "value": "時程表をインポート"
-    },
-    {
-      "name": "period_table_unbound",
-      "value": "未バインド（この時間割の時限を使用）"
-    },
-    {
-      "name": "period_tables_tab",
-      "value": "時程表"
-    },
-    {
-      "name": "add_course_from_existing",
-      "value": "既存の時間割から"
-    },
-    {
-      "name": "add_course_no_source",
-      "value": "他の時間割がありません。先に時間割を追加してください。"
-    },
-    {
-      "name": "manage_create_blank_table",
-      "value": "空の時間割を作成"
+      "name": "jw_diag_stage_save_share",
+      "value": "診断パッケージを保存中…"
     }
   ]
 }

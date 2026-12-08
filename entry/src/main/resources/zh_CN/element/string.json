@@ -17,6 +17,10 @@
       "value": "提交 Bug 或新想法到 GitHub Issue，或通过邮件联系作者"
     },
     {
+      "name": "about_feedback_email",
+      "value": "邮件反馈"
+    },
+    {
       "name": "about_feedback_email_body",
       "value": "请描述你遇到的问题或建议：\\n\\n— 环境 —\\n（选填）\\n"
     },
@@ -25,20 +29,48 @@
       "value": "[Sleepy 反馈]"
     },
     {
+      "name": "about_feedback_github",
+      "value": "GitHub Issue"
+    },
+    {
       "name": "about_feedback_no_mail_app",
       "value": "未找到可用的邮件应用，请改用 GitHub Issue"
+    },
+    {
+      "name": "about_license_body",
+      "value": "本应用部分教务导入适配参考了以下开源项目的公开实现。按跨校普适项目 / 单校项目两类组织，单校卡展开后可查看该校所参考的所有学生维护项目。\n\n跨校普适：WakeUp 课程表 (YZune, Apache-2.0) 与 WakeupSchedule_BUPT (dIT8Zv, Apache-2.0) 强智/强智变体/老版正方/URP/青果/湖南科大等十二个教务解析器;WakeupSchedule_Kotlin (Apache-2.0) 经典金智 EAMS;时光课程表 cqu.js 重庆大学门户 REST;shiguang_warehouse (XingHeYuZhuan, MIT) 武汉理工与经典 EAMS、新正方网格视图;zfn_api (openschoolcn, MPL-2.0) 与 FlowCourse (jiaweiyaya, GPL-3.0) 新正方 kbList 形态交叉验证;iwut (TokenTeam, AGPL-3.0, 仅参考协议形态) 武汉理工节次映射;「上课」shangkeschedule (qiqqqqq517, Apache-2.0) 与 WakeUp 课程表学校登记数据名单复核。\n\n按学校致谢（每校一条卡，展开看明细）—— 合肥工业大学 HFUT：HFUT-Schedule (Chiu-xaH, MIT)、HfutOpenApi (BoynChan, MIT)、hfut_schedule_hacker (Aoi-cn)、django-hfut-auth (elonzh, MIT)、hfut-api (hfut-soft-ware)、hfut-api (SnowingFox)、hfut_api_service (onlineG2)、HFUTer (BrikerMan)、HFUTICS (ssyu0808)、AiSchedule-for-hfut (imnuke, GPL-3.0)、AISchedule (HualiNox)、classduck (luyishui);东南大学 SEU：SEUTimetable (sakimidare, Apache-2.0)、Aetik-yue/hormone、luzy99/SEUAutoLogin;浙江大学 ZJU：zju-ical-py (Xecades, LGPL-2.1);中国科学技术大学 USTC：USTC-timetable-to-ics (1970633640)、ustc-course-timetable (HowardZorn, GPL-3.0)、ustc-timetable (kirsh1, AGPL-3.0);四川大学 SCU：ScuTimetable (Z-P-J);东北大学 NEU：neu_wisedu2wakeup (CreamPig233)、PopulusYang/NeuTimetable、neucn/elise、RekaYOO/NEU-JWXT-Toolkit、PeterPtroc/neu-jwxt-to-wakeup、leavesvv-source/NEU-Timetable;重庆大学 CQU：321CQU/pymycqu、BillYang2016/CQU-class2ics、haowang02/CourseMonitor、LengerHu/CQU_classtabletoics、Hagb/cqu_timetable_new、VayneDuan/CQU-Grade-Monitor、weearc/cm-http-api、barryZZJ/course_to_calander_converter;武汉理工大学 WHUT：courseTable (acm910);电子科技大学 UESTC：MilLoong/UESTC-EAMS-Helper-App、MilLoong/UESTC-EAMS-Helper-Python、KaranocaVe/UESTCJWCWatchdog、whtsky/uestc-eams-cleartimeout-userscript、Sunmxt/UESTC-EAMS;广东工业大学 GDUT：N0tExpectErr0r/GDUT-ClassTimeTable、Richard-Zheng/GDUT-Schedule-ng、StarArchive/gdut-course-frontend、StarArchive/gdut-course-backend、HoneQ7/GDUT_iOS_Timetable;广东财经大学 GDUFE：jkgeekJack/Android-GDUFE-JWC-SDK-1.0.0、Kiteio/GDUFE-wrapper;广东金融学院 GDUf：Kiteio/Punica、gduf-finmind;广东外语外贸大学 GDUFS：yongjianzheng/Gdufszhushou、Crazioker/agency;广东医科大学 GDMU：由用户提供采集包实锤 zf_new 协议形态 (新正方 zftal-ui-v5 裸 /kbcx/ 路径), 参见 docs/release-notes-v1.0.49.md;长沙理工大学 CSUST：zHElEARN/CSUSTKit、CreaMakers/EduSpider、timeisthe/CSUSTDataGet、Julius-lq/EduAdminSystem、JS-CAUTION/csust-course-schedule;北京邮电大学 BUPT：helium777/bupt-course-grab、JmPotato/BUPT-Grader、Seizzzz/Auto-Login-BUPT;北京大学 PKU：zhongxinghong/PKUAutoElective、thezzisu/pku-elective、Hovennnnn/PKUAutoElective2023、Lihhan/AutoElective_4_PKU、AuYang261/PKU_Elective_Toolset;北京化工大学 BUCT：MarkYangKp/ZhengFangJY;中国科学院大学 UCAS：ldiex/UCAS_Course_Schedule_Convertor (Python, 13 节次 + 选课周次映射)、Hurray0/UCAS_GET_Course (Python, xkgo.ucas.ac.cn 选课抓取脚本)、cld378632668/ucas_course_tool (Java, UCAS 课程工具)、GentleCP/UCAS-Helper (TypeScript, UCAS 课程/成绩辅助)、wirsbf/TraintimePda-UCAS (Dart, SEP 登录链 2026-09 CDP 抓包: 303 链 + JSESSIONID 单 cookie + slogin RSA 表单)、tbjuechen/sep-api (Python MIT, SEP 非官方 API 客户端);北京航空航天大学 BUAA：APassbyDreg/BUAA_JW_Utils (Python 工具集, ieas2.1 选课 + 评教 URL 锚点)、SE2020-TopUnderstanding/BUAA-Campus-Tools-Backend (Python, jwxt-7001.e2.buaa.edu.cn/ieas2.1/kbcx/queryGrkb 课表 endpoint 实锤)、fondoger/buaa-teacher-evaluation (MIT, 一键评教 sso.buaa.edu.cn CAS)、Cauchy1412/BUAAGetCourse (Python 抢课脚本)、KKRainbow/JWOneShotEval (PHP, 校内 IP 锚点等价);BUAA byxt.buaa.edu.cn 2026-09-19 跨仓验证 (新增/复用):fontlos/buaa-api (Rust, MIT);BUAASubnet/UBAA (Kotlin, MIT, 245★, 协议层 + schedule 端点对照);CoolwindHF/buaa2wakeup (Python, MIT, 本科 jwapp 课表格式对照);awesome-buaa-cs/buaa-curriculum (API.md 旁证);cantBeFoundGroup/OpenBUAA (Python, AasApi 形态);el-ev/BUAA-ics-gen (Python, MIT, titleDetail 周数提取参考);Krignd/KAgenda (Kotlin, WebScheduleEngine 钩子设计 + cellDetail 解析对照);Yiki21/iclass_buaa_tui (Rust, GPL-3.0, 13★, getMyScheduleDetail 字段集确认);Lidozs55/BUAAer-Smart-Schedule-on-electron (Vue, teachingSchedule 端点对照);WhXcjm/buaa-byxt-aischedule (JS, GPL-3.0, 小爱适配 parser.js 教研形态);MeanZhang/buaa-ai-schedule (archived, MIT, 本科老版 形态旁证);Alyssumira/BUAA-Schedule (Kotlin, MIT, cellDetail 教师周次 + titleDetail 上课地点 双形态参考);lyy1119/BuaaScheduleRender (Go, MIT, GSMIS 周次位图算法参考);zjafb/BUAA-Hangzhou-Schedule (MIT, UBAA fork, 杭州校区旁证);北京林业大学 BJFU：Bloomberg2000/bjfu_course_ics_generator、Bloomberg2000/bjfu_util.py;安徽大学 AHU：MoeclubM/AHU-AIO (Dart, 新教务 REST 客户端, lib/jw/api/jw_api.dart)、qiqqqqq517/shangkeschschedule (Apache-2.0) 「上课」AHU 适配器 (WebVPN+CAS+get-data 协议族共识, ahu.js)、abydym/Ahu_Plus (GPL-3.0, Kotlin 同栈, JwModels.kt+CourseRepository.kt print-data+get-data 双轨)、Landon-3314/AHU-TimeTable (Flutter, academic_course_api_parser.dart print-data activities 字段映射)、Zeraora-807/Anhui-Univ-DSH-Tool (TypeScript DeepSeek Harness, print-data studentTableVms 提取)、MuxYang/AhuCourseSelectCLI (Python 选课 CLI, NEGATIVE: course-selection-api 协议族不入 EAMS5)、Tonyseth/AHU_JW_GPA_Calculator (油猴脚本 GPA 计算, INDIRECT)、curdbin/AHU-API (Python, NEGATIVE: 旧正方 ASP.NET jw1.ahu.cn/jw2.ahu.cn)、UponNoise/AHU_SBI_DMT (Python, NEGATIVE: 旧正方 jwxt3.ahu.edu.cn);东北林业大学 NEFU：bboy-xp/nefu-crawler、heyMahalo/crouse_select;东华大学 DHU：tk.dcmmcc、Bad-086/DHU_CourseMonitor;云南财经大学 YNUFE：NINIYOYYO/ynufe-campus-app、MiaoWuNYA/ynufeRealLogin;北京理工大学 BIT：BIT-Login (BIT101-dev);北京信息科技大学 BISTU：iBistu (ProjektMing);安徽建筑大学 AHU-JZ：JdaAssist (CH4019, MIT);重庆邮电大学移通学院 CQYTU：CQYTZFCheckScores (xM3GAN, Apache-2.0);华南农业大学 SCAU：ScheduleXParser_SCAU (greyovo);齐鲁工业大学 QLU：JW-spider (Zhy423310825);渤海大学 BHU：BohaiServiceDome (joun233);东北石油大学 NEPU：WeNEPU (cutiechi);南京理工大学 NUST：HeraldStudentCurriculum (idailylife);北京交通大学 BJTU：bjtu_mis_Android (wan300, MIT);BJTU-MIS-HarmonyOS (Anyes666, MIT);BJTUselfService (HFDLYS, MIT);bjtu-cli (fish2lab);BJTUselfService-macOS (fish2lab);BJTU-course-assistant (s1y4x1);ZiuChen/userscript (MIT);BJTU-iCalendar-Generator (ymzhang-cs, MIT);bjtu-timetable (Moliseeee);BJTU-course-autoget-program (hyskr);BjtuCoursePlatform (57Darling02);bjtuDean (jlytwhx, MIT);bjtubox_python (jlytwhx);Campus-Mate (Orien233);BJTU-STU-MCP (ymzhang-cs);CourseRobber (xschur);Futuremind-BJTU;BJTU_ezRate (Yukikasu, MIT);bjtu_teaching_assessment (xxxand, MIT);BJTU-script (Coconut00);BJTU-CC (aooxin);CourseTable (etherealviator, MIT);ZF-Assistant (mcdona1d);Greasy Fork 430918 北交大iCalender课表生成;江苏海洋大学 JOU：酱海带 jianghaidai (sunjingquan, 闭源参考, 仅协议分析未复用)、JOU-Campus-Guide (sunjingquan)、jou_course_bot (brodamndamn)、Wehhit-server (dengjj)、Wehhit (zqy1)、Grain (LeeReindeer, 浙江海洋大学, GPL-3.0)、家庭记账系统 finance (GeorgeLeoo)、finance-server (GeorgeLeoo)、JStore (GeorgeLeoo)、RSSHub jou 路由 (RSSHub, MIT)。燕山大学 YSU / boya_pp：LzBsA (github.com/LzBsA, 原始协议适配提交)、qnxg/hnu_query (AGPL-3.0)、qnxg/weihuda_backend (qnxg)、heriec/suda-yjs-shedule (heriec)、dlutor/chaoxingbook (MIT)。西南交通大学 SWJTU：AmaneSuzuha000/SWJTU_Login (YHXT CAS + ytoken cookie + common API 直接证据)、1-nuo/swjtu-course-grabber (ytoken 请求头 + JWT sub 学号 + SM2 选课加密)、Arex-lbb/auto-course-grabber (JWT + SM2 + A0422 失效码)、1837634311/SWJTU-Course-Management-Script (GPL-3.0, TMS/vatuu 反向证据)、HackSwjtu/Postime (MIT, 老教务网反向证据)、lpzams/swjtu-course-crawler (旧 vatuu 反向证据)、949144093/SWJTU-JiaoWuAutoLogin (旧 vatuu 反向证据)、kakasearch/course_download (旧 vatuu 反向证据)、zx1411057234/VatuuSpider (旧 vatuu 反向证据)、kashaku/no-vatuu-evaluation (旧 vatuu 反向证据)、Joe-create-star/swjtu-dektx-reminder (MIT, OCW/YETHAN 多租户旁证)。WakeUp 兼容协议族跨仓验证 (2026-09)：Dawn-Course (HF-CYGG, GPL-3.0)、WakeUp_SHU (ershiyidian)、CourseHelper (jiangyiqi99, GPL-3.0)、aischedule-lit-kingosoft (icepie, MIT)、XiaoAISchedule_hebust (web1n)、ai-schedule-chaoxing (moeshin, MIT)、tzvcst-schedule-chaoxing (Sittymin, AGPL-3.0)、xiaoai-shuwei-course (ZKJJaker, 反向证据)、jxufe-auto-evaluate (wzj1122, MIT)、KINGOSOFT-LOGIN (52funny)、xiaoaiSchedule (xiaxiaoyu8)、mi-schedule (Kou-JunHao, MIT)、AISchedule-xjsf (ltxhhz, MIT)、AIScheduleSCAU (greyovo)、MI_AI_Course_Schedule (ceresOPA)、AISchedule-QiangZhi (MyLikeGirl)、classpush (sungithub270, GPL-3.0)、XiaoAiScheduleOfSUOT (trueWangSyutung)、XiaoAiCurriculumSchedule (LukeJean)、getICS (Konata09)、WITClassScheduleToCalendar (DOROMOLLL, MIT)、CrawlerCourseTable (canliture)、SYU_KINGGOClassSel (XTAI9)、hait_AICourseTable (zzzsq1)、AIShedule_cqwu (cqwu-ehall, AGPL-3.0)、WakeUpSchedule (Daydream357, MIT)、shike-android (sw7943604-del)、shiguang_Tester (XingHeYuZhuan, MIT)、dutsso (yuanyuanzijin)、pub-docs (zfman, 青果接口文档)、eduData-GoBack (huhu415)、SCAU-Grad-Automatically-Fill-Evaluation-Form-JS (jiefing, Gwork 族控件命名旁证)、NUISTTable (zyc-816);四校交叉验证：dream2333/NWUPL-Pure-EMS、linling-zy/kust-schedule、3056810551/nuit-class-schedule;清华大学 THU (2026-10 SOP 跨仓验证, 4 仓 POSITIVE 共识):WakeUp THUParser.java (YZune, Apache-2.0, 主参考 - 节次↔大节映射 + gridColumns/gridData)、Starrah/THUCourseHelper (MIT, strHTML1 += 状态机 + blue_red_none PAT_C2)、piggyham/thu_timetable (HarmonyOS ArkTS, 跨语言旁证)、BistuSchedule (THU 协议移植参考)、AdoreCN (THU 协议微调旁证);浙大城市学院 HZCU (issue #90, 2026-10)：用户采集包确认 zf_new 协议 (新正方 zftal-ui-v5 裸 /kbcx/ 路径, SSO /sso/ddlogin 专用入口), qiqqqqq517/shangkeschedule (Apache-2.0, 该校 zhengfang_new 条目互证), Xu-Jack11/MySchedule (MIT, 同端点直接旁证), LanternCX/HZCUCourseChoose (MIT, 选课端点旁证)。湖北商贸学院 HBSM (2026-10)：用户采集包实锤 zf_new 协议 (新正方 zftal-ui-v5 裸 /kbcx/ 路径, xskbcx_cxXsgrkb kbList JSON), qiqqqqq517/shangkeschedule (Apache-2.0, 该校 zhengfang_new 条目互证), LonelyMarch/OpenWakeUp (AGPL-3.0, 该校 type=zf 伞型收录同域旁证, 未复用代码)。"
+    },
+    {
+      "name": "about_license_detail",
+      "value": "开源许可与致谢"
     },
     {
       "name": "about_license_title",
       "value": "开源声明"
     },
     {
+      "name": "about_privacy",
+      "value": "隐私政策"
+    },
+    {
+      "name": "about_privacy_url",
+      "value": "sleepy.qdp.qzz.io/privacy"
+    },
+    {
       "name": "about_qq_copied",
       "value": "群号已复制,请在 QQ 中申请加入"
     },
     {
+      "name": "about_qq_copy_action",
+      "value": "复制群号"
+    },
+    {
       "name": "about_qq_detail",
       "value": "群号 %1$s · 点击复制并拉起 QQ 申请加入"
+    },
+    {
+      "name": "about_qq_group_number",
+      "value": "1063407652"
     },
     {
       "name": "about_qq_no_qq",
@@ -65,6 +97,10 @@
       "value": "获取更新"
     },
     {
+      "name": "about_update_available",
+      "value": "新版 %1$s 可用,点此查看"
+    },
+    {
       "name": "about_update_check",
       "value": "自动检查更新"
     },
@@ -77,16 +113,16 @@
       "value": "正在检查更新…"
     },
     {
-      "name": "about_update_latest",
-      "value": "当前已是最新版本 v%1$s"
-    },
-    {
-      "name": "about_update_available",
-      "value": "新版 %1$s 可用,点此查看"
+      "name": "about_update_detail",
+      "value": "GitHub 主站不可用时，自动回退镜像下载"
     },
     {
       "name": "about_update_dismiss",
       "value": "关闭更新提示"
+    },
+    {
+      "name": "about_update_latest",
+      "value": "当前已是最新版本 v%1$s"
     },
     {
       "name": "about_version",
@@ -97,20 +133,52 @@
       "value": "版本 %1$s（构建 %2$d）"
     },
     {
+      "name": "accordion_collapsed",
+      "value": "已收起"
+    },
+    {
+      "name": "accordion_expanded",
+      "value": "已展开"
+    },
+    {
       "name": "action_close",
       "value": "关闭"
+    },
+    {
+      "name": "action_confirm",
+      "value": "确定"
+    },
+    {
+      "name": "action_settings",
+      "value": "设置"
+    },
+    {
+      "name": "add_course_from_existing",
+      "value": "从现有课表"
     },
     {
       "name": "add_course_manual",
       "value": "手动添加课程"
     },
     {
+      "name": "add_course_no_source",
+      "value": "没有其他可用课表，请先添加课表"
+    },
+    {
       "name": "add_course_title",
       "value": "添加课程"
     },
     {
+      "name": "add_label",
+      "value": "添加%1$s"
+    },
+    {
       "name": "add_period",
       "value": "添加一节"
+    },
+    {
+      "name": "add_slot",
+      "value": "＋ 新增时段"
     },
     {
       "name": "agenda_count",
@@ -141,12 +209,28 @@
       "value": "每日议程"
     },
     {
+      "name": "ai_prompt_hint",
+      "value": "把下面的 Prompt 复制给豆包、ChatGPT 等 AI，连同课表截图一起发送，AI 会输出 #sleepy-v1 格式文本，整段复制粘贴回上方输入框即可导入。"
+    },
+    {
+      "name": "ai_prompt_text",
+      "value": "任务：把接下来发给你的课表截图（或文件内容），转换成 sleepy-v1 纯文本格式输出。除了转换结果，不要输出任何解释、问候、Markdown 代码围栏或多余文字。输出第一行必须是 #sleepy-v1。\n\n========== 一、格式规则 ==========\n\n第一行固定写：#sleepy-v1\n\n其余每行一条记录，用竖线 | 分隔列。三种行：\n\n1. T 行（表信息，可选，最多一行）：\nT表名|学期开始日期|总周数|每天节数\n· 学期开始日期格式 YYYY-MM-DD，必须是第 1 周的周一\n· 课表上明确写出才填，没写的信息留空；可以只写到有值的列，例如 T|2026-03-02\n· 课表完全没提这些就整个 T 行不要输出，禁止猜测\n\n2. N 行（每节课的上下课时间，可选，每节课一行）：\nN节号|开始时间|结束时间\n· 例如 N3|10:00|10:45\n· 只有课表明确给出每节课的时间表才输出；时间用 24 小时制 HH:mm，8:00 要写成 08:00\n· 课表没给时间表就不要输出任何 N 行\n\n3. C 行（课程，主体，每门课每出现一次写一行）：\nC课名|星期|节次|周次|教师|教室|颜色|备注|上课时间|组\n固定 10 列、9 个竖线。没有内容的列留空，但竖线不能少。各列填法：\n  第1列 课名：照抄课表原文，一字不改，任何语言都原样保留\n  第2列 星期：周一至周日分别写 1 2 3 4 5 6 7\n  第3列 节次：第3-4节写 3-4；单节第6节写 6\n  第4列 周次：见「二、周次规则」\n  第5列 教师：课表有就照抄，没有留空\n  第6列 教室：同上\n  第7列 颜色：恒留空\n  第8列 备注：课表上有备注或说明才写，否则留空\n  第9列 上课时间：仅当课表对该课明确标出具体钟点（如晚课/非常规时间）才写 HH:mm-HH:mm；这是该课的私有起止钟点，不并入作息表，所以不要为它写对应的 N 行\n  第10列 组：恒留空\n\n========== 二、周次规则 ==========\n\n先从课表提取这门课的上课周集合，再按顺序判断：\n1. 连续区间且不限奇偶 → 写 S-E，如 1-16\n2. 区间内全部是单周（课表写「单周」「奇数周」）→ 写 S-E单，如 1-15单\n3. 区间内全部是双周（「双周」「偶数周」）→ 写 S-E双，如 2-16双\n4. 零散周（如「1-8周，10周，12-16周」）→ 按连续段拆开，每段写一个独立的 C 行，课名、星期、节次等其余列原样照抄：\n   · 全周连续段写 S-E（如 1-8、12-16）\n   · 孤立单周写 S定（如 10定）\n   · 纯奇数连续段写 S-E单，纯偶数连续段写 S-E双\n   · 段内不连续又非纯奇偶的写 S-E定（如 6,7 两周写 6-7定）\n5. 课表完全没提周次 → 写 1-16\n\n========== 三、提取规则 ==========\n\n· 同一门课一周出现多次（不同天或不同节）→ 写多个 C 行，一个上课时刻一行，不要合并成一行\n· 节次必须从课表的「第 X 节」读出；若整张课表没有节次只有时间，把全天不重叠的时间段按先后编为第 1、2、3…节，并用这些时间输出对应的 N 行\n· 课名、教师、教室照抄原文；文本里若含 | \\ \\\" &amp;lt; { ( 这几个字符，在每个字符前加一个 \\；文本内需要换行时写成 \n 两个字符，制表符写成 \t\n· 课表上没有的信息一律留空，禁止编造教师、教室、时间或周次\n\n========== 四、输出自检（在心里核对，不要输出清单） ==========\n\n· 第一行是 #sleepy-v1，除此之外没有任何多余文字，输出到最后一行记录为止\n· 每个 C 行恰好 9 个竖线、10 列\n· 星期是 1-7 的数字；时间小时两位（08:00 不是 8:00）\n· 周次列只出现 S-E、S-E单、S-E双、S-E定、S定 五种形态\n· 课名与课表原文一致；没有编造任何内容\n\n========== 五、示例输出 ==========\n\n#sleepy-v1\nT|2026-03-02\nN1|08:00|08:45\nN2|08:55|09:40\nN3|10:00|10:45\nN4|10:55|11:40\nN5|14:00|14:45\nN6|14:55|15:40\nN7|16:00|16:45\nN8|16:55|17:40\nN9|19:00|19:45\nN10|19:55|20:40\nC高等数学A|1|1-2|1-16|张三|A101||||\nC高等数学A|3|3-4|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC数据结构|4|3-4|2-16双|王五|C302||||\nC体育|4|5-6|3-4定||||||\nCJava实战|3|9-10|1-16||机房|||19:00-21:30|\nC影视鉴赏|7|6|10-16双||||||\nC形势与政策|5|8-9|1-8||||||\nC形势与政策|5|8-9|12-16||||||"
+    },
+    {
+      "name": "ai_prompt_title",
+      "value": "让 AI 帮你转换截图（Sleepy 原生格式）"
+    },
+    {
       "name": "all_period_tables",
       "value": "所有作息表"
     },
     {
       "name": "all_tables",
       "value": "所有课表"
+    },
+    {
+      "name": "all_tables_duplicate",
+      "value": "创建副本"
     },
     {
       "name": "all_tables_new",
@@ -173,8 +257,20 @@
       "value": "隐藏时间行"
     },
     {
+      "name": "appearance_header_hide_time_sub",
+      "value": "旧式表头只显示节次，不显示上课时间（实验性，默认关闭）"
+    },
+    {
       "name": "appearance_header_layout",
       "value": "布局"
+    },
+    {
+      "name": "appearance_header_preview",
+      "value": "实时预览"
+    },
+    {
+      "name": "appearance_header_show_x",
+      "value": "显示“第 X 节”"
     },
     {
       "name": "appearance_header_style",
@@ -193,8 +289,16 @@
       "value": "三行表头"
     },
     {
+      "name": "appearance_period_header",
+      "value": "节次表头"
+    },
+    {
       "name": "appearance_section_course_color",
       "value": "课程配色"
+    },
+    {
+      "name": "appearance_section_dock_theme",
+      "value": "界面风格"
     },
     {
       "name": "appearance_section_theme",
@@ -205,8 +309,92 @@
       "value": "小组件"
     },
     {
+      "name": "apply_to_all_slots",
+      "value": "应用到所有时段"
+    },
+    {
       "name": "back",
       "value": "返回"
+    },
+    {
+      "name": "break_assign_hint",
+      "value": "课间分配（点击切换）"
+    },
+    {
+      "name": "break_continuous_0",
+      "value": "  ↓ 0 分钟连续"
+    },
+    {
+      "name": "break_continuous_n",
+      "value": "  ↓ %1$d 分钟 %2$s"
+    },
+    {
+      "name": "break_min_two_periods",
+      "value": "总节数至少 2 节才能分配课间"
+    },
+    {
+      "name": "calendar_alarm_disclaimer",
+      "value": "实验性：日程写入成功不代表闹钟一定响铃，效果取决于系统日历与账户。重要课程请在日历中检查。"
+    },
+    {
+      "name": "calendar_alarm_minutes_before",
+      "value": "第 1 节提前分钟"
+    },
+    {
+      "name": "calendar_apply_transfers",
+      "value": "应用此课表已设置的调课安排"
+    },
+    {
+      "name": "calendar_choose_target",
+      "value": "选择日历"
+    },
+    {
+      "name": "calendar_confirm_import",
+      "value": "确认导入"
+    },
+    {
+      "name": "calendar_delete_action",
+      "value": "删除导入日程"
+    },
+    {
+      "name": "calendar_delete_confirm_body",
+      "value": "将核对并删除当前课表对应的 Sleepy 导入日程。已被你修改的日程会保留。"
+    },
+    {
+      "name": "calendar_delete_confirm_title",
+      "value": "删除 Sleepy 导入的课程？"
+    },
+    {
+      "name": "calendar_delete_managed",
+      "value": "删除 Sleepy 导入的课程（%1$d）"
+    },
+    {
+      "name": "calendar_delete_result",
+      "value": "已删除 %1$d 条，因手动修改保留 %2$d 条，已不存在 %3$d 条"
+    },
+    {
+      "name": "calendar_final_confirm_body",
+      "value": "即将写入 %1$d 条课程日程到所选日历。旧课表日程不会自动批量删除；账户可能同步这些日程。继续吗？"
+    },
+    {
+      "name": "calendar_final_confirm_title",
+      "value": "再次确认写入日历"
+    },
+    {
+      "name": "calendar_final_import_action",
+      "value": "添加课程"
+    },
+    {
+      "name": "calendar_first_period_alarm",
+      "value": "第 1 节课程尝试使用闹钟提醒"
+    },
+    {
+      "name": "calendar_first_period_scope",
+      "value": "仅当天确有第 1 节课程时设置；若第 1 节无课，即使稍后有课也不会设置此闹钟。"
+    },
+    {
+      "name": "calendar_import_loading",
+      "value": "正在读取所选课表…"
     },
     {
       "name": "calendar_import_subtitle",
@@ -217,20 +405,376 @@
       "value": "添加到系统日历"
     },
     {
+      "name": "calendar_invalid_skipped",
+      "value": "另有 %1$d 条课程因时间无效将跳过"
+    },
+    {
+      "name": "calendar_minutes_before",
+      "value": "提前分钟"
+    },
+    {
+      "name": "calendar_more_rows",
+      "value": "另有 %1$d 条"
+    },
+    {
+      "name": "calendar_no_writable_calendar",
+      "value": "没有找到可写入的日历。请先在系统日历中启用一个账户或本地日历。"
+    },
+    {
+      "name": "calendar_normal_reminder",
+      "value": "为课程添加普通日历提醒"
+    },
+    {
+      "name": "calendar_permission_denied",
+      "value": "日历权限未授予，无法列出或写入日历。"
+    },
+    {
+      "name": "calendar_preview_action",
+      "value": "生成导入预览"
+    },
+    {
+      "name": "calendar_preview_count",
+      "value": "将添加 %1$d 条课程"
+    },
+    {
+      "name": "calendar_range_label",
+      "value": "导入范围"
+    },
+    {
+      "name": "calendar_range_month",
+      "value": "未来 1 个月"
+    },
+    {
+      "name": "calendar_range_semester",
+      "value": "本学期剩余课程"
+    },
+    {
+      "name": "calendar_range_week",
+      "value": "未来 7 天"
+    },
+    {
+      "name": "calendar_second_confirm_warning",
+      "value": "确认后将批量写入目标日历。课表变更后不再出现的旧日程不会自动删除；你可之后单独删除未被手动修改的 Sleepy 导入日程。"
+    },
+    {
+      "name": "calendar_target_label",
+      "value": "目标日历"
+    },
+    {
       "name": "cancel",
       "value": "取消"
+    },
+    {
+      "name": "cannot_read_file",
+      "value": "无法读取文件"
+    },
+    {
+      "name": "change_group_color",
+      "value": "改组色"
+    },
+    {
+      "name": "cmp_add_one_period",
+      "value": "+ 添加一节"
+    },
+    {
+      "name": "cmp_added",
+      "value": "已添加"
+    },
+    {
+      "name": "cmp_adjust_occurrence",
+      "value": "调整本次"
+    },
+    {
+      "name": "cmp_cal_adjusted_suffix",
+      "value": " · 调课"
+    },
+    {
+      "name": "cmp_cal_alarm_suffix",
+      "value": " · 尝试闹钟"
+    },
+    {
+      "name": "cmp_calendar_write_failed",
+      "value": "写入日历失败"
+    },
+    {
+      "name": "cmp_class_date",
+      "value": "上课日期"
+    },
+    {
+      "name": "cmp_confirm_import",
+      "value": "确认导入"
+    },
+    {
+      "name": "cmp_conflict_line_full",
+      "value": "%5$s 与「%4$s」冲突: %1$s 第%2$s节 %3$s, 重叠 %6$s 至 %7$s, 共 %8$s 分钟"
+    },
+    {
+      "name": "cmp_conflict_sheet_sub",
+      "value": "新加的课程与以下已有课程时间重叠"
+    },
+    {
+      "name": "cmp_consecutive_count",
+      "value": "连续节数"
+    },
+    {
+      "name": "cmp_consecutive_periods",
+      "value": "连上节数"
+    },
+    {
+      "name": "cmp_copied_clipboard",
+      "value": "已复制到剪贴板"
+    },
+    {
+      "name": "cmp_copy_failed",
+      "value": "复制失败，请重试"
+    },
+    {
+      "name": "cmp_count_placeholder",
+      "value": "节数"
+    },
+    {
+      "name": "cmp_custom_time_toggle",
+      "value": "自定义本次起止时间"
+    },
+    {
+      "name": "cmp_date_label",
+      "value": "日期"
+    },
+    {
+      "name": "cmp_date_out_of_semester",
+      "value": "请选择当前学期内的日期。"
+    },
+    {
+      "name": "cmp_delete_failed",
+      "value": "删除失败"
+    },
+    {
+      "name": "cmp_delete_failed_retry",
+      "value": "删除失败，请重试。"
+    },
+    {
+      "name": "cmp_delete_occurrence",
+      "value": "删除本次"
+    },
+    {
+      "name": "cmp_delete_occurrence_title",
+      "value": "删除本次课程"
+    },
+    {
+      "name": "cmp_downloading_pct",
+      "value": "下载中 %d%%"
+    },
+    {
+      "name": "cmp_edit_this_once",
+      "value": "改这一次"
+    },
+    {
+      "name": "cmp_end_hhmm",
+      "value": "结束（HH:mm）"
+    },
+    {
+      "name": "cmp_ics_sub",
+      "value": "标准 iCalendar 格式，可导入系统日历"
+    },
+    {
+      "name": "cmp_import_flow_hint",
+      "value": "先预览，再导入，不让课表被一把覆盖"
+    },
+    {
+      "name": "cmp_import_sheet_title",
+      "value": "导入课表"
+    },
+    {
+      "name": "cmp_import_stats_1",
+      "value": "新增 %d，更新 %d，未变 %d，"
+    },
+    {
+      "name": "cmp_import_stats_2",
+      "value": "手动修改跳过 %d，时间无效跳过 %d，"
+    },
+    {
+      "name": "cmp_import_stats_3",
+      "value": "闹钟降级 %d，失败 %d"
+    },
+    {
+      "name": "cmp_importing",
+      "value": "导入中..."
+    },
+    {
+      "name": "cmp_invalid_node_count",
+      "value": "请选择有效的起始节次和连续节数。"
+    },
+    {
+      "name": "cmp_invalid_time_range",
+      "value": "请输入有效起止时间，结束时间须晚于开始时间。"
+    },
+    {
+      "name": "cmp_missing_node_time",
+      "value": "第 %d 节还没有时间，请先补全作息"
+    },
+    {
+      "name": "cmp_n_periods",
+      "value": "%d 节"
+    },
+    {
+      "name": "cmp_name_required",
+      "value": "请填写课程名称"
+    },
+    {
+      "name": "cmp_native_copied",
+      "value": "Sleepy 原生格式已复制到剪贴板"
+    },
+    {
+      "name": "cmp_native_file_sub",
+      "value": "带 crc32 校验行的 .txt 文件，可存档或传输"
+    },
+    {
+      "name": "cmp_native_file_title",
+      "value": "原生格式文件"
+    },
+    {
+      "name": "cmp_node_range_suffix",
+      "value": "-%d节"
+    },
+    {
+      "name": "cmp_note_colon",
+      "value": "备注："
+    },
+    {
+      "name": "cmp_occurrence_changed",
+      "value": "课程或作息已变化，请关闭后重新选择课程。"
+    },
+    {
+      "name": "cmp_period_times_title",
+      "value": "节次时间"
+    },
+    {
+      "name": "cmp_picker_layer_hint",
+      "value": "点击课程把它所在的层换到顶层"
+    },
+    {
+      "name": "cmp_plain_format_hint",
+      "value": "一行一课，制表符分隔"
+    },
+    {
+      "name": "cmp_preview_failed",
+      "value": "生成预览失败"
+    },
+    {
+      "name": "cmp_processing",
+      "value": "正在处理…"
+    },
+    {
+      "name": "cmp_pure_period_name_fallback",
+      "value": "导入作息"
+    },
+    {
+      "name": "cmp_room_colon",
+      "value": "教室："
+    },
+    {
+      "name": "cmp_save_cancelled",
+      "value": "已取消保存"
+    },
+    {
+      "name": "cmp_save_failed_retry",
+      "value": "保存失败，请重试。"
+    },
+    {
+      "name": "cmp_save_occurrence",
+      "value": "保存本次"
+    },
+    {
+      "name": "cmp_saved_file",
+      "value": "已保存 %s"
+    },
+    {
+      "name": "cmp_saving",
+      "value": "保存中…"
+    },
+    {
+      "name": "cmp_share_native_sub",
+      "value": "粘贴到任意聊天工具，对方可直接导入这张课表"
+    },
+    {
+      "name": "cmp_sharetext_copied",
+      "value": "分享文本已复制到剪贴板"
+    },
+    {
+      "name": "cmp_source_name_fallback",
+      "value": "导入"
+    },
+    {
+      "name": "cmp_start_hhmm",
+      "value": "开始（HH:mm）"
+    },
+    {
+      "name": "cmp_start_node",
+      "value": "起始节次"
+    },
+    {
+      "name": "cmp_target_table_missing",
+      "value": "目标课表不存在"
+    },
+    {
+      "name": "cmp_teacher_colon",
+      "value": "老师："
+    },
+    {
+      "name": "cmp_total_periods",
+      "value": "共 %d 节"
+    },
+    {
+      "name": "cmp_transition_prefix",
+      "value": "  ↓ %d 分钟"
+    },
+    {
+      "name": "cmp_wakeup_hint",
+      "value": "【来自WakeUp课程表】开头"
+    },
+    {
+      "name": "cmp_wakeup_json_sub",
+      "value": "完整课表结构，可被 WakeUp 课表等同类应用直接导入"
+    },
+    {
+      "name": "cmp_web_link_copied",
+      "value": "已复制"
+    },
+    {
+      "name": "cmp_week_num",
+      "value": "周%d"
+    },
+    {
+      "name": "cmp_weeks_colon",
+      "value": "周次：第%d-%d周"
     },
     {
       "name": "collapse",
       "value": "点击收起"
     },
     {
+      "name": "color_custom_switch",
+      "value": "自定义颜色"
+    },
+    {
+      "name": "color_group_auto",
+      "value": "自动（黄金角）"
+    },
+    {
       "name": "confirm_delete",
       "value": "确认删除"
     },
     {
+      "name": "conflict_default_top_title",
+      "value": "选择默认置顶课程"
+    },
+    {
       "name": "conflict_detail_go_back",
       "value": "返回修改"
+    },
+    {
+      "name": "conflict_detail_line",
+      "value": "%1$s 第%2$s节 %3$s 与「%4$s」冲突"
     },
     {
       "name": "conflict_detail_save_anyway",
@@ -239,6 +783,26 @@
     {
       "name": "conflict_detail_title",
       "value": "与已有课程时间冲突"
+    },
+    {
+      "name": "copied",
+      "value": "已复制"
+    },
+    {
+      "name": "copy_prompt",
+      "value": "复制 Prompt"
+    },
+    {
+      "name": "course_alias",
+      "value": "别名 (可选)"
+    },
+    {
+      "name": "course_basic_info",
+      "value": "课程基础信息"
+    },
+    {
+      "name": "course_basic_info_sub",
+      "value": "老师、地点统一填写；一门课可以挂多个时段块"
     },
     {
       "name": "course_color_classic",
@@ -251,6 +815,10 @@
     {
       "name": "course_color_follow_theme",
       "value": "跟随主题"
+    },
+    {
+      "name": "course_color_preview",
+      "value": "预览"
     },
     {
       "name": "course_color_recalc",
@@ -269,6 +837,18 @@
       "value": "统一底色"
     },
     {
+      "name": "course_count_format",
+      "value": "%1$d 门"
+    },
+    {
+      "name": "course_detail_edit",
+      "value": "编辑"
+    },
+    {
+      "name": "course_detail_edit_course",
+      "value": "编辑这节课"
+    },
+    {
       "name": "course_detail_title",
       "value": "课程详情"
     },
@@ -277,8 +857,28 @@
       "value": "颜色"
     },
     {
+      "name": "course_field_name",
+      "value": "课程"
+    },
+    {
       "name": "course_field_note",
       "value": "备注"
+    },
+    {
+      "name": "course_field_room",
+      "value": "地点"
+    },
+    {
+      "name": "course_field_teacher",
+      "value": "老师"
+    },
+    {
+      "name": "course_field_week",
+      "value": "时间"
+    },
+    {
+      "name": "course_group_color",
+      "value": "组色"
     },
     {
       "name": "course_list_arrangements",
@@ -301,24 +901,152 @@
       "value": "课程名不能为空"
     },
     {
+      "name": "course_name_exists",
+      "value": "已存在同名课程，接下来怎么做？"
+    },
+    {
+      "name": "course_name_modify_existing",
+      "value": "在同名课程基础上修改"
+    },
+    {
+      "name": "course_name_rename",
+      "value": "改名"
+    },
+    {
+      "name": "course_name_required",
+      "value": "请输入课程名"
+    },
+    {
       "name": "course_node_format",
       "value": "第%1$s节"
+    },
+    {
+      "name": "course_note",
+      "value": "备注（可选）"
     },
     {
       "name": "course_period_range",
       "value": "%1$d-%2$d节"
     },
     {
+      "name": "course_room",
+      "value": "地点 / 教室"
+    },
+    {
+      "name": "course_teacher",
+      "value": "老师"
+    },
+    {
       "name": "course_week_range",
       "value": "%1$s (%2$d-%3$d周)"
+    },
+    {
+      "name": "create_course",
+      "value": "手动创建课程"
     },
     {
       "name": "create_course_btn",
       "value": "创建课程"
     },
     {
+      "name": "create_table_title",
+      "value": "创建新课表"
+    },
+    {
+      "name": "current_table_week",
+      "value": "当前课表 · 第%1$d周"
+    },
+    {
       "name": "custom_url_entry",
       "value": "自定义教务链接"
+    },
+    {
+      "name": "custom_url_entry_hint",
+      "value": "学校不在列表？粘贴教务系统网址直接导入"
+    },
+    {
+      "name": "date_long_format",
+      "value": "%1$d月%2$d日"
+    },
+    {
+      "name": "day_short_1",
+      "value": "一"
+    },
+    {
+      "name": "day_short_2",
+      "value": "二"
+    },
+    {
+      "name": "day_short_3",
+      "value": "三"
+    },
+    {
+      "name": "day_short_4",
+      "value": "四"
+    },
+    {
+      "name": "day_short_5",
+      "value": "五"
+    },
+    {
+      "name": "day_short_6",
+      "value": "六"
+    },
+    {
+      "name": "day_short_7",
+      "value": "日"
+    },
+    {
+      "name": "debug_unlock_action",
+      "value": "开启"
+    },
+    {
+      "name": "debug_unlock_active",
+      "value": "调试模式已开启"
+    },
+    {
+      "name": "debug_unlock_backoff",
+      "value": "尝试次数过多，请稍后重试。"
+    },
+    {
+      "name": "debug_unlock_description",
+      "value": "输入密钥以开启本次运行的调试模式，重启应用后自动关闭。"
+    },
+    {
+      "name": "debug_unlock_expired",
+      "value": "解锁窗口已过期，请取消后重新点击版本号 7 次。"
+    },
+    {
+      "name": "debug_unlock_key",
+      "value": "密钥"
+    },
+    {
+      "name": "debug_unlock_service_failed",
+      "value": "调试服务启动失败，请稍后重试。"
+    },
+    {
+      "name": "debug_unlock_stop",
+      "value": "关闭调试模式"
+    },
+    {
+      "name": "debug_unlock_title",
+      "value": "开启调试模式"
+    },
+    {
+      "name": "debug_unlock_wrong_key",
+      "value": "密钥错误，请重试。"
+    },
+    {
+      "name": "default_course_name",
+      "value": "课程"
+    },
+    {
+      "name": "default_room",
+      "value": "上课地点"
+    },
+    {
+      "name": "default_table_name",
+      "value": "默认"
     },
     {
       "name": "default_table_with_num",
@@ -337,8 +1065,76 @@
       "value": "确定要删除课程「%1$s」吗？此操作不可撤销。"
     },
     {
+      "name": "delete_period",
+      "value": "删除此节"
+    },
+    {
+      "name": "delete_slot",
+      "value": "删除时段"
+    },
+    {
+      "name": "dock_theme_classic",
+      "value": "Material Design"
+    },
+    {
+      "name": "dock_theme_experimental",
+      "value": "实验"
+    },
+    {
+      "name": "dock_theme_liquid_glass",
+      "value": "液态玻璃"
+    },
+    {
+      "name": "duration_assign_hint",
+      "value": "课程时长分配（点击切换）"
+    },
+    {
+      "name": "duration_min_one_period",
+      "value": "至少 1 节才能分配课程时长"
+    },
+    {
+      "name": "duration_period_n",
+      "value": "%1$d 分钟 %2$s"
+    },
+    {
+      "name": "edge_insert_end_label",
+      "value": "结束时间"
+    },
+    {
+      "name": "edge_insert_ok",
+      "value": "添加"
+    },
+    {
+      "name": "edge_insert_start_label",
+      "value": "起始时间"
+    },
+    {
+      "name": "edge_node_label",
+      "value": "第 %1$d 节"
+    },
+    {
+      "name": "edge_node_range",
+      "value": "第 %1$d 节 %2$s – %3$s"
+    },
+    {
       "name": "edit_course",
       "value": "编辑课程"
+    },
+    {
+      "name": "edit_period_duration_label",
+      "value": "每节时长"
+    },
+    {
+      "name": "edit_period_first_start",
+      "value": "第一节开始"
+    },
+    {
+      "name": "edit_period_input",
+      "value": "输入"
+    },
+    {
+      "name": "edit_period_total_label",
+      "value": "总节数"
     },
     {
       "name": "edit_table_basic_info",
@@ -349,8 +1145,24 @@
       "value": "删除课表"
     },
     {
+      "name": "edit_table_delete_confirm",
+      "value": "确认删除"
+    },
+    {
       "name": "edit_table_delete_msg",
       "value": "确定要删除课表「%1$s」吗？此操作不可撤销。"
+    },
+    {
+      "name": "edit_table_delete_msg_count",
+      "value": "确定要删除课表「%1$s」吗？共 %2$d 门课程将一并删除，此操作不可撤销。"
+    },
+    {
+      "name": "edit_table_max_week",
+      "value": "总周数"
+    },
+    {
+      "name": "edit_table_max_week_error",
+      "value": "总周数必须是大于 0 的整数"
     },
     {
       "name": "edit_table_name",
@@ -361,8 +1173,16 @@
       "value": "课表数据未找到"
     },
     {
+      "name": "edit_table_period_loading",
+      "value": "作息表数据尚未加载完成，请稍候重试"
+    },
+    {
       "name": "edit_table_save",
       "value": "保存课表设置"
+    },
+    {
+      "name": "edit_table_start_date",
+      "value": "学期开始日期"
     },
     {
       "name": "edit_table_time_slots",
@@ -373,8 +1193,24 @@
       "value": "编辑课表"
     },
     {
+      "name": "edit_table_validation_error",
+      "value": "日期需为 yyyy-MM-dd，时间需为 HH:mm 且开始早于结束"
+    },
+    {
+      "name": "empty_placeholder",
+      "value": "(空)"
+    },
+    {
+      "name": "end_label",
+      "value": "结束"
+    },
+    {
       "name": "end_time",
       "value": "结束时间"
+    },
+    {
+      "name": "error_unknown",
+      "value": "未知错误"
     },
     {
       "name": "exit_press_back_again",
@@ -385,32 +1221,340 @@
       "value": "点击展开"
     },
     {
+      "name": "export_copied_hint",
+      "value": "已调起分享面板"
+    },
+    {
       "name": "export_course_count",
       "value": "%1$d 门课程"
+    },
+    {
+      "name": "export_current_table_badge",
+      "value": "当前课表"
+    },
+    {
+      "name": "export_failed",
+      "value": "导出失败，请重试"
+    },
+    {
+      "name": "export_ics_subtitle",
+      "value": "标准 iCalendar 格式，可导入系统日历 / Google / Apple Calendar"
     },
     {
       "name": "export_ics_title",
       "value": "ICS 日历"
     },
     {
+      "name": "export_json_subtitle",
+      "value": "完整课表结构，可被 WakeUp 课表等同类 App 直接导入"
+    },
+    {
       "name": "export_json_title",
       "value": "WakeUp 兼容 JSON"
+    },
+    {
+      "name": "export_native_subtitle",
+      "value": "完整备份·体积最小·推荐迁移分享"
+    },
+    {
+      "name": "export_native_title",
+      "value": "Sleepy 原生格式"
     },
     {
       "name": "export_no_table",
       "value": "暂无可导出的课表"
     },
     {
+      "name": "export_pick_table",
+      "value": "选择要导出的课表"
+    },
+    {
+      "name": "export_saved_to",
+      "value": "已保存到 Download/Sleepy/%1$s"
+    },
+    {
+      "name": "export_share_subtitle",
+      "value": "短文本格式，可粘贴到任何聊天工具"
+    },
+    {
+      "name": "export_share_title",
+      "value": "分享文本"
+    },
+    {
       "name": "export_start_date",
       "value": "开学 %1$s"
+    },
+    {
+      "name": "export_title",
+      "value": "导出课表/作息表"
+    },
+    {
+      "name": "export_web_link_subtitle",
+      "value": "生成加密链接，打开即在 Sleepy Web 预览课表"
+    },
+    {
+      "name": "export_web_link_title",
+      "value": "分享网页预览链接"
+    },
+    {
+      "name": "export_xiaoai_empty",
+      "value": "当前课表没有课程，无法导出"
+    },
+    {
+      "name": "export_xiaoai_invalid",
+      "value": "课表超出小爱支持范围或时间表无效，请检查周次、日期及节次设置"
+    },
+    {
+      "name": "export_xiaoai_launched",
+      "value": "已跳转小爱课程表，请在预览页确认导入"
+    },
+    {
+      "name": "export_xiaoai_missing_period_time",
+      "value": "“%1$s”用到第 %2$d 节，但作息表未设置该节时间。请补全作息表或核对课程节次后重试"
+    },
+    {
+      "name": "export_xiaoai_not_installed",
+      "value": "未检测到小爱，请先安装小爱 App（含小爱课程表）"
+    },
+    {
+      "name": "export_xiaoai_subtitle",
+      "value": "本地准备课表后交给小爱 App 预览并导入"
+    },
+    {
+      "name": "export_xiaoai_title",
+      "value": "小爱课程表"
+    },
+    {
+      "name": "fix_issues_first",
+      "value": "请先修正这些问题"
+    },
+    {
+      "name": "fluid_coloros_capsule",
+      "value": "%1$d 分钟后"
+    },
+    {
+      "name": "fluid_coloros_countdown",
+      "value": "%1$d 分钟后上课"
+    },
+    {
+      "name": "format_csv",
+      "value": "CSV 文件"
+    },
+    {
+      "name": "format_csv_desc",
+      "value": "含表头的 .csv，逗号分隔"
+    },
+    {
+      "name": "format_csv_example",
+      "value": "课程名,教师,教室,星期,节次,周次,类型,开始时间,结束时间,自定义时间\n高等数学,张三,A101,周一,1-2,1-16,每周,08:00,08:45,\n晚课,李四,C301,3,11-12,1-16,每周,20:50,22:00,是\n大学英语,王五,B202,3,3-4,1-16,单周,,,"
+    },
+    {
+      "name": "format_csv_when",
+      "value": "教务处导出的表格、Excel「另存为 CSV (逗号分隔)」后的文件内容。"
+    },
+    {
+      "name": "format_detail_content_desc",
+      "value": "查看格式说明"
+    },
+    {
+      "name": "format_help_close",
+      "value": "知道了"
+    },
+    {
+      "name": "format_help_example",
+      "value": "示例"
+    },
+    {
+      "name": "format_help_spec",
+      "value": "识别要求"
+    },
+    {
+      "name": "format_html",
+      "value": "HTML 表格"
+    },
+    {
+      "name": "format_html_desc",
+      "value": "<table> 形式，识别表头后逐行解析"
+    },
+    {
+      "name": "format_html_example",
+      "value": "<table>\n<tr><td>课程</td><td>教师</td><td>教室</td><td>星期</td><td>节次</td><td>周次</td><td>开始时间</td><td>结束时间</td><td>自定义时间</td></tr>\n<tr><td>高等数学</td><td>张三</td><td>A101</td><td>1</td><td>1-2</td><td>1-16</td><td>08:00</td><td>08:45</td><td></td></tr>\n<tr><td>晚课</td><td>李四</td><td>C301</td><td>3</td><td>11-12</td><td>1-16</td><td>20:50</td><td>22:00</td><td>是</td></tr>\n</table>"
+    },
+    {
+      "name": "format_html_when",
+      "value": "教务网页课表：浏览器「另存为网页」得到的 .html 文件、复制的表格源码，或在文件管理器里点 .html 文件选 Sleepy 打开。"
+    },
+    {
+      "name": "format_ics",
+      "value": "ICS 日历"
+    },
+    {
+      "name": "format_ics_desc",
+      "value": "可从学校教务处导出"
+    },
+    {
+      "name": "format_ics_example",
+      "value": "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:高等数学\nLOCATION:A101\nDESCRIPTION:第1 - 2节\\nA101\\n张三\nDTSTART:20260907T010000Z\nDTEND:20260907T015500Z\nRRULE:FREQ=WEEKLY;UNTIL=20261227T010000Z\nEND:VEVENT\nEND:VCALENDAR"
+    },
+    {
+      "name": "format_ics_when",
+      "value": "学校教务系统或 WakeUp 导出的日历文件（.ics）。用「从文件导入」选它、在文件管理器里点文件选 Sleepy 打开，或用文本编辑器打开后复制全部内容粘贴。"
+    },
+    {
+      "name": "format_json_desc",
+      "value": "导出文件 .json"
+    },
+    {
+      "name": "format_plain",
+      "value": "纯文本"
+    },
+    {
+      "name": "format_plain_desc",
+      "value": "Sleepy 原生格式，一行一课，竖线分列；也可让 AI 从课表截图生成"
+    },
+    {
+      "name": "format_plain_example",
+      "value": "#sleepy-v1\nT我的课表|2026-03-02|20|12\nNd\nC高等数学A|1|1-2|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC体育|4|5-6|3-4定||||||\nC晚课|3|11-12|1-16|李四|C301|||20:50-22:00|\nC影视鉴赏|7|6|10-16双||||||"
+    },
+    {
+      "name": "format_plain_when",
+      "value": "Sleepy 原生格式（sleepy-v1）：密度高、格式整齐、容错强。适合手打，更适合让 AI 从课表截图生成（见下方 Prompt）。旧的制表符格式（名称 老师 教室 星期 节次 周次 类型 后可跟 上课开始 上课结束 两个钟点列）仍可导入。"
+    },
+    {
+      "name": "format_wakeup_desc",
+      "value": "分享文本或分享口令"
+    },
+    {
+      "name": "format_wakeup_json",
+      "value": "WakeUp JSON"
+    },
+    {
+      "name": "format_wakeup_json_example",
+      "value": "{\n  \"name\": \"我的课表\",\n  \"startDate\": \"2026-09-07\",\n  \"courses\": [\n    {\"name\":\"高等数学\",\"teacher\":\"张三\",\"position\":\"A101\",\"day\":1,\"startNode\":1,\"step\":2,\"startWeek\":1,\"endWeek\":16,\"type\":0}\n  ]\n}"
+    },
+    {
+      "name": "format_wakeup_json_when",
+      "value": "WakeUp 导出的 .json 文件内容，或按下面的结构自己写 JSON。"
     },
     {
       "name": "format_wakeup_share",
       "value": "WakeUp 分享文本"
     },
     {
+      "name": "format_wakeup_share_example",
+      "value": "【来自WakeUp课程表】\n课程分享:\n{\"name\":\"我的课表\",\"startDate\":\"2026-09-07\",\"courseDetailJson\":\"%5B%7B%22name%22…%5D\"}"
+    },
+    {
+      "name": "format_wakeup_share_when",
+      "value": "从 WakeUp 课程表 app 整体搬家。在 WakeUp 里点「分享课程」生成的整段文字，原样粘贴即可。"
+    },
+    {
+      "name": "group_color_confirm_msg",
+      "value": "组色会影响本课程所有跟随组色的节次。"
+    },
+    {
+      "name": "group_color_confirm_title",
+      "value": "确认修改组色"
+    },
+    {
+      "name": "holiday_add_entry",
+      "value": "添加自定义日期"
+    },
+    {
+      "name": "holiday_add_title",
+      "value": "添加自定义日期"
+    },
+    {
+      "name": "holiday_data_empty",
+      "value": "该年份暂无节假日和补班日数据"
+    },
+    {
+      "name": "holiday_data_failed",
+      "value": "节假日和补班日数据获取失败，请检查网络后重试"
+    },
+    {
+      "name": "holiday_data_refresh",
+      "value": "刷新数据"
+    },
+    {
+      "name": "holiday_data_source",
+      "value": "数据源"
+    },
+    {
+      "name": "holiday_date_invalid",
+      "value": "日期无效或结束早于开始"
+    },
+    {
+      "name": "holiday_delete_range",
+      "value": "删除"
+    },
+    {
+      "name": "holiday_edit_title",
+      "value": "编辑自定义日期"
+    },
+    {
+      "name": "holiday_makeup_no_table",
+      "value": "请先创建课表，再设置调休"
+    },
+    {
+      "name": "holiday_makeup_subtitle",
+      "value": "每张课表单独设置。未设置的放假日按当天星期取课，不会替你猜。"
+    },
+    {
+      "name": "holiday_makeup_title",
+      "value": "调休日按哪天上课"
+    },
+    {
+      "name": "holiday_makeup_unset",
+      "value": "无"
+    },
+    {
+      "name": "holiday_mapping_explanation",
+      "value": "未配置的法定节假日仍按法定节假日处理；映射仅对当前课表生效，补班日以数据为准。映射会影响课程来源和四种提醒路径（每日摘要、课前提醒、流体云、自动勿扰）。普通用户无需设置，除非学校有特殊安排。"
+    },
+    {
+      "name": "holiday_name_label",
+      "value": "名称"
+    },
+    {
+      "name": "holiday_name_label_date",
+      "value": "开始日期"
+    },
+    {
+      "name": "holiday_name_label_end",
+      "value": "结束日期"
+    },
+    {
+      "name": "holiday_removed_section",
+      "value": "已删除"
+    },
+    {
       "name": "holiday_restore",
       "value": "恢复"
+    },
+    {
+      "name": "holiday_source_label",
+      "value": "unpkg.com/holiday-calendar · CN"
+    },
+    {
+      "name": "holiday_transfer_clear",
+      "value": "清除"
+    },
+    {
+      "name": "holiday_transfer_edit_segment",
+      "value": "编辑本假期段"
+    },
+    {
+      "name": "holiday_transfer_orphan_hint",
+      "value": "对应的放假日已不存在（改年份或删除假期段后残留），可手动清除。"
+    },
+    {
+      "name": "holiday_transfer_orphan_title",
+      "value": "失效的映射"
+    },
+    {
+      "name": "holiday_transfer_pick_other",
+      "value": "其他日期…"
     },
     {
       "name": "holiday_type_holiday",
@@ -429,16 +1573,256 @@
       "value": "上一年"
     },
     {
+      "name": "import_ai_copied",
+      "value": "提示词已复制。发给 AI 并附上课表截图，再把它的回复粘贴到「粘贴课表文本」即可预览"
+    },
+    {
+      "name": "import_ai_subtitle",
+      "value": "复制提示词，让 AI 把课表截图转成 sleepy-v1 文本"
+    },
+    {
+      "name": "import_ai_title",
+      "value": "AI 截图转换"
+    },
+    {
+      "name": "import_all_conflict",
+      "value": "没有可追加课程，全部与现有课表冲突"
+    },
+    {
+      "name": "import_append_conflicts_option",
+      "value": "追加冲突课程"
+    },
+    {
+      "name": "import_append_conflicts_option_sub",
+      "value": "关闭后放弃与现有课程冲突的课程"
+    },
+    {
+      "name": "import_appendable",
+      "value": "可追加"
+    },
+    {
+      "name": "import_backup_name",
+      "value": "%1$s-备份"
+    },
+    {
+      "name": "import_backup_original",
+      "value": "备份原课表"
+    },
+    {
+      "name": "import_backup_original_sub",
+      "value": "开启后先复制原课表作为备份，再添加本次课程"
+    },
+    {
+      "name": "import_confirm",
+      "value": "确认"
+    },
+    {
+      "name": "import_confirm_body",
+      "value": "先确认学期开始日期和每节时间，不然当前周次会一直不准。"
+    },
+    {
+      "name": "import_confirm_title",
+      "value": "导入前确认"
+    },
+    {
+      "name": "import_conflict_count",
+      "value": "发现 %1$d 门冲突课程。建议导入为新课表，或仅追加无冲突部分。"
+    },
+    {
+      "name": "import_conflict_more",
+      "value": "还有 %1$d 条冲突未展开"
+    },
+    {
+      "name": "import_conflicts",
+      "value": "冲突课程"
+    },
+    {
+      "name": "import_content_empty",
+      "value": "内容为空"
+    },
+    {
+      "name": "import_courses",
+      "value": "导入课程"
+    },
+    {
+      "name": "import_draft_delete",
+      "value": "删除草稿"
+    },
+    {
+      "name": "import_draft_restore",
+      "value": "恢复草稿"
+    },
+    {
+      "name": "import_draft_saved_at",
+      "value": "保存于 %1$s"
+    },
+    {
+      "name": "import_drafts",
+      "value": "导入草稿"
+    },
+    {
+      "name": "import_drafts_empty",
+      "value": "暂无保存的导入草稿"
+    },
+    {
+      "name": "import_dropped_hint",
+      "value": "这些行被跳过了，检查格式后可以重新导入："
+    },
+    {
+      "name": "import_dropped_title",
+      "value": "有 %1$d 行没能识别"
+    },
+    {
+      "name": "import_failed",
+      "value": "导入失败：%1$s"
+    },
+    {
+      "name": "import_file",
+      "value": "从文件导入"
+    },
+    {
+      "name": "import_jw",
+      "value": "教务直连"
+    },
+    {
+      "name": "import_multi_location_warning",
+      "value": "部分课程存在多个上课地点"
+    },
+    {
+      "name": "import_multi_location_warning_detail",
+      "value": "「%1$s」有 %2$d 个不同上课地点,导入后会作为独立节次展示"
+    },
+    {
+      "name": "import_new_table_hint",
+      "value": "（将作为新课表创建）"
+    },
+    {
+      "name": "import_no_conflict",
+      "value": "没有冲突，可直接追加或覆盖"
+    },
+    {
       "name": "import_parsing",
       "value": "解析中…"
+    },
+    {
+      "name": "import_paste",
+      "value": "粘贴课表文本"
+    },
+    {
+      "name": "import_paste_hint",
+      "value": "粘贴课表文本…"
+    },
+    {
+      "name": "import_preview",
+      "value": "预览导入"
+    },
+    {
+      "name": "import_preview_title",
+      "value": "导入预览"
     },
     {
       "name": "import_selection_empty",
       "value": "未选择任何课程"
     },
     {
+      "name": "import_start_date",
+      "value": "学期开始日期"
+    },
+    {
+      "name": "import_start_date_required",
+      "value": "请填写学期开始日期"
+    },
+    {
+      "name": "import_success",
+      "value": "导入成功"
+    },
+    {
+      "name": "import_suggestion",
+      "value": "建议"
+    },
+    {
+      "name": "import_supported_formats",
+      "value": "支持格式"
+    },
+    {
+      "name": "import_table_name",
+      "value": "导入后课表名"
+    },
+    {
+      "name": "import_target_table",
+      "value": "目标课表：%1$s"
+    },
+    {
+      "name": "import_three_layers_dropped",
+      "value": "以下日期存在超过两层的冲突课程,已跳过:%s"
+    },
+    {
+      "name": "import_three_layers_kept",
+      "value": "提示:%s存在超过两层重叠的课程,已保留"
+    },
+    {
+      "name": "import_warnings_title",
+      "value": "提示"
+    },
+    {
       "name": "import_week_start",
       "value": "第一周从哪天开始"
+    },
+    {
+      "name": "irregular_duration_label",
+      "value": "持续时长（分钟）"
+    },
+    {
+      "name": "irregular_node_new",
+      "value": "第 %1$d 节（新建）"
+    },
+    {
+      "name": "irregular_node_new_title",
+      "value": "新建第 %1$d 节"
+    },
+    {
+      "name": "irregular_node_pick",
+      "value": "选择节次"
+    },
+    {
+      "name": "irregular_node_required",
+      "value": "时段 %1$d 绑定的非常规节次无效，请重新选择"
+    },
+    {
+      "name": "irregular_node_switch",
+      "value": "非常规节次"
+    },
+    {
+      "name": "irregular_node_switch_sub",
+      "value": "绑定课表边缘槽位（第 0 节 / 第 -1 节 / 第 N+1 节）"
+    },
+    {
+      "name": "irregular_options_section",
+      "value": "非常规选项"
+    },
+    {
+      "name": "irregular_options_section_sub",
+      "value": "边缘槽位 / 自定时间等特殊排课，普通课程无需展开"
+    },
+    {
+      "name": "irregular_slot_edit_title",
+      "value": "编辑第 %1$d 节默认时间"
+    },
+    {
+      "name": "irregular_time_format",
+      "value": "非常规开始/结束时间格式应为 HH:mm"
+    },
+    {
+      "name": "irregular_time_order",
+      "value": "非常规开始时间必须早于结束时间"
+    },
+    {
+      "name": "irregular_time_switch",
+      "value": "非常规时间"
+    },
+    {
+      "name": "irregular_time_switch_sub",
+      "value": "覆盖本卡起止时间，可完全在槽位时间窗之外"
     },
     {
       "name": "jw_after_login",
@@ -465,6 +1849,118 @@
       "value": "确认导入"
     },
     {
+      "name": "jw_config_title",
+      "value": "导入前确认"
+    },
+    {
+      "name": "jw_dated_calendar_rebase_hint",
+      "value": "修改第一周日期会重新计算这些课程的周次，实际授课日期保持不变。"
+    },
+    {
+      "name": "jw_dated_calendar_required",
+      "value": "页面提供了实际授课日期，但没有可确认的开学日期。请填写第一周的日期，应用会按该周的周一计算周次。所选课表范围不会被当作第一周。"
+    },
+    {
+      "name": "jw_diag_campus_vpn_hint",
+      "value": "该校教务系统可能仅校内可访问,请连接校园网或 VPN"
+    },
+    {
+      "name": "jw_diag_empty_semester",
+      "value": "%1$s 页面声明本学期暂无课程,请确认所选学期"
+    },
+    {
+      "name": "jw_diag_export_btn",
+      "value": "导出排查全量包"
+    },
+    {
+      "name": "jw_diag_export_chooser",
+      "value": "分享排查包"
+    },
+    {
+      "name": "jw_diag_export_failed",
+      "value": "排查包生成失败：%1$s"
+    },
+    {
+      "name": "jw_diag_export_saved",
+      "value": "排查包已存到 Download/Sleepy/教务日志/%1$s"
+    },
+    {
+      "name": "jw_diag_header_no_node",
+      "value": "%1$s 课表缺少逐节行头"
+    },
+    {
+      "name": "jw_diag_image_cells",
+      "value": "%1$s 课表单元格为图片,无法识别,请使用 HTML/CSV 或手动导入"
+    },
+    {
+      "name": "jw_diag_no_container",
+      "value": "%1$s 页面未找到课表容器,可能仍在加载或教务系统已升级"
+    },
+    {
+      "name": "jw_diag_qz_vpn_hint",
+      "value": "强智无法加载时可能是会话过期或网络受限"
+    },
+    {
+      "name": "jw_diag_session_expired",
+      "value": "%1$s 的会话已过期或未登录,请重新登录后停留到个人课表页再抓取"
+    },
+    {
+      "name": "jw_diag_success_expand",
+      "value": "导入成功但解析有问题？"
+    },
+    {
+      "name": "jw_diag_unknown_empty",
+      "value": "%1$s 解析结果为空,请重试或反馈开发者。诊断特征:%2$s"
+    },
+    {
+      "name": "jw_diag_wrong_protocol",
+      "value": "%1$s 标注协议与实际页面不一致,学校可能已切换教务系统"
+    },
+    {
+      "name": "jw_edit_url",
+      "value": "编辑当前网址"
+    },
+    {
+      "name": "jw_err_container_empty_after_delay",
+      "value": "课表区域已找到但内容尚未加载完成，请等待页面完整显示课表后再次点「导入此页」"
+    },
+    {
+      "name": "jw_err_cross_domain_iframe",
+      "value": "检测到跨域内嵌框架，无法读取课表（%1$s）。请在校园网/VPN 环境下直接打开课表页后再试"
+    },
+    {
+      "name": "jw_err_dismiss",
+      "value": "知道了"
+    },
+    {
+      "name": "jw_err_empty_semester",
+      "value": "本学期暂无课程，请确认已选择正确学期；若课表为图片形式将无法导入"
+    },
+    {
+      "name": "jw_err_iframe_nav_pending",
+      "value": "课表框架尚未开始加载，请等待页面完整显示课表后再点「导入此页」"
+    },
+    {
+      "name": "jw_err_session_expired",
+      "value": "登录已过期，请在页面中重新登录后再点「导入此页」"
+    },
+    {
+      "name": "jw_err_thu_course_page",
+      "value": "尚未检测到清华大学「整体课表」的课程脚本。请登录选课系统、打开「整体课表」、选好学期后再点「导入此页」"
+    },
+    {
+      "name": "jw_err_ucas_sep_portal",
+      "value": "您还停在中国科学院大学 SEP 门户页。请登录后在应用列表里点「选课系统」，进入课表页后再点导入"
+    },
+    {
+      "name": "jw_err_wrong_page",
+      "value": "当前页面不是课表页，请先登录并进入「个人课表」页面"
+    },
+    {
+      "name": "jw_error_dialog_title",
+      "value": "导入遇到问题"
+    },
+    {
       "name": "jw_fetch_failed",
       "value": "抓取失败：%1$s"
     },
@@ -473,16 +1969,76 @@
       "value": "抓取失败：网页无响应（可能还在加载）"
     },
     {
+      "name": "jw_fetch_fallback_periods",
+      "value": "节次时间接口未返回，已按西南交通大学标准作息自动填入"
+    },
+    {
       "name": "jw_fetch_format_error",
       "value": "抓取返回格式异常"
+    },
+    {
+      "name": "jw_fetch_no_courses",
+      "value": "抓取成功但未解析到课程：请确认页面已显示本学期课表且学期选择正确"
+    },
+    {
+      "name": "jw_fetch_timeout",
+      "value": "抓取超时：教务服务器长时间无响应，请检查网络后重试"
     },
     {
       "name": "jw_fetching",
       "value": "正在抓取课表…"
     },
     {
+      "name": "jw_glass_drag_hint",
+      "value": "如遇控件遮挡问题，可以长按拖拽"
+    },
+    {
+      "name": "jw_import_exit_continue",
+      "value": "继续导入"
+    },
+    {
+      "name": "jw_import_exit_delete_draft",
+      "value": "删除草稿"
+    },
+    {
+      "name": "jw_import_exit_keep_draft",
+      "value": "保留草稿"
+    },
+    {
+      "name": "jw_import_exit_message",
+      "value": "当前导入尚未完成，退出后可以保留草稿供稍后继续。"
+    },
+    {
+      "name": "jw_import_exit_title",
+      "value": "退出导入？"
+    },
+    {
       "name": "jw_import_page",
       "value": "导入此页"
+    },
+    {
+      "name": "jw_import_report_copy",
+      "value": "复制报告"
+    },
+    {
+      "name": "jw_import_report_done",
+      "value": "完成"
+    },
+    {
+      "name": "jw_import_report_hint",
+      "value": "这所学校的教务入口此前未经验证，你的这次成功就是一次真实验证。复制下面的报告文本，加入 QQ 群 %1$s 粘贴发送即可。维护者确认后，下个版本该校不再出现提示。"
+    },
+    {
+      "name": "jw_import_report_join_qq",
+      "value": "加入 QQ 群"
+    },
+    {
+      "name": "jw_import_report_qq_manual",
+      "value": "未检测到 QQ，群号 %1$s，请手动打开 QQ 搜索加入"
+    },
+    {
+      "name": "jw_import_report_title",
+      "value": "导入成功 · 请帮个忙"
     },
     {
       "name": "jw_import_success",
@@ -493,8 +2049,20 @@
       "value": "教务导入 - %1$s"
     },
     {
+      "name": "jw_invalid_semester_weeks",
+      "value": "总周数须在 %1$d 至 366 之间"
+    },
+    {
       "name": "jw_nav_hint",
       "value": "导航到「个人课表」页，再点右侧按钮"
+    },
+    {
+      "name": "jw_nav_hint_kingo_new",
+      "value": "选择「主控」中的「教学安排」，或「班级课表」中的「格式二」，点击检索后导入。"
+    },
+    {
+      "name": "jw_nav_hint_thu",
+      "value": "导航到选课系统「整体课表」页，选好学期后点「导入此页」"
     },
     {
       "name": "jw_page_not_loaded",
@@ -517,12 +2085,140 @@
       "value": "待适配"
     },
     {
+      "name": "jw_refresh",
+      "value": "刷新当前页面"
+    },
+    {
+      "name": "jw_select_academic_adapter",
+      "value": "选择教务入口"
+    },
+    {
+      "name": "jw_source_break_minutes",
+      "value": "课间时长：%1$s 分钟"
+    },
+    {
+      "name": "jw_source_class_minutes",
+      "value": "每节课时长：%1$s 分钟"
+    },
+    {
+      "name": "jw_source_entry",
+      "value": "教务入口：%1$s"
+    },
+    {
+      "name": "jw_source_first_weekday",
+      "value": "每周首日：%1$s"
+    },
+    {
+      "name": "jw_source_suggestions",
+      "value": "来源建议已保留，仅供参考"
+    },
+    {
+      "name": "jw_table_name_label",
+      "value": "课表名称"
+    },
+    {
+      "name": "jw_thu_skipped_courses",
+      "value": "有 %1$d 条清华课程安排因信息不完整或周次、时段格式不受支持而跳过。请核对教务课表并手动补录。"
+    },
+    {
+      "name": "jw_toggle_desktop_ua",
+      "value": "切换桌面版网页"
+    },
+    {
+      "name": "jw_toggle_mobile_ua",
+      "value": "切换手机版网页"
+    },
+    {
+      "name": "jw_url_hint",
+      "value": "输入网址"
+    },
+    {
+      "name": "jw_url_invalid",
+      "value": "请输入有效的 HTTP 或 HTTPS 网址"
+    },
+    {
+      "name": "jw_url_submit",
+      "value": "访问网址"
+    },
+    {
       "name": "jw_webview_not_ready",
       "value": "WebView 未就绪"
     },
     {
+      "name": "jwb_json_missing_field",
+      "value": "缺少字段: "
+    },
+    {
+      "name": "jwb_json_not_array",
+      "value": "不是 JSON 数组"
+    },
+    {
+      "name": "jwb_json_not_object",
+      "value": "不是 JSON 对象"
+    },
+    {
+      "name": "jwx_ucas_unsupported_charset",
+      "value": "不支持的响应字符集: %s"
+    },
+    {
+      "name": "jwx_wakeup_segment_json_invalid",
+      "value": "WakeUP 分享数据分段 JSON 类型无效。"
+    },
+    {
+      "name": "license_attribution_note",
+      "value": "本应用部分教务导入适配参考了以下开源项目的公开实现，在此一并致谢。"
+    },
+    {
+      "name": "license_attribution_section",
+      "value": "教务适配致谢"
+    },
+    {
+      "name": "license_contributor_section",
+      "value": "贡献者"
+    },
+    {
+      "name": "license_foundational_section",
+      "value": "跨校普适项目"
+    },
+    {
+      "name": "license_gpl_section",
+      "value": "许可证"
+    },
+    {
+      "name": "license_page_title",
+      "value": "开源许可与致谢"
+    },
+    {
+      "name": "license_perschool_section",
+      "value": "按学校致谢"
+    },
+    {
       "name": "loading",
       "value": "加载中…"
+    },
+    {
+      "name": "location_permission_reason",
+      "value": "用于在你点击「定位」时查找同城学校；坐标不保存、不发送给第三方。"
+    },
+    {
+      "name": "long_break",
+      "value": "大课间"
+    },
+    {
+      "name": "long_duration",
+      "value": "长课时"
+    },
+    {
+      "name": "manage_add_table",
+      "value": "添加课表"
+    },
+    {
+      "name": "manage_add_table_sub",
+      "value": "导入课表或创建空白课表"
+    },
+    {
+      "name": "manage_create_blank_table",
+      "value": "新建空白课表"
     },
     {
       "name": "manage_current_table",
@@ -537,6 +2233,22 @@
       "value": "编辑当前课表名称、日期、节次时间"
     },
     {
+      "name": "manage_export",
+      "value": "备份与导出"
+    },
+    {
+      "name": "manage_export_sub",
+      "value": "导出课表/作息表"
+    },
+    {
+      "name": "manage_manual_add",
+      "value": "添加课程"
+    },
+    {
+      "name": "manage_manual_add_sub",
+      "value": "从课表导入或手动添加课程"
+    },
+    {
       "name": "manage_new_table",
       "value": "新建课表"
     },
@@ -549,12 +2261,36 @@
       "value": "暂无课表"
     },
     {
+      "name": "manage_no_table_hint",
+      "value": "点击下方“添加课表”导入或创建课表"
+    },
+    {
+      "name": "manage_period_tables",
+      "value": "作息表管理"
+    },
+    {
+      "name": "manage_period_tables_sub",
+      "value": "添加、修改或删除作息表"
+    },
+    {
       "name": "manage_title",
       "value": "课表管理"
     },
     {
+      "name": "manage_view_all_tables",
+      "value": "查看全部"
+    },
+    {
       "name": "meeting_slots",
       "value": "上课时段"
+    },
+    {
+      "name": "meeting_slots_sub",
+      "value": "一个课程可有任意多个时段；每个时段都可多选星期，并可按节次或按时间录入"
+    },
+    {
+      "name": "mine_appearance",
+      "value": "外观与主题"
     },
     {
       "name": "mine_general",
@@ -573,8 +2309,16 @@
       "value": "已刷新全部小组件"
     },
     {
+      "name": "mine_schedule_settings",
+      "value": "课表设置"
+    },
+    {
       "name": "mine_stat_courses",
       "value": "课程数"
+    },
+    {
+      "name": "mine_stat_period_tables",
+      "value": "作息表数"
     },
     {
       "name": "mine_stat_tables",
@@ -589,6 +2333,14 @@
       "value": "我的"
     },
     {
+      "name": "mine_widget",
+      "value": "小组件"
+    },
+    {
+      "name": "mode_auto",
+      "value": "自动模式"
+    },
+    {
       "name": "mode_by_node",
       "value": "按节次"
     },
@@ -597,8 +2349,16 @@
       "value": "按时间"
     },
     {
+      "name": "mode_manual",
+      "value": "手动模式"
+    },
+    {
       "name": "month_day_format",
       "value": "%1$d月%2$d日"
+    },
+    {
+      "name": "more_unexpanded",
+      "value": "还有 %1$d 条未展开"
     },
     {
       "name": "n_course_periods",
@@ -613,6 +2373,34 @@
       "value": "无课"
     },
     {
+      "name": "no_course_today",
+      "value": " · 无课程"
+    },
+    {
+      "name": "no_school_found",
+      "value": "未找到匹配的学校"
+    },
+    {
+      "name": "notif_before_class_compact",
+      "value": "%1$s 开始 · %2$s"
+    },
+    {
+      "name": "notif_before_class_text",
+      "value": "下节课 %1$s 于 %2$s 在 %3$s 上课"
+    },
+    {
+      "name": "notif_before_class_text_with_teacher",
+      "value": "下节课 %1$s 于 %2$s 在 %3$s 上课，老师：%4$s"
+    },
+    {
+      "name": "notif_channel_before_class",
+      "value": "课前提醒"
+    },
+    {
+      "name": "notif_daily_text_first",
+      "value": "第一节课 %1$s 于 %2$s 在 %3$s 上课"
+    },
+    {
       "name": "notif_daily_text_no_course",
       "value": "好好休息，享受一天！"
     },
@@ -623,6 +2411,10 @@
     {
       "name": "notif_daily_title_no_course",
       "value": "今天没有课"
+    },
+    {
+      "name": "notif_room_unknown",
+      "value": "未知教室"
     },
     {
       "name": "notif_tomorrow_text_no_course",
@@ -637,20 +2429,184 @@
       "value": "明天没有课"
     },
     {
-      "name": "notif_room_unknown",
-      "value": "未知教室"
+      "name": "occurrence_add_more",
+      "value": "更多"
+    },
+    {
+      "name": "occurrence_add_title",
+      "value": "添加单次课"
+    },
+    {
+      "name": "occurrence_adjust",
+      "value": "调整本次"
+    },
+    {
+      "name": "occurrence_busy",
+      "value": "正在处理…"
+    },
+    {
+      "name": "occurrence_continue",
+      "value": "继续"
+    },
+    {
+      "name": "occurrence_custom_time",
+      "value": "自定义本次起止时间"
+    },
+    {
+      "name": "occurrence_date",
+      "value": "上课日期"
+    },
+    {
+      "name": "occurrence_delete",
+      "value": "删除本次"
+    },
+    {
+      "name": "occurrence_delete_title",
+      "value": "删除本次课程"
+    },
+    {
+      "name": "occurrence_destination_message",
+      "value": "%1$s · %2$s\\n这一天改上 %3$s 的课程，原有课程被调休覆盖。默认随调休安排。"
+    },
+    {
+      "name": "occurrence_destination_title",
+      "value": "选择本次安排"
+    },
+    {
+      "name": "occurrence_direct",
+      "value": "直接安排在当天"
+    },
+    {
+      "name": "occurrence_direct_anyway",
+      "value": "仍然直接安排"
+    },
+    {
+      "name": "occurrence_draft_stale",
+      "value": "课程或作息已变化，请重新检查后保存。"
+    },
+    {
+      "name": "occurrence_end",
+      "value": "结束（HH:mm）"
+    },
+    {
+      "name": "occurrence_fixed_single_day",
+      "value": "直接按日期安排的时段只能对应一天；请另加时段来设置重复课程。"
+    },
+    {
+      "name": "occurrence_follow_transfer",
+      "value": "随调休安排"
+    },
+    {
+      "name": "occurrence_invalid_date",
+      "value": "请选择当前学期内的日期。"
+    },
+    {
+      "name": "occurrence_invalid_nodes",
+      "value": "请选择有效的起始节次和连续节数。"
+    },
+    {
+      "name": "occurrence_invalid_time",
+      "value": "请输入有效起止时间，结束时间须晚于开始时间。"
+    },
+    {
+      "name": "occurrence_node",
+      "value": "起始节次"
+    },
+    {
+      "name": "occurrence_overwritten_message",
+      "value": "%1$s · %2$s\\n这一天改上 %3$s 的课程。直接安排的这节课会被调休覆盖，不会在当天课表中显示。课程记录仍会保存，取消该调休后才会显示。仍要直接安排吗？"
+    },
+    {
+      "name": "occurrence_overwritten_title",
+      "value": "这节课会被调休覆盖"
+    },
+    {
+      "name": "occurrence_quick_add",
+      "value": "添加第 %1$d 至 %2$d 节课程，点击继续；拖动上下边缘调整节次"
+    },
+    {
+      "name": "occurrence_quick_add_end",
+      "value": "拖动调整结束节次"
+    },
+    {
+      "name": "occurrence_quick_add_start",
+      "value": "拖动调整起始节次"
+    },
+    {
+      "name": "occurrence_save",
+      "value": "保存本次"
+    },
+    {
+      "name": "occurrence_save_error_title",
+      "value": "无法保存"
+    },
+    {
+      "name": "occurrence_save_failed",
+      "value": "保存失败，请重试。"
+    },
+    {
+      "name": "occurrence_stale",
+      "value": "课程或作息已变化，请关闭后重新选择课程。"
+    },
+    {
+      "name": "occurrence_start",
+      "value": "开始（HH:mm）"
+    },
+    {
+      "name": "occurrence_step",
+      "value": "连续节数"
+    },
+    {
+      "name": "occurrence_table_changed",
+      "value": "当前课表已变化，请返回后重新选择课位。"
+    },
+    {
+      "name": "occurrence_transfer_changed",
+      "value": "调休安排已变化，请关闭后重新选择课程。"
+    },
+    {
+      "name": "occurrence_transfer_message",
+      "value": "%1$s · %2$s\\n该日课程将调至 %3$s。"
+    },
+    {
+      "name": "occurrence_transfer_title",
+      "value": "课程会随调休移动"
     },
     {
       "name": "ok",
       "value": "确定"
     },
     {
+      "name": "period_conflict_detected_banner",
+      "value": "作息表需要检查：%1$s。请到作息表编辑页修正，原始时间未被自动更改。"
+    },
+    {
+      "name": "period_format_node",
+      "value": "第%1$s节"
+    },
+    {
+      "name": "period_table_bind_preview_body",
+      "value": "切换后本课表按新作息表解释节次；自定义时间的课程不受影响"
+    },
+    {
+      "name": "period_table_bind_preview_title",
+      "value": "换绑确认"
+    },
+    {
       "name": "period_table_bound_count",
       "value": "已绑定 %1$d 张课表"
     },
     {
+      "name": "period_table_copy",
+      "value": "复制作息表"
+    },
+    {
       "name": "period_table_copy_dialog_title",
       "value": "复制作息表"
+    },
+    {
+      "name": "period_table_delete_blocked",
+      "value": "仍有 %1$d 张课表绑着本表"
     },
     {
       "name": "period_table_delete_bound_hint",
@@ -663,6 +2619,18 @@
     {
       "name": "period_table_delete_msg_body",
       "value": "确定要删除作息表「%1$s」吗？"
+    },
+    {
+      "name": "period_table_import_body",
+      "value": "检测到输入仅包含作息表内容，将只创建一张作息表。"
+    },
+    {
+      "name": "period_table_import_confirm",
+      "value": "确认导入作息表"
+    },
+    {
+      "name": "period_table_import_title",
+      "value": "导入作息表"
     },
     {
       "name": "period_table_name_label",
@@ -697,6 +2665,42 @@
       "value": "保存前预览"
     },
     {
+      "name": "period_table_share_json_sub",
+      "value": "节次时间数据·通用格式"
+    },
+    {
+      "name": "period_table_share_json_title",
+      "value": "JSON 格式"
+    },
+    {
+      "name": "period_table_share_native_sub",
+      "value": "纯作息分享·其他 Sleepy 可导入"
+    },
+    {
+      "name": "period_table_share_native_title",
+      "value": "Sleepy 原生格式"
+    },
+    {
+      "name": "period_table_share_sheet_title",
+      "value": "分享作息表"
+    },
+    {
+      "name": "period_table_unbound",
+      "value": "未绑定（使用本表作息）"
+    },
+    {
+      "name": "period_tables_tab",
+      "value": "作息表"
+    },
+    {
+      "name": "period_tables_title",
+      "value": "作息表"
+    },
+    {
+      "name": "period_time_range",
+      "value": "第%1$s节  %2$s ~ %3$s"
+    },
+    {
       "name": "period_validation_duplicate_node",
       "value": "节次编号 %1$d 重复，请先修正作息表"
     },
@@ -709,6 +2713,10 @@
       "value": "第 %1$d 节结束时间需晚于开始时间（当前为 %2$s–%3$s）"
     },
     {
+      "name": "period_validation_invalid_data",
+      "value": "作息表数据不完整或无法解析，请检查节次编号和起止时间"
+    },
+    {
       "name": "period_validation_invalid_format",
       "value": "第 %1$d 节时间格式不正确，需为 HH:mm"
     },
@@ -719,42 +2727,6 @@
     {
       "name": "pg_about_license_detail",
       "value": "Sleepy 是一款开源的智能课表应用，源代码基于 GNU General Public License v3.0 协议发布。任何人都可以自由使用、修改和分发本软件。欢迎通过 GitHub 参与贡献。"
-    },
-    {
-      "name": "license_page_title",
-      "value": "开源许可与致谢"
-    },
-    {
-      "name": "license_gpl_section",
-      "value": "许可证"
-    },
-    {
-      "name": "license_attribution_section",
-      "value": "教务适配致谢"
-    },
-    {
-      "name": "license_attribution_note",
-      "value": "本应用部分教务导入适配参考了以下开源项目的公开实现，在此一并致谢。"
-    },
-    {
-      "name": "license_foundational_section",
-      "value": "跨校普适项目"
-    },
-    {
-      "name": "license_perschool_section",
-      "value": "按学校致谢"
-    },
-    {
-      "name": "license_contributor_section",
-      "value": "贡献者"
-    },
-    {
-      "name": "about_license_detail",
-      "value": "开源许可与致谢"
-    },
-    {
-      "name": "about_license_body",
-      "value": "本应用部分教务导入适配参考了以下开源项目的公开实现。按跨校普适项目 / 单校项目两类组织，单校卡展开后可查看该校所参考的所有学生维护项目。\n\n跨校普适：WakeUp 课程表 (YZune, Apache-2.0) 与 WakeupSchedule_BUPT (dIT8Zv, Apache-2.0) 强智/强智变体/老版正方/URP/青果/湖南科大等十二个教务解析器;WakeupSchedule_Kotlin (Apache-2.0) 经典金智 EAMS;时光课程表 cqu.js 重庆大学门户 REST;shiguang_warehouse (XingHeYuZhuan, MIT) 武汉理工与经典 EAMS、新正方网格视图;zfn_api (openschoolcn, MPL-2.0) 与 FlowCourse (jiaweiyaya, GPL-3.0) 新正方 kbList 形态交叉验证;iwut (TokenTeam, AGPL-3.0, 仅参考协议形态) 武汉理工节次映射;「上课」shangkeschedule (qiqqqqq517, Apache-2.0) 与 WakeUp 课程表学校登记数据名单复核。\n\n按学校致谢（每校一条卡，展开看明细）—— 合肥工业大学 HFUT：HFUT-Schedule (Chiu-xaH, MIT)、HfutOpenApi (BoynChan, MIT)、hfut_schedule_hacker (Aoi-cn)、django-hfut-auth (elonzh, MIT)、hfut-api (hfut-soft-ware)、hfut-api (SnowingFox)、hfut_api_service (onlineG2)、HFUTer (BrikerMan)、HFUTICS (ssyu0808)、AiSchedule-for-hfut (imnuke, GPL-3.0)、AISchedule (HualiNox)、classduck (luyishui);东南大学 SEU：SEUTimetable (sakimidare, Apache-2.0)、Aetik-yue/hormone、luzy99/SEUAutoLogin;浙江大学 ZJU：zju-ical-py (Xecades, LGPL-2.1);中国科学技术大学 USTC：USTC-timetable-to-ics (1970633640)、ustc-course-timetable (HowardZorn, GPL-3.0)、ustc-timetable (kirsh1, AGPL-3.0);四川大学 SCU：ScuTimetable (Z-P-J);东北大学 NEU：neu_wisedu2wakeup (CreamPig233)、PopulusYang/NeuTimetable、neucn/elise、RekaYOO/NEU-JWXT-Toolkit、PeterPtroc/neu-jwxt-to-wakeup、leavesvv-source/NEU-Timetable;重庆大学 CQU：321CQU/pymycqu、BillYang2016/CQU-class2ics、haowang02/CourseMonitor、LengerHu/CQU_classtabletoics、Hagb/cqu_timetable_new、VayneDuan/CQU-Grade-Monitor、weearc/cm-http-api、barryZZJ/course_to_calander_converter;武汉理工大学 WHUT：courseTable (acm910);电子科技大学 UESTC：MilLoong/UESTC-EAMS-Helper-App、MilLoong/UESTC-EAMS-Helper-Python、KaranocaVe/UESTCJWCWatchdog、whtsky/uestc-eams-cleartimeout-userscript、Sunmxt/UESTC-EAMS;广东工业大学 GDUT：N0tExpectErr0r/GDUT-ClassTimeTable、Richard-Zheng/GDUT-Schedule-ng、StarArchive/gdut-course-frontend、StarArchive/gdut-course-backend、HoneQ7/GDUT_iOS_Timetable;广东财经大学 GDUFE：jkgeekJack/Android-GDUFE-JWC-SDK-1.0.0、Kiteio/GDUFE-wrapper;广东金融学院 GDUf：Kiteio/Punica、gduf-finmind;广东外语外贸大学 GDUFS：yongjianzheng/Gdufszhushou、Crazioker/agency;广东医科大学 GDMU：由用户提供采集包实锤 zf_new 协议形态 (新正方 zftal-ui-v5 裸 /kbcx/ 路径), 参见 docs/release-notes-v1.0.49.md;长沙理工大学 CSUST：zHElEARN/CSUSTKit、CreaMakers/EduSpider、timeisthe/CSUSTDataGet、Julius-lq/EduAdminSystem、JS-CAUTION/csust-course-schedule;北京邮电大学 BUPT：helium777/bupt-course-grab、JmPotato/BUPT-Grader、Seizzzz/Auto-Login-BUPT;北京大学 PKU：zhongxinghong/PKUAutoElective、thezzisu/pku-elective、Hovennnnn/PKUAutoElective2023、Lihhan/AutoElective_4_PKU、AuYang261/PKU_Elective_Toolset;北京化工大学 BUCT：MarkYangKp/ZhengFangJY;中国科学院大学 UCAS：ldiex/UCAS_Course_Schedule_Convertor (Python, 13 节次 + 选课周次映射)、Hurray0/UCAS_GET_Course (Python, xkgo.ucas.ac.cn 选课抓取脚本)、cld378632668/ucas_course_tool (Java, UCAS 课程工具)、GentleCP/UCAS-Helper (TypeScript, UCAS 课程/成绩辅助)、wirsbf/TraintimePda-UCAS (Dart, SEP 登录链 2026-09 CDP 抓包: 303 链 + JSESSIONID 单 cookie + slogin RSA 表单)、tbjuechen/sep-api (Python MIT, SEP 非官方 API 客户端);北京航空航天大学 BUAA：APassbyDreg/BUAA_JW_Utils (Python 工具集, ieas2.1 选课 + 评教 URL 锚点)、SE2020-TopUnderstanding/BUAA-Campus-Tools-Backend (Python, jwxt-7001.e2.buaa.edu.cn/ieas2.1/kbcx/queryGrkb 课表 endpoint 实锤)、fondoger/buaa-teacher-evaluation (MIT, 一键评教 sso.buaa.edu.cn CAS)、Cauchy1412/BUAAGetCourse (Python 抢课脚本)、KKRainbow/JWOneShotEval (PHP, 校内 IP 锚点等价);BUAA byxt.buaa.edu.cn 2026-09-19 跨仓验证 (新增/复用):fontlos/buaa-api (Rust, MIT);BUAASubnet/UBAA (Kotlin, MIT, 245★, 协议层 + schedule 端点对照);CoolwindHF/buaa2wakeup (Python, MIT, 本科 jwapp 课表格式对照);awesome-buaa-cs/buaa-curriculum (API.md 旁证);cantBeFoundGroup/OpenBUAA (Python, AasApi 形态);el-ev/BUAA-ics-gen (Python, MIT, titleDetail 周数提取参考);Krignd/KAgenda (Kotlin, WebScheduleEngine 钩子设计 + cellDetail 解析对照);Yiki21/iclass_buaa_tui (Rust, GPL-3.0, 13★, getMyScheduleDetail 字段集确认);Lidozs55/BUAAer-Smart-Schedule-on-electron (Vue, teachingSchedule 端点对照);WhXcjm/buaa-byxt-aischedule (JS, GPL-3.0, 小爱适配 parser.js 教研形态);MeanZhang/buaa-ai-schedule (archived, MIT, 本科老版 形态旁证);Alyssumira/BUAA-Schedule (Kotlin, MIT, cellDetail 教师周次 + titleDetail 上课地点 双形态参考);lyy1119/BuaaScheduleRender (Go, MIT, GSMIS 周次位图算法参考);zjafb/BUAA-Hangzhou-Schedule (MIT, UBAA fork, 杭州校区旁证);北京林业大学 BJFU：Bloomberg2000/bjfu_course_ics_generator、Bloomberg2000/bjfu_util.py;安徽大学 AHU：MoeclubM/AHU-AIO (Dart, 新教务 REST 客户端, lib/jw/api/jw_api.dart)、qiqqqqq517/shangkeschschedule (Apache-2.0) 「上课」AHU 适配器 (WebVPN+CAS+get-data 协议族共识, ahu.js)、abydym/Ahu_Plus (GPL-3.0, Kotlin 同栈, JwModels.kt+CourseRepository.kt print-data+get-data 双轨)、Landon-3314/AHU-TimeTable (Flutter, academic_course_api_parser.dart print-data activities 字段映射)、Zeraora-807/Anhui-Univ-DSH-Tool (TypeScript DeepSeek Harness, print-data studentTableVms 提取)、MuxYang/AhuCourseSelectCLI (Python 选课 CLI, NEGATIVE: course-selection-api 协议族不入 EAMS5)、Tonyseth/AHU_JW_GPA_Calculator (油猴脚本 GPA 计算, INDIRECT)、curdbin/AHU-API (Python, NEGATIVE: 旧正方 ASP.NET jw1.ahu.cn/jw2.ahu.cn)、UponNoise/AHU_SBI_DMT (Python, NEGATIVE: 旧正方 jwxt3.ahu.edu.cn);东北林业大学 NEFU：bboy-xp/nefu-crawler、heyMahalo/crouse_select;东华大学 DHU：tk.dcmmcc、Bad-086/DHU_CourseMonitor;云南财经大学 YNUFE：NINIYOYYO/ynufe-campus-app、MiaoWuNYA/ynufeRealLogin;北京理工大学 BIT：BIT-Login (BIT101-dev);北京信息科技大学 BISTU：iBistu (ProjektMing);安徽建筑大学 AHU-JZ：JdaAssist (CH4019, MIT);重庆邮电大学移通学院 CQYTU：CQYTZFCheckScores (xM3GAN, Apache-2.0);华南农业大学 SCAU：ScheduleXParser_SCAU (greyovo);齐鲁工业大学 QLU：JW-spider (Zhy423310825);渤海大学 BHU：BohaiServiceDome (joun233);东北石油大学 NEPU：WeNEPU (cutiechi);南京理工大学 NUST：HeraldStudentCurriculum (idailylife);北京交通大学 BJTU：bjtu_mis_Android (wan300, MIT);BJTU-MIS-HarmonyOS (Anyes666, MIT);BJTUselfService (HFDLYS, MIT);bjtu-cli (fish2lab);BJTUselfService-macOS (fish2lab);BJTU-course-assistant (s1y4x1);ZiuChen/userscript (MIT);BJTU-iCalendar-Generator (ymzhang-cs, MIT);bjtu-timetable (Moliseeee);BJTU-course-autoget-program (hyskr);BjtuCoursePlatform (57Darling02);bjtuDean (jlytwhx, MIT);bjtubox_python (jlytwhx);Campus-Mate (Orien233);BJTU-STU-MCP (ymzhang-cs);CourseRobber (xschur);Futuremind-BJTU;BJTU_ezRate (Yukikasu, MIT);bjtu_teaching_assessment (xxxand, MIT);BJTU-script (Coconut00);BJTU-CC (aooxin);CourseTable (etherealviator, MIT);ZF-Assistant (mcdona1d);Greasy Fork 430918 北交大iCalender课表生成;江苏海洋大学 JOU：酱海带 jianghaidai (sunjingquan, 闭源参考, 仅协议分析未复用)、JOU-Campus-Guide (sunjingquan)、jou_course_bot (brodamndamn)、Wehhit-server (dengjj)、Wehhit (zqy1)、Grain (LeeReindeer, 浙江海洋大学, GPL-3.0)、家庭记账系统 finance (GeorgeLeoo)、finance-server (GeorgeLeoo)、JStore (GeorgeLeoo)、RSSHub jou 路由 (RSSHub, MIT)。燕山大学 YSU / boya_pp：LzBsA (github.com/LzBsA, 原始协议适配提交)、qnxg/hnu_query (AGPL-3.0)、qnxg/weihuda_backend (qnxg)、heriec/suda-yjs-shedule (heriec)、dlutor/chaoxingbook (MIT)。西南交通大学 SWJTU：AmaneSuzuha000/SWJTU_Login (YHXT CAS + ytoken cookie + common API 直接证据)、1-nuo/swjtu-course-grabber (ytoken 请求头 + JWT sub 学号 + SM2 选课加密)、Arex-lbb/auto-course-grabber (JWT + SM2 + A0422 失效码)、1837634311/SWJTU-Course-Management-Script (GPL-3.0, TMS/vatuu 反向证据)、HackSwjtu/Postime (MIT, 老教务网反向证据)、lpzams/swjtu-course-crawler (旧 vatuu 反向证据)、949144093/SWJTU-JiaoWuAutoLogin (旧 vatuu 反向证据)、kakasearch/course_download (旧 vatuu 反向证据)、zx1411057234/VatuuSpider (旧 vatuu 反向证据)、kashaku/no-vatuu-evaluation (旧 vatuu 反向证据)、Joe-create-star/swjtu-dektx-reminder (MIT, OCW/YETHAN 多租户旁证)。WakeUp 兼容协议族跨仓验证 (2026-09)：Dawn-Course (HF-CYGG, GPL-3.0)、WakeUp_SHU (ershiyidian)、CourseHelper (jiangyiqi99, GPL-3.0)、aischedule-lit-kingosoft (icepie, MIT)、XiaoAISchedule_hebust (web1n)、ai-schedule-chaoxing (moeshin, MIT)、tzvcst-schedule-chaoxing (Sittymin, AGPL-3.0)、xiaoai-shuwei-course (ZKJJaker, 反向证据)、jxufe-auto-evaluate (wzj1122, MIT)、KINGOSOFT-LOGIN (52funny)、xiaoaiSchedule (xiaxiaoyu8)、mi-schedule (Kou-JunHao, MIT)、AISchedule-xjsf (ltxhhz, MIT)、AIScheduleSCAU (greyovo)、MI_AI_Course_Schedule (ceresOPA)、AISchedule-QiangZhi (MyLikeGirl)、classpush (sungithub270, GPL-3.0)、XiaoAiScheduleOfSUOT (trueWangSyutung)、XiaoAiCurriculumSchedule (LukeJean)、getICS (Konata09)、WITClassScheduleToCalendar (DOROMOLLL, MIT)、CrawlerCourseTable (canliture)、SYU_KINGGOClassSel (XTAI9)、hait_AICourseTable (zzzsq1)、AIShedule_cqwu (cqwu-ehall, AGPL-3.0)、WakeUpSchedule (Daydream357, MIT)、shike-android (sw7943604-del)、shiguang_Tester (XingHeYuZhuan, MIT)、dutsso (yuanyuanzijin)、pub-docs (zfman, 青果接口文档)、eduData-GoBack (huhu415)、SCAU-Grad-Automatically-Fill-Evaluation-Form-JS (jiefing, Gwork 族控件命名旁证)、NUISTTable (zyc-816);四校交叉验证：dream2333/NWUPL-Pure-EMS、linling-zy/kust-schedule、3056810551/nuit-class-schedule;清华大学 THU (2026-10 SOP 跨仓验证, 4 仓 POSITIVE 共识):WakeUp THUParser.java (YZune, Apache-2.0, 主参考 - 节次↔大节映射 + gridColumns/gridData)、Starrah/THUCourseHelper (MIT, strHTML1 += 状态机 + blue_red_none PAT_C2)、piggyham/thu_timetable (HarmonyOS ArkTS, 跨语言旁证)、BistuSchedule (THU 协议移植参考)、AdoreCN (THU 协议微调旁证);浙大城市学院 HZCU (issue #90, 2026-10)：用户采集包确认 zf_new 协议 (新正方 zftal-ui-v5 裸 /kbcx/ 路径, SSO /sso/ddlogin 专用入口), qiqqqqq517/shangkeschedule (Apache-2.0, 该校 zhengfang_new 条目互证), Xu-Jack11/MySchedule (MIT, 同端点直接旁证), LanternCX/HZCUCourseChoose (MIT, 选课端点旁证)。湖北商贸学院 HBSM (2026-10)：用户采集包实锤 zf_new 协议 (新正方 zftal-ui-v5 裸 /kbcx/ 路径, xskbcx_cxXsgrkb kbList JSON), qiqqqqq517/shangkeschedule (Apache-2.0, 该校 zhengfang_new 条目互证), LonelyMarch/OpenWakeUp (AGPL-3.0, 该校 type=zf 伞型收录同域旁证, 未复用代码)。"
     },
     {
       "name": "pg_about_update_desc",
@@ -847,6 +2819,10 @@
     {
       "name": "pg_backup_invalid_json",
       "value": "备份文件不是有效的 JSON"
+    },
+    {
+      "name": "pg_backup_newer_version",
+      "value": "备份来自更高版本的 Sleepy，当前版本可能无法完整恢复。"
     },
     {
       "name": "pg_backup_not_sleepy",
@@ -1023,34 +2999,6 @@
     {
       "name": "pg_dark_mode_sub",
       "value": "切换深色/浅色外观"
-    },
-    {
-      "name": "theme_mode_system",
-      "value": "深浅色跟随系统"
-    },
-    {
-      "name": "theme_mode_light",
-      "value": "浅色"
-    },
-    {
-      "name": "theme_mode_dark",
-      "value": "深色"
-    },
-    {
-      "name": "settings_appearance_navigation",
-      "value": "底部导航"
-    },
-    {
-      "name": "settings_nav_style",
-      "value": "底栏样式"
-    },
-    {
-      "name": "settings_nav_style_docked",
-      "value": "贴底"
-    },
-    {
-      "name": "settings_nav_style_floating",
-      "value": "悬浮"
     },
     {
       "name": "pg_date_placeholder",
@@ -1973,6 +3921,14 @@
       "value": "今日+明日"
     },
     {
+      "name": "pg_transfer_no_reminder",
+      "value": "调休放假日不提醒"
+    },
+    {
+      "name": "pg_transfer_no_reminder_sub",
+      "value": "落在周六周日的法定节假日(按课表调休映射判定)"
+    },
+    {
       "name": "pg_transfer_note",
       "value": "说明: 落在周六周日的法定节假日(调休放假日)在鸿蒙端由上面的映射数据一起管, Android 端的独立开关依赖该数据源, 鸿蒙端没有该数据源, 所以不提供。"
     },
@@ -2177,6 +4133,22 @@
       "value": "不含调休的周六周日"
     },
     {
+      "name": "pg_wide_label_left",
+      "value": "左侧"
+    },
+    {
+      "name": "pg_wide_label_right",
+      "value": "右侧"
+    },
+    {
+      "name": "pg_wide_label_section",
+      "value": "宽卡标签侧"
+    },
+    {
+      "name": "pg_wide_label_section_sub",
+      "value": "横排宽卡的日期标签列位置"
+    },
+    {
       "name": "pg_widget_alias",
       "value": "小组件显示别名"
     },
@@ -2241,6 +4213,30 @@
       "value": "预览"
     },
     {
+      "name": "read_failed",
+      "value": "读取失败: %1$s"
+    },
+    {
+      "name": "recent_import_schools",
+      "value": "最新导入学校"
+    },
+    {
+      "name": "recent_import_schools_hint",
+      "value": "教务直连导入成功后自动记录，最多 3 所"
+    },
+    {
+      "name": "reminder_before_class_preview",
+      "value": "示例：下节课 高等数学 于 08:00 在 教学楼A101 上课"
+    },
+    {
+      "name": "reminder_before_class_preview_dynamic",
+      "value": "示例：%1$s，下节课是「%2$s」，于 %3$s 在 %4$s 上课%5$s"
+    },
+    {
+      "name": "reminder_before_class_preview_dynamic_no_course",
+      "value": "示例：未来没有可提醒的课程。"
+    },
+    {
       "name": "reminder_before_class_sub",
       "value": "在每节课开始前提醒下节课信息"
     },
@@ -2255,6 +4251,26 @@
     {
       "name": "reminder_before_minutes_unit",
       "value": "分钟"
+    },
+    {
+      "name": "reminder_class_dnd_sub",
+      "value": "上课时段自动开启勿扰, 下课自动恢复"
+    },
+    {
+      "name": "reminder_class_dnd_title",
+      "value": "上课自动勿扰"
+    },
+    {
+      "name": "reminder_daily_preview",
+      "value": "示例：今日 15 号 您有 3 节课 第一节课 高等数学 于 08:00 在 教学楼A101 上课"
+    },
+    {
+      "name": "reminder_daily_preview_dynamic",
+      "value": "示例：%1$s，您有 %2$d 节课。第一节课是「%3$s」，于 %4$s 在 %5$s 上课%6$s"
+    },
+    {
+      "name": "reminder_daily_preview_dynamic_no_course",
+      "value": "示例：%1$s，暂无课程。"
     },
     {
       "name": "reminder_daily_sub",
@@ -2277,6 +4293,50 @@
       "value": "今日摘要"
     },
     {
+      "name": "reminder_date_rules_advanced_button",
+      "value": "打开节假日调休设置"
+    },
+    {
+      "name": "reminder_date_rules_advanced_subtitle",
+      "value": "仅在开启时生效。映射按当前课表区分，周末不等于法定节假日，并影响四类提醒。"
+    },
+    {
+      "name": "reminder_date_rules_inactive",
+      "value": "当前未生效。关闭时所有日期照常提醒，子选项会保留。"
+    },
+    {
+      "name": "reminder_date_rules_makeup_workday",
+      "value": "补班日提醒"
+    },
+    {
+      "name": "reminder_date_rules_ordinary_weekend",
+      "value": "普通周末提醒"
+    },
+    {
+      "name": "reminder_date_rules_public_holiday",
+      "value": "法定节假日提醒"
+    },
+    {
+      "name": "reminder_date_rules_subtitle",
+      "value": "关闭时所有日期照常发送提醒；开启后可分别设置日期类型，同时影响每日摘要、课前提醒、流体云提醒和上课自动勿扰。"
+    },
+    {
+      "name": "reminder_date_rules_title",
+      "value": "按日期设置提醒"
+    },
+    {
+      "name": "reminder_date_rules_transfer_holiday",
+      "value": "调休放假日提醒"
+    },
+    {
+      "name": "reminder_experimental_tag",
+      "value": "实验"
+    },
+    {
+      "name": "reminder_fluid_field_countdown",
+      "value": "倒计时"
+    },
+    {
       "name": "reminder_fluid_field_name",
       "value": "课程名称"
     },
@@ -2293,12 +4353,72 @@
       "value": "胶囊主显示内容"
     },
     {
+      "name": "reminder_fluid_fields_hint",
+      "value": "选择一个主显示内容"
+    },
+    {
+      "name": "reminder_fluid_gate_cast_anyway",
+      "value": "仍要投放"
+    },
+    {
+      "name": "reminder_fluid_gate_message",
+      "value": "以下条件未满足，直接投放可能看不到流体云："
+    },
+    {
+      "name": "reminder_fluid_gate_notification",
+      "value": "通知权限未授权"
+    },
+    {
+      "name": "reminder_fluid_gate_title",
+      "value": "投放前权限检查"
+    },
+    {
+      "name": "reminder_fluid_gate_vendor",
+      "value": "厂商实时卡片能力异常"
+    },
+    {
       "name": "reminder_fluid_go_to_settings",
       "value": "去设置"
     },
     {
       "name": "reminder_fluid_note",
       "value": "点击通知后可展开课程详情。具体是否显示为流体云/超级岛由手机系统、通知权限和厂商服务资格决定。"
+    },
+    {
+      "name": "reminder_fluid_test_button",
+      "value": "流体云测试"
+    },
+    {
+      "name": "reminder_fluid_test_course",
+      "value": "测试课程"
+    },
+    {
+      "name": "reminder_fluid_test_permission_denied",
+      "value": "未授权通知，投放将不可见"
+    },
+    {
+      "name": "reminder_fluid_test_room",
+      "value": "测试地点"
+    },
+    {
+      "name": "reminder_fluid_test_start_failed",
+      "value": "流体云测试启动失败，请重试"
+    },
+    {
+      "name": "reminder_fluid_test_started",
+      "value": "流体云测试已发送, 查看通知栏顶部卡片"
+    },
+    {
+      "name": "reminder_fluid_test_status_casting",
+      "value": "投放中"
+    },
+    {
+      "name": "reminder_fluid_test_stop_button",
+      "value": "结束投放"
+    },
+    {
+      "name": "reminder_fluid_test_stop_failed",
+      "value": "流体云测试停止失败，请重试"
     },
     {
       "name": "reminder_fluid_title",
@@ -2313,8 +4433,88 @@
       "value": "开启提醒"
     },
     {
+      "name": "reminder_mode_banner",
+      "value": "横幅"
+    },
+    {
+      "name": "reminder_mode_banner_sub",
+      "value": "系统通知栏普通横幅,可手动划掉;手环/手表同步不受影响"
+    },
+    {
+      "name": "reminder_mode_fluid",
+      "value": "流体云"
+    },
+    {
+      "name": "reminder_mode_fluid_sub",
+      "value": "在支持的设备上显示实时课程卡片;系统不支持时可能不显示"
+    },
+    {
+      "name": "reminder_mode_label",
+      "value": "提醒形态"
+    },
+    {
+      "name": "reminder_preview_date",
+      "value": "%1$s（%2$s）"
+    },
+    {
+      "name": "reminder_preview_teacher",
+      "value": "，老师：%1$s"
+    },
+    {
+      "name": "reminder_reliability_battery",
+      "value": "电池优化：%s"
+    },
+    {
+      "name": "reminder_reliability_degraded",
+      "value": "降级执行"
+    },
+    {
+      "name": "reminder_reliability_exact_alarm",
+      "value": "精确提醒：%1$s"
+    },
+    {
+      "name": "reminder_reliability_missing",
+      "value": "未满足"
+    },
+    {
+      "name": "reminder_reliability_not_applicable",
+      "value": "系统不适用"
+    },
+    {
+      "name": "reminder_reliability_notification",
+      "value": "通知权限：%s"
+    },
+    {
+      "name": "reminder_reliability_promoted",
+      "value": "系统实时更新授权：%s"
+    },
+    {
+      "name": "reminder_reliability_ready",
+      "value": "已满足"
+    },
+    {
+      "name": "reminder_reliability_title",
+      "value": "后台可靠性"
+    },
+    {
+      "name": "reminder_reliability_unknown",
+      "value": "未知"
+    },
+    {
+      "name": "reminder_reliability_vendor",
+      "value": "厂商实时卡片：%s"
+    },
+    {
+      "name": "reminder_reliability_widget",
+      "value": "桌面小组件：%s"
+    },
+    {
       "name": "reminder_title",
       "value": "提醒"
+    },
+    {
+      "name": "reminder_tomorrow_preview",
+      "value": "示例：明日 16 号 您有 3 节课 第一节课 高等数学 于 08:00 在 教学楼A101 上课"
     },
     {
       "name": "reminder_tomorrow_time_label",
@@ -2329,12 +4529,20 @@
       "value": "明日预告"
     },
     {
+      "name": "reset_group_color",
+      "value": "恢复默认"
+    },
+    {
       "name": "save",
       "value": "保存"
     },
     {
       "name": "save_course",
       "value": "保存课程"
+    },
+    {
+      "name": "schedule_add_course",
+      "value": "添加课程"
     },
     {
       "name": "schedule_conflict_banner_format",
@@ -2345,8 +4553,32 @@
       "value": "修改"
     },
     {
+      "name": "schedule_conflict_dialog_summary",
+      "value": "当前作息：%1$s（%2$s）"
+    },
+    {
+      "name": "schedule_conflict_dialog_summary_only_this",
+      "value": "仅此课表使用"
+    },
+    {
+      "name": "schedule_conflict_dialog_summary_other_count",
+      "value": "另有 %1$d 张课表绑定"
+    },
+    {
+      "name": "schedule_conflict_dialog_title",
+      "value": "这次作息改动要改到哪里？"
+    },
+    {
+      "name": "schedule_conflict_option_create_sub",
+      "value": "以本课表名新建作息表，其他课表不受影响"
+    },
+    {
       "name": "schedule_conflict_option_create_title",
       "value": "新建独立作息表并绑定"
+    },
+    {
+      "name": "schedule_conflict_option_detach_sub",
+      "value": "本课表改用独立作息，不再跟随共享节次表"
     },
     {
       "name": "schedule_conflict_option_detach_title",
@@ -2357,12 +4589,40 @@
       "value": "仅此课表使用该作息"
     },
     {
+      "name": "schedule_conflict_option_sync_sub_other",
+      "value": "将影响另外 %1$d 张课表"
+    },
+    {
+      "name": "schedule_conflict_option_sync_title",
+      "value": "同步更改作息表「%1$s」"
+    },
+    {
+      "name": "schedule_current_week",
+      "value": "第 %1$d 周"
+    },
+    {
       "name": "schedule_empty",
       "value": "还没有课表"
     },
     {
+      "name": "schedule_empty_create_table",
+      "value": "手动创建第一张课表"
+    },
+    {
+      "name": "schedule_empty_hint",
+      "value": "前往「课表管理」导入，或手动创建第一张课表。"
+    },
+    {
+      "name": "schedule_empty_import",
+      "value": "导入第一张课表"
+    },
+    {
       "name": "schedule_empty_name",
       "value": "「%1$s」还是空的"
+    },
+    {
+      "name": "schedule_empty_name_hint",
+      "value": "往这张课表里加课，或导入新的课表"
     },
     {
       "name": "schedule_go_manage",
@@ -2373,12 +4633,40 @@
       "value": "跳转到周次"
     },
     {
+      "name": "schedule_manual_first",
+      "value": "手动添加课程"
+    },
+    {
+      "name": "schedule_nearest_busy_day",
+      "value": "最近有课的一天"
+    },
+    {
       "name": "schedule_no_course_today",
       "value": "今天没有课哦"
     },
     {
+      "name": "schedule_redo",
+      "value": "取消撤回"
+    },
+    {
       "name": "schedule_redo_none",
       "value": "没有可取消的撤回"
+    },
+    {
+      "name": "schedule_scale_keep",
+      "value": "保留缩放"
+    },
+    {
+      "name": "schedule_share_table",
+      "value": "分享课表"
+    },
+    {
+      "name": "schedule_switch_table",
+      "value": "切换课表"
+    },
+    {
+      "name": "schedule_undo",
+      "value": "撤回"
     },
     {
       "name": "schedule_undo_none",
@@ -2389,16 +4677,144 @@
       "value": "第 %1$d 周"
     },
     {
+      "name": "school_location_accuracy_compact",
+      "value": "定位精度不足"
+    },
+    {
+      "name": "school_location_accuracy_insufficient",
+      "value": "位置精度不足或范围跨越城市，请重试或在定位权限设置中启用精准位置"
+    },
+    {
+      "name": "school_location_city",
+      "value": "当前城市：%1$s · %2$d 个学校入口"
+    },
+    {
+      "name": "school_location_city_hint",
+      "value": "根据学校所在城市推荐，可能包含同城不同校区"
+    },
+    {
+      "name": "school_location_collapse",
+      "value": "收起学校"
+    },
+    {
+      "name": "school_location_denied",
+      "value": "未获得定位权限，可继续搜索学校"
+    },
+    {
+      "name": "school_location_denied_compact",
+      "value": "需要定位权限"
+    },
+    {
+      "name": "school_location_disabled",
+      "value": "系统定位已关闭，可继续搜索学校"
+    },
+    {
+      "name": "school_location_disabled_compact",
+      "value": "系统定位已关闭"
+    },
+    {
+      "name": "school_location_enable",
+      "value": "启用定位"
+    },
+    {
+      "name": "school_location_hint",
+      "value": "点击定位，查找所在城市的学校"
+    },
+    {
+      "name": "school_location_hint_compact",
+      "value": "定位查找同城学校"
+    },
+    {
+      "name": "school_location_loading",
+      "value": "正在定位当前城市…"
+    },
+    {
       "name": "school_location_locate",
       "value": "定位"
+    },
+    {
+      "name": "school_location_no_fix",
+      "value": "暂未取得当前位置，请确认系统定位已开启后重试"
+    },
+    {
+      "name": "school_location_no_fix_compact",
+      "value": "暂未获取到位置"
+    },
+    {
+      "name": "school_location_no_matches",
+      "value": "此城市暂未匹配到目录中的学校，请使用下方搜索"
+    },
+    {
+      "name": "school_location_permission_settings",
+      "value": "定位权限设置"
+    },
+    {
+      "name": "school_location_retry",
+      "value": "重新定位"
+    },
+    {
+      "name": "school_location_settings",
+      "value": "打开定位"
+    },
+    {
+      "name": "school_location_show_all",
+      "value": "查看全部同城学校"
+    },
+    {
+      "name": "school_location_unavailable",
+      "value": "已取得位置，但此位置暂未匹配到城市，可继续搜索学校"
+    },
+    {
+      "name": "school_location_unavailable_compact",
+      "value": "附近未匹配到城市"
+    },
+    {
+      "name": "school_match_count",
+      "value": "匹配 %1$d"
+    },
+    {
+      "name": "school_pinyin_hint",
+      "value": "支持拼音首字母 / 学校英文简称 (如 hrbeu)"
+    },
+    {
+      "name": "search_school_url",
+      "value": "搜索学校或输入教务系统 URL…"
     },
     {
       "name": "section_node_format",
       "value": "第%1$d-%2$d节"
     },
     {
+      "name": "select_at_least_one_day",
+      "value": "至少选一天"
+    },
+    {
+      "name": "select_courses_all",
+      "value": "全选"
+    },
+    {
+      "name": "select_courses_count",
+      "value": "已选 %1$d / 共 %2$d 门"
+    },
+    {
+      "name": "select_courses_none",
+      "value": "取消全选"
+    },
+    {
+      "name": "select_courses_title",
+      "value": "选择课程"
+    },
+    {
+      "name": "select_date",
+      "value": "选择日期"
+    },
+    {
       "name": "select_school",
       "value": "选择学校"
+    },
+    {
+      "name": "selected",
+      "value": "已选中"
     },
     {
       "name": "semester_ended",
@@ -2413,32 +4829,164 @@
       "value": "当前不在学期范围内"
     },
     {
-      "name": "wc_today_semester_out_hint",
-      "value": "学期范围外，课程仅供参考"
+      "name": "settings_appearance_advanced_experimental",
+      "value": "高级选项（实验）"
+    },
+    {
+      "name": "settings_appearance_break_scope",
+      "value": "在应用内网格课表和相关网格小组件中，为较长的午间和晚间课间留白。"
+    },
+    {
+      "name": "settings_appearance_common",
+      "value": "共同设置"
+    },
+    {
+      "name": "settings_appearance_default_view",
+      "value": "默认课表视图"
+    },
+    {
+      "name": "settings_appearance_default_view_sub",
+      "value": "冷启动和从其他页面返回课表时，使用所选视图作为初始视图。"
+    },
+    {
+      "name": "settings_appearance_header_date",
+      "value": "表头显示日期"
+    },
+    {
+      "name": "settings_appearance_header_date_sub",
+      "value": "同时影响应用内网格课表和支持此设置的小组件。"
+    },
+    {
+      "name": "settings_appearance_holidays",
+      "value": "节假日显示"
+    },
+    {
+      "name": "settings_appearance_navigation",
+      "value": "底部导航"
+    },
+    {
+      "name": "settings_appearance_separator_scope",
+      "value": "在应用内网格课表和相关网格小组件中显示行列分隔线。"
+    },
+    {
+      "name": "settings_appearance_time_scope",
+      "value": "同时影响课表和支持课程时间显示的小组件。"
     },
     {
       "name": "settings_appearance_workday_visible",
       "value": "补班日不灰显"
     },
     {
+      "name": "settings_backup",
+      "value": "备份与恢复"
+    },
+    {
+      "name": "settings_backup_create",
+      "value": "创建完整备份"
+    },
+    {
+      "name": "settings_backup_restore",
+      "value": "从备份恢复"
+    },
+    {
+      "name": "settings_conflict_fold",
+      "value": "折角揭示"
+    },
+    {
+      "name": "settings_conflict_fold_size",
+      "value": "折角幅度"
+    },
+    {
+      "name": "settings_conflict_rail",
+      "value": "侧边竖轨"
+    },
+    {
+      "name": "settings_conflict_rail_inset",
+      "value": "右缘让宽"
+    },
+    {
+      "name": "settings_conflict_stack",
+      "value": "叠层偏移"
+    },
+    {
+      "name": "settings_conflict_stack_inset",
+      "value": "叠层偏移量"
+    },
+    {
+      "name": "settings_conflict_style",
+      "value": "冲突课程样式"
+    },
+    {
       "name": "settings_display_mode",
       "value": "课程时间显示"
+    },
+    {
+      "name": "settings_display_node",
+      "value": "节次"
     },
     {
       "name": "settings_display_node_sub",
       "value": "所有课程显示为「第N节」"
     },
     {
+      "name": "settings_display_shared_footer",
+      "value": "部分基础显示选项会同步应用到桌面小组件。"
+    },
+    {
+      "name": "settings_display_time",
+      "value": "时间"
+    },
+    {
       "name": "settings_display_time_sub",
       "value": "所有课程显示为「HH:mm–HH:mm」"
+    },
+    {
+      "name": "settings_display_views_section",
+      "value": "视图专属设置"
+    },
+    {
+      "name": "settings_editing",
+      "value": "编辑操作"
+    },
+    {
+      "name": "settings_export_calendar_assistants",
+      "value": "日历与助手"
+    },
+    {
+      "name": "settings_export_native_file_sub",
+      "value": "分享这张课表及其作息；如需全部课表、偏好与小组件配置，请使用备份与恢复。"
+    },
+    {
+      "name": "settings_export_native_file_title",
+      "value": "课表原生文件"
+    },
+    {
+      "name": "settings_export_sharing",
+      "value": "分享"
     },
     {
       "name": "settings_grid_adaptive_height",
       "value": "课表自适应行高"
     },
     {
+      "name": "settings_grid_adaptive_height_sub",
+      "value": "按可用高度自动缩放行高，优先完整显示课表"
+    },
+    {
       "name": "settings_grid_alias",
       "value": "网格视图显示别名"
+    },
+    {
+      "name": "settings_grid_auto_hide_evening",
+      "value": "自动收起空白晚间"
+    },
+    {
+      "name": "settings_grid_auto_hide_evening_sub",
+      "value": "整个学期没有晚课时自动收起晚间节次"
+    },
+    {
+      "name": "settings_grid_evening_start",
+      "value": "晚间起始时间"
     },
     {
       "name": "settings_grid_long_break_spacing",
@@ -2447,6 +4995,10 @@
     {
       "name": "settings_grid_pinch_zoom",
       "value": "双指捏放调整行高"
+    },
+    {
+      "name": "settings_grid_pinch_zoom_sub",
+      "value": "在课表上用双指上下捏放改变行高；关闭后不可捏放"
     },
     {
       "name": "settings_grid_show_separators",
@@ -2473,8 +5025,28 @@
       "value": "教师"
     },
     {
+      "name": "settings_group_appearance_display",
+      "value": "外观与显示"
+    },
+    {
+      "name": "settings_group_general_data",
+      "value": "通用与数据"
+    },
+    {
+      "name": "settings_group_schedule_reminders",
+      "value": "提醒与日程"
+    },
+    {
       "name": "settings_high_refresh",
       "value": "高刷新率"
+    },
+    {
+      "name": "settings_holiday_dates",
+      "value": "日期管理"
+    },
+    {
+      "name": "settings_holiday_dates_scope",
+      "value": "日期范围由所有课表共用；调休映射仅影响上方选择的课表。"
     },
     {
       "name": "settings_holiday_entry_sub",
@@ -2489,6 +5061,10 @@
       "value": "法定节假日（如国庆、春节）当天的课程显示为灰色"
     },
     {
+      "name": "settings_holiday_maintenance",
+      "value": "维护"
+    },
+    {
       "name": "settings_holiday_style",
       "value": "灰显样式"
     },
@@ -2499,6 +5075,10 @@
     {
       "name": "settings_holiday_style_strikethrough",
       "value": "灰色加删除线"
+    },
+    {
+      "name": "settings_holiday_title_rules",
+      "value": "节假日与调休"
     },
     {
       "name": "settings_holiday_weekend",
@@ -2513,16 +5093,132 @@
       "value": "开启周末灰显时，补班的周六、周日不灰显"
     },
     {
+      "name": "settings_holidays",
+      "value": "节假日与调休"
+    },
+    {
       "name": "settings_language",
       "value": "语言 / Language"
+    },
+    {
+      "name": "settings_migration_export_fail",
+      "value": "导出失败"
+    },
+    {
+      "name": "settings_migration_export_ok",
+      "value": "已导出 .sleepybackup"
+    },
+    {
+      "name": "settings_migration_export_sub",
+      "value": "生成 .sleepybackup 备份文件"
+    },
+    {
+      "name": "settings_migration_import_dialog_text",
+      "value": "覆盖导入会清空本机全部课表与设置后按备份还原；合并导入保留本机数据，仅追加备份中的内容。"
+    },
+    {
+      "name": "settings_migration_import_dialog_title",
+      "value": "导入迁移备份"
+    },
+    {
+      "name": "settings_migration_import_done",
+      "value": "导入完成：%1$d 张课表、%2$d 门课程"
+    },
+    {
+      "name": "settings_migration_import_fail",
+      "value": "导入失败：备份文件无法读取"
+    },
+    {
+      "name": "settings_migration_import_merge",
+      "value": "合并导入"
+    },
+    {
+      "name": "settings_migration_import_overwrite",
+      "value": "覆盖导入"
+    },
+    {
+      "name": "settings_migration_import_sub",
+      "value": "选择 .sleepybackup 文件恢复"
+    },
+    {
+      "name": "settings_migration_sub",
+      "value": "打包全部课表、作息、偏好与小组件配置为 .sleepybackup 文件，可在新设备上恢复"
+    },
+    {
+      "name": "settings_name_alias",
+      "value": "别名"
+    },
+    {
+      "name": "settings_name_original",
+      "value": "原名"
+    },
+    {
+      "name": "settings_nav_style",
+      "value": "底栏样式"
+    },
+    {
+      "name": "settings_nav_style_docked",
+      "value": "贴底"
+    },
+    {
+      "name": "settings_nav_style_floating",
+      "value": "悬浮"
     },
     {
       "name": "settings_nearest_busy_day",
       "value": "没课时显示最近有课的一天"
     },
     {
+      "name": "settings_nearest_busy_day_scope_schedule",
+      "value": "主课表页"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_today",
+      "value": "今日页"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_widget_today",
+      "value": "今日小组件"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_widget_twoday",
+      "value": "双日小组件"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_widget_weekgrid",
+      "value": "周网格小组件"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_widget_weekgrid_sub",
+      "value": "包含标准、小号与 4×2 横/竖周网格"
+    },
+    {
+      "name": "settings_nearest_busy_day_scope_widget_weeklist",
+      "value": "周列表与周视图小组件"
+    },
+    {
       "name": "settings_nearest_busy_day_sub",
       "value": "今天没有剩余课程时，主界面和小组件自动显示最近一个还有课的日子"
+    },
+    {
+      "name": "settings_nearest_busy_day_trigger",
+      "value": "跳转时机"
+    },
+    {
+      "name": "settings_nearest_busy_day_trigger_after_classes",
+      "value": "今天上完课后"
+    },
+    {
+      "name": "settings_nearest_busy_day_trigger_empty_day",
+      "value": "仅今天全天无课时"
+    },
+    {
+      "name": "settings_nearest_busy_day_trigger_sub",
+      "value": "控制何时自动切到最近有课的一天"
+    },
+    {
+      "name": "settings_performance",
+      "value": "性能"
     },
     {
       "name": "settings_pill_corner",
@@ -2537,6 +5233,22 @@
       "value": "周视图缩放"
     },
     {
+      "name": "settings_reminder_permissions",
+      "value": "权限与后台运行"
+    },
+    {
+      "name": "settings_reminder_permissions_attention",
+      "value": "提醒权限需要处理"
+    },
+    {
+      "name": "settings_reminder_test_compatibility",
+      "value": "测试与兼容性"
+    },
+    {
+      "name": "settings_reminder_widget_optional",
+      "value": "小组件仅作为诊断参考，不是接收提醒的必要条件。"
+    },
+    {
       "name": "settings_show_view_switcher",
       "value": "显示周视图/网格视图切换栏"
     },
@@ -2549,6 +5261,22 @@
       "value": "周视图"
     },
     {
+      "name": "settings_state_off",
+      "value": "已关闭"
+    },
+    {
+      "name": "settings_state_on",
+      "value": "已开启"
+    },
+    {
+      "name": "settings_table_reminder_scope",
+      "value": "需要提醒的课表"
+    },
+    {
+      "name": "settings_undo_count_hint",
+      "value": "请输入大于零的保留步数。"
+    },
+    {
       "name": "settings_undo_depth",
       "value": "撤回保留步数"
     },
@@ -2557,12 +5285,40 @@
       "value": "撤回保留步数输入框"
     },
     {
+      "name": "settings_undo_experiment",
+      "value": "实验功能。历史仅保存在内存中，应用进程结束后清空。"
+    },
+    {
+      "name": "settings_undo_limited",
+      "value": "指定步数"
+    },
+    {
+      "name": "settings_undo_mode",
+      "value": "保留方式"
+    },
+    {
+      "name": "settings_undo_off",
+      "value": "关闭"
+    },
+    {
+      "name": "settings_undo_unlimited",
+      "value": "无限"
+    },
+    {
+      "name": "settings_update_available_short",
+      "value": "有新版本"
+    },
+    {
       "name": "settings_vert_punct_sub",
       "value": "小组件课名竖排时，将（）《》等横排符号替换为竖排形态"
     },
     {
       "name": "settings_visible_days",
       "value": "显示星期"
+    },
+    {
+      "name": "settings_visible_days_sub",
+      "value": "取消勾选的星期将在课表页和小组件中隐藏"
     },
     {
       "name": "settings_week_alias",
@@ -2589,6 +5345,10 @@
       "value": "小组件设置"
     },
     {
+      "name": "settings_widget_advanced",
+      "value": "高级选项"
+    },
+    {
       "name": "settings_widget_colorless",
       "value": "小组件统一课程底色"
     },
@@ -2597,12 +5357,40 @@
       "value": "仅将小组件课程底色统一为中性底色，不影响 App 内和自定义颜色课程"
     },
     {
+      "name": "settings_widget_global_appearance",
+      "value": "全局外观"
+    },
+    {
       "name": "settings_widget_separator",
       "value": "周视图小组件分隔线"
     },
     {
       "name": "settings_widget_separator_sub",
       "value": "周视图小组件中课程名之间是否显示分隔线"
+    },
+    {
+      "name": "settings_widget_shared_display",
+      "value": "共享课表显示"
+    },
+    {
+      "name": "settings_widget_shared_display_sub",
+      "value": "设置显示星期，以及没课时是否显示最近有课的一天。这些设置同时影响 App 和适用的小组件。"
+    },
+    {
+      "name": "settings_widget_vert_punct_experimental",
+      "value": "小组件竖排标点优化（实验）"
+    },
+    {
+      "name": "share_sheet_title",
+      "value": "分享课表"
+    },
+    {
+      "name": "short_break",
+      "value": "小课间"
+    },
+    {
+      "name": "short_duration",
+      "value": "短课时"
     },
     {
       "name": "slot_at_least_one_day",
@@ -2617,8 +5405,40 @@
       "value": "时段 %1$d 的开始节必须大于 0"
     },
     {
+      "name": "slot_step_exceeds_max",
+      "value": "时段 %1$d 第 %2$d-%3$d 节已超出课表最大节次（%4$d 节）"
+    },
+    {
       "name": "slot_step_positive",
       "value": "时段 %1$d 的连上节数必须大于 0"
+    },
+    {
+      "name": "slot_summary_period_range",
+      "value": "第 %1$d–%2$d 节（共 %3$d 节）"
+    },
+    {
+      "name": "slot_summary_period_single",
+      "value": "第 %1$d 节"
+    },
+    {
+      "name": "slot_summary_room",
+      "value": "地点：%1$s"
+    },
+    {
+      "name": "slot_summary_teacher",
+      "value": "老师：%1$s"
+    },
+    {
+      "name": "slot_summary_time_range",
+      "value": "%1$s–%2$s"
+    },
+    {
+      "name": "slot_summary_week_range",
+      "value": "第 %1$d–%2$d 周"
+    },
+    {
+      "name": "slot_summary_week_single",
+      "value": "第 %1$d 周"
     },
     {
       "name": "slot_time_invalid",
@@ -2633,12 +5453,44 @@
       "value": "第 %1$d 节时间不能为空"
     },
     {
+      "name": "slot_week_order",
+      "value": "时段 %1$d 的起始周不能晚于结束周"
+    },
+    {
+      "name": "slot_weeks_required",
+      "value": "第 %1$d 个时段至少选择一周"
+    },
+    {
+      "name": "smart_period_exceeds_day",
+      "value": "课程与课间必须在当天 23:59 前结束，此次修改未应用，请减少节数、时长或课间。"
+    },
+    {
+      "name": "smart_period_invalid_count",
+      "value": "总节数需在 1–1439 之间，并能排入当天，此次修改未应用。"
+    },
+    {
+      "name": "smart_period_invalid_duration",
+      "value": "每节时长必须大于 0，课间不能小于 0，此次修改未应用。"
+    },
+    {
+      "name": "smart_period_invalid_start",
+      "value": "第一节开始时间需为 00:00–23:59，此次修改未应用。"
+    },
+    {
       "name": "start_date_format",
       "value": "日期格式应为YYYY-MM-DD"
     },
     {
+      "name": "start_label",
+      "value": "开始"
+    },
+    {
       "name": "start_time",
       "value": "开始时间"
+    },
+    {
+      "name": "sw_agenda_date_full",
+      "value": "%1$s年%2$s月%3$s日%4$s"
     },
     {
       "name": "tab_manage",
@@ -2657,8 +5509,40 @@
       "value": "今日"
     },
     {
+      "name": "table_created_at",
+      "value": "导入于 %1$s"
+    },
+    {
+      "name": "table_info",
+      "value": "开始日期: %1$s  |  第%2$d周  |  %3$d个上课安排"
+    },
+    {
+      "name": "table_reminder_empty",
+      "value": "还没有课表，请先添加或导入课表。"
+    },
+    {
+      "name": "table_reminder_master_off",
+      "value": "总开关已关闭。可以先设置各课表，开启总开关后生效。"
+    },
+    {
+      "name": "table_reminder_save_failed",
+      "value": "保存失败，请重试"
+    },
+    {
+      "name": "table_reminder_subtitle",
+      "value": "选择需要接收提醒的课表"
+    },
+    {
       "name": "table_reminder_title",
       "value": "课表提醒"
+    },
+    {
+      "name": "table_start_date",
+      "value": "开始日期: %1$s"
+    },
+    {
+      "name": "theme_appearance",
+      "value": "外观"
     },
     {
       "name": "theme_custom_default_name",
@@ -2717,6 +5601,34 @@
       "value": "随机一套配色,不合适再点一次"
     },
     {
+      "name": "theme_mode_dark",
+      "value": "深色"
+    },
+    {
+      "name": "theme_mode_light",
+      "value": "浅色"
+    },
+    {
+      "name": "theme_mode_system",
+      "value": "深浅色跟随系统"
+    },
+    {
+      "name": "theme_name_ocean",
+      "value": "海蓝"
+    },
+    {
+      "name": "theme_name_peach",
+      "value": "蜜桃粉"
+    },
+    {
+      "name": "theme_name_slate",
+      "value": "石板灰"
+    },
+    {
+      "name": "theme_name_spring",
+      "value": "春绿"
+    },
+    {
       "name": "theme_new",
       "value": "新建主题"
     },
@@ -2757,8 +5669,32 @@
       "value": "跟随系统"
     },
     {
+      "name": "theme_system_desc",
+      "value": "Material You 动态取色（Android 12+）"
+    },
+    {
+      "name": "timeslot_row_blank_hint",
+      "value": "空白行可拖到任意位置"
+    },
+    {
+      "name": "today_back_to_today",
+      "value": "回到今天"
+    },
+    {
+      "name": "today_nearest_busy_day_banner",
+      "value": "最近有课的一天 · %1$d月%2$d日"
+    },
+    {
       "name": "today_no_course",
       "value": "今日无课程"
+    },
+    {
+      "name": "today_semester_out_hint",
+      "value": "学期范围外，课程仅供参考"
+    },
+    {
+      "name": "today_suffix",
+      "value": " · 今天"
     },
     {
       "name": "today_today",
@@ -2769,808 +5705,136 @@
       "value": "明天"
     },
     {
-      "name": "update_found_title",
-      "value": "发现新版本 v%1$s"
-    },
-    {
-      "name": "view_full",
-      "value": "周视图"
-    },
-    {
-      "name": "webdav_directory",
-      "value": "备份目录"
-    },
-    {
-      "name": "webdav_section_title",
-      "value": "WebDAV 备份"
-    },
-    {
-      "name": "week_must_be_positive",
-      "value": "周次必须大于 0"
-    },
-    {
-      "name": "widget_edit_section_scroll",
-      "value": "滚动方式"
-    },
-    {
-      "name": "widget_gallery_title",
-      "value": "添加小组件"
-    },
-    {
-      "name": "cmp_date_label",
-      "value": "日期"
-    },
-    {
-      "name": "course_field_week",
-      "value": "时间"
-    },
-    {
-      "name": "cmp_teacher_colon",
-      "value": "老师："
-    },
-    {
-      "name": "cmp_room_colon",
-      "value": "教室："
-    },
-    {
-      "name": "cmp_note_colon",
-      "value": "备注："
-    },
-    {
-      "name": "cmp_weeks_colon",
-      "value": "周次：第%d-%d周"
-    },
-    {
-      "name": "cmp_edit_this_once",
-      "value": "改这一次"
-    },
-    {
-      "name": "course_detail_edit",
-      "value": "编辑"
-    },
-    {
-      "name": "import_conflicts",
-      "value": "冲突课程"
-    },
-    {
-      "name": "cmp_picker_layer_hint",
-      "value": "点击课程把它所在的层换到顶层"
-    },
-    {
-      "name": "conflict_detail_line",
-      "value": "%1$s 第%2$s节 %3$s 与「%4$s」冲突"
-    },
-    {
-      "name": "cmp_conflict_line_full",
-      "value": "%5$s 与「%4$s」冲突: %1$s 第%2$s节 %3$s, 重叠 %6$s 至 %7$s, 共 %8$s 分钟"
-    },
-    {
-      "name": "cmp_conflict_sheet_sub",
-      "value": "新加的课程与以下已有课程时间重叠"
-    },
-    {
-      "name": "select_courses_title",
-      "value": "选择课程"
-    },
-    {
-      "name": "select_courses_count",
-      "value": "已选 %1$d / 共 %2$d 门"
-    },
-    {
-      "name": "select_courses_none",
-      "value": "取消全选"
-    },
-    {
-      "name": "select_courses_all",
-      "value": "全选"
-    },
-    {
-      "name": "import_confirm",
-      "value": "确认"
-    },
-    {
-      "name": "period_format_node",
-      "value": "第%1$s节"
-    },
-    {
-      "name": "course_count_format",
-      "value": "%1$d 门"
-    },
-    {
-      "name": "settings_display_node",
-      "value": "节次"
-    },
-    {
-      "name": "today_suffix",
-      "value": " · 今天"
-    },
-    {
-      "name": "no_course_today",
-      "value": " · 无课程"
-    },
-    {
-      "name": "cmp_week_num",
-      "value": "周%d"
-    },
-    {
-      "name": "cmp_name_required",
-      "value": "请填写课程名称"
-    },
-    {
-      "name": "cmp_added",
-      "value": "已添加"
-    },
-    {
-      "name": "table_reminder_save_failed",
-      "value": "保存失败，请重试"
-    },
-    {
-      "name": "cmp_node_range_suffix",
-      "value": "-%d节"
-    },
-    {
-      "name": "cmp_consecutive_periods",
-      "value": "连上节数"
-    },
-    {
-      "name": "cmp_n_periods",
-      "value": "%d 节"
-    },
-    {
-      "name": "cmp_saving",
-      "value": "保存中…"
-    },
-    {
-      "name": "cmp_copy_failed",
-      "value": "复制失败，请重试"
-    },
-    {
-      "name": "cmp_copied_clipboard",
-      "value": "已复制到剪贴板"
-    },
-    {
-      "name": "period_table_share_sheet_title",
-      "value": "分享作息表"
-    },
-    {
-      "name": "period_table_share_native_title",
-      "value": "Sleepy 原生格式"
-    },
-    {
-      "name": "period_table_share_native_sub",
-      "value": "纯作息分享·其他 Sleepy 可导入"
-    },
-    {
-      "name": "period_table_share_json_title",
-      "value": "JSON 格式"
-    },
-    {
-      "name": "period_table_share_json_sub",
-      "value": "节次时间数据·通用格式"
-    },
-    {
-      "name": "schedule_conflict_dialog_summary_only_this",
-      "value": "仅此课表使用"
-    },
-    {
-      "name": "schedule_conflict_dialog_summary_other_count",
-      "value": "另有 %1$d 张课表绑定"
-    },
-    {
-      "name": "schedule_conflict_option_sync_sub_other",
-      "value": "将影响另外 %1$d 张课表"
-    },
-    {
-      "name": "schedule_conflict_dialog_title",
-      "value": "这次作息改动要改到哪里？"
-    },
-    {
-      "name": "schedule_conflict_dialog_summary",
-      "value": "当前作息：%1$s（%2$s）"
-    },
-    {
-      "name": "schedule_conflict_option_detach_sub",
-      "value": "本课表改用独立作息，不再跟随共享节次表"
-    },
-    {
-      "name": "schedule_conflict_option_create_sub",
-      "value": "以本课表名新建作息表，其他课表不受影响"
-    },
-    {
-      "name": "schedule_conflict_option_sync_title",
-      "value": "同步更改作息表「%1$s」"
-    },
-    {
-      "name": "cmp_save_cancelled",
-      "value": "已取消保存"
-    },
-    {
-      "name": "cmp_saved_file",
-      "value": "已保存 %s"
-    },
-    {
-      "name": "cmp_native_copied",
-      "value": "Sleepy 原生格式已复制到剪贴板"
-    },
-    {
-      "name": "cmp_sharetext_copied",
-      "value": "分享文本已复制到剪贴板"
-    },
-    {
-      "name": "share_sheet_title",
-      "value": "分享课表"
-    },
-    {
-      "name": "export_native_title",
-      "value": "Sleepy 原生格式"
-    },
-    {
-      "name": "cmp_share_native_sub",
-      "value": "粘贴到任意聊天工具，对方可直接导入这张课表"
-    },
-    {
-      "name": "cmp_native_file_title",
-      "value": "原生格式文件"
-    },
-    {
-      "name": "cmp_native_file_sub",
-      "value": "带 crc32 校验行的 .txt 文件，可存档或传输"
-    },
-    {
-      "name": "cmp_wakeup_json_sub",
-      "value": "完整课表结构，可被 WakeUp 课表等同类应用直接导入"
-    },
-    {
-      "name": "cmp_ics_sub",
-      "value": "标准 iCalendar 格式，可导入系统日历"
-    },
-    {
-      "name": "edit_period_input",
-      "value": "输入"
-    },
-    {
-      "name": "edit_period_duration_label",
-      "value": "每节时长"
-    },
-    {
       "name": "unit_minutes",
       "value": "分钟"
-    },
-    {
-      "name": "edit_period_total_label",
-      "value": "总节数"
     },
     {
       "name": "unit_periods",
       "value": "节"
     },
     {
-      "name": "edit_period_first_start",
-      "value": "第一节开始"
-    },
-    {
-      "name": "short_break",
-      "value": "小课间"
-    },
-    {
-      "name": "long_break",
-      "value": "大课间"
-    },
-    {
-      "name": "break_assign_hint",
-      "value": "课间分配（点击切换）"
-    },
-    {
-      "name": "break_min_two_periods",
-      "value": "总节数至少 2 节才能分配课间"
-    },
-    {
-      "name": "period_time_range",
-      "value": "第%1$s节  %2$s ~ %3$s"
-    },
-    {
-      "name": "break_continuous_0",
-      "value": "  ↓ 0 分钟连续"
-    },
-    {
-      "name": "cmp_transition_prefix",
-      "value": "  ↓ %d 分钟"
-    },
-    {
-      "name": "add_label",
-      "value": "添加%1$s"
-    },
-    {
-      "name": "mode_manual",
-      "value": "手动模式"
-    },
-    {
-      "name": "mode_auto",
-      "value": "自动模式"
-    },
-    {
-      "name": "cmp_total_periods",
-      "value": "共 %d 节"
-    },
-    {
-      "name": "cmp_add_one_period",
-      "value": "+ 添加一节"
-    },
-    {
-      "name": "course_room",
-      "value": "地点 / 教室"
-    },
-    {
-      "name": "cmp_delete_failed_retry",
-      "value": "删除失败，请重试。"
-    },
-    {
-      "name": "cmp_save_failed_retry",
-      "value": "保存失败，请重试。"
-    },
-    {
-      "name": "cmp_occurrence_changed",
-      "value": "课程或作息已变化，请关闭后重新选择课程。"
-    },
-    {
-      "name": "cmp_date_out_of_semester",
-      "value": "请选择当前学期内的日期。"
-    },
-    {
-      "name": "cmp_invalid_node_count",
-      "value": "请选择有效的起始节次和连续节数。"
-    },
-    {
-      "name": "cmp_invalid_time_range",
-      "value": "请输入有效起止时间，结束时间须晚于开始时间。"
-    },
-    {
-      "name": "cmp_adjust_occurrence",
-      "value": "调整本次"
-    },
-    {
-      "name": "cmp_delete_occurrence",
-      "value": "删除本次"
-    },
-    {
-      "name": "cmp_custom_time_toggle",
-      "value": "自定义本次起止时间"
-    },
-    {
-      "name": "cmp_start_hhmm",
-      "value": "开始（HH:mm）"
-    },
-    {
-      "name": "cmp_end_hhmm",
-      "value": "结束（HH:mm）"
-    },
-    {
-      "name": "cmp_processing",
-      "value": "正在处理…"
-    },
-    {
-      "name": "cmp_save_occurrence",
-      "value": "保存本次"
-    },
-    {
-      "name": "cmp_delete_occurrence_title",
-      "value": "删除本次课程"
-    },
-    {
-      "name": "cmp_class_date",
-      "value": "上课日期"
-    },
-    {
-      "name": "cmp_start_node",
-      "value": "起始节次"
-    },
-    {
-      "name": "cmp_consecutive_count",
-      "value": "连续节数"
-    },
-    {
-      "name": "cmp_count_placeholder",
-      "value": "节数"
-    },
-    {
-      "name": "update_installing",
-      "value": "下载完成，正在打开安装器"
-    },
-    {
-      "name": "cmp_downloading_pct",
-      "value": "下载中 %d%%"
+      "name": "update_download",
+      "value": "下载"
     },
     {
       "name": "update_download_failed",
       "value": "下载失败：%1$s"
     },
     {
-      "name": "update_download",
-      "value": "下载"
+      "name": "update_found_title",
+      "value": "发现新版本 v%1$s"
+    },
+    {
+      "name": "update_from_jw",
+      "value": "从教务更新"
+    },
+    {
+      "name": "update_from_jw_confirm",
+      "value": "确认更新"
+    },
+    {
+      "name": "update_from_jw_no_changes",
+      "value": "教务课表没有变化"
+    },
+    {
+      "name": "update_from_jw_summary",
+      "value": "新增 %1$d 门，变更 %2$d 门，取消 %3$d 门"
+    },
+    {
+      "name": "update_from_jw_title",
+      "value": "确认更新课表"
+    },
+    {
+      "name": "update_installing",
+      "value": "下载完成，正在打开安装器"
     },
     {
       "name": "update_retry",
       "value": "重试"
     },
     {
-      "name": "cmp_preview_failed",
-      "value": "生成预览失败"
+      "name": "url_auto_detect",
+      "value": "自动检测协议类型"
     },
     {
-      "name": "cmp_calendar_write_failed",
-      "value": "写入日历失败"
+      "name": "url_detected",
+      "value": "检测到："
     },
     {
-      "name": "cmp_delete_failed",
-      "value": "删除失败"
+      "name": "url_direct_login",
+      "value": "直接用此 URL 登录"
     },
     {
-      "name": "cmp_cal_adjusted_suffix",
-      "value": " · 调课"
+      "name": "url_match_school",
+      "value": "匹配学校：%s"
     },
     {
-      "name": "cmp_cal_alarm_suffix",
-      "value": " · 尝试闹钟"
+      "name": "utl_alarm_first_period_body",
+      "value": "%1$s 即将在 %2$s 上课"
     },
     {
-      "name": "cmp_import_stats_1",
-      "value": "新增 %d，更新 %d，未变 %d，"
+      "name": "utl_alarm_first_period_body_teacher",
+      "value": "%1$s 即将在 %2$s 上课，老师：%3$s"
     },
     {
-      "name": "cmp_import_stats_2",
-      "value": "手动修改跳过 %d，时间无效跳过 %d，"
+      "name": "utl_alarm_first_period_expired",
+      "value": "%1$s 已开始上课"
     },
     {
-      "name": "cmp_import_stats_3",
-      "value": "闹钟降级 %d，失败 %d"
+      "name": "utl_holiday_custom_holiday",
+      "value": "自定义节假日"
     },
     {
-      "name": "calendar_permission_denied",
-      "value": "日历权限未授予，无法列出或写入日历。"
+      "name": "utl_holiday_custom_workday",
+      "value": "自定义补班日"
     },
     {
-      "name": "calendar_no_writable_calendar",
-      "value": "没有找到可写入的日历。请先在系统日历中启用一个账户或本地日历。"
+      "name": "utl_holiday_kind_data_unavailable",
+      "value": "数据未覆盖"
     },
     {
-      "name": "calendar_target_label",
-      "value": "目标日历"
+      "name": "utl_holiday_kind_makeup_workday",
+      "value": "调休补班日"
     },
     {
-      "name": "calendar_range_label",
-      "value": "导入范围"
+      "name": "utl_holiday_kind_normal_weekday",
+      "value": "普通工作日"
     },
     {
-      "name": "calendar_range_week",
-      "value": "未来 7 天"
+      "name": "utl_holiday_kind_ordinary_weekend",
+      "value": "普通周末"
     },
     {
-      "name": "calendar_range_month",
-      "value": "未来 1 个月"
+      "name": "utl_holiday_kind_transfer_holiday",
+      "value": "调休放假日"
     },
     {
-      "name": "calendar_range_semester",
-      "value": "本学期剩余课程"
+      "name": "utl_theme_preset_default",
+      "value": "默认淡紫"
     },
     {
-      "name": "calendar_normal_reminder",
-      "value": "为课程添加普通日历提醒"
+      "name": "view_cards",
+      "value": "网格"
     },
     {
-      "name": "calendar_minutes_before",
-      "value": "提前分钟"
+      "name": "view_full",
+      "value": "周视图"
     },
     {
-      "name": "calendar_first_period_alarm",
-      "value": "第 1 节课程尝试使用闹钟提醒"
+      "name": "wc_ext_import_empty_file",
+      "value": "文件内容是空的"
     },
     {
-      "name": "calendar_first_period_scope",
-      "value": "仅当天确有第 1 节课程时设置；若第 1 节无课，即使稍后有课也不会设置此闹钟。"
+      "name": "wc_ext_import_no_uri",
+      "value": "没有拿到要导入的文件地址"
     },
     {
-      "name": "calendar_alarm_minutes_before",
-      "value": "第 1 节提前分钟"
+      "name": "wc_ext_import_too_large",
+      "value": "文件超过 5MB, 不像课表文件"
     },
     {
-      "name": "calendar_alarm_disclaimer",
-      "value": "实验性：日程写入成功不代表闹钟一定响铃，效果取决于系统日历与账户。重要课程请在日历中检查。"
-    },
-    {
-      "name": "calendar_preview_action",
-      "value": "生成导入预览"
-    },
-    {
-      "name": "calendar_preview_count",
-      "value": "将添加 %1$d 条课程"
-    },
-    {
-      "name": "calendar_invalid_skipped",
-      "value": "另有 %1$d 条课程因时间无效将跳过"
-    },
-    {
-      "name": "calendar_more_rows",
-      "value": "另有 %1$d 条"
-    },
-    {
-      "name": "calendar_second_confirm_warning",
-      "value": "确认后将批量写入目标日历。课表变更后不再出现的旧日程不会自动删除；你可之后单独删除未被手动修改的 Sleepy 导入日程。"
-    },
-    {
-      "name": "calendar_confirm_import",
-      "value": "确认导入"
-    },
-    {
-      "name": "calendar_delete_managed",
-      "value": "删除 Sleepy 导入的课程（%1$d）"
-    },
-    {
-      "name": "calendar_delete_result",
-      "value": "已删除 %1$d 条，因手动修改保留 %2$d 条，已不存在 %3$d 条"
-    },
-    {
-      "name": "calendar_final_confirm_title",
-      "value": "再次确认写入日历"
-    },
-    {
-      "name": "calendar_final_confirm_body",
-      "value": "即将写入 %1$d 条课程日程到所选日历。旧课表日程不会自动批量删除；账户可能同步这些日程。继续吗？"
-    },
-    {
-      "name": "calendar_final_import_action",
-      "value": "添加课程"
-    },
-    {
-      "name": "calendar_delete_confirm_title",
-      "value": "删除 Sleepy 导入的课程？"
-    },
-    {
-      "name": "calendar_delete_confirm_body",
-      "value": "将核对并删除当前课表对应的 Sleepy 导入日程。已被你修改的日程会保留。"
-    },
-    {
-      "name": "calendar_delete_action",
-      "value": "删除导入日程"
-    },
-    {
-      "name": "cmp_source_name_fallback",
-      "value": "导入"
-    },
-    {
-      "name": "cmp_pure_period_name_fallback",
-      "value": "导入作息"
-    },
-    {
-      "name": "cmp_target_table_missing",
-      "value": "目标课表不存在"
-    },
-    {
-      "name": "cmp_missing_node_time",
-      "value": "第 %d 节还没有时间，请先补全作息"
-    },
-    {
-      "name": "cmp_import_sheet_title",
-      "value": "导入课表"
-    },
-    {
-      "name": "cmp_import_flow_hint",
-      "value": "先预览，再导入，不让课表被一把覆盖"
-    },
-    {
-      "name": "cmp_wakeup_hint",
-      "value": "【来自WakeUp课程表】开头"
-    },
-    {
-      "name": "cmp_plain_format_hint",
-      "value": "一行一课，制表符分隔"
-    },
-    {
-      "name": "cmp_period_times_title",
-      "value": "节次时间"
-    },
-    {
-      "name": "cmp_importing",
-      "value": "导入中..."
-    },
-    {
-      "name": "cmp_confirm_import",
-      "value": "确认导入"
-    },
-    {
-      "name": "import_content_empty",
-      "value": "内容为空"
-    },
-    {
-      "name": "import_failed",
-      "value": "导入失败：%1$s"
-    },
-    {
-      "name": "default_table_name",
-      "value": "默认"
-    },
-    {
-      "name": "import_multi_location_warning_detail",
-      "value": "「%1$s」有 %2$d 个不同上课地点,导入后会作为独立节次展示"
-    },
-    {
-      "name": "import_start_date_required",
-      "value": "请填写学期开始日期"
-    },
-    {
-      "name": "import_all_conflict",
-      "value": "没有可追加课程，全部与现有课表冲突"
-    },
-    {
-      "name": "import_three_layers_dropped",
-      "value": "以下日期存在超过两层的冲突课程,已跳过:%s"
-    },
-    {
-      "name": "import_three_layers_kept",
-      "value": "提示:%s存在超过两层重叠的课程,已保留"
-    },
-    {
-      "name": "import_jw",
-      "value": "教务直连"
-    },
-    {
-      "name": "import_paste",
-      "value": "粘贴课表文本"
-    },
-    {
-      "name": "import_paste_hint",
-      "value": "粘贴课表文本…"
-    },
-    {
-      "name": "import_preview",
-      "value": "预览导入"
-    },
-    {
-      "name": "import_file",
-      "value": "从文件导入"
-    },
-    {
-      "name": "import_supported_formats",
-      "value": "支持格式"
-    },
-    {
-      "name": "format_json_desc",
-      "value": "导出文件 .json"
-    },
-    {
-      "name": "format_ics",
-      "value": "ICS 日历"
-    },
-    {
-      "name": "format_ics_desc",
-      "value": "可从学校教务处导出"
-    },
-    {
-      "name": "format_csv",
-      "value": "CSV 文件"
-    },
-    {
-      "name": "format_csv_desc",
-      "value": "含表头的 .csv，逗号分隔"
-    },
-    {
-      "name": "format_html",
-      "value": "HTML 表格"
-    },
-    {
-      "name": "format_html_desc",
-      "value": "<table> 形式，识别表头后逐行解析"
-    },
-    {
-      "name": "format_plain",
-      "value": "纯文本"
-    },
-    {
-      "name": "import_preview_title",
-      "value": "导入预览"
-    },
-    {
-      "name": "import_new_table_hint",
-      "value": "（将作为新课表创建）"
-    },
-    {
-      "name": "import_target_table",
-      "value": "目标课表：%1$s"
-    },
-    {
-      "name": "import_courses",
-      "value": "导入课程"
-    },
-    {
-      "name": "import_appendable",
-      "value": "可追加"
-    },
-    {
-      "name": "import_table_name",
-      "value": "导入后课表名"
-    },
-    {
-      "name": "import_start_date",
-      "value": "学期开始日期"
-    },
-    {
-      "name": "import_suggestion",
-      "value": "建议"
-    },
-    {
-      "name": "import_no_conflict",
-      "value": "没有冲突，可直接追加或覆盖"
-    },
-    {
-      "name": "import_conflict_count",
-      "value": "发现 %1$d 门冲突课程。建议导入为新课表，或仅追加无冲突部分。"
-    },
-    {
-      "name": "import_conflict_more",
-      "value": "还有 %1$d 条冲突未展开"
-    },
-    {
-      "name": "import_warnings_title",
-      "value": "提示"
-    },
-    {
-      "name": "import_confirm_title",
-      "value": "导入前确认"
-    },
-    {
-      "name": "import_confirm_body",
-      "value": "先确认学期开始日期和每节时间，不然当前周次会一直不准。"
-    },
-    {
-      "name": "calendar_choose_target",
-      "value": "选择日历"
-    },
-    {
-      "name": "widget_create_schedule",
-      "value": "请先创建课表"
-    },
-    {
-      "name": "notif_channel_before_class",
-      "value": "课前提醒"
-    },
-    {
-      "name": "notif_daily_text_first",
-      "value": "第一节课 %1$s 于 %2$s 在 %3$s 上课"
-    },
-    {
-      "name": "notif_before_class_text",
-      "value": "下节课 %1$s 于 %2$s 在 %3$s 上课"
-    },
-    {
-      "name": "notif_before_class_text_with_teacher",
-      "value": "下节课 %1$s 于 %2$s 在 %3$s 上课，老师：%4$s"
-    },
-    {
-      "name": "default_course_name",
-      "value": "课程"
-    },
-    {
-      "name": "reminder_preview_date",
-      "value": "%1$s（%2$s）"
-    },
-    {
-      "name": "reminder_preview_teacher",
-      "value": "，老师：%1$s"
-    },
-    {
-      "name": "reminder_daily_preview_dynamic",
-      "value": "示例：%1$s，您有 %2$d 节课。第一节课是「%3$s」，于 %4$s 在 %5$s 上课%6$s"
-    },
-    {
-      "name": "reminder_daily_preview_dynamic_no_course",
-      "value": "示例：%1$s，暂无课程。"
-    },
-    {
-      "name": "reminder_before_class_preview_dynamic",
-      "value": "示例：%1$s，下节课是「%2$s」，于 %3$s 在 %4$s 上课%5$s"
-    },
-    {
-      "name": "reminder_before_class_preview_dynamic_no_course",
-      "value": "示例：未来没有可提醒的课程。"
+      "name": "wc_ext_import_unreadable",
+      "value": "读不了这个文件, 可能没有访问权限"
     },
     {
       "name": "wc_generic_no_table",
@@ -3661,6 +5925,10 @@
       "value": "好好休息吧"
     },
     {
+      "name": "wc_today_semester_out_hint",
+      "value": "学期范围外，课程仅供参考"
+    },
+    {
       "name": "wc_today_title_nearest_busy",
       "value": "最近有课的一天 · %s"
     },
@@ -3677,920 +5945,428 @@
       "value": "今明两天"
     },
     {
-      "name": "wc_ext_import_no_uri",
-      "value": "没有拿到要导入的文件地址"
+      "name": "webdav_config_forgotten",
+      "value": "已移除此设备上的 WebDAV 配置"
     },
     {
-      "name": "wc_ext_import_empty_file",
-      "value": "文件内容是空的"
+      "name": "webdav_config_saved",
+      "value": "WebDAV 配置已验证并保存"
     },
     {
-      "name": "wc_ext_import_too_large",
-      "value": "文件超过 5MB, 不像课表文件"
+      "name": "webdav_config_title",
+      "value": "设置 WebDAV 服务器"
     },
     {
-      "name": "wc_ext_import_unreadable",
-      "value": "读不了这个文件, 可能没有访问权限"
+      "name": "webdav_configured_sub",
+      "value": "服务器：%1$s"
     },
     {
-      "name": "utl_theme_preset_default",
-      "value": "默认淡紫"
+      "name": "webdav_confirm_upload",
+      "value": "确认上传"
     },
     {
-      "name": "theme_name_spring",
-      "value": "春绿"
+      "name": "webdav_date_unknown",
+      "value": "未知"
     },
     {
-      "name": "theme_name_ocean",
-      "value": "海蓝"
+      "name": "webdav_directory",
+      "value": "备份目录"
     },
     {
-      "name": "theme_name_peach",
-      "value": "蜜桃粉"
+      "name": "webdav_directory_create_notice",
+      "value": "测试连接时，Sleepy 可能会在此账户下创建填写的备份目录。"
     },
     {
-      "name": "theme_name_slate",
-      "value": "石板灰"
+      "name": "webdav_directory_hint",
+      "value": "相对于上面的 WebDAV 地址，可使用多级目录"
     },
     {
-      "name": "default_room",
-      "value": "上课地点"
+      "name": "webdav_error_authentication",
+      "value": "服务器拒绝了用户名或密码，请检查后重试。"
     },
     {
-      "name": "fluid_coloros_capsule",
-      "value": "%1$d 分钟后"
+      "name": "webdav_error_configuration",
+      "value": "请检查服务器地址、备份目录和用户名。"
     },
     {
-      "name": "fluid_coloros_countdown",
-      "value": "%1$d 分钟后上课"
+      "name": "webdav_error_forbidden",
+      "value": "服务器拒绝访问此目录，请检查账户权限。"
     },
     {
-      "name": "utl_alarm_first_period_expired",
-      "value": "%1$s 已开始上课"
+      "name": "webdav_error_generic",
+      "value": "WebDAV 操作失败，请检查配置后重试。"
     },
     {
-      "name": "utl_alarm_first_period_body",
-      "value": "%1$s 即将在 %2$s 上课"
+      "name": "webdav_error_http_status",
+      "value": "服务器返回错误（HTTP %1$d）。"
     },
     {
-      "name": "utl_alarm_first_period_body_teacher",
-      "value": "%1$s 即将在 %2$s 上课，老师：%3$s"
+      "name": "webdav_error_https",
+      "value": "服务器地址必须使用 HTTPS。"
     },
     {
-      "name": "utl_holiday_custom_holiday",
-      "value": "自定义节假日"
+      "name": "webdav_error_network",
+      "value": "无法连接服务器，请检查网络和 HTTPS 证书。"
     },
     {
-      "name": "utl_holiday_custom_workday",
-      "value": "自定义补班日"
+      "name": "webdav_error_response",
+      "value": "服务器返回的 WebDAV 数据无法识别。"
     },
     {
-      "name": "utl_holiday_kind_transfer_holiday",
-      "value": "调休放假日"
+      "name": "webdav_error_too_large",
+      "value": "备份文件超过 100 MB 限制。"
     },
     {
-      "name": "utl_holiday_kind_makeup_workday",
-      "value": "调休补班日"
+      "name": "webdav_forget_configuration",
+      "value": "移除此设备上的配置"
     },
     {
-      "name": "utl_holiday_kind_ordinary_weekend",
-      "value": "普通周末"
+      "name": "webdav_forget_title",
+      "value": "移除 WebDAV 配置？"
     },
     {
-      "name": "utl_holiday_kind_data_unavailable",
-      "value": "数据未覆盖"
+      "name": "webdav_forget_warning",
+      "value": "这会从此设备移除服务器地址和已保存的密码。服务器上的备份不会删除。"
     },
     {
-      "name": "utl_holiday_kind_normal_weekday",
-      "value": "普通工作日"
+      "name": "webdav_password",
+      "value": "密码（可选）"
     },
     {
-      "name": "jwx_ucas_unsupported_charset",
-      "value": "不支持的响应字符集: %s"
+      "name": "webdav_password_hide",
+      "value": "隐藏密码"
     },
     {
-      "name": "jwx_wakeup_segment_json_invalid",
-      "value": "WakeUP 分享数据分段 JSON 类型无效。"
+      "name": "webdav_password_keep_hint",
+      "value": "留空会保留已保存的密码；如需清除，请先移除配置"
     },
     {
-      "name": "jwb_json_not_object",
-      "value": "不是 JSON 对象"
+      "name": "webdav_password_optional_hint",
+      "value": "无需认证的服务器可留空"
     },
     {
-      "name": "jwb_json_not_array",
-      "value": "不是 JSON 数组"
+      "name": "webdav_password_reentry_notice",
+      "value": "之前保存的密码无法解密，请重新输入后测试连接。"
     },
     {
-      "name": "jwb_json_missing_field",
-      "value": "缺少字段: "
+      "name": "webdav_password_show",
+      "value": "显示密码"
     },
     {
-      "name": "day_short_1",
-      "value": "一"
+      "name": "webdav_privacy_notice",
+      "value": "仅在你点按上传时通过 HTTPS 传输。备份文件本身未加密，服务器管理员可能读取内容。密码在本机使用 Android Keystore 加密保存，不会加入备份包。"
     },
     {
-      "name": "day_short_2",
-      "value": "二"
+      "name": "webdav_remote_empty",
+      "value": "服务器目录中没有找到 .sleepybackup 文件"
     },
     {
-      "name": "day_short_3",
-      "value": "三"
+      "name": "webdav_remote_file_detail",
+      "value": "修改时间：%1$s · 大小：%2$s"
     },
     {
-      "name": "day_short_4",
-      "value": "四"
+      "name": "webdav_remote_title",
+      "value": "选择远端备份"
     },
     {
-      "name": "day_short_5",
-      "value": "五"
+      "name": "webdav_restore",
+      "value": "从服务器选择备份恢复"
     },
     {
-      "name": "day_short_6",
-      "value": "六"
+      "name": "webdav_section_sub",
+      "value": "可选：备份到你自己的 WebDAV 服务器"
     },
     {
-      "name": "day_short_7",
-      "value": "日"
+      "name": "webdav_section_title",
+      "value": "WebDAV 备份"
     },
     {
-      "name": "sw_agenda_date_full",
-      "value": "%1$s年%2$s月%3$s日%4$s"
+      "name": "webdav_server_url",
+      "value": "HTTPS WebDAV 地址"
     },
     {
-      "name": "occurrence_destination_title",
-      "value": "选择本次安排"
+      "name": "webdav_test_and_save",
+      "value": "测试连接并保存"
     },
     {
-      "name": "occurrence_destination_message",
-      "value": "%1$s · %2$s\\n这一天改上 %3$s 的课程，原有课程被调休覆盖。默认随调休安排。"
+      "name": "webdav_testing",
+      "value": "正在测试"
     },
     {
-      "name": "occurrence_follow_transfer",
-      "value": "随调休安排"
+      "name": "webdav_upload",
+      "value": "上传当前完整备份"
     },
     {
-      "name": "occurrence_direct",
-      "value": "直接安排在当天"
+      "name": "webdav_upload_confirm_target",
+      "value": "备份会发送到：%1$s/%2$s"
     },
     {
-      "name": "occurrence_overwritten_title",
-      "value": "这节课会被调休覆盖"
+      "name": "webdav_upload_confirm_title",
+      "value": "上传完整备份？"
     },
     {
-      "name": "occurrence_overwritten_message",
-      "value": "%1$s · %2$s\\n这一天改上 %3$s 的课程。直接安排的这节课会被调休覆盖，不会在当天课表中显示。课程记录仍会保存，取消该调休后才会显示。仍要直接安排吗？"
+      "name": "webdav_upload_done",
+      "value": "已上传：%1$s"
     },
     {
-      "name": "occurrence_direct_anyway",
-      "value": "仍然直接安排"
+      "name": "webdav_username",
+      "value": "用户名（可选）"
     },
     {
-      "name": "occurrence_transfer_title",
-      "value": "课程会随调休移动"
-    },
-    {
-      "name": "occurrence_transfer_message",
-      "value": "%1$s · %2$s\\n该日课程将调至 %3$s。"
-    },
-    {
-      "name": "occurrence_continue",
-      "value": "继续"
-    },
-    {
-      "name": "occurrence_invalid_date",
-      "value": "请选择当前学期内的日期。"
-    },
-    {
-      "name": "occurrence_transfer_changed",
-      "value": "调休安排已变化，请关闭后重新选择课程。"
-    },
-    {
-      "name": "calendar_apply_transfers",
-      "value": "应用此课表已设置的调课安排"
-    },
-    {
-      "name": "holiday_makeup_title",
-      "value": "调休日按哪天上课"
-    },
-    {
-      "name": "holiday_makeup_subtitle",
-      "value": "每张课表单独设置。未设置的放假日按当天星期取课，不会替你猜。"
-    },
-    {
-      "name": "holiday_makeup_no_table",
-      "value": "请先创建课表，再设置调休"
-    },
-    {
-      "name": "holiday_mapping_explanation",
-      "value": "未配置的法定节假日仍按法定节假日处理；映射仅对当前课表生效，补班日以数据为准。映射会影响课程来源和四种提醒路径（每日摘要、课前提醒、流体云、自动勿扰）。普通用户无需设置，除非学校有特殊安排。"
-    },
-    {
-      "name": "holiday_makeup_unset",
-      "value": "无"
-    },
-    {
-      "name": "holiday_transfer_pick_other",
-      "value": "其他日期…"
-    },
-    {
-      "name": "holiday_transfer_orphan_title",
-      "value": "失效的映射"
-    },
-    {
-      "name": "holiday_transfer_orphan_hint",
-      "value": "对应的放假日已不存在（改年份或删除假期段后残留），可手动清除。"
-    },
-    {
-      "name": "holiday_transfer_clear",
-      "value": "清除"
-    },
-    {
-      "name": "location_permission_reason",
-      "value": "用于在你点击「定位」时查找同城学校；坐标不保存、不发送给第三方。"
-    },
-    {
-      "name": "export_share_title",
-      "value": "分享文本"
-    },
-    {
-      "name": "export_share_subtitle",
-      "value": "短文本格式，可粘贴到任何聊天工具"
-    },
-    {
-      "name": "meeting_slots_sub",
-      "value": "一个课程可有任意多个时段；每个时段都可多选星期，并可按节次或按时间录入"
-    },
-    {
-      "name": "slot_summary_week_single",
-      "value": "第 %1$d 周"
-    },
-    {
-      "name": "slot_summary_week_range",
-      "value": "第 %1$d–%2$d 周"
-    },
-    {
-      "name": "slot_summary_period_single",
-      "value": "第 %1$d 节"
-    },
-    {
-      "name": "slot_summary_period_range",
-      "value": "第 %1$d–%2$d 节（共 %3$d 节）"
-    },
-    {
-      "name": "slot_summary_time_range",
-      "value": "%1$s–%2$s"
-    },
-    {
-      "name": "slot_summary_teacher",
-      "value": "老师：%1$s"
-    },
-    {
-      "name": "slot_summary_room",
-      "value": "地点：%1$s"
-    },
-    {
-      "name": "slot_week_order",
-      "value": "时段 %1$d 的起始周不能晚于结束周"
-    },
-    {
-      "name": "slot_step_exceeds_max",
-      "value": "时段 %1$d 第 %2$d-%3$d 节已超出课表最大节次（%4$d 节）"
-    },
-    {
-      "name": "select_at_least_one_day",
-      "value": "至少选一天"
-    },
-    {
-      "name": "apply_to_all_slots",
-      "value": "应用到所有时段"
-    },
-    {
-      "name": "week_every",
-      "value": "每周"
-    },
-    {
-      "name": "week_odd",
-      "value": "单周"
-    },
-    {
-      "name": "week_even",
-      "value": "双周"
+      "name": "webdav_working",
+      "value": "正在处理"
     },
     {
       "name": "week_custom",
       "value": "按周次"
     },
     {
-      "name": "course_name_exists",
-      "value": "已存在同名课程，接下来怎么做？"
+      "name": "week_even",
+      "value": "双周"
     },
     {
-      "name": "course_name_rename",
-      "value": "改名"
+      "name": "week_every",
+      "value": "每周"
     },
     {
-      "name": "course_name_modify_existing",
-      "value": "在同名课程基础上修改"
+      "name": "week_must_be_positive",
+      "value": "周次必须大于 0"
     },
     {
-      "name": "irregular_options_section",
-      "value": "非常规选项"
+      "name": "week_odd",
+      "value": "单周"
     },
     {
-      "name": "irregular_options_section_sub",
-      "value": "边缘槽位 / 自定时间等特殊排课，普通课程无需展开"
+      "name": "week_pick_summary",
+      "value": "已选 %1$d 周"
     },
     {
-      "name": "irregular_time_format",
-      "value": "非常规开始/结束时间格式应为 HH:mm"
+      "name": "week_range",
+      "value": "周范围"
     },
     {
-      "name": "irregular_time_order",
-      "value": "非常规开始时间必须早于结束时间"
+      "name": "week_range_sub",
+      "value": "整门课的默认周次；用「应用到所有时段」批量覆盖各时段"
     },
     {
-      "name": "irregular_node_required",
-      "value": "时段 %1$d 绑定的非常规节次无效，请重新选择"
+      "name": "widget_add_unsupported_hint",
+      "value": "当前桌面不支持快捷添加,请长按桌面 → 小组件 → 选 Sleepy。"
     },
     {
-      "name": "irregular_node_switch",
-      "value": "非常规节次"
+      "name": "widget_create_schedule",
+      "value": "请先创建课表"
     },
     {
-      "name": "irregular_node_switch_sub",
-      "value": "绑定课表边缘槽位（第 0 节 / 第 -1 节 / 第 N+1 节）"
+      "name": "widget_edit_compact_title",
+      "value": "三天窗口"
     },
     {
-      "name": "irregular_time_switch",
-      "value": "非常规时间"
+      "name": "widget_edit_compact_today_first",
+      "value": "今日居于第一位"
     },
     {
-      "name": "irregular_time_switch_sub",
-      "value": "覆盖本卡起止时间，可完全在槽位时间窗之外"
+      "name": "widget_edit_compact_today_second",
+      "value": "今日居于第二位"
     },
     {
-      "name": "irregular_node_pick",
-      "value": "选择节次"
+      "name": "widget_edit_default_label",
+      "value": "默认（跟随当前课表）"
     },
     {
-      "name": "irregular_node_new",
-      "value": "第 %1$d 节（新建）"
+      "name": "widget_edit_scroll_subtitle",
+      "value": "默认固定窗口，全部厂商桌面可用；开启后课程超出时可滚动（实验）"
     },
     {
-      "name": "irregular_node_new_title",
-      "value": "新建第 %1$d 节"
+      "name": "widget_edit_section_alias",
+      "value": "课程名显示"
     },
     {
-      "name": "irregular_slot_edit_title",
-      "value": "编辑第 %1$d 节默认时间"
+      "name": "widget_edit_section_schedule",
+      "value": "呈现的课表"
     },
     {
-      "name": "irregular_duration_label",
-      "value": "持续时长（分钟）"
+      "name": "widget_edit_section_scroll",
+      "value": "滚动方式"
     },
     {
-      "name": "edge_node_label",
-      "value": "第 %1$d 节"
+      "name": "widget_edit_title",
+      "value": "编辑小组件"
     },
     {
-      "name": "edge_node_range",
-      "value": "第 %1$d 节 %2$s – %3$s"
+      "name": "widget_gallery_title",
+      "value": "添加小组件"
     },
     {
-      "name": "edge_insert_start_label",
-      "value": "起始时间"
+      "name": "widget_manage_empty_v2",
+      "value": "点右上角 ＋ 添加小组件;桌面不支持快捷添加时,长按桌面 → 小组件 → 选 Sleepy。"
     },
     {
-      "name": "edge_insert_end_label",
-      "value": "结束时间"
+      "name": "widget_manage_entry",
+      "value": "添加或管理桌面小组件"
     },
     {
-      "name": "edge_insert_ok",
-      "value": "添加"
+      "name": "widget_manage_title",
+      "value": "添加或管理桌面小组件"
     },
     {
-      "name": "occurrence_fixed_single_day",
-      "value": "直接按日期安排的时段只能对应一天；请另加时段来设置重复课程。"
+      "name": "widget_multi_size_suffix",
+      "value": "%1$s（多尺寸）"
     },
     {
-      "name": "reminder_mode_label",
-      "value": "提醒形态"
+      "name": "widget_scroll_dialog_body",
+      "value": "滚动依赖系统小组件服务，部分厂商 ROM（小米、vivo 等）上可能空白、卡顿或无法刷新；出现异常请关闭本开关回到固定窗口。"
     },
     {
-      "name": "reminder_mode_banner",
-      "value": "横幅"
+      "name": "widget_scroll_dialog_cancel",
+      "value": "取消"
     },
     {
-      "name": "reminder_mode_fluid",
-      "value": "流体云"
+      "name": "widget_scroll_dialog_confirm",
+      "value": "开启实验"
     },
     {
-      "name": "reminder_mode_banner_sub",
-      "value": "系统通知栏普通横幅,可手动划掉;手环/手表同步不受影响"
+      "name": "widget_scroll_dialog_title",
+      "value": "开启强制滚动（实验）？"
     },
     {
-      "name": "reminder_fluid_field_countdown",
-      "value": "倒计时"
+      "name": "widget_today_label",
+      "value": "今日课程"
     },
     {
-      "name": "reminder_mode_fluid_sub",
-      "value": "在支持的设备上显示实时课程卡片;系统不支持时可能不显示"
+      "name": "widget_today_small_label",
+      "value": "今日课程 · 小"
     },
     {
-      "name": "reminder_experimental_tag",
-      "value": "实验"
+      "name": "widget_today_wide_label",
+      "value": "今日课程 · 中"
     },
     {
-      "name": "settings_reminder_test_compatibility",
-      "value": "测试与兼容性"
+      "name": "widget_twoday_label",
+      "value": "最近两天"
     },
     {
-      "name": "reminder_fluid_test_button",
-      "value": "流体云测试"
+      "name": "widget_twoday_small_label",
+      "value": "最近两天 · 小"
     },
     {
-      "name": "reminder_fluid_test_status_casting",
-      "value": "投放中"
+      "name": "widget_twoday_wide_label",
+      "value": "两日课程 · 中"
     },
     {
-      "name": "reminder_fluid_test_stop_button",
-      "value": "结束投放"
+      "name": "widget_week_grid_horizontal_label",
+      "value": "本周课表（横向三天）· 4×2"
     },
     {
-      "name": "reminder_fluid_test_stop_failed",
-      "value": "流体云测试停止失败，请重试"
+      "name": "widget_week_grid_label",
+      "value": "本周课表（网格）"
     },
     {
-      "name": "reminder_fluid_gate_title",
-      "value": "投放前权限检查"
+      "name": "widget_week_grid_small_label",
+      "value": "本周课表（网格）· 小"
     },
     {
-      "name": "reminder_fluid_gate_message",
-      "value": "以下条件未满足，直接投放可能看不到流体云："
+      "name": "widget_week_grid_vertical_label",
+      "value": "本周课表（竖向七天）· 4×2"
     },
     {
-      "name": "reminder_fluid_gate_notification",
-      "value": "通知权限未授权"
+      "name": "widget_week_list_label",
+      "value": "本周课表（列表）"
     },
     {
-      "name": "reminder_fluid_gate_vendor",
-      "value": "厂商实时卡片能力异常"
+      "name": "widget_week_list_small_label",
+      "value": "本周课表（列表）· 小"
     },
     {
-      "name": "reminder_fluid_gate_cast_anyway",
-      "value": "仍要投放"
+      "name": "widget_week_list_wide_label",
+      "value": "周列表 · 中"
     },
     {
-      "name": "reminder_fluid_test_course",
-      "value": "测试课程"
+      "name": "widget_week_view_label",
+      "value": "本周课表（周视图）"
     },
     {
-      "name": "reminder_fluid_test_room",
-      "value": "测试地点"
+      "name": "widget_week_view_small_label",
+      "value": "本周课表（周视图）· 小"
     },
     {
-      "name": "pg_transfer_no_reminder",
-      "value": "调休放假日不提醒"
+      "name": "widget_wide_grid_empty",
+      "value": "当前预览日期内没有课程"
     },
     {
-      "name": "pg_transfer_no_reminder_sub",
-      "value": "落在周六周日的法定节假日(按课表调休映射判定)"
+      "name": "widget_wide_grid_horizontal",
+      "value": "横向三天，逐日推进"
     },
     {
-      "name": "format_wakeup_json",
-      "value": "WakeUp JSON"
+      "name": "widget_wide_grid_left",
+      "value": "星期标签放左侧"
     },
     {
-      "name": "format_help_spec",
-      "value": "识别要求"
+      "name": "widget_wide_grid_preview",
+      "value": "组件预览"
     },
     {
-      "name": "format_help_example",
-      "value": "示例"
+      "name": "widget_wide_grid_preview_error",
+      "value": "预览加载失败，请返回后重试"
     },
     {
-      "name": "format_help_close",
-      "value": "知道了"
+      "name": "widget_wide_grid_right",
+      "value": "星期标签放右侧"
     },
     {
-      "name": "format_detail_content_desc",
-      "value": "查看格式说明"
+      "name": "widget_wide_grid_unavailable",
+      "value": "此小组件已删除或不可用"
     },
     {
-      "name": "copy_prompt",
-      "value": "复制 Prompt"
+      "name": "widget_wide_grid_vertical",
+      "value": "竖向七天，逐节推进"
     },
     {
-      "name": "ai_prompt_title",
-      "value": "让 AI 帮你转换截图（Sleepy 原生格式）"
+      "name": "jw_diag_exporting",
+      "value": "正在生成排查包…"
     },
     {
-      "name": "ai_prompt_hint",
-      "value": "把下面的 Prompt 复制给豆包、ChatGPT 等 AI，连同课表截图一起发送，AI 会输出 #sleepy-v1 格式文本，整段复制粘贴回上方输入框即可导入。"
+      "name": "jw_diag_progress_step",
+      "value": "步骤 %1$d / %2$d"
     },
     {
-      "name": "ai_prompt_text",
-      "value": "任务：把接下来发给你的课表截图（或文件内容），转换成 sleepy-v1 纯文本格式输出。除了转换结果，不要输出任何解释、问候、Markdown 代码围栏或多余文字。输出第一行必须是 #sleepy-v1。\n\n========== 一、格式规则 ==========\n\n第一行固定写：#sleepy-v1\n\n其余每行一条记录，用竖线 | 分隔列。三种行：\n\n1. T 行（表信息，可选，最多一行）：\nT表名|学期开始日期|总周数|每天节数\n· 学期开始日期格式 YYYY-MM-DD，必须是第 1 周的周一\n· 课表上明确写出才填，没写的信息留空；可以只写到有值的列，例如 T|2026-03-02\n· 课表完全没提这些就整个 T 行不要输出，禁止猜测\n\n2. N 行（每节课的上下课时间，可选，每节课一行）：\nN节号|开始时间|结束时间\n· 例如 N3|10:00|10:45\n· 只有课表明确给出每节课的时间表才输出；时间用 24 小时制 HH:mm，8:00 要写成 08:00\n· 课表没给时间表就不要输出任何 N 行\n\n3. C 行（课程，主体，每门课每出现一次写一行）：\nC课名|星期|节次|周次|教师|教室|颜色|备注|上课时间|组\n固定 10 列、9 个竖线。没有内容的列留空，但竖线不能少。各列填法：\n  第1列 课名：照抄课表原文，一字不改，任何语言都原样保留\n  第2列 星期：周一至周日分别写 1 2 3 4 5 6 7\n  第3列 节次：第3-4节写 3-4；单节第6节写 6\n  第4列 周次：见「二、周次规则」\n  第5列 教师：课表有就照抄，没有留空\n  第6列 教室：同上\n  第7列 颜色：恒留空\n  第8列 备注：课表上有备注或说明才写，否则留空\n  第9列 上课时间：仅当课表对该课明确标出具体钟点（如晚课/非常规时间）才写 HH:mm-HH:mm；这是该课的私有起止钟点，不并入作息表，所以不要为它写对应的 N 行\n  第10列 组：恒留空\n\n========== 二、周次规则 ==========\n\n先从课表提取这门课的上课周集合，再按顺序判断：\n1. 连续区间且不限奇偶 → 写 S-E，如 1-16\n2. 区间内全部是单周（课表写「单周」「奇数周」）→ 写 S-E单，如 1-15单\n3. 区间内全部是双周（「双周」「偶数周」）→ 写 S-E双，如 2-16双\n4. 零散周（如「1-8周，10周，12-16周」）→ 按连续段拆开，每段写一个独立的 C 行，课名、星期、节次等其余列原样照抄：\n   · 全周连续段写 S-E（如 1-8、12-16）\n   · 孤立单周写 S定（如 10定）\n   · 纯奇数连续段写 S-E单，纯偶数连续段写 S-E双\n   · 段内不连续又非纯奇偶的写 S-E定（如 6,7 两周写 6-7定）\n5. 课表完全没提周次 → 写 1-16\n\n========== 三、提取规则 ==========\n\n· 同一门课一周出现多次（不同天或不同节）→ 写多个 C 行，一个上课时刻一行，不要合并成一行\n· 节次必须从课表的「第 X 节」读出；若整张课表没有节次只有时间，把全天不重叠的时间段按先后编为第 1、2、3…节，并用这些时间输出对应的 N 行\n· 课名、教师、教室照抄原文；文本里若含 | \\ \\\" &amp;lt; { ( 这几个字符，在每个字符前加一个 \\；文本内需要换行时写成 \n 两个字符，制表符写成 \t\n· 课表上没有的信息一律留空，禁止编造教师、教室、时间或周次\n\n========== 四、输出自检（在心里核对，不要输出清单） ==========\n\n· 第一行是 #sleepy-v1，除此之外没有任何多余文字，输出到最后一行记录为止\n· 每个 C 行恰好 9 个竖线、10 列\n· 星期是 1-7 的数字；时间小时两位（08:00 不是 8:00）\n· 周次列只出现 S-E、S-E单、S-E双、S-E定、S定 五种形态\n· 课名与课表原文一致；没有编造任何内容\n\n========== 五、示例输出 ==========\n\n#sleepy-v1\nT|2026-03-02\nN1|08:00|08:45\nN2|08:55|09:40\nN3|10:00|10:45\nN4|10:55|11:40\nN5|14:00|14:45\nN6|14:55|15:40\nN7|16:00|16:45\nN8|16:55|17:40\nN9|19:00|19:45\nN10|19:55|20:40\nC高等数学A|1|1-2|1-16|张三|A101||||\nC高等数学A|3|3-4|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC数据结构|4|3-4|2-16双|王五|C302||||\nC体育|4|5-6|3-4定||||||\nCJava实战|3|9-10|1-16||机房|||19:00-21:30|\nC影视鉴赏|7|6|10-16双||||||\nC形势与政策|5|8-9|1-8||||||\nC形势与政策|5|8-9|12-16||||||"
+      "name": "jw_diag_progress_percent",
+      "value": "%1$d%%"
     },
     {
-      "name": "format_wakeup_share_when",
-      "value": "从 WakeUp 课程表 app 整体搬家。在 WakeUp 里点「分享课程」生成的整段文字，原样粘贴即可。"
+      "name": "jw_diag_stage_dom_inventory",
+      "value": "抓取页面 DOM 可点元素…"
     },
     {
-      "name": "format_wakeup_json_when",
-      "value": "WakeUp 导出的 .json 文件内容，或按下面的结构自己写 JSON。"
+      "name": "jw_diag_stage_storage",
+      "value": "抓取 Web Storage 全键值…"
     },
     {
-      "name": "format_ics_when",
-      "value": "学校教务系统或 WakeUp 导出的日历文件（.ics）。用「从文件导入」选它、在文件管理器里点文件选 Sleepy 打开，或用文本编辑器打开后复制全部内容粘贴。"
+      "name": "jw_diag_stage_links",
+      "value": "抓取页面链接与下拉枚举…"
     },
     {
-      "name": "format_csv_when",
-      "value": "教务处导出的表格、Excel「另存为 CSV (逗号分隔)」后的文件内容。"
+      "name": "jw_diag_stage_network_snapshot",
+      "value": "抓取运行时网络请求快照…"
     },
     {
-      "name": "format_html_when",
-      "value": "教务网页课表：浏览器「另存为网页」得到的 .html 文件、复制的表格源码，或在文件管理器里点 .html 文件选 Sleepy 打开。"
+      "name": "jw_diag_stage_network_replay",
+      "value": "网络请求重放（≤30s）…"
     },
     {
-      "name": "format_plain_when",
-      "value": "Sleepy 原生格式（sleepy-v1）：密度高、格式整齐、容错强。适合手打，更适合让 AI 从课表截图生成（见下方 Prompt）。旧的制表符格式（名称 老师 教室 星期 节次 周次 类型 后可跟 上课开始 上课结束 两个钟点列）仍可导入。"
+      "name": "jw_diag_stage_resource_replay",
+      "value": "同源资源重取（≤16s）…"
     },
     {
-      "name": "format_wakeup_share_example",
-      "value": "【来自WakeUp课程表】\n课程分享:\n{\"name\":\"我的课表\",\"startDate\":\"2026-09-07\",\"courseDetailJson\":\"%5B%7B%22name%22…%5D\"}"
+      "name": "jw_diag_stage_cookies",
+      "value": "抓取 Cookie 全量值…"
     },
     {
-      "name": "format_wakeup_json_example",
-      "value": "{\n  \"name\": \"我的课表\",\n  \"startDate\": \"2026-09-07\",\n  \"courses\": [\n    {\"name\":\"高等数学\",\"teacher\":\"张三\",\"position\":\"A101\",\"day\":1,\"startNode\":1,\"step\":2,\"startWeek\":1,\"endWeek\":16,\"type\":0}\n  ]\n}"
+      "name": "jw_diag_stage_zip",
+      "value": "打包排查全量包…"
     },
     {
-      "name": "format_ics_example",
-      "value": "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:高等数学\nLOCATION:A101\nDESCRIPTION:第1 - 2节\\nA101\\n张三\nDTSTART:20260907T010000Z\nDTEND:20260907T015500Z\nRRULE:FREQ=WEEKLY;UNTIL=20261227T010000Z\nEND:VEVENT\nEND:VCALENDAR"
-    },
-    {
-      "name": "format_csv_example",
-      "value": "课程名,教师,教室,星期,节次,周次,类型,开始时间,结束时间,自定义时间\n高等数学,张三,A101,周一,1-2,1-16,每周,08:00,08:45,\n晚课,李四,C301,3,11-12,1-16,每周,20:50,22:00,是\n大学英语,王五,B202,3,3-4,1-16,单周,,,"
-    },
-    {
-      "name": "format_html_example",
-      "value": "<table>\n<tr><td>课程</td><td>教师</td><td>教室</td><td>星期</td><td>节次</td><td>周次</td><td>开始时间</td><td>结束时间</td><td>自定义时间</td></tr>\n<tr><td>高等数学</td><td>张三</td><td>A101</td><td>1</td><td>1-2</td><td>1-16</td><td>08:00</td><td>08:45</td><td></td></tr>\n<tr><td>晚课</td><td>李四</td><td>C301</td><td>3</td><td>11-12</td><td>1-16</td><td>20:50</td><td>22:00</td><td>是</td></tr>\n</table>"
-    },
-    {
-      "name": "format_plain_example",
-      "value": "#sleepy-v1\nT我的课表|2026-03-02|20|12\nNd\nC高等数学A|1|1-2|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC体育|4|5-6|3-4定||||||\nC晚课|3|11-12|1-16|李四|C301|||20:50-22:00|\nC影视鉴赏|7|6|10-16双||||||"
-    },
-    {
-      "name": "import_drafts",
-      "value": "导入草稿"
-    },
-    {
-      "name": "import_drafts_empty",
-      "value": "暂无保存的导入草稿"
-    },
-    {
-      "name": "import_draft_restore",
-      "value": "恢复草稿"
-    },
-    {
-      "name": "import_draft_delete",
-      "value": "删除草稿"
-    },
-    {
-      "name": "import_draft_saved_at",
-      "value": "保存于 %1$s"
-    },
-    {
-      "name": "jw_import_exit_title",
-      "value": "退出导入？"
-    },
-    {
-      "name": "jw_import_exit_message",
-      "value": "当前导入尚未完成，退出后可以保留草稿供稍后继续。"
-    },
-    {
-      "name": "jw_import_exit_continue",
-      "value": "继续导入"
-    },
-    {
-      "name": "jw_import_exit_keep_draft",
-      "value": "保留草稿"
-    },
-    {
-      "name": "jw_import_exit_delete_draft",
-      "value": "删除草稿"
-    },
-    {
-      "name": "settings_conflict_style",
-      "value": "冲突课程样式"
-    },
-    {
-      "name": "settings_conflict_stack",
-      "value": "叠层偏移"
-    },
-    {
-      "name": "settings_conflict_fold",
-      "value": "折角揭示"
-    },
-    {
-      "name": "settings_conflict_rail",
-      "value": "侧边竖轨"
-    },
-    {
-      "name": "settings_conflict_stack_inset",
-      "value": "叠层偏移量"
-    },
-    {
-      "name": "settings_conflict_rail_inset",
-      "value": "右缘让宽"
-    },
-    {
-      "name": "settings_conflict_fold_size",
-      "value": "折角幅度"
-    },
-    {
-      "name": "period_table_delete_blocked",
-      "value": "仍有 %1$d 张课表绑着本表"
-    },
-    {
-      "name": "holiday_data_source",
-      "value": "数据源"
-    },
-    {
-      "name": "holiday_source_label",
-      "value": "unpkg.com/holiday-calendar · CN"
-    },
-    {
-      "name": "holiday_data_refresh",
-      "value": "刷新数据"
-    },
-    {
-      "name": "holiday_data_failed",
-      "value": "节假日和补班日数据获取失败，请检查网络后重试"
-    },
-    {
-      "name": "holiday_data_empty",
-      "value": "该年份暂无节假日和补班日数据"
-    },
-    {
-      "name": "settings_holiday_dates",
-      "value": "日期管理"
-    },
-    {
-      "name": "settings_holiday_dates_scope",
-      "value": "日期范围由所有课表共用；调休映射仅影响上方选择的课表。"
-    },
-    {
-      "name": "holiday_removed_section",
-      "value": "已删除"
-    },
-    {
-      "name": "holiday_add_entry",
-      "value": "添加自定义日期"
-    },
-    {
-      "name": "holiday_add_title",
-      "value": "添加自定义日期"
-    },
-    {
-      "name": "holiday_edit_title",
-      "value": "编辑自定义日期"
-    },
-    {
-      "name": "holiday_name_label",
-      "value": "名称"
-    },
-    {
-      "name": "holiday_name_label_date",
-      "value": "开始日期"
-    },
-    {
-      "name": "holiday_name_label_end",
-      "value": "结束日期"
-    },
-    {
-      "name": "holiday_date_invalid",
-      "value": "日期无效或结束早于开始"
-    },
-    {
-      "name": "holiday_transfer_edit_segment",
-      "value": "编辑本假期段"
-    },
-    {
-      "name": "holiday_delete_range",
-      "value": "删除"
-    },
-    {
-      "name": "all_tables_duplicate",
-      "value": "创建副本"
-    },
-    {
-      "name": "pg_wide_label_section",
-      "value": "宽卡标签侧"
-    },
-    {
-      "name": "pg_wide_label_section_sub",
-      "value": "横排宽卡的日期标签列位置"
-    },
-    {
-      "name": "pg_wide_label_left",
-      "value": "左侧"
-    },
-    {
-      "name": "pg_wide_label_right",
-      "value": "右侧"
-    },
-    {
-      "name": "jw_err_cross_domain_iframe",
-      "value": "检测到跨域内嵌框架，无法读取课表（%1$s）。请在校园网/VPN 环境下直接打开课表页后再试"
-    },
-    {
-      "name": "jw_err_container_empty_after_delay",
-      "value": "课表区域已找到但内容尚未加载完成，请等待页面完整显示课表后再次点「导入此页」"
-    },
-    {
-      "name": "jw_err_iframe_nav_pending",
-      "value": "课表框架尚未开始加载，请等待页面完整显示课表后再点「导入此页」"
-    },
-    {
-      "name": "jw_err_wrong_page",
-      "value": "当前页面不是课表页，请先登录并进入「个人课表」页面"
-    },
-    {
-      "name": "jw_err_ucas_sep_portal",
-      "value": "您还停在中国科学院大学 SEP 门户页。请登录后在应用列表里点「选课系统」，进入课表页后再点导入"
-    },
-    {
-      "name": "jw_err_session_expired",
-      "value": "登录已过期，请在页面中重新登录后再点「导入此页」"
-    },
-    {
-      "name": "jw_err_empty_semester",
-      "value": "本学期暂无课程，请确认已选择正确学期；若课表为图片形式将无法导入"
-    },
-    {
-      "name": "jw_err_thu_course_page",
-      "value": "尚未检测到清华大学「整体课表」的课程脚本。请登录选课系统、打开「整体课表」、选好学期后再点「导入此页」"
-    },
-    {
-      "name": "smart_period_invalid_start",
-      "value": "第一节开始时间需为 00:00–23:59，此次修改未应用。"
-    },
-    {
-      "name": "smart_period_invalid_count",
-      "value": "总节数需在 1–1439 之间，并能排入当天，此次修改未应用。"
-    },
-    {
-      "name": "smart_period_invalid_duration",
-      "value": "每节时长必须大于 0，课间不能小于 0，此次修改未应用。"
-    },
-    {
-      "name": "smart_period_exceeds_day",
-      "value": "课程与课间必须在当天 23:59 前结束，此次修改未应用，请减少节数、时长或课间。"
-    },
-    {
-      "name": "duration_assign_hint",
-      "value": "课程时长分配（点击切换）"
-    },
-    {
-      "name": "short_duration",
-      "value": "短课时"
-    },
-    {
-      "name": "long_duration",
-      "value": "长课时"
-    },
-    {
-      "name": "duration_min_one_period",
-      "value": "至少 1 节才能分配课程时长"
-    },
-    {
-      "name": "duration_period_n",
-      "value": "%1$d 分钟 %2$s"
-    },
-    {
-      "name": "empty_placeholder",
-      "value": "(空)"
-    },
-    {
-      "name": "break_continuous_n",
-      "value": "  ↓ %1$d 分钟 %2$s"
-    },
-    {
-      "name": "course_group_color",
-      "value": "组色"
-    },
-    {
-      "name": "change_group_color",
-      "value": "改组色"
-    },
-    {
-      "name": "color_group_auto",
-      "value": "自动（黄金角）"
-    },
-    {
-      "name": "color_custom_switch",
-      "value": "自定义颜色"
-    },
-    {
-      "name": "group_color_confirm_title",
-      "value": "确认修改组色"
-    },
-    {
-      "name": "group_color_confirm_msg",
-      "value": "组色会影响本课程所有跟随组色的节次。"
-    },
-    {
-      "name": "action_confirm",
-      "value": "确定"
-    },
-    {
-      "name": "occurrence_draft_stale",
-      "value": "课程或作息已变化，请重新检查后保存。"
-    },
-    {
-      "name": "import_ai_title",
-      "value": "AI 截图转换"
-    },
-    {
-      "name": "import_ai_subtitle",
-      "value": "复制提示词，让 AI 把课表截图转成 sleepy-v1 文本"
-    },
-    {
-      "name": "import_ai_copied",
-      "value": "提示词已复制。发给 AI 并附上课表截图，再把它的回复粘贴到「粘贴课表文本」即可预览"
-    },
-    {
-      "name": "import_success",
-      "value": "导入成功"
-    },
-    {
-      "name": "import_backup_name",
-      "value": "%1$s-备份"
-    },
-    {
-      "name": "more_unexpanded",
-      "value": "还有 %1$d 条未展开"
-    },
-    {
-      "name": "import_multi_location_warning",
-      "value": "部分课程存在多个上课地点"
-    },
-    {
-      "name": "import_dropped_title",
-      "value": "有 %1$d 行没能识别"
-    },
-    {
-      "name": "import_dropped_hint",
-      "value": "这些行被跳过了，检查格式后可以重新导入："
-    },
-    {
-      "name": "import_backup_original",
-      "value": "备份原课表"
-    },
-    {
-      "name": "import_backup_original_sub",
-      "value": "开启后先复制原课表作为备份，再添加本次课程"
-    },
-    {
-      "name": "import_append_conflicts_option",
-      "value": "追加冲突课程"
-    },
-    {
-      "name": "import_append_conflicts_option_sub",
-      "value": "关闭后放弃与现有课程冲突的课程"
-    },
-    {
-      "name": "period_table_import_title",
-      "value": "导入作息表"
-    },
-    {
-      "name": "period_table_import_body",
-      "value": "检测到输入仅包含作息表内容，将只创建一张作息表。"
-    },
-    {
-      "name": "period_table_import_confirm",
-      "value": "确认导入作息表"
-    },
-    {
-      "name": "period_table_unbound",
-      "value": "未绑定（使用本表作息）"
-    },
-    {
-      "name": "period_tables_tab",
-      "value": "作息表"
-    },
-    {
-      "name": "add_course_from_existing",
-      "value": "从现有课表"
-    },
-    {
-      "name": "add_course_no_source",
-      "value": "没有其他可用课表，请先添加课表"
-    },
-    {
-      "name": "manage_create_blank_table",
-      "value": "新建空白课表"
+      "name": "jw_diag_stage_save_share",
+      "value": "保存排查全量包…"
     }
   ]
 }
