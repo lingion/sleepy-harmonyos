@@ -86,6 +86,7 @@ class DavTarget {
 }
 
 const MAX_BACKUP_BYTES: number = 100 * 1024 * 1024;
+const MAX_XML_BYTES: number = 2 * 1024 * 1024;
 const PROPFIND_BODY: string =
   '<?xml version="1.0" encoding="utf-8"?>' +
   '<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getlastmodified/>' +
@@ -140,12 +141,12 @@ function basicAuth(username: string, password: string): string {
 export class BackupWebDavClient {
   /** 测试连接: PROPFIND(目录存在则校验, 不存在则 MKCOL 建目录) */
   async testConnection(config: WebDavConfig, password: string): Promise<void> {
-    const target: DavTarget = BackupWebDavClient.target(config);
+    const target: DavTarget = BackupWebDavClient.target(config, password);
     const initial: rcp.Response = await this.send(target, password, 'PROPFIND', target.directoryUrl,
       PROPFIND_BODY, 'application/xml; charset=utf-8', this.propfindHeaders('0'));
     if (initial.statusCode === 207) {
       const entries: DavEntry[] = BackupWebDavClient.parseMultiStatus(
-        BackupWebDavClient.decodeUtf8(initial.body));
+        BackupWebDavClient.decodeUtf8(initial.body), target.directoryUrl);
       let found: boolean = false;
       for (const e of entries) {
         if (e.collection && BackupWebDavClient.samePath(e.href, target.directoryUrl)) {
@@ -168,6 +169,12 @@ export class BackupWebDavClient {
     const verify: rcp.Response = await this.send(target, password, 'PROPFIND', target.directoryUrl,
       PROPFIND_BODY, 'application/xml; charset=utf-8', this.propfindHeaders('0'));
     BackupWebDavClient.requireStatus(verify.statusCode, [207]);
+    const verifiedEntries: DavEntry[] = BackupWebDavClient.parseMultiStatus(
+      BackupWebDavClient.decodeUtf8(verify.body), target.directoryUrl);
+    if (!verifiedEntries.some((entry: DavEntry): boolean =>
+      entry.collection && BackupWebDavClient.samePath(entry.href, target.directoryUrl))) {
+      throw new WebDavFailure(WebDavFailureKind.INVALID_RESPONSE);
+    }
   }
 
   /** 上传备份文件 */
@@ -176,7 +183,7 @@ export class BackupWebDavClient {
     if (bytes.length > MAX_BACKUP_BYTES) {
       throw new WebDavFailure(WebDavFailureKind.FILE_TOO_LARGE);
     }
-    const target: DavTarget = BackupWebDavClient.target(config);
+    const target: DavTarget = BackupWebDavClient.target(config, password);
     const fileUrl: string = `${target.directoryUrl}/${encodeURIComponent(fileName)}`;
     const headers: rcp.RequestHeaders = {};
     headers['Content-Type'] = 'application/octet-stream';
@@ -186,12 +193,12 @@ export class BackupWebDavClient {
 
   /** 列出远端备份 */
   async listBackups(config: WebDavConfig, password: string): Promise<WebDavRemoteBackup[]> {
-    const target: DavTarget = BackupWebDavClient.target(config);
+    const target: DavTarget = BackupWebDavClient.target(config, password);
     const resp: rcp.Response = await this.send(target, password, 'PROPFIND', target.directoryUrl,
       PROPFIND_BODY, 'application/xml; charset=utf-8', this.propfindHeaders('1'));
     BackupWebDavClient.requireStatus(resp.statusCode, [207]);
     const entries: DavEntry[] = BackupWebDavClient.parseMultiStatus(
-      BackupWebDavClient.decodeUtf8(resp.body));
+      BackupWebDavClient.decodeUtf8(resp.body), target.directoryUrl);
     const out: WebDavRemoteBackup[] = [];
     for (const entry of entries) {
       if (entry.collection) continue;
@@ -201,9 +208,7 @@ export class BackupWebDavClient {
       out.push(new WebDavRemoteBackup(name, entry.sizeBytes, entry.lastModified));
     }
     out.sort((a: WebDavRemoteBackup, b: WebDavRemoteBackup): number => {
-      if (a.lastModified < b.lastModified) return 1;
-      if (a.lastModified > b.lastModified) return -1;
-      return 0;
+      return BackupWebDavClient.parseTimestamp(b.lastModified) - BackupWebDavClient.parseTimestamp(a.lastModified);
     });
     return out;
   }
@@ -211,7 +216,7 @@ export class BackupWebDavClient {
   /** 下载备份文件 */
   async download(config: WebDavConfig, password: string, fileName: string): Promise<Uint8Array> {
     BackupWebDavClient.validateFileName(fileName);
-    const target: DavTarget = BackupWebDavClient.target(config);
+    const target: DavTarget = BackupWebDavClient.target(config, password);
     const fileUrl: string = `${target.directoryUrl}/${encodeURIComponent(fileName)}`;
     const resp: rcp.Response = await this.send(target, password, 'GET', fileUrl, '', '',
       {});
@@ -283,6 +288,9 @@ export class BackupWebDavClient {
 
   private static decodeUtf8(buffer: ArrayBuffer | undefined): string {
     if (buffer === undefined) return '';
+    if (buffer.byteLength > MAX_XML_BYTES) {
+      throw new WebDavFailure(WebDavFailureKind.INVALID_RESPONSE);
+    }
     const bytes: Uint8Array = new Uint8Array(buffer);
     let out: string = '';
     let i: number = 0;
@@ -326,7 +334,7 @@ export class BackupWebDavClient {
   }
 
   /** 计算目标 URL; 配置非法时抛 INVALID_CONFIGURATION / HTTPS_REQUIRED */
-  private static target(config: WebDavConfig): DavTarget {
+  private static target(config: WebDavConfig, password: string): DavTarget {
     const raw: string = config.serverUrl.trim();
     if (raw.length === 0) throw new WebDavFailure(WebDavFailureKind.INVALID_CONFIGURATION);
     if (!raw.toLowerCase().startsWith('https://')) {
@@ -335,12 +343,17 @@ export class BackupWebDavClient {
     if (raw.indexOf('?') >= 0 || raw.indexOf('#') >= 0) {
       throw new WebDavFailure(WebDavFailureKind.INVALID_CONFIGURATION);
     }
+    const authority: string = raw.substring(raw.indexOf('://') + 3).split('/')[0];
+    if (authority.indexOf('@') >= 0) {
+      throw new WebDavFailure(WebDavFailureKind.INVALID_CONFIGURATION);
+    }
     const username: string = config.username.trim();
-    if (username.indexOf(':') >= 0) {
+    if (username.indexOf(':') >= 0 || BackupWebDavClient.hasControlChar(username)
+      || (username.length === 0 && password.length > 0)) {
       throw new WebDavFailure(WebDavFailureKind.INVALID_CONFIGURATION);
     }
     const directory: string = config.directory.trim().replace(/^\/+/, '').replace(/\/+$/, '');
-    if (directory.length === 0) {
+    if (directory.length === 0 || BackupWebDavClient.hasControlChar(directory)) {
       throw new WebDavFailure(WebDavFailureKind.INVALID_CONFIGURATION);
     }
     const segments: string[] = directory.split('/');
@@ -363,18 +376,17 @@ export class BackupWebDavClient {
     return t;
   }
 
-  private static parseMultiStatus(xml: string): DavEntry[] {
+  private static parseMultiStatus(xml: string, directoryUrl: string): DavEntry[] {
     const out: DavEntry[] = [];
-    const blocks: string[] = xml.split('<d:response>');
-    const plain: string[] = xml.split('<response>');
-    for (let i = 1; i < plain.length; i++) {
-      blocks.push(plain[i]);
-    }
-    for (const block of blocks) {
-      const href: string = BackupWebDavClient.extractTag(block, 'href');
+    const parts: string[] = xml.split(/<(?:[A-Za-z0-9_-]+:)?response(?:\s[^>]*)?>/);
+    for (let i = 1; i < parts.length; i++) {
+      const block: string = parts[i];
+      const href: string = BackupWebDavClient.extractTag(block, 'href').trim();
       if (href.length === 0) continue;
+      const resolved: string = BackupWebDavClient.resolveHref(href, directoryUrl);
+      if (BackupWebDavClient.originOf(resolved) !== BackupWebDavClient.originOf(directoryUrl)) continue;
       const entry: DavEntry = new DavEntry();
-      entry.href = href.trim();
+      entry.href = resolved;
       const resType: string = BackupWebDavClient.extractTag(block, 'resourcetype');
       entry.collection = resType.indexOf('collection') >= 0;
       const size: string = BackupWebDavClient.extractTag(block, 'getcontentlength');
@@ -397,7 +409,12 @@ export class BackupWebDavClient {
   private static lastSegment(url: string): string {
     const withoutQuery: string = url.split('?')[0];
     const parts: string[] = withoutQuery.split('/');
-    return parts.length > 0 ? parts[parts.length - 1] : '';
+    const raw: string = parts.length > 0 ? parts[parts.length - 1] : '';
+    try {
+      return decodeURIComponent(raw);
+    } catch (e) {
+      return raw;
+    }
   }
 
   private static samePath(first: string, second: string): boolean {
@@ -417,6 +434,31 @@ export class BackupWebDavClient {
     return BackupWebDavClient.trimSlash(url).startsWith(prefix);
   }
 
+  /** 相对 href 按目录解析为绝对 URL; 绝对 URL 原样保留 (对齐 Android directoryUrl.resolve) */
+  private static resolveHref(href: string, directoryUrl: string): string {
+    const lower: string = href.toLowerCase();
+    if (lower.startsWith('https://') || lower.startsWith('http://')) return href;
+    if (href.startsWith('/')) return BackupWebDavClient.originOf(directoryUrl) + href;
+    return `${BackupWebDavClient.trimSlash(directoryUrl)}/${href}`;
+  }
+
+  private static originOf(url: string): string {
+    const schemeEnd: number = url.indexOf('://');
+    if (schemeEnd < 0) return url;
+    const pathStart: number = url.indexOf('/', schemeEnd + 3);
+    return pathStart < 0 ? url : url.substring(0, pathStart);
+  }
+
+  /** 对齐 Android parseTimestamp: RFC 1123 解析失败按 0 排序 */
+  private static parseTimestamp(value: string): number {
+    const parsed: number = Date.parse(value);
+    return isNaN(parsed) ? 0 : parsed;
+  }
+
+  private static hasControlChar(text: string): boolean {
+    return /[\u0000-\u001f\u007f]/.test(text);
+  }
+
   private static validateFileName(fileName: string): void {
     if (!BackupWebDavClient.isSafeBackupName(fileName)) {
       throw new WebDavFailure(WebDavFailureKind.INVALID_CONFIGURATION);
@@ -424,9 +466,9 @@ export class BackupWebDavClient {
   }
 
   private static isSafeBackupName(fileName: string): boolean {
-    if (fileName.length === 0 || fileName.length > 180) return false;
     if (!fileName.toLowerCase().endsWith('.sleepybackup')) return false;
     const stem: string = fileName.substring(0, fileName.length - '.sleepybackup'.length);
+    if (stem.length === 0 || stem.length > 180) return false;
     return /^[A-Za-z0-9._-]+$/.test(stem);
   }
 }

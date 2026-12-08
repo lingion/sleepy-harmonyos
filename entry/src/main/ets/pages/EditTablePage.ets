@@ -15,12 +15,15 @@ import { PeriodTableEntity } from '../model/PeriodTableData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { UndoManager } from '../model/UndoManager';
-import { TimeTableUtils } from '../utils/TimeTableUtils';
+import { TimeTableUtils, validatePeriodRows } from '../utils/TimeTableUtils';
 import { DateUtils } from '../utils/DateUtils';
 import { AppPrefs } from "../utils/AppPrefs";
-import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { WakeUpColorScheme, SleepyThemeContext, SleepyShapes, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { ScheduleConflictBottomSheet, SchedulePolicy } from '../components/ScheduleConflictBottomSheet';
+import { DatePickerField } from '../components/DateTimePickers';
+import { TimeSlotEditor, PeriodTableOption, resolveAutoPeriodConfig } from '../components/TimeSlotEditor';
 import { suggestUniqueName } from './PeriodTablesPage';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 
 @Entry
 @Component
@@ -31,13 +34,19 @@ struct EditTablePage {
   @State timeRows: TimeSlotRow[] = [];
   @State timeSlotsExpanded: boolean = false;
   @State error: string = '';
+  @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
   private currentThemeKey: string = 'default';
+  private scroller: Scroller = new Scroller();
 
   @State showDeleteConfirm: boolean = false;
-  @State showDiscardConfirm: boolean = false;
+  @State courseCount: number = 0;
   @State hasChanges: boolean = false;
+  @State smartConfig: SmartPeriodConfig = new SmartPeriodConfig();
+  @State pendingBind: number | null = null;
+  @State periodTableOptions: PeriodTableOption[] = [];
+  @State showRebindConfirm: boolean = false;
 
   // ── 甲案 §2.1 作息编辑会话状态 ──
   /** 三选项 BottomSheet 是否显示 */
@@ -58,6 +67,7 @@ struct EditTablePage {
   private draftSmartConfigJson: string = '';
   /** 是否正在保存 (防止重复提交) */
   private saving: boolean = false;
+  private rebindTargetId: number | null = null;
 
   private tableId: number = 0;
   private isNew: boolean = true;
@@ -100,13 +110,42 @@ struct EditTablePage {
           // 草稿初值 = 原值 (对齐 Android ScheduleEditPolicyState 构造)
           this.draftTimeJson = this.originalRowsJson;
           this.draftSmartConfigJson = this.originalSmartConfigJson;
+          this.pendingBind = this.table.periodTableId;
+          this.periodTableOptions = (await this.repo.getAllPeriodTables()).map(
+            (period: PeriodTableEntity): PeriodTableOption => ({
+              id: period.id,
+              name: period.name,
+              nodesPerDay: period.nodesPerDay
+            })
+          );
+          const storedConfig = this.boundPeriodTable !== null
+            ? SmartPeriodConfig.fromJson(this.boundPeriodTable.smartConfigJson)
+            : SmartPeriodConfig.fromJson(this.table.smartConfigJson);
+          const resolvedConfig = resolveAutoPeriodConfig(this.timeRows, storedConfig);
+          if (resolvedConfig !== null) {
+            this.smartConfig = resolvedConfig;
+          } else {
+            const fallback = new SmartPeriodConfig();
+            fallback.totalPeriods = Math.max(this.timeRows.length, 1);
+            const firstRow = this.timeRows.length > 0 ? this.timeRows[0] : null;
+            fallback.startTime = firstRow !== null && firstRow.start.trim() !== '' ? firstRow.start : '08:00';
+            this.smartConfig = fallback;
+          }
         } else {
-          this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_table_not_found_with_id', this.tableId));
+          this.error = getContext(this).resourceManager.getStringSync($r('app.string.edit_table_not_found'));
         }
       } else {
         // 新建模式
         this.isNew = true;
         this.timeRows = TimeTableUtils.parseTimeSlotRows(DEFAULT_TIME_JSON);
+        this.periodTableOptions = (await this.repo.getAllPeriodTables()).map(
+          (period: PeriodTableEntity): PeriodTableOption => ({
+            id: period.id,
+            name: period.name,
+            nodesPerDay: period.nodesPerDay
+          })
+        );
+        this.smartConfig = resolveAutoPeriodConfig(this.timeRows, null) ?? new SmartPeriodConfig();
       }
     } catch (e) {
       console.error('EditTablePage: error', e);
@@ -124,24 +163,20 @@ struct EditTablePage {
 
       const maxWeek = parseInt(this.maxWeekText);
       if (isNaN(maxWeek) || maxWeek <= 0) {
-        this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_max_week_format_error'));
+        this.error = getContext(this).resourceManager.getStringSync($r('app.string.edit_table_max_week_error'));
         return;
       }
 
       // 验证日期格式
       const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
       if (!dateRegex.test(this.startDate)) {
-        this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_start_date_format_error'));
+        this.error = getContext(this).resourceManager.getStringSync($r('app.string.edit_table_validation_error'));
         return;
       }
 
-      // 验证时间 slot
-      const validSlots = this.timeRows.length > 0 &&
-        this.timeRows.every(r =>
-          /^\d{2}:\d{2}$/.test(r.start) && /^\d{2}:\d{2}$/.test(r.end) && r.start < r.end
-        );
-      if (!validSlots) {
-        this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_time_format_error'));
+      const validation = validatePeriodRows(this.timeRows);
+      if (validation.kind !== 'valid') {
+        this.error = validation.errorMessage(getContext(this));
         return;
       }
 
@@ -162,23 +197,22 @@ struct EditTablePage {
 
       if (!this.table) return;
 
+      const bindChanged = this.pendingBind !== this.table.periodTableId;
+      const effectivePeriodTable = this.pendingBind !== null
+        ? await this.repo.getPeriodTable(this.pendingBind)
+        : null;
+      if (!bindChanged && this.table.periodTableId !== null && effectivePeriodTable === null) {
+        this.error = getContext(this).resourceManager
+          .getStringSync($r('app.string.edit_table_period_loading'));
+        return;
+      }
       const newTimeJson = TimeTableUtils.buildTimeJsonFromRows(this.timeRows);
-      // 智慧节次配置: 本页不提供编辑器, 保持原值。
-      // 绑定共享表 → 真值在共享表; 未绑定 → 真值在本表兼容列。
-      const newSmartConfigJson = this.boundPeriodTable !== null ?
-        this.boundPeriodTable.smartConfigJson : this.table.smartConfigJson;
+      const newSmartConfigJson = this.encodeMatchingSmartPeriodConfig(this.timeRows, this.smartConfig);
       const newNodesPerDay = Math.max(this.timeRows.length, 1);
+      const updated = this.buildEdited(bindChanged ? this.pendingBind : this.table.periodTableId,
+        newTimeJson, newSmartConfigJson, newNodesPerDay, maxWeek);
 
-      // 甲案 §2.2 不变量 ①: 未改作息 → hasScheduleChanged=false。
-      // 本页的作息草稿载体 = 共享作息表内容(绑定时) 或 本表兼容列(未绑定时)。
-      //
-      // 对齐 Android EditTableScreen §459-478:
-      //   ①保存前把当前输入同步进草稿(updateDraft) —— 恢复的文本字段可能比
-      //     ViewModel 里的草稿新, 先对齐再判断能不能动共享数据;
-      //   ②updateDraft 内: 草稿 ≠ 原值 → 已登记策略自动作废(invariant ⑤)
-      //   ③hasScheduleChanged() && 策略 == NONE → 弹三选项拦下本次保存
-      //   ④策略 != NONE → 执行策略
-      if (this.boundPeriodTable !== null) {
+      if (!bindChanged && this.pendingBind !== null) {
         // inputChanged: 输入相对编辑区基线有变化
         // (对齐 Android §464: newTimeJson != editorBaselineTimeJson || smartConfigJson != editorBaselineConfigJson)
         const inputChanged = newTimeJson !== this.originalRowsJson ||
@@ -206,44 +240,25 @@ struct EditTablePage {
       }
 
       this.saving = true;
-      if (this.boundPeriodTable !== null) {
-        // 未改作息但绑着共享表 → 元数据 + 共享作息表的单事务原子双写。
-        // 改了作息的路径已在上面的三选项闸门处理。
+      if (bindChanged) {
+        this.rebindTargetId = this.pendingBind;
+        this.showRebindConfirm = true;
+        this.saving = false;
+        return;
+      }
+      if (effectivePeriodTable !== null) {
         const shared = new PeriodTableEntity({
-          id: this.boundPeriodTable.id,
-          name: this.boundPeriodTable.name,
+          id: effectivePeriodTable.id,
+          name: effectivePeriodTable.name,
           nodesPerDay: newNodesPerDay,
           timeJson: newTimeJson,
           smartConfigJson: newSmartConfigJson,
-          comboScheduleJson: this.boundPeriodTable.comboScheduleJson,
-          createdAt: this.boundPeriodTable.createdAt
+          comboScheduleJson: effectivePeriodTable.comboScheduleJson,
+          createdAt: effectivePeriodTable.createdAt
         });
-        await this.repo.updatePeriodTable(shared);
-        // 元数据写入 — 兼容列不动 (对齐 Android updateTableMetadataWithPeriodTable)
-        await this.repo.updateTable(this.buildMetadataOnly(maxWeek));
+        await this.repo.updateTableMetadataWithPeriodTable(updated, shared);
       } else {
-        // 未绑定 → 写本表兼容列
-        // nodesPerDay 沿用原值 (对齐 Android: updateTableRemappingCourses 不改 nodesPerDay)
-        const updated = new TimeTableEntity({
-          id: this.table.id,
-          name: this.name.trim() || this.table.name,
-          startDate: this.startDate,
-          maxWeek: maxWeek,
-          nodesPerDay: this.table.nodesPerDay,
-          timeJson: newTimeJson,
-          color: this.table.color,
-          isDefault: this.table.isDefault,
-          smartConfigJson: newSmartConfigJson,
-          createdAt: this.table.createdAt,
-          periodTableId: null,
-          preBindSnapshotJson: '',
-          reminderEnabled: this.table.reminderEnabled,
-          reminderOverride: this.table.reminderOverride,
-          importSourceJson: this.table.importSourceJson,
-          jwSchoolSourceJson: this.table.jwSchoolSourceJson,
-          jwSchoolSourceVerified: this.table.jwSchoolSourceVerified
-        });
-        await this.repo.updateTable(updated);
+        await this.repo.updateTableRemappingCourses(updated);
       }
       this.saving = false;
       router.back();
@@ -285,7 +300,72 @@ struct EditTablePage {
   private applyTimeRows(rows: TimeSlotRow[]): void {
     this.timeRows = rows;
     const draftJson = TimeTableUtils.buildTimeJsonFromRows(rows);
-    this.updateDraft(draftJson, this.draftSmartConfigJson);
+    this.updateDraft(draftJson, this.encodeMatchingSmartPeriodConfig(rows, this.smartConfig));
+  }
+
+  private onSmartConfigChange(config: SmartPeriodConfig): void {
+    this.smartConfig = config;
+    const draftJson = TimeTableUtils.buildTimeJsonFromRows(this.timeRows);
+    this.updateDraft(draftJson, this.encodeMatchingSmartPeriodConfig(this.timeRows, config));
+  }
+
+  private onPeriodTableSelect(id: number | null): void {
+    this.pendingBind = id;
+    this.hasChanges = true;
+  }
+
+  private encodeMatchingSmartPeriodConfig(rows: TimeSlotRow[],
+    stored: SmartPeriodConfig): string {
+    const resolved = resolveAutoPeriodConfig(rows, stored);
+    if (resolved === null) return '';
+    const derived = resolved.derive();
+    if (derived.length !== rows.length) return '';
+    for (let index = 0; index < rows.length; index++) {
+      if (derived[index].node !== rows[index].node ||
+        derived[index].start !== rows[index].start ||
+        derived[index].end !== rows[index].end) {
+        return '';
+      }
+    }
+    return resolved.toJson();
+  }
+
+  private selectedPeriodTableName(): string {
+    if (this.rebindTargetId === null) return '';
+    const target = this.periodTableOptions.find((option: PeriodTableOption): boolean =>
+      option.id === this.rebindTargetId);
+    return target !== undefined ? target.name : '';
+  }
+
+  private async confirmRebind(): Promise<void> {
+    if (!this.repo || !this.table || this.rebindTargetId === null || this.saving) return;
+    this.saving = true;
+    try {
+      const newTimeJson = TimeTableUtils.buildTimeJsonFromRows(this.timeRows);
+      const newSmartConfigJson = this.encodeMatchingSmartPeriodConfig(this.timeRows, this.smartConfig);
+      const newNodesPerDay = Math.max(this.timeRows.length, 1);
+      const target = this.rebindTargetId;
+      const periodContent = target !== null
+        ? new PeriodTableEntity({
+          id: target,
+          name: this.selectedPeriodTableName(),
+          nodesPerDay: newNodesPerDay,
+          timeJson: newTimeJson,
+          smartConfigJson: newSmartConfigJson
+        })
+        : null;
+      const metadata = this.buildEdited(target, newTimeJson, newSmartConfigJson,
+        newNodesPerDay, parseInt(this.maxWeekText));
+      await this.repo.updateTableMetadataAndBind(metadata, target, periodContent);
+      this.showRebindConfirm = false;
+      this.rebindTargetId = null;
+      this.hasChanges = false;
+      router.back();
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.saving = false;
+    }
   }
 
   /**
@@ -458,53 +538,82 @@ struct EditTablePage {
   build() {
     Stack() {
       Column() {
-      // ── TopAppBar ──
-      Row() {
-        Image($r('sys.symbol.chevron_left'))
-          .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-          .onClick(() => { this.handleBack(); });
-        Text(this.isNew ? $r('app.string.pg_new_table_name') : $r('app.string.edit_table_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 });
-      }.width('100%').padding(16);
+        SleepySubpageScaffold({
+          title: $r('app.string.edit_table_title'),
+          onBack: (): void => { router.back(); },
+          contentOffsetY: this.scrollY,
+          content: (): void => { this.PageBody(); }
+        })
+      }
+      .width('100%')
+      .height('100%');
 
-      // ── 主体内容 ──
-      Scroll() {
-        Column({ space: 14 }) {
-          Row().height(2);
+      // ── 删除确认对话框 (AlertDialog) ──
+      if (this.showDeleteConfirm) {
+        this.DeleteConfirmDialog();
+      }
+
+      // ── 放弃更改确认对话框 ──
+      if (this.showRebindConfirm) {
+        this.RebindConfirmDialog();
+      }
+
+      // ── 甲案 §4.1: 三选项 BottomSheet — onSelect 只登记策略不写库(invariant ③);
+      // 「取消」/点外部 = 撤销本次作息改动, 其他字段草稿保留(invariant ⑥) ──
+      if (this.showConflictSheet && this.boundPeriodTable !== null) {
+        ScheduleConflictBottomSheet({
+          periodTableName: this.boundPeriodTable.name,
+          boundTableCount: this.boundCount,
+          visible: true,
+          isDark: this.isDark,
+          onSelect: (policy: SchedulePolicy) => { this.selectPolicy(policy); },
+          onCancel: () => { this.cancelPolicy(); }
+        });
+      }
+    }
+  }
+
+  @Builder
+  PageBody() {
+    Scroll(this.scroller) {
+        Column({ space: 12 }) {
+          Row().height(16);
 
           // ── 基础信息 ──
           Column() {
             Text($r('app.string.edit_table_basic_info'))
-              .fontSize(16).fontWeight(FontWeight.Medium)
+              .fontSize(14).fontWeight(600)
               .fontColor(colors(this.isDark).onSurface);
-            Row().height(4);
-            Column() {
+            Column({ space: 12 }) {
               // 名称
+              Text($r('app.string.edit_table_name'))
+                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               TextInput({ text: this.name, placeholder: $r('app.string.edit_table_name') })
                 .fontSize(15).fontColor(colors(this.isDark).onSurface)
                 .placeholderColor(colors(this.isDark).onSurfaceVariant)
                 .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-                .borderRadius(18)
+                .borderRadius(SleepyShapes.medium)
                 .padding(16)
                 .onChange((v: string) => { this.name = v; this.hasChanges = true; });
 
-              // 起始日期
-              TextInput({ text: this.startDate, placeholder: $r('app.string.pg_start_date_hint_hm') })
-                .fontSize(15).fontColor(colors(this.isDark).onSurface)
-                .placeholderColor(colors(this.isDark).onSurfaceVariant)
-                .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-                .borderRadius(18)
-                .padding(16)
-                .onChange((v: string) => { this.startDate = v; this.hasChanges = true; });
+              DatePickerField({
+                value: this.startDate,
+                label: getContext(this).resourceManager.getStringSync($r('app.string.edit_table_start_date')),
+                isDark: this.isDark,
+                onValueChange: (value: string): void => {
+                  this.startDate = value;
+                  this.hasChanges = true;
+                }
+              })
 
               // 总周数
+              Text($r('app.string.edit_table_max_week'))
+                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               TextInput({ text: this.maxWeekText, placeholder: '20' })
                 .fontSize(15).fontColor(colors(this.isDark).onSurface)
                 .placeholderColor(colors(this.isDark).onSurfaceVariant)
                 .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-                .borderRadius(18)
+                .borderRadius(SleepyShapes.medium)
                 .padding(16)
                 .type(InputType.Number)
                 .onChange((v: string) => {
@@ -524,19 +633,26 @@ struct EditTablePage {
             // 折叠标题栏
             Row() {
               Column() {
-                Text($r('app.string.pg_time_slots_section'))
-                  .fontSize(16).fontWeight(FontWeight.Medium)
+                Text($r('app.string.edit_table_time_slots'))
+                  .fontSize(14).fontWeight(600)
                   .fontColor(colors(this.isDark).onSurface);
-                Text(getContext(this).resourceManager.getStringSync($r('app.string.pg_slot_count_toggle', this.timeRows.length,
-                  this.timeSlotsExpanded
-                    ? getContext(this).resourceManager.getStringSync($r('app.string.pg_collapse_short'))
-                    : getContext(this).resourceManager.getStringSync($r('app.string.pg_expand_short')))))
+                Text(getContext(this).resourceManager.getStringSync($r('app.string.n_periods', this.timeRows.length)) + ' · ' +
+                  (this.timeSlotsExpanded
+                    ? getContext(this).resourceManager.getStringSync($r('app.string.collapse'))
+                    : getContext(this).resourceManager.getStringSync($r('app.string.expand'))))
                   .fontSize(12)
                   .fontColor(colors(this.isDark).onSurfaceVariant);
               }.alignItems(HorizontalAlign.Start).layoutWeight(1);
 
-              Text(this.timeSlotsExpanded ? '▲' : '▼')
-                .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+              if (this.timeSlotsExpanded) {
+                Image($r('app.media.ic_chevron_up'))
+                  .width(20).height(20)
+                  .fillColor(colors(this.isDark).onSurfaceVariant);
+              } else {
+                Image($r('app.media.ic_chevron_down'))
+                  .width(20).height(20)
+                  .fillColor(colors(this.isDark).onSurfaceVariant);
+              }
             }
             .width('100%')
             .padding(16)
@@ -544,88 +660,61 @@ struct EditTablePage {
 
             // 展开的编辑区
             if (this.timeSlotsExpanded) {
-              Column({ space: 6 }) {
-                ForEach(this.timeRows, (r: TimeSlotRow, i: number) => {
-                  Row() {
-                    Text(`${r.node}`)
-                      .fontSize(13).fontWeight(FontWeight.Bold)
-                      .fontColor(colors(this.isDark).primary)
-                      .width(28).textAlign(TextAlign.Center);
-
-                    TextInput({ text: r.start, placeholder: '08:00' })
-                      .fontSize(13).fontColor(colors(this.isDark).onSurface)
-                      .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-                      .borderRadius(10)
-                      .width(72).padding({ left: 8, right: 8, top: 6, bottom: 6 })
-                      .onChange((v: string) => {
-                        this.hasChanges = true;
-                        // Android TimeTableUtils.kt:640-667: 边缘行保身份 + 空白卡完成入序
-                        this.applyTimeRows(TimeTableUtils.updateManualRowTime(this.timeRows, r.node, v, null));
-                      });
-
-                    Text('~').fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
-                      .margin({ left: 4, right: 4 });
-
-                    TextInput({ text: r.end, placeholder: '08:45' })
-                      .fontSize(13).fontColor(colors(this.isDark).onSurface)
-                      .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-                      .borderRadius(10)
-                      .width(72).padding({ left: 8, right: 8, top: 6, bottom: 6 })
-                      .onChange((v: string) => {
-                        this.hasChanges = true;
-                        this.applyTimeRows(TimeTableUtils.updateManualRowTime(this.timeRows, r.node, null, v));
-                      });
-
-                    Blank();
-
-                    Text('✕')
-                      .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
-                      .padding(4)
-                      .onClick(() => {
-                        this.hasChanges = true;
-                        this.applyTimeRows(TimeTableUtils.removeAndRenumber(this.timeRows, r.node));
-                      });
-                  }.width('100%');
-                }, (r: TimeSlotRow) => `${r.node}`);
-
-                // 添加一节
-                Row() {
-                  Text($r('app.string.add_period'))
-                    .fontSize(13).fontColor(colors(this.isDark).primary)
-                    .fontWeight(FontWeight.Medium);
-                }
-                .width('100%')
-                .justifyContent(FlexAlign.Center)
-                .padding({ top: 10, bottom: 10 })
-                .borderRadius(12)
-                .backgroundColor(colors(this.isDark).primaryContainer)
-                .onClick(() => {
+              TimeSlotEditor({
+                rows: $timeRows,
+                smartConfig: this.smartConfig,
+                isDark: this.isDark,
+                onRowsChange: (rows: TimeSlotRow[]): void => {
                   this.hasChanges = true;
-                  this.applyTimeRows(TimeTableUtils.appendEmptyRow(this.timeRows));
-                });
-              }.padding({ left: 16, right: 16, bottom: 16 });
+                  this.applyTimeRows(rows);
+                },
+                onSmartConfigChange: (config: SmartPeriodConfig): void => {
+                  this.hasChanges = true;
+                  this.onSmartConfigChange(config);
+                },
+                periodTableOptions: this.periodTableOptions,
+                selectedPeriodTableId: this.pendingBind,
+                onSelectPeriodTable: (id: number | null): void => { this.onPeriodTableSelect(id); }
+              });
             }
           }
           .width('100%')
-          .borderRadius(22)
+          .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(colors(this.isDark).surfaceContainer);
+
+          // ── 节假日规则入口 — 对齐 Android AppearanceNavigationRow(settings_holiday_title_rules) ──
+          Row() {
+            Text($r('app.string.settings_holiday_title_rules'))
+              .fontSize(14).fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSurface)
+              .layoutWeight(1);
+            Image($r('app.media.ic_chevron_right'))
+              .width(20).height(20)
+              .fillColor(colors(this.isDark).onSurfaceVariant);
+          }
+          .width('100%')
+          .constraintSize({ minHeight: 52 })
+          .padding({ left: 16, right: 16 })
+          .borderRadius(SleepyShapes.large)
+          .backgroundColor(colors(this.isDark).surfaceContainer)
+          .onClick(() => { router.pushUrl({ url: 'pages/HolidaySettingsPage', params: { tableId: this.tableId } }); });
+
+          // ── 错误信息 ──
+          if (this.error) {
+            Text(this.error)
+              .fontSize(14).fontColor(colors(this.isDark).error)
+              .padding({ left: 4 });
+          }
 
           // ── 甲案 §4.2: 待执行提醒 — 登记策略后常驻; 「修改」重弹三选项(草稿不丢) ──
           if (this.pendingPolicy !== SchedulePolicy.NONE) {
             this.PendingPolicyBannerView();
           }
 
-          // ── 错误信息 ──
-          if (this.error) {
-            Text(this.error)
-              .fontSize(13).fontColor(colors(this.isDark).error)
-              .padding({ left: 4 });
-          }
-
           // ── 保存按钮 ──
           Row() {
-            Text('✓').fontSize(18).fontColor('#FFF').fontWeight(FontWeight.Bold);
-            Text($r('app.string.save')).fontSize(15).fontColor('#FFF').fontWeight(FontWeight.Medium);
+            Path().width(18).height(18).commands('M6.75 12.13 L3.62 9.0 L2.56 10.06 L6.75 14.25 L15.75 5.25 L14.69 4.19 Z').fill('#FFF');
+            Text($r('app.string.edit_table_save')).fontSize(15).fontColor('#FFF').fontWeight(FontWeight.Medium);
           }
           .width('100%').height(54)
           .justifyContent(FlexAlign.Center)
@@ -636,46 +725,25 @@ struct EditTablePage {
           // ── 删除按钮（非新建时显示） ──
           if (!this.isNew) {
             Row() {
-              Text('🗑').fontSize(16).fontColor(colors(this.isDark).onErrorContainer);
+              Image($r('app.media.ic_delete')).width(20).height(20).fillColor(colors(this.isDark).onErrorContainer);
               Text($r('app.string.edit_table_delete')).fontSize(15).fontColor(colors(this.isDark).onErrorContainer).fontWeight(FontWeight.Medium);
             }
             .width('100%').height(48)
             .justifyContent(FlexAlign.Center)
             .borderRadius(18)
             .backgroundColor(colors(this.isDark).errorContainer)
-            .onClick(() => { this.showDeleteConfirm = true; });
+            .onClick(() => { this.openDeleteConfirm(); });
           }
 
           Row().height(28);
         }.width('100%').padding({ left: 16, right: 16 });
       }
-      .layoutWeight(1).scrollBar(BarState.Off);
-    }
-    .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
-
-      // ── 删除确认对话框 (AlertDialog) ──
-      if (this.showDeleteConfirm) {
-        this.DeleteConfirmDialog();
-      }
-
-      // ── 放弃更改确认对话框 ──
-      if (this.showDiscardConfirm) {
-        this.DiscardConfirmDialog();
-      }
-
-      // ── 甲案 §4.1: 三选项 BottomSheet — onSelect 只登记策略不写库(invariant ③);
-      // 「取消」/点外部 = 撤销本次作息改动, 其他字段草稿保留(invariant ⑥) ──
-      if (this.showConflictSheet && this.boundPeriodTable !== null) {
-        ScheduleConflictBottomSheet({
-          periodTableName: this.boundPeriodTable.name,
-          boundTableCount: this.boundCount,
-          visible: true,
-          isDark: this.isDark,
-          onSelect: (policy: SchedulePolicy) => { this.selectPolicy(policy); },
-          onCancel: () => { this.cancelPolicy(); }
-        });
-      }
-    }
+    .width('100%')
+    .height('100%')
+    .scrollBar(BarState.Off)
+    .onDidScroll((): void => {
+      this.scrollY = this.scroller.currentOffset().yOffset;
+    });
   }
 
   // ── 甲案 §4.2: 待执行提醒 Banner ──
@@ -696,10 +764,10 @@ struct EditTablePage {
   @Builder
   PendingPolicyBannerView() {
     Row() {
-      Text('ⓘ')
-        .fontSize(15)
-        .fontColor(colors(this.isDark).onSecondaryContainer)
-        .width(20).textAlign(TextAlign.Center);
+      Image($r('app.media.ic_info'))
+        .width(18).height(18)
+        .fillColor(colors(this.isDark).onSecondaryContainer)
+        .margin({ right: 2 });
 
       Text($r('app.string.schedule_conflict_banner_format', this.policyLabel()))
         .fontSize(13)
@@ -729,56 +797,37 @@ struct EditTablePage {
     });
   }
 
-  // ── handleBack (带未保存提醒) ──
-  handleBack(): void {
-    if (this.hasChanges) {
-      this.showDiscardConfirm = true;
-    } else {
-      router.back();
-    }
-  }
-
-  // ── onBackPress 系统返回键拦截 ──
-  onBackPress(): boolean | void {
-    if (this.hasChanges) {
-      this.showDiscardConfirm = true;
-      return true; // 拦截系统返回
-    }
-    // 无更改时允许默认返回行为
-    return false;
-  }
-
-  // ── DiscardConfirmDialog ──
-  @Builder DiscardConfirmDialog() {
+  @Builder
+  RebindConfirmDialog() {
     Column() {
       Column() {
-        Text($r('app.string.pg_discard_changes'))
+        Text($r('app.string.period_table_bind_preview_title'))
           .fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onSurface)
           .padding({ top: 24, left: 24, right: 24 });
 
-        Text($r('app.string.pg_discard_confirm_body'))
+        Text($r('app.string.period_table_bind_preview_body'))
           .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
           .padding({ top: 12, left: 24, right: 24 })
           .maxLines(3);
 
         Row({ space: 12 }) {
-          Button($r('app.string.pg_keep_editing'))
+          Button($r('app.string.cancel'))
             .fontSize(14).fontColor(colors(this.isDark).onSurface)
             .backgroundColor(colors(this.isDark).surfaceContainerHigh)
             .borderRadius(12)
             .layoutWeight(1)
-            .onClick(() => { this.showDiscardConfirm = false; });
+            .onClick(() => {
+              this.showRebindConfirm = false;
+              this.rebindTargetId = null;
+            });
 
-          Button($r('app.string.pg_discard'))
+          Button($r('app.string.period_table_preview_confirm'))
             .fontSize(14).fontColor('#FFF')
-            .backgroundColor(colors(this.isDark).error)
+            .backgroundColor(colors(this.isDark).primary)
             .borderRadius(12)
             .layoutWeight(1)
-            .onClick(() => {
-              this.showDiscardConfirm = false;
-              router.back();
-            });
+            .onClick(() => this.confirmRebind());
         }
         .width('100%')
         .padding({ left: 24, right: 24, top: 20, bottom: 24 });
@@ -791,7 +840,16 @@ struct EditTablePage {
     .width('100%').height('100%')
     .justifyContent(FlexAlign.Center)
     .backgroundColor('#00000040')
-    .onClick(() => { this.showDiscardConfirm = false; });
+    .onClick(() => {
+      this.showRebindConfirm = false;
+      this.rebindTargetId = null;
+    });
+  }
+
+  /** 打开删除确认前读取课程数 — 对齐 Android: 有课程时提示连带删除的课程数 */
+  private async openDeleteConfirm(): Promise<void> {
+    this.courseCount = this.repo ? await this.repo.countCourses(this.tableId) : 0;
+    this.showDeleteConfirm = true;
   }
 
   // ── DeleteConfirmDialog (Kotlin: AlertDialog) ──
@@ -799,12 +857,14 @@ struct EditTablePage {
     // 全屏遮罩
     Column() {
       Column() {
-        Text($r('app.string.confirm_delete'))
+        Text($r('app.string.edit_table_delete_confirm'))
           .fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onSurface)
           .padding({ top: 24, left: 24, right: 24 });
 
-        Text($r('app.string.edit_table_delete_msg', this.name))
+        Text(this.courseCount > 0
+          ? getContext(this).resourceManager.getStringSync($r('app.string.edit_table_delete_msg_count', this.name, this.courseCount))
+          : getContext(this).resourceManager.getStringSync($r('app.string.edit_table_delete_msg', this.name)))
           .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
           .padding({ top: 12, left: 24, right: 24 })
           .maxLines(3);

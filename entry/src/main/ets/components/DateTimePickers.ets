@@ -45,6 +45,9 @@ export struct DatePickerField {
   @Prop label: string = '';
   @Prop isError: boolean = false;
   @Prop isDark: boolean = false;
+  /** 输入框是否聚焦 — 驱动 Material 浮动标签 */
+  @State focused: boolean = false;
+  onValueChange?: (value: string) => void;
 
   /** 标签解析: 调用方传空时回退到默认资源文案。 */
   private resolvedLabel(): string | Resource {
@@ -54,23 +57,46 @@ export struct DatePickerField {
     return this.label;
   }
 
+  /** 标签是否浮起(聚焦或已有内容), 对齐 Material TextField 浮动标签 */
+  private floated(): boolean {
+    return this.focused || this.value !== '';
+  }
+
+  /** 标签颜色: 冲突 error / 聚焦 primary / 其余 onSurfaceVariant */
+  private labelColor(): string {
+    if (this.isError) {
+      return colors(this.isDark).error;
+    }
+    return this.focused ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant;
+  }
+
   build() {
     Row() {
-      Text(this.resolvedLabel())
-        .fontSize(13)
-        .fontColor(colors(this.isDark).onSurfaceVariant)
-        .width(56);
-      TextInput({ text: this.value, placeholder: 'yyyy-MM-dd' })
-        .fontSize(14)
-        .fontColor(colors(this.isDark).onSurface)
-        .placeholderColor(colors(this.isDark).onSurfaceVariant)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .borderRadius(14)
-        .border({ width: 1, color: this.isError ? colors(this.isDark).error : colors(this.isDark).outlineVariant })
-        .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-        .layoutWeight(1)
-        .onChange((v: string) => { this.value = v; });
-      Image($r('sys.symbol.calendar'))
+      Column() {
+        if (this.floated()) {
+          Text(this.resolvedLabel())
+            .fontSize(12)
+            .fontColor(this.labelColor())
+            .width('100%')
+            .margin({ left: 16, bottom: 4 });
+        }
+        // 填充式输入框: 容器 surfaceContainerHighest、无描边(对齐 Android fieldColors 透明 indicator)
+        TextInput({ text: this.value, placeholder: this.floated() ? 'yyyy-MM-dd' : this.resolvedLabel() })
+          .fontSize(16)
+          .fontColor(colors(this.isDark).onSurface)
+          .placeholderColor(colors(this.isDark).onSurfaceVariant)
+          .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+          .borderRadius(12)
+          .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+          .width('100%')
+          .onEditChanged((isEditing: boolean) => { this.focused = isEditing; })
+          .onChange((v: string) => {
+            this.value = v;
+            if (this.onValueChange) this.onValueChange(v);
+          });
+      }
+      .layoutWeight(1);
+      Image($r('app.media.ic_calendar_month'))
         .width(24)
         .height(24)
         .fillColor(colors(this.isDark).primary)
@@ -92,6 +118,7 @@ export struct DatePickerField {
         const m = (result.month || now.getMonth()) + 1; // month 0-based
         const d = result.day || now.getDate();
         this.value = `${y}-${pad2(m)}-${pad2(d)}`;
+        if (this.onValueChange) this.onValueChange(this.value);
       }
     });
   }
@@ -112,31 +139,25 @@ export struct TimePickerField {
   }
 
   build() {
-    Column() {
-      Row() {
-        Text(this.resolvedLabel())
-          .fontSize(11)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .margin({ bottom: 2 })
-          .layoutWeight(1);
-        Image($r('sys.symbol.clock'))
-          .width(18)
-          .height(18)
-          .fillColor(colors(this.isDark).primary)
-          .onClick(() => { this.openPicker(); });
-      }
-      .width('100%');
-      TextInput({ text: this.value, placeholder: 'HH:mm' })
-        .fontSize(14)
+    // 弹窗式字段: 对齐 Android TimePickerField — 禁手输(enabled=false), 整块点击弹出选择器, 无尾随图标
+    Column({ space: 2 }) {
+      Text(this.resolvedLabel())
+        .fontSize(11)
+        .fontColor(colors(this.isDark).onSurfaceVariant)
+        .maxLines(1);
+      Text(this.value)
+        .fontSize(16)
         .fontColor(colors(this.isDark).onSurface)
-        .placeholderColor(colors(this.isDark).onSurfaceVariant)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .borderRadius(12)
-        .border({ width: 1, color: colors(this.isDark).outlineVariant })
-        .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-        .onChange((v: string) => { this.value = v; });
+        .maxLines(1);
     }
-    .width('100%');
+    .width('100%')
+    .constraintSize({ minHeight: 56 })
+    .alignItems(HorizontalAlign.Start)
+    .justifyContent(FlexAlign.Center)
+    .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+    .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+    .borderRadius(12)
+    .onClick(() => { this.openPicker(); });
   }
 
   private openPicker(): void {

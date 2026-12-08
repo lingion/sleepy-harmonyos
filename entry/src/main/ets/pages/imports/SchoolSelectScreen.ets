@@ -12,6 +12,7 @@
  */
 
 import { JwSchoolInfo, createJwSchoolInfo, JwSchoolInfoConstants, isSchoolSupported, isSchoolUnverified, isSchoolPending, isSchoolGrad, schoolStableKey, schoolCanImport } from '../../jw/JwSchoolInfo';
+import { JwParserRegistry } from '../../jw/JwParserRegistry';
 import { JwProtocol } from '../../jw/JwProtocol';
 import { JwImportViewModel } from '../../jw/JwImportViewModel';
 import { SchoolDomainMatch } from '../../jw/SchoolDomainMatch';
@@ -20,9 +21,10 @@ import { SchoolLocationState, LOC_STATE_IDLE, LOC_STATE_LOCATING, LOC_STATE_READ
   LOC_STATE_PERMISSION_DENIED, LOC_STATE_ACCURACY_INSUFFICIENT, LOC_STATE_LOCATION_DISABLED,
   LOC_STATE_POSITION_UNAVAILABLE, LOC_STATE_UNAVAILABLE } from '../../jw/SchoolLocationLookup';
 import { recentJwSchoolKeys, resolveRecentJwSchools } from '../../jw/RecentJwSchoolsPrefs';
-import { match as pinyinMatch } from '../../utils/PinyinMatcher';
-import { common, Want, abilityAccessCtrl, PermissionRequestResult, Permissions } from '@kit.AbilityKit';
+import { SchoolSearchIndex } from '../../jw/SchoolSearchIndex';
+import { common, Want, abilityAccessCtrl, bundleManager, PermissionRequestResult, Permissions } from '@kit.AbilityKit';
 import { LightScheme, SleepyThemeContext, WakeUpColorScheme, SleepyTypography } from '../../theme/Theme';
+import { SettingsLayout } from '../../components/SettingsLayout';
 
 // ─── URL 检测工具函数（完整保留 Kotlin looksLikeUrl / normalizeUrl）─────
 
@@ -111,6 +113,9 @@ export struct SchoolSelectScreen {
   @State private recentSchools: JwSchoolInfo[] = [];
   @State private recommendedExpanded: boolean = false;
   private locationListenerRegistered: boolean = false;
+  private resumeLocationAfterSettings: boolean = false;
+  private searchIndex: SchoolSearchIndex | null = null;
+  private searchIndexSource: JwSchoolInfo[] | null = null;
 
   aboutToAppear(): void {
     try {
@@ -139,6 +144,18 @@ export struct SchoolSelectScreen {
     }
   }
 
+  onPageShow(): void {
+    if (this.resumeLocationAfterSettings) {
+      this.resumeLocationAfterSettings = false;
+      this.viewModel.locateSchoolCity();
+    }
+  }
+
+  aboutToDisappear(): void {
+    // Android DisposableEffect cancels an in-flight lookup when this stage leaves.
+    this.viewModel.cancelSchoolLocation();
+  }
+
   /** Android RecentJwSchools.resolve(recentKeys, schools) — 显示层实时回目录解析。 */
   private refreshRecentSchools(): void {
     const keys: string[] = recentJwSchoolKeys(getContext(this) as common.Context);
@@ -146,8 +163,25 @@ export struct SchoolSelectScreen {
   }
 
   // ── 定位动作(Android SchoolSelectScreen.kt:164-203 映射)──────────
+  private hasLocationPermission(): boolean {
+    try {
+      const bundleInfo = bundleManager.getBundleInfoForSelfSync(
+        bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION);
+      const tokenId: number = bundleInfo.appInfo.accessTokenId;
+      const atManager = abilityAccessCtrl.createAtManager();
+      return atManager.verifyAccessTokenSync(tokenId, 'ohos.permission.APPROXIMATELY_LOCATION')
+        === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+    } catch (e) {
+      return false;
+    }
+  }
+
   /** 粗定位权限已有 → 直接定位; 否则先请求(以实际授权结果定精度模式)。 */
   private requestLocation(): void {
+    if (this.hasLocationPermission()) {
+      this.viewModel.locateSchoolCity();
+      return;
+    }
     try {
       const atManager = abilityAccessCtrl.createAtManager();
       const uiContext: common.Context = getContext(this);
@@ -174,12 +208,15 @@ export struct SchoolSelectScreen {
           action: 'ohos.want.action.locationSetting',
           entities: ['entity.system.home'],
         };
+        this.resumeLocationAfterSettings = true;
         context.startAbility(want).catch((e: Error): void => {
           // 无该设置页的 ROM: 保持手动选校可用。
+          this.resumeLocationAfterSettings = false;
         });
         return;
       } catch (e) {
         // Keep manual lookup available.
+        this.resumeLocationAfterSettings = false;
         return;
       }
     }
@@ -215,18 +252,17 @@ export struct SchoolSelectScreen {
 
   // 完整保留 Kotlin filtered (remember(schools, query))
   private getFiltered(): JwSchoolInfo[] {
-    const q = this.query;
-    if (!q.trim()) return this.schools;
-    const qLower = q.trim().toLowerCase();
-    const matched = this.schools.filter(s =>
-      pinyinMatch(s.name, s.sortKey, q, s.aliases)
-    );
-    // 别名精确匹配的排前面（完整保留 Kotlin sortedByDescending 逻辑）
-    return matched.sort((a, b) => {
-      const aMatch = a.aliases.some((al: string) => al.toLowerCase() === qLower) ? 1 : 0;
-      const bMatch = b.aliases.some((al: string) => al.toLowerCase() === qLower) ? 1 : 0;
-      return bMatch - aMatch;
-    });
+    if (!this.query.trim()) return this.schools;
+    return this.getSearchIndex().search(this.query);
+  }
+
+  // 对齐 Android SchoolSearchIndex: 名称/完整拼音/拼音首字母/别名子串命中, 别名精确命中排前
+  private getSearchIndex(): SchoolSearchIndex {
+    if (this.searchIndex === null || this.searchIndexSource !== this.schools) {
+      this.searchIndex = new SchoolSearchIndex(this.schools);
+      this.searchIndexSource = this.schools;
+    }
+    return this.searchIndex;
   }
 
   private filtered(): JwSchoolInfo[] { return this.getFiltered(); }
@@ -350,33 +386,32 @@ export struct SchoolSelectScreen {
       // ── Top Bar（完整保留 Kotlin TopAppBar）───────────────────────
       Row() {
         Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.chevron_left'))
-            .fontSize(22)
-            .fontColor([this.safeColors().onBackground])
+          Image($r('app.media.ic_arrow_back')).width(24).height(24).fillColor(this.safeColors().onBackground)
         }
-        .width(40).height(40)
+        .width(48).height(48)
         .backgroundColor(Color.Transparent)
         .onClick(() => this.onBack())
 
         Text($r('app.string.select_school'))
-          .fontSize(SleepyTypography.titleMedium.fontSize)
-          .fontWeight(FontWeight.Bold)
+          .fontSize(SleepyTypography.titleLarge.fontSize)
+          .fontWeight(FontWeight.Normal)
           .fontColor(this.safeColors().onBackground)
           .layoutWeight(1)
           .textAlign(TextAlign.Start)
           .margin({ left: 8 })
       }
       .width('100%')
-      .height(56)
-      .padding({ left: 4, right: 16 })
+      .height(64)
+      .padding({ left: 4, right: 4 })
       .alignItems(VerticalAlign.Center)
 
       // ── Search Input（完整保留 Kotlin OutlinedTextField）──────────
       Column() {
-        TextInput({ placeholder: $r('app.string.pg_search_school_hm'), text: this.query })
+        TextInput({ placeholder: $r('app.string.search_school_url'), text: this.query })
           .id('school_search')
           .width('100%')
-          .height(48)
+          .height(56)
+          .fontSize(16)
           .backgroundColor(this.safeColors().surfaceContainerHigh)
           .borderRadius(12)
           .padding({ left: 12, right: 12 })
@@ -386,7 +421,7 @@ export struct SchoolSelectScreen {
             this.query = value;
           })
 
-        Text($r('app.string.pg_search_hint'))
+        Text($r('app.string.school_pinyin_hint'))
           .fontSize(SleepyTypography.labelSmall.fontSize)
           .fontColor(this.safeColors().onSurfaceVariant)
           .padding({ left: 4, top: 4 })
@@ -397,13 +432,13 @@ export struct SchoolSelectScreen {
       // ── 计数行（完整保留 Kotlin Row with school count）───────────
       Row() {
         Text($r('app.string.jw_catalog_counts', this.schools.length,
-          this.schools.filter((s: JwSchoolInfo) => isSchoolSupported(s)).length,
+          this.schools.filter((s: JwSchoolInfo) => isSchoolSupported(s) && schoolCanImport(s, JwParserRegistry.supports(s.type))).length,
           this.schools.filter((s: JwSchoolInfo) => isSchoolUnverified(s)).length))
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .fontColor(this.safeColors().onSurfaceVariant)
 
         if (this.query.trim()) {
-          Text($r('app.string.pg_match_count', this.filtered().length))
+          Text($r('app.string.school_match_count', this.filtered().length))
             .fontSize(SleepyTypography.bodySmall.fontSize)
             .fontColor(this.safeColors().primary)
         }
@@ -438,7 +473,6 @@ export struct SchoolSelectScreen {
           }
           .width('100%')
           .constraintSize({ maxHeight: 240 })
-          .padding({ left: 16, right: 16 })
           .scrollBar(BarState.Off)
         }
       }
@@ -450,7 +484,7 @@ export struct SchoolSelectScreen {
         // ── 学校列表 + 字母索引栏 ──────────────────────────────────
         Row() {
           // 学校列表（完整保留 Kotlin LazyColumn with sections + items）
-          List({ scroller: this.scroller }) {
+          List({ space: 2, scroller: this.scroller }) {
             // 最近导入学校卡(Android Kotlin:383-390 recent_schools item)— 空态不插项。
             if (this.showRecentSchools()) {
               ListItem() {
@@ -465,7 +499,12 @@ export struct SchoolSelectScreen {
             }
             // 自定义教务链接入口(Android Kotlin:405-413 custom_url_entry item)。
             ListItem() {
-              this.CustomUrlEntryBuilder()
+              Column() {
+                this.CustomUrlEntryBuilder()
+                Divider()
+                  .strokeWidth(0.5)
+                  .color(this.safeColors().outlineVariant)
+              }
             }
             ForEach(this.sections(), (section: SchoolSection) => {
               // Section header
@@ -491,6 +530,7 @@ export struct SchoolSelectScreen {
           .layoutWeight(1)
           .height('100%')
           .divider({ strokeWidth: 0 })
+          .padding({ left: 16, right: 16, top: 4, bottom: 4 })
           .scrollBar(BarState.Off)
 
           // 字母索引栏（完整保留 Kotlin AlphabetIndexBar + 触摸滑动）
@@ -580,9 +620,10 @@ export struct SchoolSelectScreen {
     Row() {
       // Icon box（完整保留 Kotlin Icons.Outlined.School）
       Row() {
-        SymbolGlyph($r('sys.symbol.book'))
-          .fontSize(20)
-          .fontColor([this.safeColors().onPrimaryContainer])
+        Image($r('app.media.ic_school'))
+          .width(20)
+          .height(20)
+          .fillColor(this.safeColors().onPrimaryContainer)
       }
       .width(36)
       .height(36)
@@ -594,18 +635,22 @@ export struct SchoolSelectScreen {
       Column() {
         Row() {
           if (school.status !== JwSchoolInfoConstants.STATUS_SUPPORTED && !isSchoolUnverified(school)) {
-            Text(isSchoolPending(school) ? $r('app.string.jw_pending_pending') : isSchoolGrad(school) ? $r('app.string.jw_pending_grad') : $r('app.string.jw_pending_legacy'))
+            Text(school.status === JwSchoolInfoConstants.STATUS_GRAD_PENDING
+              ? `${getContext(this).resourceManager.getStringSync($r('app.string.jw_pending_pending'))} · ${getContext(this).resourceManager.getStringSync($r('app.string.jw_pending_grad'))}`
+              : isSchoolPending(school) ? $r('app.string.jw_pending_pending') : isSchoolGrad(school) ? $r('app.string.jw_pending_grad') : $r('app.string.jw_pending_legacy'))
               .fontSize(SleepyTypography.labelSmall.fontSize)
-              .fontColor(this.safeColors().onSurfaceVariant)
-              .backgroundColor(this.safeColors().surfaceContainerHigh)
+              .fontColor(isSchoolPending(school) ? this.safeColors().onTertiaryContainer
+                : isSchoolGrad(school) ? this.safeColors().onSecondaryContainer : this.safeColors().onSurfaceVariant)
+              .backgroundColor(isSchoolPending(school) ? this.safeColors().tertiaryContainer
+                : isSchoolGrad(school) ? this.safeColors().secondaryContainer : this.safeColors().surfaceVariant)
               .borderRadius(4)
-              .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+              .padding({ left: 6, right: 6, top: 2, bottom: 2 })
               .margin({ right: 6 })
           }
           Text(school.name)
             .fontSize(SleepyTypography.bodyLarge.fontSize)
             .fontWeight(FontWeight.Medium)
-            .fontColor(this.safeColors().onSurface)
+            .fontColor(schoolCanImport(school, JwParserRegistry.supports(school.type)) ? this.safeColors().onSurface : this.safeColors().onSurfaceVariant)
         }
 
         if (school.url) {
@@ -632,9 +677,10 @@ export struct SchoolSelectScreen {
     Row() {
       // Icon box（完整保留 Kotlin Icons.Outlined.Link）
       Row() {
-        SymbolGlyph($r('sys.symbol.link'))
-          .fontSize(20)
-          .fontColor([this.safeColors().onPrimary])
+        Image($r('app.media.ic_link'))
+          .width(20)
+          .height(20)
+          .fillColor(this.safeColors().onPrimary)
       }
       .width(36)
       .height(36)
@@ -644,7 +690,7 @@ export struct SchoolSelectScreen {
 
       // Info（完整保留 Kotlin column with url + protocol detection）
       Column() {
-        Text($r('app.string.pg_url_login'))
+        Text($r('app.string.url_direct_login'))
           .fontSize(SleepyTypography.bodyLarge.fontSize)
           .fontWeight(FontWeight.Medium)
           .fontColor(this.safeColors().primary)
@@ -657,15 +703,15 @@ export struct SchoolSelectScreen {
 
         // 完整保留 Kotlin protocolType 显示逻辑 + issue #25 域名命中分支
         if (matchedSchool !== null) {
-          Text($r('app.string.pg_domain_matched', matchedSchool.name))
+          Text($r('app.string.url_match_school', matchedSchool.name))
             .fontSize(SleepyTypography.labelSmall.fontSize)
             .fontColor(this.safeColors().primary)
         } else if (protocolType) {
-          Text($r('app.string.pg_detected', JwProtocol.displayName(protocolType || "")))
+          Text($r('app.string.url_detected', JwProtocol.displayName(protocolType || "")))
             .fontSize(SleepyTypography.labelSmall.fontSize)
             .fontColor(this.safeColors().primary)
         } else {
-          Text($r('app.string.pg_auto_detect'))
+          Text($r('app.string.url_auto_detect'))
             .fontSize(SleepyTypography.labelSmall.fontSize)
             .fontColor(this.safeColors().onSurfaceVariant)
         }
@@ -674,7 +720,7 @@ export struct SchoolSelectScreen {
       .margin({ left: 12 })
     }
     .width('100%')
-    .padding({ left: 16, right: 4, top: 14, bottom: 14 })
+    .padding({ left: 4, right: 4, top: 14, bottom: 14 })
     .onClick(() => onClick())
   }
 
@@ -682,8 +728,8 @@ export struct SchoolSelectScreen {
   @Builder
   EmptyStateBuilder(isLoading: boolean) {
     Column() {
-      Text(isLoading ? $r('app.string.pg_loading_ascii') : $r('app.string.pg_no_school'))
-        .fontSize(SleepyTypography.bodyMedium.fontSize)
+      Text(isLoading ? $r('app.string.loading') : $r('app.string.no_school_found'))
+        .fontSize(SleepyTypography.bodyLarge.fontSize)
         .fontColor(this.safeColors().onSurfaceVariant)
     }
     .width('100%')
@@ -696,14 +742,14 @@ export struct SchoolSelectScreen {
   @Builder
   RecentSchoolsCardBuilder() {
     Column() {
-      Text($r('app.string.pg_recent_schools'))
+      Text($r('app.string.recent_import_schools'))
         .fontSize(SleepyTypography.titleMedium.fontSize)
         .fontWeight(FontWeight.Medium)
         .fontColor(this.safeColors().primary)
-      Text($r('app.string.pg_recent_schools_sub'))
+      Text($r('app.string.recent_import_schools_hint'))
         .fontSize(SleepyTypography.bodySmall.fontSize)
         .fontColor(this.safeColors().onSurfaceVariant)
-        .margin({ top: 2 })
+        .margin({ bottom: 4 })
       ForEach(this.recentSchools, (school: JwSchoolInfo) => {
         Column() {
           this.SchoolRowBuilder(school, () => {
@@ -718,8 +764,8 @@ export struct SchoolSelectScreen {
     .alignItems(HorizontalAlign.Start)
     .width('100%')
     .padding(12)
-    .borderRadius(12)
-    .border({ width: 1, color: this.safeColors().outlineVariant })
+    .borderRadius(SettingsLayout.groupShapeRadius())
+    .backgroundColor(this.safeColors().surfaceContainer)
     .margin({ top: 8, bottom: 8 })
   }
 
@@ -727,27 +773,27 @@ export struct SchoolSelectScreen {
   private locationStatusText(): ResourceStr {
     const state: string = this.locationState.state;
     if (state === LOC_STATE_READY) {
-      return $r('app.string.pg_city_schools', this.locationState.city, this.recommendedSchools().length);
+      return $r('app.string.school_location_city', this.locationState.city, this.recommendedSchools().length);
     }
     if (state === LOC_STATE_LOCATING) {
-      return $r('app.string.pg_locating');
+      return $r('app.string.school_location_loading');
     }
     if (state === LOC_STATE_PERMISSION_DENIED) {
-      return $r('app.string.pg_loc_no_perm');
+      return $r('app.string.school_location_denied');
     }
     if (state === LOC_STATE_ACCURACY_INSUFFICIENT) {
-      return $r('app.string.pg_loc_accuracy');
+      return $r('app.string.school_location_accuracy_insufficient');
     }
     if (state === LOC_STATE_LOCATION_DISABLED) {
-      return $r('app.string.pg_loc_disabled');
+      return $r('app.string.school_location_disabled');
     }
     if (state === LOC_STATE_POSITION_UNAVAILABLE) {
-      return $r('app.string.pg_loc_unavailable');
+      return $r('app.string.school_location_no_fix');
     }
     if (state === LOC_STATE_UNAVAILABLE) {
-      return $r('app.string.pg_loc_unknown');
+      return $r('app.string.school_location_unavailable');
     }
-    return $r('app.string.pg_loc_hint');
+    return $r('app.string.school_location_hint');
   }
 
   /** 定位按钮文案(Android Kotlin:537-542 同构)。 */
@@ -757,12 +803,12 @@ export struct SchoolSelectScreen {
       return $r('app.string.school_location_locate');
     }
     if (state === LOC_STATE_PERMISSION_DENIED) {
-      return $r('app.string.pg_go_auth');
+      return $r('app.string.school_location_enable');
     }
     if (state === LOC_STATE_LOCATION_DISABLED) {
-      return $r('app.string.pg_loc_settings');
+      return $r('app.string.school_location_settings');
     }
-    return $r('app.string.pg_retry');
+    return $r('app.string.school_location_retry');
   }
 
   // ── 同城推荐卡(Android SchoolSelectScreen.kt:493-584 PossibleSchoolsCard)──
@@ -792,9 +838,7 @@ export struct SchoolSelectScreen {
           Text(this.locateButtonLabel())
             .fontSize(SleepyTypography.bodyMedium.fontSize)
             .fontColor(this.safeColors().primary)
-            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-            .borderRadius(16)
-            .border({ width: 1, color: this.safeColors().primary })
+            .padding({ left: 12, right: 12, top: 8, bottom: 8 })
             .onClick(() => {
               this.retryLocation();
             })
@@ -805,27 +849,27 @@ export struct SchoolSelectScreen {
 
       if (this.locationState.state === LOC_STATE_READY) {
         if (this.recommendedSchools().length === 0) {
-          Text(this.schools.length === 0 ? $r('app.string.pg_loading_ascii') : $r('app.string.pg_no_city_schools'))
+          Text(this.schools.length === 0 ? $r('app.string.loading') : $r('app.string.school_location_no_matches'))
             .fontSize(SleepyTypography.bodySmall.fontSize)
             .margin({ top: 8 })
         } else {
-          Text($r('app.string.pg_city_recommend_hint'))
+          Text($r('app.string.school_location_city_hint'))
             .fontSize(SleepyTypography.bodySmall.fontSize)
             .fontColor(this.safeColors().onSurfaceVariant)
             .margin({ top: 8 })
-          ForEach(this.recommendedExpanded ? this.recommendedSchools()
-            : this.recommendedSchools().slice(0, 5), (school: JwSchoolInfo) => {
-            Column() {
-              this.SchoolRowBuilder(school, () => {
-                this.onSchoolSelected(school);
-              })
-              Divider()
-                .strokeWidth(0.5)
-                .color(this.safeColors().outlineVariant)
-            }
-          }, (school: JwSchoolInfo) => `rec_${schoolStableKey(school)}`)
+          List() {
+            ForEach(this.recommendedExpanded ? this.recommendedSchools()
+              : this.recommendedSchools().slice(0, 5), (school: JwSchoolInfo) => {
+              ListItem() {
+                Column() {
+                  this.SchoolRowBuilder(school, () => { this.onSchoolSelected(school); })
+                  Divider().strokeWidth(0.5).color(this.safeColors().outlineVariant)
+                }
+              }
+            }, (school: JwSchoolInfo) => `rec_${schoolStableKey(school)}`)
+          }.width('100%').constraintSize({ maxHeight: 360 }).scrollBar(BarState.Off)
           if (this.recommendedSchools().length > 5) {
-            Text(this.recommendedExpanded ? $r('app.string.pg_collapse') : $r('app.string.pg_show_all', this.recommendedSchools().length))
+            Text(this.recommendedExpanded ? $r('app.string.school_location_collapse') : $r('app.string.school_location_show_all'))
               .fontSize(SleepyTypography.bodySmall.fontSize)
               .fontColor(this.safeColors().primary)
               .margin({ top: 4 })
@@ -838,7 +882,7 @@ export struct SchoolSelectScreen {
       if (this.locationState.state === LOC_STATE_PERMISSION_DENIED
         || this.locationState.state === LOC_STATE_ACCURACY_INSUFFICIENT
         || this.locationState.state === LOC_STATE_READY) {
-        Text($r('app.string.pg_permission_settings'))
+        Text($r('app.string.school_location_permission_settings'))
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .fontColor(this.safeColors().primary)
           .margin({ top: 8 })
@@ -850,8 +894,8 @@ export struct SchoolSelectScreen {
     .alignItems(HorizontalAlign.Start)
     .width('100%')
     .padding(12)
-    .borderRadius(12)
-    .border({ width: 1, color: this.safeColors().outlineVariant })
+    .borderRadius(SettingsLayout.groupShapeRadius())
+    .backgroundColor(this.safeColors().surfaceContainer)
     .margin({ top: 8, bottom: 8 })
   }
 
@@ -860,9 +904,10 @@ export struct SchoolSelectScreen {
   CustomUrlEntryBuilder() {
     Row() {
       Row() {
-        SymbolGlyph($r('sys.symbol.link'))
-          .fontSize(20)
-          .fontColor([this.safeColors().onPrimary])
+        Image($r('app.media.ic_link'))
+          .width(20)
+          .height(20)
+          .fillColor(this.safeColors().onPrimary)
       }
       .width(36)
       .height(36)
@@ -875,7 +920,7 @@ export struct SchoolSelectScreen {
           .fontSize(SleepyTypography.bodyLarge.fontSize)
           .fontWeight(FontWeight.Medium)
           .fontColor(this.safeColors().primary)
-        Text($r('app.string.pg_custom_url_hint'))
+        Text($r('app.string.custom_url_entry_hint'))
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .fontColor(this.safeColors().onSurfaceVariant)
           .maxLines(1)

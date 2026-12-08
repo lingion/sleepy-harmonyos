@@ -347,7 +347,9 @@ struct JwImportPage {
   }
 
   // ─── WebView HTML 抓取回调（完整保留 Kotlin onHtmlCaptured）───
-  private onHtmlCaptured = (html: string, school: JwSchoolInfo, periods: PeriodInfo[]): void => {
+  private onHtmlCaptured = (html: string, school: JwSchoolInfo, periods: PeriodInfo[],
+    termStartDate: string = ''): Promise<void> => {
+    console.log(`[JwImport] onHtmlCaptured htmlLen=${html.length} type=${school.type} periods=${periods.length} termStartDate=${termStartDate}`);
     console.log(`[JwImport] onHtmlCaptured htmlLen=${html.length} type=${school.type} periods=${periods.length}`);
     this.statusMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_parsing'));
     this.errorMsg = "";
@@ -359,7 +361,7 @@ struct JwImportPage {
       if (courses.length === 0) {
         this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.jw_parse_empty'));
         this.statusMsg = "";
-        return;
+        return Promise.resolve();
       }
 
       // 不直接落库，进配置确认页（完整保留 Kotlin 逻辑）
@@ -399,11 +401,13 @@ struct JwImportPage {
       // 2026-10-26 用户定令: 解析成功后先逐组勾选, 用户确认挑出的课程后才进导入确认。
       // 对齐 Android JwImportActivity.kt 的 courseSelectionDone 分支。
       this.openCourseSelection();
+      return Promise.resolve();
     } catch (e) {
       console.error(`[JwImport] parseHtml failed: ${e}`);
       this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.pg_parse_failed_hm', (e as Error).message));
       this.statusMsg = "";
     }
+    return Promise.resolve();
   };
 
   // 显示配置确认弹窗

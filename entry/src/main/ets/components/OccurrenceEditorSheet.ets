@@ -29,7 +29,8 @@ import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { getHolidayTransfers } from '../utils/AppPrefs';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
-import { colors } from '../theme/Theme';
+import { colors, SleepyTypography } from '../theme/Theme';
+import { DialogActionButtons } from './DialogActionButtons';
 
 /** 无效 HH:mm 判定 (手工解析, 禁 regex)。 */
 function isValidHm(value: string): boolean {
@@ -99,6 +100,12 @@ export struct OccurrenceEditorSheet {
   @State showDeleteConfirm: boolean = false;
   @State showConflictConfirm: boolean = false;
   @State conflictLines: string[] = [];
+  /** 双头滑杆本地显示值: 起点/终点均在 1..maxStandardNode */
+  @State nodeSliderStart: number = 1;
+  @State nodeSliderEnd: number = 1;
+  /** 打开弹层时的原始区间, 用于恢复 Android 幽灵基线 */
+  private ghostBaseline: [number, number] = [1, 1];
+  private maxStandard: number = 1;
   /** 冲突确认挂起期间暂存的替换单周行 */
   private stagedReplacement: CourseEntity | null = null;
 
@@ -130,7 +137,41 @@ export struct OccurrenceEditorSheet {
     this.showDeleteConfirm = false;
     this.showConflictConfirm = false;
     this.conflictLines = [];
+    const maxStandard: number = maxStandardNode(table.timeJson);
+    this.maxStandard = maxStandard;
+    this.ghostBaseline = [course.startNode, course.step];
+    this.nodeSliderStart = Math.max(1, Math.min(course.startNode, maxStandard));
+    this.nodeSliderEnd = Math.max(
+      this.nodeSliderStart,
+      Math.min(course.startNode + course.step - 1, maxStandard)
+    );
     this.stagedReplacement = null;
+  }
+
+  /** 标准域滑杆摘要, 复用 Android slot_summary_period_* 文案。 */
+  private nodeSliderSummary(): string {
+    const start: number = this.nodeSliderStart;
+    const end: number = this.nodeSliderEnd;
+    const count: number = end - start + 1;
+    if (count <= 1) {
+      return getContext(this).resourceManager.getStringByNameSync('slot_summary_period_single', start);
+    }
+    return getContext(this).resourceManager.getStringByNameSync(
+      'slot_summary_period_range', start, end, count
+    );
+  }
+
+  /** 滑杆回调统一先写 node/step 原值, 再夹取驱动摘要显示。 */
+  private applyNodeSlider(start: number, end: number): void {
+    const boundedStart: number = Math.max(1, Math.min(Math.round(start), this.maxStandard));
+    const boundedEnd: number = Math.max(
+      boundedStart,
+      Math.min(Math.round(end), this.maxStandard)
+    );
+    this.node = String(boundedStart);
+    this.step = String(boundedEnd - boundedStart + 1);
+    this.nodeSliderStart = boundedStart;
+    this.nodeSliderEnd = boundedEnd;
   }
 
   hide(): void {
@@ -183,7 +224,7 @@ export struct OccurrenceEditorSheet {
       if (saved) {
         this.close();
       } else {
-        this.error = getContext(this).resourceManager.getStringSync($r('app.string.cmp_occurrence_changed'));
+        this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_stale'));
       }
     } catch (e) {
       const msg: string = errMsg(e as Object);
@@ -232,7 +273,7 @@ export struct OccurrenceEditorSheet {
       const allNodesExist: boolean = allNodesPresent(rows, n, count);
       if (!Number.isInteger(n) || !nodeExists || !Number.isInteger(count)
         || count <= 0 || count > rows.length || n + count > 2147483647 || !allNodesExist) {
-        this.error = getContext(this).resourceManager.getStringSync($r('app.string.cmp_invalid_node_count'));
+        this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_invalid_nodes'));
         return;
       }
       let startValue: string = '';
@@ -245,7 +286,7 @@ export struct OccurrenceEditorSheet {
         const sMin: number = sOk ? Number(startValue.substring(0, 2)) * 60 + Number(startValue.substring(3, 5)) : 0;
         const eMin: number = eOk ? Number(endValue.substring(0, 2)) * 60 + Number(endValue.substring(3, 5)) : 0;
         if (!sOk || !eOk || eMin <= sMin) {
-          this.error = getContext(this).resourceManager.getStringSync($r('app.string.cmp_invalid_time_range'));
+          this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_invalid_time'));
           return;
         }
       }
@@ -293,11 +334,11 @@ export struct OccurrenceEditorSheet {
       if (saved) {
         this.close();
       } else {
-        this.error = getContext(this).resourceManager.getStringSync($r('app.string.cmp_occurrence_changed'));
+        this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_stale'));
       }
     } catch (e) {
       const msg: string = errMsg(e as Object);
-      this.error = msg.length > 0 ? msg : getContext(this).resourceManager.getStringSync($r('app.string.cmp_save_failed_retry'));
+      this.error = msg.length > 0 ? msg : getContext(this).resourceManager.getStringSync($r('app.string.occurrence_save_failed'));
     } finally {
       this.busy = false;
     }
@@ -317,18 +358,18 @@ export struct OccurrenceEditorSheet {
       const replacement: CourseEntity | null = this.stagedReplacement;
       this.stagedReplacement = null;
       if (replacement === null) {
-        this.error = getContext(this).resourceManager.getStringSync($r('app.string.cmp_save_failed_retry'));
+        this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_save_failed'));
         return;
       }
       const saved: boolean = await this.writeOccurrence(occ, replacement, table);
       if (saved) {
         this.close();
       } else {
-        this.error = getContext(this).resourceManager.getStringSync($r('app.string.cmp_occurrence_changed'));
+        this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_stale'));
       }
     } catch (e) {
       const msg: string = errMsg(e as Object);
-      this.error = msg.length > 0 ? msg : getContext(this).resourceManager.getStringSync($r('app.string.cmp_save_failed_retry'));
+      this.error = msg.length > 0 ? msg : getContext(this).resourceManager.getStringSync($r('app.string.occurrence_save_failed'));
     } finally {
       this.busy = false;
     }
@@ -428,8 +469,8 @@ export struct OccurrenceEditorSheet {
           Scroll() {
             Column() {
               Text(this.occurrence !== null ? this.occurrence.course.courseName : '')
-                .fontSize(20)
-                .fontWeight(FontWeight.Bold)
+                .fontSize(SleepyTypography.titleLarge.fontSize)
+                .lineHeight(SleepyTypography.titleLarge.lineHeight)
                 .fontColor(colors(this.isDark).onSurface)
                 .maxLines(3)
                 .textOverflow({ overflow: TextOverflow.Ellipsis });
@@ -439,30 +480,22 @@ export struct OccurrenceEditorSheet {
                 .fontColor(colors(this.isDark).onSurfaceVariant)
                 .margin({ top: 4 });
               if (!this.editing) {
-                Button($r('app.string.cmp_adjust_occurrence'))
-                  .width('100%')
-                  .height(44)
-                  .fontSize(15)
-                  .fontColor(colors(this.isDark).onSecondaryContainer)
-                  .backgroundColor(colors(this.isDark).secondaryContainer)
-                  .borderRadius(18)
-                  .margin({ top: 16 })
-                  .enabled(!this.busy)
-                  .onClick(() => {
+                DialogActionButtons({
+                  dismissText: getContext(this).resourceManager.getStringSync($r('app.string.occurrence_adjust')),
+                  onDismiss: (): void => {
                     this.editing = true;
-                  });
-                Button($r('app.string.cmp_delete_occurrence'))
-                  .width('100%')
-                  .height(44)
-                  .fontSize(15)
-                  .fontColor(colors(this.isDark).onErrorContainer)
-                  .backgroundColor(colors(this.isDark).errorContainer)
-                  .borderRadius(18)
-                  .margin({ top: 8 })
-                  .enabled(!this.busy)
-                  .onClick(() => {
+                  },
+                  confirmText: getContext(this).resourceManager.getStringSync($r('app.string.occurrence_delete')),
+                  onConfirm: (): void => {
                     this.requestDelete();
-                  });
+                  },
+                  destructive: true,
+                  confirmEnabled: !this.busy,
+                  dismissEnabled: !this.busy,
+                  isDark: this.isDark
+                })
+                  .width('100%')
+                  .margin({ top: 16 });
               } else {
                 // ── 上课日期 ──
                 this.DateRow();
@@ -490,7 +523,7 @@ export struct OccurrenceEditorSheet {
                       this.custom = on;
                     })
                     .width(24).height(24);
-                  Text($r('app.string.cmp_custom_time_toggle'))
+                  Text($r('app.string.occurrence_custom_time'))
                     .fontSize(14)
                     .fontColor(colors(this.isDark).onSurface)
                     .margin({ left: 8 });
@@ -500,7 +533,7 @@ export struct OccurrenceEditorSheet {
                 if (this.custom) {
                   Row({ space: 12 }) {
                     Column() {
-                      Text($r('app.string.cmp_start_hhmm')).fontSize(11)
+                      Text($r('app.string.occurrence_start')).fontSize(11)
                         .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
                       TextInput({ text: this.start, placeholder: 'HH:mm' })
                         .height(40).borderRadius(14)
@@ -511,7 +544,7 @@ export struct OccurrenceEditorSheet {
                     }
                     .layoutWeight(1)
                     Column() {
-                      Text($r('app.string.cmp_end_hhmm')).fontSize(11)
+                      Text($r('app.string.occurrence_end')).fontSize(11)
                         .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
                       TextInput({ text: this.end, placeholder: 'HH:mm' })
                         .height(40).borderRadius(14)
@@ -538,7 +571,7 @@ export struct OccurrenceEditorSheet {
                 }
                 .width('100%')
                 .margin({ top: 12 });
-                Button(this.busy ? $r('app.string.cmp_processing') : $r('app.string.cmp_save_occurrence'))
+                Button(this.busy ? $r('app.string.occurrence_busy') : $r('app.string.occurrence_save'))
                   .width('100%')
                   .height(44)
                   .fontSize(15)
@@ -574,9 +607,9 @@ export struct OccurrenceEditorSheet {
       }
       // ── 删除确认弹层 (对齐 dialogs.ask destructive) ──
       if (this.showDeleteConfirm && this.occurrence !== null) {
-        this.QuestionDialog($r('app.string.cmp_delete_occurrence_title'),
+        this.QuestionDialog($r('app.string.occurrence_delete_title'),
           `${this.occurrence.course.courseName}\n${this.occurrence.displayDate} · ${this.occurrence.course.nodeString()}`,
-          $r('app.string.cmp_delete_occurrence'), true);
+          $r('app.string.occurrence_delete'), true);
       }
       // ── 冲突确认弹层 (对齐 confirmConflicts) ──
       if (this.showConflictConfirm) {
@@ -592,22 +625,24 @@ export struct OccurrenceEditorSheet {
   @Builder
   DateRow() {
     Column() {
-      Text($r('app.string.cmp_class_date')).fontSize(11)
+      Text($r('app.string.occurrence_date')).fontSize(11)
         .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
       Row() {
-        Text(this.date).fontSize(15).fontColor(colors(this.isDark).onSurface);
+        Text(this.date).fontSize(16).fontColor(colors(this.isDark).onSurface);
         Blank();
-        Image($r('sys.symbol.calendar'))
-          .width(20).height(20)
+        // Android: Icons.Outlined.CalendarMonth, 默认 24dp, tint=primary
+        Image($r('app.media.ic_calendar_month'))
+          .width(24).height(24)
           .fillColor(colors(this.isDark).primary)
+          .accessibilityText($r('app.string.select_date'))
           .onClick(() => {
             this.openDatePicker();
           });
       }
       .width('100%')
-      .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+      .padding(16)
       .borderRadius(14)
-      .backgroundColor(colors(this.isDark).surfaceContainerLowest);
+      .backgroundColor(colors(this.isDark).surfaceContainer);
     }
     .width('100%')
     .margin({ top: 4 })
@@ -667,37 +702,42 @@ export struct OccurrenceEditorSheet {
   @Builder
   NodeRowInner(course: CourseEntity, maxStd: number) {
     if (this.standardRange(course, maxStd) && maxStd >= 1) {
-      Row({ space: 12 }) {
-        Column() {
-          Text($r('app.string.cmp_start_node')).fontSize(11)
-            .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
-          OccurrenceStepper({
-            value: Math.max(1, Math.min(Number(this.node) || course.startNode, maxStd)),
-            min: 1, max: maxStd, isDark: this.isDark,
-            onValueChange: (v: number): void => {
-              this.node = String(v);
+      Column() {
+        Text(this.nodeSliderSummary())
+          .fontSize(SleepyTypography.bodyMedium.fontSize)
+          .fontColor(colors(this.isDark).onSurface)
+          .width('100%')
+          .padding({ top: 4, bottom: 4 });
+        Slider({
+          value: this.nodeSliderStart,
+          min: 1,
+          max: maxStd,
+          step: 1,
+          style: SliderStyle.OutSet
+        })
+          .width('100%')
+          .selectedColor(colors(this.isDark).primary)
+          .blockColor(colors(this.isDark).primary)
+          .trackColor(colors(this.isDark).surfaceContainerHighest)
+          .onChange((value: number, mode: SliderChangeMode): void => {
+            const start: number = this.nodeSliderStart;
+            const end: number = this.nodeSliderEnd;
+            const next: number = Math.max(1, Math.min(Math.round(value), maxStd));
+            if (next >= end) {
+              this.applyNodeSlider(start, Math.max(next, end));
+            } else {
+              this.applyNodeSlider(next, end);
+            }
+            if (mode === SliderChangeMode.End) {
+              this.applyNodeSlider(this.nodeSliderStart, this.nodeSliderEnd);
             }
           });
-        }
-        .layoutWeight(1)
-        Column() {
-          Text($r('app.string.cmp_consecutive_count')).fontSize(11)
-            .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
-          OccurrenceStepper({
-            value: Math.max(1, Math.min(Number(this.step) || course.step, maxStd)),
-            min: 1, max: maxStd, isDark: this.isDark,
-            onValueChange: (v: number): void => {
-              this.step = String(v);
-            }
-          });
-        }
-        .layoutWeight(1)
       }
       .width('100%');
     } else {
       Row({ space: 12 }) {
         Column() {
-          Text($r('app.string.cmp_start_node')).fontSize(11)
+          Text($r('app.string.occurrence_node')).fontSize(11)
             .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
           TextInput({ text: this.node, placeholder: $r('app.string.settings_display_node') })
             .height(40).borderRadius(14)
@@ -709,7 +749,7 @@ export struct OccurrenceEditorSheet {
         }
         .layoutWeight(1)
         Column() {
-          Text($r('app.string.cmp_consecutive_count')).fontSize(11)
+          Text($r('app.string.occurrence_step')).fontSize(11)
             .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
           TextInput({ text: this.step, placeholder: $r('app.string.cmp_count_placeholder') })
             .height(40).borderRadius(14)
@@ -845,7 +885,7 @@ struct OccurrenceStepper {
         .fontWeight(FontWeight.Bold)
         .fontColor(colors(this.isDark).onSurface);
       Column() {
-        Image($r('sys.symbol.chevron_up'))
+        Image($r('app.media.ic_chevron_up'))
           .width(14)
           .height(14)
           .fillColor(colors(this.isDark).onSurfaceVariant)
@@ -856,7 +896,7 @@ struct OccurrenceStepper {
               }
             }
           });
-        Image($r('sys.symbol.chevron_down'))
+        Image($r('app.media.ic_chevron_down'))
           .width(14)
           .height(14)
           .fillColor(colors(this.isDark).onSurfaceVariant)

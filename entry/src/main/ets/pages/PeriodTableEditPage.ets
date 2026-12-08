@@ -21,123 +21,15 @@ import { TimeTableEntity, CourseEntity } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { TimeTableUtils } from '../utils/TimeTableUtils';
+import { validatePeriodRows, parseClockMinutes } from '../utils/TimeTableUtils';
 import { AppPrefs } from '../utils/AppPrefs';
-import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes } from '../theme/Theme';
 import { TimeSlotEditor } from '../components/TimeSlotEditor';
 import { CopyNameDialog } from '../components/CopyNameDialog';
 import { PeriodTableShareSheet } from '../components/PeriodTableShareSheet';
 import { PeriodTableExport } from '../parser/SleepyNativeExporter';
 import { isTableNameTaken, suggestUniqueName } from './PeriodTablesPage';
-
-/**
- * 校验结果 — 等同 Android TimeTableUtils.PeriodValidationResult。
- * kind: 'valid' | 'empty' | 'invalidFormat' | 'endBeforeStart' | 'duplicateNode' | 'overlap'
- */
-export class PeriodValidationResult {
-  kind: string = 'valid';
-  node: number = 0;
-  rawStart: string = '';
-  rawEnd: string = '';
-  prevNode: number = 0;
-  prevEnd: string = '';
-  nextNode: number = 0;
-  nextStart: string = '';
-
-  constructor(kind: string = 'valid') {
-    this.kind = kind;
-  }
-
-  /**
-   * 错误文案 — 照抄 Android PeriodValidationResult.errorMessage 的中文兜底分支
-   * 文案经传入的 Context 取本地化资源(类内无组件上下文)
-   */
-  errorMessage(ctx: Context): string {
-    if (this.kind === 'empty') {
-      return ctx.resourceManager.getStringByNameSync('period_validation_empty');
-    }
-    if (this.kind === 'invalidFormat') {
-      return ctx.resourceManager.getStringByNameSync('period_validation_invalid_format', this.node);
-    }
-    if (this.kind === 'endBeforeStart') {
-      return ctx.resourceManager.getStringByNameSync('period_validation_end_before_start', this.node, this.rawStart, this.rawEnd);
-    }
-    if (this.kind === 'duplicateNode') {
-      return ctx.resourceManager.getStringByNameSync('period_validation_duplicate_node', this.node);
-    }
-    if (this.kind === 'overlap') {
-      return ctx.resourceManager.getStringByNameSync('period_validation_overlap', this.prevNode, this.prevEnd, this.nextNode, this.nextStart);
-    }
-    return '';
-  }
-}
-
-/** HH:mm 解析成当天分钟数; 格式不合返回 -1 */
-function parseClock(raw: string): number {
-  const value = raw.trim();
-  const pattern: RegExp = new RegExp('^(?:[01]\\d|2[0-3]):[0-5]\\d$');
-  if (!pattern.test(value)) {
-    return -1;
-  }
-  const parts = value.split(':');
-  return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
-}
-
-/**
- * 校验节次行 — 身份、分钟钟点与时序, 不猜授课时长。
- * 等同 Android TimeTableUtils.validatePeriodRows。
- */
-export function validatePeriodRows(rows: TimeSlotRow[]): PeriodValidationResult {
-  if (rows.length === 0) {
-    return new PeriodValidationResult('empty');
-  }
-  const seen: Set<number> = new Set<number>();
-  const starts: number[] = [];
-  const ends: number[] = [];
-  const sortedNodes: number[] = [];
-  for (const row of rows) {
-    if (seen.has(row.node)) {
-      const dup = new PeriodValidationResult('duplicateNode');
-      dup.node = row.node;
-      return dup;
-    }
-    seen.add(row.node);
-    const start = parseClock(row.start);
-    const end = parseClock(row.end);
-    if (start < 0 || end < 0) {
-      const bad = new PeriodValidationResult('invalidFormat');
-      bad.node = row.node;
-      bad.rawStart = row.start;
-      bad.rawEnd = row.end;
-      return bad;
-    }
-    if (end <= start) {
-      const bad = new PeriodValidationResult('endBeforeStart');
-      bad.node = row.node;
-      bad.rawStart = row.start;
-      bad.rawEnd = row.end;
-      return bad;
-    }
-    starts.push(start);
-    ends.push(end);
-    sortedNodes.push(row.node);
-  }
-  // 按 node 升序做时序重叠检查 (等同 Android sortedBy { it.first.node })
-  const order: number[] = sortedNodes.map((_v: number, i: number): number => i);
-  order.sort((a: number, b: number): number => sortedNodes[a] - sortedNodes[b]);
-  for (let i = 0; i < order.length - 1; i++) {
-    const prev = order[i];
-    const next = order[i + 1];
-    if (starts[next] < ends[prev]) {
-      const conflict = new PeriodValidationResult('overlap');
-      conflict.prevNode = sortedNodes[prev];
-      conflict.prevEnd = rows[prev].end;
-      conflict.nextNode = sortedNodes[next];
-      conflict.nextStart = rows[next].start;
-      return conflict;
-    }
-  }
-  return new PeriodValidationResult('valid');
-}
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 
 /** 预览条目 — 一门课的旧时间 → 新时间 + 变化的节次编号 */
 export class PeriodCourseChange {
@@ -235,6 +127,7 @@ struct PeriodTableEditPage {
   @State copyName: string = '';
   /** 分享格式选择弹窗 — 对齐 Android PeriodTableEditScreen 的 showShareSheet */
   @State showShareSheet: boolean = false;
+  @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
 
@@ -244,6 +137,7 @@ struct PeriodTableEditPage {
   private periodTable: PeriodTableEntity | null = null;
   private allPeriodTables: PeriodTableEntity[] = [];
   private allTables: TimeTableEntity[] = [];
+  private scroller: Scroller = new Scroller();
 
   async aboutToAppear(): Promise<void> {
     try {
@@ -358,8 +252,8 @@ struct PeriodTableEditPage {
     const starts: number[] = [];
     const ends: number[] = [];
     for (const row of standard) {
-      const start = parseClock(row.start);
-      const end = parseClock(row.end);
+      const start = parseClockMinutes(row.start);
+      const end = parseClockMinutes(row.end);
       if (start < 0 || end < 0 || end <= start) {
         return null;
       }
@@ -649,152 +543,16 @@ struct PeriodTableEditPage {
   build() {
     Stack() {
       Column() {
-        // ── TopAppBar: 返回 + 标题 ──
-        Row() {
-          Image($r('sys.symbol.chevron_left'))
-            .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-            .onClick(() => router.back());
-          Text($r('app.string.edit_table_time_slots'))
-            .fontSize(18).fontWeight(FontWeight.Bold)
-            .fontColor(colors(this.isDark).onBackground)
-            .margin({ left: 8 });
-          Blank();
-          // 分享作息表 (原生格式 / JSON 二选一) — 对齐 Android PeriodTableEditScreen
-          // 顶栏 actions 里的 Share 图标 → showShareSheet
-          Image($r('sys.symbol.share'))
-            .width(22).height(22)
-            .fillColor(colors(this.isDark).onBackground)
-            .padding(6)
-            .onClick(() => { this.showShareSheet = true; });
-          // 复制按钮 (v1.0.56 T8: 复制先弹命名框, 确认后才落库)
-          Image($r('sys.symbol.square_on_square_fill'))
-            .width(22).height(22)
-            .fillColor(colors(this.isDark).onBackground)
-            .padding(6)
-            .onClick(() => { this.startCopy(); });
-        }.width('100%').padding(16);
-
-        Scroll() {
-          Column({ space: 14 }) {
-            Row().height(2);
-
-            // ── 名称输入框 ──
-            Column() {
-              Text($r('app.string.period_table_name_label'))
-                .fontSize(12)
-                .fontColor(colors(this.isDark).onSurfaceVariant)
-                .width('100%')
-                .margin({ bottom: 6 });
-
-              TextInput({ text: this.name, placeholder: $r('app.string.period_table_name_label') })
-                .fontSize(15)
-                .fontColor(colors(this.isDark).onSurface)
-                .placeholderColor(colors(this.isDark).onSurfaceVariant)
-                .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-                .borderRadius(18)
-                .border({
-                  width: 1,
-                  color: this.nameTaken() ? colors(this.isDark).error : '#00000000'
-                })
-                .padding(16)
-                .width('100%')
-                .onChange((value: string) => { this.name = value; });
-
-              if (this.nameTaken()) {
-                Text($r('app.string.period_table_name_taken'))
-                  .fontSize(12)
-                  .fontColor(colors(this.isDark).error)
-                  .width('100%')
-                  .margin({ top: 6 });
-              }
-            }
-            .width('100%')
-            .padding(16)
-            .borderRadius(22)
-            .backgroundColor(colors(this.isDark).surfaceContainer);
-
-            // ── 节次时间表 (可折叠) ──
-            Column() {
-              Row() {
-                Column() {
-                  Text($r('app.string.edit_table_time_slots'))
-                    .fontSize(16).fontWeight(FontWeight.Medium)
-                    .fontColor(colors(this.isDark).onSurface);
-                  Text(getContext(this).resourceManager.getStringSync($r('app.string.pg_period_slots_toggle', this.slotRows.length,
-                    this.timeSlotsExpanded
-                      ? getContext(this).resourceManager.getStringSync($r('app.string.collapse'))
-                      : getContext(this).resourceManager.getStringSync($r('app.string.expand')))))
-                    .fontSize(12)
-                    .fontColor(colors(this.isDark).onSurfaceVariant);
-                }.alignItems(HorizontalAlign.Start).layoutWeight(1);
-
-                Text(this.timeSlotsExpanded ? '▲' : '▼')
-                  .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
-              }
-              .width('100%')
-              .padding(16)
-              .onClick(() => { this.timeSlotsExpanded = !this.timeSlotsExpanded; });
-
-              if (this.timeSlotsExpanded) {
-                Column() {
-                  TimeSlotEditor({
-                    rows: $slotRows,
-                    smartConfig: this.smartConfig,
-                    isDark: this.isDark,
-                    onRowsChange: (rows: TimeSlotRow[]) => { this.onRowsChange(rows); },
-                    onSmartConfigChange: (config: SmartPeriodConfig) => { this.onSmartConfigChange(config); }
-                  });
-                }
-                .padding({ left: 16, right: 16, bottom: 16 });
-              }
-            }
-            .width('100%')
-            .borderRadius(22)
-            .backgroundColor(colors(this.isDark).surfaceContainer);
-
-            if (this.error) {
-              Text(this.error)
-                .fontSize(13)
-                .fontColor(colors(this.isDark).error)
-                .padding({ left: 4 });
-            }
-
-            // ── 保存按钮 ──
-            Row() {
-              Image($r('sys.symbol.checkmark'))
-                .width(18).height(18).fillColor(colors(this.isDark).onPrimary);
-              Text($r('app.string.edit_table_save'))
-                .fontSize(15).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Medium);
-            }
-            .width('100%').height(52)
-            .justifyContent(FlexAlign.Center)
-            .borderRadius(18)
-            .backgroundColor(this.saving
-              ? colors(this.isDark).surfaceContainerHigh
-              : colors(this.isDark).primary)
-            .onClick(() => { this.prepareSave(); });
-
-            // ── 删除按钮 (v1.0.56 T7: 删除入口在编辑页底部) ──
-            if (!this.isNew) {
-              Row() {
-                Image($r('sys.symbol.trash'))
-                  .width(18).height(18).fillColor(colors(this.isDark).onErrorContainer);
-                Text($r('app.string.period_table_delete_confirm'))
-                  .fontSize(15).fontColor(colors(this.isDark).onErrorContainer).fontWeight(FontWeight.Medium);
-              }
-              .width('100%').height(48)
-              .justifyContent(FlexAlign.Center)
-              .borderRadius(18)
-              .backgroundColor(colors(this.isDark).errorContainer)
-              .onClick(() => { this.showDeleteConfirm = true; });
-            }
-
-            Row().height(28);
-          }.width('100%').padding({ left: 16, right: 16 });
-        }
-        .layoutWeight(1).scrollBar(BarState.Off);
+        SleepySubpageScaffold({
+          title: $r('app.string.period_tables_title'),
+          onBack: (): void => { router.back(); },
+          contentOffsetY: this.scrollY,
+          content: (): void => { this.PageBody(); },
+          actions: (): void => { this.TopBarActions(); }
+        })
       }
-      .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+      .width('100%')
+      .height('100%');
 
       // ── 保存前预览确认弹窗 (§9 决策 3) ──
       if (this.pendingPreview !== null) {
@@ -833,6 +591,158 @@ struct PeriodTableEditPage {
         onDismiss: () => { this.showShareSheet = false; }
       });
     }
+  }
+
+  // ── 顶栏动作按钮 — 分享 / 复制 (对齐 Android PeriodTableEditScreen 顶栏 actions) ──
+  @Builder
+  TopBarActions() {
+    // 分享作息表 (原生格式 / JSON 二选一) — 对齐 Android PeriodTableEditScreen
+    // 顶栏 actions 里的 Share 图标 → showShareSheet
+    Image($r('app.media.ic_share'))
+      .width(48).height(48)
+      .fillColor(colors(this.isDark).onBackground)
+      .padding(12)
+      .accessibilityText($r('app.string.period_table_share_sheet_title'))
+      .onClick(() => { this.showShareSheet = true; });
+    // 复制按钮 (v1.0.56 T8: 复制先弹命名框, 确认后才落库)
+    Image($r('app.media.ic_content_copy'))
+      .width(48).height(48)
+      .fillColor(colors(this.isDark).onBackground)
+      .padding(12)
+      .accessibilityText($r('app.string.period_table_copy'))
+      .onClick(() => { this.startCopy(); });
+  }
+
+  @Builder
+  PageBody() {
+    Scroll(this.scroller) {
+          Column({ space: 12 }) {
+            // ── 名称输入框 ──
+            Column() {
+              Text($r('app.string.period_table_name_label'))
+                .fontSize(12)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%')
+                .margin({ bottom: 6 });
+
+              TextInput({ text: this.name, placeholder: $r('app.string.period_table_name_label') })
+                .fontSize(15)
+                .fontColor(colors(this.isDark).onSurface)
+                .placeholderColor(colors(this.isDark).onSurfaceVariant)
+                .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+                .borderRadius(SleepyShapes.medium)
+                .border({
+                  width: 1,
+                  color: this.nameTaken() ? colors(this.isDark).error : '#00000000'
+                })
+                .padding(16)
+                .width('100%')
+                .onChange((value: string) => { this.name = value; });
+
+              if (this.nameTaken()) {
+                Text($r('app.string.period_table_name_taken'))
+                  .fontSize(12)
+                  .fontColor(colors(this.isDark).error)
+                  .width('100%')
+                  .margin({ top: 6 });
+              }
+            }
+            .width('100%')
+            .padding(16)
+            .borderRadius(SleepyShapes.extraLarge)
+            .backgroundColor(colors(this.isDark).surfaceContainer);
+
+            // ── 节次时间表 (可折叠) ──
+            Column() {
+              Row() {
+                Column() {
+                  Text($r('app.string.edit_table_time_slots'))
+                    .fontSize(14).fontWeight(600)
+                    .fontColor(colors(this.isDark).onSurface);
+                  Text(getContext(this).resourceManager.getStringSync($r('app.string.pg_period_slots_toggle', this.slotRows.length,
+                    this.timeSlotsExpanded
+                      ? getContext(this).resourceManager.getStringSync($r('app.string.collapse'))
+                      : getContext(this).resourceManager.getStringSync($r('app.string.expand')))))
+                    .fontSize(12)
+                    .fontColor(colors(this.isDark).onSurfaceVariant);
+                }.alignItems(HorizontalAlign.Start).layoutWeight(1);
+
+                if (this.timeSlotsExpanded) {
+                  Image($r('app.media.ic_chevron_up'))
+                    .width(20).height(20)
+                    .fillColor(colors(this.isDark).onSurfaceVariant);
+                } else {
+                  Image($r('app.media.ic_chevron_down'))
+                    .width(20).height(20)
+                    .fillColor(colors(this.isDark).onSurfaceVariant);
+                }
+              }
+              .width('100%')
+              .padding(16)
+              .onClick(() => { this.timeSlotsExpanded = !this.timeSlotsExpanded; });
+
+              if (this.timeSlotsExpanded) {
+                Column() {
+                  TimeSlotEditor({
+                    rows: $slotRows,
+                    smartConfig: this.smartConfig,
+                    isDark: this.isDark,
+                    onRowsChange: (rows: TimeSlotRow[]) => { this.onRowsChange(rows); },
+                    onSmartConfigChange: (config: SmartPeriodConfig) => { this.onSmartConfigChange(config); }
+                  });
+                }
+                .padding({ left: 16, right: 16, bottom: 16 });
+              }
+            }
+            .width('100%')
+            .borderRadius(SleepyShapes.extraLarge)
+            .backgroundColor(colors(this.isDark).surfaceContainer);
+
+            if (this.error) {
+              Text(this.error)
+                .fontSize(14)
+                .fontColor(colors(this.isDark).error)
+                .padding({ left: 4 });
+            }
+
+            // ── 保存按钮 ──
+            Row({ space: 8 }) {
+              Image($r('app.media.ic_check'))
+                .width(24).height(24).fillColor(colors(this.isDark).onPrimary);
+              Text($r('app.string.edit_table_save'))
+                .fontSize(14).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Medium);
+            }
+            .width('100%').height(48)
+            .justifyContent(FlexAlign.Center)
+            .borderRadius(SleepyShapes.large)
+            .backgroundColor(this.saving
+              ? colors(this.isDark).surfaceContainerHigh
+              : colors(this.isDark).primary)
+            .onClick(() => { this.prepareSave(); });
+
+            // ── 删除按钮 (v1.0.56 T7: 删除入口在编辑页底部) ──
+            if (!this.isNew) {
+              Row({ space: 8 }) {
+                Image($r('app.media.ic_delete'))
+                  .width(24).height(24).fillColor(colors(this.isDark).onErrorContainer);
+                Text($r('app.string.period_table_delete_confirm'))
+                  .fontSize(14).fontColor(colors(this.isDark).onErrorContainer).fontWeight(FontWeight.Medium);
+              }
+              .width('100%').height(48)
+              .justifyContent(FlexAlign.Center)
+              .borderRadius(SleepyShapes.large)
+              .backgroundColor(colors(this.isDark).errorContainer)
+              .onClick(() => { this.showDeleteConfirm = true; });
+            }
+
+          }.width('100%').padding({ left: 16, right: 16, top: 16, bottom: 28 });
+        }
+    .width('100%')
+    .height('100%')
+    .scrollBar(BarState.Off)
+    .onDidScroll((): void => {
+      this.scrollY = this.scroller.currentOffset().yOffset;
+    });
   }
 
   // ── 分享用的作息表导出模型 (当前编辑中的这份, 未保存的改动也在内) ──

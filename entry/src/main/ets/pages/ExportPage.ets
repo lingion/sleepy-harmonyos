@@ -6,7 +6,7 @@
  * 保留:
  *   - 选表(课表 / 独立作息表)
  *   - Sleepy 原生格式文件导出(sleepy-v1 文本, 走 parser/SleepyNativeExporter.ets)
- *   - 分享文本 = sleepy-v1 分享文本(复制到剪贴板, Android #180 同口径)
+ *   - 分享文本 = sleepy-v1 分享文本(系统分享面板, 失败回退剪贴板)
  *   - WakeUp 兼容 JSON 文件导出
  *   - ICS 日历文件导出
  *   - 作息表单独导出(原生分享文本 / JSON 文件)
@@ -22,19 +22,35 @@ import { router, promptAction } from '@kit.ArkUI';
 import { common, abilityAccessCtrl } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { picker, fileIo } from '@kit.CoreFileKit';
+import { systemShare } from '@kit.ShareKit';
+import { uniformTypeDescriptor } from '@kit.ArkData';
 import { AppPrefs } from '../utils/AppPrefs';
-import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import {
+  SleepyShapes,
+  SleepyThemeContext,
+  colors,
+  STORAGE_KEY_IS_DARK,
+  STORAGE_KEY_THEME
+} from '../theme/Theme';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { PeriodTableEntity } from '../model/PeriodTableData';
 import { CalendarImportDialog } from '../components/CalendarImportDialog';
 import {
+  SettingsGroupedList,
+  SettingsLayout,
+  SettingsListRow,
+  SettingsSectionTitle
+} from '../components/SettingsLayout';
+import {
   CALENDAR_PERMISSIONS,
   SystemCalendarManager,
   hasCalendarPermissions
 } from '../utils/SystemCalendarManager';
 import { exportWakeUpJson, exportIcs } from '../parser/ScheduleExporter';
+import { getHolidayTransfers } from '../utils/AppPrefs';
 import {
   exportNativeFile,
   exportNativeShareText,
@@ -42,12 +58,12 @@ import {
   exportPeriodTableShareText,
   PeriodTableExport as PeriodTableExportModel
 } from '../parser/SleepyNativeExporter';
-
-/** 导出目标类型 */
-enum ExportTargetKind {
-  TIMETABLE = 0,
-  PERIOD_TABLE = 1
-}
+import { encodeScheduleLink } from '../parser/SleepyShareLinkCodec';
+import {
+  buildXiaoaiPresetData,
+  xiaoaiDeepLink,
+  XiaoaiMissingPeriodTimeException
+} from '../parser/XiaoaiPresetData';
 
 /** 两位补零 */
 function pad2(n: number): string {
@@ -94,16 +110,24 @@ struct ExportPage {
   @State periodTables: PeriodTableEntity[] = [];
   @State selectedPeriodTableId: number = 0;
   @State courses: CourseEntity[] = [];
-  @State courseCount: number = 0;
-  @State targetKind: ExportTargetKind = ExportTargetKind.TIMETABLE;
   @State loaded: boolean = false;
   @State errorMessage: string = '';
   /** 是否显示"添加到系统日历"配置弹窗 */
   @State showCalendarImport: boolean = false;
+  /** 是否显示课表/作息表展开框 — 对齐 Android showTablePicker */
+  @State showTablePicker: boolean = false;
+  /** 切换目标课表后课程尚未读完 — 对齐 Android loadedCourses == null 的副标题 */
+  @State calendarCoursesPending: boolean = false;
+  /** 当前默认课表 id — 选表框徽标, 导出选择不修改它 */
+  @State currentScheduleId: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
 
   private repo: ScheduleRepository | null = null;
+  /** 内容区滚动偏移 — 驱动 SleepySubpageScaffold 顶栏滚动变色 (对应 Android nestedScroll 接线) */
+  @State scrollY: number = 0;
+  /** 内容区 Scroller — 在 onDidScroll 中回填 scrollY, 对齐已迁移子页惯例 */
+  private scroller: Scroller = new Scroller();
 
   async aboutToAppear(): Promise<void> {
     try {
@@ -118,10 +142,8 @@ struct ExportPage {
       const first: TimeTableEntity | undefined = def ?? this.tables[0];
       if (first !== undefined) {
         this.selectedTableId = first.id;
+        this.currentScheduleId = first.id;
         await this.loadCourses();
-      }
-      if (this.periodTables.length > 0) {
-        this.selectedPeriodTableId = this.periodTables[0].id;
       }
       this.loaded = true;
     } catch (e) {
@@ -133,11 +155,11 @@ struct ExportPage {
   private async loadCourses(): Promise<void> {
     if (!this.repo || this.selectedTableId === 0) {
       this.courses = [];
-      this.courseCount = 0;
+      this.calendarCoursesPending = false;
       return;
     }
     this.courses = await this.repo.getCourses(this.selectedTableId);
-    this.courseCount = new Set(this.courses.map((c: CourseEntity) => c.courseName)).size;
+    this.calendarCoursesPending = false;
   }
 
   private currentTable(): TimeTableEntity | null {
@@ -152,6 +174,58 @@ struct ExportPage {
     return hit ?? null;
   }
 
+  private currentBoundPeriodTable(): PeriodTableEntity | null {
+    const table: TimeTableEntity | null = this.currentTable();
+    const boundId: number | null | undefined = table?.periodTableId;
+    if (boundId === null || boundId === undefined || boundId === 0) {
+      return null;
+    }
+    const hit: PeriodTableEntity | undefined =
+      this.periodTables.find((p: PeriodTableEntity) => p.id === boundId);
+    return hit ?? null;
+  }
+
+  private toastResource(resource: Resource): void {
+    promptAction.showToast({
+      message: getContext(this).resourceManager.getStringSync(resource)
+    });
+  }
+
+  private xiaoaiErrorMessage(error: Object): Resource {
+    if (error instanceof XiaoaiMissingPeriodTimeException) {
+      return $r('app.string.export_xiaoai_missing_period_time',
+        error.courseName, error.period);
+    }
+    return $r('app.string.export_xiaoai_invalid');
+  }
+
+  private async launchXiaoaiImport(): Promise<void> {
+    const table: TimeTableEntity | null = this.currentTable();
+    if (table === null || this.courses.length === 0) {
+      this.toastResource($r('app.string.export_xiaoai_empty'));
+      return;
+    }
+    try {
+      const presetData: string =
+        buildXiaoaiPresetData(table, this.courses, this.currentBoundPeriodTable());
+      const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+      await ctx.startAbility({
+        action: 'ohos.want.action.viewData',
+        entities: ['entity.system.default'],
+        uri: xiaoaiDeepLink(presetData)
+      });
+      this.toastResource($r('app.string.export_xiaoai_launched'));
+  } catch (error) {
+      const caught: Object = error as Object;
+      console.error('ExportPage: launch xiaoai failed', caught);
+      if (`${error}`.indexOf('not found') >= 0) {
+        this.toastResource($r('app.string.export_xiaoai_not_installed'));
+        return;
+      }
+      this.toastResource(this.xiaoaiErrorMessage(caught));
+    }
+  }
+
   private currentTableName(): string {
     const table: TimeTableEntity | null = this.currentTable();
     return table === null ? '' : table.name;
@@ -164,15 +238,20 @@ struct ExportPage {
 
   private selectTable(id: number): void {
     this.selectedTableId = id;
+    this.calendarCoursesPending = true;
     this.loadCourses();
   }
 
   private selectPeriodTable(id: number): void {
+    this.selectedTableId = 0;
     this.selectedPeriodTableId = id;
+    this.courses = [];
   }
 
-  private switchTarget(kind: ExportTargetKind): void {
-    this.targetKind = kind;
+  /** 选回课表 — 清空作息表选择, 恢复课表模式 */
+  private selectTimetable(id: number): void {
+    this.selectedPeriodTableId = 0;
+    this.selectTable(id);
   }
 
   // ── 系统日历导入 ────────────────────────────────────────────────
@@ -224,26 +303,40 @@ struct ExportPage {
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
       fileIo.writeSync(file.fd, content);
       fileIo.closeSync(file.fd);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_saved_file', fileName)) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.export_saved_to', fileName)) });
     } catch (e) {
       console.error('ExportPage: saveExportFile failed', e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_save_failed')) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.export_failed')) });
     }
   }
 
   /**
-   * 分享文本 = 复制到系统剪贴板。
-   * 鸿蒙端没有"直接把文本丢给系统分享面板"的通用 API(pasteboard 才是标准路径),
-   * 所以这里如实提示"已复制到剪贴板", 不谎称已调起分享面板。
+   * 分享文本 — 对齐 Android shareText: 调起系统分享面板并在返回后提示。
+   * ShareKit 不可用(旧系统/非 HMS 设备)时回退复制到剪贴板, 不谎称已调起面板。
    */
-  private copyExportText(content: string): void {
+  private async copyExportText(content: string): Promise<void> {
     try {
-      const data: pasteboard.PasteData = pasteboard.createPlainTextData(content);
-      pasteboard.getSystemPasteboard().setData(data);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_copied_to_clipboard')) });
+      const record: systemShare.SharedRecord = {
+        utd: uniformTypeDescriptor.UniformDataType.PLAIN_TEXT,
+        content: content
+      };
+      const data: systemShare.SharedData = new systemShare.SharedData(record);
+      const controller: systemShare.ShareController = new systemShare.ShareController(data);
+      await controller.show(getContext(this) as common.UIAbilityContext, {
+        selectionMode: systemShare.SelectionMode.SINGLE,
+        previewMode: systemShare.SharePreviewMode.DEFAULT
+      });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.export_copied_hint')) });
     } catch (e) {
-      console.error('ExportPage: copyExportText failed', e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_copy_failed')) });
+      console.error('ExportPage: system share failed, falling back to clipboard', e);
+      try {
+        const data: pasteboard.PasteData = pasteboard.createPlainTextData(content);
+        pasteboard.getSystemPasteboard().setData(data);
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_copied_to_clipboard')) });
+      } catch (inner) {
+        console.error('ExportPage: copyExportText failed', inner);
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_copy_failed')) });
+      }
     }
   }
 
@@ -268,6 +361,31 @@ struct ExportPage {
     this.copyExportText(content);
   }
 
+  private async doShareWebLink(): Promise<void> {
+    const table: TimeTableEntity | null = this.currentTable();
+    if (table === null) {
+      return;
+    }
+    try {
+      let boundPeriod: PeriodTableExportModel | null = null;
+      if (table.periodTableId !== null) {
+        const hit: PeriodTableEntity | undefined =
+          this.periodTables.find((pt: PeriodTableEntity) => pt.id === table.periodTableId);
+        if (hit !== undefined) {
+          boundPeriod = new PeriodTableExportModel(hit.id, hit.name, hit.nodesPerDay, hit.timeJson);
+        }
+      }
+      const link: string = await encodeScheduleLink(
+        table.name, table.startDate, table.maxWeek, table.nodesPerDay,
+        table.timeJson, this.courses, boundPeriod
+      );
+      this.copyExportText(link);
+    } catch (e) {
+      console.error('ExportPage: shareWebLink failed', e);
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_copy_failed')) });
+    }
+  }
+
   private async doExportWakeUpFile(): Promise<void> {
     const table: TimeTableEntity | null = this.currentTable();
     if (table === null) return;
@@ -279,7 +397,8 @@ struct ExportPage {
     const table: TimeTableEntity | null = this.currentTable();
     if (table === null) return;
     const fileName: string = `sleepy_${safeFileName(table.name)}_${exportStamp()}.ics`;
-    await this.saveExportFile(fileName, exportIcs(table, this.courses));
+    await this.saveExportFile(fileName,
+      exportIcs(table, this.courses, getHolidayTransfers(getContext(this), table.id)));
   }
 
   private buildPeriodExport(): PeriodTableExportModel | null {
@@ -306,214 +425,237 @@ struct ExportPage {
   // ── UI ──────────────────────────────────────────────────────────────
 
   build() {
-    Column() {
-      Row() {
-        Image($r('sys.symbol.chevron_left'))
-          .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-          .onClick(() => router.back());
-        Text($r('app.string.pg_export_title_short'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 });
-      }.width('100%').padding(16);
+    Stack() {
+      Column() {
+        SleepySubpageScaffold({
+          title: $r('app.string.export_title'),
+          onBack: (): void => { router.back(); },
+          contentOffsetY: this.scrollY,
+          content: (): void => { this.PageBody(); }
+        })
+      }
+      .width('100%').height('100%');
 
-      if (!this.loaded) {
-        Column() {
-          Text($r('app.string.pg_loading')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
-        }
-        .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
-      } else if (this.tables.length === 0 && this.periodTables.length === 0) {
-        Column() {
-          Text($r('app.string.export_no_table')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
-        }
-        .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
-      } else {
-        Scroll() {
-          Column({ space: 12 }) {
-            if (this.errorMessage.length > 0) {
-              Text(this.errorMessage).fontSize(13)
-                .fontColor(colors(this.isDark).onErrorContainer).padding(12).width('100%')
-                .borderRadius(16).backgroundColor(colors(this.isDark).errorContainer);
-            }
-
-            Column() {
-              Text($r('app.string.pg_export_target')).fontSize(15).fontWeight(FontWeight.Bold)
-                .fontColor(colors(this.isDark).onSurface);
-              if (this.tables.length > 0) {
-                this.TargetOption($r('app.string.pg_target_table'), $r('app.string.pg_target_table_sub'),
-                  this.targetKind === ExportTargetKind.TIMETABLE, () => {
-                    this.switchTarget(ExportTargetKind.TIMETABLE);
-                  });
-              }
-              if (this.periodTables.length > 0) {
-                this.TargetOption($r('app.string.edit_table_time_slots'), $r('app.string.pg_target_period_sub'),
-                  this.targetKind === ExportTargetKind.PERIOD_TABLE, () => {
-                    this.switchTarget(ExportTargetKind.PERIOD_TABLE);
-                  });
-              }
-            }.width('100%').padding(16).borderRadius(20)
-             .backgroundColor(colors(this.isDark).surfaceContainer);
-
-            if (this.targetKind === ExportTargetKind.TIMETABLE) {
-              this.TimetableSection();
-            } else {
-              this.PeriodTableSection();
-            }
-          }
-          .width('100%').padding({ left: 16, right: 16, bottom: 32 });
-        }
-        .layoutWeight(1).width('100%').scrollBar(BarState.Off);
+      // ── 课表/作息表展开框 ──
+      if (this.showTablePicker) {
+        this.TablePickerDialog();
       }
 
       // ── 添加到系统日历 配置弹窗 ──
-      if (this.showCalendarImport) {
+      if (this.showCalendarImport && this.currentTable() !== null) {
         CalendarImportDialog({
-          table: this.currentTable() ?? new TimeTableEntity(),
+          table: this.currentTable() as TimeTableEntity,
           courses: this.courses,
           isDark: this.isDark,
           onDismiss: () => { this.showCalendarImport = false; }
         });
       }
     }
-    .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+    .width('100%').height('100%');
+  }
+
+  @Builder
+  PageBody() {
+    if (!this.loaded) {
+      Column() {
+        Text($r('app.string.pg_loading')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+      }
+      .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
+    } else if (this.tables.length === 0 && this.periodTables.length === 0) {
+      Column() {
+        Text($r('app.string.export_no_table')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+      }
+      .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
+    } else {
+      Scroll(this.scroller) {
+        Column({ space: 12 }) {
+          if (this.errorMessage.length > 0) {
+            Text(this.errorMessage).fontSize(13)
+              .fontColor(colors(this.isDark).onErrorContainer).padding(12).width('100%')
+              .borderRadius(16).backgroundColor(colors(this.isDark).errorContainer);
+          }
+
+          this.InfoCard();
+
+          if (this.selectedPeriodTableId > 0) {
+            this.PeriodTableSection();
+          } else if (this.currentTable() !== null) {
+            this.TimetableSection();
+          }
+        }
+        .width('100%').padding({ left: 16, right: 16, top: 16, bottom: 16 });
+      }
+      .layoutWeight(1).width('100%').scrollBar(BarState.Off)
+      .onDidScroll((): void => {
+        this.scrollY = this.scroller.currentOffset().yOffset;
+      });
+    }
+  }
+
+  @Builder InfoCard() {
+    Column() {
+      Row() {
+        Text(this.selectedPeriodTableId > 0
+          ? (this.currentPeriodTable()?.name ?? '')
+          : this.currentTableName())
+          .fontSize(16).fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onPrimaryContainer)
+          .layoutWeight(1);
+        Image($r('app.media.ic_expand_more')).width(24).height(24)
+          .fillColor(colors(this.isDark).onPrimaryContainer);
+      }.width('100%').alignItems(VerticalAlign.Center);
+      Text(this.selectedPeriodTableId > 0
+        ? getContext(this).resourceManager.getStringSync($r('app.string.period_tables_title')) + ' · ' +
+          getContext(this).resourceManager.getStringSync($r('app.string.period_table_nodes_count'),
+            this.currentPeriodTable()?.nodesPerDay ?? 0)
+        : getContext(this).resourceManager.getStringSync($r('app.string.export_course_count'), this.courses.length) + ' · ' +
+          getContext(this).resourceManager.getStringSync($r('app.string.export_start_date'), this.currentTableStartDate()))
+        .fontSize(14).fontColor(colors(this.isDark).onPrimaryContainer)
+        .margin({ top: 4 });
+    }
+    .width('100%').padding(20).borderRadius(SleepyShapes.large)
+    .backgroundColor(colors(this.isDark).primaryContainer)
+    .alignItems(HorizontalAlign.Start)
+    .onClick((): void => { this.showTablePicker = true; });
   }
 
   @Builder TimetableSection() {
-    Column({ space: 12 }) {
-      Column() {
-        Text($r('app.string.pg_pick_table')).fontSize(15).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface);
-        ForEach(this.tables, (table: TimeTableEntity) => {
-          Row() {
-            Column() {
-              Text(table.name).fontSize(15)
-                .fontColor(this.selectedTableId === table.id
-                  ? colors(this.isDark).primary : colors(this.isDark).onSurface);
-              Text(table.isDefault ? $r('app.string.pg_default_table_badge') : $r('app.string.export_start_date', table.startDate))
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
-            }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-            if (this.selectedTableId === table.id) {
-              Text('✓').fontSize(16).fontColor(colors(this.isDark).primary).fontWeight(FontWeight.Bold);
-            }
-          }.width('100%').padding({ top: 10, bottom: 10, left: 4, right: 4 })
-           .onClick(() => { this.selectTable(table.id); });
-        }, (table: TimeTableEntity) => `table-${table.id}`);
-      }.width('100%').padding(16).borderRadius(20)
-       .backgroundColor(colors(this.isDark).surfaceContainer);
-
-      Column() {
-        Text(this.currentTableName())
-          .fontSize(16).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onPrimaryContainer);
-        Text($r('app.string.pg_course_count_start', this.courseCount, this.currentTableStartDate()))
-          .fontSize(14).fontColor(colors(this.isDark).onPrimaryContainer)
-          .margin({ top: 4 });
-      }.width('100%').padding(20).borderRadius(20)
-       .backgroundColor(colors(this.isDark).primaryContainer)
-       .alignItems(HorizontalAlign.Start);
-
-      Column() {
-        this.ExportItem('code', $r('app.string.pg_native_file_title'),
-          $r('app.string.pg_native_file_sub'), () => {
-            this.doExportNativeFile();
-          });
-        Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.5);
-        this.ExportItem('code', $r('app.string.export_json_title'),
-          $r('app.string.pg_wakeup_json_sub'), () => {
-            this.doExportWakeUpFile();
-          });
-        Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.5);
-        this.ExportItem('share', $r('app.string.export_share_title'),
-          $r('app.string.export_share_subtitle'), () => {
-            this.doShareNativeText();
-          });
-        Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.5);
-        this.ExportItem('calendar', $r('app.string.export_ics_title'),
-          $r('app.string.pg_ics_sub'), () => {
-            this.doExportIcsFile();
-          });
-        Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.5);
-        this.ExportItem('calendar', $r('app.string.calendar_import_title'),
-          $r('app.string.calendar_import_subtitle'), () => {
-            this.openCalendarImport();
-          });
-      }
-      .width('100%').borderRadius(20)
-      .backgroundColor(colors(this.isDark).surfaceContainer);
+    Column({ space: SettingsLayout.sectionSpacing() }) {
+      Column({ space: SettingsLayout.headerGap }) {
+        SettingsSectionTitle({ title: $r('app.string.settings_export_sharing') });
+        SettingsGroupedList() {
+          this.ExportItem('link', $r('app.string.export_web_link_title'),
+            $r('app.string.export_web_link_subtitle'), false, (): void => { this.doShareWebLink(); });
+          this.ExportItem('star', $r('app.string.settings_export_native_file_title'),
+            $r('app.string.settings_export_native_file_sub'), true, (): void => { this.doExportNativeFile(); });
+          this.ExportItem('share', $r('app.string.export_share_title'),
+            $r('app.string.export_share_subtitle'), true, (): void => { this.doShareNativeText(); });
+          this.ExportItem('code', $r('app.string.export_json_title'),
+            $r('app.string.export_json_subtitle'), true, (): void => { this.doExportWakeUpFile(); });
+        }
+      }.width('100%');
+      Column({ space: SettingsLayout.headerGap }) {
+        SettingsSectionTitle({ title: $r('app.string.settings_export_calendar_assistants') });
+        SettingsGroupedList() {
+          this.ExportItem('calendar', $r('app.string.calendar_import_title'),
+            this.calendarCoursesPending && this.selectedTableId !== this.currentScheduleId
+              ? $r('app.string.calendar_import_loading') : $r('app.string.calendar_import_subtitle'),
+            false, (): void => { this.openCalendarImport(); });
+          this.ExportItem('calendar', $r('app.string.export_ics_title'),
+            $r('app.string.export_ics_subtitle'), true, (): void => { this.doExportIcsFile(); });
+          this.ExportItem('smart_toy', $r('app.string.export_xiaoai_title'),
+            $r('app.string.export_xiaoai_subtitle'), true, (): void => {
+              this.launchXiaoaiImport();
+            });
+        }
+      }.width('100%');
     }.width('100%');
   }
 
   @Builder PeriodTableSection() {
-    Column({ space: 12 }) {
-      Column() {
-        Text($r('app.string.pg_pick_period_table')).fontSize(15).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface);
-        ForEach(this.periodTables, (pt: PeriodTableEntity) => {
-          Row() {
-            Column() {
-              Text(pt.name).fontSize(15)
-                .fontColor(this.selectedPeriodTableId === pt.id
-                  ? colors(this.isDark).primary : colors(this.isDark).onSurface);
-              Text($r('app.string.period_table_nodes_count', pt.nodesPerDay)).fontSize(12)
-                .fontColor(colors(this.isDark).onSurfaceVariant);
-            }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-            if (this.selectedPeriodTableId === pt.id) {
-              Text('✓').fontSize(16).fontColor(colors(this.isDark).primary).fontWeight(FontWeight.Bold);
-            }
-          }.width('100%').padding({ top: 10, bottom: 10, left: 4, right: 4 })
-           .onClick(() => { this.selectPeriodTable(pt.id); });
-        }, (pt: PeriodTableEntity) => `pt-${pt.id}`);
-      }.width('100%').padding(16).borderRadius(20)
-       .backgroundColor(colors(this.isDark).surfaceContainer);
-
-      Column() {
-        this.ExportItem('share', $r('app.string.pg_period_share_text'), $r('app.string.pg_period_share_text_sub'), () => {
-          this.doSharePeriodText();
-        });
-        Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.5);
-        this.ExportItem('code', $r('app.string.pg_period_json'), $r('app.string.pg_period_json_sub'), () => {
-          this.doExportPeriodJson();
-        });
+    Column() {
+      SettingsGroupedList() {
+        this.ExportItem('star', $r('app.string.period_table_share_native_title'),
+          $r('app.string.period_table_share_native_sub'), false, (): void => { this.doSharePeriodText(); });
+        this.ExportItem('code', $r('app.string.period_table_share_json_title'),
+          $r('app.string.period_table_share_json_sub'), true, (): void => { this.doExportPeriodJson(); });
       }
-      .width('100%').borderRadius(20)
-      .backgroundColor(colors(this.isDark).surfaceContainer);
-    }.width('100%');
+    }
   }
 
-  @Builder TargetOption(label: ResourceStr, subtitle: ResourceStr, selected: boolean, onClick: () => void) {
-    Row() {
+  @Builder TablePickerDialog() {
+    Column() {
       Column() {
-        Text(label).fontSize(15)
-          .fontColor(selected ? colors(this.isDark).primary : colors(this.isDark).onSurface);
-        Text(subtitle).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+        Text($r('app.string.export_pick_table')).fontSize(20).fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 20, bottom: 8 });
+        Scroll() {
+          Column({ space: 2 }) {
+            ForEach(this.tables, (table: TimeTableEntity) => {
+              this.PickerRow(table.name,
+                table.id === this.currentScheduleId ? $r('app.string.export_current_table_badge') : '',
+                this.selectedPeriodTableId === 0 && table.id === this.selectedTableId,
+                (): void => {
+                  this.selectTimetable(table.id);
+                  this.showTablePicker = false;
+                });
+            }, (table: TimeTableEntity) => `picker-table-${table.id}`);
+            if (this.periodTables.length > 0) {
+              Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant)
+                .margin({ top: 8, bottom: 8 });
+            }
+            ForEach(this.periodTables, (pt: PeriodTableEntity) => {
+              this.PickerRow(pt.name, $r('app.string.period_tables_title'),
+                this.selectedPeriodTableId === pt.id,
+                (): void => {
+                  this.selectPeriodTable(pt.id);
+                  this.showTablePicker = false;
+                });
+            }, (pt: PeriodTableEntity) => `picker-period-${pt.id}`);
+          }.width('100%').padding({ left: 16, right: 16, bottom: 16 });
+        }.constraintSize({ maxHeight: 360 }).width('100%').scrollBar(BarState.Off);
+      }
+      .width('92%').borderRadius(28).backgroundColor(colors(this.isDark).surface)
+      .hitTestBehavior(HitTestMode.Block);
+    }
+    .width('100%').height('100%').backgroundColor('#66000000').justifyContent(FlexAlign.Center)
+    .onClick((): void => { this.showTablePicker = false; });
+  }
+
+  @Builder PickerRow(title: string, subtitle: ResourceStr, selected: boolean, onClick: () => void) {
+    Row() {
+      Column({ space: SettingsLayout.descriptionGap }) {
+        Text(title).fontSize(14).fontWeight(FontWeight.Medium)
+          .fontColor(selected ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface)
+          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis });
+        if (subtitle !== '' && subtitle !== undefined && subtitle !== null) {
+          Text(subtitle).fontSize(11)
+            .fontColor(selected ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant);
+        }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start);
       if (selected) {
-        Text('✓').fontSize(16).fontColor(colors(this.isDark).primary).fontWeight(FontWeight.Bold);
+        Image($r('app.media.ic_check')).width(18).height(18)
+          .fillColor(colors(this.isDark).primary);
       }
-    }.width('100%').padding({ top: 10, bottom: 10, left: 4, right: 4 }).onClick(onClick);
+    }
+    .width('100%').padding({ top: 10, bottom: 10, left: 8, right: 8 })
+    .borderRadius(SleepyShapes.small)
+    .backgroundColor(selected ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
+    .onClick(onClick);
   }
 
-  @Builder ExportItem(icon: string, title: ResourceStr, subtitle: ResourceStr, onClick: () => void) {
-    Row() {
-      Row() {
-        if (icon === 'code') {
-          Image($r('sys.symbol.doc_text')).width(20).height(20).fillColor(colors(this.isDark).primary);
-        } else if (icon === 'share') {
-          Image($r('sys.symbol.share')).width(20).height(20).fillColor(colors(this.isDark).primary);
-        } else {
-          Image($r('sys.symbol.calendar')).width(20).height(20).fillColor(colors(this.isDark).primary);
-        }
-      }.width(44).height(44).borderRadius(12)
-       .backgroundColor(colors(this.isDark).primary)
-       .opacity(0.12)
-       .justifyContent(FlexAlign.Center);
+  @Builder ExportItem(icon: string, title: ResourceStr, subtitle: ResourceStr,
+    showTopSeparator: boolean, onClick: () => void) {
+    SettingsListRow({
+      title: title,
+      subtitle: subtitle,
+      showTopSeparator: showTopSeparator,
+      onActivated: onClick,
+      hasOnClick: true,
+      leading: (): void => { this.ExportLeading(icon); },
+      hasLeading: true,
+      showDisclosure: 0,
+      verticalPadding: 14
+    });
+  }
 
-      Column() {
-        Text(title).fontSize(15).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
-        Text(subtitle).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-      }.layoutWeight(1).margin({ left: 16 }).alignItems(HorizontalAlign.Start);
+  @Builder ExportLeading(icon: string) {
+    Row() {
+      if (icon === 'code') {
+        Image($r('app.media.ic_code')).width(20).height(20).fillColor(colors(this.isDark).onPrimaryContainer);
+      } else if (icon === 'share') {
+        Image($r('app.media.ic_share')).width(20).height(20).fillColor(colors(this.isDark).onPrimaryContainer);
+      } else if (icon === 'link') {
+        Image($r('app.media.ic_link')).width(20).height(20).fillColor(colors(this.isDark).onPrimaryContainer);
+      } else if (icon === 'star') {
+        Image($r('app.media.ic_star')).width(20).height(20).fillColor(colors(this.isDark).onPrimaryContainer);
+      } else if (icon === 'smart_toy') {
+        Image($r('app.media.ic_smart_toy')).width(20).height(20).fillColor(colors(this.isDark).onPrimaryContainer);
+      } else {
+        Image($r('app.media.ic_calendar_month')).width(20).height(20).fillColor(colors(this.isDark).onPrimaryContainer);
+      }
     }
-    .width('100%').padding({ left: 16, right: 16, top: 16, bottom: 16 })
-    .onClick(onClick);
+    .width(44).height(44).borderRadius(12)
+    .backgroundColor(colors(this.isDark).primaryContainer)
+    .justifyContent(FlexAlign.Center);
   }
 }

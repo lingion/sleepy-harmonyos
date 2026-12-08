@@ -8,15 +8,16 @@
  * v1.0.56 T7: 删除入口迁至编辑页底部 — 本页不持有删除弹窗。
  * v1.0.56 T8: 复制先命名, 确认后才落库; 复制成功留在管理页。
  */
-import { router, promptAction } from '@kit.ArkUI';
+import { router, promptAction, window } from '@kit.ArkUI';
 import { TimeTableEntity } from '../model/ScheduleData';
 import { PeriodTableEntity } from '../model/PeriodTableData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { AppPrefs } from '../utils/AppPrefs';
-import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SleepyThemeContext, SleepyShapes, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { CopyNameDialog } from '../components/CopyNameDialog';
 import { isTableNameTaken, suggestUniqueName } from '../utils/TimeTableUtils';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 
 // 名称工具已上移 utils/TimeTableUtils.ets (仓储层 duplicateTable 也要用, 避免 model→pages
 // 层次倒挂与循环依赖); 这里保留再导出, EditTablePage 的既有 import 路径不变。
@@ -27,17 +28,22 @@ export { isTableNameTaken, suggestUniqueName };
 struct PeriodTablesPage {
   @State periodTables: PeriodTableEntity[] = [];
   @State tables: TimeTableEntity[] = [];
-  @State errorMessage: string = '';
   /** 复制目标 id, 0 = 当前没有复制目标 */
   @State copyTargetId: number = 0;
   @State copyName: string = '';
+  @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  /** 手势导航条高度 — Android navigationBarsPadding 同语义 */
+  @State bottomInset: number = 0;
 
   private repo: ScheduleRepository | null = null;
+  private scroller: Scroller = new Scroller();
 
   async aboutToAppear(): Promise<void> {
     try {
+      const currentWindow = await window.getLastWindow(getContext(this));
+      this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
       await AppPrefs.init(getContext(this));
       const themeKey = AppPrefs.getThemeKey();
       SleepyThemeContext.fromPrefs(this.isDark, themeKey);
@@ -46,7 +52,7 @@ struct PeriodTablesPage {
       await this.loadAll();
     } catch (e) {
       console.error('PeriodTablesPage: error', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
+      this.showError(e);
     }
   }
 
@@ -66,8 +72,12 @@ struct PeriodTablesPage {
       this.tables = await this.repo.getAllTables();
     } catch (e) {
       console.error('PeriodTablesPage: error', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
+      this.showError(e);
     }
+  }
+
+  private showError(e: Object): void {
+    promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
   }
 
   /** 绑定数 = time_tables 里 periodTableId 指向本表的行数 (同 Android boundCount 口径) */
@@ -136,7 +146,7 @@ struct PeriodTablesPage {
       }
     } catch (e) {
       console.error('PeriodTablesPage: error', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
+      this.showError(e);
     }
   }
 
@@ -148,51 +158,14 @@ struct PeriodTablesPage {
   build() {
     Stack() {
       Column() {
-        if (this.errorMessage) {
-          Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
-        }
-
-        // ── TopAppBar ──
-        Row() {
-          Image($r('sys.symbol.chevron_left'))
-            .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-            .onClick(() => router.back());
-          Text($r('app.string.all_period_tables'))
-            .fontSize(18).fontWeight(FontWeight.Bold)
-            .fontColor(colors(this.isDark).onBackground)
-            .margin({ left: 8 });
-        }.width('100%').padding(16);
-
-        // ── 作息表列表 ──
-        List({ space: 10 }) {
-          ListItem() { Row().height(2); }
-
-          ForEach(this.periodTables, (periodTable: PeriodTableEntity) => {
-            ListItem() {
-              this.PeriodTableRow(periodTable);
-            };
-          }, (periodTable: PeriodTableEntity) => `pt-${periodTable.id}`);
-
-          ListItem() { Row().height(80); }
-        }
-        .layoutWeight(1)
-        .padding({ left: 16, right: 16 });
-
-        // ── 新建作息表 ──
-        Row() {
-          Image($r('sys.symbol.plus'))
-            .width(18).height(18).fillColor(colors(this.isDark).onPrimary);
-          Text($r('app.string.period_table_new'))
-            .fontSize(15).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Medium);
-        }
-        .width('100%').height(52)
-        .margin({ bottom: 12 })
-        .justifyContent(FlexAlign.Center)
-        .borderRadius(18)
-        .backgroundColor(colors(this.isDark).primary)
-        .onClick(() => { this.createNew(); });
+        SleepySubpageScaffold({
+          title: $r('app.string.all_period_tables'),
+          onBack: (): void => { router.back(); },
+          contentOffsetY: this.scrollY,
+          content: (): void => { this.PageBody(); }
+        })
       }
-      .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+      .width('100%').height('100%');
 
       // ── 复制命名对话框 ──
       if (this.copyTargetId > 0) {
@@ -214,13 +187,49 @@ struct PeriodTablesPage {
     .width('100%').height('100%');
   }
 
+  @Builder
+  PageBody() {
+    Column() {
+      // ── 作息表列表 ──
+      List({ space: 12, scroller: this.scroller }) {
+          ForEach(this.periodTables, (periodTable: PeriodTableEntity) => {
+            ListItem() {
+              this.PeriodTableRow(periodTable);
+            };
+          }, (periodTable: PeriodTableEntity) => `pt-${periodTable.id}`);
+
+        }
+        .layoutWeight(1)
+        .padding({ top: 16, bottom: 16 })
+        .onDidScroll((): void => {
+          this.scrollY = this.scroller.currentOffset().yOffset;
+        });
+
+        // ── 新建作息表 ──
+        Row({ space: 8 }) {
+          Image($r('app.media.ic_add'))
+            .width(24).height(24).fillColor(colors(this.isDark).onPrimary);
+          Text($r('app.string.period_table_new'))
+            .fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Medium);
+        }
+        .width('100%').height(48)
+        .margin({ top: 12, bottom: 12 + this.bottomInset })
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(SleepyShapes.large)
+        .backgroundColor(colors(this.isDark).primary)
+        .onClick(() => { this.createNew(); });
+    }
+    .width('100%').height('100%').padding({ left: 16, right: 16 })
+    .backgroundColor(colors(this.isDark).background);
+  }
+
   // ── 作息表行 (名称 + 绑定数 + 编辑 + 复制) ──
   @Builder
   PeriodTableRow(periodTable: PeriodTableEntity) {
     Row() {
       Column() {
         Text(periodTable.name)
-          .fontSize(15).fontWeight(FontWeight.Medium)
+          .fontSize(14).lineHeight(20).fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSurface);
         Text($r('app.string.period_table_bound_count', this.boundCount(periodTable.id)))
           .fontSize(12)
@@ -230,22 +239,23 @@ struct PeriodTablesPage {
       .layoutWeight(1);
 
       // 编辑
-      Image($r('sys.symbol.square_and_pencil'))
-        .width(20).height(20)
+      Image($r('app.media.ic_edit'))
+        .width(48).height(48)
         .fillColor(colors(this.isDark).onSurfaceVariant)
-        .padding(8)
+        .padding(12)
         .onClick(() => { this.openEdit(periodTable.id); });
 
       // 复制
-      Image($r('sys.symbol.square_on_square_fill'))
-        .width(20).height(20)
+      Image($r('app.media.ic_content_copy'))
+        .width(48).height(48)
         .fillColor(colors(this.isDark).onSurfaceVariant)
-        .padding(8)
+        .padding(12).margin({ left: 8 })
+        .accessibilityText($r('app.string.period_table_copy'))
         .onClick(() => { this.startCopy(periodTable); });
     }
     .width('100%')
     .padding(16)
-    .borderRadius(18)
+    .borderRadius(SleepyShapes.large)
     .backgroundColor(colors(this.isDark).surfaceContainer);
   }
 }

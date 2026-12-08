@@ -13,8 +13,11 @@ import { router, promptAction } from '@kit.ArkUI';
 import { i18n } from '@kit.LocalizationKit';
 import { AppPrefs } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
-import { applyHighRefreshRate, maxSupportedRefreshRate } from '../utils/HighRefreshRate';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+import { applyHighRefreshRate } from '../utils/HighRefreshRate';
 import { SegmentedSwitcher } from '../components/NavigationComponents';
+import { SectionHeader, SettingToggleRow } from '../components/SettingsCards';
+import { SettingsLayout, SettingsGroupedList } from '../components/SettingsLayout';
 import { UndoManager, getUndoDepth, setUndoDepth } from '../model/UndoManager';
 
 @Entry
@@ -29,6 +32,11 @@ struct GeneralSettingsPage {
   @State customDepth: string = '5';
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+
+  /** 内容区滚动偏移 — 驱动 SleepySubpageScaffold 顶栏滚动变色 (对应 Android nestedScroll 接线) */
+  @State scrollY: number = 0;
+  /** 内容区 Scroller — 在 onDidScroll 中回填 scrollY, 对齐已迁移子页惯例 */
+  private scroller: Scroller = new Scroller();
 
   async aboutToAppear(): Promise<void> {
     await AppPrefs.init(getContext(this));
@@ -50,16 +58,8 @@ struct GeneralSettingsPage {
   private setHighRefresh(value: boolean): void {
     this.highRefresh = value;
     AppPrefs.setHighRefresh(value);
-    const applied = applyHighRefreshRate(value);
-    if (value) {
-      if (applied > 0) {
-        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_refresh_applied', applied)) });
-      } else {
-        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_refresh_unknown_keep')) });
-      }
-    } else {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_refresh_released')) });
-    }
+    // Android 切换时无 Toast, 这里只应用帧率声明
+    applyHighRefreshRate(value);
   }
 
   /**
@@ -90,97 +90,92 @@ struct GeneralSettingsPage {
 
   build() {
     Column() {
-      // ── TopAppBar ──
-      Row() {
-        Image($r('sys.symbol.chevron_left'))
-          .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-          .onClick(() => router.back());
-        Text($r('app.string.mine_general'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 });
-      }.width('100%').padding(16);
-
-      Scroll() {
-        Column({ space: 12 }) {
-          // ── 语言 ──
-          Column() {
-            // 卡片标题 — Android SettingsLayout.kt:28 headingStyle = titleSmall(14sp) + SemiBold
-            Text($r('app.string.settings_language'))
-              .fontSize(14).fontWeight(FontWeight.Bold)
-              .fontColor(colors(this.isDark).onSurface)
-              .margin({ bottom: 4 });
-            this.LangRow('zh-CN', '简体中文', 0, 5);
-            this.LangRow('zh-TW', '繁體中文', 1, 5);
-            this.LangRow('en', 'English', 2, 5);
-            this.LangRow('ja', '日本語', 3, 5);
-            this.LangRow('es', 'Español', 4, 5);
-          }.width('100%').padding(16).borderRadius(16)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-
-          // ── 性能 (对齐 Android GeneralSettingsScreen 的 settings_performance 板块) ──
-          this.SectionHeader($r('app.string.pg_section_performance'));
-
-          Column() {
-            Row() {
-              Column() {
-                // 行文本 — Android SettingsLayout.kt:29 itemStyle = bodyMedium(14sp)
-                Text($r('app.string.settings_high_refresh')).fontSize(14).fontColor(colors(this.isDark).onSurface);
-                Text(this.highRefreshSubtitle()).fontSize(12)
-                  .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-              }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Toggle({ type: ToggleType.Switch, isOn: this.highRefresh })
-                .onChange((on: boolean) => { this.setHighRefresh(on); })
-                .selectedColor(colors(this.isDark).primary);
-            }
-            .width('100%').padding({ top: 8, bottom: 8, left: 4, right: 4 });
-          }.width('100%').padding(16).borderRadius(16)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-
-          // ── 编辑操作 (对齐 Android GeneralSettingsScreen 的 settings_editing 板块) ──
-          this.SectionHeader($r('app.string.pg_section_editing'));
-
-          Column() {
-            // 板块头 — 对齐 Android heading(撤回保留步数) + description(实验功能)
-            Column() {
-              // 卡片标题 — Android SettingsLayout.kt:28 headingStyle = titleSmall(14sp) + SemiBold
-              Text($r('app.string.settings_undo_depth')).fontSize(14).fontWeight(FontWeight.Bold)
-                .fontColor(colors(this.isDark).onSurface);
-              Text($r('app.string.pg_undo_exp_desc')).fontSize(12)
-                .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
-            }
-
-            // 行文本 — Android SettingsLayout.kt:29 itemStyle = bodyMedium(14sp)
-            Text($r('app.string.pg_undo_mode_label')).fontSize(14)
-              .fontColor(colors(this.isDark).onSurface).margin({ top: 12 });
-
-            // 三档分段选择器 — 对齐 Android SegmentedSwitcher(关闭 / 指定步数 / 无限)
-            // (Builder 调用返回 void, 不能链属性 — 用 Column 包一层挂 margin)
-            Column() {
-              this.UndoModeSwitcher()
-            }.margin({ top: 8 });
-
-            // 指定步数档显示数字输入框 — 对齐 Android `if (undoDepth > 0) { TextField }`
-            if (this.undoDepth > 0) {
-              this.UndoDepthInput()
-            }
-          }.width('100%').padding(16).borderRadius(16)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-        }
-        .width('100%').padding({ left: 16, right: 16, bottom: 32 });
-      }
-      .layoutWeight(1).scrollBar(BarState.Off);
+      SleepySubpageScaffold({
+        title: $r('app.string.mine_general'),
+        onBack: (): void => { router.back(); },
+        contentOffsetY: this.scrollY,
+        content: (): void => { this.PageBody(); }
+      })
     }
-    .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+    .width('100%').height('100%');
   }
 
-  /** 高刷新率副标题 — 如实说明鸿蒙端的机制与效果边界 */
-  private highRefreshSubtitle(): string {
-    const max = maxSupportedRefreshRate();
-    if (max <= 0) {
-      return getContext(this).resourceManager.getStringSync($r('app.string.pg_refresh_unavailable'));
-    }
-    return getContext(this).resourceManager.getStringSync($r('app.string.pg_high_refresh_sub', max));
+  @Builder
+  PageBody() {
+      Scroll(this.scroller) {
+        Column({ space: SettingsLayout.cardGap }) {
+          // ── 语言 — Android GlassLanguageMenu 为 LazyColumn 首项, 无分组标题 ──
+          Column({ space: 8 }) {
+            Text($r('app.string.settings_language'))
+              .fontSize(SettingsLayout.headingStyle.fontSize)
+              .lineHeight(SettingsLayout.headingStyle.lineHeight)
+              .fontWeight(SettingsLayout.headingStyle.fontWeight)
+              .fontColor(colors(this.isDark).onSurface);
+            this.LanguageMenu();
+          }
+          .width('100%').alignItems(HorizontalAlign.Start);
+
+          // ── 性能 — Android settingsSection(settings_performance): 标题贴内容, 段前补 sectionGap - cardGap ──
+          Column() {
+            SectionHeader({ title: $r('app.string.settings_performance') });
+            SettingsGroupedList() {
+              SettingToggleRow({
+                label: $r('app.string.settings_high_refresh'),
+                checked: this.highRefresh,
+                showTopSeparator: false,
+                onCheckedChange: (value: boolean): void => { this.setHighRefresh(value); }
+              });
+            }
+          }
+          .width('100%')
+          .padding({ top: SettingsLayout.sectionGap - SettingsLayout.cardGap });
+
+          // ── 编辑操作 — Android settingsSection(settings_editing) + Material 卡片(padding 16, 内部间距 cardGap) ──
+          Column() {
+            SectionHeader({ title: $r('app.string.settings_editing') });
+            Column({ space: SettingsLayout.cardGap }) {
+              Column({ space: SettingsLayout.descriptionGap }) {
+                Text($r('app.string.settings_undo_depth'))
+                  .fontSize(SettingsLayout.headingStyle.fontSize)
+                  .lineHeight(SettingsLayout.headingStyle.lineHeight)
+                  .fontWeight(SettingsLayout.headingStyle.fontWeight)
+                  .fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.settings_undo_experiment'))
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize)
+                  .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+                  .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
+                  .fontColor(colors(this.isDark).onSurfaceVariant);
+              }
+              .width('100%')
+              .alignItems(HorizontalAlign.Start);
+
+              Text($r('app.string.settings_undo_mode'))
+                .fontSize(SettingsLayout.itemStyle.fontSize)
+                .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                .fontWeight(SettingsLayout.itemStyle.fontWeight)
+                .fontColor(colors(this.isDark).onSurface);
+
+              this.UndoModeSwitcher();
+
+              if (this.undoDepth > 0) {
+                this.UndoDepthInput();
+              }
+            }
+            .width('100%')
+            .padding(SettingsLayout.cardInset)
+            .borderRadius(SettingsLayout.groupShapeRadius())
+            .backgroundColor(SettingsLayout.groupColor(this.isDark));
+          }
+          .width('100%')
+          .padding({ top: SettingsLayout.sectionGap - SettingsLayout.cardGap });
+        }
+        .width('100%')
+        .padding({ top: SettingsLayout.pageInset, left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, bottom: SettingsLayout.pageInset });
+      }
+      .layoutWeight(1).scrollBar(BarState.Off)
+      .onDidScroll((): void => {
+        this.scrollY = this.scroller.currentOffset().yOffset;
+      });
   }
 
   /** 三档分段选择器 Builder — 对齐 Android SegmentedSwitcher(options) */
@@ -188,9 +183,9 @@ struct GeneralSettingsPage {
   UndoModeSwitcher() {
     SegmentedSwitcher({
       labels: [
-        getContext(this).resourceManager.getStringSync($r('app.string.action_close')),
-        getContext(this).resourceManager.getStringSync($r('app.string.pg_undo_mode_fixed')),
-        getContext(this).resourceManager.getStringSync($r('app.string.pg_undo_mode_infinite'))
+        getContext(this).resourceManager.getStringSync($r('app.string.settings_undo_off')),
+        getContext(this).resourceManager.getStringSync($r('app.string.settings_undo_limited')),
+        getContext(this).resourceManager.getStringSync($r('app.string.settings_undo_unlimited'))
       ],
       selectedIndex: this.undoModeIndex(),
       isDark: this.isDark,
@@ -210,7 +205,7 @@ struct GeneralSettingsPage {
         }
         this.applyUndoDepth(next);
       }
-    });
+    }).width('100%');
   }
 
   /**
@@ -228,25 +223,15 @@ struct GeneralSettingsPage {
         .maxLength(6)
         .onChange((value: string) => {
           // 对齐 Android onValueChange: 只留数字、最多 6 位; 解析为正数才落深度
-          const chars: string[] = value.split('');
-          let digits: string = '';
-          for (let i = 0; i < chars.length; i++) {
-            const ch: string = chars[i];
-            if (ch >= '0' && ch <= '9') {
-              digits += ch;
-            }
-          }
-          if (digits.length > 6) {
-            digits = digits.substring(0, 6);
-          }
-          this.customDepth = digits;
-          const parsed: number = Number.parseInt(digits);
+          if (value.length > 6 || !/^\d*$/.test(value)) { return; }
+          this.customDepth = value;
+          const parsed: number = Number.parseInt(value);
           if (!isNaN(parsed) && parsed > 0) {
             this.applyUndoDepth(parsed);
           }
         })
         .width('100%')
-        .height(40)
+        .height(56)
         .borderRadius(12)
         .backgroundColor(colors(this.isDark).surfaceContainerHighest)
         .border({
@@ -254,38 +239,62 @@ struct GeneralSettingsPage {
           color: this.undoDepthInputValid() ? colors(this.isDark).outlineVariant : colors(this.isDark).error
         });
 
-      Text($r('app.string.pg_undo_depth_hint')).fontSize(12)
+      Text($r('app.string.settings_undo_count_hint')).fontSize(12)
         .fontColor(this.undoDepthInputValid() ? colors(this.isDark).onSurfaceVariant : colors(this.isDark).error)
         .margin({ top: 6 });
-    }.width('100%').margin({ top: 12 });
+    }.width('100%');
   }
 
-  // 分组标题 — Android SettingsLayout.kt:28 headingStyle = titleSmall(14sp) + SemiBold
-  @Builder SectionHeader(title: ResourceStr) {
-    Text(title).fontSize(14).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onBackground)
-      .width('100%').padding({ top: 8, left: 4 });
+  /** 语言选择下拉 — 对齐 Android GlassLanguageMenu(单选下拉), 选中即写偏好, 不弹 Toast */
+  @Builder LanguageMenu() {
+    Select([
+      { value: '简体中文' },
+      { value: '繁體中文' },
+      { value: 'English' },
+      { value: '日本語' },
+      { value: 'Español' }
+    ])
+      .selected(this.languageIndex())
+      .value(this.languageDisplayName())
+      .width('100%')
+      .height(48).font({ size: 14, weight: FontWeight.Medium })
+      .fontColor(colors(this.isDark).onSecondaryContainer)
+      .backgroundColor(colors(this.isDark).secondaryContainer)
+      .borderRadius(24)
+      .onSelect((index: number): void => { this.selectLanguage(index); });
   }
 
-  @Builder LangRow(code: string, display: string, idx: number, total: number) {
-    Column() {
-      Row() {
-        // 行文本 — Android SettingsLayout.kt:29 itemStyle = bodyMedium(14sp)
-        Text(display).fontSize(14)
-          .fontColor(this.language === code ? colors(this.isDark).primary : colors(this.isDark).onSurface)
-          .layoutWeight(1);
-        if (this.language === code) {
-          Text('✓').fontSize(16).fontColor(colors(this.isDark).primary).fontWeight(FontWeight.Bold);
-        }
-      }.width('100%').padding({ top: 10, bottom: 10, left: 4, right: 4 })
-       .onClick(() => {
-        this.language = code;
-        AppPrefs.setLanguage(code);
-        i18n.System.setAppPreferredLanguage(code);
-        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_lang_switched', display)) });
-      });
-      if (idx < total - 1) {
-        Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-      }
-    }
+  /** 语言代码顺序 — 与下拉选项一一对应 (zh-CN / zh-TW / en / ja / es) */
+  private languageCodeAt(index: number): string {
+    if (index === 1) { return 'zh-TW'; }
+    if (index === 2) { return 'en'; }
+    if (index === 3) { return 'ja'; }
+    if (index === 4) { return 'es'; }
+    return 'zh-CN';
+  }
+
+  private languageIndex(): number {
+    if (this.language === 'zh-TW') { return 1; }
+    if (this.language === 'en') { return 2; }
+    if (this.language === 'ja') { return 3; }
+    if (this.language === 'es') { return 4; }
+    return 0;
+  }
+
+  private languageDisplayName(): string {
+    const idx: number = this.languageIndex();
+    if (idx === 1) { return '繁體中文'; }
+    if (idx === 2) { return 'English'; }
+    if (idx === 3) { return '日本語'; }
+    if (idx === 4) { return 'Español'; }
+    return '简体中文';
+  }
+
+  private selectLanguage(index: number): void {
+    const code: string = this.languageCodeAt(index);
+    if (code === this.language) { return; }
+    this.language = code;
+    AppPrefs.setLanguage(code);
+    i18n.System.setAppPreferredLanguage(code);
   }
 }

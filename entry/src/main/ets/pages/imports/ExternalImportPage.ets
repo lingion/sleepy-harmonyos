@@ -18,10 +18,9 @@
 import { common } from '@kit.AbilityKit';
 import { router, promptAction } from '@kit.ArkUI';
 import { ImportSheet } from '../../components/ImportSheet';
-import { STORAGE_KEY_IS_DARK } from '../../theme/Theme';
+import { colors, STORAGE_KEY_IS_DARK } from '../../theme/Theme';
 import { WidgetUpdater } from '../../widgets/WidgetUpdater';
 import { takePendingExternalImportText, takePendingExternalImportUri, readExternalImportText } from '../../entryability/ExternalImport';
-import { WakeUpShareClient } from '../../jw/WakeUpShareClient';
 
 /** 教务直连页的路由地址 — 外部导入弹窗里点「教务直连」要跳过去 */
 const JW_IMPORT_PAGE_URL: string = 'pages/imports/JwImportPage';
@@ -47,15 +46,6 @@ struct ExternalImportPage {
         // looksLikeShareCode(JSON/ICS/HTML 等离线形态不可能命中) → 两段官方请求 →
         // WakeUp JSON → 喂既有 ScheduleParser.parseWakeUpJson 离线分支。
         // 口令、签名与 token 不落日志。
-        if (WakeUpShareClient.looksLikeShareCode(sharedText)) {
-          try {
-            const resolvedJson: string = await WakeUpShareClient.fetchScheduleJson(sharedText);
-            this.externalText = resolvedJson;
-          } catch (e) {
-            this.errorMsg = e instanceof Error ? e.message : String(e);
-          }
-          return;
-        }
         this.externalText = sharedText;
         return;
       }
@@ -106,20 +96,27 @@ struct ExternalImportPage {
     Column() {
       if (this.reading) {
         Column({ space: 12 }) {
-          LoadingProgress().width(48).height(48).color('#FF6750A4');
-          Text($r('app.string.pg_reading_file')).fontSize(14).fontColor('#66000000');
+          LoadingProgress().width(48).height(48).color(colors(this.isDark).primary);
+          Text($r('app.string.pg_reading_file')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
         }.width('100%').height('100%').justifyContent(FlexAlign.Center);
       } else if (this.errorMsg.length > 0) {
         // 读不出来就不弹任何导入框, 只提示一句(对齐 Android ImportReceiverActivity 的容错姿态)
         Column({ space: 16 }) {
           Text($r('app.string.pg_cannot_open_file')).fontSize(17).fontWeight(FontWeight.Bold)
-            .fontColor(this.isDark ? '#FFFFFFFF' : '#FF000000');
+            .fontColor(colors(this.isDark).onSurface);
           Text(this.errorMsg).fontSize(13)
-            .fontColor(this.isDark ? '#99FFFFFF' : '#66000000');
-          Button($r('app.string.back')).backgroundColor('#FF6750A4').fontColor('#FFFFFFFF')
+            .fontColor(colors(this.isDark).onSurfaceVariant);
+          Button($r('app.string.back')).backgroundColor(colors(this.isDark).primary).fontColor(colors(this.isDark).onPrimary)
             .onClick(() => { this.goBack(); });
         }.width('100%').height('100%').justifyContent(FlexAlign.Center).padding(24);
       } else {
+        Row() {
+          Stack() {
+            Image($r('app.media.ic_arrow_back')).width(24).height(24).fillColor(colors(this.isDark).onBackground);
+          }.width(48).height(48).onClick((): void => { this.goBack(); });
+          Text($r('app.string.create_table_title')).fontSize(22).fontWeight(FontWeight.Normal)
+            .fontColor(colors(this.isDark).onBackground).layoutWeight(1).margin({ left: 8 });
+        }.width('100%').height(64).padding({ left: 4, right: 4 });
         // 文本交给 ImportSheet — 它读到 externalText 变化就自动弹导入预览
         ImportSheet({
           visible: true,
@@ -128,12 +125,13 @@ struct ExternalImportPage {
           // 新建课表语义 — 对齐 Android AddTableScreen 的 addingCourses = false
           addingCourses: false,
           onDismiss: () => { this.goBack(); },
+          onCreateNewTable: () => { router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: 0 } }); },
           onJwImport: () => { this.onJwImport(); },
           onImported: () => { this.onImported(); }
-        });
+        }).layoutWeight(1);
       }
     }
     .width('100%')
-    .height('100%');
+    .height('100%').backgroundColor(colors(this.isDark).background);
   }
 }

@@ -109,19 +109,20 @@ export struct PeriodTableShareSheet {
       } else {
         Column() {
           Text($r('app.string.period_table_share_sheet_title'))
-            .fontSize(20).fontWeight(FontWeight.Bold)
+            .fontSize(14).fontWeight(600)
             .fontColor(colors(this.isDark).onSurface)
-            .width('100%').padding({ left: 20, right: 20, top: 20, bottom: 12 });
+            .width('100%').padding({ left: 16, right: 16, top: 12, bottom: 12 });
 
-          this.ExportItem($r('sys.symbol.star'), getContext(this).resourceManager.getStringSync($r('app.string.period_table_share_native_title')),
+          this.ExportItem($r('app.media.ic_star'), getContext(this).resourceManager.getStringSync($r('app.string.period_table_share_native_title')),
             getContext(this).resourceManager.getStringSync($r('app.string.period_table_share_native_sub')), () => { this.shareNative(); });
           this.Divider();
-          this.ExportItem($r('sys.symbol.code'), getContext(this).resourceManager.getStringSync($r('app.string.period_table_share_json_title')),
+          this.ExportItem($r('app.media.ic_code'), getContext(this).resourceManager.getStringSync($r('app.string.period_table_share_json_title')),
             getContext(this).resourceManager.getStringSync($r('app.string.period_table_share_json_sub')), () => { this.shareJson(); });
         }
         .width('100%')
         .backgroundColor(colors(this.isDark).surface)
-        .borderRadius({ topLeft: 24, topRight: 24 });
+        .borderRadius({ topLeft: 24, topRight: 24 })
+        .padding({ bottom: 24 });
 
         // 点击空白关闭
         Column()
@@ -136,31 +137,34 @@ export struct PeriodTableShareSheet {
 
   @Builder
   Divider() {
-    Row().width('100%').height(0.5)
-      .backgroundColor(colors(this.isDark).outlineVariant).opacity(0.4)
-      .padding({ left: 20, right: 20 });
+    Row() {
+    Row() {
+      Row().width('100%').height(0.5)
+        .backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
+    }
+    }
+    .width('100%').padding({ left: 16, right: 16 });
   }
 
   @Builder
   ExportItem(icon: Resource, title: string, subtitle: string, onClick: () => void) {
     Row() {
       Row() {
-        SymbolGlyph(icon).fontSize(20).fontColor([colors(this.isDark).primary]);
+        Image(icon).width(23).height(23).fillColor(colors(this.isDark).onPrimaryContainer);
       }
       .width(44).height(44).borderRadius(12)
-      .backgroundColor(colors(this.isDark).primary)
-      .opacity(0.12)
+      .backgroundColor(colors(this.isDark).primaryContainer)
       .justifyContent(FlexAlign.Center);
 
       Column() {
-        Text(title).fontSize(15).fontWeight(FontWeight.Medium)
+          Text(title).fontSize(14).fontWeight(600)
           .fontColor(colors(this.isDark).onSurface);
         Text(subtitle).fontSize(12)
           .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
       }
-      .layoutWeight(1).margin({ left: 16 }).alignItems(HorizontalAlign.Start);
+      .layoutWeight(1).margin({ left: 12 }).alignItems(HorizontalAlign.Start);
     }
-    .width('100%').padding({ left: 20, right: 20, top: 14, bottom: 14 })
+    .width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
     .onClick(onClick);
   }
 }

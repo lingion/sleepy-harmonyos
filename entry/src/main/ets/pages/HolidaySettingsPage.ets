@@ -62,6 +62,7 @@ import {
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
+import { WidgetTableResolver } from '../widgets/WidgetTableResolver';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import {
   HolidayOverrideEntry,
@@ -99,6 +100,8 @@ import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { textColorOnHex } from '../utils/CourseColorUtil';
 import { SegmentedSwitcher } from '../components/NavigationComponents';
+import { SectionHeader, SettingToggleRow } from '../components/SettingsCards';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 
 const PREF_FILE: string = 'sleepy_prefs';
 
@@ -193,6 +196,8 @@ function writePref(context: Context, key: string, value: preferences.ValueType):
 @Entry
 @Component
 struct HolidaySettingsPage {
+  @State scrollY: number = 0;
+  private scroller: Scroller = new Scroller();
   @State rulesEnabled: boolean = false;
   @State publicHolidayReminder: boolean = true;
   /** 调休放假日是否提醒 — 对齐 Android KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY, 默认 true */
@@ -259,13 +264,28 @@ struct HolidaySettingsPage {
     this.holidayStyle = AppPrefs.getHolidayStyle();
     // 灰显效果预览 — 用当前课表当周的真实课程渲染一遍
     this.loadPreview();
-    // 调休映射卡初始化 — 课表清单 + 默认表 + 该表映射 (对齐 Android :137-152)
+    // 调休映射卡初始化 — 课表清单 + 目标表 + 该表映射 (对齐 Android HolidaySettingsScreen.kt:149
+    // activeTableId = initialTableId ?: tableId: 调用方指定的具体表优先 — 如
+    // EditTablePage「节假日规则」入口传入正在编辑的那张表; 未传/该表已不存在时
+    // 回退"当前选中表"(WidgetTableResolver.resolveCurrentTable, 与 Android
+    // currentTableId = mainVm.state.currentTable 同口径), 而不是固定指向默认表 —
+    // 此前固定指向默认表会导致从非默认表跳入时, 映射卡静默显示成另一张表的数据)
     try {
       const repo = new ScheduleRepository(await SleepyDatabase.init(context));
       this.tables = await repo.getAllTables();
-      const def: TimeTableEntity | undefined =
-        this.tables.find((t: TimeTableEntity): boolean => t.isDefault);
-      this.activeTableId = (def !== undefined ? def.id : (this.tables.length > 0 ? this.tables[0].id : 0));
+      const routeParams = router.getParams() as Record<string, Object> | undefined;
+      const requestedTableId: number = (routeParams?.['tableId'] as number) ?? 0;
+      const requested: TimeTableEntity | undefined =
+        this.tables.find((t: TimeTableEntity): boolean => t.id === requestedTableId);
+      if (requested !== undefined) {
+        this.activeTableId = requested.id;
+      } else {
+        const current: TimeTableEntity | null = await WidgetTableResolver.resolveCurrentTable();
+        const def: TimeTableEntity | undefined =
+          this.tables.find((t: TimeTableEntity): boolean => t.isDefault);
+        this.activeTableId = current !== null ? current.id
+          : (def !== undefined ? def.id : (this.tables.length > 0 ? this.tables[0].id : 0));
+      }
       this.reloadTransfers();
       this.refreshYearDates();
     } catch (e) {
@@ -537,8 +557,8 @@ struct HolidaySettingsPage {
   TransferRow(dateKey: string, segmentId: string) {
     Row() {
       Text(`${this.slash(dateKey)} (${this.localDayName(this.dowOfDate(dateKey))})`)
-        .fontSize(15).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
-      Text('→').fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
+        .fontSize(16).lineHeight(24).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
+      Image($r('app.media.ic_arrow_forward')).width(18).height(18).fillColor(colors(this.isDark).onSurfaceVariant)
         .margin({ right: 8 });
       Select(this.rowOptions(dateKey))
         .selected(this.rowSelectedIndex(dateKey))
@@ -741,58 +761,6 @@ struct HolidaySettingsPage {
 
   // ── 内置规则表 → 覆盖段 ─────────────────────────────────────────────
 
-  /** 该年的内置条目是否已经写进覆盖段 */
-  private yearApplied(): boolean {
-    let count: number = 0;
-    for (const e of this.overrides) {
-      if (e.id.startsWith(`static_${this.year}_`)) {
-        count++;
-      }
-    }
-    return count > 0;
-  }
-
-  /**
-   * 把该年条目写入覆盖段, 提醒判定立即生效 — 条目来源与数据源卡同源
-   * (联网优先 getYearEntries, 离线静态表年份回退静态表), 不再只认静态表。
-   */
-  private applyYearRules(): void {
-    const entries: HolidayEntry[] = this.displayEntries();
-    if (entries.length === 0) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_year_no_rules')) });
-      return;
-    }
-    const kept: HolidayOverrideEntry[] = [];
-    for (const e of this.overrides) {
-      if (!e.id.startsWith(`static_${this.year}_`)) {
-        kept.push(e);
-      }
-    }
-    for (const r of entries) {
-      const isWorkday: boolean = r.type === TYPE_TRANSFER_WORKDAY;
-      const type: string = isWorkday ? HOLIDAY_OVERRIDE_TRANSFER_WORKDAY : HOLIDAY_OVERRIDE_PUBLIC_HOLIDAY;
-      const entry: HolidayOverrideEntry = new HolidayOverrideEntry(
-        `static_${this.year}_${isWorkday ? 'wd' : 'ph'}_${r.date}`,
-        r.name, r.date, r.date, type);
-      entry.sourceKey = 'static';
-      kept.push(entry);
-    }
-    this.persistOverrides(kept);
-    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_year_rules_applied', this.year)) });
-  }
-
-  /** 撤销该年的内置规则(只撤内置的, 用户自建的保留) */
-  private revokeYearRules(): void {
-    const kept: HolidayOverrideEntry[] = [];
-    for (const e of this.overrides) {
-      if (!e.id.startsWith(`static_${this.year}_`)) {
-        kept.push(e);
-      }
-    }
-    this.persistOverrides(kept);
-    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_year_rules_revoked', this.year)) });
-  }
-
   // ── 自定义区间的日期选择 ────────────────────────────────────────────
 
   private pickDate(title: string, current: string, onPicked: (value: string) => void): void {
@@ -914,16 +882,6 @@ struct HolidaySettingsPage {
     return this.networkEntries.length > 0 ? this.networkEntries : staticYearEntries(this.year);
   }
 
-  private staticAppliedCount(): number {
-    let count: number = 0;
-    for (const e of this.overrides) {
-      if (e.id.startsWith(`static_${this.year}_`)) {
-        count++;
-      }
-    }
-    return count;
-  }
-
   private kindLabel(entry: HolidayEntry): string {
     if (entry.type === TYPE_TRANSFER_WORKDAY) {
       return getContext(this).resourceManager.getStringSync($r('app.string.holiday_type_workday'));
@@ -944,25 +902,36 @@ struct HolidaySettingsPage {
   build() {
     Stack() {
       Column() {
-      Row() {
-        Image($r('sys.symbol.chevron_left'))
-          .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-          .onClick(() => router.back());
-        Text($r('app.string.pg_holiday_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 });
-      }.width('100%').padding(16);
+        SleepySubpageScaffold({
+          title: $r('app.string.settings_holiday_title_rules'),
+          onBack: (): void => { router.back(); },
+          contentOffsetY: this.scrollY,
+          content: (): void => { this.PageBody(); }
+        })
+      }
+      .width('100%').height('100%');
 
-      Scroll() {
+      // ── 段编辑弹窗 — 对齐 Android editing?.let { HolidayRangeEditDialog(...) } ──
+      if (this.editTarget !== null) {
+        this.HolidayRangeEditDialog();
+      }
+    }
+    .width('100%').height('100%');
+  }
+
+  @Builder
+  PageBody() {
+    Column() {
+      Scroll(this.scroller) {
         Column({ space: 12 }) {
           // ── 年份导航 — 对齐 Android item 1 (:273-305): MIN_YEAR/MAX_YEAR 钳制,
           //    切年即重新拉取该年数据 (loadYearData(false), 缓存优先) ──
           Row() {
-            Button($r('app.string.holiday_year_prev'))
-              .fontSize(14).fontColor(colors(this.isDark).onSurface)
-              .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-              .borderRadius(12).margin({ right: 16 })
+            Image($r('app.media.ic_chevron_left'))
+              .width(24).height(24).padding(12)
+              .fillColor(colors(this.isDark).onSurface)
+              .opacity(this.year > MIN_YEAR ? 1 : 0.38)
+              .accessibilityText($r('app.string.holiday_year_prev'))
               .enabled(this.year > MIN_YEAR)
               .onClick(() => {
                 if (this.year > MIN_YEAR) {
@@ -972,10 +941,11 @@ struct HolidaySettingsPage {
               });
             Text(`${this.year}`).fontSize(18).fontWeight(FontWeight.Bold)
               .fontColor(colors(this.isDark).onSurface);
-            Button($r('app.string.holiday_year_next'))
-              .fontSize(14).fontColor(colors(this.isDark).onSurface)
-              .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-              .borderRadius(12).margin({ left: 16 })
+            Image($r('app.media.ic_chevron_right'))
+              .width(24).height(24).padding(12)
+              .fillColor(colors(this.isDark).onSurface)
+              .opacity(this.year < MAX_YEAR ? 1 : 0.38)
+              .accessibilityText($r('app.string.holiday_year_next'))
               .enabled(this.year < MAX_YEAR)
               .onClick(() => {
                 if (this.year < MAX_YEAR) {
@@ -991,7 +961,7 @@ struct HolidaySettingsPage {
           //    Loading 态图标位转圈占位(行高稳定); Failed/Empty 提示行挂卡底 ──
           Column() {
             Row() {
-              Text($r('app.string.holiday_data_source')).fontSize(15).fontWeight(FontWeight.Medium)
+              Text($r('app.string.holiday_data_source')).fontSize(14).lineHeight(20).fontWeight(600)
                 .fontColor(colors(this.isDark).onSurface);
               Text($r('app.string.holiday_source_label'))
                 .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
@@ -1000,8 +970,9 @@ struct HolidaySettingsPage {
               if (this.dataSourceLoading) {
                 LoadingProgress().width(18).height(18).color(colors(this.isDark).primary);
               } else {
-                Image($r('sys.symbol.arrow_clockwise'))
+                Image($r('app.media.ic_refresh'))
                   .width(20).height(20).fillColor(colors(this.isDark).onSurfaceVariant)
+                  .accessibilityText($r('app.string.holiday_data_refresh'))
                   .onClick(() => { this.loadYearData(true); });
               }
             }.width('100%').alignItems(VerticalAlign.Center);
@@ -1054,7 +1025,7 @@ struct HolidaySettingsPage {
             Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
 
             // 灰显样式 — Android 的 SegmentedSwitcher 两档
-            Text($r('app.string.settings_holiday_style')).fontSize(15).fontColor(colors(this.isDark).onSurface)
+            Text($r('app.string.settings_holiday_style')).fontSize(14).fontColor(colors(this.isDark).onSurface)
               .padding({ top: 8, bottom: 8, left: 4, right: 4 });
             SegmentedSwitcher({
               labels: [
@@ -1117,13 +1088,14 @@ struct HolidaySettingsPage {
               Row() {
                 Column() {
                   Text(g.name.length > 0 ? g.name : g.key)
-                    .fontSize(15).fontWeight(FontWeight.Medium)
+                    .fontSize(14).lineHeight(20).fontWeight(600)
                     .fontColor(colors(this.isDark).onSurface);
                   Text(`${g.dates[0]} → ${g.dates[g.dates.length - 1]}`)
-                    .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+                    .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
                 }.alignItems(HorizontalAlign.Start).layoutWeight(1);
-                Text(this.expandedGroups.indexOf(g.key) >= 0 ? '▾' : '▸')
-                  .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+                Image($r('app.media.ic_expand_more'))
+                  .width(24).height(24).fillColor(colors(this.isDark).onSurfaceVariant)
+                  .rotate({ angle: this.expandedGroups.indexOf(g.key) >= 0 ? 180 : 0 });
               }.width('100%').padding(14)
                .onClick((): void => { this.toggleGroup(g.key); });
 
@@ -1138,178 +1110,89 @@ struct HolidaySettingsPage {
              .backgroundColor(colors(this.isDark).surfaceContainer);
           }, (g: TransferGroup) => g.key);
 
-          // 孤儿映射卡 — 不自动删, 行尾"清除"手动处理 (Android :677-726, 用户决定 C1)
-          if (this.orphanEntries().length > 0) {
-            Column() {
-              Text($r('app.string.holiday_transfer_orphan_title'))
-                .fontSize(14).fontWeight(FontWeight.Medium)
-                .fontColor(colors(this.isDark).onSurfaceVariant);
-              Text($r('app.string.holiday_transfer_orphan_hint'))
-                .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-              ForEach(this.orphanEntries(), (entry: HolidayTransferEntry) => {
-                Row() {
-                  Text(`${this.slash(entry.sourceDate)} → ${this.slash(entry.targetDate)} (${this.localDayName(this.dowOfDate(entry.targetDate))})`)
-                    .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
-                    .layoutWeight(1);
-                  Button($r('app.string.holiday_transfer_clear'))
-                    .fontSize(12).fontColor(colors(this.isDark).onSecondaryContainer)
-                    .backgroundColor(colors(this.isDark).secondaryContainer)
-                    .borderRadius(12)
-                    .onClick((): void => { this.saveTransfer(entry.sourceDate, null, ''); });
-                }.width('100%').padding({ top: 6, bottom: 6 });
-              }, (entry: HolidayTransferEntry) => entry.sourceDate);
-            }.width('100%').padding(16).borderRadius(20)
-             .backgroundColor(colors(this.isDark).surfaceContainer);
-          }
-
-          this.SectionHeader($r('app.string.pg_reminder_rules_section'), $r('app.string.pg_reminder_rules_sub'));
-
-          Column() {
-            Row() {
-              Column() {
-                Text($r('app.string.pg_enable_holiday_rules')).fontSize(15).fontColor(colors(this.isDark).onSurface);
-                Text($r('app.string.pg_rules_master_sub')).fontSize(12)
-                  .fontColor(colors(this.isDark).onSurfaceVariant);
-              }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Toggle({ type: ToggleType.Switch, isOn: this.rulesEnabled })
-                .onChange((v: boolean) => {
-                  this.rulesEnabled = v;
-                  this.setBool(KEY_HOLIDAY_REMINDER_RULES_ENABLED, v);
-                  // 规则开关拨动立即重排 — 对齐 Android ReminderScreen.kt:1117-1128
-                  this.rescheduleReminders();
-                })
-                .selectedColor(colors(this.isDark).primary);
-            }.width('100%').padding({ top: 6, bottom: 6, left: 4, right: 4 });
-
-            Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-
-            this.ToggleRow($r('app.string.pg_public_no_reminder'), $r('app.string.pg_public_no_reminder_sub'), this.publicHolidayReminder, (v: boolean) => {
-              this.publicHolidayReminder = v;
-              this.setBool(KEY_HOLIDAY_REMINDER_PUBLIC_HOLIDAY, v);
-              this.rescheduleReminders();
-            });
-            Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-
-            // 调休放假日 — 对齐 Android 四子规则的第 2 项(KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY, 默认 true)
-            this.ToggleRow($r('app.string.pg_transfer_no_reminder'), $r('app.string.pg_transfer_no_reminder_sub'), this.transferHolidayReminder, (v: boolean) => {
-              this.transferHolidayReminder = v;
-              this.setBool(KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY, v);
-              this.rescheduleReminders();
-            });
-            Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-
-            this.ToggleRow($r('app.string.pg_workday_no_reminder'), $r('app.string.pg_workday_no_reminder_sub'), this.makeupWorkdayReminder, (v: boolean) => {
-              this.makeupWorkdayReminder = v;
-              this.setBool(KEY_HOLIDAY_REMINDER_MAKEUP_WORKDAY, v);
-              this.rescheduleReminders();
-            });
-            Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-
-            this.ToggleRow($r('app.string.pg_weekend_no_reminder'), $r('app.string.pg_weekend_no_reminder_sub'), this.ordinaryWeekendReminder, (v: boolean) => {
-              this.ordinaryWeekendReminder = v;
-              this.setBool(KEY_HOLIDAY_REMINDER_ORDINARY_WEEKEND, v);
-              this.rescheduleReminders();
-            });
-            Text($r('app.string.pg_transfer_note'))
-              .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).padding({ top: 8, left: 4 });
-          }.width('100%').padding(16).borderRadius(20)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-
-          this.SectionHeader($r('app.string.pg_rules_section'), $r('app.string.pg_rules_section_sub'));
-
-          Column() {
-            Text($r('app.string.pg_year_rules_title', this.year)).fontSize(15).fontWeight(FontWeight.Medium)
-              .fontColor(colors(this.isDark).onSurface).width('100%');
-            Row() {
-              Column() {
-                Text(this.yearApplied() ? $r('app.string.pg_year_rules_applied', this.year) : $r('app.string.pg_year_rules_pending', this.year))
-                  .fontSize(13).fontColor(this.yearApplied()
-                    ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant);
-                Text($r('app.string.pg_rules_written', this.staticAppliedCount()))
-                  .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-              }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Button(this.yearApplied() ? $r('app.string.pg_revoke') : $r('app.string.pg_apply_to_reminder'))
-                .fontSize(12)
-                .fontColor(this.yearApplied()
-                  ? colors(this.isDark).onErrorContainer : colors(this.isDark).onPrimary)
-                .backgroundColor(this.yearApplied()
-                  ? colors(this.isDark).errorContainer : colors(this.isDark).primary)
-                .borderRadius(12)
-                .onClick(() => {
-                  if (this.yearApplied()) {
-                    this.revokeYearRules();
-                  } else {
-                    this.applyYearRules();
-                  }
-                });
-            }.width('100%').padding({ top: 4, bottom: 10 });
-
-            ForEach(this.displayEntries(), (entry: HolidayEntry) => {
-              Row() {
-                Text(entry.date).fontSize(13).fontColor(colors(this.isDark).onSurface);
-                Text(entry.name.length > 0 ? entry.name : this.kindLabel(entry)).fontSize(13)
-                  .fontColor(colors(this.isDark).primary)
-                  .layoutWeight(1).margin({ left: 12 });
-                Text(this.kindLabel(entry)).fontSize(11)
-                  .fontColor(colors(this.isDark).onSurfaceVariant);
-              }.width('100%').padding({ top: 6, bottom: 6 });
-            }, (entry: HolidayEntry) => entry.date);
-          }.width('100%').padding(16).borderRadius(20)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-
           // ── 日期管理 — 对齐 Android settings_holiday_dates header + HolidayDateManagementRow
           //    (:575-599): 范围所有课表共用(scope 文案), 每段行尾编辑钮进弹窗, 网络段同样开放 ──
-          this.SectionHeader($r('app.string.settings_holiday_dates'), $r('app.string.settings_holiday_dates_scope'));
-
-          Column() {
-            ForEach(this.dateManagementRows(), (row: HolidayDateRow) => {
-              Row() {
-                Column() {
-                  Text(row.seg.name.length > 0 ? row.seg.name : this.segmentDateLabel(row.seg))
-                    .fontSize(15).fontColor(colors(this.isDark).onSurface);
-                  Text(this.segmentDateLabel(row.seg))
-                    .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-                  Text(this.typeLabel(row.seg.type))
-                    .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-                }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-                Image($r('sys.symbol.square_and_pencil'))
-                  .width(20).height(20).fillColor(colors(this.isDark).onSurfaceVariant)
-                  .onClick(() => { this.openSegmentEditor(row.seg); });
-              }.width('100%').padding({ top: 8, bottom: 8 });
-            }, (row: HolidayDateRow) => row.key);
-
-            Button($r('app.string.holiday_add_entry'))
-              .fontSize(13).fontColor(colors(this.isDark).onSecondaryContainer)
-              .backgroundColor(colors(this.isDark).secondaryContainer)
-              .borderRadius(12).width('100%').margin({ top: 10 })
-              .onClick(() => { this.openNewSegmentEditor(); });
-          }.width('100%').padding(16).borderRadius(20)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-
-          // ── 已删除段恢复 — 对齐 Android HolidayRemovedCard (:786-829):
-          //    行尾"恢复"移除 REMOVED 覆盖, 网络段随之回来 ──
-          if (this.removedSegments().length > 0) {
-            Column() {
-              Text($r('app.string.holiday_removed_section'))
-                .fontSize(14).fontWeight(FontWeight.Medium)
-                .fontColor(colors(this.isDark).onSurfaceVariant);
-              ForEach(this.removedSegments(), (seg: HolidayOverrideEntry) => {
+          this.GroupHeaderCard($r('app.string.settings_holiday_dates'), 'dates', $r('app.string.settings_holiday_dates_scope'));
+          if (this.expandedGroups.indexOf('dates') >= 0) {
+            Column({ space: 12 }) {
+              ForEach(this.dateManagementRows(), (row: HolidayDateRow) => {
                 Row() {
                   Column() {
-                    Text(seg.name.length > 0 ? seg.name : this.segmentDateLabel(seg))
-                      .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
-                    Text(this.segmentDateLabel(seg))
+                    Text(row.seg.name.length > 0 ? row.seg.name : this.segmentDateLabel(row.seg))
+                      .fontSize(14).lineHeight(20).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+                    Text(this.segmentDateLabel(row.seg))
+                      .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+                    Text(this.typeLabel(row.seg.type))
                       .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
                   }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-                  Button($r('app.string.holiday_restore'))
-                    .fontSize(12).fontColor(colors(this.isDark).onSecondaryContainer)
-                    .backgroundColor(colors(this.isDark).secondaryContainer)
-                    .borderRadius(12)
-                    .onClick(() => { this.restoreRange(seg.id); });
-                }.width('100%').padding({ top: 6, bottom: 6 });
-              }, (seg: HolidayOverrideEntry) => seg.id);
-            }.width('100%').padding(16).borderRadius(20)
-             .backgroundColor(colors(this.isDark).surfaceContainer);
+                  Image($r('app.media.ic_edit'))
+                    .width(20).height(20).fillColor(colors(this.isDark).onSurfaceVariant)
+                    .accessibilityText($r('app.string.holiday_transfer_edit_segment'))
+                    .onClick(() => { this.openSegmentEditor(row.seg); });
+                }.width('100%').padding({ top: 12, bottom: 12, left: 16, right: 16 })
+                 .borderRadius(20).backgroundColor(colors(this.isDark).surfaceContainer);
+              }, (row: HolidayDateRow) => row.key);
+
+              Button($r('app.string.holiday_add_entry'))
+                .fontSize(13).fontColor(colors(this.isDark).onSecondaryContainer)
+                .backgroundColor(colors(this.isDark).secondaryContainer)
+                .height(48).borderRadius(16).width('100%')
+                .onClick(() => { this.openNewSegmentEditor(); });
+            }.width('100%');
+          }
+
+          // 维护组 — 对齐 Android settings_holiday_maintenance 折叠组 (:475-507): 孤儿映射 + 已删除段
+          if (this.orphanEntries().length > 0 || this.removedSegments().length > 0) {
+            this.GroupHeaderCard($r('app.string.settings_holiday_maintenance'), 'maintenance');
+            if (this.expandedGroups.indexOf('maintenance') >= 0) {
+              Column({ space: 12 }) {
+                if (this.orphanEntries().length > 0) {
+                  Column() {
+                    Text($r('app.string.holiday_transfer_orphan_title'))
+                      .fontSize(14).fontWeight(FontWeight.Medium)
+                      .fontColor(colors(this.isDark).onSurfaceVariant);
+                    Text($r('app.string.holiday_transfer_orphan_hint'))
+                      .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+                    ForEach(this.orphanEntries(), (entry: HolidayTransferEntry) => {
+                      Row() {
+                        Text(`${this.slash(entry.sourceDate)} → ${this.slash(entry.targetDate)} (${this.localDayName(this.dowOfDate(entry.targetDate))})`)
+                          .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
+                          .layoutWeight(1);
+                        Button($r('app.string.holiday_transfer_clear'))
+                          .fontSize(12).fontColor(colors(this.isDark).onSecondaryContainer)
+                          .backgroundColor(colors(this.isDark).secondaryContainer)
+                          .height(48).borderRadius(16)
+                          .onClick((): void => { this.saveTransfer(entry.sourceDate, null, ''); });
+                      }.width('100%').padding({ top: 6, bottom: 6 });
+                    }, (entry: HolidayTransferEntry) => entry.sourceDate);
+                  }.width('100%').padding(16).borderRadius(20)
+                   .backgroundColor(colors(this.isDark).surfaceContainer);
+                }
+                if (this.removedSegments().length > 0) {
+                  Column() {
+                    Text($r('app.string.holiday_removed_section'))
+                      .fontSize(14).fontWeight(FontWeight.Medium)
+                      .fontColor(colors(this.isDark).onSurfaceVariant);
+                    ForEach(this.removedSegments(), (seg: HolidayOverrideEntry) => {
+                      Row() {
+                        Column() {
+                          Text(seg.name.length > 0 ? seg.name : this.segmentDateLabel(seg))
+                            .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+                          Text(this.segmentDateLabel(seg))
+                            .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+                        }.layoutWeight(1).alignItems(HorizontalAlign.Start);
+                        Button($r('app.string.holiday_restore'))
+                          .fontSize(12).fontColor(colors(this.isDark).onSecondaryContainer)
+                          .backgroundColor(colors(this.isDark).secondaryContainer)
+                          .height(48).borderRadius(16)
+                          .onClick(() => { this.restoreRange(seg.id); });
+                      }.width('100%').padding({ top: 6, bottom: 6 });
+                    }, (seg: HolidayOverrideEntry) => seg.id);
+                  }.width('100%').padding(16).borderRadius(20)
+                   .backgroundColor(colors(this.isDark).surfaceContainer);
+                }
+              }.width('100%');
+            }
           }
 
           Text($r('app.string.pg_rules_note'))
@@ -1317,35 +1200,48 @@ struct HolidaySettingsPage {
         }
         .width('100%').padding({ left: 16, right: 16, bottom: 32 });
       }
-      .layoutWeight(1).scrollBar(BarState.Off);
-      }
-      .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
-
-      // ── 段编辑弹窗 — 对齐 Android editing?.let { HolidayRangeEditDialog(...) } ──
-      if (this.editTarget !== null) {
-        this.HolidayRangeEditDialog();
-      }
+      .layoutWeight(1).scrollBar(BarState.Off)
+      .onDidScroll((): void => {
+        this.scrollY = this.scroller.currentOffset().yOffset;
+      });
     }
     .width('100%').height('100%');
   }
 
-  @Builder ToggleRow(label: ResourceStr, subtitle: ResourceStr, checked: boolean, onCheckedChange: (v: boolean) => void) {
+  // 折叠组标题卡 — 对齐 Android AccordionHeader (ExpandMore 图标, 展开时旋转 180°)
+  @Builder GroupHeaderCard(title: ResourceStr, groupKey: string, subtitle?: ResourceStr) {
     Row() {
       Column() {
-        Text(label).fontSize(15).fontColor(colors(this.isDark).onSurface);
-        Text(subtitle).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+        Text(title)
+          .fontSize(14).lineHeight(20).fontWeight(600)
+          .fontColor(colors(this.isDark).onSurface);
+        if (subtitle !== undefined) {
+          Text(subtitle)
+            .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+        }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-      Toggle({ type: ToggleType.Switch, isOn: checked })
-        .onChange(onCheckedChange)
-        .selectedColor(colors(this.isDark).primary);
-    }.width('100%').padding({ top: 8, bottom: 8, left: 4, right: 4 });
+      Image($r('app.media.ic_expand_more'))
+        .width(24).height(24).fillColor(colors(this.isDark).onSurfaceVariant)
+        .rotate({ angle: this.expandedGroups.indexOf(groupKey) >= 0 ? 180 : 0 });
+    }.width('100%').padding(16).borderRadius(20)
+     .backgroundColor(colors(this.isDark).surfaceContainer)
+     .onClick((): void => { this.toggleGroup(groupKey); });
+  }
+
+  @Builder ToggleRow(label: ResourceStr, subtitle: ResourceStr, checked: boolean, onCheckedChange: (v: boolean) => void) {
+    SettingToggleRow({
+      label: label,
+      subtitle: subtitle,
+      checked: checked,
+      onCheckedChange: onCheckedChange
+    });
   }
 
   @Builder SectionHeader(title: ResourceStr, subtitle: ResourceStr) {
-    Column() {
-      Text(title).fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onBackground);
-      Text(subtitle).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-    }.width('100%').padding({ top: 8, left: 4 }).alignItems(HorizontalAlign.Start);
+    SectionHeader({
+      title: title,
+      subtitle: subtitle
+    });
   }
 
   /**
@@ -1478,7 +1374,7 @@ struct HolidaySettingsPage {
           Button($r('app.string.holiday_delete_range'))
             .fontSize(14).fontColor(colors(this.isDark).onError)
             .backgroundColor(colors(this.isDark).errorContainer)
-            .borderRadius(12).width('100%')
+            .height(48).borderRadius(16).width('100%')
             .margin({ top: 12 })
             .onClick(() => { this.deleteRange(); });
         }
@@ -1487,12 +1383,12 @@ struct HolidaySettingsPage {
           Button($r('app.string.cancel'))
             .fontSize(14).fontColor(colors(this.isDark).onSurface)
             .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-            .borderRadius(12).layoutWeight(1)
+            .height(48).borderRadius(16).layoutWeight(1)
             .onClick(() => { this.editTarget = null; });
           Button($r('app.string.save'))
             .fontSize(14).fontColor(colors(this.isDark).onPrimary)
             .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(12).layoutWeight(1)
+            .height(48).borderRadius(16).layoutWeight(1)
             .enabled(this.editDatesValid())
             .onClick(() => { this.saveRange(); });
         }.width('100%').margin({ top: 14 });
@@ -1529,7 +1425,7 @@ struct HolidaySettingsPage {
             this.editEnd = v;
           }
         });
-      Image($r('sys.symbol.calendar'))
+      Image($r('app.media.ic_date_range'))
         .width(24).height(24).fillColor(colors(this.isDark).primary)
         .margin({ left: 4 })
         .onClick(() => {

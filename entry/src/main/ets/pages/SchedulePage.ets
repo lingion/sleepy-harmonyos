@@ -12,32 +12,40 @@ import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { TimeTableUtils } from '../utils/TimeTableUtils';
 import { AppPrefs, START_VIEW_CARDS, START_VIEW_FULL, STORAGE_KEY_SHOW_VIEW_SWITCHER, STORAGE_KEY_HOLIDAY_TRANSFERS, readPrefWithoutContext, KEY_NEAREST_BUSY_DAY, getHolidayTransfers, getCurrentTableId, setCurrentTableId, clearCurrentTableId } from '../utils/AppPrefs';
 import { WeekDisplayResolver, WeekDisplayContext, HolidayTransferEntry } from '../utils/WeekDisplayResolver';
-import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { WakeUpColorScheme, SleepyThemeContext, colors, SleepySpacing, SleepyShapes, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { FullWeekView, CardsGridView } from '../components/CourseTableView';
 import { CourseDetailSheet } from '../components/CourseDetailSheet';
 import { OccurrenceEditorSheet } from '../components/OccurrenceEditorSheet';
 import { ShareScheduleSheet } from '../components/ShareScheduleSheet';
 import { ScheduleGridGestureLayer } from '../components/FloatDragLayer';
 import { floatPageEasing } from '../components/EdgePeek';
-import { QuickAddSheet } from '../components/QuickAddSheet';
 import { SegmentedSwitcher } from '../components/NavigationComponents';
 import { STORAGE_KEY_UNDO_CAN_UNDO, STORAGE_KEY_UNDO_CAN_REDO } from '../model/UndoManager';
-import { router, promptAction } from '@kit.ArkUI';
+import { router, promptAction, window } from '@kit.ArkUI';
+import { getGridRowScale, setGridRowScale, STORAGE_KEY_GRID_ROW_SCALE } from '../utils/ScheduleDisplayPrefs';
+import { sleepyPopupTransition, sleepyThumbSpring } from '../components/SleepyMotion';
+import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
+import { NavDockSpec } from '../components/PillNavigationBar';
 
 // ─── ViewMode enum (对应 Kotlin ViewMode) ────────────────
 enum ViewMode { Full = 0, Cards = 1 }
+
+/** 顶栏布局档位 — 对齐 Android ScheduleToolbarLayout 的逐级降级参数 (inset / gap / 侧内距 / 侧缩放) */
+interface ToolbarStep { inset: number; gap: number; sideGap: number; sideScale: number }
+/** 顶栏布局方案 — 对齐 Android ScheduleToolbarLayout 的 mode + fitScale */
+interface ToolbarPlan { grouped: boolean; inset: number; gap: number; sideGap: number; sideScale: number; fit: number }
 
 @Component
 export struct SchedulePage {
   // ── State (对应 Kotlin ScheduleState) ──
   @State tables: TimeTableEntity[] = [];
-  @State selectedTableId: number = 0;
+  @State @Watch('onQuickAddTableChanged') selectedTableId: number = 0;
   @State courses: CourseEntity[] = [];
   private currentWeek: number = 1;
   // 手动翻周旗标 — 对齐 Android weekSelectionManual (仅手动翻周置位, 切表清零,
   // recalcWeekDisplay 用它决定是否让位给 targetWeek; 与 manualSelectDone 切表记忆不同源)
   private weekSelectionManual: boolean = false;
-  @State selectedWeek: number = 1;
+  @State @Watch('onSelectedWeekChanged') selectedWeek: number = 1;
   private nodesPerDay: number = 12;
   @State showCourseDetail: boolean = false;
   @State detailCourse: CourseEntity | null = null;
@@ -45,28 +53,63 @@ export struct SchedulePage {
   @State isLoading: boolean = true;
   @State isReady: boolean = false;
   // ── UI State ──
-  @State viewMode: ViewMode = ViewMode.Full;
+  @State @Watch('onViewModeChanged') viewMode: ViewMode = ViewMode.Full;
   /** 课表顶部视图切换器是否显示 — 对齐 Android ScheduleScreen.showViewSwitcher */
   @StorageProp(STORAGE_KEY_SHOW_VIEW_SWITCHER) showViewSwitcher: boolean = true;
   // ── 撤回/取消撤回 — 对齐 Android ScheduleScreen 读 UndoManager.hasSnapshot/hasRedoSnapshot
   //    (Compose mutableStateOf 自动订阅); 鸿蒙端订阅 UndoManager 广播的 AppStorage 键。
-  @StorageProp(STORAGE_KEY_UNDO_CAN_UNDO) canUndo: boolean = false;
-  @StorageProp(STORAGE_KEY_UNDO_CAN_REDO) canRedo: boolean = false;
+  @StorageProp(STORAGE_KEY_UNDO_CAN_UNDO) @Watch('onUndoRedoChanged') canUndo: boolean = false;
+  @StorageProp(STORAGE_KEY_UNDO_CAN_REDO) @Watch('onUndoRedoChanged') canRedo: boolean = false;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  // 双指行高: rowScalePref 为会话值(捏合实时改), savedRowScale 为上次顶栏确认落盘的值
+  @StorageProp(STORAGE_KEY_GRID_ROW_SCALE) rowScalePref: number = 1.0;
+  @State savedRowScale: number = 1.0;
   private currentThemeKey: string = 'default';
   @State displayMode: string = 'node';
   @State showDate: boolean = false;
   @State visibleDays: Set<number> = new Set([1, 2, 3, 4, 5, 6, 7]);
   @State menuOpen: boolean = false;
   @State showTablePicker: boolean = false;
+  /** 顶栏周标签量测宽度 (完整形态 "第 N 周" 含 14×2 内边距) — 对齐 Android centerWidths Full 的 fullTextWidth */
+  @State toolbarLabelWidth: number = 0;
+  /** 顶栏周序号量测宽度 (数字含 4×2 内边距) — 对齐 Android numberTextWidth + 8 */
+  @State toolbarNumberWidth: number = 0;
+  /** 撤回胶囊显示态 — 驱动 if 挂载与 popup 进出场过渡 (对齐 Android AnimatedVisibility 的 targetState) */
+  @State toolbarHistoryShown: boolean = false;
+  /** 撤回胶囊占位态 — 隐藏动画播完前仍占位, 避免顶栏提前重排 (对齐 Android historyPresent) */
+  @State toolbarHistoryPresent: boolean = false;
+  private toolbarHistoryReleaseTimer: number = 0;
+  /** 顶栏整行宽度 — 对齐 Android ScheduleToolbarLayout constraints.maxWidth */
+  @State toolbarWidth: number = 0;
   @State swiperIndex: number = 0;
   /** 分享弹窗是否展开 */
   @State showShareSheet: boolean = false;
-  // ── 空白格长按快捷加课 (任务1) ──
-  @State showQuickAdd: boolean = false;
+  // ── 空白格长按快捷加课 (Android QuickAddCourseState) ──
+  @State quickAddActive: boolean = false;
   @State quickAddDay: number = 1;
-  @State quickAddNode: number = 1;
+  @State quickAddStartNode: number = 1;
+  @State quickAddEndNode: number = 1;
+  private quickAddWeek: number = 1;
+  @State quickAddTableId: number = 0;
+  closeQuickAdd(): void {
+    this.quickAddActive = false;
+  }
+
+  onSelectedWeekChanged(): void {
+    this.closeQuickAdd();
+  }
+
+  onViewModeChanged(): void {
+    if (this.viewMode !== ViewMode.Cards) {
+      this.closeQuickAdd();
+    }
+  }
+
+  onQuickAddTableChanged(): void {
+    this.closeQuickAdd();
+  }
+
   // 标记：是否正在由程序驱动 Swiper（防止双向同步打架）
   private syncingFromState: boolean = false;
   private manualSelectDone: boolean = false;
@@ -87,6 +130,9 @@ export struct SchedulePage {
   // 设置页保存映射后的刷新广播 — Android HolidaySettingsScreen.saveTransfer →
   // viewModel.refreshTransfer() 的鸿蒙同构 (AppStorage 写入即广播, @Watch 触发重拉)。
   @StorageProp(STORAGE_KEY_HOLIDAY_TRANSFERS) @Watch('onTransfersChanged') transfersVersion: number = 0;
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
+  @StorageProp('sleepy_nav_dock') navDock: boolean = false;
+  @State bottomInset: number = 0;
 
   aboutToDisappear(): void {
     if (this.unsubscribeTables) { this.unsubscribeTables(); this.unsubscribeTables = null; }
@@ -95,9 +141,18 @@ export struct SchedulePage {
       clearTimeout(id);
     }
     this.timeoutIds = [];
+    if (this.toolbarHistoryReleaseTimer !== 0) {
+      clearTimeout(this.toolbarHistoryReleaseTimer);
+      this.toolbarHistoryReleaseTimer = 0;
+    }
   }
 
   async aboutToAppear(): Promise<void> {
+    const currentWindow = await window.getLastWindow(getContext(this));
+    this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
+    this.savedRowScale = getGridRowScale(getContext(this));
+    this.toolbarHistoryShown = this.canUndo || this.canRedo;
+    this.toolbarHistoryPresent = this.toolbarHistoryShown;
     this.isLoading = true;
     this.isReady = false;
     this.error = '';
@@ -412,6 +467,60 @@ export struct SchedulePage {
     this.occurrenceCourse = null;
   }
 
+  /** 撤回/取消撤回状态变化 — 对齐 Android historyVisibility.targetState = hasUndo || hasRedo */
+  onUndoRedoChanged(): void {
+    this.syncToolbarHistory();
+  }
+
+  /** 撤回胶囊显隐 — 对齐 Android AnimatedVisibility(sleepyPopupEnter/Exit): 显示即时占位并 popup 进场; 隐藏动画播完后才释放占位 */
+  private syncToolbarHistory(): void {
+    const wanted: boolean = this.canUndo || this.canRedo;
+    if (wanted) {
+      if (this.toolbarHistoryReleaseTimer !== 0) {
+        clearTimeout(this.toolbarHistoryReleaseTimer);
+        this.toolbarHistoryReleaseTimer = 0;
+      }
+      this.toolbarHistoryPresent = true;
+      this.getUIContext().animateTo({ duration: 300, curve: sleepyThumbSpring() }, (): void => {
+        this.toolbarHistoryShown = true;
+      });
+      return;
+    }
+    if (!this.toolbarHistoryShown) {
+      return;
+    }
+    this.getUIContext().animateTo({ duration: 300, curve: sleepyThumbSpring() }, (): void => {
+      this.toolbarHistoryShown = false;
+    });
+    this.toolbarHistoryReleaseTimer = setTimeout((): void => {
+      this.toolbarHistoryPresent = false;
+      this.toolbarHistoryReleaseTimer = 0;
+    }, 300);
+  }
+
+  /** 翻周 — 对齐 Android onPrevWeek / onNextWeek; 周导航箭头与紧凑胶囊共用 */
+  private stepWeek(delta: number): void {
+    const newWeek: number = this.selectedWeek + delta;
+    const inRange: boolean = delta < 0 ? newWeek >= 1 : newWeek <= this.displayMaxWeek;
+    if (inRange) {
+      this.changeWeek(newWeek);
+      this.syncingFromState = true;
+      this.swiperIndex = newWeek - 1;
+      const tid: number = setTimeout((): void => { this.syncingFromState = false; }, 100);
+      this.timeoutIds.push(tid);
+    }
+  }
+
+  /** 周标签点击 — 对齐 Android TopBar center onClick: 本周开菜单, 非本周回本周 */
+  private onWeekLabelTap(): void {
+    this.showTablePicker = false;
+    if (this.selectedWeek === this.actualWeek) {
+      this.menuOpen = !this.menuOpen;
+    } else {
+      this.jumpToActualWeek();
+    }
+  }
+
   // ── 撤回 / 取消撤回 ──────────────────────────────────
   // 对齐 Kotlin ScheduleViewModel.undoLastChange() / redoLastUndo():
   // 成功后 manualSelectDone = false, 选中态交回 default 表;
@@ -555,33 +664,6 @@ export struct SchedulePage {
     return Array.from(this.visibleDays);
   }
 
-  /** 末节次 — 快捷加课连上上限与拖拽几何用 */
-  private quickAddMaxNode(): number {
-    const rows: TimeSlotRow[] = TimeTableUtils.parseTimeSlotRows(this.currentTable?.timeJson ?? '');
-    if (rows.length > 0) {
-      return rows[rows.length - 1].node;
-    }
-    return this.nodesPerDay;
-  }
-
-  /** 本地随机 groupId — AddCoursePage.randomUUID 同用途 (不用 regex 字面量) */
-  private newGroupId(): string {
-    const chars: string = '0123456789abcdef';
-    const tpl: string = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx';
-    let s: string = '';
-    for (let i: number = 0; i < tpl.length; i++) {
-      const ch: string = tpl.substring(i, i + 1);
-      if (ch === '-' || (ch !== 'x' && ch !== 'y')) {
-        s = s + ch;
-      } else if (ch === 'y') {
-        s = s + '89ab'.charAt(Math.floor(Math.random() * 4));
-      } else {
-        s = s + chars.charAt(Math.floor(Math.random() * 16));
-      }
-    }
-    return s;
-  }
-
   /** 拖拽落点落库 — 镜像 Android FloatOccurrenceHandler.move 口径 */
   private async commitDragMove(course: CourseEntity, day: number, node: number, step: number,
     onDone: (saved: boolean) => void): Promise<void> {
@@ -680,36 +762,27 @@ export struct SchedulePage {
     }
   }
 
-  /** 空白格快捷加课保存 — 预填 day/startNode, 走 insertCourses (含 groupId 认亲) */
-  private async quickAddSave(name: string, step: number): Promise<boolean> {
+  // ── Build ─────────────────────────────────────────
+  /** 详情弹窗专用同周全量课程 — 对齐 Android detailCourses 的调课展开 + day 回写 */
+  private detailCourses(): CourseEntity[] {
     const table: TimeTableEntity | undefined = this.currentTable;
-    const repo: ScheduleRepository | null = this.repo;
-    if (table === undefined || repo === null) {
-      return false;
+    if (this.showCourseDetail === false || table === undefined) {
+      return [];
     }
-    const e: CourseEntity = new CourseEntity({
-      groupId: this.newGroupId(),
-      tableId: table.id,
-      courseName: name,
-      day: this.quickAddDay,
-      startNode: this.quickAddNode,
-      step: step,
-      startWeek: 1,
-      endWeek: 16,
-      type: 0,
-      color: '#FF6750A4',
-      colorMode: 0
-    });
-    try {
-      await repo.insertCourses([e]);
-      return true;
-    } catch (err) {
-      console.error('[SchedulePage] quickAddSave failed', err);
-      return false;
+    const output: CourseEntity[] = [];
+    for (let day = 1; day <= 7; day++) {
+      const courses: CourseEntity[] = HolidayTransferOps.coursesForDate(
+        DateUtils.fullDate(DateUtils.dateOfWeek(table.startDate, this.selectedWeek, day)),
+        table.startDate, table.maxWeek, this.courses, this.transfers);
+      for (const course of courses) {
+        const adjusted: CourseEntity = JSON.parse(JSON.stringify(course)) as CourseEntity;
+        adjusted.day = day;
+        output.push(adjusted);
+      }
     }
+    return output;
   }
 
-  // ── Build ─────────────────────────────────────────
   build() {
     Stack() {
       Column() {
@@ -725,40 +798,26 @@ export struct SchedulePage {
           course: this.detailCourse,
           timeString: '',
           timeJson: this.currentTable?.timeJson ?? '',
+          allCourses: this.detailCourses(),
           onDismiss: () => { this.dismissCourseDialog(); },
           isDark: this.isDark,
           onEdit: (course: CourseEntity) => {
             this.dismissCourseDialog();
             router.pushUrl({ url: 'pages/AddCoursePage', params: { editingCourseId: course.id, tableId: course.tableId } });
           },
-          onEditOccurrence: () => {
-            this.openOccurrenceEditor();
-          }
         });
       }
 
       // ── ShareScheduleSheet (overlay) ──
-      ShareScheduleSheet({
-        table: this.currentTable ?? null,
-        courses: this.courses,
-        visible: this.showShareSheet,
-        isDark: this.isDark,
-        onDismiss: () => { this.showShareSheet = false; }
-      });
-
-      // ── QuickAddSheet (空白格长按快捷加课, 任务1) ──
-      QuickAddSheet({
-        visible: this.showQuickAdd,
-        day: this.quickAddDay,
-        node: this.quickAddNode,
-        maxNode: this.quickAddMaxNode(),
-        slots: TimeTableUtils.parseTimeSlotRows(this.currentTable?.timeJson ?? ''),
-        isDark: this.isDark,
-        onDismiss: () => { this.showQuickAdd = false; },
-        onSave: (name: string, step: number): Promise<boolean> => {
-          return this.quickAddSave(name, step);
+        if (this.showShareSheet) {
+          ShareScheduleSheet({
+            table: this.currentTable ?? null,
+            courses: this.courses,
+            visible: this.showShareSheet,
+            isDark: this.isDark,
+            onDismiss: () => { this.showShareSheet = false; }
+          });
         }
-      });
 
       // ── 单次课编辑弹层 (点课 → 改这一次) — 挂载即初始化, 关闭即卸载 ──
       if (this.showOccurrenceEditor && this.occurrenceCourse !== null) {
@@ -770,6 +829,13 @@ export struct SchedulePage {
           repo: this.repo,
           onDismiss: () => { this.dismissOccurrenceEditor(); }
         });
+      }
+      // ── 周次选择 / 切换课表弹层 (对齐 Android AlertDialog: 整屏居中, 与触发按钮位置无关) ──
+      if (this.menuOpen) {
+        this.WeekPickerOverlay();
+      }
+      if (this.showTablePicker) {
+        this.TableSwitcherOverlay();
       }
     }
     .width('100%')
@@ -787,9 +853,19 @@ export struct SchedulePage {
       } else if (!this.isReady) {
         this.DatabaseErrorState();
       } else if (!this.hasTable) {
-        this.EmptyState();
+        Stack({ alignContent: Alignment.Center }) {
+          this.EmptyState();
+        }
+        .width('100%')
+        .height('100%')
+        .padding({ left: 16, right: 16, top: 12, bottom: 12 });
       } else if (!this.hasCourses) {
-        this.NoCourseState();
+        Stack({ alignContent: Alignment.Center }) {
+          this.NoCourseState();
+        }
+        .width('100%')
+        .height('100%')
+        .padding({ left: 16, right: 16, top: 12, bottom: 12 });
       } else {
         this.TopBar();
         // 视图切换栏可隐藏 — 对齐 Android ScheduleScreen: 隐藏时只释放这根 Bar 的空间,
@@ -798,7 +874,7 @@ export struct SchedulePage {
           SegmentedSwitcher({
             labels: [
               getContext(this).resourceManager.getStringSync($r('app.string.settings_start_view_full')),
-              getContext(this).resourceManager.getStringSync($r('app.string.settings_start_view_cards'))
+              getContext(this).resourceManager.getStringSync($r('app.string.view_cards'))
             ],
             selectedIndex: this.viewMode as number,
             isDark: this.isDark,
@@ -826,9 +902,13 @@ export struct SchedulePage {
             this.swiperIndex = next - 1;
           },
           onQuickAddAt: (day: number, node: number): void => {
-            this.showQuickAdd = true;
+            this.closeQuickAdd();
             this.quickAddDay = day;
-            this.quickAddNode = node;
+            this.quickAddWeek = this.selectedWeek;
+            this.quickAddTableId = this.selectedTableId;
+            this.quickAddStartNode = node;
+            this.quickAddEndNode = node;
+            this.quickAddActive = true;
           },
           onCommitMove: (course: CourseEntity, day: number, node: number, step: number,
             onDone: (saved: boolean) => void): void => {
@@ -861,7 +941,34 @@ export struct SchedulePage {
                 displayMode: this.displayMode,
                 timeJson: this.currentTable?.timeJson ?? '',
                 isDark: this.isDark,
-                onCourseClick: (course: CourseEntity) => { this.openCourseDialog(course, pageIndex + 1); }
+                 onCourseClick: (course: CourseEntity) => { this.openCourseDialog(course, pageIndex + 1); },
+                 quickAddActive: this.quickAddActive && pageIndex + 1 === this.quickAddWeek
+                   && this.selectedTableId === this.quickAddTableId,
+                 quickAddDay: this.quickAddDay,
+                 quickAddStartNode: this.quickAddStartNode,
+                 quickAddEndNode: this.quickAddEndNode,
+                 onQuickAddConfirm: (day: number, startNode: number, step: number): void => {
+                   this.closeQuickAdd();
+                   router.pushUrl({
+                     url: 'pages/AddCoursePage',
+                     params: {
+                       tableId: this.quickAddTableId,
+                       initialSlotTableId: this.quickAddTableId,
+                       quickAddDay: day,
+                       quickAddNode: startNode,
+                       quickAddStep: step,
+                       quickAddWeek: this.quickAddWeek
+                     }
+                   });
+                 },
+                 onQuickAddDismiss: (): void => { this.closeQuickAdd(); },
+                 onQuickAddResize: (isTop: boolean, node: number): void => {
+                   if (isTop) {
+                     this.quickAddStartNode = Math.min(node, this.quickAddEndNode);
+                   } else {
+                     this.quickAddEndNode = Math.max(node, this.quickAddStartNode);
+                   }
+                 }
               })
             }
           }, (pageIndex: number) => `week-page-${pageIndex}`)
@@ -883,141 +990,63 @@ export struct SchedulePage {
       }
     }
     .width('100%')
-    .layoutWeight(1);
+    .layoutWeight(1)
+    .padding({ bottom: this.scheduleBottomInset() });
   }
 
+  // ── 顶栏 — 对齐 Android ScheduleScreen.TopBar + ScheduleToolbarLayout ──
+  //    start 槽: 切换课表 → [撤回/取消撤回胶囊] → [保留缩放]; center 槽: 上一周 · 周标签 · 下一周;
+  //    end 槽: 添加课程 → 分享课表。三槽同一行; 形态/边距/侧缩放由 toolbarPlan() 逐级降级, 整行按 plan.fit 统一缩放 (不挤压文字)。
   @Builder
   TopBar() {
-    Row() {
-      Stack() {
-        Text(this.currentTable ? this.currentTable.name : $r('app.string.pg_pick_table'))
-          .fontSize(13)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-          .onClick(() => {
-            this.menuOpen = false;
-            this.showTablePicker = !this.showTablePicker;
-          });
-        if (this.showTablePicker) {
-          Column() {
-            ForEach(this.tables, (table: TimeTableEntity) => {
-              Text(table.name)
-                .fontSize(13)
-                .fontColor(table.id === this.selectedTableId ? colors(this.isDark).primary : colors(this.isDark).onSurface)
-                .width(180)
-                .padding(10)
-                .onClick(() => {
-                  this.selectTable(table.id);
-                  this.showTablePicker = false;
-                });
-            }, (table: TimeTableEntity) => `${table.id}`);
-          }
-          .padding(8).borderRadius(12).backgroundColor(colors(this.isDark).surface)
-          .position({ top: 34, left: -8 }).zIndex(101);
-        }
-      }
-      .alignContent(Alignment.Center);
+    this.TopBarLayout(this.toolbarPlan());
+  }
 
-      // ── 撤回/取消撤回一体胶囊 — 对齐 Android TopBar start 槽位(切表按钮之后):
-      //    hasUndo||hasRedo 才挂载, 两半同现同隐; 无可撤回/可取消的一侧半透明禁用。
-      if (this.canUndo || this.canRedo) {
-        this.UndoRedoCapsule();
-      }
-
-      this.WeekNavLeft();
-
-      // 第 N 周 标签 + 下拉菜单
-      Stack() {
-        Text(this.semesterStatusValue === SemesterStatus.IN_RANGE ? $r('app.string.schedule_week_prefix', this.selectedWeek) : $r('app.string.semester_out_of_range'))
+  /** 顶栏布局 — 三槽定位与缩放全部取自 plan (由 toolbarPlan() 逐级降级给出) */
+  @Builder
+  TopBarLayout(plan: ToolbarPlan) {
+    Stack() {
+      // 隐藏量测节点 — 对齐 Android 量测 fullTextWidth / numberTextWidth; Visibility.Hidden 仍参与布局且不绘制
+      Row() {
+        Text($r('app.string.schedule_current_week', this.selectedWeek))
           .fontSize(14)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(this.selectedWeek === this.actualWeek ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).primary)
-          .padding({ left: 14, right: 14, top: 4, bottom: 4 })
-          .borderRadius(14)
-          .backgroundColor(this.selectedWeek === this.actualWeek ? colors(this.isDark).primaryContainer : colors(this.isDark).primaryContainer + '99')
-          .onClick(() => {
-            this.showTablePicker = false;
-            if (this.selectedWeek === this.actualWeek) {
-              this.menuOpen = !this.menuOpen;
-            } else {
-              this.jumpToActualWeek();
-            }
+          .fontWeight(600)
+          .maxLines(1)
+          .padding({ left: 14, right: 14 })
+          .onAreaChange((oldArea: Area, newArea: Area) => {
+            this.toolbarLabelWidth = newArea.width as number;
           });
-
-        // 周次下拉菜单 FlowRow 标签式选周
-        if (this.menuOpen) {
-          Column() {
-            Text($r('app.string.schedule_jump_week'))
-              .fontSize(11)
-              .fontColor(colors(this.isDark).onSurfaceVariant)
-              .padding({ left: 4, bottom: 8 });
-
-            // FlowRow 模拟 — 使用 Flex wrap
-            Flex({ wrap: FlexWrap.Wrap }) {
-              ForEach(this.getWeekNumbers(), (w: number) => {
-                Text(w.toString())
-                  .fontSize(13)
-                  .fontWeight(w === this.selectedWeek ? FontWeight.Bold : FontWeight.Normal)
-                  .fontColor(w === this.selectedWeek ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
-                  .width(36)
-                  .height(36)
-                  .textAlign(TextAlign.Center)
-                  .borderRadius(18)
-                  .backgroundColor(w === this.selectedWeek ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
-                  .margin(4)
-                  .onClick(() => {
-                    this.changeWeek(w);
-                    this.syncingFromState = true;
-                    this.swiperIndex = w - 1;
-                    const tid2 = setTimeout(() => { this.syncingFromState = false; }, 100);
-                    this.timeoutIds.push(tid2);
-                    this.menuOpen = false;
-                  });
-              }, (w: number) => w.toString());
-            }
-            .width(260)
-            .padding(8)
-            .borderRadius(16)
-            .backgroundColor(colors(this.isDark).surface);
-          }
-          .padding(12)
-          .borderRadius(16)
-          .backgroundColor(colors(this.isDark).surface)
-          .shadow({ radius: 12, color: '#20000000', offsetX: 0, offsetY: 4 })
-          .position({ top: 36, right: -80 })
-          .zIndex(100);
-        }
+        Text(this.selectedWeek.toString())
+          .fontSize(14)
+          .fontWeight(600)
+          .maxLines(1)
+          .padding({ left: 4, right: 4 })
+          .onAreaChange((oldArea: Area, newArea: Area) => {
+            this.toolbarNumberWidth = newArea.width as number;
+          });
       }
-      .alignContent(Alignment.Center);
-
-      this.WeekNavRight();
-
-      // 右侧动作区 — 加课 + 分享（对齐 Android TopBar end 槽位）
-      Row() {
-        Image($r('sys.symbol.plus'))
-          .width(14).height(14)
-          .fillColor(colors(this.isDark).onSurfaceVariant);
-      }
-      .width(28).height(28)
-      .borderRadius(14)
-      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-      .justifyContent(FlexAlign.Center)
-      .onClick(() => { this.manualAddCourse(); });
+      .position({ x: 0, y: 0 })
+      .visibility(Visibility.Hidden);
 
       Row() {
-        Image($r('sys.symbol.share'))
-          .width(14).height(14)
-          .fillColor(colors(this.isDark).onSurfaceVariant);
+        this.TopBarStartSlot(plan);
       }
-      .width(28).height(28)
-      .borderRadius(14)
-      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-      .justifyContent(FlexAlign.Center)
-      .margin({ left: 8 })
-      .onClick(() => { this.showShareSheet = true; });
+      .position({ x: plan.inset, y: 6 })
+      .scale({ x: plan.fit, y: plan.fit, centerX: 0, centerY: 0 });
 
-      // 点击空白关闭菜单 (inside Row so zIndex siblings compare properly)
+      Row() {
+        this.TopBarCenterSlot(plan.grouped);
+      }
+      .position({ x: (this.toolbarWidth - this.toolbarCenterWidth(plan.grouped) * plan.fit) / 2, y: 6 })
+      .scale({ x: plan.fit, y: plan.fit, centerX: 0, centerY: 0 });
+
+      Row() {
+        this.TopBarEndSlot(plan);
+      }
+      .position({ x: this.toolbarWidth - plan.inset - this.toolbarEndWidth(plan.sideGap, plan.sideScale) * plan.fit, y: 6 })
+      .scale({ x: plan.fit, y: plan.fit, centerX: 0, centerY: 0 });
+
+      // 点击空白关闭菜单 (inside Stack so zIndex siblings compare properly)
       if (this.menuOpen || this.showTablePicker) {
         Column()
           .width('100%')
@@ -1030,100 +1059,546 @@ export struct SchedulePage {
           });
       }
     }
+    .width('100%')
+    .height(this.toolbarTouchSize(plan.fit) + 12)
+    .onAreaChange((oldArea: Area, newArea: Area) => {
+      this.toolbarWidth = newArea.width as number;
+    });
+  }
+
+  /** 顶栏 start 槽 — 对齐 Android TopBar start: 切换课表 → 撤回胶囊(toolbarHistoryShown 驱动, popup 过渡) → 保留缩放; 间距与缩放取自 plan */
+  @Builder
+  TopBarStartSlot(plan: ToolbarPlan) {
+    Row() {
+      this.TopBarSwitchTableButton(plan.sideScale);
+      if (this.toolbarHistoryShown) {
+        this.UndoRedoCapsule(plan);
+      }
+      if (this.scaleUncommitted()) {
+        this.ScaleKeepButton(plan);
+      }
+    }
+  }
+
+  /** 顶栏 center 槽 — 对齐 Android TopBar center: Full = 上一周 · 周标签 · 下一周; Grouped = 单胶囊紧凑组 (序号居中, 箭头与序号间竖线分隔) */
+  @Builder
+  TopBarCenterSlot(grouped: boolean) {
+    Row() {
+      if (grouped) {
+        this.GroupedWeekCapsule();
+      } else {
+        this.WeekNavLeft();
+        this.WeekLabelBox(false);
+        this.WeekNavRight();
+      }
+    }
+  }
+
+  /** 周标签 — 完整形态 "第 N 周" 为胶囊底; 紧凑形态仅序号 (底由 GroupedWeekCapsule 提供); 点击: 本周开菜单 / 非本周回本周 */
+  @Builder
+  WeekLabelBox(grouped: boolean) {
+    Stack() {
+      if (grouped) {
+        Row() {
+          Text(this.selectedWeek.toString())
+            .fontSize(14)
+            .fontWeight(600)
+            .maxLines(1)
+            .fontColor(colors(this.isDark).primary);
+        }
+        .width(this.toolbarGroupedLabelWidth())
+        .height(32)
+        .justifyContent(FlexAlign.Center)
+        .accessibilityText($r('app.string.schedule_current_week', this.selectedWeek))
+        .onClick(() => {
+          this.onWeekLabelTap();
+        });
+      } else {
+        Row() {
+          Text($r('app.string.schedule_current_week', this.selectedWeek))
+            .fontSize(14)
+            .fontWeight(600)
+            .maxLines(1)
+            .fontColor(this.selectedWeek === this.actualWeek ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).primary);
+        }
+        .padding({ left: 14, right: 14, top: 4, bottom: 4 })
+        .borderRadius(14)
+        .backgroundColor(this.selectedWeek === this.actualWeek ? colors(this.isDark).primaryContainer : colors(this.isDark).primaryContainer + '99')
+        .accessibilityText($r('app.string.schedule_current_week', this.selectedWeek))
+        .onClick(() => {
+          this.onWeekLabelTap();
+        });
+      }
+
+    }
+    .alignContent(Alignment.Center);
+  }
+
+  /**
+   * 周次选择弹层 — 对齐 Android ScheduleWeekPicker: window-centered AlertDialog,
+   * 与周标签在工具栏上的位置无关(注释原文 "independent of the week label's toolbar
+   * position")。此前鸿蒙版把菜单挂在 WeekLabelBox 内部用 position() 相对标签偏移,
+   * 属于弹层定位偏差,这里改为整屏居中蒙层,对齐 AlertDialog 语义。
+   */
+  @Builder
+  WeekPickerOverlay() {
+    Stack({ alignContent: Alignment.Center }) {
+      // 遮罩 — 点击空白等同 Android onDismissRequest
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#00000040')
+        .onClick(() => { this.menuOpen = false; });
+
+      Column() {
+        Text($r('app.string.schedule_jump_week'))
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onSurface)
+          .width('100%')
+          .padding({ top: 20, left: 20, right: 20, bottom: 12 });
+
+        Scroll() {
+          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
+            ForEach(this.getWeekNumbers(), (w: number) => {
+              Text(w.toString())
+                .fontSize(14)
+                .fontWeight(w === this.selectedWeek ? FontWeight.Bold : FontWeight.Normal)
+                .fontColor(w === this.selectedWeek ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
+                .width(40)
+                .height(40)
+                .textAlign(TextAlign.Center)
+                .borderRadius(20)
+                .backgroundColor(w === this.selectedWeek ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
+                .margin(4)
+                .onClick(() => {
+                  this.changeWeek(w);
+                  this.syncingFromState = true;
+                  this.swiperIndex = w - 1;
+                  const tid2 = setTimeout(() => { this.syncingFromState = false; }, 100);
+                  this.timeoutIds.push(tid2);
+                  this.menuOpen = false;
+                });
+            }, (w: number) => w.toString());
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12 });
+        }
+        .constraintSize({ maxHeight: 400 })
+        .scrollBar(BarState.Off);
+
+        Row() {
+          Text($r('app.string.cancel'))
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(colors(this.isDark).primary)
+            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+            .onClick(() => { this.menuOpen = false; });
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.End)
+        .padding({ left: 8, right: 8, top: 4, bottom: 8 });
+      }
+      .width(320)
+      .constraintSize({ maxWidth: '84%' })
+      .borderRadius(24)
+      .backgroundColor(colors(this.isDark).surface)
+      .shadow({ radius: 16, color: '#00000020' });
+    }
+    .width('100%')
+    .height('100%')
+    .zIndex(200);
+  }
+
+  /** 紧凑周导航胶囊 — 对齐 Android center Grouped: 左箭头 · 竖线 · 序号 · 竖线 · 右箭头 (高 32 圆角胶囊, surfaceContainerHigh) */
+  @Builder
+  GroupedWeekCapsule() {
+    Row() {
+      this.GroupedWeekArrow($r('app.media.ic_chevron_left'), (): void => {
+        this.stepWeek(-1);
+      });
+      this.WeekGroupDivider();
+      this.WeekLabelBox(true);
+      this.WeekGroupDivider();
+      this.GroupedWeekArrow($r('app.media.ic_chevron_right'), (): void => {
+        this.stepWeek(1);
+      });
+    }
+    .height(32)
+    .borderRadius(16)
+    .backgroundColor(colors(this.isDark).surfaceContainerHigh);
+  }
+
+  /** 紧凑胶囊箭头 — 对齐 Android GroupedWeekArrow: 32 热区, 20 图标, onSurfaceVariant */
+  @Builder
+  GroupedWeekArrow(icon: Resource, onTap: () => void) {
+    Row() {
+      Image(icon)
+        .width(20)
+        .height(20)
+        .fillColor(colors(this.isDark).onSurfaceVariant);
+    }
+    .width(32)
+    .height(32)
+    .justifyContent(FlexAlign.Center)
+    .onClick(onTap);
+  }
+
+  /** 紧凑胶囊竖线 — 对齐 Android WeekGroupDivider: 1×14, onSurfaceVariant 0.6 */
+  @Builder
+  WeekGroupDivider() {
+    Row()
+      .width(1)
+      .height(14)
+      .backgroundColor(colors(this.isDark).onSurfaceVariant)
+      .opacity(0.6);
+  }
+
+  /** 切换课表 — 对齐 Android TopBar start 首个按钮 (CalendarMonth, schedule_switch_table, 始终显示); 点击展开课表列表 (对齐 TableSwitcherDialog) */
+  @Builder
+  TopBarSwitchTableButton(scale: number) {
+    Row() {
+      Row() {
+        Image($r('app.media.ic_calendar_month'))
+          .width(20 * scale)
+          .height(20 * scale)
+          .fillColor(colors(this.isDark).onSurfaceVariant);
+      }
+      .width(this.toolbarActionWidth(scale))
+      .height(this.toolbarActionWidth(scale))
+      .borderRadius(this.toolbarActionWidth(scale) / 2)
+      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+      .justifyContent(FlexAlign.Center)
+    }
+    .width(this.toolbarTouchSize(scale))
+    .height(this.toolbarTouchSize(scale))
+    .justifyContent(FlexAlign.Center)
+    .accessibilityText($r('app.string.schedule_switch_table'))
+    .onClick(() => {
+      this.menuOpen = false;
+      this.showTablePicker = !this.showTablePicker;
+    });
+  }
+
+  /**
+   * 切换课表弹层 — 对齐 Android TableSwitcherDialog: 同为 window-centered AlertDialog,
+   * 无确认/取消按钮(Android confirmButton={} dismissButton={}),仅遮罩/选中即关闭。
+   * 此前鸿蒙版挂在按钮下方用 position() 偏移,改为整屏居中蒙层对齐。
+   */
+  @Builder
+  TableSwitcherOverlay() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#00000040')
+        .onClick(() => { this.showTablePicker = false; });
+
+      Column() {
+        Text($r('app.string.schedule_switch_table'))
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onSurface)
+          .width('100%')
+          .padding({ top: 20, left: 20, right: 20, bottom: 12 });
+
+        Scroll() {
+          Column({ space: 4 }) {
+            ForEach(this.tables, (table: TimeTableEntity) => {
+              Row() {
+                Text(table.name)
+                  .layoutWeight(1)
+                  .maxLines(2)
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface);
+                if (table.id === this.selectedTableId) {
+                  Image($r('app.media.ic_check'))
+                    .width(18)
+                    .height(18)
+                    .fillColor(colors(this.isDark).primary)
+                    .margin({ left: 8 });
+                }
+              }
+              .width('100%')
+              .padding({ left: 8, right: 8, top: 10, bottom: 10 })
+              .borderRadius(8)
+              .backgroundColor(table.id === this.selectedTableId ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
+              .onClick(() => {
+                this.selectTable(table.id);
+                this.showTablePicker = false;
+              });
+            }, (table: TimeTableEntity) => `${table.id}`);
+          }
+          .width('100%');
+        }
+        .constraintSize({ maxHeight: 360 })
+        .scrollBar(BarState.Off)
+        .padding({ left: 20, right: 20, bottom: 20 });
+      }
+      .width(320)
+      .constraintSize({ maxWidth: '84%' })
+      .borderRadius(24)
+      .backgroundColor(colors(this.isDark).surface)
+      .shadow({ radius: 16, color: '#00000020' });
+    }
+    .width('100%')
+    .height('100%')
+    .zIndex(200);
+  }
+
+  /** 顶栏 end 槽 — 对齐 Android TopBar end: 添加课程(Add) → 分享课表(IosShare), 间距 = plan 侧内距 × 侧缩放 */
+  @Builder
+  TopBarEndSlot(plan: ToolbarPlan) {
+    Row() {
+      this.ToolbarIconButton($r('app.media.ic_add'), $r('app.string.schedule_add_course'), plan.sideScale, (): void => {
+        this.manualAddCourse();
+      });
+      Row() {
+        this.ToolbarIconButton($r('app.media.ic_ios_share'), $r('app.string.schedule_share_table'), plan.sideScale, (): void => {
+          this.showShareSheet = true;
+        });
+      }
+      .margin({ left: plan.sideGap * plan.sideScale });
+    }
+  }
+
+  /** 顶栏圆形动作钮 — 对齐 Android WeekNavButton(scale): 32×s 圆底 surfaceContainerHigh + 20×s 图标 onSurfaceVariant */
+  @Builder
+  ToolbarIconButton(icon: Resource, label: Resource, scale: number, onTap: () => void) {
+    Row() {
+      Row() {
+        Image(icon)
+          .width(20 * scale)
+          .height(20 * scale)
+          .fillColor(colors(this.isDark).onSurfaceVariant);
+      }
+      .width(32 * scale)
+      .height(32 * scale)
+      .borderRadius(16 * scale)
+      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+      .justifyContent(FlexAlign.Center)
+    }
+    .width(this.toolbarTouchSize(scale))
+    .height(this.toolbarTouchSize(scale))
+    .justifyContent(FlexAlign.Center)
+    .accessibilityText(label)
+    .onClick(onTap);
+  }
+
+  /** 会话行高与上次确认值不同时为 true — 对齐 Android scaleUncommitted */
+  private scaleUncommitted(): boolean {
+    return Math.abs(this.rowScalePref - this.savedRowScale) > 0.001;
+  }
+
+  /** Android WeekNavButton 的 48dp 标准热区；液态玻璃控件切换为 36dp */
+  private toolbarActionWidth(scale: number): number {
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) return 36 * scale;
+    return 32 * scale;
+  }
+
+  private toolbarTouchSize(scale: number): number {
+    return (this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 36 : 48) * scale;
+  }
+
+  private scheduleBottomInset(): number {
+    if (!this.navDock) return this.bottomInset;
+    return NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat + this.bottomInset;
+  }
+
+  /** 保留缩放 — 对齐 Android onScaleCommit: 落盘会话行高并清除未确认状态 */
+  private commitRowScale(): void {
+    setGridRowScale(getContext(this), this.rowScalePref);
+    this.savedRowScale = this.rowScalePref;
+  }
+
+  /** 顶栏 start 槽宽 — 对齐 Android startWidths 的实际展开: 切换钮 32s + [间距 + 撤回胶囊 64s+1] + [间距 + 保留缩放 32s] (占位取 toolbarHistoryPresent) */
+  private toolbarStartWidth(sideGap: number, sideScale: number): number {
+    const actionSize: number = this.toolbarTouchSize(1);
+    const historyWidth: number = this.toolbarHistoryPresent ? sideGap * sideScale + actionSize * 2 * sideScale + 1 : 0;
+    const scaleWidth: number = this.scaleUncommitted() ? sideGap * sideScale + actionSize * sideScale : 0;
+    return actionSize * sideScale + historyWidth + scaleWidth;
+  }
+
+  /** 顶栏 end 槽宽 — 对齐 Android endWidths: 添加钮 32s + 间距 + 分享钮 32s */
+  private toolbarEndWidth(sideGap: number, sideScale: number): number {
+    return this.toolbarTouchSize(sideScale) * 2 + sideGap * sideScale;
+  }
+
+  /** 顶栏中央宽 — Full: 2×箭头 + 2×8 间距 + 周标签(量测); Grouped: 2×箭头 + 2×竖线 + 序号胶囊(量测) */
+  private toolbarCenterWidth(grouped: boolean): number {
+    if (grouped) {
+      return 2 * this.toolbarTouchSize(1) + 2 * 1 + this.toolbarGroupedLabelWidth();
+    }
+    return 2 * this.toolbarTouchSize(1) + 2 * 8 + this.toolbarLabelWidth;
+  }
+
+  /** 紧凑序号胶囊标签宽 — 对齐 Android groupedLabelWidth = max(32, numberTextWidth + 8) */
+  private toolbarGroupedLabelWidth(): number {
+    return Math.max(32, this.toolbarNumberWidth);
+  }
+
+  /** 档位是否能以完整形态放下 — 对齐 Android fits(Full): centerWidth + 2 <= width - 2*(inset + gap + 较大侧宽) */
+  private toolbarFullFits(width: number, step: ToolbarStep): boolean {
+    const sideWidth: number = Math.max(this.toolbarStartWidth(step.sideGap, step.sideScale), this.toolbarEndWidth(step.sideGap, step.sideScale));
+    const available: number = width - 2 * (step.inset + step.gap + sideWidth);
+    return this.toolbarCenterWidth(false) + 2 <= available;
+  }
+
+  /**
+   * 顶栏方案 — 对齐 Android ScheduleToolbarLayout 的逐级降级:
+   * 1) Full 原边距 (inset 12, gap 8, 侧内距 8, 侧缩放 1);
+   * 2) 边距 8→4→0 (侧内距 4→0), 仍放不下再 sideScale 0.95→2/3 (侧内距 0);
+   * 3) 全部失败则 Grouped 紧凑胶囊 (沿用最末档位)。
+   * 最后 fit = min(1, (width - 2*inset) / (center + 2*较大侧宽 + 2*gap + 2)) 统一缩放, 不挤压文字。
+   */
+  private toolbarPlan(): ToolbarPlan {
+    const width: number = this.toolbarWidth;
+    if (width <= 0) {
+      return { grouped: false, inset: 12, gap: 8, sideGap: 8, sideScale: 1, fit: 1 };
+    }
+    const steps: ToolbarStep[] = [
+      { inset: 12, gap: 8, sideGap: 8, sideScale: 1 },
+      { inset: 8, gap: 4, sideGap: 4, sideScale: 1 },
+      { inset: 4, gap: 0, sideGap: 0, sideScale: 1 },
+      { inset: 0, gap: 0, sideGap: 0, sideScale: 1 },
+      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.95 },
+      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.9 },
+      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.85 },
+      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.8 },
+      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.75 },
+      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.7 },
+      { inset: 0, gap: 0, sideGap: 0, sideScale: 2 / 3 },
+    ];
+    let grouped: boolean = true;
+    let chosen: ToolbarStep = steps[steps.length - 1];
+    for (let i: number = 0; i < steps.length; i++) {
+      if (this.toolbarFullFits(width, steps[i])) {
+        chosen = steps[i];
+        grouped = false;
+        break;
+      }
+    }
+    const sideWidth: number = Math.max(
+      this.toolbarStartWidth(chosen.sideGap, chosen.sideScale),
+      this.toolbarEndWidth(chosen.sideGap, chosen.sideScale),
+    );
+    const required: number = this.toolbarCenterWidth(grouped) + 2 * sideWidth + 2 * chosen.gap + 2;
+    const fit: number = Math.min(1, Math.max(0, width - 2 * chosen.inset) / required);
+    return { grouped: grouped, inset: chosen.inset, gap: chosen.gap, sideGap: chosen.sideGap, sideScale: chosen.sideScale, fit: fit };
   }
 
   // ── UndoRedoCapsule — 对齐 Android ScheduleScreen.UndoRedoCapsule:
-  //    体育场形状一体胶囊, 撤回左半 · 取消撤回右半, 中缝淡竖线; 两半同现同隐
-  //    (由调用方保证 hasUndo||hasRedo 才挂载), 无可撤回/可取消的一侧半透明禁用。
-  //    图标: 撤回 arrow_uptopleft / 取消撤回 arrow_clockwise(对应 Android
-  //    Icons.AutoMirrored.Outlined.Undo / Redo); 尺寸沿用本页 28×28 按钮制式。
+  //    体育场形状一体胶囊(高 32×s), 撤回左半 · 取消撤回右半, 中缝淡竖线(高 14×s, 不透明度 0.6); 两半同现同隐
+  //    (由 toolbarHistoryShown 驱动挂载, 进出场 popup 过渡), 无可撤回/可取消的一侧图标透明度 0.38 且不响应点击。
+  //    图标: 撤回 ic_undo (Icons.AutoMirrored.Outlined.Undo) / 取消撤回 ic_redo (Icons.AutoMirrored.Outlined.Redo)。
   @Builder
-  UndoRedoCapsule() {
+  UndoRedoCapsule(plan: ToolbarPlan) {
     Row() {
       Row() {
-        Image($r('sys.symbol.undo'))
-          .width(14).height(14)
+        Image($r('app.media.ic_undo'))
+          .width(20 * plan.sideScale)
+          .height(20 * plan.sideScale)
           .fillColor(colors(this.isDark).onSurfaceVariant)
           .opacity(this.canUndo ? 1 : 0.38);
       }
-      .width(28).height(28)
-      .borderRadius(14)
+      .width(32 * plan.sideScale)
+      .height(32 * plan.sideScale)
       .justifyContent(FlexAlign.Center)
+      .accessibilityText($r('app.string.schedule_undo'))
       .onClick(() => {
-        if (this.canUndo) { this.handleUndoTap(); }
+        if (this.canUndo) {
+          this.handleUndoTap();
+        }
       });
 
-      Row().width(1).height(12)
+      Row()
+        .width(1)
+        .height(14 * plan.sideScale)
         .backgroundColor(colors(this.isDark).onSurfaceVariant)
-        .opacity(0.38);
+        .opacity(0.6);
 
       Row() {
-        Image($r('sys.symbol.redo'))
-          .width(14).height(14)
+        Image($r('app.media.ic_redo'))
+          .width(20 * plan.sideScale)
+          .height(20 * plan.sideScale)
           .fillColor(colors(this.isDark).onSurfaceVariant)
           .opacity(this.canRedo ? 1 : 0.38);
       }
-      .width(28).height(28)
-      .borderRadius(14)
+      .width(32 * plan.sideScale)
+      .height(32 * plan.sideScale)
       .justifyContent(FlexAlign.Center)
+      .accessibilityText($r('app.string.schedule_redo'))
       .onClick(() => {
-        if (this.canRedo) { this.handleRedoTap(); }
+        if (this.canRedo) {
+          this.handleRedoTap();
+        }
       });
     }
-    .height(28)
-    .borderRadius(14)
+    .height(32 * plan.sideScale)
+    .borderRadius(16 * plan.sideScale)
     .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-    .margin({ left: 8 });
+    .margin({ left: plan.sideGap * plan.sideScale })
+    .transition(sleepyPopupTransition());
+  }
+
+  /** 保留缩放按钮 — 对齐 Android WeekNavButton(Icons.Outlined.Check, schedule_scale_keep), 间距 = plan 侧内距 × 侧缩放 */
+  @Builder
+  ScaleKeepButton(plan: ToolbarPlan) {
+    if (this.scaleUncommitted()) {
+      Row() {
+        this.ToolbarIconButton($r('app.media.ic_check'), $r('app.string.schedule_scale_keep'), plan.sideScale, (): void => {
+          this.commitRowScale();
+        });
+      }
+      .margin({ left: plan.sideGap * plan.sideScale });
+    }
   }
 
   // ── WeekNavButton (对应 Kotlin WeekNavButton) ────
   @Builder
   WeekNavLeft() {
     Row() {
-      Image($r('sys.symbol.chevron_left'))
-        .width(14)
-        .height(14)
-        .fillColor(colors(this.isDark).onSurfaceVariant);
-    }
-    .width(28)
-    .height(28)
-    .borderRadius(14)
-    .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-    .justifyContent(FlexAlign.Center)
-    .onClick(() => {
-      const newWeek = this.selectedWeek - 1;
-      if (newWeek >= 1) {
-        this.changeWeek(newWeek);
-        this.syncingFromState = true;
-        this.swiperIndex = newWeek - 1;
-        const tid3 = setTimeout(() => { this.syncingFromState = false; }, 100);
-        this.timeoutIds.push(tid3);
+      Row() {
+        Image($r('app.media.ic_chevron_left'))
+          .width(20)
+          .height(20)
+          .fillColor(colors(this.isDark).onSurfaceVariant);
       }
+      .width(32)
+      .height(32)
+      .borderRadius(16)
+      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+      .justifyContent(FlexAlign.Center);
+    }
+    .width(this.toolbarTouchSize(1))
+    .height(this.toolbarTouchSize(1))
+    .justifyContent(FlexAlign.Center)
+    .margin({ right: 8 })
+    .onClick(() => {
+      this.stepWeek(-1);
     });
   }
 
   @Builder
   WeekNavRight() {
     Row() {
-      Image($r('sys.symbol.chevron_right'))
-        .width(14)
-        .height(14)
-        .fillColor(colors(this.isDark).onSurfaceVariant);
-    }
-    .width(28)
-    .height(28)
-    .borderRadius(14)
-    .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-    .justifyContent(FlexAlign.Center)
-    .onClick(() => {
-      const newWeek = this.selectedWeek + 1;
-      if (newWeek <= this.displayMaxWeek) {
-        this.changeWeek(newWeek);
-        this.syncingFromState = true;
-        this.swiperIndex = newWeek - 1;
-        const tid4 = setTimeout(() => { this.syncingFromState = false; }, 100);
-        this.timeoutIds.push(tid4);
+      Row() {
+        Image($r('app.media.ic_chevron_right'))
+          .width(20)
+          .height(20)
+          .fillColor(colors(this.isDark).onSurfaceVariant);
       }
+      .width(32)
+      .height(32)
+      .borderRadius(16)
+      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+      .justifyContent(FlexAlign.Center);
+    }
+    .width(this.toolbarTouchSize(1))
+    .height(this.toolbarTouchSize(1))
+    .justifyContent(FlexAlign.Center)
+    .margin({ left: 8 })
+    .onClick(() => {
+      this.stepWeek(1);
     });
   }
 
@@ -1159,117 +1634,99 @@ export struct SchedulePage {
   // ── NoCourseState (对应 Kotlin NoCourseState) ────
   @Builder
   NoCourseState() {
-    Stack({ alignContent: Alignment.Top }) {
-      Column() {
-        Column() {
+    Column({ space: SleepySpacing.sm }) {
           Text($r('app.string.schedule_empty_name', this.currentTable?.name ?? ''))
-            .fontSize(18)
-            .fontWeight(FontWeight.Bold)
+            .fontSize(22)
+            .fontWeight(600)
             .fontColor(colors(this.isDark).onSurface);
-          Text($r('app.string.pg_empty_hint_hm'))
+          Text($r('app.string.schedule_empty_name_hint'))
             .fontSize(14)
             .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ top: 8 });
+            .margin({ top: 0 });
 
-          Button($r('app.string.pg_create_first_course'))
+          Button($r('app.string.schedule_manual_first'))
             .width('100%')
-            .height(48)
-            .fontSize(15)
+            .height(56)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).onPrimary)
             .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(18)
-            .margin({ top: 16 })
+            .borderRadius(16)
+            .margin({ top: 0 })
             .onClick(() => {
               router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: this.selectedTableId } });
             });
 
           Button($r('app.string.schedule_go_manage'))
             .width('100%')
-            .height(48)
-            .fontSize(15)
+            .height(56)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).onSecondaryContainer)
             .backgroundColor(colors(this.isDark).secondaryContainer)
-            .borderRadius(18)
-            .margin({ top: 8 })
+            .borderRadius(16)
+            .margin({ top: 0 })
             .onClick(() => {
               if (this.onGoManage) { this.onGoManage(); }
+              router.pushUrl({ url: 'pages/imports/AddTablePage' });
             });
         }
-        .width('100%')
-        .padding({ left: 20, right: 20, top: 20, bottom: 20 })
-        .borderRadius(24)
-        .backgroundColor(colors(this.isDark).surfaceContainer)
-        .alignItems(HorizontalAlign.Center);
-      }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 12 });
-    }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(colors(this.isDark).background);
+      .padding({ left: SleepySpacing.lg, right: SleepySpacing.lg, top: SleepySpacing.lg, bottom: SleepySpacing.lg })
+      .borderRadius(SleepyShapes.large)
+      .backgroundColor(colors(this.isDark).surfaceContainer)
+      .alignItems(HorizontalAlign.Center);
   }
 
   // ── EmptyState (对应 Kotlin EmptyState) ──────────
   @Builder
   EmptyState() {
-    Stack({ alignContent: Alignment.Top }) {
-      Column() {
-        Column() {
+    // 对齐 Android EmptyState: modifier.padding(horizontal = Spacing.md) 叠加
+    // 外层 Box 的 horizontal 16dp → 空态卡距屏幕边 32dp (NoCourseState 无此层, 只有 16dp)
+    Column({ space: SleepySpacing.sm }) {
           Text($r('app.string.schedule_empty'))
             .fontSize(22)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(600)
             .fontColor(colors(this.isDark).onSurface);
-          Text($r('app.string.pg_empty_hint_course'))
+          Text($r('app.string.schedule_empty_hint'))
             .fontSize(14)
             .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ top: 8 });
+            .margin({ top: 0 });
 
-          Button($r('app.string.schedule_go_manage'))
+          // 主操作 = 导入第一张课表 (对齐 Android onGoImport: 切到课表管理 + openAddTable)
+          Button($r('app.string.schedule_empty_import'))
             .width('100%')
-            .height(48)
-            .fontSize(15)
+            .height(56)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).onPrimary)
             .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(18)
-            .margin({ top: 16 })
+            .borderRadius(16)
+            .margin({ top: 0 })
             .onClick(() => {
               if (this.onGoManage) { this.onGoManage(); }
+              router.pushUrl({ url: 'pages/imports/AddTablePage' });
             });
 
-          Button($r('app.string.pg_create_first_course'))
+          // 次操作 = 手动创建第一张课表 (对齐 Android onCreateNewTable → 新建表并编辑)
+          Button($r('app.string.schedule_empty_create_table'))
             .width('100%')
-            .height(48)
-            .fontSize(15)
+            .height(56)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).onSecondaryContainer)
             .backgroundColor(colors(this.isDark).secondaryContainer)
-            .borderRadius(18)
-            .margin({ top: 8 })
+            .borderRadius(16)
+            .margin({ top: 0 })
             .onClick(async () => {
-              // 对应 Kotlin addEmptyCourse: 无表则先建表再加课
-              if (!this.repo || !this.isReady) {
-                promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_table_loading_state')) });
-                return;
-              }
-              try {
-                const newId = await this.createEmptyTable();
-                router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: newId } });
-              } catch (e) {
-                console.error('[SchedulePage] createEmptyTable failed', e);
-                promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
-              }
+              router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: 0 } });
             });
         }
-        .width('100%')
-        .padding({ left: 20, right: 20, top: 20, bottom: 20 })
-        .borderRadius(24)
-        .backgroundColor(colors(this.isDark).surfaceContainer)
-        .alignItems(HorizontalAlign.Center);
-      }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 12 });
-    }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(colors(this.isDark).background);
+      .padding({ left: SleepySpacing.lg, right: SleepySpacing.lg, top: SleepySpacing.lg, bottom: SleepySpacing.lg })
+      .borderRadius(SleepyShapes.large)
+      .backgroundColor(colors(this.isDark).surfaceContainer)
+      .alignItems(HorizontalAlign.Center)
+      .margin({ left: SleepySpacing.md, right: SleepySpacing.md });
   }
 }

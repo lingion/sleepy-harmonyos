@@ -22,11 +22,13 @@
  */
 import { router } from '@kit.ArkUI';
 import { AppPrefs } from '../utils/AppPrefs';
-import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SleepyThemeContext, colors, SleepySpacing, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { TimeTableEntity } from '../model/ScheduleData';
+import { SettingsFooter, SettingsGroupedList, SettingsLayout, SettingsListRow } from '../components/SettingsLayout';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 
 @Entry
 @Component
@@ -34,16 +36,20 @@ struct TableReminderPage {
   @State tables: TimeTableEntity[] = [];
   @State loaded: boolean = false;
   @State errorMessage: string = '';
+  @State masterEnabled: boolean = false;
+  @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
 
   private db: SleepyDatabase | null = null;
   private repo: ScheduleRepository | null = null;
+  private scroller: Scroller = new Scroller();
 
   async aboutToAppear(): Promise<void> {
     try {
       await AppPrefs.init(getContext(this));
       this.isDark = AppPrefs.isDarkMode();
+      this.masterEnabled = AppPrefs.isReminderEnabled();
       SleepyThemeContext.fromPrefs(this.isDark, AppPrefs.getThemeKey());
       const db: SleepyDatabase = await SleepyDatabase.init(getContext(this));
       this.db = db;
@@ -104,60 +110,82 @@ struct TableReminderPage {
 
   build() {
     Column() {
-      Row() {
-        Image($r('sys.symbol.chevron_left'))
-          .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-          .onClick(() => router.back());
-        Text($r('app.string.table_reminder_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 });
-      }.width('100%').padding(16);
-
-      Scroll() {
-        Column({ space: 12 }) {
-          if (this.errorMessage.length > 0) {
-            Text(this.errorMessage).fontSize(13)
-              .fontColor(colors(this.isDark).onErrorContainer).padding(12).width('100%')
-              .borderRadius(16).backgroundColor(colors(this.isDark).errorContainer);
-          }
-
-          this.SectionHeader($r('app.string.pg_per_table_reminder'), $r('app.string.pg_per_table_reminder_sub'));
-
-          Column() {
-            if (this.loaded && this.tables.length === 0) {
-              Text($r('app.string.manage_no_table')).fontSize(14)
-                .fontColor(colors(this.isDark).onSurfaceVariant).padding(12);
-            }
-            ForEach(this.tables, (table: TimeTableEntity) => {
-              Row() {
-                Column() {
-                  Text(table.name).fontSize(15).fontColor(colors(this.isDark).onSurface);
-                  Text(table.isDefault ? $r('app.string.pg_default_table_badge') : $r('app.string.export_start_date', table.startDate))
-                    .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
-                }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-                Toggle({ type: ToggleType.Switch, isOn: this.effectiveEnabled(table) })
-                  .onChange((v: boolean) => { this.onToggle(table, v); })
-                  .selectedColor(colors(this.isDark).primary);
-              }.width('100%').padding({ top: 10, bottom: 10, left: 4, right: 4 });
-            }, (table: TimeTableEntity) => `table-${table.id}`);
-          }.width('100%').padding(16).borderRadius(20)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-
-          Text($r('app.string.pg_table_reminder_hint'))
-            .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 4, top: 4 });
-        }
-        .width('100%').padding({ left: 16, right: 16, bottom: 32 });
-      }
-      .layoutWeight(1).scrollBar(BarState.Off);
+      SleepySubpageScaffold({
+        title: $r('app.string.settings_table_reminder_scope'),
+        onBack: (): void => { router.back(); },
+        contentOffsetY: this.scrollY,
+        content: (): void => { this.Body(); }
+      })
     }
-    .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+    .width('100%')
+    .height('100%')
   }
 
-  @Builder SectionHeader(title: ResourceStr, subtitle: ResourceStr) {
-    Column() {
-      Text(title).fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onBackground);
-      Text(subtitle).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-    }.width('100%').padding({ top: 8, left: 4 }).alignItems(HorizontalAlign.Start);
+  @Builder
+  Body() {
+    Scroll(this.scroller) {
+      Column({ space: SettingsLayout.cardGap }) {
+        if (this.errorMessage.length > 0) {
+          Text(this.errorMessage)
+            .width('100%')
+            .padding(SettingsLayout.cardInset)
+            .fontSize(SettingsLayout.descriptionStyle.fontSize)
+            .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+            .fontColor(colors(this.isDark).onErrorContainer)
+            .borderRadius(SettingsLayout.groupShapeRadius())
+            .backgroundColor(colors(this.isDark).errorContainer);
+        }
+
+        SettingsGroupedList() {
+          if (this.loaded && this.tables.length === 0) {
+            Text($r('app.string.table_reminder_empty'))
+              .width('100%')
+              .padding(SettingsLayout.cardInset)
+              .fontSize(SettingsLayout.itemStyle.fontSize)
+              .lineHeight(SettingsLayout.itemStyle.lineHeight)
+              .fontColor(SettingsLayout.secondaryContentColor(this.isDark));
+          }
+          ForEach(this.tables, (table: TimeTableEntity, index: number) => {
+            SettingsListRow({
+              title: table.name,
+              hasOnClick: true,
+              onActivated: (): void => { this.onToggle(table, !this.effectiveEnabled(table)); },
+              hasTrailing: true,
+              trailing: (): void => { this.TableSwitch(table); },
+              showDisclosure: 0,
+              showTopSeparator: index > 0,
+              toggleableState: this.effectiveEnabled(table) ? 2 : 1,
+              interactionRole: AccessibilityRoleType.SWITCH
+            });
+          }, (table: TimeTableEntity): string => `table-${table.id}`);
+        }
+
+        SettingsFooter({
+          text: this.masterEnabled
+            ? $r('app.string.table_reminder_subtitle')
+            : $r('app.string.table_reminder_master_off')
+        });
+      }
+      .width('100%')
+      .padding({
+        left: SettingsLayout.pageInset,
+        right: SettingsLayout.pageInset,
+        top: SettingsLayout.pageInset,
+        bottom: SleepySpacing.lg
+      });
+    }
+    .width('100%')
+    .height('100%')
+    .scrollBar(BarState.Off)
+    .onDidScroll((): void => {
+      this.scrollY = this.scroller.currentOffset().yOffset;
+    });
+  }
+
+  @Builder
+  TableSwitch(table: TimeTableEntity) {
+    Toggle({ type: ToggleType.Switch, isOn: this.effectiveEnabled(table) })
+      .hitTestBehavior(HitTestMode.None)
+      .selectedColor(colors(this.isDark).primary);
   }
 }

@@ -18,11 +18,12 @@
 
 import { JwSchoolInfo } from '../../jw/JwSchoolInfo';
 import { JwProtocol } from '../../jw/JwProtocol';
+import { initialDesktopUa } from '../../jw/ClassicEamsWebVpn';
 import { webview } from '@kit.ArkWeb';
 import { promptAction } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { common } from '@kit.AbilityKit';
-import { util } from '@kit.ArkTS';
+import { util, url } from '@kit.ArkTS';
 import { SleepyThemeContext, WakeUpColorScheme, SleepyTypography } from '../../theme/Theme';
 import { SchoolEntry, JwSgAssetBridge, quoteJsString } from '../../jw/JwSgAssetBridge';
 import { JwSgAssetInteraction, SgDialogSnapshot, SG_KIND_PROMPT,
@@ -34,6 +35,7 @@ import { scriptForBuaa } from '../../jw/JwBuaaCapture';
 import { scriptForUstc } from '../../jw/JwUstcCapture';
 import { FETCH_JS as FDU_FETCH_JS } from '../../jw/JwFduCapture';
 import { scriptForSchoolApi } from '../../jw/JwSchoolApiCapture';
+import { JwChaoxingShareCapture } from '../../jw/JwChaoxingShareCapture';
 import { WISEDU_FETCH_JS, NUIT_FETCH_JS, KUST_FETCH_JS, NEU_FETCH_JS,
   YETHAN_FETCH_JS, CQU_FETCH_JS, CHAOXING_FETCH_JS, QZ_APP_FETCH_JS,
   BOYA_PP_FETCH_JS, WHUT_FETCH_JS, EAMS5_FETCH_JS, CLASSIC_EAMS_FETCH_JS,
@@ -46,12 +48,51 @@ import { eams5PathPrefixFor, EAMS5_PREFIX_PLACEHOLDER } from '../../jw/Eams5Path
 import { CAPTURE_FRAMES_JS } from '../../jw/JwFrameCaptureJs';
 import { FrameCaptureStatus, FrameCaptureResult, FrameSnapshotList, FrameTraversalTree, RenderReadinessChecker, Readiness } from '../../jw/JwWebViewFrameCapture';
 import { LIVE_HTML_JS, JwThuSemesterCapture } from '../../jw/JwThuSemesterCapture';
+import { DIAGNOSTIC_NETWORK_INSTALL_JS } from '../../jw/JwDiagnosticJs';
 import { JwThuCapturePayload } from '../../jw/JwThuparser';
 
 // Android JwWebViewLoginScreen.kt:93/96 — sg_asset 专用超时: 拾光适配脚本逐周
 // 请求可达 60s+, 20s 闸会误杀慢部署; 普通抓取保持 20s。
 const FETCH_TIMEOUT_MS: number = 20000;
 const SG_ASSET_TIMEOUT_MS: number = 120000;
+const DIAGNOSTIC_RING_LIMIT: number = 500;
+const DIAGNOSTIC_SESSION_START_MS: number = 0;
+
+// Android JwWebViewLoginScreen.kt:1454-1468 — SWJTU 标准作息兜底 (13 节)。
+const YETHAN_FALLBACK_PERIODS: string[][] = [
+  ['08:00', '08:45'], ['08:50', '09:35'], ['09:50', '10:35'], ['10:40', '11:25'], ['11:30', '12:15'],
+  ['14:00', '14:45'], ['14:50', '15:35'], ['15:40', '16:25'], ['16:40', '17:25'], ['17:30', '18:15'],
+  ['19:30', '20:15'], ['20:20', '21:05'], ['21:10', '21:55']
+];
+
+function copySchoolWith(school: JwSchoolInfo, type: string | null, url: string): JwSchoolInfo {
+  return {
+    sortKey: school.sortKey,
+    name: school.name,
+    url: url,
+    type: type,
+    status: school.status,
+    aliases: school.aliases,
+    sortKeyFull: school.sortKeyFull,
+    enableFetch: school.enableFetch,
+    catalogId: school.catalogId,
+    cities: school.cities
+  };
+}
+
+
+// Android JwWebViewLoginScreen.kt:99-101 — Chrome 121 / Windows 10 桌面 UA。
+const DESKTOP_USER_AGENT: string =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ' +
+  'Chrome/121.0.0.0 Safari/537.36';
+
+// Android DESKTOP_VIEWPORT_JS — 桌面 UA 配合 1024px viewport，让响应式门户进入桌面布局。
+const DESKTOP_VIEWPORT_JS: string =
+  '(function(){var m=document.querySelector(\'meta[name="viewport"]\');' +
+  'if(m){m.setAttribute(\'content\',\'width=1024\');}' +
+  'else{m=document.createElement(\'meta\');m.setAttribute(\'name\',\'viewport\');' +
+  'm.setAttribute(\'content\',\'width=1024\');document.head.appendChild(m);}' +
+  'setTimeout(function(){window.scrollTo(0,0);},0);})()';
 
 // ─── Period 类型 ────────────────────────────────────
 export interface PeriodInfo {
@@ -107,18 +148,79 @@ const CAPTURE_HTML_JS = `
 })();
 `;
 
+/** 排错包用的抓取摘要 — 只含状态码/计数/frame 路径/锚点名/页面位置(无 query), 不含 HTML 正文、Cookie、token。 */
+export interface JwCaptureDiagnosticSummary {
+  statusCode: number;
+  courseCount: number;
+  retryCount: number;
+  maxDepthReached: number;
+  matchedAnchors: string[];
+  selectedFramePath: string;
+  htmlLength: number;
+  frameCount: number;
+  blockedFrameCount: number;
+  skippedFrameCount: number;
+  userMessage: string;
+  pageLocation: string;
+}
+
+export interface JwDiagnosticConsoleRow {
+  elapsedMs: number; level: string; message: string; sourceId: string;
+}
+
+export interface JwDiagnosticRequestRow {
+  elapsedMs: number; method: string; url: string; status: number; mime: string;
+  requestHeaders: Record<string, string>; isRedirect: boolean; isMainFrame: boolean;
+}
+
+export interface JwDiagnosticCollector {
+  diagnosticSessionId(): string;
+  exportConsoleText(): string;
+  exportNetlogText(): string;
+  mainDocumentHtml(): string;
+  currentCookies(): Promise<string>;
+  evaluateJsForDiagnostics(js: string): Promise<string | null>;
+}
+
 // ─── 主组件（子组件，被 JwImportPage 使用）─────────────
 
 @Component
 export struct JwWebViewLoginScreen {
   @Prop school: JwSchoolInfo;
-  onHtmlCaptured: (html: string, school: JwSchoolInfo, periods: PeriodInfo[]) => void = () => {};
+  onHtmlCaptured: (html: string, school: JwSchoolInfo, periods: PeriodInfo[], termStartDate: string) => Promise<void> = () => {
+    return Promise.resolve();
+  };
   onBack: () => void = () => {};
+  /** 抓取/页面错误上抛父页面 — 父页面统一弹窗 (确定 + 导出排查全量包); summary 为抓取失败时的摘要, 否则 null */
+  onCaptureFailed: (message: string, summary: JwCaptureDiagnosticSummary | null) => void = () => {};
+  registerDiagnosticCollector: (collector: JwDiagnosticCollector) => void = () => {};
+  onDiagnosticResult: (result: FrameCaptureResult) => void = () => {};
   @State progress: number = 0;
   @State isWebReady: boolean = false;
+  // 浮动玻璃控件拖拽状态 (Android JwGlassDragHostState 同构: 钳制在屏内, 松手驻留)
+  @State private screenHeight: number = 0;
+  @State private toolbarHeight: number = 0;
+  @State private captureHeight: number = 0;
+  @State private toolbarDy: number = 0;
+  @State private captureDy: number = 0;
+  private toolbarDragBase: number = 0;
+  private captureDragBase: number = 0;
   @State webError: string = '';
+  private captureDragActive: boolean = false;
+  @State private editingUrl: boolean = false;
+  @State private toolbarCollapsed: boolean = true;
+  @State private desktopUa: boolean = false;
+  @State private webKey: number = 0;
   /** Android wv.url 等价 — onPageBegin 持续跟踪, 路由链用 (AHU/zf_new 判定)。 */
-  private currentUrl: string = '';
+  @State currentUrl: string = '';
+  /** Android JwDiagnosticSession 对应的会话级证据; 导出后在页面上方父级打包。 */
+  readonly diagnosticConsoleRows: JwDiagnosticConsoleRow[] = [];
+  readonly diagnosticRequestRows: JwDiagnosticRequestRow[] = [];
+  private diagnosticSessionState: string = '';
+  private diagnosticSessionStartMs: number = DIAGNOSTIC_SESSION_START_MS;
+  /** Web 组件的加载源; 与导航过程中回写的 currentUrl 分离，避免状态回写触发重载。 */
+  private webSourceUrl: string = '';
+  private urlDraft: string = '';
   /** THU 学期实况采集令牌 — deliverPageCapture 并发令牌闸 (Android thuCaptureToken)。 */
   private thuCaptureToken: number = 0;
   private isEmulator: boolean = false;
@@ -137,10 +239,18 @@ export struct JwWebViewLoginScreen {
   private budgetCaptureId: string | null = null;
   private budgetTimer: number = -1;
   private budgetDeadline: number = 0;
+  private budgetRemaining: number = 0;
+  private budgetWaiting: boolean = false;
 
   aboutToAppear(): void {
     // 模拟器/预览器 ArkWeb 的 WebAttribute shim 缺 API-12 onSslErrorEvent（实测 crash）
     this.isEmulator = deviceInfo.productModel === 'emulator';
+    this.resetDiagnosticSession();
+    this.registerDiagnosticCollector(this);
+    this.currentUrl = this.school.url;
+    this.webSourceUrl = this.school.url;
+    this.urlDraft = this.school.url;
+    this.desktopUa = initialDesktopUa(this.school);
     // Android JwWebViewLoginScreen.kt:173 — 按校取拾光适配清单条目。
     try {
       this.sgAdapters = JwSgAssetBridge.entries(getContext(this) as common.Context, this.school.name);
@@ -195,6 +305,17 @@ export struct JwWebViewLoginScreen {
     }
   }
 
+  /** Android captureNavigationHint: 仅 THU 与新青果显示专用动线。 */
+  private captureNavigationHint(): string {
+    if (this.school.type === JwProtocol.TYPE_THU) {
+      return getContext(this).resourceManager.getStringSync($r('app.string.jw_nav_hint_thu'));
+    }
+    if (this.school.type === JwProtocol.TYPE_KINGO_NEW) {
+      return getContext(this).resourceManager.getStringSync($r('app.string.jw_nav_hint_kingo_new'));
+    }
+    return getContext(this).resourceManager.getStringSync($r('app.string.jw_nav_hint'));
+  }
+
   private isSg(): boolean {
     return this.school.type === JwProtocol.TYPE_SG_ASSET;
   }
@@ -215,12 +336,17 @@ export struct JwWebViewLoginScreen {
   private beginBudget(captureId: string, timeoutMs: number): void {
     this.cancelBudget();
     this.budgetCaptureId = captureId;
+    this.budgetRemaining = timeoutMs;
+    this.budgetWaiting = false;
     this.budgetDeadline = Date.now() + timeoutMs;
     this.armBudgetTimer();
   }
 
   private armBudgetTimer(): void {
     if (this.budgetCaptureId === null) {
+      return;
+    }
+    if (this.budgetWaiting) {
       return;
     }
     const remaining: number = this.budgetDeadline - Date.now();
@@ -234,8 +360,10 @@ export struct JwWebViewLoginScreen {
   }
 
   private onBudgetTimeout(): void {
+    const timeoutMessage: string = getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_timeout'));
     this.cancelCapture();
-    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_fetch_timeout_short')) });
+    this.onCaptureError(new FrameCaptureResult(null, '', [], FrameCaptureStatus.CONTAINER_EMPTY_AFTER_DELAY,
+      0, [], 0, 0, [], timeoutMessage, []), timeoutMessage);
   }
 
   /** 结果到达/取消时核销预算; captureId 不匹配 = 上一代迟到结果, 丢弃。 */
@@ -257,6 +385,8 @@ export struct JwWebViewLoginScreen {
       this.budgetTimer = -1;
     }
     this.budgetCaptureId = null;
+    this.budgetRemaining = 0;
+    this.budgetWaiting = false;
   }
 
   /** Android fetchBudget.setWaiting: 交互弹窗等待用户时暂停预算计时。 */
@@ -265,11 +395,21 @@ export struct JwWebViewLoginScreen {
       return;
     }
     if (waiting) {
+      if (this.budgetWaiting) {
+        return;
+      }
+      this.budgetRemaining = Math.max(0, this.budgetDeadline - Date.now());
+      this.budgetWaiting = true;
       if (this.budgetTimer >= 0) {
         clearTimeout(this.budgetTimer);
         this.budgetTimer = -1;
       }
     } else {
+      if (!this.budgetWaiting) {
+        return;
+      }
+      this.budgetWaiting = false;
+      this.budgetDeadline = Date.now() + this.budgetRemaining;
       this.armBudgetTimer();
     }
   }
@@ -296,6 +436,62 @@ export struct JwWebViewLoginScreen {
     this.sgSessionId = null;
   }
 
+  /** Android submitUrl — http/https 校验、无 scheme 补 https、提交后退出编辑态。 */
+  private submitUrl(): void {
+    const raw: string = this.urlDraft.trim();
+    if (raw.length === 0) {
+      return;
+    }
+    const lower: string = raw.toLowerCase();
+    const normalized: string = lower.startsWith('http://') || lower.startsWith('https://')
+      ? raw : 'https://' + raw;
+    if (!this.isValidHttpUrl(normalized)) {
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_url_invalid')) });
+      return;
+    }
+    this.editingUrl = false;
+    this.cancelCapture();
+    this.webSourceUrl = normalized;
+    this.currentUrl = normalized;
+    try {
+      this.webController.loadUrl(normalized);
+    } catch (e) {
+      console.error('[JwWebView] submit url failed: ' + e);
+    }
+  }
+
+  /** Android reload action — 取消在途采集后刷新当前页面。 */
+  private reloadPage(): void {
+    this.cancelCapture();
+    try {
+      this.webController.refresh();
+    } catch (e) {
+      console.error('[JwWebView] refresh failed: ' + e);
+    }
+  }
+
+  /** Android BackHandler 等价 — 有 Web 历史先回退，否则退出登录页。 */
+  private navigateBackOrExit(): void {
+    this.cancelCapture();
+    try {
+      if (this.webController.accessBackward()) {
+        this.webController.backward();
+        return;
+      }
+    } catch (e) {
+      console.error('[JwWebView] backward failed: ' + e);
+    }
+    this.onBack();
+  }
+
+  /** Android UA toggle — UA 只在 Web 创建期生效，切换时重建 ArkWeb。 */
+  private toggleDesktopUa(): void {
+    this.cancelCapture();
+    this.desktopUa = !this.desktopUa;
+    this.webSourceUrl = this.currentUrl.length > 0 ? this.currentUrl : this.school.url;
+    this.webKey += 1;
+  }
+
   /** Android chooseSgAdapter: 弹适配器选择; 确认后换登录 URL。 */
   chooseSgAdapter(): void {
     this.cancelCapture();
@@ -308,11 +504,123 @@ export struct JwWebViewLoginScreen {
     this.cancelCapture();
     this.sgAdapterChoice = entry;
     this.sgChooserVisible = false;
+    this.webSourceUrl = entry.importUrl;
+    this.currentUrl = entry.importUrl;
     try {
       this.webController.loadUrl(entry.importUrl);
     } catch (e) {
       console.error('[JwWebView] load adapter importUrl failed: ' + e);
     }
+  }
+
+  /** Android Uri.parse(...).host 校验的鸿蒙等价: 只放行合法 HTTP(S) authority。 */
+  private isValidHttpUrl(value: string): boolean {
+    const schemeEnd: number = value.indexOf('://');
+    if (schemeEnd !== 4 && schemeEnd !== 5) {
+      return false;
+    }
+    const scheme: string = value.substring(0, schemeEnd).toLowerCase();
+    if (scheme !== 'http' && scheme !== 'https') {
+      return false;
+    }
+    let parsed: url.URL;
+    try {
+      parsed = url.URL.parseURL(value);
+    } catch (e) {
+      return false;
+    }
+    const serialized: string = parsed.toString();
+    if (serialized.length === 0) {
+      return false;
+    }
+    const rest: string = value.substring(schemeEnd + 3);
+    let authorityEnd: number = rest.length;
+    for (let i: number = 0; i < rest.length; i++) {
+      const ch: string = rest.charAt(i);
+      if (ch === '/' || ch === '?' || ch === '#') {
+        authorityEnd = i;
+        break;
+      }
+    }
+    const authority: string = rest.substring(0, authorityEnd);
+    if (authority.length === 0 || authority.indexOf('@') >= 0) {
+      return false;
+    }
+    for (let i: number = 0; i < authority.length; i++) {
+      const code: number = authority.charCodeAt(i);
+      if (code <= 0x20 || code === 0x7f) {
+        return false;
+      }
+    }
+    let host: string = authority;
+    let portText: string = '';
+    if (authority.charAt(0) === '[') {
+      const closing: number = authority.indexOf(']');
+      if (closing <= 1) {
+        return false;
+      }
+      host = authority.substring(0, closing + 1);
+      const suffix: string = authority.substring(closing + 1);
+      if (suffix.length > 0) {
+        if (suffix.charAt(0) !== ':') {
+          return false;
+        }
+        portText = suffix.substring(1);
+      }
+    } else {
+      const colon: number = authority.lastIndexOf(':');
+      if (colon >= 0) {
+        host = authority.substring(0, colon);
+        portText = authority.substring(colon + 1);
+      }
+      if (host.indexOf(':') >= 0) {
+        return false;
+      }
+    }
+    if (host.length === 0 || host === '[]') {
+      return false;
+    }
+    if (host.charAt(0) === '[') {
+      if (host.charAt(host.length - 1) !== ']') {
+        return false;
+      }
+      let hasColon: boolean = false;
+      for (let i: number = 1; i < host.length - 1; i++) {
+        const code: number = host.charCodeAt(i);
+        const ch: string = host.charAt(i);
+        if (ch === ':') {
+          hasColon = true;
+        } else if (!((code >= 0x30 && code <= 0x39)
+          || (code >= 0x41 && code <= 0x46)
+          || (code >= 0x61 && code <= 0x66)
+          || ch === '.')) {
+          return false;
+        }
+      }
+      if (!hasColon) {
+        return false;
+      }
+    } else {
+      for (let i: number = 0; i < host.length; i++) {
+        const code: number = host.charCodeAt(i);
+        const ch: string = host.charAt(i);
+        if (!((code >= 0x30 && code <= 0x39)
+          || (code >= 0x41 && code <= 0x5a)
+          || (code >= 0x61 && code <= 0x7a)
+          || ch === '-' || ch === '.')) {
+          return false;
+        }
+      }
+    }
+    if (portText.length > 0) {
+      const port: number = Number(portText);
+      if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        return false;
+      }
+    } else if (authority.charAt(authority.length - 1) === ':') {
+      return false;
+    }
+    return true;
   }
 
   /** sg 结果载荷包裹(Android JwWebViewLoginScreen.kt:292-300 同构)。 */
@@ -403,8 +711,58 @@ export struct JwWebViewLoginScreen {
           });
         }
       }
+      if (periods.length === 0 && this.school.type === JwProtocol.TYPE_CQU) {
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_no_courses')) });
+      }
+      let termStartDate: string = typeof obj['startDate'] === 'string' ? obj['startDate'] as string : '';
+      if (periods.length === 0 && this.school.type === JwProtocol.TYPE_YETHAN) {
+        const cfgValue: Object | undefined = obj['yethanConfig'];
+        const cfg: Record<string, Object> | null = cfgValue !== null && cfgValue !== undefined
+          && typeof cfgValue === 'object' && !Array.isArray(cfgValue) ? cfgValue as Record<string, Object> : null;
+        const cfgDataValue: Object | undefined = cfg !== null ? cfg['data'] : undefined;
+        const cfgData: Record<string, Object> | null = cfgDataValue !== null && cfgDataValue !== undefined
+          && typeof cfgDataValue === 'object' && !Array.isArray(cfgDataValue) ? cfgDataValue as Record<string, Object> : null;
+        if (cfgData !== null) {
+          const lessonValue: Object | undefined = cfgData['termLessonStr'];
+          if (typeof lessonValue === 'string') {
+            const slots: string[][] = [];
+            for (const seg of (lessonValue as string).split(',')) {
+              const pair: string[] = seg.trim().split('-');
+              if (pair.length === 2) {
+                slots.push([pair[0].trim(), pair[1].trim()]);
+              }
+            }
+            for (let i: number = 0; i < slots.length; i++) {
+              periods.push({ node: i + 1, start: slots[i][0], end: slots[i][1] });
+            }
+          }
+          const cfgStartValue: Object | undefined = cfgData['termStartDate'];
+          if (termStartDate.trim().length === 0 && typeof cfgStartValue === 'string'
+            && (cfgStartValue as string).trim().length > 0) {
+            termStartDate = (cfgStartValue as string).trim();
+          }
+        }
+        if (periods.length === 0) {
+          for (let i: number = 0; i < YETHAN_FALLBACK_PERIODS.length; i++) {
+            periods.push({ node: i + 1, start: YETHAN_FALLBACK_PERIODS[i][0], end: YETHAN_FALLBACK_PERIODS[i][1] });
+          }
+          promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_fallback_periods')) });
+        }
+      }
       console.log(`[JwWebView] wisedu fetched JSON len=${data.length} periods=${periods.length}`);
-      this.onHtmlCaptured(data, this.school, periods);
+      let outSchool: JwSchoolInfo = this.school;
+      const protocolValue: Object | undefined = obj['protocol'];
+      const sgAdapter: SchoolEntry | null = this.sgAdapterChoice;
+      if (typeof protocolValue === 'string' && protocolValue === JwProtocol.TYPE_CHAOXING_SHARE
+        && JwChaoxingShareCapture.isShareUrl(this.currentUrl)) {
+        outSchool = copySchoolWith(this.school, JwProtocol.TYPE_CHAOXING_SHARE, this.school.url);
+      } else if (this.isSg() && sgAdapter !== null) {
+        outSchool = copySchoolWith(this.school, this.school.type, sgAdapter.importUrl);
+      }
+      void this.onHtmlCaptured(data, outSchool, periods, termStartDate)
+        .catch((captureError: Object) => {
+          console.error(`[JwWebViewLoginScreen] onHtmlCaptured failed: ${String(captureError)}`);
+        });
     } else {
       const err = (obj['err'] as string) || "";
       this.cancelCapture();
@@ -417,6 +775,11 @@ export struct JwWebViewLoginScreen {
   private captureHtml(): void {
     if (!this.isWebReady) {
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_webview_not_ready')) });
+      return;
+    }
+
+    if (this.school.type === JwProtocol.TYPE_CHAOXING_SHARE || JwChaoxingShareCapture.isShareUrl(this.currentUrl)) {
+      this.evaluateFetch(JwChaoxingShareCapture.FETCH_JS, FETCH_TIMEOUT_MS);
       return;
     }
 
@@ -469,7 +832,7 @@ export struct JwWebViewLoginScreen {
         getContext(this) as common.Context, this.school.name, captureId, this.sgAdapterChoice);
       if (js === null) {
         this.cancelCapture();
-        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_no_shiguang_script')) });
+        this.onCaptureFailed(getContext(this).resourceManager.getStringSync($r('app.string.pg_no_shiguang_script')), null);
         return;
       }
       this.sgDocumentUsed = true;
@@ -541,6 +904,7 @@ export struct JwWebViewLoginScreen {
         && this.currentUrl.indexOf('sep.ucas.ac.cn') >= 0) {
         hint = getContext(this).resourceManager.getStringSync($r('app.string.jw_err_ucas_sep_portal'));
       }
+      this.onDiagnosticResult(r);
       if (r.status === FrameCaptureStatus.OK || r.status === FrameCaptureStatus.EMPTY_SEMESTER) {
         this.deliverPageCapture(r.html);
       } else {
@@ -638,10 +1002,10 @@ export struct JwWebViewLoginScreen {
         hint = first.diagnosticHint;
       } else if (first.html.trim().length === 0 || RenderReadinessChecker.checkBlankShell(first.html)) {
         status = FrameCaptureStatus.IFRAME_NAV_PENDING;
-        hint = '课表框架尚未开始加载(重试 ' + retryCount + ' 次), 请等页面完全显示课表后再点导入';
+        hint = getContext(this).resourceManager.getStringSync($r('app.string.jw_err_iframe_nav_pending'));
       } else {
         status = FrameCaptureStatus.CONTAINER_EMPTY_AFTER_DELAY;
-        hint = '课表容器存在但内容未填充(重试 ' + retryCount + ' 次), 请等待页面完全加载后再点导入';
+        hint = getContext(this).resourceManager.getStringSync($r('app.string.jw_err_container_empty_after_delay'));
       }
       onResult(new FrameCaptureResult(first.selectedFramePath, first.html, first.matchedAnchors, status,
         first.courseCount, first.blockedFrames, retryCount, first.maxDepthReached, first.skippedFrames, hint, first.allFrames));
@@ -655,7 +1019,10 @@ export struct JwWebViewLoginScreen {
    */
   private deliverPageCapture(html: string): void {
     if (this.school.type !== JwProtocol.TYPE_THU) {
-      this.onHtmlCaptured(html, this.school, []);
+      void this.onHtmlCaptured(html, this.school, [], '')
+        .catch((captureError: Object) => {
+          console.error(`[JwWebViewLoginScreen] onHtmlCaptured failed: ${String(captureError)}`);
+        });
       return;
     }
     const initialUrl: string = this.currentUrl;
@@ -682,7 +1049,10 @@ export struct JwWebViewLoginScreen {
         if (this.currentUrl !== initialUrl || !okStatus || !JwThuCapturePayload.sameSemester(html, current.html)) {
           fail('采集期间学期或页面已改变，请重新导入');
         } else {
-          this.onHtmlCaptured(payload, this.school, []);
+      void this.onHtmlCaptured(payload, this.school, [], '')
+        .catch((captureError: Object) => {
+          console.error(`[JwWebViewLoginScreen] onHtmlCaptured failed: ${String(captureError)}`);
+        });
         }
       });
     }).catch((err: Error) => {
@@ -693,98 +1063,160 @@ export struct JwWebViewLoginScreen {
   }
 
   // 分级错误提示 — Android JwImportActivity.kt:1130-1148 onCaptureError 同构 (status→资源串映射)
+  // 分级错误提示 — Android JwImportActivity.kt:1130-1148 onCaptureError 同构 (status→资源串映射)
+  // 统一上抛父页面弹窗 (Android 错误统一 AlertDialog), 不再落 toast。
   private onCaptureError(result: FrameCaptureResult, hint: string): void {
+    const rm = getContext(this).resourceManager;
+    let message: string = rm.getStringSync($r('app.string.jw_parse_empty'));
     if (result.status === FrameCaptureStatus.CROSS_DOMAIN_IFRAME_BLOCKED) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_cross_domain_iframe', hint)) });
-      return;
+      message = rm.getStringSync($r('app.string.jw_err_cross_domain_iframe', hint));
+    } else if (result.status === FrameCaptureStatus.CONTAINER_EMPTY_AFTER_DELAY) {
+      message = hint !== '' ? hint : rm.getStringSync($r('app.string.jw_err_container_empty_after_delay'));
+    } else if (result.status === FrameCaptureStatus.IFRAME_NAV_PENDING) {
+      message = rm.getStringSync($r('app.string.jw_err_iframe_nav_pending'));
+    } else if (result.status === FrameCaptureStatus.WRONG_PAGE) {
+      message = hint !== '' ? hint : rm.getStringSync($r('app.string.jw_err_wrong_page'));
+    } else if (result.status === FrameCaptureStatus.SESSION_EXPIRED) {
+      message = rm.getStringSync($r('app.string.jw_err_session_expired'));
     }
-    if (result.status === FrameCaptureStatus.CONTAINER_EMPTY_AFTER_DELAY) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_container_empty_after_delay')) });
-      return;
+    this.onCaptureFailed(message, this.captureDiagnosticSummary(result, message));
+  }
+
+  /** 排错包抓取摘要 — 不含 HTML 正文 / Cookie / token。 */
+  private captureDiagnosticSummary(result: FrameCaptureResult, message: string): JwCaptureDiagnosticSummary {
+    const framePath: string = result.selectedFramePath === null ? '' : result.selectedFramePath.join('/');
+    return {
+      statusCode: result.status,
+      courseCount: result.courseCount,
+      retryCount: result.retryCount,
+      maxDepthReached: result.maxDepthReached,
+      matchedAnchors: result.matchedAnchors,
+      selectedFramePath: framePath,
+      htmlLength: result.html.length,
+      frameCount: result.allFrames.length,
+      blockedFrameCount: result.blockedFrames.length,
+      skippedFrameCount: result.skippedFrames.length,
+      userMessage: message,
+      pageLocation: this.pageLocation()
+    };
+  }
+
+  /** 对齐 Android JwDiagnosticSession.resetSession: 切换 WebView 时开启新会话。 */
+  private resetDiagnosticSession(): void {
+    this.diagnosticConsoleRows.splice(0, this.diagnosticConsoleRows.length);
+    this.diagnosticRequestRows.splice(0, this.diagnosticRequestRows.length);
+    this.diagnosticSessionStartMs = Date.now();
+    const now: Date = new Date();
+    this.diagnosticSessionState = `${now.getFullYear()}${this.pad2(now.getMonth() + 1)}${this.pad2(now.getDate())}` +
+      `-${this.pad2(now.getHours())}${this.pad2(now.getMinutes())}${this.pad2(now.getSeconds())}`;
+  }
+
+  private pad2(value: number): string {
+    return value.toString().padStart(2, '0');
+  }
+
+  diagnosticSessionId(): string {
+    return this.diagnosticSessionState;
+  }
+
+  exportConsoleText(): string {
+    let output: string = '';
+    const rows: JwDiagnosticConsoleRow[] = this.diagnosticConsoleRows;
+    for (let i: number = 0; i < rows.length; i++) {
+      output += `[${rows[i].elapsedMs}ms ${rows[i].level}] ${rows[i].message} (${rows[i].sourceId})\n`;
     }
-    if (result.status === FrameCaptureStatus.IFRAME_NAV_PENDING) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_iframe_nav_pending')) });
-      return;
+    return output;
+  }
+
+  exportNetlogText(): string {
+    let output: string = '';
+    const rows: JwDiagnosticRequestRow[] = this.diagnosticRequestRows;
+    for (let i: number = 0; i < rows.length; i++) {
+      const row: JwDiagnosticRequestRow = rows[i];
+      output += `${row.elapsedMs}ms ${row.method} ${row.url} status=${row.status} mime=${row.mime} ` +
+        `redirect=${row.isRedirect} main=${row.isMainFrame}\n`;
+      const keys: string[] = Object.keys(row.requestHeaders);
+      for (let k: number = 0; k < keys.length; k++) {
+        output += `  ${keys[k]}=${row.requestHeaders[keys[k]]}\n`;
+      }
     }
-    if (result.status === FrameCaptureStatus.WRONG_PAGE) {
-      promptAction.showToast({ message: hint !== '' ? hint : getContext(this).resourceManager.getStringSync($r('app.string.jw_err_wrong_page')) });
-      return;
+    return output;
+  }
+
+  mainDocumentHtml(): string {
+    return '';
+  }
+
+  /** ArkWeb 当前页面 Cookie 快照, 只在用户主动导出时读取。 */
+  currentCookies(): Promise<string> {
+    try {
+      return Promise.resolve(webview.WebCookieManager.fetchCookieSync(this.currentUrl) ?? '');
+    } catch (error) {
+      console.error('[JwWebView] fetch cookie failed: ' + String(error));
+      return Promise.resolve('');
     }
-    if (result.status === FrameCaptureStatus.SESSION_EXPIRED) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_session_expired')) });
-      return;
+  }
+
+  /** WebView 内任意只读 JS, 仅供诊断收集器调用。 */
+  evaluateJsForDiagnostics(js: string): Promise<string | null> {
+    try {
+      return this.webController.runJavaScript(js).then((result: string): string | null => {
+        return result;
+      }).catch((error: Error): string | null => {
+        console.error('[JwWebView] diagnostic JS failed: ' + error.message);
+        return null;
+      });
+    } catch (error) {
+      console.error('[JwWebView] diagnostic JS setup failed: ' + String(error));
+      return Promise.resolve(null);
     }
-    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_parse_empty')) });
+  }
+
+  /** 当前页面地址去掉 query 与 fragment, 防止 token 随 URL 进入排错包。 */
+  private pageLocation(): string {
+    const cut: number = this.currentUrl.search(/[?#]/);
+    return cut >= 0 ? this.currentUrl.substring(0, cut) : this.currentUrl;
+  }
+
+  /** 拖拽偏移钳制 — Android clampJwGlassDragOffset 同构: 钳制在屏内, 松手驻留不回弹。 */
+  private clampDy(value: number, min: number, max: number): number {
+    if (value < min) {
+      return min;
+    }
+    if (value > max) {
+      return max;
+    }
+    return value;
   }
 
   build() {
     Stack() {
+      // ── 全屏 WebView 底层 (Android: WebView 撑满, 玻璃控件浮于其上) ──
       Column() {
-      // ── Top Bar ──────────────────────────────────
-      Row() {
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.chevron_left'))
-            .fontSize(22)
-            .fontColor([SleepyThemeContext.colors.onBackground])
-        }
-        .width(40).height(40)
-        .backgroundColor(Color.Transparent)
-        .onClick(() => {
-          // Android BackHandler (JwWebViewLoginScreen.kt:453-461):
-          // 结束在途采集 → WebView 能后退则后退, 否则退出本屏。
-          this.cancelCapture();
-          try {
-            if (this.webController.accessBackward()) {
-              this.webController.backward();
-            } else {
-              this.onBack();
-            }
-          } catch (e) {
-            this.onBack();
-          }
-        })
-
-        Column() {
-          Text(this.school.name)
-            .fontSize(SleepyTypography.titleMedium.fontSize)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(SleepyThemeContext.colors.onBackground)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(JwProtocol.displayName(this.school.type))
-            .fontSize(SleepyTypography.labelSmall.fontSize)
-            .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-        .margin({ left: 8 })
-      }
-      .width('100%')
-      .height(56)
-      .padding({ left: 4, right: 16 })
-      .alignItems(VerticalAlign.Center)
-
       // ── WebView + Progress ──────────────────────
       Stack() {
         // sg_asset 进页用适配器 importUrl(Android JwWebViewLoginScreen.kt:866-870):
         // 未选适配器先落 about:blank, 选择确认后 loadUrl(importUrl)。
-        Web({
-          src: this.isSg() && this.sgAdapters.length > 0
-            ? (this.sgAdapterChoice !== null ? this.sgAdapterChoice.importUrl : 'about:blank')
-            : (this.school.url || 'https://www.baidu.com'),
-          controller: this.webController
-        })
-          .width('100%')
-          .height('100%')
-          .javaScriptAccess(true)
-          .domStorageAccess(true)
-          .mixedMode(MixedMode.All)
-          .zoomAccess(true)
-          .overviewModeAccess(true)
+        if (this.webKey >= 0) {
+          Web({
+            src: this.isSg() && this.sgAdapters.length > 0
+              ? (this.sgAdapterChoice !== null
+                ? (this.webSourceUrl.length > 0 ? this.webSourceUrl : this.sgAdapterChoice.importUrl)
+                : 'about:blank')
+              : (this.webSourceUrl.length > 0 ? this.webSourceUrl : (this.school.url || 'https://www.baidu.com')),
+            controller: this.webController
+          })
+            .width('100%')
+            .height('100%')
+            .javaScriptAccess(true)
+            .domStorageAccess(true)
+            .mixedMode(MixedMode.All)
+            .zoomAccess(true)
+            .overviewModeAccess(true)
           // SDK 验证: onPageBegin(callback: Callback<OnPageBeginEvent>), event.url: string
           .onPageBegin((event) => {
-            if (event) {
-          this.currentUrl = event.url;
+            if (event && !this.editingUrl && event.url.length > 0) {
+              this.currentUrl = event.url;
               console.log(`[JwWebView] onPageBegin url=${event.url}`);
             }
             // Android onPageStarted (JwWebViewLoginScreen.kt:873):
@@ -796,6 +1228,30 @@ export struct JwWebViewLoginScreen {
           .onPageEnd((event) => {
             if (event) {
               console.log(`[JwWebView] onPageEnd url=${event.url}`);
+            }
+            // Android JwWebViewClientBuilder.onPageFinished 等价：页面完成后注入
+            // viewport，且在 300ms 后重注入一次以覆盖延迟挂载的 meta 标签。
+            try {
+              this.webController.runJavaScript(DIAGNOSTIC_NETWORK_INSTALL_JS);
+            } catch (installError) {
+              console.error('[JwWebView] diagnostic network install failed: ' + String(installError));
+            }
+            if (this.desktopUa) {
+              try {
+                this.webController.runJavaScript(DESKTOP_VIEWPORT_JS);
+                setTimeout((): void => {
+                  if (!this.desktopUa) {
+                    return;
+                  }
+                  try {
+                    this.webController.runJavaScript(DESKTOP_VIEWPORT_JS);
+                  } catch (e) {
+                    console.error('[JwWebView] delayed desktop viewport failed: ' + e);
+                  }
+                }, 300);
+              } catch (e) {
+                console.error('[JwWebView] desktop viewport failed: ' + e);
+              }
             }
             this.isWebReady = true;
           })
@@ -811,19 +1267,46 @@ export struct JwWebViewLoginScreen {
               console.error(`[JwWebView] error: ${event?.error?.getErrorInfo()}`);
             }
           })
-          // SDK 验证: onSslErrorEvent(callback: OnSslErrorEventCallback)
-          // SslErrorEvent.handler 是 SslErrorHandler，有 handleConfirm() 和 handleCancel()
-          // ⚠ 挂到 attributeModifier 里注册（见 SslProceedWebModifier）：模拟器
-          // WebAttribute shim 缺 API-12 onSslErrorEvent，直接链会崩。
-          // SDK 验证: onConsole(callback: Callback<OnConsoleEvent, boolean>)
-          // OnConsoleEvent.message 是 ConsoleMessage，有 getMessage(): string
-          .onConsole((event) => {
-            if (event && event.message) {
-              console.log(`[JwWebView] console: ${event.message.getMessage()}`);
-            }
-            return true;
-          })
-          .attributeModifier(new SslProceedWebModifier(this.isEmulator))
+            .onInterceptRequest((event: OnInterceptRequestEvent): WebResourceResponse | undefined => {
+              const req: WebResourceRequest | undefined = event === undefined ? undefined : event.request;
+              if (req === undefined) {
+                return undefined;
+              }
+              const headerRows: Header[] = req.getRequestHeader();
+              const headers: Record<string, string> = {};
+              for (let i: number = 0; i < headerRows.length; i++) {
+                headers[headerRows[i].headerKey] = headerRows[i].headerValue;
+              }
+              this.diagnosticRequestRows.push({
+                elapsedMs: Date.now() - this.diagnosticSessionStartMs,
+                method: req.getRequestMethod(), url: req.getRequestUrl(),
+                status: -1, mime: '', requestHeaders: headers,
+                isRedirect: req.isRedirect(), isMainFrame: req.isMainFrame()
+              });
+              if (this.diagnosticRequestRows.length > DIAGNOSTIC_RING_LIMIT) {
+                this.diagnosticRequestRows.splice(0, this.diagnosticRequestRows.length - DIAGNOSTIC_RING_LIMIT);
+              }
+              return undefined;
+            })
+            .onConsole((event) => {
+              if (event && event.message) {
+                const message: ConsoleMessage = event.message;
+                const source: string = message.getSourceId();
+                this.diagnosticConsoleRows.push({
+                  elapsedMs: Date.now() - this.diagnosticSessionStartMs,
+                  level: String(message.getMessageLevel()), message: message.getMessage(), sourceId: source
+                });
+                if (this.diagnosticConsoleRows.length > DIAGNOSTIC_RING_LIMIT) {
+                  this.diagnosticConsoleRows.splice(0, this.diagnosticConsoleRows.length - DIAGNOSTIC_RING_LIMIT);
+                }
+                console.log(`[JwWebView] console: ${message.getMessage()}`);
+              }
+              return true;
+            })
+            .userAgent(this.desktopUa ? DESKTOP_USER_AGENT : 'Mozilla/5.0 (Phone) OpenHarmony')
+            .attributeModifier(new SslProceedWebModifier(this.isEmulator))
+            .key('jw_web_' + String(this.webKey))
+        }
 
         // ── Progress Bar ───────────────────────────
         if (this.progress > 0 && this.progress < 100) {
@@ -840,53 +1323,250 @@ export struct JwWebViewLoginScreen {
       }
       .layoutWeight(1)
       .width('100%');
-      if (this.webError) {
-        Text(this.webError)
-          .fontSize(SleepyTypography.bodySmall.fontSize)
-          .fontColor(SleepyThemeContext.colors.error)
-          .padding(12)
-          .width('100%');
-      }
 
-      // ── Capture Bar（完整保留 Kotlin CaptureBar）──
-      Row() {
-        Column() {
-          Text($r('app.string.jw_after_login'))
+        if (this.webError) {
+          Text(this.webError)
             .fontSize(SleepyTypography.bodySmall.fontSize)
-            .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
-          Text($r('app.string.jw_nav_hint'))
-            .fontSize(SleepyTypography.bodyMedium.fontSize)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(SleepyThemeContext.colors.onSurface)
+            .fontColor(SleepyThemeContext.colors.error)
+            .padding(12)
+            .margin({ top: 64 })
+            .width('100%');
         }
-        .layoutWeight(1)
-
-        Button() {
-          Row() {
-            SymbolGlyph($r('sys.symbol.checkmark'))
-              .fontSize(14)
-              .fontColor([SleepyThemeContext.colors.onPrimary])
-              .margin({ right: 6 })
-            Text($r('app.string.jw_import_page'))
-              .fontSize(SleepyTypography.bodyMedium.fontSize)
-              .fontColor(SleepyThemeContext.colors.onPrimary)
-          }
-        }
-        .type(ButtonType.Capsule)
-        .backgroundColor(SleepyThemeContext.colors.primary)
-        .borderRadius(24)
-        .onClick(() => this.captureHtml())
-        .enabled(this.isWebReady)
       }
       .width('100%')
-      .padding(16)
-      .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
-      .justifyContent(FlexAlign.SpaceBetween)
-      .alignItems(VerticalAlign.Center)
-    }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(SleepyThemeContext.colors.background)
+      .height('100%')
+      .backgroundColor(SleepyThemeContext.colors.background)
+      .onAreaChange((oldArea: Area, newArea: Area): void => {
+        this.screenHeight = newArea.height as number;
+      })
+
+      // ── 浮动玻璃工具栏 (Android JwImportGlassChrome 工具栏, 可拖拽驻留) ──
+      Column() {
+        Row() {
+          Button({ type: ButtonType.Circle }) {
+            Image($r('app.media.ic_arrow_back')).width(22).height(22).fillColor(SleepyThemeContext.colors.onSurface)
+          }
+          .width(48).height(48)
+          .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+          .onClick(() => {
+            if (this.editingUrl) {
+              this.editingUrl = false;
+              return;
+            }
+            this.cancelCapture();
+            this.navigateBackOrExit();
+          })
+
+          Column() {
+            if (this.editingUrl) {
+              TextInput({ text: this.urlDraft, placeholder: $r('app.string.jw_url_hint') })
+                .width('100%')
+                .height(40)
+                .enterKeyType(EnterKeyType.Go)
+                .onChange((value: string) => {
+                  this.urlDraft = value;
+                })
+                .onSubmit(() => {
+                  this.submitUrl();
+                })
+            } else {
+              Text(this.toolbarCollapsed ? this.school.name : this.currentUrl.length > 0 ? this.currentUrl : this.school.url)
+                .fontSize(this.toolbarCollapsed ? SleepyTypography.titleSmall.fontSize : 15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(SleepyThemeContext.colors.onBackground)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          .margin({ left: 8, right: 8 })
+          .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+          .constraintSize({ minHeight: 40 })
+          .borderRadius(24)
+          .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+          .onClick((): void => {
+            if (!this.toolbarCollapsed && !this.editingUrl) {
+              this.urlDraft = this.currentUrl.length > 0 ? this.currentUrl : this.school.url;
+              this.editingUrl = true;
+            }
+          })
+
+          if (!this.toolbarCollapsed || this.editingUrl) {
+          Button({ type: ButtonType.Circle }) {
+            Image($r(this.editingUrl ? 'app.media.ic_check' : 'app.media.ic_edit'))
+              .width(22)
+              .height(22)
+              .fillColor(SleepyThemeContext.colors.onBackground)
+          }
+          .width(48)
+          .height(48)
+          .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+          .enabled(this.isWebReady)
+          .accessibilityText(this.editingUrl ? $r('app.string.jw_url_submit') : $r('app.string.jw_edit_url'))
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .onClick(() => {
+            if (this.editingUrl) {
+              this.submitUrl();
+            } else {
+              this.urlDraft = this.currentUrl.length > 0 ? this.currentUrl : this.school.url;
+              this.editingUrl = true;
+            }
+          })
+
+          if (!this.editingUrl) {
+            if (this.sgAdapters.length > 1) {
+              Button({ type: ButtonType.Circle }) {
+                Image($r('app.media.ic_school')).width(22).height(22)
+                  .fillColor(SleepyThemeContext.colors.onSurface);
+              }.width(48).height(48).margin({ left: 8 })
+              .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+              .enabled(this.isWebReady)
+              .onClick((): void => { this.chooseSgAdapter(); });
+            }
+            Button({ type: ButtonType.Circle }) {
+              Image($r(this.desktopUa ? 'app.media.ic_phone' : 'app.media.ic_computer'))
+                .width(22)
+                .height(22)
+                .fillColor(SleepyThemeContext.colors.onBackground)
+            }
+            .width(48)
+            .height(48)
+            .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+            .enabled(this.isWebReady)
+            .margin({ left: 8 })
+            .accessibilityText(this.desktopUa ? $r('app.string.jw_toggle_mobile_ua') : $r('app.string.jw_toggle_desktop_ua'))
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
+            .onClick(() => {
+              this.toggleDesktopUa();
+            })
+
+            Button({ type: ButtonType.Circle }) {
+              Image($r('app.media.ic_refresh'))
+                .width(22)
+                .height(22)
+                .fillColor(SleepyThemeContext.colors.onBackground)
+            }
+            .width(48)
+            .height(48)
+            .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+            .enabled(this.isWebReady)
+            .margin({ left: 8 })
+            .accessibilityText($r('app.string.jw_refresh'))
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
+            .onClick(() => {
+              this.reloadPage();
+            })
+          }
+          }
+          if (this.toolbarCollapsed && !this.editingUrl) {
+            Button({ type: ButtonType.Circle }) {
+              Image($r('app.media.ic_chevron_down')).width(22).height(22)
+                .fillColor(SleepyThemeContext.colors.onSurface);
+            }.width(48).height(48).backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+            .onClick((): void => { this.toolbarCollapsed = false; });
+          }
+        }
+        .width('100%')
+        .height(48)
+        .alignItems(VerticalAlign.Center)
+        if (!this.toolbarCollapsed || this.editingUrl) {
+          Row({ space: 8 }) {
+            Text(this.school.name).fontSize(SleepyTypography.titleSmall.fontSize)
+              .fontWeight(FontWeight.Medium).fontColor(SleepyThemeContext.colors.onSurface)
+              .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+              .constraintSize({ minHeight: 40 }).borderRadius(24)
+              .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
+            Blank();
+            Button({ type: ButtonType.Circle }) {
+              Image($r('app.media.ic_chevron_up')).width(22).height(22)
+                .fillColor(SleepyThemeContext.colors.onSurface);
+            }.width(48).height(48).backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+            .onClick((): void => { this.toolbarCollapsed = true; this.editingUrl = false; });
+          }.width('100%').height(48).margin({ top: 8 });
+        }
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 8 })
+      .translate({ x: 0, y: this.toolbarDy })
+      .onAreaChange((oldArea: Area, newArea: Area): void => {
+        this.toolbarHeight = newArea.height as number;
+      })
+      .gesture(PanGesture({ direction: PanDirection.Vertical })
+        .onActionStart((): void => {
+          this.toolbarDragBase = this.toolbarDy;
+        })
+        .onActionUpdate((event: GestureEvent): void => {
+          this.toolbarDy = this.clampDy(this.toolbarDragBase + event.offsetY, 0,
+            this.screenHeight - this.toolbarHeight);
+        }))
+
+      // ── 浮动捕获条 (Android JwImportGlassCaptureBar: 提示卡 + 导入按钮, 可拖拽驻留) ──
+      Column() {
+        Row({ space: 12 }) {
+          Column({ space: 2 }) {
+            Text($r('app.string.jw_after_login'))
+              .fontSize(SleepyTypography.bodySmall.fontSize)
+              .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
+            Text(this.captureNavigationHint())
+              .fontSize(SleepyTypography.bodyMedium.fontSize)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(SleepyThemeContext.colors.onSurface)
+            Text($r('app.string.jw_glass_drag_hint'))
+              .fontSize(SleepyTypography.bodySmall.fontSize)
+              .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+          .borderRadius(20)
+          .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+          .shadow({ radius: 12, color: '#33000000', offsetY: 4 })
+
+          Button() {
+            Row() {
+              Image($r('app.media.ic_check_circle'))
+                .width(20)
+                .height(20)
+                .fillColor(SleepyThemeContext.colors.onPrimary)
+                .margin({ right: 6 })
+              Text($r('app.string.jw_import_page'))
+                .fontSize(SleepyTypography.bodyMedium.fontSize)
+                .fontColor(SleepyThemeContext.colors.onPrimary)
+            }
+          }
+          .type(ButtonType.Capsule)
+          .backgroundColor(SleepyThemeContext.colors.primary)
+          .borderRadius(24)
+          .margin({ left: 12 })
+          .onClick(() => this.captureHtml())
+          .enabled(this.isWebReady)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, bottom: 8 })
+      .align(Alignment.Bottom)
+      .translate({ x: 0, y: this.captureDy })
+      .onAreaChange((oldArea: Area, newArea: Area): void => {
+        this.captureHeight = newArea.height as number;
+      })
+      .gesture(LongPressGesture({ repeat: false })
+        .onAction(() => {
+          this.captureDragActive = true;
+        }))
+      .gesture(PanGesture({ direction: PanDirection.Vertical })
+        .onActionStart((): void => {
+          this.captureDragBase = this.captureDy;
+          this.captureDragActive = false;
+        })
+        .onActionUpdate((event: GestureEvent): void => {
+          if (!this.captureDragActive) { return; }
+          this.captureDy = this.clampDy(this.captureDragBase + event.offsetY,
+            -(this.screenHeight - this.captureHeight), 0);
+        }))
 
       // ── sg_asset 适配器选择覆盖层(Android showJwSgAdapterChooser 等价)──
       if (this.sgChooserVisible) {
@@ -906,7 +1586,7 @@ export struct JwWebViewLoginScreen {
   SgAdapterChooserBuilder() {
     Column() {
       Column() {
-        Text($r('app.string.pg_select_academic_adapter'))
+        Text($r('app.string.jw_select_academic_adapter'))
           .fontSize(SleepyTypography.titleMedium.fontSize)
           .fontWeight(FontWeight.Bold)
           .fontColor(SleepyThemeContext.colors.onSurface)

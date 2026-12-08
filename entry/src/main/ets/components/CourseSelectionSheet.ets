@@ -166,15 +166,16 @@ export struct CourseSelectionSheet {
   @Builder
   TopBar() {
     Row() {
-      // Android Dialog 没有导航按钮, 这里用关闭按钮提供唯一的「退出勾选」入口
-      Image($r('sys.symbol.xmark'))
-        .width(24).height(24)
-        .fillColor(colors(this.isDark).onBackground)
-        .onClick(() => { this.dismiss(); });
-
+      Stack() {
+        Image($r('app.media.ic_arrow_back')).width(24).height(24)
+          .fillColor(colors(this.isDark).onBackground);
+      }
+      .width(48).height(48)
+      .accessibilityText($r('app.string.back'))
+      .onClick((): void => { this.dismiss(); });
       Column() {
         Text($r('app.string.select_courses_title'))
-          .fontSize(20).fontWeight(FontWeight.Bold)
+          .fontSize(22).fontWeight(FontWeight.Normal)
           .fontColor(colors(this.isDark).onBackground);
         Text($r('app.string.select_courses_count', this.selectedKeys.length, this.groups.length))
           .fontSize(11)
@@ -183,32 +184,32 @@ export struct CourseSelectionSheet {
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
-      .margin({ left: 12 });
+      .margin({ left: 8 });
 
       // 全选/取消全选开关 — Android TextButton
       Text(this.isAllSelected() ? $r('app.string.select_courses_none') : $r('app.string.select_courses_all'))
-        .fontSize(15).fontWeight(FontWeight.Medium)
+        .fontSize(14).fontWeight(FontWeight.Medium)
         .fontColor(colors(this.isDark).primary)
-        .margin({ right: 12 })
+        .constraintSize({ minHeight: 48, minWidth: 48 })
+        .padding({ left: 12, right: 12 })
         .onClick(() => { this.toggleAll(); });
 
-      // 确认 — 未勾选任何课程时禁用 (Android enabled = selectedSet.isNotEmpty())
-      Button($r('app.string.import_confirm'))
-        .height(34)
-        .borderRadius(17)
-        .padding({ left: 18, right: 18 })
-        .fontSize(14)
-        .backgroundColor(this.selectedKeys.length > 0
-          ? colors(this.isDark).primary
-          : colors(this.isDark).surfaceContainerHigh)
-        .fontColor(this.selectedKeys.length > 0
-          ? colors(this.isDark).onPrimary
-          : colors(this.isDark).onSurfaceVariant)
-        .enabled(this.selectedKeys.length > 0)
-        .onClick(() => { this.confirm(); });
+      // 确认 — Android GlassTextButton 形态；未选中任何课程时禁用
+      Text($r('app.string.import_confirm'))
+        .fontSize(14).fontWeight(FontWeight.Medium)
+        .fontColor(colors(this.isDark).primary)
+        .opacity(this.selectedKeys.length > 0 ? 1 : 0.38)
+        .constraintSize({ minHeight: 48, minWidth: 48 })
+        .padding({ left: 12, right: 12 })
+        .onClick(() => {
+          if (this.selectedKeys.length > 0) {
+            this.confirm();
+          }
+        });
     }
     .width('100%')
-    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+    .height(64)
+    .padding({ left: 4, right: 4 })
     .backgroundColor(colors(this.isDark).background);
   }
 
@@ -233,6 +234,8 @@ export struct CourseSelectionSheet {
   GroupCard(group: ImportCourseGroup) {
     Row() {
       Checkbox({ name: group.id })
+        .width(24).height(24)
+        .margin({ left: 12, right: 12 })
         .select(this.isChecked(group.id))
         .selectedColor(colors(this.isDark).primary)
         .unselectedColor(colors(this.isDark).outline)
@@ -240,17 +243,15 @@ export struct CourseSelectionSheet {
 
       Column({ space: 4 }) {
         Text(group.courseName.length > 0 ? group.courseName : $r('app.string.course_detail_title'))
-          .fontSize(16).fontWeight(FontWeight.Medium)
-          .fontColor(colors(this.isDark).onSurface)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis });
+          .fontSize(16).fontWeight(600)
+          .fontColor(colors(this.isDark).onSurface);
 
         if (group.teacher.trim().length > 0) {
-          this.MetaLine($r('sys.symbol.person'), group.teacher);
+          this.MetaLine($r('app.media.ic_person'), group.teacher);
         }
 
         ForEach(group.rooms, (room: string) => {
-          this.MetaLine($r('sys.symbol.pin'), room);
+          this.MetaLine($r('app.media.ic_location_on'), room);
         }, (room: string) => room);
 
         Text($r('app.string.course_list_arrangements', group.rows.length))
@@ -258,8 +259,7 @@ export struct CourseSelectionSheet {
           .fontColor(colors(this.isDark).onSurfaceVariant);
       }
       .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      .margin({ left: 4 });
+      .layoutWeight(1);
     }
     .width('100%')
     .padding({ left: 4, right: 16, top: 12, bottom: 12 })

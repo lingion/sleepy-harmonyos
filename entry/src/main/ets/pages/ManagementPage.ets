@@ -1,17 +1,21 @@
+import { router, promptAction, window } from '@kit.ArkUI';
 import { TimeTableEntity } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { DateUtils } from '../utils/DateUtils';
-import { AppPrefs } from '../utils/AppPrefs';
-import { colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
-import { ImportSheet } from '../components/ImportSheet';
-import { promptAction } from '@kit.ArkUI';
-
+import { AppPrefs, STORAGE_KEY_NAV_DOCK } from '../utils/AppPrefs';
+import { colors, SleepySpacing, SleepyShapes, SleepyTypography, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { NavDockSpec } from '../components/PillNavigationBar';
+import { DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
+import { withAlpha } from '../utils/HolidayGrey';
 /**
- * ManagementPage — "课表管理" 页 (Tab 3)
- * 复刻 Android ManagementPage.kt: ManageCard 风格 (44dp 圆角图标方块 + 标题/副标题, 整行可点击)。
- * 4 个入口: 导入 / 新建 / 手动添加 / 编辑当前。
+ * 课表管理 — 对齐 Android ui/screen/manage/ManagementPage.kt (origin/main 7eacabfde)。
+ * 结构: 页首大标题(随列表滚动) → 当前课表卡(含「查看全部」) → 4 张入口卡:
+ * 添加课表 / 添加课程 / 作息表管理 / 备份与导出。Android 无错误文本行, 错误仅走 toast。
+ * LiquidGlass dock 主题下 (对齐 Android isLiquidGlass 分支): 入口卡图标去掉 44x44
+ * primaryContainer 底板直出 24dp 主色图标, 卡片右侧追加 20dp 浅色箭头 (kt:198-229)。
  */
+@Reusable
 @Component
 export struct ManagementPage {
   private tables: TimeTableEntity[] = [];
@@ -19,19 +23,22 @@ export struct ManagementPage {
   @State courseCount: number = 0;
   @State currentWeek: number = 1;
   @State errorMessage: string = '';
-  @State showImportSheet: boolean = false;
+  @State bottomInset: number = 0;
+  @StorageProp(STORAGE_KEY_NAV_DOCK) navDock: boolean = false;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp('sleepy_dock_theme') dockTheme: string = 'classic';
   private currentThemeKey: string = 'default';
 
   private repo: ScheduleRepository | null = null;
   onImportRequested?: () => void;
-  onCreateRequested?: (tableId: number) => void;
   onManualAddRequested?: (tableId: number) => void;
-  onEditRequested?: (tableId: number) => void;
+  onOpenAllTables?: () => void;
 
   async aboutToAppear(): Promise<void> {
     try {
+      const currentWindow = await window.getLastWindow(getContext(this));
+      this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
       await AppPrefs.init(getContext(this));
       this.currentThemeKey = AppPrefs.getThemeKey();
       const db = await SleepyDatabase.init(getContext(this));
@@ -39,9 +46,8 @@ export struct ManagementPage {
       await this.reload();
     } catch (e) {
       console.error('ManagementPage: init failed', e);
-      const msg = e instanceof Error ? e.message : String(e);
-      this.errorMessage = msg;
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_init_failed', msg)) });
+      this.errorMessage = e instanceof Error ? e.message : String(e);
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_init_failed', this.errorMessage)) });
     }
   }
 
@@ -59,35 +65,8 @@ export struct ManagementPage {
       }
     } catch (e) {
       console.error('ManagementPage: reload failed', e);
-      const msg = e instanceof Error ? e.message : String(e);
-      this.errorMessage = msg;
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_load_failed', msg)) });
-    }
-  }
-
-  // 复刻 Android onCreateNewTableRequested → ScheduleViewModel.createEmptyTable(commitSelection=false)
-  // 名称用 default_table_with_num="默认%1$d"，重名则自增；startDate=上周一；仅当无表时 isDefault=true
-  private async createTable(): Promise<void> {
-    try {
-      if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
-      const existingNames = this.tables.map((t: TimeTableEntity): string => t.name);
-      let index = this.tables.length + 1;
-      let name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num', index));
-      while (existingNames.includes(name)) {
-        index++;
-        name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num', index));
-      }
-      const table = new TimeTableEntity();
-      table.name = name;
-      table.startDate = DateUtils.fullDate(DateUtils.lastMonday());
-      table.isDefault = this.tables.length === 0;
-      const id = await this.repo.insertTable(table);
-      await this.reload();
-      if (this.onCreateRequested) this.onCreateRequested(id);
-    } catch (e) {
-      console.error('ManagementPage: createTable failed', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_create_failed', this.errorMessage)) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_load_failed', this.errorMessage)) });
     }
   }
 
@@ -99,133 +78,163 @@ export struct ManagementPage {
     if (this.onManualAddRequested) this.onManualAddRequested(this.currentTable.id);
   }
 
-  private openEdit(): void {
-    if (!this.currentTable) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_no_table_yet')) });
+  private openAllTables(): void {
+    if (this.onOpenAllTables) {
+      this.onOpenAllTables();
       return;
     }
-    if (this.onEditRequested) this.onEditRequested(this.currentTable.id);
+    router.pushUrl({ url: 'pages/AllTablesPage' });
   }
 
   build() {
     Stack() {
       Column() {
-        // 标题 (对齐 Android headlineMedium)
-        Text($r('app.string.manage_title'))
-          .fontSize(26)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(colors(this.isDark).onBackground)
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 20, bottom: 4 });
-
         Scroll() {
-          Column({ space: 16 }) {
-            // ── 当前课表摘要卡 ──
-            if (this.currentTable) {
-              Column() {
+          Column({ space: SleepySpacing.md }) {
+            Text($r('app.string.manage_title'))
+              .fontSize(SleepyTypography.headlineMedium.fontSize)
+              .lineHeight(SleepyTypography.headlineMedium.lineHeight)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(colors(this.isDark).onBackground)
+              .width('100%');
+
+            Row() {
+              Column({ space: SleepySpacing.xs }) {
                 Text($r('app.string.manage_current_table'))
                   .fontSize(14)
-                  .fontWeight(FontWeight.Bold)
+                  .lineHeight(20)
+                  .fontWeight(600)
                   .fontColor(colors(this.isDark).primary);
-                Text(this.currentTable.name)
-                  .fontSize(20)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(colors(this.isDark).onSurface)
-                  .margin({ top: 6 });
-                Text($r('app.string.pg_table_info_hm', this.currentTable.startDate, this.currentWeek, this.courseCount))
+                Text(this.currentTable ? this.currentTable.name : $r('app.string.manage_no_table'))
+                  .fontSize(SleepyTypography.titleLarge.fontSize).fontWeight(600)
+                  .lineHeight(SleepyTypography.titleLarge.lineHeight)
+                  .fontColor(colors(this.isDark).onSurface);
+                Text(this.currentTable
+                  ? $r('app.string.table_info', this.currentTable.startDate, this.currentWeek, this.courseCount)
+                  : $r('app.string.manage_no_table_hint'))
                   .fontSize(12)
-                  .fontColor(colors(this.isDark).onSurfaceVariant)
-                  .margin({ top: 6 });
+                  .lineHeight(16)
+                  .fontColor(colors(this.isDark).onSurfaceVariant);
               }
-              .width('100%')
-              .padding(16)
-              .backgroundColor(colors(this.isDark).surfaceContainer)
-              .borderRadius(20);
-            }
+              .layoutWeight(1)
+              .padding(SleepySpacing.md)
+              .alignItems(HorizontalAlign.Start)
+              .onClick((): void => {
+                if (this.currentTable) {
+                  router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: this.currentTable.id } });
+                }
+              });
 
-            // ── 4 个 ManageCard (整行可点击, 图标方块 + 标题/副标题) ──
-            Column({ space: 12 }) {
-              this.ManageCard('square_and_arrow_up', $r('app.string.pg_import_card'), $r('app.string.pg_import_card_sub'), () => { this.showImportSheet = true; });
-              this.ManageCard('sparkles', $r('app.string.manage_new_table'), $r('app.string.manage_new_table_sub'), () => { this.createTable(); });
-              this.ManageCard('plus', $r('app.string.add_course_manual'), $r('app.string.pg_manual_add_sub'), () => { this.openManualAdd(); });
-              this.ManageCard('square_and_pencil', $r('app.string.manage_edit_current'), $r('app.string.manage_edit_current_sub'), () => { this.openEdit(); });
+              Row() {
+                Text($r('app.string.manage_view_all_tables'))
+                  .fontSize(12).fontWeight(FontWeight.Medium)
+                  .fontColor(colors(this.isDark).onSurfaceVariant);
+              }
+              .constraintSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? { minHeight: 44 } : { minHeight: 48 })
+              .padding({ left: SleepySpacing.sm, right: SleepySpacing.sm })
+              .margin(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? { top: 8, right: 8 } : { top: 4, right: 8 })
+              .borderRadius(SleepyShapes.small)
+              .alignItems(VerticalAlign.Center)
+              .onClick((): void => { this.openAllTables(); });
             }
+            .width('100%')
+            .borderRadius(SleepyShapes.large)
+            .backgroundColor(colors(this.isDark).surfaceContainer)
+            .clip(true)
+            .alignItems(VerticalAlign.Top);
 
-            if (this.errorMessage) {
-              Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(12);
+            Column({ space: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 10 : SleepySpacing.sm }) {
+              this.ManageCard('file_upload', $r('app.string.manage_add_table'), $r('app.string.manage_add_table_sub'), (): void => {
+                router.pushUrl({ url: 'pages/imports/AddTablePage' });
+              });
+              this.ManageCard('add', $r('app.string.manage_manual_add'), $r('app.string.manage_manual_add_sub'), (): void => {
+                this.openManualAdd();
+              });
+              this.ManageCard('schedule', $r('app.string.manage_period_tables'), $r('app.string.manage_period_tables_sub'), (): void => {
+                router.pushUrl({ url: 'pages/PeriodTablesPage' });
+              });
+              this.ManageCard('share', $r('app.string.manage_export'), $r('app.string.manage_export_sub'), (): void => {
+                router.pushUrl({ url: 'pages/ExportPage' });
+              });
             }
+            .width('100%')
           }
           .width('100%')
-          .padding({ left: 16, right: 16, top: 4, bottom: 24 });
+          .padding({ left: SleepySpacing.md, right: SleepySpacing.md, top: SleepySpacing.md, bottom: SleepySpacing.md + (this.navDock ? NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat + this.bottomInset : this.bottomInset) });
         }
         .layoutWeight(1)
         .scrollBar(BarState.Off);
       }
       .width('100%')
-      .height('100%');
+      .height('100%')
+      .backgroundColor(colors(this.isDark).background);
 
-      // ── 导入弹窗 ──
-      if (this.showImportSheet) {
-        ImportSheet({
-          visible: true,
-          isDark: this.isDark,
-          // 新建课表语义 — 对齐 Android AddTableScreen 的 addingCourses = false
-          // (鸿蒙端当前没有"向指定课表加课"的入口, 保持新建课表模式)
-          addingCourses: false,
-          // 对齐 Android AddTable route: onCreateNewTable → createEmptyTable (与「新建课表」卡片同路径)
-          onCreateNewTable: () => {
-            this.showImportSheet = false;
-            this.createTable();
-          },
-          onDismiss: () => { this.showImportSheet = false; },
-          onJwImport: () => {
-            this.showImportSheet = false;
-            if (this.onImportRequested) this.onImportRequested();
-          },
-          onImported: () => {
-            this.showImportSheet = false;
-            this.reload();
-          }
-        });
-      }
     }
     .width('100%')
-    .height('100%')
-    .backgroundColor(colors(this.isDark).background);
+    .height('100%');
   }
 
-  // ManageCard: 44dp 圆角图标方块(primaryContainer底) + 标题/副标题, 整行 onClick
   @Builder
-  ManageCard(symbol: string, title: ResourceStr, subtitle: ResourceStr, onClick: () => void) {
+  ManageCard(icon: string, title: ResourceStr, subtitle: ResourceStr, onClick: () => void) {
     Row() {
-      Row() {
-        SymbolGlyph($r(`sys.symbol.${symbol}`))
-          .fontSize(22)
-          .fontColor([colors(this.isDark).onPrimaryContainer]);
+      if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+        this.CardIcon(icon);
+      } else {
+        Row() {
+          this.CardIcon(icon);
+        }
+        .width(44)
+        .height(44)
+        .borderRadius(SleepyShapes.medium)
+        .backgroundColor(colors(this.isDark).primaryContainer)
+        .justifyContent(FlexAlign.Center);
       }
-      .width(44)
-      .height(44)
-      .borderRadius(14)
-      .backgroundColor(colors(this.isDark).primaryContainer)
-      .justifyContent(FlexAlign.Center);
 
-      Column() {
+      Column({ space: 2 }) {
         Text(title)
-          .fontSize(15)
-          .fontWeight(FontWeight.Bold)
+          .fontSize(14)
+          .lineHeight(20)
+          .fontWeight(600)
           .fontColor(colors(this.isDark).onSurface);
         Text(subtitle)
           .fontSize(12)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .margin({ top: 2 });
+          .lineHeight(16)
+          .fontColor(colors(this.isDark).onSurfaceVariant);
       }
       .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
       .margin({ left: 14 });
+
+      if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+        Image($r('app.media.ic_chevron_right'))
+          .width(20).height(20)
+          .fillColor(withAlpha(colors(this.isDark).onSurfaceVariant, 0.55))
+          .margin({ left: 8 });
+      }
     }
     .width('100%')
-    .padding(16)
-    .borderRadius(18)
+    .constraintSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? { minHeight: 68 } : {})
+    .padding({
+      left: SleepySpacing.md, right: SleepySpacing.md,
+      top: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 14 : SleepySpacing.md,
+      bottom: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 14 : SleepySpacing.md
+    })
+    .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.large)
     .backgroundColor(colors(this.isDark).surfaceContainer)
-    .onClick(() => { onClick(); });
+    .alignItems(VerticalAlign.Center)
+    .onClick(onClick);
+  }
+
+  @Builder
+  CardIcon(icon: string) {
+    if (icon === 'file_upload') {
+      Image($r('app.media.ic_file_upload')).width(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 22).height(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 22).fillColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? colors(this.isDark).primary : colors(this.isDark).onPrimaryContainer);
+    } else if (icon === 'add') {
+      Image($r('app.media.ic_add')).width(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 22).height(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 22).fillColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? colors(this.isDark).primary : colors(this.isDark).onPrimaryContainer);
+    } else if (icon === 'schedule') {
+      Image($r('app.media.ic_schedule')).width(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 22).height(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 22).fillColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? colors(this.isDark).primary : colors(this.isDark).onPrimaryContainer);
+    } else {
+      Image($r('app.media.ic_share')).width(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 22).height(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 22).fillColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? colors(this.isDark).primary : colors(this.isDark).onPrimaryContainer);
+    }
   }
 }

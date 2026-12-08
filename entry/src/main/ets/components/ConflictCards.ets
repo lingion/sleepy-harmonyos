@@ -924,7 +924,7 @@ struct ConflictCourseCardView {
         }
         Text(this.nameText())
           .fontSize(10)
-          .fontWeight(FontWeight.Medium)
+          .fontWeight(600)
           .fontColor(this.fgHex)
           .textAlign(TextAlign.Center)
           .maxLines(6)
@@ -938,7 +938,7 @@ struct ConflictCourseCardView {
           Text(this.subText)
             .fontSize(9)
             .fontColor(this.fgHex)
-            .opacity(0.65)
+            .opacity(0.8)
             .textAlign(TextAlign.Center)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1090,9 +1090,10 @@ export struct ConflictCoursePickerSheet {
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .layoutWeight(1)
                   if (this.isTopLayer(course)) {
-                    SymbolGlyph($r('sys.symbol.checkmark'))
-                      .fontSize(18)
-                      .fontColor([colors(this.isDark).onPrimaryContainer])
+                    Image($r('app.media.ic_check'))
+                      .width(18)
+                      .height(18)
+                      .fillColor(colors(this.isDark).onPrimaryContainer)
                   }
                 }
                   .width('100%')

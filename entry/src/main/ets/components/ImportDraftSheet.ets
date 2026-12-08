@@ -1,5 +1,8 @@
 /**
- * ImportDraftSheet — 导入草稿箱列表弹层 (对齐 Android ImportDraftSheet.kt, issue#39)
+ * ImportDraftSheet — 导入草稿箱列表弹层 (平台专有 UI: 7eacabfde 中无对应 Android Composable)
+ *
+ * Android 端草稿是数据层能力 (import_drafts 表 / ImportDraftDao / ImportDraftRepository,
+ * issue#39), 没有独立的草稿列表弹层 UI; 因此本组件不对照 Android UI 结构, 仅保留数据语义。
  *
  * UI-only 表示: 每行 草稿名 + 详情(课程数) + 恢复/删除两图标钮。
  * 持久化属于调用方 (ImportSheet 经 ScheduleRepository 读写 import_drafts 表)。
@@ -55,12 +58,11 @@ export struct ImportDraftSheet {
                       .layoutWeight(1);
 
                       // 恢复 — import_draft_restore (primary)
-                      SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(22)
-                        .fontColor([colors(this.isDark).primary])
+                      Image($r('app.media.ic_refresh')).width(22).height(22).fillColor(colors(this.isDark).primary)
                         .onClick(() => { if (this.onRestore) this.onRestore(draft.id); });
                       // 删除 — import_draft_delete (error)
-                      SymbolGlyph($r('sys.symbol.trash')).fontSize(22)
-                        .fontColor([colors(this.isDark).error])
+                      Image($r('app.media.ic_delete')).width(22).height(22)
+                        .fillColor(colors(this.isDark).error)
                         .margin({ left: 16 })
                         .onClick(() => { if (this.onDelete) this.onDelete(draft.id); });
                     }

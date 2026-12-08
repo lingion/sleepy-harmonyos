@@ -1,234 +1,331 @@
-/**
- * MinePage — "我的" 页
- * 完整翻译 MineScreen.kt (194L)
- * 结构: Header(我的 + 副标题) + StatsCard + 导航项扁平列表 + 刷新所有小组件按钮
- * 每个导航项跳转独立子页(与 Android 一致), 不再内联所有设置。
- */
-import { router, promptAction } from '@kit.ArkUI';
-import { AppPrefs } from '../utils/AppPrefs';
-import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
-import { withAlpha } from '../utils/HolidayGrey';
+import { router, window } from '@kit.ArkUI';
+import { NavDockSpec } from '../components/PillNavigationBar';
+import { AppPrefs, STORAGE_KEY_NAV_DOCK, STORAGE_KEY_START_VIEW } from '../utils/AppPrefs';
+import {
+  SleepyThemeContext, colors, SleepySpacing, SleepyShapes, SleepyTypography,
+  STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME
+} from '../theme/Theme';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
-import { DateUtils } from '../utils/DateUtils';
-import { WidgetUpdater } from '../widgets/WidgetUpdater';
+import { SettingsLayout } from '../components/SettingsLayout';
+import { SectionHeader } from '../components/SettingsCards';
+import { getVersionName } from '../utils/VersionUtils';
+import { DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
+import { withAlpha } from '../utils/HolidayGrey';
 
+/**
+ * 我的 — 对齐 Android ui/screen/mine/MineScreen.kt (github/main 7eacabfde)。
+ * 结构: 页头 → 数据速览卡 → 外观与显示 → 提醒与日程 → 通用与数据 → 独立关于。
+ */
 @Component
 export struct MinePage {
   @State tableCount: number = 0;
   @State courseCount: number = 0;
-  @State currentWeek: number = 1;
+  @State periodTableCount: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) darkMode: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
-  /** 更新提醒可见性 — UpdateNotifier 发布, 关于行高亮与底栏红点同状态 (MineScreen.kt:63 口径) */
+  // 底部补偿对齐 ManagementPage: 手势条高度 + (Dock 模式时) 胶囊高度与悬浮间距
+  @StorageProp(STORAGE_KEY_NAV_DOCK) navDock: boolean = false;
+  @State bottomInset: number = 0;
   @StorageProp('sleepy_update_notice_visible') updateNoticeVisible: boolean = false;
-  @State errorMessage: string = '';
+  @StorageProp('sleepy_dock_theme') dockTheme: string = 'classic';
+  @StorageProp(STORAGE_KEY_START_VIEW) startView: string = 'cards';
+  @StorageProp('sleepy_reminder_enabled') reminderEnabled: boolean = false;
+  @StorageProp('sleepy_language') language: string = 'zh-CN';
+  @State versionName: string = '';
 
   private repo: ScheduleRepository | null = null;
 
   async aboutToAppear(): Promise<void> {
     try {
+      const currentWindow = await window.getLastWindow(getContext(this));
+      this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
       await AppPrefs.init(getContext(this));
-      this.darkMode = AppPrefs.isDarkMode();
-      const themeKey = AppPrefs.getThemeKey();
-      SleepyThemeContext.fromPrefs(this.darkMode, themeKey);
       const db = await SleepyDatabase.init(getContext(this));
       this.repo = new ScheduleRepository(db);
+      this.versionName = getVersionName();
       const tables = await this.repo.getAllTables();
       this.tableCount = tables.length;
+      const periodTables = await this.repo.getAllPeriodTables();
+      this.periodTableCount = periodTables.length;
       if (tables.length > 0) {
         const table = tables.find(t => t.isDefault) ?? tables[0];
         const courses = await this.repo.getCourses(table.id);
-        this.courseCount = new Set(courses.map(c => c.courseName)).size;
-        this.currentWeek = DateUtils.currentWeek(table.startDate);
+        this.courseCount = new Set(courses.map(c => c.courseName === '' ? `#${c.groupId}` : c.courseName)).size;
       }
     } catch (e) {
       console.error('MinePage: loadStats failed', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
     }
   }
 
-  private async refreshWidgets(): Promise<void> {
-    await WidgetUpdater.refreshAll();
-    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.mine_refresh_widgets_done')) });
+  private styleSummary(): ResourceStr {
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      return $r('app.string.dock_theme_liquid_glass');
+    }
+    return $r('app.string.dock_theme_classic');
+  }
+
+  private startViewSummary(): ResourceStr {
+    if (this.startView === 'full') {
+      return $r('app.string.settings_start_view_full');
+    }
+    if (this.startView === 'today') {
+      return $r('app.string.tab_today');
+    }
+    return $r('app.string.settings_start_view_cards');
+  }
+
+  private reminderSummary(): ResourceStr {
+    return this.reminderEnabled
+      ? $r('app.string.settings_state_on')
+      : $r('app.string.settings_state_off');
+  }
+
+  private languageSummary(): string {
+    if (this.language === 'zh-TW') return '繁體中文';
+    if (this.language === 'en') return 'English';
+    if (this.language === 'ja') return '日本語';
+    if (this.language === 'es') return 'Español';
+    return '简体中文';
+  }
+
+  private aboutSummary(): ResourceStr {
+    if (this.updateNoticeVisible) {
+      return $r('app.string.settings_update_available_short');
+    }
+    return 'v' + this.versionName;
   }
 
   build() {
-    Column() {
-      Scroll() {
-        Column({ space: 16 }) {
-          // ── Header: 我的 + 副标题 ──
-          Column() {
-            Text($r('app.string.mine_title'))
-              .fontSize(28).fontWeight(FontWeight.Bold)
-              .fontColor(colors(this.darkMode).onBackground);
-            Text($r('app.string.mine_subtitle'))
-              .fontSize(14)
-              .fontColor(colors(this.darkMode).onSurfaceVariant)
-              .margin({ top: 4 });
-          }
-          .width('100%').alignItems(HorizontalAlign.Start);
-
-          // ── 数据统计卡 ──
-          this.StatsCard();
-
-          if (this.errorMessage) {
-            Text(this.errorMessage).fontSize(13).fontColor(colors(this.darkMode).error).padding(12);
-          }
-
-          // ── 设置项: 导航项扁平列表 ──
-          Column() {
-            this.NavItem('book', $r('app.string.all_tables'), () => {
-              router.pushUrl({ url: 'pages/AllTablesPage' });
-            }, false);
-            this.Divider();
-            this.NavItem('clock', $r('app.string.mine_period_tables'), () => {
-              router.pushUrl({ url: 'pages/PeriodTablesPage' });
-            }, false);
-            this.Divider();
-            this.NavItem('share', $r('app.string.pg_export_title_short'), () => {
-              router.pushUrl({ url: 'pages/ExportPage' });
-            }, false);
-            this.Divider();
-            this.NavItem('bell', $r('app.string.reminder_title'), () => {
-              router.pushUrl({ url: 'pages/ReminderPage' });
-            }, false);
-            this.Divider();
-            this.NavItem('palette', $r('app.string.pg_appearance_title'), () => {
-              router.pushUrl({ url: 'pages/AppearancePage' });
-            }, false);
-            this.Divider();
-            this.NavItem('settings', $r('app.string.mine_general'), () => {
-              router.pushUrl({ url: 'pages/GeneralSettingsPage' });
-            }, false);
-            this.Divider();
-            this.NavItem('info', $r('app.string.about_title'), () => {
-              router.pushUrl({ url: 'pages/AboutPage' });
-            }, this.updateNoticeVisible);
-            this.Divider();
-            this.NavItem('book', $r('app.string.pg_course_list_nav'), () => {
-              router.pushUrl({ url: 'pages/CourseListPage' });
-            }, false);
-            this.Divider();
-            this.NavItem('palette', $r('app.string.pg_display_settings'), () => {
-              router.pushUrl({ url: 'pages/ScheduleDisplayPage' });
-            }, false);
-            this.Divider();
-            this.NavItem('settings', $r('app.string.pg_period_header_title'), () => {
-              router.pushUrl({ url: 'pages/PeriodHeaderSettingsPage' });
-            }, false);
-            this.Divider();
-            this.NavItem('bell', $r('app.string.pg_holiday_title'), () => {
-              router.pushUrl({ url: 'pages/HolidaySettingsPage' });
-            }, false);
-            this.Divider();
-            this.NavItem('share', $r('app.string.pg_backup_title'), () => {
-              router.pushUrl({ url: 'pages/BackupPage' });
-            }, false);
-            this.Divider();
-            this.NavItem('settings', $r('app.string.pg_widget_settings'), () => {
-              router.pushUrl({ url: 'pages/WidgetSettingsPage' });
-            }, false);
-            this.Divider();
-            this.NavItem('bell', $r('app.string.table_reminder_title'), () => {
-              router.pushUrl({ url: 'pages/TableReminderPage' });
-            }, false);
-          }
-          .width('100%').borderRadius(20)
-          .backgroundColor(colors(this.darkMode).surfaceContainer)
-          // 行级高亮底色需随容器圆角裁切 (Android MineScreen 容器 clip(shapes.large) 同构)
-          .clip(true);
-
-          // ── 动作区: 刷新所有小组件 (与上方导航物理隔离) ──
-          Row() {
-            Image($r('sys.symbol.arrow_clockwise'))
-              .width(20).height(20).fillColor(colors(this.darkMode).onSecondaryContainer);
-            Text($r('app.string.mine_refresh_widgets'))
-              .fontSize(15).fontWeight(FontWeight.Medium)
-              .fontColor(colors(this.darkMode).onSecondaryContainer)
-              .margin({ left: 8 });
-          }
-          .width('100%').height(52)
-          .justifyContent(FlexAlign.Center)
-          .borderRadius(18)
-          .backgroundColor(colors(this.darkMode).secondaryContainer)
-          .onClick(() => { this.refreshWidgets(); });
+    Scroll() {
+      Column({ space: SettingsLayout.sectionGap }) {
+        Column({ space: SleepySpacing.xxs }) {
+          Text($r('app.string.tab_mine'))
+            .fontSize(SleepyTypography.headlineMedium.fontSize)
+            .lineHeight(SleepyTypography.headlineMedium.lineHeight)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(colors(this.darkMode).onBackground);
+          Text($r('app.string.mine_subtitle'))
+            .fontSize(SleepyTypography.bodyMedium.fontSize)
+            .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+            .fontColor(colors(this.darkMode).onSurfaceVariant);
         }
-        .width('100%').padding({ left: 16, right: 16, bottom: 32 });
+        .height(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 56 : undefined)
+        .width('100%').alignItems(HorizontalAlign.Start);
+
+        this.StatsCard();
+
+        Column({ space: SettingsLayout.headerGap }) {
+          SectionHeader({ title: $r('app.string.settings_group_appearance_display') });
+          Column() {
+            this.MineRow('palette', $r('app.string.mine_appearance'), this.styleSummary(), 'pages/AppearancePage', false, false);
+            this.MineRow('view_week', $r('app.string.mine_schedule_settings'), this.startViewSummary(), 'pages/ScheduleDisplayPage', true, false);
+          }
+          .width('100%')
+          .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
+          .backgroundColor(SettingsLayout.groupColor(this.darkMode))
+          .clip(true);
+        }
+        .width('100%');
+
+        Column({ space: SettingsLayout.headerGap }) {
+          SectionHeader({ title: $r('app.string.settings_group_schedule_reminders') });
+          Column() {
+            this.MineRow('notifications', $r('app.string.reminder_title'), this.reminderSummary(), 'pages/ReminderPage', false, false);
+            this.MineRow('date_range', $r('app.string.settings_holidays'), '', 'pages/HolidaySettingsPage', true, false);
+            this.MineRow('widgets', $r('app.string.mine_widget'), '', 'pages/WidgetSettingsPage', true, false);
+          }
+          .width('100%')
+          .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
+          .backgroundColor(SettingsLayout.groupColor(this.darkMode))
+          .clip(true);
+        }
+        .width('100%');
+
+        Column({ space: SettingsLayout.headerGap }) {
+          SectionHeader({ title: $r('app.string.settings_group_general_data') });
+          Column() {
+            this.MineRow('tune', $r('app.string.mine_general'), this.languageSummary(), 'pages/GeneralSettingsPage', false, false);
+            this.MineRow('save_alt', $r('app.string.settings_backup'), '', 'pages/BackupPage', true, false);
+          }
+          .width('100%')
+          .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
+          .backgroundColor(SettingsLayout.groupColor(this.darkMode))
+          .clip(true);
+        }
+        .width('100%');
+
+        Column() {
+          this.MineRow('info', $r('app.string.about_title'), this.aboutSummary(), 'pages/AboutPage', false, this.updateNoticeVisible);
+        }
+        .width('100%')
+        .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
+        .backgroundColor(SettingsLayout.groupColor(this.darkMode))
+        .clip(true);
       }
-      .layoutWeight(1).scrollBar(BarState.Off);
+      .width('100%')
+      .padding({ left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, top: SettingsLayout.pageInset, bottom: SettingsLayout.pageInset + (this.navDock ? NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat + this.bottomInset : this.bottomInset) });
     }
-    .width('100%').height('100%').backgroundColor(colors(this.darkMode).background);
+    .width('100%')
+    .height('100%')
+    .scrollBar(BarState.Off)
+    .backgroundColor(colors(this.darkMode).background);
   }
 
-  @Builder StatsCard() {
+  @Builder
+  StatsCard() {
     Row() {
-      this.StatItem(`${this.tableCount}`, $r('app.string.mine_stat_tables'));
-      this.VerticalDivider();
-      this.StatItem(`${this.courseCount}`, $r('app.string.mine_stat_courses'));
-      this.VerticalDivider();
-      this.StatItem(`${this.currentWeek}`, $r('app.string.pg_stat_week'));
+      this.StatItem(`${this.tableCount}`, $r('app.string.mine_stat_tables'), 'pages/AllTablesPage');
+      Row()
+        .width(1).height(36)
+        .backgroundColor(SettingsLayout.separatorColor(this.darkMode));
+      this.StatItem(`${this.courseCount}`, $r('app.string.mine_stat_courses'), 'pages/CourseListPage');
+      Row()
+        .width(1).height(36)
+        .backgroundColor(SettingsLayout.separatorColor(this.darkMode));
+      this.StatItem(`${this.periodTableCount}`, $r('app.string.mine_stat_period_tables'), 'pages/PeriodTablesPage');
     }
     .width('100%')
     .justifyContent(FlexAlign.SpaceEvenly)
-    .padding({ top: 18, bottom: 18, left: 8, right: 8 })
-    .borderRadius(20)
-    .backgroundColor(colors(this.darkMode).surfaceContainer);
+    .alignItems(VerticalAlign.Center)
+    .padding({ top: 18, bottom: 18, left: SleepySpacing.xs, right: SleepySpacing.xs })
+    .borderRadius(SettingsLayout.groupShapeRadius())
+    .backgroundColor(SettingsLayout.groupColor(this.darkMode))
+    .clip(true);
   }
 
-  @Builder StatItem(value: string, label: ResourceStr) {
+  @Builder
+  StatItem(value: string, label: ResourceStr, url: string) {
+    Column({ space: SleepySpacing.xxs }) {
+      Text(value)
+        .fontSize(SleepyTypography.headlineSmall.fontSize)
+        .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(colors(this.darkMode).primary);
+      Text(label)
+        .fontSize(SleepyTypography.labelMedium.fontSize)
+        .lineHeight(SleepyTypography.labelMedium.lineHeight)
+        .fontColor(colors(this.darkMode).onSurfaceVariant);
+    }
+    .alignItems(HorizontalAlign.Center)
+    .padding({ left: SleepySpacing.sm, right: SleepySpacing.sm, top: SleepySpacing.xs, bottom: SleepySpacing.xs })
+    .borderRadius(SleepyShapes.medium)
+    .onClick((): void => {
+      router.pushUrl({ url: url });
+    });
+  }
+
+  @Builder
+  MineRow(icon: string, title: ResourceStr, detail: ResourceStr, url: string, showTopSeparator: boolean, highlighted: boolean) {
     Column() {
-      Text(value).fontSize(24).fontWeight(FontWeight.Bold).fontColor(colors(this.darkMode).primary);
-      Text(label).fontSize(11).fontColor(colors(this.darkMode).onSurfaceVariant);
-    }.alignItems(HorizontalAlign.Center).layoutWeight(1);
+      if (showTopSeparator && this.dockTheme !== DOCK_THEME_LIQUID_GLASS) {
+        Row()
+          .width('100%')
+          .height(1)
+          .margin({ left: 72, right: 0 })
+          .backgroundColor(SettingsLayout.separatorColor(this.darkMode));
+      }
+      Row({ space: 0 }) {
+        if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+          Image(this.leadingIconResource(icon))
+            .width(23).height(23)
+            .fillColor(colors(this.darkMode).primary);
+        } else {
+          Row() {
+            Image(this.leadingIconResource(icon))
+              .width(20).height(20)
+              .fillColor(colors(this.darkMode).onPrimaryContainer);
+          }
+          .width(40)
+          .height(40)
+          .borderRadius(SleepyShapes.medium)
+          .backgroundColor(colors(this.darkMode).primaryContainer)
+          .justifyContent(FlexAlign.Center);
+        }
+        Text(title)
+          .fontSize(SleepyTypography.bodyLarge.fontSize)
+          .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+          .fontColor(colors(this.darkMode).onSurface)
+          .layoutWeight(1)
+          .margin({ left: 16 });
+        if (detail !== '' && detail !== undefined && detail !== null) {
+          Text(detail)
+            .fontSize(SleepyTypography.labelMedium.fontSize)
+            .lineHeight(SleepyTypography.labelMedium.lineHeight)
+            .fontColor(colors(this.darkMode).onSurfaceVariant)
+            .margin({ right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 8 : 0 });
+        }
+        // Android MineScreen.SettingsItem 恒传 showDisclosure = true（两种主题都显示右箭头）
+        Image($r('app.media.ic_chevron_right'))
+          .width(20).height(20)
+          .fillColor(SettingsLayout.disclosureColor(this.darkMode))
+          .margin({ left: 8 });
+      }
+      .width('100%')
+      .constraintSize({ minHeight: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 68 : 52 })
+      .padding({
+        left: 16,
+        right: 16,
+        top: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 10 : 14,
+        bottom: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 10 : 14
+      })
+      .backgroundColor(highlighted ? withAlpha(colors(this.darkMode).primary, 0.10) : Color.Transparent)
+      .alignItems(VerticalAlign.Center)
+      .onClick((): void => {
+        router.pushUrl({ url: url });
+      });
+    }
+    .width('100%')
   }
 
-  @Builder VerticalDivider() {
-    Row().width(1).height(36).backgroundColor(colors(this.darkMode).outline).opacity(0.18);
+  private leadingIconResource(icon: string): Resource {
+    if (icon === 'palette') return $r('app.media.ic_palette');
+    if (icon === 'view_week') return $r('app.media.ic_view_week');
+    if (icon === 'notifications') return $r('app.media.ic_notifications');
+    if (icon === 'date_range') return $r('app.media.ic_date_range');
+    if (icon === 'widgets') return $r('app.media.ic_widgets');
+    if (icon === 'schedule') return $r('app.media.ic_schedule');
+    if (icon === 'edit') return $r('app.media.ic_edit');
+    if (icon === 'tune') return $r('app.media.ic_tune');
+    if (icon === 'save_alt') return $r('app.media.ic_save_alt');
+    return $r('app.media.ic_info');
   }
 
-  /**
-   * 导航项行 — Android MineScreen.kt:211-222 SettingsItem:
-   * highlighted=true 时行底色轻刷主题色 alpha 10% (关于行在更新提醒可见时点亮)。
-   */
-  @Builder NavItem(icon: string, label: ResourceStr, onClick: () => void, highlighted: boolean) {
+  @Builder
+  LeadingIcon(icon: string) {
     Row() {
-      Row() {
-        this.IconFor(icon);
-      }.width(40).height(40).borderRadius(12)
-       .backgroundColor(colors(this.darkMode).primaryContainer)
-       .justifyContent(FlexAlign.Center);
-      Text(label).fontSize(15).fontColor(colors(this.darkMode).onSurface)
-        .layoutWeight(1).margin({ left: 16 });
-      Image($r('sys.symbol.chevron_right'))
-        .width(16).height(16).fillColor(colors(this.darkMode).outlineVariant);
+      if (icon === 'palette') {
+        Image($r('app.media.ic_palette')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+      } else if (icon === 'view_week') {
+        Image($r('app.media.ic_view_week')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+      } else if (icon === 'notifications') {
+        Image($r('app.media.ic_notifications')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+      } else if (icon === 'date_range') {
+        Image($r('app.media.ic_date_range')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+      } else if (icon === 'widgets') {
+        Image($r('app.media.ic_widgets')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+      } else if (icon === 'schedule') {
+        Image($r('app.media.ic_schedule')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+      } else if (icon === 'edit') {
+        Image($r('app.media.ic_edit')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+      } else if (icon === 'tune') {
+        Image($r('app.media.ic_tune')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+      } else if (icon === 'save_alt') {
+        Image($r('app.media.ic_save_alt')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+      } else {
+        Image($r('app.media.ic_info')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+      }
     }
-    .width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
-    .backgroundColor(highlighted
-      ? withAlpha(colors(this.darkMode).primary, 0.10)
-      : Color.Transparent)
-    .onClick(onClick);
-  }
-
-  @Builder IconFor(name: string) {
-    if (name === 'book') {
-      Image($r('sys.symbol.book')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
-    } else if (name === 'clock') {
-      Image($r('sys.symbol.clock')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
-    } else if (name === 'share') {
-      Image($r('sys.symbol.share')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
-    } else if (name === 'bell') {
-      Image($r('sys.symbol.bell')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
-    } else if (name === 'palette') {
-      Image($r('sys.symbol.paintpalette')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
-    } else if (name === 'settings') {
-      Image($r('sys.symbol.gearshape')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      Row()
+        .width(22).height(22)
+        .justifyContent(FlexAlign.Center);
     } else {
-      Image($r('sys.symbol.info_circle')).width(20).height(20).fillColor(colors(this.darkMode).onPrimaryContainer);
+      Row()
+        .width(36).height(36)
+        .borderRadius(SleepyShapes.medium)
+        .backgroundColor(colors(this.darkMode).primaryContainer)
+        .justifyContent(FlexAlign.Center);
     }
-  }
-
-  @Builder Divider() {
-    Row().width('100%').height(0.5).backgroundColor(colors(this.darkMode).outline).opacity(0.18).margin({ left: 72 });
   }
 }

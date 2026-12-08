@@ -36,6 +36,7 @@ import { AppPrefs, getHolidayTransfers } from '../utils/AppPrefs';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 
 // ─── 路由参数 ─────────────────────────────────────────────────
 
@@ -250,6 +251,8 @@ function sameIdentity(group: AgendaItem, entry: AgendaSource): boolean {
 @Entry
 @Component
 struct DailyAgendaPage {
+  @State scrollY: number = 0;
+  private scroller: Scroller = new Scroller();
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
 
@@ -407,31 +410,19 @@ struct DailyAgendaPage {
   // ── UI ──
 
   @Builder
-  TopBar() {
-    Row() {
-      Image($r('sys.symbol.chevron_left'))
-        .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-        .onClick(() => { router.back(); });
-      Text($r('app.string.agenda_title'))
-        .fontSize(18).fontWeight(FontWeight.Bold)
-        .fontColor(colors(this.isDark).onBackground)
-        .margin({ left: 8 });
-    }
-    .width('100%').padding(16);
-  }
-
-  @Builder
   AgendaCard(item: AgendaItem) {
-    Column() {
+    Column({ space: 4 }) {
       Text(item.timeText(getContext(this).resourceManager.getStringSync($r('app.string.agenda_time_unknown'))))
         .fontSize(14)
-        .fontColor(colors(this.isDark).onSurface);
+        .fontWeight(FontWeight.Medium)
+        .fontColor(colors(this.isDark).primary);
       Text(item.courseName)
         .fontSize(16)
+        .fontWeight(FontWeight.Medium)
         .fontColor(colors(this.isDark).onSurface);
       Text(item.room.trim() === '' ? $r('app.string.notif_room_unknown') : item.room)
         .fontSize(14)
-        .fontColor(colors(this.isDark).onSurface);
+        .fontColor(colors(this.isDark).onSurfaceVariant);
       Text(item.sourceNames(getContext(this).resourceManager.getStringSync($r('app.string.agenda_table_unknown'))))
         .fontSize(12)
         .fontColor(colors(this.isDark).onSurfaceVariant);
@@ -445,12 +436,25 @@ struct DailyAgendaPage {
 
   build() {
     Column() {
-      this.TopBar();
+      SleepySubpageScaffold({
+        title: $r('app.string.agenda_title'),
+        onBack: (): void => { router.back(); },
+        contentOffsetY: this.scrollY,
+        content: (): void => { this.PageBody(); }
+      })
+    }
+    .width('100%').height('100%')
+    .backgroundColor(colors(this.isDark).background);
+  }
 
-      Scroll() {
+  @Builder
+  PageBody() {
+    Column() {
+      Scroll(this.scroller) {
         Column({ space: 12 }) {
           Text(fullLocalizedDate(this.agendaDate, getContext(this)))
             .fontSize(16)
+            .fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%');
 
@@ -458,28 +462,28 @@ struct DailyAgendaPage {
             // Android: 日期参数非法 → finish(), 页面直接退出, 不渲染任何内容
           } else if (this.failed) {
             Text($r('app.string.agenda_load_error'))
-              .fontSize(14)
+              .fontSize(16)
               .fontColor(colors(this.isDark).onSurface)
               .width('100%');
-            Button($r('app.string.pg_retry'))
+            Text($r('app.string.pg_retry'))
               .fontSize(14)
-              .fontColor(colors(this.isDark).onPrimary)
-              .backgroundColor(colors(this.isDark).primary)
-              .borderRadius(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).primary)
+              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
               .onClick(() => { this.refresh(); });
           } else if (this.agenda === null) {
             Text($r('app.string.loading'))
-              .fontSize(14)
+              .fontSize(16)
               .fontColor(colors(this.isDark).onSurface)
               .width('100%');
           } else if (this.agenda.items.length === 0) {
             Text($r('app.string.agenda_empty'))
-              .fontSize(14)
+              .fontSize(16)
               .fontColor(colors(this.isDark).onSurface)
               .width('100%');
           } else {
             Text($r('app.string.agenda_count', this.agenda.items.length, this.agenda.tableCount))
-              .fontSize(14)
+              .fontSize(16)
               .fontColor(colors(this.isDark).onSurface)
               .width('100%');
             ForEach(this.agenda.items, (item: AgendaItem, index: number) => {
@@ -494,9 +498,11 @@ struct DailyAgendaPage {
       }
       .scrollBar(BarState.Off)
       .width('100%')
-      .layoutWeight(1);
+      .layoutWeight(1)
+      .onDidScroll((): void => {
+        this.scrollY = this.scroller.currentOffset().yOffset;
+      });
     }
-    .width('100%').height('100%')
-    .backgroundColor(colors(this.isDark).background);
+    .width('100%').height('100%');
   }
 }

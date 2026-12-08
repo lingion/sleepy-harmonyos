@@ -24,8 +24,12 @@ export struct CopyNameDialog {
   @Prop nameLabel: string = '';
   /** 名称是否已被占用(课表 ∪ 作息表 全域互斥) */
   @Prop nameTaken: boolean = false;
+  /** 外部处理中时禁用确认 */
+  @Prop confirmEnabled: boolean = true;
   /** 深色模式 */
   @Prop isDark: boolean = false;
+  /** 输入框是否聚焦 — 驱动 Material 浮动标签 */
+  @State focused: boolean = false;
   /** 名称变化回调 */
   onNameChange?: (name: string) => void;
   /** 确认回调 */
@@ -61,7 +65,20 @@ export struct CopyNameDialog {
 
   /** 确认按钮可用条件 — 照抄 Android confirmEnabled */
   private canConfirm(): boolean {
-    return this.name.trim() !== '' && !this.nameTaken;
+    return this.confirmEnabled && this.name.trim() !== '' && !this.nameTaken;
+  }
+
+  /** 标签是否浮起(聚焦或已有内容), 对齐 Material TextField 浮动标签 */
+  private floated(): boolean {
+    return this.focused || this.name !== '';
+  }
+
+  /** 标签颜色: 冲突 error / 聚焦 primary / 其余 onSurfaceVariant (对齐 Theme.fieldColors) */
+  private labelColor(): string {
+    if (this.nameTaken) {
+      return colors(this.isDark).error;
+    }
+    return this.focused ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant;
   }
 
   build() {
@@ -81,24 +98,24 @@ export struct CopyNameDialog {
           .padding({ top: 24, left: 24, right: 24 });
 
         Column() {
-          Text(this.resolvedNameLabel())
-            .fontSize(12)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .width('100%')
-            .margin({ bottom: 6 });
+          if (this.floated()) {
+            Text(this.resolvedNameLabel())
+              .fontSize(12)
+              .fontColor(this.labelColor())
+              .width('100%')
+              .margin({ left: 16, bottom: 4 });
+          }
 
-          TextInput({ text: this.name, placeholder: this.resolvedNameLabel() })
-            .fontSize(15)
+          // 填充式输入框: 容器 surfaceContainerHighest, 无描边(对齐 Android fieldColors 的透明 indicator)
+          TextInput({ text: this.name, placeholder: this.floated() ? '' : this.resolvedNameLabel() })
+            .fontSize(16)
             .fontColor(colors(this.isDark).onSurface)
             .placeholderColor(colors(this.isDark).onSurfaceVariant)
-            .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-            .borderRadius(14)
-            .border({
-              width: 1,
-              color: this.nameTaken ? colors(this.isDark).error : colors(this.isDark).outlineVariant
-            })
-            .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+            .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+            .borderRadius(12)
+            .padding({ left: 16, right: 16, top: 16, bottom: 16 })
             .width('100%')
+            .onEditChanged((isEditing: boolean) => { this.focused = isEditing; })
             .onChange((value: string) => { this.changeName(value); });
 
           if (this.nameTaken) {

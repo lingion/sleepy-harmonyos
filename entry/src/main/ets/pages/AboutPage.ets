@@ -23,9 +23,11 @@ import { i18n } from '@kit.LocalizationKit';
 import { AppPrefs, isUpdateCheckEnabled, setUpdateCheckEnabled } from '../utils/AppPrefs';
 import { clearUpdateCache, dismissUpdateNotice, openReleasePage } from '../utils/UpdateNotifier';
 import { getVersionName, getVersionCode, compareVersion } from '../utils/VersionUtils';
-import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SleepyThemeContext, SleepyTypography, SleepyShapes, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 import { UpdateChangelogDialog, UpdateDialogPhase, EMBEDDED_CHANGELOG } from '../components/UpdateChangelogDialog';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+import { DebugGate, DebugUnlockResult, UnlockTapCounter } from '../console/DebugGate';
 
 /** GitHub Releases API — 与 Android util/UpdateManager.kt 的 GITHUB_API 同址 */
 const GITHUB_RELEASES_LATEST: string = 'https://api.github.com/repos/lingion/sleepy/releases/latest';
@@ -80,6 +82,20 @@ struct AboutPage {
   @StorageProp('sleepy_update_available_version') updateAvailableVersion: string = '';
   /** release body 带强制更新标记 (对齐 Android parseReleaseJson 的 force 分支) */
   private forceUpdate: boolean = false;
+  /** 内容区滚动偏移 — 驱动 SleepySubpageScaffold 顶栏滚动变色 (对应 Android nestedScroll 接线) */
+  @State scrollY: number = 0;
+  /** 内容区 Scroller — 在 onDidScroll 中回填 scrollY, 对齐已迁移子页 (如 TableReminderPage) 的惯例 */
+  private scroller: Scroller = new Scroller();
+  /** Android DebugGate.status 的 UI 投影; 进程态, 不持久化 */
+  @State debugActive: boolean = false;
+  /** Android showDebugUnlock */
+  @State showDebugUnlock: boolean = false;
+  /** DebugUnlockDialog 输入 */
+  @State debugPassphrase: string = '';
+  /** DebugUnlockDialog 错误文案; empty 表示无错误 */
+  @State debugError: Resource = $r('app.string.cancel');
+  /** 解锁确认中 */
+  @State debugBusy: boolean = false;
 
   async aboutToAppear(): Promise<void> {
     await AppPrefs.init(getContext(this));
@@ -359,7 +375,10 @@ struct AboutPage {
         this.updatePhase = UpdateDialogPhase.IDLE;
       }
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
+      // Android AboutScreen.kt:224 / :244: e.message ?: error_unknown
+      const raw: string = e instanceof Error ? e.message : '';
+      const message: string = raw.length > 0 ? raw
+        : getContext(this).resourceManager.getStringSync($r('app.string.error_unknown'));
       console.error(`[AboutPage] checkUpdate failed: ${message}`);
       this.updateFailMessage = message;
       // 对齐 Android AboutScreen.checkUpdate 的失败分支:
@@ -373,36 +392,111 @@ struct AboutPage {
     }
   }
 
+  /** Android AboutScreen.tapVersion: 60 秒内点满 7 次后弹解锁框 */
+  private tapVersion(): void {
+    if (UnlockTapCounter.registerTap(Date.now())) {
+      this.showDebugUnlock = true;
+    }
+  }
+
+  /** 关闭解锁框并清除 60 秒 arm 窗口 */
+  private dismissDebugUnlock(): void {
+    this.showDebugUnlock = false;
+    DebugGate.clearArm();
+    UnlockTapCounter.reset();
+    this.debugPassphrase = '';
+    this.debugBusy = false;
+    this.debugError = $r('app.string.cancel');
+  }
+
+  /** Android ConsoleBootstrap.unlock: 只校验口令和 arm 窗口, 不启动网络服务 */
+  private unlockDebug(): void {
+    if (this.debugBusy || this.debugPassphrase.length === 0) {
+      return;
+    }
+    this.debugBusy = true;
+    const result = DebugGate.unlock(this.debugPassphrase);
+    this.debugBusy = false;
+    if (result === DebugUnlockResult.OK) {
+      this.debugActive = DebugGate.isReleaseUnlocked;
+      this.dismissDebugUnlock();
+      return;
+    }
+    if (result === DebugUnlockResult.WRONG_PASSPHRASE) {
+      this.debugError = $r('app.string.debug_unlock_wrong_key');
+    } else if (result === DebugUnlockResult.BACKOFF) {
+      this.debugError = $r('app.string.debug_unlock_backoff');
+    } else if (result === DebugUnlockResult.NOT_ARMED) {
+      this.debugError = $r('app.string.debug_unlock_expired');
+    } else {
+      this.debugError = $r('app.string.debug_unlock_service_failed');
+    }
+    this.debugPassphrase = '';
+  }
+
+  /** Android ConsoleBootstrap.stop: 进程态立即失活 */
+  private stopDebug(): void {
+    DebugGate.stop();
+    this.debugActive = DebugGate.isReleaseUnlocked;
+  }
+
   build() {
     Stack() {
-    Column() {
-      // ── TopAppBar ──
-      Row() {
-        Image($r('sys.symbol.chevron_left'))
-          .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-          .onClick(() => router.back());
-        Text($r('app.string.about_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 });
-      }.width('100%').padding(16);
+      Column() {
+        SleepySubpageScaffold({
+          title: $r('app.string.about_title'),
+          onBack: (): void => { router.back(); },
+          contentOffsetY: this.scrollY,
+          content: (): void => { this.Body(); }
+        })
+      }
+      .width('100%')
+      .height('100%')
 
-      Scroll() {
-        Column({ space: 12 }) {
+      UpdateChangelogDialog({
+        phase: this.updatePhase,
+        version: this.updateVersion,
+        changelog: this.updateChangelog,
+        downloadUrl: '',
+        progress: -1,
+        failMessage: this.updateFailMessage,
+        isDark: this.isDark,
+        onDismiss: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
+        onDownload: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
+        onCancelDownload: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
+        onRetry: () => {
+          this.updatePhase = UpdateDialogPhase.IDLE;
+          this.checkUpdate();
+        }
+      });
+    }
+  }
+
+  @Builder
+  Body() {
+    Scroll(this.scroller) {
+      Column({ space: 12 }) {
           // ── 页内更新横幅 (Android AboutScreen.kt:256-268 UpdateBanner): 仅提醒可见时渲染,
           //    点击跳 GitHub Releases tag 页 (openReleasePage), 叉号按版本关闭提醒 ──
           if (this.updateNoticeVisible && this.updateAvailableVersion.length > 0) {
             Row() {
-              Image($r('sys.symbol.exclamationmark_circle'))
-                .width(20).height(20).fillColor(colors(this.isDark).primary);
-              Text($r('app.string.about_update_available', 'v' + this.updateAvailableVersion))
-                .fontSize(14).fontWeight(FontWeight.Bold)
-                .fontColor(colors(this.isDark).primary)
-                .layoutWeight(1)
-                .margin({ left: 10 });
-              Image($r('sys.symbol.arrow_up_right'))
-                .width(18).height(18).fillColor(colors(this.isDark).primary);
-              Image($r('sys.symbol.xmark'))
+              Row() {
+                Image($r('app.media.ic_new_releases'))
+                  .width(20).height(20).fillColor(colors(this.isDark).primary);
+                Text($r('app.string.about_update_available', 'v' + this.updateAvailableVersion))
+                  .fontSize(14).fontWeight(FontWeight.Bold)
+                  .fontColor(colors(this.isDark).primary)
+                  .layoutWeight(1)
+                  .margin({ left: 10 });
+                Image($r('app.media.ic_open_in_new'))
+                  .width(18).height(18).fillColor(colors(this.isDark).primary);
+              }
+              .layoutWeight(1)
+              .alignItems(VerticalAlign.Center)
+              .onClick(() => {
+                openReleasePage(getContext(this), this.updateAvailableVersion);
+              });
+              Image($r('app.media.ic_close'))
                 .width(20).height(20).fillColor(colors(this.isDark).primary)
                 .padding(12)
                 .margin({ left: 4 })
@@ -411,53 +505,71 @@ struct AboutPage {
                 });
             }
             .width('100%')
+            .margin({ top: 12 })
             .borderRadius(16)
             .backgroundColor(withAlpha(colors(this.isDark).primary, 0.12))
             .padding({ left: 16, right: 4, top: 8, bottom: 8 })
             .alignItems(VerticalAlign.Center)
-            .onClick(() => {
-              openReleasePage(getContext(this), this.updateAvailableVersion);
-            });
           }
 
           // ── App 名 + 版本 ──
           Column() {
             Text($r('app.string.app_name'))
-              .fontSize(24).fontWeight(FontWeight.Bold)
+              .fontSize(SleepyTypography.headlineMedium.fontSize).fontWeight(FontWeight.Bold)
               .fontColor(colors(this.isDark).onSurface);
             Text(`v${getVersionName()}`)
-              .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
+              .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
           }
-          .width('100%').alignItems(HorizontalAlign.Center).padding({ top: 8, bottom: 8 });
+          .width('100%').alignItems(HorizontalAlign.Center).padding({ top: this.updateNoticeVisible && this.updateAvailableVersion.length > 0 ? 28 : 32, bottom: 12 });
+          Text($r('app.string.about_version'))
+            .fontSize(14).fontWeight(600)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .width('100%').margin({ bottom: -4 });
           // ── 版本信息卡 ──
           Column() {
             Row() {
-              Image($r('sys.symbol.exclamationmark_circle')).width(24).height(24).fillColor(colors(this.isDark).primary);
+              Image($r('app.media.ic_new_releases')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
-                Text($r('app.string.about_version'))
-                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_version_detail', getVersionName(), getVersionCode()))
-                  .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 });
             }
           }
-          .width('100%').padding(20).borderRadius(20)
+          .width('100%').padding(20).borderRadius(SleepyShapes.large)
           .backgroundColor(colors(this.isDark).surfaceContainer)
-          .alignItems(HorizontalAlign.Start);
+          .alignItems(HorizontalAlign.Start)
+          .onClick(() => { this.tapVersion(); });
+
+          if (this.debugActive) {
+            Row() {
+              Text($r('app.string.debug_unlock_active'))
+                .fontSize(14).fontColor(colors(this.isDark).onSurface);
+              Blank();
+              Button($r('app.string.debug_unlock_stop'))
+                .onClick(() => { this.stopDebug(); })
+                .height(40)
+                .backgroundColor(Color.Transparent)
+                .fontColor(colors(this.isDark).primary);
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center);
+          }
 
           // ── 获取更新卡 (Android AboutScreen §362-399) ──
           Column({ space: 12 }) {
             Row() {
-              Image($r('sys.symbol.arrow_clockwise')).width(24).height(24).fillColor(colors(this.isDark).primary);
+              Image($r('app.media.ic_download')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_update'))
-                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
-                Text($r('app.string.pg_about_update_desc'))
+                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.about_update_detail'))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
             }
 
             Row() {
+              Image($r('app.media.ic_download')).width(18).height(18)
+                .fillColor(colors(this.isDark).onPrimary).margin({ right: 8 });
               // 对齐 Android AboutScreen §394-396 的按钮文案切换
               Text(this.updateChecking ? $r('app.string.about_update_checking') : $r('app.string.about_update'))
                 .fontSize(14).fontColor(colors(this.isDark).onPrimary)
@@ -474,7 +586,7 @@ struct AboutPage {
               }
             });
           }
-          .width('100%').padding(20).borderRadius(20)
+          .width('100%').padding(20).borderRadius(SleepyShapes.large)
           .backgroundColor(colors(this.isDark).surfaceContainer)
           .alignItems(HorizontalAlign.Start);
 
@@ -486,7 +598,7 @@ struct AboutPage {
             Row() {
               Column() {
                 Text($r('app.string.about_update_check'))
-                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_update_check_detail'))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.layoutWeight(1).alignItems(HorizontalAlign.Start);
@@ -501,138 +613,194 @@ struct AboutPage {
                 });
             }.width('100%');
           }
-          .width('100%').padding(20).borderRadius(20)
+          .width('100%').padding(20).borderRadius(SleepyShapes.large)
           .backgroundColor(colors(this.isDark).surfaceContainer);
 
           // ── 反馈卡 (Android AboutScreen §440-476) ──
           Column() {
             Row() {
-              Image($r('sys.symbol.square_and_pencil')).width(24).height(24).fillColor(colors(this.isDark).primary);
+              Image($r('app.media.ic_bug_report')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_feedback'))
-                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_feedback_detail'))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Image($r('sys.symbol.arrow_up_right')).width(20).height(20)
+              Image($r('app.media.ic_open_in_new')).width(48).height(48).padding(14)
                 .fillColor(colors(this.isDark).primary)
+                .accessibilityText($r('app.string.about_feedback_github'))
                 .onClick(() => { this.openGitHubFeedback(); });
-              Image($r('sys.symbol.envelope')).width(20).height(20)
+              Image($r('app.media.ic_email')).width(48).height(48).padding(14)
                 .fillColor(colors(this.isDark).primary)
-                .margin({ left: 12 })
+                .accessibilityText($r('app.string.about_feedback_email'))
                 .onClick(() => { this.openEmailFeedback(); });
             }
           }
-          .width('100%').padding(20).borderRadius(20)
+          .width('100%').padding(20).borderRadius(SleepyShapes.large)
           .backgroundColor(colors(this.isDark).surfaceContainer);
 
           // ── QQ 群入口 (Android AboutScreen §478-524): 点卡复制群号并尝试拉起 QQ ──
           Column() {
             Row() {
-              Image($r('sys.symbol.person_2')).width(24).height(24).fillColor(colors(this.isDark).primary);
+              Image($r('app.media.ic_groups')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_qq_title'))
-                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_qq_detail', QQ_GROUP_NUMBER))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Image($r('sys.symbol.square_on_square_fill')).width(20).height(20)
+              Image($r('app.media.ic_content_copy')).width(48).height(48).padding(14)
                 .fillColor(colors(this.isDark).primary)
+                .accessibilityText($r('app.string.about_qq_copy_action'))
                 .onClick(() => { this.joinQqGroup(); });
             }
           }
-          .width('100%').padding(20).borderRadius(20)
+          .width('100%').padding(20).borderRadius(SleepyShapes.large)
           .backgroundColor(colors(this.isDark).surfaceContainer)
           .onClick(() => { this.joinQqGroup(); });
 
           // ── 作者卡 ──
           Column() {
             Row() {
-              Image($r('sys.symbol.person')).width(24).height(24).fillColor(colors(this.isDark).primary);
+              Image($r('app.media.ic_person')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_author'))
-                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_author_name'))
-                  .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Image($r('sys.symbol.arrow_up_right')).width(20).height(20)
+              Image($r('app.media.ic_open_in_new')).width(48).height(48).padding(14)
                 .fillColor(colors(this.isDark).primary)
                 .onClick(() => { this.openLink('https://github.com/lingion'); });
             }
           }
-          .width('100%').padding(20).borderRadius(20)
+          .width('100%').padding(20).borderRadius(SleepyShapes.large)
           .backgroundColor(colors(this.isDark).surfaceContainer);
 
           // ── 源码卡 ──
           Column() {
             Row() {
-              Image($r('sys.symbol.list_bullet')).width(24).height(24).fillColor(colors(this.isDark).primary);
+              Image($r('app.media.ic_code')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_source'))
-                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_source_url'))
-                  .fontSize(13).fontColor(colors(this.isDark).primary).decoration({ type: TextDecorationType.Underline });
+                  .fontSize(12).fontColor(colors(this.isDark).primary).decoration({ type: TextDecorationType.Underline })
+                  .onClick(() => { this.openLink('https://github.com/lingion/sleepy'); });
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Image($r('sys.symbol.arrow_up_right')).width(20).height(20)
+              Image($r('app.media.ic_open_in_new')).width(48).height(48).padding(14)
                 .fillColor(colors(this.isDark).primary)
                 .onClick(() => { this.openLink('https://github.com/lingion/sleepy'); });
             }
           }
-          .width('100%').padding(20).borderRadius(20)
+          .width('100%').padding(20).borderRadius(SleepyShapes.large)
           .backgroundColor(colors(this.isDark).surfaceContainer);
 
-          // ── 许可入口行 (Android AboutScreen.kt:517-546): 长卡拆独立二级页, 这里只留入口 ──
+          // ── 隐私政策卡 (对齐 Android AboutScreen.kt AboutPrivacyCard, 顺序: 源码 → 隐私 → 许可) ──
+          Column() {
+            Row() {
+              Image($r('app.media.ic_shield')).width(24).height(24).fillColor(colors(this.isDark).primary);
+              Column() {
+                Text($r('app.string.about_privacy'))
+                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.about_privacy_url'))
+                  .fontSize(12).fontColor(colors(this.isDark).primary).decoration({ type: TextDecorationType.Underline })
+                  .onClick(() => { this.openLink('https://sleepy.qdp.qzz.io/privacy'); });
+              }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
+              Image($r('app.media.ic_open_in_new')).width(48).height(48).padding(14)
+                .fillColor(colors(this.isDark).primary)
+                .onClick(() => { this.openLink('https://sleepy.qdp.qzz.io/privacy'); });
+            }
+          }
+          .width('100%').padding(20).borderRadius(SleepyShapes.large)
+          .backgroundColor(colors(this.isDark).surfaceContainer);
+
+          // ── 许可入口行 (Android AboutScreen.kt:615/:668): 直接打开开源许可网页 ──
           Column() {
             Row() {
               Column() {
                 Text($r('app.string.about_license_title'))
-                  .fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_license_detail'))
-                  .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
+                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
               }
               .layoutWeight(1)
               .alignItems(HorizontalAlign.Start);
-              Image($r('sys.symbol.chevron_right'))
+              Image($r('app.media.ic_open_in_new'))
                 .width(20).height(20)
                 .fillColor(colors(this.isDark).onSurfaceVariant);
             }
             .width('100%');
           }
-          .width('100%').padding(20).borderRadius(20)
+          .width('100%').padding(20).borderRadius(SleepyShapes.large)
           .backgroundColor(colors(this.isDark).surfaceContainer)
           .alignItems(HorizontalAlign.Start)
-          .onClick(() => { router.pushUrl({ url: 'pages/LicensePage' }); });
+          .onClick(() => { this.openLink('https://sleepy.is-my.app/licenses/'); });
         }
-        .width('100%').padding({ left: 16, right: 16, bottom: 32 });
+        .width('100%').padding({ left: 16, right: 16, bottom: 48 });
       }
-      .layoutWeight(1).scrollBar(BarState.Off);
-    }
-    .width('100%').height('100%')
-    // 远端有新版且未按版本关闭时: 整页底色轻刷主题色 alpha 5% (Android AboutScreen.kt:245-250)
-    .backgroundColor(this.updateNoticeVisible
-      ? withAlpha(colors(this.isDark).primary, 0.05)
-      : colors(this.isDark).background);
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+      // 远端有新版且未按版本关闭时: 内容区底色轻刷主题色 alpha 5% (Android AboutScreen.kt:245-250)。
+      // 对齐说明: Android 原实现刷的是整页(含顶栏)背景; SleepySubpageScaffold 顶栏配色固定为
+      // background/surfaceContainer 两态且不接受外部覆盖, 故把提醒态轻刷下沉到内容区 (平台差异已记录)。
+      .backgroundColor(this.updateNoticeVisible
+        ? withAlpha(colors(this.isDark).primary, 0.05)
+        : colors(this.isDark).background)
+      .onDidScroll((): void => {
+        this.scrollY = this.scroller.currentOffset().yOffset;
+      });
+  }
 
-    // ── 更新日志对话框 (Android AboutScreen §584-594) ──
-    // Downloading / Installing 状态在鸿蒙端不触发(无 APK 分发通道),
-    // 组件保留这两个分支以备后续接应用市场跳转。
-    // 失败态的「重试」= 再查一次(对齐 Android: isCheckFailure → checkUpdate)。
-    UpdateChangelogDialog({
-      phase: this.updatePhase,
-      version: this.updateVersion,
-      changelog: this.updateChangelog,
-      downloadUrl: '',
-      progress: -1,
-      failMessage: this.updateFailMessage,
-      isDark: this.isDark,
-      onDismiss: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
-      onDownload: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
-      onCancelDownload: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
-      onRetry: () => {
-        this.updatePhase = UpdateDialogPhase.IDLE;
-        this.checkUpdate();
+  @Builder
+  DebugUnlockDialog() {
+    if (this.showDebugUnlock) {
+      Column() {
+        Blank();
+        Column({ space: 12 }) {
+          Text($r('app.string.debug_unlock_title'))
+            .fontSize(20).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
+          Text($r('app.string.debug_unlock_description'))
+            .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+          TextInput({ text: this.debugPassphrase, placeholder: $r('app.string.debug_unlock_key') })
+            .type(InputType.Password)
+            .width('100%')
+            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+            .fontColor(colors(this.isDark).onSurface)
+            .placeholderColor(colors(this.isDark).onSurfaceVariant)
+            .onChange((value: string) => {
+              this.debugPassphrase = value;
+              this.debugError = $r('app.string.cancel');
+            });
+          if (this.debugError !== $r('app.string.cancel')) {
+            Text(this.debugError)
+              .fontSize(12).fontColor(colors(this.isDark).error);
+          }
+          Row({ space: 8 }) {
+            Blank();
+            Button($r('app.string.cancel'))
+              .onClick(() => { this.dismissDebugUnlock(); })
+              .height(40).backgroundColor(Color.Transparent)
+              .fontColor(colors(this.isDark).primary);
+            Button($r('app.string.debug_unlock_action'))
+              .onClick(() => { this.unlockDebug(); })
+              .height(40)
+              .enabled(this.debugPassphrase.length > 0 && !this.debugBusy)
+              .backgroundColor(colors(this.isDark).primary)
+              .fontColor(colors(this.isDark).onPrimary);
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center);
+        }
+        .width('86%')
+        .padding(24)
+        .borderRadius(28)
+        .backgroundColor(colors(this.isDark).surfaceContainer);
+        Blank();
       }
-    });
+      .width('100%').height('100%')
+      .backgroundColor('rgba(0, 0, 0, 0.40)')
+      .onClick(() => { this.dismissDebugUnlock(); });
     }
   }
 }

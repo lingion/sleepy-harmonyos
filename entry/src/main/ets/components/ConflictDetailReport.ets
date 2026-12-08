@@ -95,6 +95,10 @@ class CommonWeeks {
   last: number = 0;
   /** 1=单周 2=双周 null=无限定 */
   parity: number | null = null;
+  /** 两侧 inWeek 同时命中的全部周 (显式周集合课按此列出) */
+  list: number[] = [];
+  /** 任一方为 type=3 显式周集合 — 周文案按列表输出且不带单双周前缀 */
+  explicit: boolean = false;
 }
 
 /** 命中对 — 存量课 + 公共周 + 分钟级重叠信息 */
@@ -141,16 +145,6 @@ function nodeIntersection(a: CourseEntity, b: CourseEntity): NodeRange | null {
 }
 
 /** 单周次是否命中该类型限定 (0/3 及其他类型按区间内每周处理) */
-function weekHits(week: number, type: number): boolean {
-  if (type === 1) {
-    return week % 2 === 1;
-  }
-  if (type === 2) {
-    return week % 2 === 0;
-  }
-  return true;
-}
-
 /** 公共上课周: 实际命中闭区间 + 奇偶限定; 无公共周返回 null */
 function commonWeeks(a: CourseEntity, b: CourseEntity): CommonWeeks | null {
   const lo: number = Math.max(a.startWeek, b.startWeek);
@@ -162,8 +156,10 @@ function commonWeeks(a: CourseEntity, b: CourseEntity): CommonWeeks | null {
     : (a.type === 2 || b.type === 2 ? 2 : null);
   let first: number = -1;
   let last: number = -1;
+  const list: number[] = [];
   for (let week = lo; week <= hi; week++) {
-    if (weekHits(week, a.type) && weekHits(week, b.type)) {
+    if (a.inWeek(week) && b.inWeek(week)) {
+      list.push(week);
       if (first < 0) {
         first = week;
       }
@@ -177,6 +173,8 @@ function commonWeeks(a: CourseEntity, b: CourseEntity): CommonWeeks | null {
   w.first = first;
   w.last = last;
   w.parity = parity;
+  w.list = list;
+  w.explicit = (a.type === 3 && a.explicitWeeks() !== null) || (b.type === 3 && b.explicitWeeks() !== null);
   return w;
 }
 
@@ -191,6 +189,9 @@ function nodeRangeTextOf(draft: CourseEntity, s: CourseEntity): string {
 
 /** 周文案: 「第1-16周」/「第5-8周」/「单周 第1-15周」/「双周 第2-14周」/单周点「第5周」 */
 function weekTextOf(weeks: CommonWeeks): string {
+  if (weeks.explicit) {
+    return '第' + weeks.list.join(',') + '周';
+  }
   const range: string = weeks.first === weeks.last
     ? String(weeks.first)
     : String(weeks.first) + '-' + String(weeks.last);

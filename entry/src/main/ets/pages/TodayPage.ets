@@ -4,20 +4,25 @@
  * 保留：TodayHeader + EmptyToday + TodayCourseCard + Stat + pickCourseColor
  */
 import { CourseEntity, TimeTableEntity, pickCourseColorWithGroupRows, courseTimeString } from '../model/ScheduleData';
-import { router } from '@kit.ArkUI';
+import { router, window } from '@kit.ArkUI';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { DateUtils, SemesterStatus } from '../utils/DateUtils';
-import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { WakeUpColorScheme, SleepyThemeContext, colors, SleepyShapes, SleepyTypography, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { AppPrefs } from '../utils/AppPrefs';
 import { KEY_NEAREST_BUSY_DAY, readPrefWithoutContext } from '../utils/AppPrefs';
 import { getHolidayTransfers, STORAGE_KEY_HOLIDAY_TRANSFERS } from '../utils/AppPrefs';
-import { WeekDisplayContext, WeekDisplayResolver, HolidayTransferEntry } from '../utils/WeekDisplayResolver';
+import { WeekDisplayContext, WeekDisplayResolver, HolidayTransferEntry, WEEK_DISPLAY_STATUS_NEAREST_BUSY_DAY } from '../utils/WeekDisplayResolver';
+import { validateTimeJson, PeriodValidationResult } from '../utils/TimeTableUtils';
 import { fmtTransferDate, HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { CourseHueStore, STORAGE_KEY_COURSE_HUE_VERSION, COURSE_COLOR_MODE_CLASSIC, textColorOnHex } from '../utils/CourseColorUtil';
+import { weekLaneRows, WeekLaneRow } from '../components/ConflictLayout';
+import { CourseDetailSheet } from '../components/CourseDetailSheet';
 import {
   STORAGE_KEY_COURSE_COLORLESS, STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED
 } from '../utils/AppPrefs';
+import { STORAGE_KEY_NAV_DOCK } from '../utils/AppPrefs';
+import { NavDockSpec } from '../components/NavigationComponents';
 
 @Reusable
 @Component
@@ -31,6 +36,17 @@ export struct TodayPage {
   @State todayDate: Date = new Date();
   @State timeJson: string = '';
   @State table: TimeTableEntity | null = null;
+  // ── 最近有课日 / 作息冲突 — 对齐 Android TodayHeader 与 PeriodConflictBanner ──
+  @State displayDate: Date = new Date();
+  @State showTodayOverride: boolean = false;
+  @State nearestShown: boolean = false;
+  @State nearestAvailable: boolean = false;
+  @State hasPeriodConflict: boolean = false;
+  @State periodConflictMessage: string = '';
+  @State laneRows: WeekLaneRow[] = [];
+  @State detailCourse: CourseEntity | null = null;
+  private allCourses: CourseEntity[] = [];
+  private overrideKey: string = '';
   @State errorMessage: string = '';
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -39,6 +55,8 @@ export struct TodayPage {
   @StorageProp(STORAGE_KEY_COURSE_COLOR_SEED) courseColorSeed: number = -1;
   @StorageProp(STORAGE_KEY_COURSE_COLORLESS) courseColorless: boolean = false;
   @StorageProp(STORAGE_KEY_COURSE_HUE_VERSION) hueVersion: number = 0;
+  @StorageProp(STORAGE_KEY_NAV_DOCK) navDock: boolean = false;
+  @State bottomInset: number = 0;
   private currentThemeKey: string = 'default';
 
 
@@ -103,6 +121,8 @@ export struct TodayPage {
 
   async aboutToAppear(): Promise<void> {
     try {
+      const currentWindow = await window.getLastWindow(getContext(this));
+      this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
       const db = await SleepyDatabase.init(getContext(this));
       await AppPrefs.init(getContext(this));
 
@@ -183,12 +203,34 @@ export struct TodayPage {
   private applyTodayCourses(allCourses: CourseEntity[]): void {
     if (!this.table) {
       this.courses = [];
+      this.laneRows = [];
       return;
     }
+    this.allCourses = allCourses;
+    this.refreshPeriodValidation();
+    // 最近有课日 — 对齐 Android todayDisplayContext (now=今天; 开关由 AppPrefs 决定)
+    const enabled: boolean = readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false);
+    const nearest: WeekDisplayContext = WeekDisplayResolver.resolve(
+      this.table.startDate, this.table.maxWeek, this.todayDate, allCourses, this.timeJson, enabled, this.transfers);
+    const nearestActive: boolean = nearest.status === WEEK_DISPLAY_STATUS_NEAREST_BUSY_DAY;
     const todayStr: string = fmtTransferDate(this.todayDate);
+    const targetStr: string = nearestActive ? fmtTransferDate(nearest.targetDate) : '';
+    const key: string = `${todayStr}|${targetStr}`;
+    if (key !== this.overrideKey) {
+      // 对齐 Android remember(today, nearestTarget): 今天或目标日变化时回到默认展示
+      this.overrideKey = key;
+      this.showTodayOverride = false;
+    }
+    const showNearest: boolean = nearestActive && !this.showTodayOverride;
+    this.nearestAvailable = nearestActive;
+    this.nearestShown = showNearest;
+    const displayDate: Date = showNearest ? nearest.targetDate : this.todayDate;
+    this.displayDate = displayDate;
+    // 取课与周次按正在展示的日期 (issue#44 反向查补班日, 放假日无课)
+    const displayStr: string = fmtTransferDate(displayDate);
     const courseDateStr: string | null =
-      HolidayTransferOps.courseDateForDate(todayStr, this.transfers);
-    let courseDate: Date = this.todayDate;
+      HolidayTransferOps.courseDateForDate(displayStr, this.transfers);
+    let courseDate: Date = displayDate;
     if (courseDateStr !== null) {
       const p: string[] = courseDateStr.split('-');
       courseDate = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
@@ -196,8 +238,22 @@ export struct TodayPage {
     this.todayWeek = DateUtils.currentWeek(this.table.startDate, courseDate);
     this.refreshWeekDisplay(this.table, allCourses, courseDate);
     this.courses = HolidayTransferOps.coursesForDate(
-      todayStr, this.table.startDate, this.table.maxWeek, allCourses, this.transfers)
+      displayStr, this.table.startDate, this.table.maxWeek, allCourses, this.transfers)
       .sort((a, b) => a.startNode - b.startNode);
+    this.laneRows = weekLaneRows(this.courses, this.timeJson);
+  }
+
+  /** 作息冲突诊断 — 对齐 Android ScheduleViewModel.periodValidation/hasPeriodConflict: 只读存储的 timeJson, 不补编辑器默认值 */
+  private refreshPeriodValidation(): void {
+    const result: PeriodValidationResult = validateTimeJson(this.timeJson);
+    this.hasPeriodConflict = result.kind !== 'valid';
+    this.periodConflictMessage = this.hasPeriodConflict ? result.errorMessage(getContext(this)) : '';
+  }
+
+  /** 最近有课日 ↔ 回到今天 切换 — 对齐 Android TodayHeader onBackToToday / onShowNearestBusyDay */
+  private toggleNearestDay(showToday: boolean): void {
+    this.showTodayOverride = showToday;
+    this.applyTodayCourses(this.allCourses);
   }
 
   /** 映射广播 — 对齐 Android ScheduleViewModel.refreshTransfer (:742-746) */
@@ -215,74 +271,108 @@ export struct TodayPage {
   }
 
   build() {
+    Stack() {
     Column() {
-      if (this.errorMessage) {
-        Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
-      }
-      if (!this.table) {
-        Column() {
-          Text('📭').fontSize(48);
-          Text($r('app.string.pg_no_course_yet')).fontSize(15)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ top: 12 });
-        }
-        .width('100%')
-        .height('100%')
-        .justifyContent(FlexAlign.Center);
-      } else {
-        Scroll() {
-          Column({ space: 16 }) {
-            this.TodayHeader();
-            if (this.courses.length === 0) {
-              this.EmptyToday();
-            } else {
-              Row() {
-                Text($r('app.string.pg_today_courses'))
-                  .fontSize(14)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(colors(this.isDark).onSurface);
-                Blank();
-                Text($r('app.string.n_periods', this.courses.length))
-                  .fontSize(12)
-                  .fontColor(colors(this.isDark).onSurfaceVariant);
-              }
-              .width('100%')
-              .padding({ left: 16, right: 16 });
+      Scroll() {
+        Column({ space: 16 }) {
+          this.TodayHeader();
 
-              ForEach(this.courses, (course: CourseEntity) => {
-                this.TodayCourseCard(course);
-              }, (course: CourseEntity) => `${course.id}`);
-            }
+          if (this.hasPeriodConflict) {
+            this.PeriodConflictBanner();
           }
-          .width('100%')
-          .padding({ bottom: 32 });
+
+          if (this.courses.length === 0) {
+            this.EmptyToday();
+          } else {
+            this.TodaySectionHead();
+            ForEach(this.laneRows, (row: WeekLaneRow) => {
+              if (row.laneCount === 1) {
+                ForEach(row.courses, (course: CourseEntity) => {
+                  this.TodayCourseCard(course);
+                }, (course: CourseEntity) => `${course.id}`);
+              } else {
+                this.TodayConflictRow(row);
+              }
+            }, (row: WeekLaneRow) => `${row.courses[0].id}`);
+          }
         }
-        .scrollBar(BarState.Off)
         .width('100%')
-        .layoutWeight(1);
+        .padding({
+          left: 16,
+          right: 16,
+          top: 16,
+          bottom: 16 + (this.navDock ? NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat + this.bottomInset : this.bottomInset)
+        });
       }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off);
     }
     .width('100%')
     .height('100%')
     .backgroundColor(colors(this.isDark).background);
+
+    if (this.detailCourse !== null) {
+      CourseDetailSheet({
+        course: this.detailCourse,
+        timeString: this.detailNodeText(),
+        timeJson: this.timeJson,
+        allCourses: this.courses,
+        isDark: this.isDark,
+        onDismiss: (): void => { this.detailCourse = null; },
+        onEdit: (course: CourseEntity): void => {
+          this.detailCourse = null;
+          router.pushUrl({ url: 'pages/AddCoursePage', params: { editingCourseId: course.id, tableId: course.tableId } });
+        }
+      });
+    }
+    }
   }
 
-  // ── TodayHeader (Kotlin: TodayHeader composable) ──
+  /** 今日头部卡 — 对齐 Android TodayHeader: 「今天」标签 + 日期 + 星期 + 周次/学期状态 chip + 课程数 chip */
   @Builder TodayHeader() {
-    Column() {
-      Text($r('app.string.today_today'))
-        .fontSize(12).fontWeight(FontWeight.Medium)
-        .fontColor(colors(this.isDark).onSurfaceVariant);
-      Row() {
-        Text($r('app.string.month_day_format', this.todayDate.getMonth() + 1, this.todayDate.getDate()))
-          .fontSize(24).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
-        Text(this.localDayName(this.todayDay))
-          .fontSize(16).fontColor(colors(this.isDark).onSurfaceVariant)
-          .margin({ left: 8, bottom: 4 });
-      }.margin({ top: 6 });
-
+    Column({ space: 8 }) {
+      Row({ space: 8 }) {
+        Text(this.nearestShown
+          ? $r('app.string.today_nearest_busy_day_banner', this.displayDate.getMonth() + 1, this.displayDate.getDate())
+          : $r('app.string.today_today'))
+          .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight)
+          .fontWeight(this.nearestShown ? FontWeight.Medium : FontWeight.Normal)
+          .fontColor(this.nearestShown ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant);
+        if (this.nearestShown) {
+          Blank();
+          Text($r('app.string.today_back_to_today'))
+            .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight)
+            .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onPrimaryContainer)
+            .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+            .constraintSize({ minHeight: 36 })
+            .borderRadius(18)
+            .backgroundColor(colors(this.isDark).primaryContainer)
+            .onClick(() => this.toggleNearestDay(true));
+        } else if (this.nearestAvailable) {
+          Blank();
+          Text($r('app.string.schedule_nearest_busy_day'))
+            .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight)
+            .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSecondaryContainer)
+            .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+            .constraintSize({ minHeight: 36 })
+            .borderRadius(18)
+            .backgroundColor(colors(this.isDark).secondaryContainer)
+            .onClick(() => this.toggleNearestDay(false));
+        }
+      }
+      .width('100%');
+      Row({ space: 8 }) {
+        Text($r('app.string.date_long_format', this.displayDate.getMonth() + 1, this.displayDate.getDate()))
+          .fontSize(SleepyTypography.headlineMedium.fontSize).lineHeight(SleepyTypography.headlineMedium.lineHeight)
+          .fontWeight(FontWeight.Normal)
+          .fontColor(colors(this.isDark).onSurface);
+        Text(this.localDayName(DateUtils.todayDayOfWeek(this.displayDate)))
+          .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
+          .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurfaceVariant);
+      }
+      .alignItems(VerticalAlign.Bottom);
       Row({ space: 12 }) {
-        // 学期外: 周次 chip 换学期状态, 不再显示误导性的"第 1 周" (Android TodayHeader 同款)
+        // 学期外: 周次 chip 换学期状态, 不显示误导性的周次 (对齐 Android semesterStatus 分支)
         if (this.weekStatus === SemesterStatus.BEFORE_START) {
           this.Stat($r('app.string.semester_not_started'), colors(this.isDark).secondaryContainer, colors(this.isDark).onSecondaryContainer);
         } else if (this.weekStatus === SemesterStatus.AFTER_END) {
@@ -292,38 +382,123 @@ export struct TodayPage {
         }
         this.Stat(
           this.courses.length === 0 ? $r('app.string.no_course') : $r('app.string.n_course_periods', this.courses.length),
-          colors(this.isDark).tertiaryContainer,
-          colors(this.isDark).onTertiaryContainer
-        );
-      }.margin({ top: 8 });
+          colors(this.isDark).tertiaryContainer, colors(this.isDark).onTertiaryContainer);
+      }
     }
-    .width('100%').padding(16).borderRadius(20)
-    .backgroundColor(colors(this.isDark).surfaceContainer)
-    .margin({ left: 16, right: 16, top: 16 });
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(16)
+    .borderRadius(SleepyShapes.large)
+    .backgroundColor(colors(this.isDark).surfaceContainer);
   }
 
-  // ── Stat chip (Kotlin: Stat composable) ──
+  @Builder TodaySectionHead() {
+    Row() {
+      Text(this.nearestShown ? $r('app.string.schedule_nearest_busy_day') : $r('app.string.widget_today_label'))
+        .fontSize(SleepyTypography.sectionHead.fontSize).lineHeight(SleepyTypography.sectionHead.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface)
+        .layoutWeight(1);
+      Text($r('app.string.n_periods', this.courses.length))
+        .fontSize(SleepyTypography.smallMeta.fontSize).lineHeight(SleepyTypography.smallMeta.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
+    }
+    .width('100%');
+  }
+
+  private laneIndexes(row: WeekLaneRow): number[] {
+    const indexes: number[] = [];
+    for (let lane: number = 0; lane < row.laneCount; lane++) {
+      indexes.push(lane);
+    }
+    return indexes;
+  }
+
+  private laneCoursesOf(row: WeekLaneRow, lane: number): CourseEntity[] {
+    return row.courses.filter((course: CourseEntity): boolean => row.laneOf.get(course.id) === lane);
+  }
+
+  private hairlineColor(): string {
+    const onSurface: string = colors(this.isDark).onSurface;
+    return onSurface.length === 7 ? '#4D' + onSurface.substring(1) : onSurface;
+  }
+
+  private detailNodeText(): string {
+    return this.detailCourse ? this.detailCourse.nodeString() : '';
+  }
+
+  @Builder TodayConflictRow(row: WeekLaneRow) {
+    Row({ space: 6 }) {
+      ForEach(this.laneIndexes(row), (lane: number) => {
+        Column({ space: 6 }) {
+          ForEach(this.laneCoursesOf(row, lane), (course: CourseEntity) => {
+            this.TodayCourseCard(course);
+          }, (course: CourseEntity) => `${course.id}`);
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        .padding({ left: lane > 0 ? 6 : 0 })
+        .border({ width: { left: lane > 0 ? 0.5 : 0 }, color: this.hairlineColor() });
+      }, (lane: number) => `${lane}`);
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top);
+  }
+
   @Builder Stat(label: ResourceStr, bg: string, fg: string) {
     Text(label)
       .fontSize(12).fontWeight(FontWeight.Medium).fontColor(fg)
       .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-      .borderRadius(12).backgroundColor(bg);
+    .borderRadius(SleepyShapes.medium)
+      .backgroundColor(bg);
   }
 
-  // ── EmptyToday (Kotlin: EmptyToday composable) ──
+  /** 作息冲突横幅 — 对齐 Android PeriodConflictBanner (errorContainer 底; 只提示, 不自动改原始时间) */
+  @Builder PeriodConflictBanner() {
+    Row({ space: 10 }) {
+      Image($r('app.media.ic_notifications'))
+        .width(20).height(20)
+        .fillColor(colors(this.isDark).onErrorContainer);
+      Text($r('app.string.period_conflict_detected_banner', this.periodConflictMessage))
+        .fontSize(SleepyTypography.bodySmall.fontSize).lineHeight(SleepyTypography.bodySmall.lineHeight)
+        .fontColor(colors(this.isDark).onErrorContainer)
+        .layoutWeight(1);
+    }
+    .width('100%')
+    .padding(14)
+    .borderRadius(SleepyShapes.large)
+    .backgroundColor(colors(this.isDark).errorContainer);
+  }
+
+  /** 无课空态 — 对齐 Android EmptyToday (学期外仅显示学期状态; 学期内显示今日无课) */
   @Builder EmptyToday() {
     Column({ space: 12 }) {
-      SymbolGlyph($r('sys.symbol.clock'))
-        .fontSize(48)
-        .fontColor([colors(this.isDark).onSurfaceVariant]);
-      Text($r('app.string.schedule_no_course_today'))
-        .fontSize(16).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
-      Text($r('app.string.today_no_course'))
-        .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+      Image($r('app.media.ic_schedule')).width(48).height(48).fillColor(colors(this.isDark).onSurfaceVariant);
+      if (this.weekStatus === SemesterStatus.BEFORE_START) {
+        Text($r('app.string.semester_not_started'))
+          .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
+          .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
+        Text($r('app.string.today_semester_out_hint'))
+          .fontSize(SleepyTypography.bodyMedium.fontSize).lineHeight(SleepyTypography.bodyMedium.lineHeight)
+          .fontColor(colors(this.isDark).onSurfaceVariant);
+      } else if (this.weekStatus === SemesterStatus.AFTER_END) {
+        Text($r('app.string.semester_ended'))
+          .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
+          .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
+        Text($r('app.string.today_semester_out_hint'))
+          .fontSize(SleepyTypography.bodyMedium.fontSize).lineHeight(SleepyTypography.bodyMedium.lineHeight)
+          .fontColor(colors(this.isDark).onSurfaceVariant);
+      } else {
+        Text($r('app.string.schedule_no_course_today'))
+          .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
+          .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
+        Text($r('app.string.today_no_course'))
+          .fontSize(SleepyTypography.bodyMedium.fontSize).lineHeight(SleepyTypography.bodyMedium.lineHeight)
+          .fontColor(colors(this.isDark).onSurfaceVariant);
+      }
     }
-    .width('90%').padding(32).borderRadius(20)
-    .backgroundColor(colors(this.isDark).surfaceContainer)
-    .justifyContent(FlexAlign.Center);
+    .width('100%')
+    .padding(32)
+    .alignItems(HorizontalAlign.Center)
+    .borderRadius(SleepyShapes.large)
+    .backgroundColor(colors(this.isDark).surfaceContainer);
   }
 
   private courseDisplayTime(course: CourseEntity): string {
@@ -361,38 +536,43 @@ export struct TodayPage {
     return textColorOnHex(this.courseBg(course), this.isDark, colors(this.isDark).onSurface);
   }
 
-  // ── TodayCourseCard (Kotlin: TodayCourseCard composable) ──
+  /** 课程卡 — 对齐 Android TodayCourseCard: 76vp 时间槽 + 课名(最多两行) + 教师·教室 */
   @Builder TodayCourseCard(course: CourseEntity) {
     Row({ space: 12 }) {
-      // 时间槽 — 固定宽度 76vp
       Column() {
         Text(course.shortNodeString())
-          .fontSize(16).fontWeight(FontWeight.Bold).fontColor(this.courseFg(course));
+          .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
+          .fontWeight(FontWeight.Bold).fontColor(this.courseFg(course));
         if (this.courseDisplayTime(course).length > 0) {
           Text(this.courseDisplayTime(course))
-            .fontSize(11).fontColor(this.courseFg(course)).opacity(0.72)
+            .fontSize(SleepyTypography.labelSmall.fontSize).lineHeight(SleepyTypography.labelSmall.lineHeight)
+            .fontWeight(FontWeight.Medium).fontColor(this.courseFg(course)).opacity(0.8)
             .maxLines(1);
         }
       }.width(76).alignItems(HorizontalAlign.Start);
 
-      // 课程信息
       Column() {
         Text(course.courseName)
-          .fontSize(16).fontWeight(FontWeight.Medium).fontColor(this.courseFg(course))
+          .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
+          .fontWeight(600).fontColor(this.courseFg(course))
           .maxLines(2);
         if (course.teacher.length > 0 || course.room.length > 0) {
           Text(course.teacher.length > 0 && course.room.length > 0
             ? `${course.teacher} · ${course.room}`
             : course.teacher.length > 0 ? course.teacher : course.room)
-            .fontSize(12).fontColor(this.courseFg(course)).opacity(0.72)
+            .fontSize(SleepyTypography.bodySmall.fontSize).lineHeight(SleepyTypography.bodySmall.lineHeight)
+            .fontColor(this.courseFg(course)).opacity(0.8)
             .margin({ top: 4 });
         }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start);
     }
-    .width('90%').padding(12).borderRadius(16)
+    .width('100%')
+    .padding(12)
+    .alignItems(VerticalAlign.Top)
+    .borderRadius(SleepyShapes.large)
     .backgroundColor(this.courseBg(course))
     .onClick(() => {
-      router.pushUrl({ url: 'pages/AddCoursePage', params: { editingCourseId: course.id, tableId: course.tableId } });
+      this.detailCourse = course;
     });
   }
 }

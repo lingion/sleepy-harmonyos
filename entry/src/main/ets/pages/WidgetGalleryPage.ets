@@ -1,366 +1,133 @@
-/**
- * WidgetGalleryPage — 小组件画廊 (移植 Android WidgetGalleryScreen)
- *
- * Android 真源: ui/screen/widget/WidgetGalleryScreen.kt + widget/WidgetGalleryData.kt
- * Android 端点击卡片即 requestPinAppWidget 发起系统添加确认, 预览是静态图。
- *
- * 鸿蒙端平台差异 (如实记录, 前两条编译实测):
- * 1. 程序化加卡不可行: formProvider 只有 updateForm / setFormNextRefreshTime /
- *    getFormsInfo / openFormManager, 没有 publishForm / requestPin。
- *    画廊页 = 预览 + 添加方式指引 + 打开系统小组件管理 (同 WidgetSettingsPage 先例)。
- * 2. 预览用真组件但只能"点选即预览": 卡片 struct 的数据全部走 @LocalStorageProp,
- *    本 SDK 编译器 (a) 拒绝给子组件传独立 LocalStorage 实例 (Child({ localStorage: ... })
- *    报 "localStorage does not exist in type"), (b) 禁止父组件初始化 @LocalStorageProp
- *    ("cannot be initialized here (forbidden to specify)")。四种卡片的数据键有重叠
- *    而 daysJson 三种形状互斥, 无法同屏各自正确渲染, 所以采用
- *    "点选变体 → 重写 page 级存储 → 挂载对应真 struct": 每个变体都能看到
- *    真组件真数据预览, 只是同屏一个。这是编译器双重限制下的最大保真方案。
- * 3. Android 预览是静态图; 这里是活组件, 渲染代码与桌面卡片同一份。
- *
- * 示例数据形状对照 (与 ScheduleWidget.ets 下发的 FormBindingPayload 同构):
- *   Today    卡: coursesJson + scheme* 独立键
- *   WeekGrid 卡: daysJson[{dow,isToday,dayName,dateStr,courseCount,coursesJson}] + slotsJson + schemeJson + 几何键
- *   WeekList 卡: daysJson[{dayOfWeek,dayLabel,isToday,courseCount,coursesJson}] + schemeJson
- *   TwoDay   卡: daysJson[{title,dayLabel,isToday,isTomorrow,dayOfWeek,courses}] + schemeJson
- */
-
 import { router, promptAction } from '@kit.ArkUI';
 import { Want } from '@kit.AbilityKit';
 import { formProvider } from '@kit.FormKit';
-import { BusinessError } from '@kit.BasicServicesKit';
 import { AppPrefs } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
-import {
-  FORM_BUNDLE_NAME,
-  TodayWidgetCard,
-  WeekGridWidgetCard,
-  WeekListWidgetCard,
-  TwoDayWidgetCard
-} from '../widgets/WidgetCards';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+import { SettingsLayout } from '../components/SettingsLayout';
+import { SLEEPY_PRESS_SCALE, sleepyThumbSpring } from '../components/SleepyMotion';
 
-// ── 预览变体标识 ──
+const GALLERY_COLUMNS: number = 2;
 
-const KIND_TODAY: string = 'today';
-const KIND_WEEK_GRID_44: string = 'weekgrid44';
-const KIND_WEEK_GRID_24: string = 'weekgrid24';
-const KIND_TWO_DAY: string = 'twoday';
-const KIND_WEEK_LIST: string = 'weeklist';
+class GalleryVariant {
+  key: string;
+  title: Resource;
+  preview: Resource;
+  widthDp: number;
+  heightDp: number;
 
-// ── 示例数据 (与 ScheduleWidget.ets 下发的 FormBindingPayload 同构) ──
-
-/** 示例周次中今天是周几 (1=周一) */
-const SAMPLE_TODAY_DOW: number = 1;
-
-/** 星期名, 对齐 ScheduleWidget 的 localizedDay */
-const SAMPLE_DAY_NAMES: string[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-
-/** 示例日期标签, 静态示例不跟随真实日历 */
-const SAMPLE_DATE_LABELS: string[] = ['11/30', '12/1', '12/2', '12/3', '12/4', '12/5', '12/6'];
-
-/** 示例课程底色, 浅色系, isDarkOn=0 文字自动用深色 */
-const SAMPLE_COLORS: string[] = ['#D0BCFF', '#C2E7FF', '#FFD8E4', '#C4EED0', '#FCE9A8'];
-
-/** 通用示例课程条目, 覆盖四种卡片解析所需的全部字段 */
-class GalleryCourseSample {
-  id: number = 0;
-  courseName: string = '';
-  alias: string = '';
-  room: string = '';
-  startNode: number = 0;
-  step: number = 2;
-  timeStr: string = '';
-  bgColor: string = '';
-  isDarkOn: number = 0;
-  day: number = 0;
-}
-
-/** WeekGrid 卡 daysJson 元素 */
-class GalleryWeekGridDay {
-  dow: number = 0;
-  isToday: number = 0;
-  dayName: string = '';
-  dateStr: string = '';
-  courseCount: number = 0;
-  coursesJson: string = '[]';
-}
-
-/** WeekList 卡 daysJson 元素 */
-class GalleryWeekListDay {
-  dayOfWeek: number = 0;
-  dayLabel: string = '';
-  isToday: number = 0;
-  courseCount: number = 0;
-  coursesJson: string = '[]';
-}
-
-/** TwoDay 卡 daysJson 元素 */
-class GalleryTwoDaySection {
-  title: string = '';
-  dayLabel: string = '';
-  isToday: number = 0;
-  isTomorrow: number = 0;
-  dayOfWeek: number = 0;
-  courses: GalleryCourseSample[] = [];
-}
-
-/** WeekGrid 卡 slotsJson 元素 */
-class GallerySlotSample {
-  node: number = 0;
-  start: string = '';
-  period: number = 0;
-}
-
-/** 示例课程池: [课名, 教室, 开始节次, 步长, 颜色序号] */
-const SAMPLE_WEEK: string[][] = [
-  ['高等数学', 'A101', '1', '2', '0'],
-  ['大学英语', 'B203', '3', '2', '1'],
-  ['数据结构', 'C305', '5', '2', '2'],
-  ['体育', '田径场', '7', '2', '3'],
-  ['线性代数', 'D406', '2', '2', '4'],
-  ['操作系统', 'E107', '5', '2', '1'],
-  ['概率论', 'A202', '3', '2', '0'],
-  ['软件工程', 'B105', '6', '2', '2']
-];
-
-/** 每天课程排布: dow(1..7) 对应 SAMPLE_WEEK 下标 */
-const SAMPLE_DAY_PLAN: number[][] = [
-  [0, 1, 2],
-  [3, 1],
-  [0, 4],
-  [2, 5, 1],
-  [0, 3],
-  [],
-  []
-];
-
-/** 组一门示例课 */
-function makeSampleCourse(weekIdx: number, dow: number, withTime: boolean): GalleryCourseSample {
-  const plan: string[] = SAMPLE_WEEK[weekIdx];
-  const c = new GalleryCourseSample();
-  c.id = weekIdx * 10 + dow;
-  c.courseName = plan[0];
-  c.room = plan[1];
-  const startNode: number = Number(plan[2]);
-  c.startNode = startNode;
-  c.step = Number(plan[3]);
-  c.bgColor = SAMPLE_COLORS[Number(plan[4])];
-  c.day = dow;
-  if (withTime) {
-    c.timeStr = '第' + startNode + '节';
+  constructor(key: string, title: Resource, preview: Resource, widthDp: number, heightDp: number) {
+    this.key = key;
+    this.title = title;
+    this.preview = preview;
+    this.widthDp = widthDp;
+    this.heightDp = heightDp;
   }
-  return c;
 }
 
-/** 组今天全部课的 coursesJson */
-function buildTodayCoursesJson(): string {
-  const plan: number[] = SAMPLE_DAY_PLAN[SAMPLE_TODAY_DOW - 1];
-  const courses: GalleryCourseSample[] = [];
-  for (const idx of plan) {
-    courses.push(makeSampleCourse(idx, SAMPLE_TODAY_DOW, true));
+class FormManagerWant {
+  bundleName: string = 'com.lingion.sleepy';
+}
+
+class GalleryGroup {
+  key: string;
+  title: Resource;
+  variants: GalleryVariant[];
+  isMultiSize: boolean;
+
+  constructor(key: string, title: Resource, variants: GalleryVariant[]) {
+    this.key = key;
+    this.title = title;
+    this.variants = variants;
+    this.isMultiSize = variants.length > 1;
   }
-  return JSON.stringify(courses);
 }
 
-/** 组 WeekGrid 一天的 daysJson 元素 */
-function buildWeekGridDay(dow: number): GalleryWeekGridDay {
-  const d = new GalleryWeekGridDay();
-  d.dow = dow;
-  d.isToday = dow === SAMPLE_TODAY_DOW ? 1 : 0;
-  d.dayName = SAMPLE_DAY_NAMES[dow - 1];
-  d.dateStr = SAMPLE_DATE_LABELS[dow - 1];
-  const plan: number[] = SAMPLE_DAY_PLAN[dow - 1];
-  const courses: GalleryCourseSample[] = [];
-  for (const idx of plan) {
-    courses.push(makeSampleCourse(idx, dow, false));
+class GalleryPair {
+  first: GalleryVariant;
+  second: GalleryVariant | null;
+  firstRatio: number;
+  secondRatio: number;
+
+  constructor(first: GalleryVariant, second: GalleryVariant | null, firstRatio: number, secondRatio: number) {
+    this.first = first;
+    this.second = second;
+    this.firstRatio = firstRatio;
+    this.secondRatio = secondRatio;
   }
-  d.courseCount = courses.length;
-  d.coursesJson = JSON.stringify(courses);
-  return d;
 }
 
-/** 组 WeekGrid 卡 7 天的 daysJson */
-function buildWeekGridDaysJson(): string {
-  const days: GalleryWeekGridDay[] = [];
-  for (let dow = 1; dow <= 7; dow++) {
-    days.push(buildWeekGridDay(dow));
+function dominantRatio(variants: GalleryVariant[]): number {
+  let leader: GalleryVariant = variants[0];
+  for (const variant of variants) {
+    if (variant.widthDp * variant.heightDp > leader.widthDp * leader.heightDp) {
+      leader = variant;
+    }
   }
-  return JSON.stringify(days);
+  return leader.widthDp / leader.heightDp;
 }
 
-/** 组 WeekList 一天的 daysJson 元素 */
-function buildWeekListDay(dow: number): GalleryWeekListDay {
-  const d = new GalleryWeekListDay();
-  d.dayOfWeek = dow;
-  d.dayLabel = SAMPLE_DAY_NAMES[dow - 1];
-  d.isToday = dow === SAMPLE_TODAY_DOW ? 1 : 0;
-  const plan: number[] = SAMPLE_DAY_PLAN[dow - 1];
-  d.courseCount = plan.length;
-  const courses: GalleryCourseSample[] = [];
-  for (const idx of plan) {
-    courses.push(makeSampleCourse(idx, dow, false));
+function elementRatios(variants: GalleryVariant[]): number[] {
+  const ratios: number[] = [];
+  for (let index = 0; index < variants.length; index++) {
+    const rowStart: number = Math.floor(index / GALLERY_COLUMNS) * GALLERY_COLUMNS;
+    ratios.push(dominantRatio(variants.slice(rowStart, rowStart + GALLERY_COLUMNS)));
   }
-  d.coursesJson = JSON.stringify(courses);
-  return d;
+  return ratios;
 }
 
-/** 组 WeekList 卡 7 天的 daysJson */
-function buildWeekListDaysJson(): string {
-  const days: GalleryWeekListDay[] = [];
-  for (let dow = 1; dow <= 7; dow++) {
-    days.push(buildWeekListDay(dow));
+function pairVariants(variants: GalleryVariant[]): GalleryPair[] {
+  const pairs: GalleryPair[] = [];
+  const ratios: number[] = elementRatios(variants);
+  for (let index = 0; index < variants.length; index += GALLERY_COLUMNS) {
+    const row: GalleryVariant[] = variants.slice(index, index + GALLERY_COLUMNS);
+    const secondRatio: number = row.length > 1 ? ratios[index + 1] : ratios[index];
+    pairs.push(new GalleryPair(row[0], row.length > 1 ? row[1] : null, ratios[index], secondRatio));
   }
-  return JSON.stringify(days);
+  return pairs;
 }
 
-/** 组 TwoDay 卡的 daysJson (今天 + 明天) */
-function buildTwoDayJson(): string {
-  const sections: GalleryTwoDaySection[] = [];
-  const todayPlan: number[] = SAMPLE_DAY_PLAN[SAMPLE_TODAY_DOW - 1];
-  const today = new GalleryTwoDaySection();
-  today.title = '今天';
-  today.dayLabel = SAMPLE_DATE_LABELS[SAMPLE_TODAY_DOW - 1] + ' ' + SAMPLE_DAY_NAMES[SAMPLE_TODAY_DOW - 1];
-  today.isToday = 1;
-  today.isTomorrow = 0;
-  today.dayOfWeek = SAMPLE_TODAY_DOW;
-  for (const idx of todayPlan) {
-    today.courses.push(makeSampleCourse(idx, SAMPLE_TODAY_DOW, true));
-  }
-  sections.push(today);
-
-  const tomorrowDow: number = SAMPLE_TODAY_DOW >= 7 ? 1 : SAMPLE_TODAY_DOW + 1;
-  const tomorrowPlan: number[] = SAMPLE_DAY_PLAN[tomorrowDow - 1];
-  const tomorrow = new GalleryTwoDaySection();
-  tomorrow.title = '明天';
-  tomorrow.dayLabel = SAMPLE_DATE_LABELS[tomorrowDow - 1] + ' ' + SAMPLE_DAY_NAMES[tomorrowDow - 1];
-  tomorrow.isToday = 0;
-  tomorrow.isTomorrow = 1;
-  tomorrow.dayOfWeek = tomorrowDow;
-  for (const idx of tomorrowPlan) {
-    tomorrow.courses.push(makeSampleCourse(idx, tomorrowDow, true));
-  }
-  sections.push(tomorrow);
-  return JSON.stringify(sections);
-}
-
-/** 组 12 节的 slotsJson */
-function buildSlotsJson(): string {
-  const slots: GallerySlotSample[] = [];
-  const starts: string[] = ['08:00', '08:55', '09:50', '10:45', '11:35', '12:20',
-    '14:00', '14:55', '15:50', '16:45', '17:35', '19:00'];
-  for (let i = 0; i < 12; i++) {
-    const s = new GallerySlotSample();
-    s.node = i + 1;
-    s.start = starts[i];
-    s.period = i + 1;
-    slots.push(s);
-  }
-  return JSON.stringify(slots);
-}
-
-/** 组 schemeJson (浅色 Material 3 默认, 与卡片 struct 兜底一致) */
-function buildSchemeJson(): string {
-  const scheme: Record<string, string> = {
-    'bg': '#FDFCFF',
-    'surface': '#FFFBFE',
-    'primary': '#6750A4',
-    'onSurface': '#1C1B1F',
-    'onSurfaceVariant': '#79747E',
-    'surfaceContainer': '#F3EDF7',
-    'surfaceVariant': '#E7E0EC',
-    'primaryContainer': '#EADDFF',
-    'onPrimaryContainer': '#1C1B1F'
-  };
-  return JSON.stringify(scheme);
-}
-
-// ── page 级预览存储 (@Entry(previewStorage) 注入, 整页共享) ──
-
-/** 共享基础键: 四种卡片都读 */
-function withCommonProps(props: Record<string, Object>): Record<string, Object> {
-  props['loading'] = 0;
-  props['hasTable'] = 1;
-  props['isDark'] = 0;
-  props['useAlias'] = 0;
-  return props;
-}
-
-/** TodayWidgetCard (2×2) 的预览数据 */
-function buildTodayProps(): Record<string, Object> {
-  const props: Record<string, Object> = {
-    'date': '2026-11-30',
-    'dayName': SAMPLE_DAY_NAMES[SAMPLE_TODAY_DOW - 1],
-    'dateLabel': SAMPLE_DATE_LABELS[SAMPLE_TODAY_DOW - 1],
-    'coursesJson': buildTodayCoursesJson(),
-    'schemeBg': '#FDFCFF',
-    'schemePrimary': '#6750A4',
-    'schemeOnSurface': '#1C1B1F',
-    'schemeOnSurfaceVariant': '#79747E',
-    'schemePrimaryContainer': '#EADDFF',
-    'schemeOnPrimaryContainer': '#1C1B1F',
-    'schemeSurfaceContainer': '#F3EDF7',
-    'schemeSurfaceVariant': '#E7E0EC'
-  };
-  return withCommonProps(props);
-}
-
-/** WeekGridWidgetCard (4×4 或 2×4) 的预览数据, wide=true 用压缩几何适配竖长框 */
-function buildWeekGridProps(wide: boolean): Record<string, Object> {
-  const props: Record<string, Object> = {
-    'maxNode': 12,
-    'dayCount': 7,
-    'wDp': wide ? 168 : 320,
-    'hDp': wide ? 336 : 280,
-    'dayW': wide ? 15 : 36,
-    'slotH': wide ? 18 : 20,
-    'perNodeHeight': wide ? 36 : 40,
-    'headerH': wide ? 40 : 56,
-    'timeW': wide ? 24 : 40,
-    'outerPad': 6,
-    'daysJson': buildWeekGridDaysJson(),
-    'slotsJson': buildSlotsJson(),
-    'schemeJson': buildSchemeJson()
-  };
-  return withCommonProps(props);
-}
-
-/** TwoDayWidgetCard (2×4) 的预览数据 */
-function buildTwoDayProps(): Record<string, Object> {
-  const props: Record<string, Object> = {
-    'daysJson': buildTwoDayJson(),
-    'schemeJson': buildSchemeJson()
-  };
-  return withCommonProps(props);
-}
-
-/** WeekListWidgetCard (4×4) 的预览数据 */
-function buildWeekListProps(): Record<string, Object> {
-  const props: Record<string, Object> = {
-    'showSeparator': 0,
-    'daysJson': buildWeekListDaysJson(),
-    'schemeJson': buildSchemeJson()
-  };
-  return withCommonProps(props);
-}
-
-/** 预取 Today 数据, 页面首帧即有真数据 */
-const previewStorage: LocalStorage = new LocalStorage(buildTodayProps());
-
-// ── 页面 ──
-
-/**
- * 添加小组件画廊页 — 对齐 Android WidgetGalleryScreen:
- * 列出 form_config.json 已注册的 4 卡共 5 个尺寸变体; 点选任一变体,
- * 上方预览区用对应真卡片 struct + 示例数据渲染; 每个变体带
- * 添加方式说明与"打开系统小组件管理"真实按钮。
- */
-@Entry(previewStorage)
+@Entry
 @Component
 struct WidgetGalleryPage {
+  @State scrollY: number = 0;
+  private scroller: Scroller = new Scroller();
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
-  @State selectedKey: string = KIND_TODAY;
-  @State previewWidth: number = 168;
-  @State previewAspect: number = 1;
+  @State expandedGroupKey: string = '';
+  /** 全局互斥按压态 — Android WidgetGalleryScreen.activePressedCardKey: 同一时刻只允许一张卡按压 */
+  @State pressedCardKey: string = '';
+  /** 变体卡 pin 后 2s 冷却 (Android cooling: receiverClass 名 → 冷却中, 防连点) */
+  @State coolingKeys: string[] = [];
+  private sawPageHidden: boolean = false;
+
+  private readonly groups: GalleryGroup[] = [
+    new GalleryGroup('weekgrid', $r('app.string.widget_week_grid_label'), [
+      new GalleryVariant('weekgrid44', $r('app.string.widget_week_grid_label'), $r('app.media.widget_preview_weekgrid'), 300, 250),
+      new GalleryVariant('weekgrid42v', $r('app.string.widget_week_grid_vertical_label'), $r('app.media.widget_preview_weekgrid_vertical'), 300, 160),
+      new GalleryVariant('weekgrid42h', $r('app.string.widget_week_grid_horizontal_label'), $r('app.media.widget_preview_weekgrid_horizontal'), 300, 160),
+      new GalleryVariant('weekgrid22', $r('app.string.widget_week_grid_small_label'), $r('app.media.widget_preview_weekgrid_small'), 110, 110)
+    ]),
+    new GalleryGroup('today', $r('app.string.widget_today_label'), [
+      new GalleryVariant('today44', $r('app.string.widget_today_label'), $r('app.media.widget_preview_today'), 300, 250),
+      new GalleryVariant('today42', $r('app.string.widget_today_wide_label'), $r('app.media.widget_preview_today_wide'), 300, 160),
+      new GalleryVariant('today22', $r('app.string.widget_today_small_label'), $r('app.media.widget_preview_today_small'), 110, 110)
+    ]),
+    new GalleryGroup('weeklist', $r('app.string.widget_week_list_label'), [
+      new GalleryVariant('weeklist44', $r('app.string.widget_week_list_label'), $r('app.media.widget_preview_weeklist'), 300, 250),
+      new GalleryVariant('weeklist42', $r('app.string.widget_week_list_wide_label'), $r('app.media.widget_preview_weeklist_wide'), 300, 160),
+      new GalleryVariant('weeklist22', $r('app.string.widget_week_list_small_label'), $r('app.media.widget_preview_weeklist_small'), 110, 110)
+    ]),
+    new GalleryGroup('weekview', $r('app.string.widget_week_view_label'), [
+      new GalleryVariant('weekview44', $r('app.string.widget_week_view_label'), $r('app.media.widget_preview_weekview'), 300, 250),
+      new GalleryVariant('weekview22', $r('app.string.widget_week_view_small_label'), $r('app.media.widget_preview_weekview_small'), 110, 110)
+    ]),
+    new GalleryGroup('twoday', $r('app.string.widget_twoday_label'), [
+      new GalleryVariant('twoday44', $r('app.string.widget_twoday_label'), $r('app.media.widget_preview_twoday'), 300, 250),
+      new GalleryVariant('twoday42', $r('app.string.widget_twoday_wide_label'), $r('app.media.widget_preview_twoday_wide'), 300, 160),
+      new GalleryVariant('twoday22', $r('app.string.widget_twoday_small_label'), $r('app.media.widget_preview_twoday_small'), 110, 110)
+    ])
+  ];
 
   async aboutToAppear(): Promise<void> {
     await AppPrefs.init(getContext(this));
@@ -368,158 +135,304 @@ struct WidgetGalleryPage {
     SleepyThemeContext.fromPrefs(AppPrefs.isDarkMode(), AppPrefs.getThemeKey());
   }
 
-  /** 打开系统小组件管理 — 鸿蒙端加卡片的唯一真实入口 (同 WidgetSettingsPage 先例) */
-  private openFormManager(): void {
-    try {
-      const want: Want = { bundleName: FORM_BUNDLE_NAME };
-      formProvider.openFormManager(want);
-    } catch (e) {
-      const err = e as BusinessError;
-      console.error('WidgetGalleryPage: openFormManager failed code=' + err.code + ' msg=' + err.message);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_widget_manage_unsupported')) });
+  onPageHide(): void {
+    // Android ON_PAUSE/ON_STOP: 释放按压态并记账 (冷却保留到回页)
+    this.sawPageHidden = true;
+    this.pressedCardKey = '';
+  }
+
+  onPageShow(): void {
+    // Android ON_RESUME: 经历过离页 → 清冷却
+    this.pressedCardKey = '';
+    if (this.sawPageHidden) {
+      this.sawPageHidden = false;
+      this.coolingKeys = [];
     }
   }
 
-  /** 返回上一页 */
+  aboutToDisappear(): void {
+    for (const timer of this.coolingTimers) { clearTimeout(timer); }
+    this.coolingTimers = [];
+  }
+
+  private coolingTimers: number[] = [];
+
+  private beginCardPress(cardKey: string): void {
+    if (this.pressedCardKey !== '' && this.pressedCardKey !== cardKey) { return; }
+    this.pressedCardKey = cardKey;
+  }
+
+  private endCardPress(cardKey: string): void {
+    if (this.pressedCardKey === cardKey) { this.pressedCardKey = ''; }
+  }
+
+  private isCooling(key: string): boolean {
+    return this.coolingKeys.indexOf(key) >= 0;
+  }
+
+  private pinVariant(variant: GalleryVariant): void {
+    if (this.isCooling(variant.key)) { return; }
+    this.pressedCardKey = '';
+    this.coolingKeys = this.coolingKeys.concat([variant.key]);
+    this.openFormManager();
+    const timer: number = setTimeout((): void => {
+      this.coolingKeys = this.coolingKeys.filter((key: string): boolean => key !== variant.key);
+      this.coolingTimers = this.coolingTimers.filter((tid: number): boolean => tid !== timer);
+    }, 2000);
+    this.coolingTimers.push(timer);
+  }
+
   private goBack(): void {
     router.back();
   }
 
-  /** 把一份预览数据写进 page 存储, 卡片 @LocalStorageProp 单向同步跟随 */
-  private applyProps(props: Record<string, Object>): void {
-    const keys: string[] = Object.keys(props);
-    for (let i = 0; i < keys.length; i++) {
-      previewStorage.setOrCreate(keys[i], props[keys[i]]);
+  private baseName(group: GalleryGroup): string {
+    return getContext(this).resourceManager.getStringSync(group.title).split(' · ')[0];
+  }
+
+  private openFormManager(): void {
+    try {
+      const want: Want = new FormManagerWant() as Want;
+      formProvider.openFormManager(want);
+    } catch (e) {
+      promptAction.showToast({
+        message: getContext(this).resourceManager.getStringSync($r('app.string.widget_add_unsupported_hint'))
+      });
     }
   }
 
-  /** 点选变体: 重写存储 + 切预览框尺寸比例 */
-  private selectVariant(kind: string, width: number, aspect: number): void {
-    if (kind === KIND_TODAY) {
-      this.applyProps(buildTodayProps());
-    } else if (kind === KIND_WEEK_GRID_44) {
-      this.applyProps(buildWeekGridProps(false));
-    } else if (kind === KIND_WEEK_GRID_24) {
-      this.applyProps(buildWeekGridProps(true));
-    } else if (kind === KIND_TWO_DAY) {
-      this.applyProps(buildTwoDayProps());
-    } else if (kind === KIND_WEEK_LIST) {
-      this.applyProps(buildWeekListProps());
+  private displayName(group: GalleryGroup): string {
+    const base: string = this.baseName(group);
+    return group.isMultiSize
+      ? getContext(this).resourceManager.getStringSync($r('app.string.widget_multi_size_suffix')).replace('%1$s', base)
+      : base;
+  }
+
+  private primaryPairs(): GalleryPair[] {
+    return pairVariants(this.groups.map((group: GalleryGroup): GalleryVariant => group.variants[0]));
+  }
+
+  private expandedGroups(): GalleryGroup[] {
+    const expanded: GalleryGroup[] = this.groups.filter((group: GalleryGroup): boolean => group.key === this.expandedGroupKey);
+    return expanded.length > 0 ? [expanded[0]] : [];
+  }
+
+  private collapsedBefore(): GalleryGroup[] {
+    const before: GalleryGroup[] = [];
+    for (const group of this.groups) {
+      if (group.key === this.expandedGroupKey) break;
+      before.push(group);
     }
-    this.previewWidth = width;
-    this.previewAspect = aspect;
-    this.selectedKey = kind;
+    return before;
+  }
+
+  private collapsedAfter(): GalleryGroup[] {
+    const after: GalleryGroup[] = [];
+    let found: boolean = false;
+    for (const group of this.groups) {
+      if (found) after.push(group);
+      if (group.key === this.expandedGroupKey) found = true;
+    }
+    return after;
+  }
+
+  private groupPairs(groups: GalleryGroup[]): GalleryPair[] {
+    const ratios: number[] = elementRatios(this.groups.map((group: GalleryGroup): GalleryVariant => group.variants[0]));
+    const pairs: GalleryPair[] = [];
+    for (let index = 0; index < groups.length; index += GALLERY_COLUMNS) {
+      const row: GalleryGroup[] = groups.slice(index, index + GALLERY_COLUMNS);
+      const firstRatio: number = ratios[this.groups.indexOf(row[0])];
+      const secondRatio: number = row.length > 1 ? ratios[this.groups.indexOf(row[1])] : firstRatio;
+      pairs.push(new GalleryPair(row[0].variants[0], row.length > 1 ? row[1].variants[0] : null, firstRatio, secondRatio));
+    }
+    return pairs;
   }
 
   build() {
     Column() {
-      Row() {
-        Image($r('sys.symbol.chevron_left'))
-          .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-          .onClick(() => { this.goBack(); });
-        Text($r('app.string.widget_gallery_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 });
-      }.width('100%').padding(16);
-
-      Scroll() {
-        Column({ space: 16 }) {
-          Text($r('app.string.pg_gallery_intro'))
-            .fontSize(12)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .width('100%')
-            .padding({ left: 4, right: 4 });
-
-          this.PreviewStage();
-
-          this.VariantRow(KIND_TODAY, $r('app.string.pg_form_today'), '2×2', 168, 1,
-            $r('app.string.pg_variant_desc_today'));
-          this.VariantRow(KIND_WEEK_GRID_44, $r('app.string.view_full'), '4×4', 320, 1,
-            $r('app.string.pg_variant_desc_grid44'));
-          this.VariantRow(KIND_WEEK_GRID_24, $r('app.string.view_full'), '2×4', 168, 0.5,
-            $r('app.string.pg_variant_desc_grid24'));
-          this.VariantRow(KIND_TWO_DAY, $r('app.string.pg_today_tomorrow'), '2×4', 168, 0.5,
-            $r('app.string.pg_variant_desc_twoday'));
-          this.VariantRow(KIND_WEEK_LIST, $r('app.string.pg_week_list'), '4×4', 320, 1,
-            $r('app.string.pg_variant_desc_weeklist'));
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, bottom: 32 })
-        .alignItems(HorizontalAlign.Center);
-      }
-      .layoutWeight(1)
-      .scrollBar(BarState.Off);
+      SleepySubpageScaffold({
+        title: $r('app.string.widget_gallery_title'),
+        onBack: (): void => { this.goBack(); },
+        contentOffsetY: this.scrollY,
+        content: (): void => { this.PageBody(); }
+      })
     }
     .width('100%').height('100%')
     .backgroundColor(colors(this.isDark).background);
   }
 
-  /** 预览区: 按当前选中变体挂载对应真卡片 struct */
   @Builder
-  PreviewStage() {
+  PageBody() {
     Column() {
-      Column() {
-        if (this.selectedKey === KIND_TODAY) {
-          TodayWidgetCard()
-        } else if (this.selectedKey === KIND_WEEK_GRID_44 || this.selectedKey === KIND_WEEK_GRID_24) {
-          WeekGridWidgetCard()
-        } else if (this.selectedKey === KIND_TWO_DAY) {
-          TwoDayWidgetCard()
-        } else if (this.selectedKey === KIND_WEEK_LIST) {
-          WeekListWidgetCard()
+      Scroll(this.scroller) {
+        Column({ space: 12 }) {
+          ForEach(this.groupPairs(this.collapsedBefore()), (pair: GalleryPair) => {
+            this.CollapsedRow(pair);
+          }, (pair: GalleryPair) => `before_${pair.first.key}_${this.expandedGroupKey}`)
+
+          if (this.expandedGroups().length > 0) {
+            this.ExpandedGroup(this.expandedGroups()[0]);
+          }
+
+          ForEach(this.groupPairs(this.collapsedAfter()), (pair: GalleryPair) => {
+            this.CollapsedRow(pair);
+          }, (pair: GalleryPair) => `after_${pair.first.key}_${this.expandedGroupKey}`)
         }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+        .alignItems(HorizontalAlign.Center);
       }
-      .width(this.previewWidth)
-      .aspectRatio(this.previewAspect)
-      .clip(true)
-      .borderRadius(20)
-      .hitTestBehavior(HitTestMode.Block)
-      .backgroundColor(colors(this.isDark).surfaceContainer);
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+      .onDidScroll((): void => {
+        this.scrollY = this.scroller.currentOffset().yOffset;
+      });
     }
-    .width('100%')
-    .alignItems(HorizontalAlign.Center)
+    .width('100%').height('100%');
   }
 
-  /** 变体行: 名称+尺寸, 点选预览; 附添加方式说明与真实按钮 */
   @Builder
-  VariantRow(kind: string, title: Resource, dim: string, width: number, aspect: number, hint: ResourceStr) {
-    Column({ space: 8 }) {
-      Row() {
-        Column() {
-          Text(getContext(this).resourceManager.getStringSync(title) + ' · ' + dim)
-            .fontSize(15)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.selectedKey === kind ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface);
-          Text(hint)
-            .fontSize(12)
-            .fontColor(this.selectedKey === kind ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
-            .margin({ top: 2 });
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-
-        if (this.selectedKey === kind) {
-          Text($r('app.string.pg_previewing'))
-            .fontSize(11)
-            .fontColor(colors(this.isDark).onPrimary)
-            .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(10)
-            .padding({ left: 8, right: 8, top: 2, bottom: 2 });
-        }
+  CollapsedRow(pair: GalleryPair) {
+    Row({ space: 12 }) {
+      this.CollapsedGroupCard(pair.first, pair.firstRatio);
+      if (pair.second !== null && pair.second !== undefined) {
+        this.CollapsedGroupCard(pair.second, pair.secondRatio);
+      } else {
+        Column().layoutWeight(1);
       }
-      .width('100%')
-      .padding(12)
-      .borderRadius(20)
-      .backgroundColor(this.selectedKey === kind ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
-      .onClick(() => { this.selectVariant(kind, width, aspect); });
-
-      Button($r('app.string.pg_open_widget_manage'))
-        .fontSize(13)
-        .fontColor(colors(this.isDark).onSecondaryContainer)
-        .backgroundColor(colors(this.isDark).secondaryContainer)
-        .borderRadius(14)
-        .width('100%')
-        .onClick(() => { this.openFormManager(); });
     }
     .width('100%')
+    .alignItems(VerticalAlign.Top)
+  }
+
+  @Builder
+  CollapsedGroupCard(variant: GalleryVariant, ratio: number) {
+    Column({ space: 8 }) {
+      Image(variant.preview)
+        .width('100%')
+        .aspectRatio(ratio)
+        .objectFit(ImageFit.Contain)
+        .accessibilityText(this.displayName(this.groups.find((group: GalleryGroup): boolean => group.variants[0].key === variant.key) as GalleryGroup));
+      Row({ space: 8 }) {
+        Text(this.displayName(this.groups.find((group: GalleryGroup): boolean => group.variants[0].key === variant.key) as GalleryGroup))
+          .fontSize(14)
+          .lineHeight(20)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).onSurface)
+          .maxLines(2)
+          .textAlign(TextAlign.Center)
+          .flexShrink(1);
+        if ((this.groups.find((group: GalleryGroup): boolean => group.variants[0].key === variant.key) as GalleryGroup).isMultiSize) {
+          Image($r('app.media.ic_expand_more'))
+            .width(24).height(24)
+            .fillColor(colors(this.isDark).onSurfaceVariant);
+        }
+      }.width('100%').justifyContent(FlexAlign.Center)
+    }
+    .layoutWeight(1)
+    .scale({
+      x: this.pressedCardKey === `collapsed_${variant.key}` ? SLEEPY_PRESS_SCALE : 1,
+      y: this.pressedCardKey === `collapsed_${variant.key}` ? SLEEPY_PRESS_SCALE : 1
+    })
+    .animation({ curve: sleepyThumbSpring() })
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityDescription($r('app.string.accordion_collapsed'))
+    .onTouch((e: TouchEvent): void => {
+      if (e.type === TouchType.Down) {
+        this.beginCardPress(`collapsed_${variant.key}`);
+      } else if (e.type === TouchType.Up || e.type === TouchType.Cancel) {
+        this.endCardPress(`collapsed_${variant.key}`);
+      }
+    })
+    .onClick((): void => {
+      const group: GalleryGroup | undefined = this.groups.find((candidate: GalleryGroup): boolean => candidate.variants[0].key === variant.key);
+      if (group && group.isMultiSize) {
+        this.expandedGroupKey = group.key;
+      } else {
+        this.pinVariant(variant);
+      }
+    });
+  }
+
+  @Builder
+  ExpandedGroup(group: GalleryGroup) {
+    Column() {
+      Row({ space: 8 }) {
+        Text(this.baseName(group))
+          .fontSize(16)
+          .lineHeight(24)
+          .fontWeight(600)
+          .fontColor(colors(this.isDark).onSurface)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1);
+        Image($r('app.media.ic_expand_more'))
+          .width(24).height(24)
+          .rotate({ angle: 180 })
+          .fillColor(colors(this.isDark).onSurfaceVariant);
+      }
+      .width('100%')
+      .constraintSize({ minHeight: 48 })
+      .margin({ bottom: 10 })
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityDescription($r('app.string.accordion_expanded'))
+      .onClick((): void => { this.expandedGroupKey = ''; });
+
+      Column({ space: 12 }) {
+        ForEach(pairVariants(group.variants), (pair: GalleryPair) => {
+          Row({ space: 12 }) {
+            this.VariantCard(pair.first, pair.firstRatio);
+            if (pair.second !== null && pair.second !== undefined) {
+              this.VariantCard(pair.second, pair.secondRatio);
+            } else {
+              Column().layoutWeight(1);
+            }
+          }
+          .width('100%')
+        }, (pair: GalleryPair) => `expanded_${pair.first.key}`)
+      }
+      .width('100%');
+    }
+    .width('100%')
+    .padding(SettingsLayout.cardInset)
+    .borderRadius(SettingsLayout.groupShapeRadius())
+    .backgroundColor(SettingsLayout.groupColor(this.isDark))
+  }
+
+  @Builder
+  VariantCard(variant: GalleryVariant, ratio: number) {
+    Column({ space: 8 }) {
+      Image(variant.preview)
+        .width('100%')
+        .aspectRatio(ratio)
+        .objectFit(ImageFit.Contain)
+        .accessibilityText(variant.title);
+      Text(getContext(this).resourceManager.getStringSync(variant.title))
+        .fontSize(14)
+        .lineHeight(20)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(colors(this.isDark).onSurface)
+        .maxLines(2)
+        .textAlign(TextAlign.Center);
+    }
+    .layoutWeight(1)
+    .scale({
+      x: this.pressedCardKey === `variant_${variant.key}` && !this.isCooling(variant.key) ? SLEEPY_PRESS_SCALE : 1,
+      y: this.pressedCardKey === `variant_${variant.key}` && !this.isCooling(variant.key) ? SLEEPY_PRESS_SCALE : 1
+    })
+    .animation({ curve: sleepyThumbSpring() })
+    .enabled(!this.isCooling(variant.key))
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .onTouch((e: TouchEvent): void => {
+      if (this.isCooling(variant.key)) { return; }
+      if (e.type === TouchType.Down) {
+        this.beginCardPress(`variant_${variant.key}`);
+      } else if (e.type === TouchType.Up || e.type === TouchType.Cancel) {
+        this.endCardPress(`variant_${variant.key}`);
+      }
+    })
+    .onClick((): void => {
+      this.pinVariant(variant);
+    });
   }
 }

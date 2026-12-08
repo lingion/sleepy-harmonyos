@@ -7,7 +7,7 @@
  *   - WebDAV 配置 + 测试连接 + 上传 + 列出远端备份 + 下载恢复
  *
  * 平台差异:
- *   - Android 备份包是 zip; 鸿蒙端改成单文件 JSON(后缀仍为 .sleepybackup), 见 BackupArchive.ets
+ *   - 备份包为 zip (manifest.json + modules/*.json), 与 Android 互通, 见 BackupArchive.ets 与 utils/MigrationPackage.ets
  *   - Android 用 MediaStore 写公共 Downloads; 鸿蒙端用 picker 让用户自己选保存位置
  *   - WebDAV 口令用 HUKS AES-256-GCM 加密后落盘, 对应 Android 的 AndroidKeyStore AES/GCM
  */
@@ -16,12 +16,21 @@ import { common } from '@kit.AbilityKit';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { AppPrefs } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SettingsLayout } from '../components/SettingsLayout';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { BackupArchive, BackupImportMode, BackupImportReport } from './BackupArchive';
 import { BackupCredentialStore, SavedWebDavSettings } from './BackupCredentialStore';
 import { BackupWebDavClient, WebDavConfig, WebDavFailure, WebDavFailureKind, WebDavRemoteBackup } from './BackupWebDavClient';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 
 const BACKUP_SUFFIX: string = '.sleepybackup';
+
+/** 字节数组转 ArrayBuffer (fileIo 写入需要独立缓冲区) */
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const out: ArrayBuffer = new ArrayBuffer(bytes.length);
+  new Uint8Array(out).set(bytes);
+  return out;
+}
 
 /** 两位补零 */
 function pad2(n: number): string {
@@ -43,9 +52,22 @@ function backupStamp(): string {
   return `${y}${mo}${da}-${h}${mi}${s}`;
 }
 
+/** 远端备份大小 — 对齐 Android formatBackupSize: B / KB / MB */
+function formatBackupSize(sizeBytes: number): string {
+  if (sizeBytes < 1024) {
+    return `${sizeBytes} B`;
+  }
+  if (sizeBytes < 1024 * 1024) {
+    return `${(sizeBytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 @Entry
 @Component
 struct BackupPage {
+  @State scrollY: number = 0;
+  private scroller: Scroller = new Scroller();
   @State webdavServerUrl: string = '';
   @State webdavDirectory: string = 'Sleepy';
   @State webdavUsername: string = '';
@@ -55,13 +77,17 @@ struct BackupPage {
   @State webdavConfigured: boolean = false;
   @State remoteBackups: WebDavRemoteBackup[] = [];
   @State showRemoteBackups: boolean = false;
+  @State showWebDavSettings: boolean = false;
+  @State showWebDavUploadConfirm: boolean = false;
+  @State showWebDavForgetConfirm: boolean = false;
+  @State webdavPasswordVisible: boolean = false;
   @State busy: boolean = false;
   @State errorMessage: string = '';
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
 
   // 导入流程状态
-  @State pendingImportText: string = '';
+  @State pendingImportBytes: Uint8Array = new Uint8Array(0);
   @State pendingImportLabel: string = '';
   @State showImportDialog: boolean = false;
 
@@ -97,7 +123,7 @@ struct BackupPage {
     this.busy = true;
     this.errorMessage = '';
     try {
-      const content: string = await BackupArchive.exportAll(getContext(this));
+      const content: Uint8Array = await BackupArchive.exportAll(getContext(this));
       const fileName: string = `sleepy-backup-${backupStamp()}${BACKUP_SUFFIX}`;
       const options: picker.DocumentSaveOptions = { newFileNames: [fileName] };
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(getContext(this) as common.UIAbilityContext);
@@ -109,13 +135,13 @@ struct BackupPage {
       const uri: string = uris[0];
       const file: fileIo.File = fileIo.openSync(uri,
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      fileIo.writeSync(file.fd, content);
+      fileIo.writeSync(file.fd, toArrayBuffer(content));
       fileIo.closeSync(file.fd);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_backup_exported')) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_export_ok')) });
     } catch (e) {
       console.error('BackupPage: exportLocal failed', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_backup_export_failed')) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_export_fail')) });
     } finally {
       this.busy = false;
     }
@@ -134,43 +160,43 @@ struct BackupPage {
       const stat: fileIo.Stat = fileIo.statSync(file.fd);
       if (stat.size > 100 * 1024 * 1024) {
         fileIo.closeSync(file.fd);
-        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_backup_too_large')) });
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.webdav_error_too_large')) });
         return;
       }
       const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
       fileIo.readSync(file.fd, buffer);
       fileIo.closeSync(file.fd);
-      const text: string = BackupPage.decodeUtf8(new Uint8Array(buffer));
+      const bytes: Uint8Array = new Uint8Array(buffer);
       // 先解析一遍确认是合法备份, 再弹确认框
-      BackupArchive.parse(text, getContext(this));
-      this.pendingImportText = text;
+      BackupArchive.parse(bytes, getContext(this));
+      this.pendingImportBytes = bytes;
       this.pendingImportLabel = uri.substring(uri.lastIndexOf('/') + 1);
       this.showImportDialog = true;
     } catch (e) {
       console.error('BackupPage: pickLocalBackup failed', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_cannot_read_file')) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_import_fail')) });
     }
   }
 
   private async runImport(mode: BackupImportMode): Promise<void> {
-    const text: string = this.pendingImportText;
-    if (text.length === 0) return;
+    const bytes: Uint8Array = this.pendingImportBytes;
+    if (bytes.length === 0) return;
     this.showImportDialog = false;
     this.busy = true;
     try {
-      const report: BackupImportReport = await BackupArchive.importFrom(getContext(this), text, mode);
+      const report: BackupImportReport = await BackupArchive.importFrom(getContext(this), bytes, mode);
       WidgetUpdater.refreshAll().catch((e: Error): void => {
         console.error('BackupPage: refresh widgets failed', e.message);
       });
       promptAction.showToast({
-        message: getContext(this).resourceManager.getStringSync($r('app.string.pg_restore_done', report.timeTables, report.courses))
+        message: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_import_done', report.timeTables, report.courses))
       });
-      this.pendingImportText = '';
+      this.pendingImportBytes = new Uint8Array(0);
     } catch (e) {
       console.error('BackupPage: import failed', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_restore_failed')) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_import_fail')) });
     } finally {
       this.busy = false;
     }
@@ -191,7 +217,8 @@ struct BackupPage {
       await BackupCredentialStore.save(getContext(this), config, passwordToSave);
       this.webdavPassword = '';
       await this.loadWebDavSettings();
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_webdav_saved')) });
+      this.showWebDavSettings = false;
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.webdav_config_saved')) });
     } catch (e) {
       console.error('BackupPage: testAndSaveWebDav failed', e);
       this.errorMessage = BackupPage.webdavErrorText(e, getContext(this));
@@ -211,11 +238,10 @@ struct BackupPage {
     this.busy = true;
     this.errorMessage = '';
     try {
-      const content: string = await BackupArchive.exportAll(getContext(this));
-      const bytes: Uint8Array = BackupPage.encodeUtf8(content);
+      const bytes: Uint8Array = await BackupArchive.exportAll(getContext(this));
       const fileName: string = `sleepy-backup-${backupStamp()}${BACKUP_SUFFIX}`;
       await this.client.upload(saved.config, saved.password, fileName, bytes);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_webdav_uploaded', fileName)) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.webdav_upload_done', fileName)) });
     } catch (e) {
       console.error('BackupPage: uploadToWebDav failed', e);
       this.errorMessage = BackupPage.webdavErrorText(e, getContext(this));
@@ -255,9 +281,8 @@ struct BackupPage {
     this.errorMessage = '';
     try {
       const bytes: Uint8Array = await this.client.download(saved.config, saved.password, backup.fileName);
-      const text: string = BackupPage.decodeUtf8(bytes);
-      BackupArchive.parse(text, getContext(this));
-      this.pendingImportText = text;
+      BackupArchive.parse(bytes, getContext(this));
+      this.pendingImportBytes = bytes;
       this.pendingImportLabel = backup.fileName;
       this.showImportDialog = true;
     } catch (e) {
@@ -279,31 +304,31 @@ struct BackupPage {
     this.passwordNeedsReentry = false;
     this.webdavConfigured = false;
     this.remoteBackups = [];
-    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_webdav_cleared')) });
+    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.webdav_config_forgotten')) });
   }
 
   private static webdavErrorText(e: Object, context: Context): string {
     if (e instanceof WebDavFailure) {
       switch (e.kind) {
         case WebDavFailureKind.INVALID_CONFIGURATION:
-          return context.resourceManager.getStringByNameSync('pg_webdav_err_config');
+          return context.resourceManager.getStringByNameSync('webdav_error_configuration');
         case WebDavFailureKind.HTTPS_REQUIRED:
-          return context.resourceManager.getStringByNameSync('pg_webdav_err_https');
+          return context.resourceManager.getStringByNameSync('webdav_error_https');
         case WebDavFailureKind.AUTHENTICATION:
-          return context.resourceManager.getStringByNameSync('pg_webdav_err_auth');
+          return context.resourceManager.getStringByNameSync('webdav_error_authentication');
         case WebDavFailureKind.FORBIDDEN:
-          return context.resourceManager.getStringByNameSync('pg_webdav_err_forbidden');
+          return context.resourceManager.getStringByNameSync('webdav_error_forbidden');
         case WebDavFailureKind.HTTP_STATUS:
-          return context.resourceManager.getStringByNameSync('pg_webdav_err_status', e.statusCode);
+          return context.resourceManager.getStringByNameSync('webdav_error_http_status', e.statusCode);
         case WebDavFailureKind.FILE_TOO_LARGE:
-          return context.resourceManager.getStringByNameSync('pg_webdav_err_too_large');
+          return context.resourceManager.getStringByNameSync('webdav_error_too_large');
         case WebDavFailureKind.INVALID_RESPONSE:
-          return context.resourceManager.getStringByNameSync('pg_webdav_err_response');
+          return context.resourceManager.getStringByNameSync('webdav_error_response');
         default:
-          return context.resourceManager.getStringByNameSync('pg_webdav_err_network');
+          return context.resourceManager.getStringByNameSync('webdav_error_network');
       }
     }
-    return context.resourceManager.getStringByNameSync('pg_op_failed');
+    return context.resourceManager.getStringByNameSync('webdav_error_generic');
   }
 
   private static encodeUtf8(s: string): Uint8Array {
@@ -373,107 +398,14 @@ struct BackupPage {
   build() {
     Stack() {
       Column() {
-      Row() {
-        Image($r('sys.symbol.chevron_left'))
-          .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-          .onClick(() => router.back());
-        Text($r('app.string.pg_backup_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 });
-      }.width('100%').padding(16);
-
-      Scroll() {
-        Column({ space: 12 }) {
-          if (this.errorMessage.length > 0) {
-            Text(this.errorMessage)
-              .fontSize(13).fontColor(colors(this.isDark).onErrorContainer)
-              .padding(12).width('100%')
-              .borderRadius(16).backgroundColor(colors(this.isDark).errorContainer);
-          }
-
-          this.SectionHeader($r('app.string.pg_local_backup'), $r('app.string.pg_local_backup_sub'));
-
-          Column() {
-            this.ActionRow($r('app.string.pg_backup_export_action'), $r('app.string.pg_backup_export_action_sub'), () => {
-              this.exportLocal();
-            });
-            Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-            this.ActionRow($r('app.string.pg_restore_from_file_action'), $r('app.string.pg_restore_from_file_action_sub'), () => {
-              this.pickLocalBackup();
-            });
-          }.width('100%').padding(16).borderRadius(20)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-
-          this.SectionHeader($r('app.string.webdav_section_title'), $r('app.string.pg_webdav_section_sub_hm'));
-
-          Column() {
-            Text($r('app.string.pg_server_url_label')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
-            TextInput({ text: this.webdavServerUrl, placeholder: 'https://example.com/remote.php/dav' })
-              .width('100%').height(48).fontSize(14).fontColor(colors(this.isDark).onSurface)
-              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-              .borderRadius(18).margin({ top: 6 })
-              .onChange((v: string) => { this.webdavServerUrl = v; });
-
-            Text($r('app.string.webdav_directory')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
-              .margin({ top: 14 });
-            TextInput({ text: this.webdavDirectory, placeholder: 'Sleepy' })
-              .width('100%').height(48).fontSize(14).fontColor(colors(this.isDark).onSurface)
-              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-              .borderRadius(18).margin({ top: 6 })
-              .onChange((v: string) => { this.webdavDirectory = v; });
-
-            Text($r('app.string.pg_username_label')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
-              .margin({ top: 14 });
-            TextInput({ text: this.webdavUsername, placeholder: $r('app.string.pg_username_label') })
-              .width('100%').height(48).fontSize(14).fontColor(colors(this.isDark).onSurface)
-              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-              .borderRadius(18).margin({ top: 6 })
-              .onChange((v: string) => { this.webdavUsername = v; });
-
-            Text(this.passwordNeedsReentry ? $r('app.string.pg_password_reentry') : $r('app.string.pg_password_label'))
-              .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
-              .margin({ top: 14 });
-            TextInput({ text: this.webdavPassword, placeholder: $r('app.string.pg_password_keep_hint') })
-              .type(InputType.Password)
-              .width('100%').height(48).fontSize(14).fontColor(colors(this.isDark).onSurface)
-              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-              .borderRadius(18).margin({ top: 6 })
-              .onChange((v: string) => { this.webdavPassword = v; });
-
-            Row({ space: 12 }) {
-              Button($r('app.string.pg_test_and_save'))
-                .fontSize(14).fontColor(colors(this.isDark).onPrimary)
-                .backgroundColor(colors(this.isDark).primary)
-                .borderRadius(14).layoutWeight(1)
-                .onClick(() => { this.testAndSaveWebDav(); });
-              if (this.webdavConfigured) {
-                Button($r('app.string.pg_clear_config'))
-                  .fontSize(14).fontColor(colors(this.isDark).onErrorContainer)
-                  .backgroundColor(colors(this.isDark).errorContainer)
-                  .borderRadius(14).layoutWeight(1)
-                  .onClick(() => { this.forgetWebDav(); });
-              }
-            }.width('100%').margin({ top: 16 });
-          }.width('100%').padding(16).borderRadius(20)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-
-          Column() {
-            this.ActionRow($r('app.string.pg_upload_webdav_action'), $r('app.string.pg_upload_webdav_action_sub'), () => {
-              this.uploadToWebDav();
-            });
-            Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-            this.ActionRow($r('app.string.pg_restore_from_webdav_action'), $r('app.string.pg_restore_from_webdav_action_sub'), () => {
-              this.loadRemoteBackups();
-            });
-          }.width('100%').padding(16).borderRadius(20)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-        }
-        .width('100%').padding({ left: 16, right: 16, bottom: 32 });
+        SleepySubpageScaffold({
+          title: $r('app.string.settings_backup'),
+          onBack: (): void => { router.back(); },
+          contentOffsetY: this.scrollY,
+          content: (): void => { this.PageBody(); }
+        })
       }
-      .layoutWeight(1).scrollBar(BarState.Off);
-      }
-      .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+      .width('100%').height('100%');
 
       if (this.showImportDialog) {
         this.ImportConfirmDialog();
@@ -481,121 +413,439 @@ struct BackupPage {
       if (this.showRemoteBackups) {
         this.RemoteBackupDialog();
       }
+      if (this.showWebDavSettings) {
+        this.WebDavSettingsDialog();
+      }
+      if (this.showWebDavUploadConfirm) {
+        this.WebDavUploadConfirmDialog();
+      }
+      if (this.showWebDavForgetConfirm) {
+        this.WebDavForgetConfirmDialog();
+      }
+    }
+    .width('100%').height('100%');
+  }
+
+  @Builder
+  PageBody() {
+    Column() {
+      Scroll(this.scroller) {
+        Column({ space: SettingsLayout.cardGap }) {
+          Text($r('app.string.settings_migration_sub'))
+            .fontSize(SettingsLayout.descriptionStyle.fontSize)
+            .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+            .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .width('100%');
+
+          Column() {
+            this.ActionRow($r('app.string.settings_backup_create'), $r('app.string.settings_migration_export_sub'), (): void => {
+              this.exportLocal();
+            });
+            Row().width('100%').height(SettingsLayout.dividerThickness).backgroundColor(SettingsLayout.separatorColor(this.isDark));
+            this.ActionRow($r('app.string.settings_backup_restore'), $r('app.string.settings_migration_import_sub'), (): void => {
+              this.pickLocalBackup();
+            });
+          }
+          .width('100%')
+          .borderRadius(SettingsLayout.groupShapeRadius())
+          .backgroundColor(SettingsLayout.groupColor(this.isDark));
+
+          Column() {
+            Row({ space: SettingsLayout.controlGap }) {
+              Column({ space: SettingsLayout.descriptionGap }) {
+                Text($r('app.string.webdav_section_title'))
+                  .fontSize(SettingsLayout.headingStyle.fontSize)
+                  .lineHeight(SettingsLayout.headingStyle.lineHeight)
+                  .fontWeight(SettingsLayout.headingStyle.fontWeight)
+                  .fontColor(colors(this.isDark).onSurface);
+                Text(this.webdavConfigured
+                  ? $r('app.string.webdav_configured_sub', this.webdavServerUrl)
+                  : $r('app.string.webdav_section_sub'))
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize)
+                  .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+                  .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
+                  .fontColor(colors(this.isDark).onSurfaceVariant);
+              }.layoutWeight(1).alignItems(HorizontalAlign.Start);
+              Image($r('app.media.ic_chevron_right'))
+                .width(24).height(24)
+                .fillColor(colors(this.isDark).onSurfaceVariant);
+            }
+            .width('100%')
+            .padding(SettingsLayout.cardInset)
+            .alignItems(VerticalAlign.Center)
+            .onClick((): void => {
+              this.errorMessage = '';
+              this.showWebDavSettings = true;
+            });
+
+            if (this.webdavConfigured) {
+              Row().width('100%').height(SettingsLayout.dividerThickness).backgroundColor(SettingsLayout.separatorColor(this.isDark));
+              Column({ space: 8 }) {
+                if (this.passwordNeedsReentry) {
+                  Text($r('app.string.webdav_password_reentry_notice'))
+                    .fontSize(SettingsLayout.descriptionStyle.fontSize)
+                    .fontColor(colors(this.isDark).error)
+                    .width('100%');
+                }
+                Button(this.busy ? $r('app.string.webdav_working') : $r('app.string.webdav_upload'))
+                  .fontSize(14).fontColor(colors(this.isDark).onPrimary)
+                  .backgroundColor(colors(this.isDark).primary)
+                  .borderRadius(14).width('100%')
+                  .enabled(!this.busy && !this.passwordNeedsReentry)
+                  .onClick((): void => { this.showWebDavUploadConfirm = true; });
+                Button($r('app.string.webdav_restore'))
+                  .fontSize(14).fontColor(colors(this.isDark).primary)
+                  .backgroundColor(Color.Transparent)
+                  .width('100%')
+                  .enabled(!this.busy && !this.passwordNeedsReentry)
+                  .onClick((): void => { this.loadRemoteBackups(); });
+              }.width('100%').padding(SettingsLayout.cardInset);
+            }
+          }
+          .width('100%')
+          .borderRadius(SettingsLayout.groupShapeRadius())
+          .backgroundColor(SettingsLayout.groupColor(this.isDark));
+        }
+        .width('100%')
+        .padding({ left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, top: SettingsLayout.pageInset, bottom: SettingsLayout.pageInset });
+      }
+      .layoutWeight(1).scrollBar(BarState.Off)
+      .onDidScroll((): void => {
+        this.scrollY = this.scroller.currentOffset().yOffset;
+      });
     }
     .width('100%').height('100%');
   }
 
   // ── 恢复确认对话框 ──────────────────────────────────────────────────
 
+  // 对齐 Android AlertDialog: 标题 + 说明 + [取消] ........ [覆盖导入] [合并导入]
   @Builder ImportConfirmDialog() {
-    Column() {
-      Column() {
-        Text($r('app.string.pg_confirm_restore'))
+    Stack() {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#00000040')
+        .onClick((): void => {
+          this.showImportDialog = false;
+          this.pendingImportBytes = new Uint8Array(0);
+        });
+
+      Column({ space: 16 }) {
+        Text($r('app.string.settings_migration_import_dialog_title'))
           .fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onSurface)
-          .padding({ top: 24, left: 24, right: 24 });
-
-        Text($r('app.string.pg_restore_confirm_body', this.pendingImportLabel))
+          .width('100%');
+        Text($r('app.string.settings_migration_import_dialog_text'))
           .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
-          .padding({ top: 12, left: 24, right: 24 })
-          .maxLines(5);
-
-        Column({ space: 12 }) {
-          Button($r('app.string.pg_restore_overwrite'))
-            .fontSize(15).fontColor(colors(this.isDark).onErrorContainer)
-            .backgroundColor(colors(this.isDark).errorContainer)
-            .borderRadius(14).width('100%')
-            .onClick(() => { this.runImport(BackupImportMode.OVERWRITE); });
-          Button($r('app.string.pg_restore_merge'))
-            .fontSize(15).fontColor(colors(this.isDark).onPrimary)
-            .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(14).width('100%')
-            .onClick(() => { this.runImport(BackupImportMode.MERGE); });
+          .width('100%');
+        Row({ space: 8 }) {
           Button($r('app.string.cancel'))
-            .fontSize(15).fontColor(colors(this.isDark).onSurface)
-            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-            .borderRadius(14).width('100%')
-            .onClick(() => {
+            .fontSize(14).fontColor(colors(this.isDark).primary)
+            .backgroundColor(Color.Transparent)
+            .onClick((): void => {
               this.showImportDialog = false;
-              this.pendingImportText = '';
+              this.pendingImportBytes = new Uint8Array(0);
             });
-        }.width('100%').padding({ left: 24, right: 24, top: 20, bottom: 24 });
+          Blank();
+          Button($r('app.string.settings_migration_import_overwrite'))
+            .fontSize(14).fontColor(colors(this.isDark).primary)
+            .backgroundColor(Color.Transparent)
+            .onClick((): void => { this.runImport(BackupImportMode.OVERWRITE); });
+          Button($r('app.string.settings_migration_import_merge'))
+            .fontSize(14).fontColor(colors(this.isDark).primary)
+            .backgroundColor(Color.Transparent)
+            .onClick((): void => { this.runImport(BackupImportMode.MERGE); });
+        }.width('100%');
       }
       .width('84%')
+      .padding(24)
+      .borderRadius(28)
+      .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+      .shadow({ radius: 16, color: '#00000020' });
+    }
+    .width('100%').height('100%');
+  }
+
+
+
+  // WebDAV 设置弹窗 — 对齐 Android WebDavSettingsDialog: 地址/目录/用户名/口令 + 说明 + 移除配置 + 取消/测试并保存
+  @Builder WebDavSettingsDialog() {
+    Stack() {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#00000040')
+        .onClick((): void => {
+          if (!this.busy) {
+            this.showWebDavSettings = false;
+          }
+        });
+
+      Column({ space: 12 }) {
+        Text($r('app.string.webdav_config_title'))
+          .fontSize(18).fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onSurface)
+          .width('100%');
+
+        Scroll() {
+          Column({ space: 12 }) {
+            Text($r('app.string.webdav_server_url')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+            TextInput({ text: this.webdavServerUrl })
+              .width('100%').height(48).fontSize(14).fontColor(colors(this.isDark).onSurface)
+              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+              .borderRadius(18)
+              .onChange((v: string): void => { this.webdavServerUrl = v; });
+
+            Text($r('app.string.webdav_directory')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+            TextInput({ text: this.webdavDirectory })
+              .width('100%').height(48).fontSize(14).fontColor(colors(this.isDark).onSurface)
+              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+              .borderRadius(18)
+              .onChange((v: string): void => { this.webdavDirectory = v; });
+            Text($r('app.string.webdav_directory_hint')).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant);
+
+            Text($r('app.string.webdav_username')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+            TextInput({ text: this.webdavUsername })
+              .width('100%').height(48).fontSize(14).fontColor(colors(this.isDark).onSurface)
+              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+              .borderRadius(18)
+              .onChange((v: string): void => { this.webdavUsername = v; });
+
+            Text($r('app.string.webdav_password')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+            Row({ space: 8 }) {
+              TextInput({ text: this.webdavPassword })
+                .type(this.webdavPasswordVisible ? InputType.Normal : InputType.Password)
+                .layoutWeight(1).height(48).fontSize(14).fontColor(colors(this.isDark).onSurface)
+                .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+                .borderRadius(18)
+                .onChange((v: string): void => { this.webdavPassword = v; });
+              Image(this.webdavPasswordVisible ? $r('app.media.ic_visibility_off') : $r('app.media.ic_visibility'))
+                .width(24).height(24).padding(8)
+                .fillColor(colors(this.isDark).onSurfaceVariant)
+                .accessibilityText(this.webdavPasswordVisible ? $r('app.string.webdav_password_hide') : $r('app.string.webdav_password_show'))
+                .onClick((): void => { this.webdavPasswordVisible = !this.webdavPasswordVisible; });
+            }.width('100%');
+            Text(this.hasStoredPassword ? $r('app.string.webdav_password_keep_hint') : $r('app.string.webdav_password_optional_hint'))
+              .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant);
+
+            Text($r('app.string.webdav_privacy_notice')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+            Text($r('app.string.webdav_directory_create_notice')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+            if (this.passwordNeedsReentry) {
+              Text($r('app.string.webdav_password_reentry_notice')).fontSize(12).fontColor(colors(this.isDark).error).width('100%');
+            }
+            if (this.errorMessage.length > 0) {
+              Text(this.errorMessage).fontSize(12).fontColor(colors(this.isDark).error).width('100%');
+            }
+            if (this.webdavConfigured) {
+              Button($r('app.string.webdav_forget_configuration'))
+                .fontSize(14).fontColor(colors(this.isDark).error)
+                .backgroundColor(Color.Transparent)
+                .enabled(!this.busy)
+                .onClick((): void => { this.showWebDavForgetConfirm = true; });
+            }
+          }
+          .width('100%');
+        }
+        .constraintSize({ maxHeight: 520 });
+
+        Row({ space: 8 }) {
+          Blank();
+          Button($r('app.string.cancel'))
+            .fontSize(14).fontColor(colors(this.isDark).primary)
+            .backgroundColor(Color.Transparent)
+            .enabled(!this.busy)
+            .onClick((): void => { this.showWebDavSettings = false; });
+          Button(this.busy ? $r('app.string.webdav_testing') : $r('app.string.webdav_test_and_save'))
+            .fontSize(14).fontColor(colors(this.isDark).primary)
+            .backgroundColor(Color.Transparent)
+            .enabled(!this.busy)
+            .onClick((): void => { this.testAndSaveWebDav(); });
+        }.width('100%').margin({ top: 8 });
+      }
+      .width('84%')
+      .padding(24)
+      .borderRadius(28)
+      .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+      .shadow({ radius: 16, color: '#00000020' });
+    }
+    .width('100%').height('100%');
+  }
+
+  // WebDAV 上传确认弹窗 — 对齐 Android WebDavUploadConfirmationDialog
+  @Builder WebDavUploadConfirmDialog() {
+    Stack() {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#00000040')
+        .onClick((): void => { this.showWebDavUploadConfirm = false; });
+
+      Column({ space: 12 }) {
+        Text($r('app.string.webdav_upload_confirm_title'))
+          .fontSize(18).fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onSurface)
+          .width('100%');
+        Text($r('app.string.webdav_upload_confirm_target', this.webdavServerUrl, this.webdavDirectory))
+          .fontSize(14).fontColor(colors(this.isDark).onSurface)
+          .width('100%');
+        Text($r('app.string.webdav_privacy_notice'))
+          .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+          .width('100%');
+        Row({ space: 12 }) {
+          Button($r('app.string.cancel'))
+            .fontSize(14).fontColor(colors(this.isDark).onSurface)
+            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+            .borderRadius(12).layoutWeight(1)
+            .onClick((): void => { this.showWebDavUploadConfirm = false; });
+          Button($r('app.string.webdav_confirm_upload'))
+            .fontSize(14).fontColor(colors(this.isDark).onPrimary)
+            .backgroundColor(colors(this.isDark).primary)
+            .borderRadius(12).layoutWeight(1)
+            .onClick((): void => {
+              this.showWebDavUploadConfirm = false;
+              this.uploadToWebDav();
+            });
+        }.width('100%').margin({ top: 14 });
+      }
+      .width('84%')
+      .padding(20)
       .borderRadius(24)
       .backgroundColor(colors(this.isDark).surfaceContainerHighest)
       .shadow({ radius: 16, color: '#00000020' });
     }
-    .width('100%').height('100%')
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor('#00000040');
+    .width('100%').height('100%');
   }
 
-  // ── 远端备份列表 ────────────────────────────────────────────────────
+  // WebDAV 移除配置确认 — 对齐 Android AlertDialog(webdav_forget_title / webdav_forget_warning)
+  @Builder WebDavForgetConfirmDialog() {
+    Stack() {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#00000040')
+        .onClick((): void => { this.showWebDavForgetConfirm = false; });
 
-  @Builder RemoteBackupDialog() {
-    Column() {
-      Column() {
-        Text($r('app.string.pg_remote_backups'))
+      Column({ space: 16 }) {
+        Text($r('app.string.webdav_forget_title'))
           .fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onSurface)
-          .padding({ top: 24, left: 24, right: 24 });
+          .width('100%');
+        Text($r('app.string.webdav_forget_warning'))
+          .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
+          .width('100%');
+        Row({ space: 8 }) {
+          Button($r('app.string.cancel'))
+            .fontSize(14).fontColor(colors(this.isDark).primary)
+            .backgroundColor(Color.Transparent)
+            .onClick((): void => { this.showWebDavForgetConfirm = false; });
+          Blank();
+          Button($r('app.string.webdav_forget_configuration'))
+            .fontSize(14).fontColor(colors(this.isDark).error)
+            .backgroundColor(Color.Transparent)
+            .onClick((): void => {
+              this.showWebDavForgetConfirm = false;
+              this.showWebDavSettings = false;
+              this.forgetWebDav();
+            });
+        }.width('100%');
+      }
+      .width('84%')
+      .padding(24)
+      .borderRadius(28)
+      .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+      .shadow({ radius: 16, color: '#00000020' });
+    }
+    .width('100%').height('100%');
+  }
+
+  // 远端备份选择 — 对齐 Android WebDavRemoteBackupDialog: 列表项整行可点, 仅一个「取消」按钮
+  @Builder RemoteBackupDialog() {
+    Stack() {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#00000040')
+        .onClick((): void => {
+          if (!this.busy) {
+            this.showRemoteBackups = false;
+          }
+        });
+
+      Column({ space: 16 }) {
+        Text($r('app.string.webdav_remote_title'))
+          .fontSize(18).fontWeight(FontWeight.Bold)
+          .fontColor(colors(this.isDark).onSurface)
+          .width('100%');
 
         if (this.remoteBackups.length === 0) {
-          Text($r('app.string.pg_remote_empty'))
+          Text($r('app.string.webdav_remote_empty'))
             .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
-            .padding({ top: 16, left: 24, right: 24 });
+            .width('100%');
         } else {
-          Column() {
-            ForEach(this.remoteBackups, (backup: WebDavRemoteBackup) => {
-              Row() {
-                Column() {
-                  Text(backup.fileName).fontSize(14).fontColor(colors(this.isDark).onSurface);
-                  Text($r('app.string.pg_remote_file_detail', backup.sizeBytes, backup.lastModified))
-                    .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant);
-                }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-                Button($r('app.string.holiday_restore'))
-                  .fontSize(13).fontColor(colors(this.isDark).onPrimary)
-                  .backgroundColor(colors(this.isDark).primary)
-                  .borderRadius(12)
-                  .onClick(() => { this.downloadRemoteBackup(backup); });
-              }.width('100%').padding({ top: 10, bottom: 10, left: 4, right: 4 });
-            }, (backup: WebDavRemoteBackup) => backup.fileName);
-          }.width('100%').padding({ left: 24, right: 24, top: 12 });
+          Scroll() {
+            Column() {
+              ForEach(this.remoteBackups, (backup: WebDavRemoteBackup) => {
+                Column({ space: 4 }) {
+                  Text(backup.fileName)
+                    .fontSize(14).fontColor(colors(this.isDark).onSurface)
+                    .width('100%');
+                  Text($r('app.string.webdav_remote_file_detail',
+                    backup.lastModified.length > 0 ? backup.lastModified : getContext(this).resourceManager.getStringSync($r('app.string.webdav_date_unknown')),
+                    formatBackupSize(backup.sizeBytes)))
+                    .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+                    .width('100%');
+                }
+                .width('100%')
+                .padding({ top: 8, bottom: 8, left: 12, right: 12 })
+                .onClick((): void => {
+                  if (!this.busy) {
+                    this.downloadRemoteBackup(backup);
+                  }
+                });
+              }, (backup: WebDavRemoteBackup) => backup.fileName);
+            }
+            .width('100%');
+          }
+          .width('100%')
+          .constraintSize({ maxHeight: 400 });
         }
 
-        Button($r('app.string.action_close'))
-          .fontSize(15).fontColor(colors(this.isDark).onSurface)
-          .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-          .borderRadius(14).width('100%')
-          .margin({ left: 24, right: 24, top: 20, bottom: 24 })
-          .onClick(() => { this.showRemoteBackups = false; });
+        Row() {
+          Blank();
+          Button($r('app.string.cancel'))
+            .fontSize(14).fontColor(colors(this.isDark).primary)
+            .backgroundColor(Color.Transparent)
+            .enabled(!this.busy)
+            .onClick((): void => { this.showRemoteBackups = false; });
+        }.width('100%');
       }
       .width('84%')
-      .borderRadius(24)
+      .padding(24)
+      .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHighest)
       .shadow({ radius: 16, color: '#00000020' });
     }
-    .width('100%').height('100%')
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor('#00000040');
-  }
-
-  @Builder SectionHeader(title: Resource, subtitle: Resource) {
-    Column() {
-      Text(title).fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onBackground);
-      Text(subtitle).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-    }.width('100%').padding({ top: 8, left: 4 }).alignItems(HorizontalAlign.Start);
+    .width('100%').height('100%');
   }
 
   @Builder ActionRow(title: Resource, subtitle: Resource, onClick: () => void) {
-    Row() {
-      Column() {
-        Text(title).fontSize(15).fontColor(colors(this.isDark).onSurface);
-        Text(subtitle).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+    Row({ space: SettingsLayout.controlGap }) {
+      Column({ space: SettingsLayout.descriptionGap }) {
+        Text(title)
+          .fontSize(SettingsLayout.headingStyle.fontSize)
+          .lineHeight(SettingsLayout.headingStyle.lineHeight)
+          .fontWeight(SettingsLayout.headingStyle.fontWeight)
+          .fontColor(colors(this.isDark).onSurface);
+        Text(subtitle)
+          .fontSize(SettingsLayout.descriptionStyle.fontSize)
+          .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+          .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
+          .fontColor(colors(this.isDark).onSurfaceVariant);
       }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-      Image($r('sys.symbol.chevron_right'))
-        .width(16).height(16).fillColor(colors(this.isDark).outlineVariant);
-    }.width('100%').padding({ top: 12, bottom: 12, left: 4, right: 4 }).onClick(onClick);
+      Image($r('app.media.ic_chevron_right'))
+        .width(24).height(24)
+        .fillColor(colors(this.isDark).onSurfaceVariant);
+    }
+    .width('100%')
+    .padding(SettingsLayout.cardInset)
+    .alignItems(VerticalAlign.Center)
+    .onClick(onClick);
   }
 }

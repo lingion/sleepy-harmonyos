@@ -1,4 +1,4 @@
-﻿import { router, promptAction, mediaquery } from '@kit.ArkUI';
+﻿import { router, promptAction, mediaquery, window } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { systemDateTime } from '@kit.BasicServicesKit';
 import {
@@ -6,7 +6,7 @@ import {
   getThemeMode, isDarkMode, setSystemDarkSnapshot, THEME_MODE_SYSTEM, STORAGE_KEY_NAV_DOCK
 } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
-import { PillNavigationBar, NavItem, NavIconMotionKey, SinglePageTabContent } from '../components/NavigationComponents';
+import { PillNavigationBar, NavItem, NavIconMotionKey, SinglePageTabContent, NavDockSpec } from '../components/NavigationComponents';
 import { SchedulePage } from './SchedulePage';
 import { TodayPage } from './TodayPage';
 import { ManagementPage } from './ManagementPage';
@@ -17,7 +17,6 @@ import {
   DeepLinkPayload, DEEP_LINK_TARGET_TODAY, DEEP_LINK_TARGET_AGENDA,
   AGENDA_EXTRA_DATE, subscribeDeepLink, takePendingDeepLink
 } from '../entryability/CardDeepLink';
-import { dismissUpdateNotice, openReleasePage } from '../utils/UpdateNotifier';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { withAlpha } from '../utils/HolidayGrey';
 
@@ -29,13 +28,9 @@ struct MainPage {
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
   /** 启动视图 — 对齐 Android SleepyNavHost.startViewFlow */
   @StorageProp(STORAGE_KEY_START_VIEW) startView: string = START_VIEW_CARDS;
-  /** 更新横幅可见性 — UpdateNotifier 冷启动检查后发布 (对齐 Android SleepyNavHost 全局横幅) */
-  @StorageProp('sleepy_update_notice_visible') updateNoticeVisible: boolean = false;
-  /** 横幅展示的新版本号 — UpdateNotifier 写入 (形如 1.2.3, 不带 v 前缀) */
-  @StorageProp('sleepy_update_available_version') updateAvailableVersion: string = '';
   /** 宽屏双栏态 — 容器宽 >= 600vp 时启用 (Android WindowWidthSizeClass 非 Compact 阈值) */
   @State isWideScreen: boolean = false;
-  private navItems: NavItem[] = MainPage.createNavItems();
+  @State private navItems: NavItem[] = MainPage.createNavItems();
   /** 深链退订函数 */
   private unsubscribeDeepLink: (() => void) | null = null;
   /** 上一次返回键时刻 — 双击退出的间隔判定 */
@@ -48,31 +43,35 @@ struct MainPage {
   private systemDarkQuery: mediaquery.MediaQueryListener | null = null;
   /** 底栏形态 — nav_dock 偏好 (false=贴底通栏, true=悬浮药丸 Dock), AppStorage 订阅 */
   @StorageProp(STORAGE_KEY_NAV_DOCK) navDock: boolean = false;
+  /** 更新提醒可见状态 — Android updateNoticeVisible 只点亮 Mine 相关导航项 */
+  @StorageProp('sleepy_update_notice_visible') updateNoticeVisible: boolean = false;
+  /** 手势导航条高度 — dock 悬浮间距需叠加系统安全区 */
+  @State bottomInset: number = 0;
 
   private static createNavItems(): NavItem[] {
     const items: NavItem[] = [];
     // 动效键 — 对齐 Android MainActivity.kt:238-241 Tab 枚举 motionKey 逐项映射
     const schedule = new NavItem();
-    schedule.icon = $r('sys.symbol.calendar');
-    schedule.label = '';
+    schedule.icon = $r('app.media.ic_calendar_month');
+    schedule.label = $r('app.string.tab_schedule');
     schedule.route = 'pages/SchedulePage';
     schedule.motionKey = NavIconMotionKey.PAGE_FLIP;
     items.push(schedule);
     const today = new NavItem();
-    today.icon = $r('sys.symbol.calendar_badge_clock');
-    today.label = '';
+    today.icon = $r('app.media.ic_today');
+    today.label = $r('app.string.tab_today');
     today.route = 'pages/TodayPage';
     today.motionKey = NavIconMotionKey.HOP;
     items.push(today);
     const manage = new NavItem();
-    manage.icon = $r('sys.symbol.gearshape');
-    manage.label = '';
+    manage.icon = $r('app.media.ic_settings');
+    manage.label = $r('app.string.tab_manage');
     manage.route = 'pages/ManagementPage';
     manage.motionKey = NavIconMotionKey.GEAR_SPIN;
     items.push(manage);
     const mine = new NavItem();
-    mine.icon = $r('sys.symbol.person');
-    mine.label = '';
+    mine.icon = $r('app.media.ic_person');
+    mine.label = $r('app.string.tab_mine');
     mine.route = 'pages/MinePage';
     mine.motionKey = NavIconMotionKey.JELLY;
     items.push(mine);
@@ -92,7 +91,6 @@ struct MainPage {
     const ordered: NavItem[] = this.startView === START_VIEW_TODAY
       ? [today, schedule, rest[0], rest[1]]
       : [schedule, today, rest[0], rest[1]];
-    // 徽标 — 对齐 Android SleepyNavHost.kt:606: badge = updateNoticeVisible && tab == Mine
     const out: NavItem[] = [];
     for (let i = 0; i < ordered.length; i++) {
       const item: NavItem = ordered[i];
@@ -101,7 +99,7 @@ struct MainPage {
       copy.label = item.label;
       copy.route = item.route;
       copy.motionKey = item.motionKey;
-      copy.badge = item.route === 'pages/MinePage' && this.updateNoticeVisible;
+      copy.badge = item === this.navItems[3] && this.updateNoticeVisible;
       out.push(copy);
     }
     return out;
@@ -136,6 +134,8 @@ struct MainPage {
 
       // 底栏标签 — 静态创建时无组件上下文, 这里用本地化资源填齐
       const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+      const currentWindow = await window.getLastWindow(getContext(this));
+      this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
       const labels: string[] = [
         ctx.resourceManager.getStringByNameSync('tab_schedule'),
         ctx.resourceManager.getStringByNameSync('tab_today'),
@@ -385,9 +385,8 @@ struct MainPage {
     } else if (this.effectiveRightTab() === 2) {
       ManagementPage({
         onImportRequested: (): void => { router.pushUrl({ url: 'pages/imports/JwImportPage' }); },
-        onCreateRequested: (tableId: number): void => { router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: tableId } }); },
-        onManualAddRequested: (tableId: number): void => { router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: tableId } }); },
-        onEditRequested: (tableId: number): void => { router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: tableId } }); }
+        onManualAddRequested: (tableId: number): void => { router.pushUrl({ url: 'pages/imports/AddTablePage', params: { addingCourses: true, targetTableId: tableId } }); },
+        onOpenAllTables: (): void => { router.pushUrl({ url: 'pages/AllTablesPage' }); }
       });
     } else if (this.effectiveRightTab() === 3) {
       MinePage();
@@ -399,7 +398,6 @@ struct MainPage {
   /**
    * NavigationRail — Android SleepyNavHost.kt:442-533:
    * 当前选中的页签与课表合成跑道胶囊(强高亮), 其余两个普通 NavigationRailItem 单图标;
-   * 我的项带更新提醒红点 (updateNoticeVisible), 三种导航形态共用同一状态。
    */
   @Builder
   navigationRailBuilder() {
@@ -429,7 +427,7 @@ struct MainPage {
   /**
    * 跑道胶囊导航项 — CombinedRailItem (SleepyNavHost.kt:704-756):
    * 56 宽全圆角胶囊, 上下两半各塞图标, 中线分隔; 选中整组强高亮 primaryContainer;
-   * 底半图标右上角可带 7 红点 (我的 + 更新提醒可见时)。
+   * 底半图标右上角不带红点 (更新提醒只在 About 页顶部横幅)。
    */
   @Builder
   railCapsule(slot: number) {
@@ -545,9 +543,8 @@ struct MainPage {
     } else if (this.selectedIndex === 2) {
       ManagementPage({
         onImportRequested: () => { router.pushUrl({ url: 'pages/imports/JwImportPage' }); },
-        onCreateRequested: (tableId: number) => { router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: tableId } }); },
-        onManualAddRequested: (tableId: number) => { router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: tableId } }); },
-        onEditRequested: (tableId: number) => { router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: tableId } }); }
+        onManualAddRequested: (tableId: number) => { router.pushUrl({ url: 'pages/imports/AddTablePage', params: { addingCourses: true, targetTableId: tableId } }); },
+        onOpenAllTables: () => { router.pushUrl({ url: 'pages/AllTablesPage' }); }
       });
     } else {
       MinePage();
@@ -556,45 +553,6 @@ struct MainPage {
 
   build() {
     Column() {
-      // ── 更新横幅 (对齐 Android SleepyNavHost 全局横幅): 顶部横幅区, 内容壳层之上 ──
-      // @StorageProp 订阅 AppStorage 键, UpdateNotifier 发布/清除时横幅即时出现/消失。
-      if (this.updateNoticeVisible) {
-        Row() {
-          Text($r('app.string.update_found_title', this.updateAvailableVersion))
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).onPrimaryContainer)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis });
-          // 主操作 — 打开 GitHub Release 页 (UpdateNotifier.openReleasePage)
-          Text($r('app.string.pg_view_update'))
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).primaryContainer)
-            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-            .borderRadius(14)
-            .backgroundColor(colors(this.isDark).onPrimaryContainer)
-            .onClick(() => { openReleasePage(getContext(this)); });
-          // 次操作 — 按版本记忆忽略, 下一版自然重新显示 (dismissUpdateNotice 写已忽略版本)
-          Text($r('app.string.pg_dismiss_update'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onPrimaryContainer)
-            .margin({ left: 8 })
-            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-            .onClick(() => {
-              const version: string = this.updateAvailableVersion;
-              if (version.length > 0) {
-                dismissUpdateNotice(getContext(this), version);
-                // 本地即时隐藏兜底 — dismissUpdateNotice 内部也会置 NOTICE_KEY=false
-                this.updateNoticeVisible = false;
-              }
-            });
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-        .backgroundColor(colors(this.isDark).primaryContainer)
-        .alignItems(VerticalAlign.Center);
-      }
-
       if (this.isWideScreen) {
         // 宽屏双栏 (Android SleepyNavHost 非 Compact 分支): Rail + 左课表右副页, 无底栏
         this.wideScreenLayout();
@@ -615,7 +573,7 @@ struct MainPage {
         .height('100%')
         // Dock 总高 = 胶囊 64 + 底边悬浮 12 (NavDockSpec), 内容滚动范围追加该余量
         // (Android LocalNavExtraBottomPadding 同语义)
-        .padding({ bottom: this.navDock ? 76 : 0 });
+        .padding({ bottom: 0 });
 
         if (this.navDock) {
           PillNavigationBar({
@@ -626,29 +584,29 @@ struct MainPage {
             onSelect: (index: number) => { this.selectTab(index); }
           })
           // NavDockSpec.bottomFloat = 12 — 胶囊底边悬于手势条上方
-          .margin({ bottom: 12 });
+          .margin({ bottom: NavDockSpec.bottomFloat + this.bottomInset });
         }
+        }
+        .layoutWeight(1)
+        .width('100%');
       }
-      .layoutWeight(1)
-      .width('100%');
 
       if (!this.navDock) {
         PillNavigationBar({
           selectedIndex: this.selectedOrderedIndex(),
           items: this.orderedNavItems(),
           isDark: this.isDark,
+            bottomInset: this.bottomInset,
           onSelect: (index: number) => { this.selectTab(index); }
         });
-      }
       }
     }
     .width('100%')
     .height('100%')
     .backgroundColor(colors(this.isDark).background)
-    .onAreaChange((_: Area, now: Area) => {
-      // 宽屏判定 — Android calculateWindowSizeClass 非 Compact 阈值 (>=600dp); ArkUI 组件宽单位 vp 等价
-      const w: number = typeof now.width === 'number' ? now.width : 0;
-      const wide: boolean = w >= 600;
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      const width: number = newArea.width as number;
+      const wide: boolean = width >= 600;
       if (wide !== this.isWideScreen) {
         this.isWideScreen = wide;
       }

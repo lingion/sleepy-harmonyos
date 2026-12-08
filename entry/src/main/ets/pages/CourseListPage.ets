@@ -1,17 +1,14 @@
 /**
  * CourseListPage — 课程清单
  *
- * 对齐 Android CourseListScreen.kt (140L):
- *   - 课程卡先按 (课程名, 老师) 归组; 同名不同老师是两张独立的卡
- *   - 同一张卡内部再按上课地点(room)分组, 避免不同地点混在同一行
- *   - 每个地点单独列出该地点的全部上课安排: 「星期 · 节次 (起-止周)」
- *   - 点击某门课 → 进入编辑页(AddCoursePage), 可删除
+ * 对齐 Android CourseListScreen.kt:
+ *   - 课程卡只按课程名聚合; 同名课的不同老师和教室合并在同一张卡
+ *   - 共享同一老师和教室时只在卡头显示一次, 否则每条安排内联显示
+ *   - 每条安排显示: 「星期 · 节次 (起-止周)」
+ *   - Android 课程卡只读, 不提供点击编辑和删除入口
  *
  * 与 Android 的差异:
- *   - Android 只列当前选中课表的课程, 鸿蒙端同样只列当前选中课表(默认表优先),
- *     不跨表罗列(跨表罗列在 HarmonyOS 上没有对应的"当前课表"概念, 会误导用户)
- *   - Android 的课程卡不可点; 鸿蒙端按 brief 要求做成"点击进入编辑 + 可删除",
- *     删除走 repo.deleteCourseGroup(与 AddCoursePage 的删除语义一致)
+ *   - Android 只列当前选中课表的课程, 鸿蒙端同样只列当前选中课表(默认表优先)
  *
  * 文案口径沿用 Android strings.xml:
  *   course_list_title = 课程清单
@@ -22,34 +19,28 @@
  *   day_short_1..7 = 一..日
  *   course_period_range = %1$d-%2$d节
  */
-import { router, promptAction } from '@kit.ArkUI';
+import { router } from '@kit.ArkUI';
 import { AppPrefs } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 
-/** 一个上课地点下的安排 */
-class CourseLocationGroup {
-  room: string = '';
-  rows: CourseEntity[] = [];
-
-  constructor(room: string = '', rows: CourseEntity[] = []) {
-    this.room = room;
-    this.rows = rows;
-  }
-}
-
-/** 一门课(按 课程名 + 老师 归组) */
+/** 一门课(按课程名聚合) */
 class CourseGroup {
   name: string = '';
-  teacher: string = '';
-  locations: CourseLocationGroup[] = [];
+  rows: CourseEntity[] = [];
 
-  constructor(name: string = '', teacher: string = '', locations: CourseLocationGroup[] = []) {
+  constructor(name: string = '', rows: CourseEntity[] = []) {
     this.name = name;
-    this.teacher = teacher;
-    this.locations = locations;
+    this.rows = rows;
+  }
+
+  get sharedTeacherAndRoom(): boolean {
+    const first: CourseEntity = this.rows[0];
+    return this.rows.every((row: CourseEntity): boolean =>
+      row.teacher.trim() === first.teacher.trim() && row.room.trim() === first.room.trim());
   }
 }
 
@@ -62,10 +53,12 @@ struct CourseListPage {
   @State tableName: string = '';
   @State loaded: boolean = false;
   @State errorMessage: string = '';
+  @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
 
   private repo: ScheduleRepository | null = null;
+  private scroller: Scroller = new Scroller();
 
   async aboutToAppear(): Promise<void> {
     try {
@@ -90,62 +83,35 @@ struct CourseListPage {
       this.tableName = '';
       return;
     }
-    const def: TimeTableEntity | undefined = tables.find((t: TimeTableEntity) => t.isDefault);
+    const selectedId: number | null = AppPrefs.getCurrentTableId();
+    const def: TimeTableEntity | undefined = tables.find((t: TimeTableEntity) => t.id === selectedId)
+      ?? tables.find((t: TimeTableEntity) => t.isDefault);
     const table: TimeTableEntity = def ?? tables[0];
     this.tableName = table.name;
     const courses: CourseEntity[] = await this.repo.getCourses(table.id);
     this.groups = CourseListPage.groupCourses(courses);
   }
 
-  /**
-   * Android 的 groupBy { courseName.ifBlank { groupId } to teacher.trim() } →
-   * 再 groupBy { room.trim() }, 最后按课程名排序。
-   * ArkTS 没有 groupBy, 这里手写等价逻辑。
-   */
+  /** Android groupBy { courseName.ifBlank { groupId } }, 再按课程名排序。 */
   private static groupCourses(courses: CourseEntity[]): CourseGroup[] {
-    // 第一层: (课程名, 老师) → 课程列表
-    const byNameTeacher: Map<string, CourseEntity[]> = new Map<string, CourseEntity[]>();
+    const byName: Map<string, CourseEntity[]> = new Map<string, CourseEntity[]>();
     const nameOrder: string[] = [];
     for (const c of courses) {
-      const rawName: string = c.courseName.length > 0 ? c.courseName : c.groupId;
-      const teacher: string = c.teacher.trim();
-      const key: string = `${rawName}\u0000${teacher}`;
-      let bucket: CourseEntity[] | undefined = byNameTeacher.get(key);
+      const rawName: string = c.courseName.trim().length > 0 ? c.courseName : c.groupId;
+      let bucket: CourseEntity[] | undefined = byName.get(rawName);
       if (bucket === undefined) {
         bucket = [];
-        byNameTeacher.set(key, bucket);
-        nameOrder.push(key);
+        byName.set(rawName, bucket);
+        nameOrder.push(rawName);
       }
       bucket.push(c);
     }
 
     const groups: CourseGroup[] = [];
-    for (const key of nameOrder) {
-      const rows: CourseEntity[] | undefined = byNameTeacher.get(key);
+    for (const name of nameOrder) {
+      const rows: CourseEntity[] | undefined = byName.get(name);
       if (rows === undefined || rows.length === 0) continue;
-      const first: CourseEntity = rows[0];
-      const displayName: string = first.courseName.length > 0 ? first.courseName : key.split('\u0000')[0];
-
-      // 第二层: 地点
-      const byRoom: Map<string, CourseEntity[]> = new Map<string, CourseEntity[]>();
-      for (const c of rows) {
-        const room: string = c.room.trim();
-        let bucket: CourseEntity[] | undefined = byRoom.get(room);
-        if (bucket === undefined) {
-          bucket = [];
-          byRoom.set(room, bucket);
-        }
-        bucket.push(c);
-      }
-      const locations: CourseLocationGroup[] = [];
-      const roomKeys: string[] = Array.from(byRoom.keys());
-      roomKeys.sort((a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0)));
-      for (const room of roomKeys) {
-        const bucket: CourseEntity[] | undefined = byRoom.get(room);
-        if (bucket === undefined) continue;
-        locations.push(new CourseLocationGroup(room, bucket));
-      }
-      groups.push(new CourseGroup(displayName, first.teacher, locations));
+      groups.push(new CourseGroup(name, rows));
     }
 
     // 按课程名排序(Android: compareBy(String.CASE_INSENSITIVE_ORDER))
@@ -157,46 +123,6 @@ struct CourseListPage {
       return 0;
     });
     return groups;
-  }
-
-  // ── 交互 ────────────────────────────────────────────────────────────
-
-  private editCourse(course: CourseEntity): void {
-    router.pushUrl({
-      url: 'pages/AddCoursePage',
-      params: { editingCourseId: course.id, tableId: course.tableId }
-    });
-  }
-
-  private showDeleteDialog(course: CourseEntity): void {
-    AlertDialog.show({
-      title: getContext(this).resourceManager.getStringSync($r('app.string.delete_course')),
-      message: getContext(this).resourceManager.getStringSync($r('app.string.pg_delete_course_msg', course.courseName)),
-      primaryButton: {
-        value: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
-        action: () => { }
-      },
-      secondaryButton: {
-        value: getContext(this).resourceManager.getStringSync($r('app.string.delete')),
-        action: () => { this.deleteCourse(course); }
-      }
-    });
-  }
-
-  private async deleteCourse(course: CourseEntity): Promise<void> {
-    if (!this.repo) return;
-    try {
-      if (course.groupId.length > 0) {
-        await this.repo.deleteCourseGroup(course.tableId, course.groupId);
-      } else {
-        await this.repo.deleteCourse(course.id);
-      }
-      await this.reload();
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_deleted')) });
-    } catch (e) {
-      console.error('CourseListPage: delete failed', e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_delete_failed')) });
-    }
   }
 
   // ── 展示辅助 ────────────────────────────────────────────────────────
@@ -223,15 +149,23 @@ struct CourseListPage {
 
   build() {
     Column() {
-      Row() {
-        Image($r('sys.symbol.chevron_left'))
-          .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-          .onClick(() => router.back());
-        Text($r('app.string.course_list_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 });
-      }.width('100%').padding(16);
+      SleepySubpageScaffold({
+        title: $r('app.string.course_list_title'),
+        onBack: (): void => {
+          router.back();
+        },
+        content: (): void => {
+          this.PageBody();
+        },
+        contentOffsetY: this.scrollY
+      })
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder PageBody() {
+    Column() {
 
       if (!this.loaded) {
         Column() {
@@ -240,12 +174,12 @@ struct CourseListPage {
         .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
       } else if (this.groups.length === 0) {
         Column() {
-          Text($r('app.string.course_list_empty')).fontSize(14)
+          Text($r('app.string.course_list_empty')).fontSize(16).lineHeight(24)
             .fontColor(colors(this.isDark).onSurfaceVariant);
         }
         .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
       } else {
-        Scroll() {
+        Scroll(this.scroller) {
           Column({ space: 12 }) {
             if (this.errorMessage.length > 0) {
               Text(this.errorMessage).fontSize(13)
@@ -253,17 +187,16 @@ struct CourseListPage {
                 .borderRadius(16).backgroundColor(colors(this.isDark).errorContainer);
             }
 
-            Text(this.tableName.length > 0 ? $r('app.string.pg_all_courses_of', this.tableName) : $r('app.string.course_list_subtitle'))
-              .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
-              .width('100%').padding({ left: 4 });
-
             ForEach(this.groups, (group: CourseGroup) => {
               this.GroupCard(group);
-            }, (group: CourseGroup) => group.name + '\u0000' + group.teacher);
+            }, (group: CourseGroup) => group.name);
           }
-          .width('100%').padding({ left: 16, right: 16, bottom: 32 });
+          .width('100%').padding({ left: 16, right: 16, top: 8, bottom: 24 });
         }
-        .layoutWeight(1).width('100%').scrollBar(BarState.Off);
+        .layoutWeight(1).width('100%').scrollBar(BarState.Off)
+          .onDidScroll((): void => {
+            this.scrollY = this.scroller.currentOffset().yOffset;
+          });
       }
     }
     .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
@@ -272,50 +205,61 @@ struct CourseListPage {
   @Builder GroupCard(group: CourseGroup) {
     Column({ space: 8 }) {
       Text(group.name.length > 0 ? group.name : $r('app.string.course_detail_title'))
-        .fontSize(16).fontWeight(FontWeight.Bold)
+            .fontSize(16).lineHeight(24).fontWeight(600)
         .fontColor(colors(this.isDark).onSurface)
         .width('100%');
 
-      if (group.teacher.length > 0) {
-        Row() {
-          Image($r('sys.symbol.person'))
-            .width(14).height(14).fillColor(colors(this.isDark).onSurfaceVariant);
-          Text(group.teacher).fontSize(13)
-            .fontColor(colors(this.isDark).onSurface).margin({ left: 6 });
-        }.width('100%');
+      if (group.sharedTeacherAndRoom) {
+        this.TeacherAndRoom(group.rows[0]);
       }
 
-      ForEach(group.locations, (location: CourseLocationGroup) => {
-        Column({ space: 2 }) {
-          if (location.room.length > 0) {
-            Row() {
-              Image($r('sys.symbol.folder'))
-                .width(14).height(14).fillColor(colors(this.isDark).onSurfaceVariant);
-              Text(location.room).fontSize(13)
-                .fontColor(colors(this.isDark).onSurface).margin({ left: 6 });
-            }.width('100%');
-          }
-          Text($r('app.string.course_list_arrangements', location.rows.length))
-            .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
-            .width('100%').margin({ top: 2 });
+      Text($r('app.string.course_list_arrangements', group.rows.length))
+        .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
+        .width('100%');
 
-          ForEach(location.rows, (row: CourseEntity) => {
-            Row() {
-              Image($r('sys.symbol.clock'))
-                .width(12).height(12).fillColor(colors(this.isDark).onSurfaceVariant);
-              Text(`${this.dayLabel(row.day)} · ${this.weekLabel(row)}`)
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-                .margin({ left: 4 }).layoutWeight(1);
-              Image($r('sys.symbol.trash'))
-                .width(14).height(14).fillColor(colors(this.isDark).error)
-                .onClick(() => { this.showDeleteDialog(row); });
-            }.width('100%').padding({ top: 4, bottom: 4 });
-          }, (row: CourseEntity) => `row-${row.id}`);
-        }.width('100%');
-      });
+      Column({ space: group.sharedTeacherAndRoom ? 2 : 8 }) {
+        ForEach(group.rows, (row: CourseEntity) => {
+          Column({ space: 2 }) {
+            this.ArrangementRow(row);
+            if (!group.sharedTeacherAndRoom) {
+              Column() {
+                this.TeacherAndRoom(row);
+              }.padding({ left: 16 });
+            }
+          }
+        }, (row: CourseEntity) => `row-${row.id}`);
+      }
     }
-    .width('100%').padding(16).borderRadius(20)
+    .width('100%').padding(16).borderRadius(16)
     .backgroundColor(colors(this.isDark).surfaceContainer)
     .alignItems(HorizontalAlign.Start);
+  }
+
+  @Builder TeacherAndRoom(row: CourseEntity) {
+    if (row.teacher.trim().length > 0) {
+      this.MetaRow($r('app.media.ic_person'), row.teacher.trim());
+    }
+    if (row.room.trim().length > 0) {
+      this.MetaRow($r('app.media.ic_location_on'), row.room.trim());
+    }
+  }
+
+  @Builder MetaRow(icon: Resource, text: string) {
+    Row() {
+      Image(icon)
+        .width(14).height(14).fillColor(colors(this.isDark).onSurfaceVariant);
+      Text(text).fontSize(12).lineHeight(16)
+        .fontColor(colors(this.isDark).onSurface).margin({ left: 6 });
+    }
+  }
+
+  @Builder ArrangementRow(row: CourseEntity) {
+    Row() {
+      Image($r('app.media.ic_class'))
+        .width(12).height(12).fillColor(colors(this.isDark).onSurfaceVariant);
+      Text(`${this.dayLabel(row.day)} · ${this.weekLabel(row)}`)
+        .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+        .margin({ left: 4 });
+    }
   }
 }

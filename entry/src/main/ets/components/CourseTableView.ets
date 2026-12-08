@@ -35,7 +35,8 @@ import {
   weekLaneRows, WeekLaneRow
 } from './ConflictLayout';
 import { ConflictClusterCard, ConflictCoursePickerSheet } from './ConflictCards';
-import { timeSlotsFor, TimeSlot, RenderRow, RenderSlotPlan, buildRenderSlotPlan,
+import { QuickAddCapsule } from './QuickAddCapsule';
+import { maxStandardNode, timeSlotsFor, TimeSlot, RenderRow, RenderSlotPlan, buildRenderSlotPlan,
   timeToFractionalRows, placeholderTextFits, placeholderExpandedWeight } from '../utils/TimeTableUtils';
 import { getConflictDefaultTop, setConflictDefaultTop } from '../utils/AppPrefs';
 
@@ -125,7 +126,14 @@ export struct CardsGridView {
   @Prop displayMode: string = 'node';
   @Prop timeJson: string = '';
   @Prop isDark: boolean = false;
+  @Prop quickAddActive: boolean = false;
+  @Prop quickAddDay: number = 1;
+  @Prop quickAddStartNode: number = 1;
+  @Prop quickAddEndNode: number = 1;
   onCourseClick?: (course: CourseEntity) => void;
+  onQuickAddConfirm?: (day: number, startNode: number, step: number) => void;
+  onQuickAddDismiss?: () => void;
+  onQuickAddResize?: (top: boolean, node: number) => void;
 
   // ── 课程配色三档 (spec §5) — 与 Android CourseTableView 同源 ──
   /** issue#44 映射广播 — 设置页改映射后本视图重算灰显豁免 (键含版本号, 变更即重渲染) */
@@ -233,6 +241,11 @@ export struct CardsGridView {
   private pinchStartSlotH: number = 0;
   /** 网格主体 Scroll 控制器 — 捏合滚动补偿 scrollTo 用 */
   private gridScroller: Scroller = new Scroller();
+  @State gridScrollY: number = 0;
+  private quickDragTop: boolean = false;
+  private quickDragBaseBoundary: number = 0;
+  private quickDragStartNode: number = 1;
+  private quickDragEndNode: number = 1;
 
   /** 冲突簇列表 — findClusters 全量, 按 day 分桶 (渲染每帧重算, 与 Android 同口径) */
   private conflictClustersFor(day: number): ConflictCluster[] {
@@ -696,6 +709,125 @@ export struct CardsGridView {
     return ys[rows.length - 1] + this.rowExtentAt(rows.length - 1);
   }
 
+  // ── QuickAdd 胶囊几何 (Android CourseTableView.kt:1330-1400 同构) ──
+  /** 胶囊所在列左缘 — 根 8s 外边距 + 网格 Row 8s 内距 + 时间列 + 完整日列宽 */
+  private quickAddLeft(): number {
+    const dayIdx: number = this.visibleDays.indexOf(this.quickAddDay);
+    if (dayIdx < 0 || this.dayColW <= 0) {
+      return 0;
+    }
+    const s: number = this.effScale();
+    return 16 * s + TIME_W * s + dayIdx * this.dayColW;
+  }
+
+  /** 胶囊顶缘 — 表头下缘 + 行顶 - 滚动偏移 */
+  private quickAddTop(): number {
+    const idx: number = this.renderRowIndexOf(this.quickAddStartNode);
+    if (idx < 0) {
+      return 0;
+    }
+    return 8 * this.effScale() + this.headerPx() + this.rowYAt(idx) - this.gridScrollY;
+  }
+
+  /** 胶囊高度 — 跨行终点行底减 start 行顶, 再减去末行间隙 (Android yOfRows 同口径) */
+  private quickAddHeight(): number {
+    const startIdx: number = this.renderRowIndexOf(this.quickAddStartNode);
+    const endIdx: number = this.renderRowIndexOf(this.quickAddEndNode);
+    if (startIdx < 0 || endIdx < startIdx) {
+      return 0;
+    }
+    return this.rowYAt(endIdx) + this.rowHeightAt(endIdx) - this.gapH() - this.rowYAt(startIdx);
+  }
+
+  /** 网格视口顶缘 (根内距 + 表头) — 胶囊超过此线要裁掉, 不能盖表头 */
+  private quickAddClipTop(): number {
+    return 8 * this.effScale() + this.headerPx();
+  }
+
+  /** 网格视口底缘 */
+  private quickAddClipBottom(): number {
+    return this.quickAddClipTop() + this.viewportH;
+  }
+
+  private quickAddVisible(): boolean {
+    if (!this.quickAddActive || this.visibleDays.indexOf(this.quickAddDay) < 0) {
+      return false;
+    }
+    if (this.renderRowIndexOf(this.quickAddStartNode) < 0
+      || this.renderRowIndexOf(this.quickAddEndNode) < 0) {
+      return false;
+    }
+    const top: number = this.quickAddTop();
+    return top < this.quickAddClipBottom() && top + this.quickAddHeight() > this.quickAddClipTop();
+  }
+
+  /** 该槽位是否可调跨度 — Android 边缘节次只允许单槽 */
+  private quickAddResizable(): boolean {
+    const maxStd: number = maxStandardNode(this.timeJson);
+    return this.quickAddStartNode >= 1 && this.quickAddStartNode <= maxStd
+      && this.quickAddEndNode >= 1 && this.quickAddEndNode <= maxStd;
+  }
+
+  /** 可扩展的上下界 — 从当前选择沿连续非占位节点向外走 (Android renderSlots 口径) */
+  private quickAddFirstNode(): number {
+    if (!this.quickAddResizable()) {
+      return this.quickAddStartNode;
+    }
+    let node: number = this.quickAddStartNode;
+    while (node > 1 && this.renderRowIndexOf(node - 1) >= 0) {
+      node -= 1;
+    }
+    return node;
+  }
+
+  private quickAddLastNode(): number {
+    if (!this.quickAddResizable()) {
+      return this.quickAddEndNode;
+    }
+    const maxStd: number = maxStandardNode(this.timeJson);
+    let node: number = this.quickAddEndNode;
+    while (node < maxStd && this.renderRowIndexOf(node + 1) >= 0) {
+      node += 1;
+    }
+    return node;
+  }
+
+  /** 拖动起点边界 (vp, 内容坐标) — 上把手取行顶, 下把手取行底减 gap */
+  private quickAddBoundary(top: boolean, node: number): number {
+    const idx: number = this.renderRowIndexOf(node);
+    if (idx < 0) {
+      return 0;
+    }
+    return top ? this.rowYAt(idx) : this.rowYAt(idx) + this.rowHeightAt(idx) - this.gapH();
+  }
+
+  private quickAddResizeStart(top: boolean): void {
+    this.quickDragTop = top;
+    this.quickDragStartNode = this.quickAddStartNode;
+    this.quickDragEndNode = this.quickAddEndNode;
+    this.quickDragBaseBoundary = this.quickAddBoundary(top,
+      top ? this.quickAddStartNode : this.quickAddEndNode);
+  }
+
+  private quickAddResize(top: boolean, offsetY: number): void {
+    if (!this.quickAddResizable() || this.onQuickAddResize === undefined) {
+      return;
+    }
+    const target: number = this.quickDragBaseBoundary + offsetY;
+    const firstNode: number = top ? this.quickAddFirstNode() : this.quickAddStartNode;
+    const lastNode: number = top ? this.quickAddEndNode : this.quickAddLastNode();
+    let bestNode: number = top ? this.quickDragStartNode : this.quickDragEndNode;
+    let bestDist: number = Number.MAX_VALUE;
+    for (let node = firstNode; node <= lastNode; node++) {
+      const dist: number = Math.abs(this.quickAddBoundary(top, node) - target);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestNode = node;
+      }
+    }
+    this.onQuickAddResize(top, bestNode);
+  }
+
   /** 分隔线横线 y 集合 — 边界0 = y0, 普通格间 = 间隙中点, 长课间带上下边双线 */
   private horizontalLineYs(): number[] {
     const out: number[] = [];
@@ -894,6 +1026,9 @@ export struct CardsGridView {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .onScroll((_xOffset: number, yOffset: number) => {
+        this.gridScrollY = yOffset;
+      })
       .onAreaChange((oldArea: Area, newArea: Area) => {
         this.viewportH = newArea.height as number;
       });
@@ -904,6 +1039,44 @@ export struct CardsGridView {
     .backgroundColor(colors(this.isDark).surfaceContainerHigh)
     .borderRadius(18 * this.effScale())
     .gesture(this.gridPinchGesture());
+      // ── QuickAdd 格内胶囊 (Android QuickAddCourse.kt) ──
+      if (this.quickAddVisible()) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .zIndex(50)
+          .onClick(() => {
+            if (this.onQuickAddDismiss) {
+              this.onQuickAddDismiss();
+            }
+          });
+        Stack() {
+          QuickAddCapsule({
+            capsuleWidth: this.dayColW,
+            capsuleHeight: this.quickAddHeight(),
+            startNode: this.quickAddStartNode,
+            endNode: this.quickAddEndNode,
+            resizable: this.quickAddResizable(),
+            onConfirm: (): void => {
+              if (this.onQuickAddConfirm) {
+                this.onQuickAddConfirm(this.quickAddDay, this.quickAddStartNode,
+                  this.quickAddEndNode - this.quickAddStartNode + 1);
+              }
+            },
+            onResizeStart: (top: boolean): void => { this.quickAddResizeStart(top); },
+            onResize: (top: boolean, offsetY: number): void => { this.quickAddResize(top, offsetY); }
+          })
+            .position({
+              x: this.quickAddLeft() - 8 * this.effScale(),
+              y: this.quickAddTop() - this.quickAddClipTop()
+            });
+        }
+        .width('100%')
+        .height(this.viewportH)
+        .zIndex(51)
+        .position({ x: 0, y: this.quickAddClipTop() })
+        .clip(true);
+      }
       // ── N 徽标选课弹层 (页面级遮罩 sheet) — 条件挂载: sheet 的遮罩背景是无条件绘制的,
       // 常挂会在无弹层时也永久压暗整块网格; 挂在根 Stack 内与 Column 平级盖满整卡区域
       if (this.pickerVisible) {
@@ -965,7 +1138,7 @@ export struct CardsGridView {
         if (!this.pinchZoomPref) {
           return;
         }
-        setGridRowScale(getContext(this), this.rowScalePref);
+        // 捏合只改会话值(AppStorage), 不落盘; 落盘由顶栏「保留缩放」确认 (对齐 Android 长期手势语义)
       });
   }
 

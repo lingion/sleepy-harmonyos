@@ -421,7 +421,7 @@ export struct SmartPeriodEditor {
       this.PreviewListBuilder();
     }
     .width('100%')
-    .onAreaChange((newArea: Area) => { this.editorWidth = newArea.width as number; });
+    .onAreaChange((_oldArea: Area, newArea: Area) => { this.editorWidth = newArea.width as number; });
   }
 
   /** 共享分组节: header + 网格 (kt:379-483) */
@@ -456,7 +456,7 @@ export struct SmartPeriodEditor {
         onValueChange: (v: number): boolean => this.setGroupMinutes(isBreak, groupIdx, v),
         isDark: this.isDark
       });
-      Image($r('sys.symbol.xmark'))
+      Image($r('app.media.ic_close'))
         .width(18).height(18)
         .fillColor(this.palette().onSurfaceVariant)
         .onClick(() => {
@@ -602,7 +602,7 @@ export struct SmartPeriodEditor {
   @Builder
   AddBreakChipBuilder(label: string, color: string, onAdd: () => void) {
     Row({ space: 4 }) {
-      Image($r('sys.symbol.plus_circle'))
+      Image($r('app.media.ic_add_circle'))
         .width(16).height(16)
         .fillColor(color);
       Text($r('app.string.add_label', label))

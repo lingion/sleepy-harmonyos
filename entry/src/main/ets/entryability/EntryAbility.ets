@@ -6,7 +6,7 @@ import { formBindingData, formProvider, formInfo } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { UndoManager } from '../model/UndoManager';
-import { isDarkMode, getThemeKey, publishViewPrefs, publishCourseColorPrefs, publishAliasPrefs, isHighRefresh, getLanguage, publishNavDockPref } from '../utils/AppPrefs';
+import { isDarkMode, getThemeKey, publishViewPrefs, publishCourseColorPrefs, publishAliasPrefs, isHighRefresh, getLanguage, publishNavDockPref, isReminderEnabled, STORAGE_KEY_REMINDER_ENABLED } from '../utils/AppPrefs';
 import { publishScheduleDisplayPrefs } from '../utils/ScheduleDisplayPrefs';
 import { applyHighRefreshRate } from '../utils/HighRefreshRate';
 import { initThemeStorage } from '../theme/Theme';
@@ -16,6 +16,8 @@ import { publishPeriodHeaderPrefs } from '../utils/PeriodHeaderFormatter';
 import { publishViewportPolicyPrefs } from '../utils/TimetableViewportPolicy';
 import { maybeCheckOnStart } from '../utils/UpdateNotifier';
 import { handleExternalImportWant, openExternalImportPage } from './ExternalImport';
+import { initialize } from '@hw-agconnect/hmcore';
+import { AGConnectConfig } from '../AGConnectConfig';
 
 const TAG = 'EntryAbility';
 const DOMAIN = 0x0001;
@@ -27,6 +29,12 @@ interface FormInfoInternal extends formInfo.FormInfo {
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, TAG, 'onCreate');
+    // AGConnect 冷启动初始化 — 配置文件字节与 AGC 下载文件一致, 初始化失败只降级日志。
+    try {
+      initialize(this.context, AGConnectConfig.load(this.context));
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `AGConnect initialize failed: ${e}`);
+    }
     // 语言偏好冷启动施加 — 对齐 Android LocaleHelper.wrapDefault 恒包装(存储码, 默认 zh-CN)。
     // AppPrefs 是唯一真源, 系统侧持久化只作兜底, 每次 onCreate 都施加;
     // setAppPreferredLanguage 无热切换语义, 资源按偏好语言在冷启动时加载。
@@ -46,6 +54,8 @@ export default class EntryAbility extends UIAbility {
     // 让首页底栏顺序与课表视图切换器在首帧就拿到正确初值。
     try {
       publishViewPrefs(this.context);
+      AppStorage.setOrCreate<boolean>(STORAGE_KEY_REMINDER_ENABLED, isReminderEnabled(this.context));
+      AppStorage.setOrCreate<string>('sleepy_language', getLanguage(this.context));
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `publishViewPrefs failed: ${e}`);
     }

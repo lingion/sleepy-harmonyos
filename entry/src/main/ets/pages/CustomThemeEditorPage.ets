@@ -27,6 +27,7 @@ import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } fr
 import { WakeUpColorScheme } from '../theme/ColorScheme';
 import { KEY_DEFAULT } from '../theme/ThemePresets';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import {
   CustomTheme,
   CUSTOM_KEY_PREFIX,
@@ -93,9 +94,11 @@ struct CustomThemeEditorPage {
 
   @State showDeleteConfirm: boolean = false;
   @State manualExpanded: boolean = false;
+  @State scrollY: number = 0;
 
   private svCanvasContext: CanvasRenderingContext2D = new CanvasRenderingContext2D();
   private hueCanvasContext: CanvasRenderingContext2D = new CanvasRenderingContext2D();
+  private scroller: Scroller = new Scroller();
 
   // ── 生命周期 ──
   async aboutToAppear(): Promise<void> {
@@ -293,18 +296,32 @@ struct CustomThemeEditorPage {
   build() {
     Stack() {
       Column() {
-        // ── TopAppBar ──
-        Row() {
-          Image($r('sys.symbol.chevron_left'))
-            .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-            .onClick(() => { router.back(); });
-          Text(this.isEditing ? $r('app.string.theme_custom_edit') : $r('app.string.theme_new'))
-            .fontSize(18).fontWeight(FontWeight.Bold)
-            .fontColor(colors(this.isDark).onBackground)
-            .margin({ left: 8 });
-        }.width('100%').padding(16);
+        SleepySubpageScaffold({
+          title: this.isEditing ? $r('app.string.theme_custom_edit') : $r('app.string.theme_new'),
+          onBack: (): void => { router.back(); },
+          contentOffsetY: this.scrollY,
+          content: (): void => { this.PageBody(); }
+        })
+      }
+      .width('100%')
+      .height('100%');
 
-        Scroll() {
+      // ── 取色器弹窗 ──
+      if (this.pickingRole.length > 0) {
+        this.ColorPickerDialog();
+      }
+
+      // ── 删除确认 ──
+      if (this.showDeleteConfirm) {
+        this.DeleteConfirmDialog();
+      }
+    }
+    .width('100%').height('100%');
+  }
+
+  @Builder
+  PageBody() {
+    Scroll(this.scroller) {
           Column({ space: CARD_GAP }) {
             // ── 命名 ──
             TextInput({ text: this.draftName, placeholder: $r('app.string.theme_custom_name_label') })
@@ -322,14 +339,14 @@ struct CustomThemeEditorPage {
 
             // ── 三动作区 ──
             Column({ space: CARD_GAP }) {
-              this.ActionEntry($r('sys.symbol.paintpalette'), $r('app.string.theme_editor_from_seed'),
+              this.ActionEntry($r('app.media.ic_palette'), $r('app.string.theme_editor_from_seed'),
                 $r('app.string.theme_editor_from_seed_desc'), false, () => { this.openPicker(ROLE_SEED_PRIMARY); });
 
-              this.ActionEntry($r('sys.symbol.wand_and_stars'), $r('app.string.theme_editor_random'),
+              this.ActionEntry($r('app.media.ic_auto_awesome'), $r('app.string.theme_editor_random'),
                 $r('app.string.theme_editor_random_desc'), false, () => { this.randomizeDraft(); });
 
               Column() {
-                this.ActionEntry($r('sys.symbol.slider_horizontal_2'), $r('app.string.theme_editor_manual'),
+                this.ActionEntry($r('app.media.ic_tune'), $r('app.string.theme_editor_manual'),
                   $r('app.string.theme_editor_manual_desc'), this.manualExpanded,
                   () => { this.manualExpanded = !this.manualExpanded; });
 
@@ -365,7 +382,7 @@ struct CustomThemeEditorPage {
             if (this.isEditing) {
               Button() {
                 Row({ space: 8 }) {
-                  Image($r('sys.symbol.trash'))
+                  Image($r('app.media.ic_delete'))
                     .width(18).height(18).fillColor(colors(this.isDark).onErrorContainer);
                   Text($r('app.string.delete'))
                     .fontSize(14).fontColor(colors(this.isDark).onErrorContainer);
@@ -383,22 +400,12 @@ struct CustomThemeEditorPage {
           .width('100%')
           .padding({ left: PAGE_INSET, right: PAGE_INSET, bottom: 32 });
         }
-        .layoutWeight(1)
-        .scrollBar(BarState.Off);
-      }
-      .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
-
-      // ── 取色器弹窗 ──
-      if (this.pickingRole.length > 0) {
-        this.ColorPickerDialog();
-      }
-
-      // ── 删除确认 ──
-      if (this.showDeleteConfirm) {
-        this.DeleteConfirmDialog();
-      }
-    }
-    .width('100%').height('100%');
+    .width('100%')
+    .height('100%')
+    .scrollBar(BarState.Off)
+    .onDidScroll((): void => {
+      this.scrollY = this.scroller.currentOffset().yOffset;
+    });
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -412,14 +419,14 @@ struct CustomThemeEditorPage {
       }.width(40).height(40).justifyContent(FlexAlign.Center);
 
       Column({ space: DESCRIPTION_GAP }) {
-        Text(title).fontSize(14).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
+        Text(title).fontSize(14).lineHeight(20).fontWeight(600).fontColor(colors(this.isDark).onSurface);
         Text(desc).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
       }.layoutWeight(1).margin({ left: 12 }).alignItems(HorizontalAlign.Start);
 
       if (expanded) {
-        Image($r('sys.symbol.chevron_up')).width(16).height(16).fillColor(colors(this.isDark).outlineVariant);
+        Image($r('app.media.ic_chevron_up')).width(16).height(16).fillColor(colors(this.isDark).outlineVariant);
       } else {
-        Image($r('sys.symbol.chevron_down')).width(16).height(16).fillColor(colors(this.isDark).outlineVariant);
+        Image($r('app.media.ic_chevron_down')).width(16).height(16).fillColor(colors(this.isDark).outlineVariant);
       }
     }
     .width('100%')
@@ -436,7 +443,7 @@ struct CustomThemeEditorPage {
   RoleRow(title: ResourceStr, desc: ResourceStr, swatchHex: string, onClick: () => void) {
     Row() {
       Column({ space: DESCRIPTION_GAP }) {
-        Text(title).fontSize(14).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
+        Text(title).fontSize(14).lineHeight(20).fontWeight(600).fontColor(colors(this.isDark).onSurface);
         Text(desc).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
       }.layoutWeight(1).alignItems(HorizontalAlign.Start);
 

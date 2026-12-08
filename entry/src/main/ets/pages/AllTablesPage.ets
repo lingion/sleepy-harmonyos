@@ -4,26 +4,41 @@
  * 保留：isCurrent 选中态、CheckCircle icon、复制按钮(一键建副本)、Settings 按钮、
  * FilledTonalButton 新建
  */
-import { router } from '@kit.ArkUI';
+import { router, promptAction } from '@kit.ArkUI';
 import { TimeTableEntity, DEFAULT_TIME_JSON } from '../model/ScheduleData';
+import { PeriodTableEntity } from '../model/PeriodTableData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { AppPrefs, setCurrentTableId } from "../utils/AppPrefs";
-import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
-import { currentWeek, fullDate, lastMondayDate } from '../utils/DateUtils';
+import { WakeUpColorScheme, SleepyThemeContext, SleepyShapes, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { currentWeek, fullDate, fullTimestamp, lastMondayDate } from '../utils/DateUtils';
+import { isTableNameTaken, suggestUniqueName } from '../utils/TimeTableUtils';
+import { JwImportDraftCodec } from '../jw/JwImportDraft';
+import { JwSchoolInfo } from '../jw/JwSchoolInfo';
+import { JwImportViewModel } from '../jw/JwImportViewModel';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+import { CopyNameDialog } from '../components/CopyNameDialog';
+import { util } from '@kit.ArkTS';
 
 @Entry
 @Component
 struct AllTablesPage {
+  @State scrollY: number = 0;
+  private scroller: Scroller = new Scroller();
   @State tables: TimeTableEntity[] = [];
   @State selectedTableId: number = 0;
   @State activeWeek: number = 1;
-  @State errorMessage: string = '';
+  @State cardWidth: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
   private currentThemeKey: string = 'default';
 
   private repo: ScheduleRepository | null = null;
+  private periodTableNames: string[] = [];
+  private catalog: JwSchoolInfo[] = [];
+  @State copyTarget: TimeTableEntity | null = null;
+  @State copyName: string = '';
+  @State copying: boolean = false;
 
   private editParams(id: number): Record<string, Object> {
     const params: Record<string, Object> = {};
@@ -39,27 +54,58 @@ struct AllTablesPage {
       SleepyThemeContext.fromPrefs(this.isDark, this.currentThemeKey);
       const db = await SleepyDatabase.init(getContext(this));
       this.repo = new ScheduleRepository(db);
+      await this.loadCatalog();
       await this.loadTables();
     } catch (e) {
       console.error('AllTablesPage: error', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
+      this.showError(e);
     }
+  }
+
+  private async loadCatalog(): Promise<void> {
+    const rawfileData = getContext(this).resourceManager.getRawFileContentSync('schools.json');
+    const jsonText = new util.TextDecoder('utf-8').decode(rawfileData);
+    this.catalog = JwImportViewModel.parseSchoolsJson(jsonText);
+  }
+
+  private showError(e: Object): void {
+    promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
+  }
+
+  onPageShow(): void {
+    if (this.repo !== null) { this.loadTables(); }
   }
 
   async loadTables(): Promise<void> {
     try {
       if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
       this.tables = await this.repo.getAllTables();
+      this.periodTableNames = (await this.repo.getAllPeriodTables()).map((p: PeriodTableEntity): string => p.name);
       // 确定当前选中的课表
-      const current = this.tables.find(t => t.isDefault) ?? this.tables[0];
+      const persistedId: number | null = AppPrefs.getCurrentTableId();
+      const current = this.tables.find((table: TimeTableEntity): boolean => table.id === persistedId)
+        ?? this.tables.find(t => t.isDefault) ?? this.tables[0];
       if (current) {
         this.selectedTableId = current.id;
         this.activeWeek = currentWeek(current.startDate);
       }
     } catch (e) {
       console.error('AllTablesPage: error', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
+      this.showError(e);
     }
+  }
+
+  private sourceVerified(table: TimeTableEntity): boolean {
+    return JwImportDraftCodec.schoolFromSourceJson(
+      table.jwSchoolSourceJson, this.catalog, table.jwSchoolSourceVerified
+    ) !== null;
+  }
+
+  private updateParams(id: number): Record<string, Object> {
+    const params: Record<string, Object> = {};
+    params['targetTableId'] = id;
+    params['updateTable'] = true;
+    return params;
   }
 
   async selectTable(id: number): Promise<void> {
@@ -71,10 +117,9 @@ struct AllTablesPage {
       setCurrentTableId(getContext(this), id);
       const t = this.tables.find(tbl => tbl.id === id);
       if (t) this.activeWeek = currentWeek(t.startDate);
-      router.back();
     } catch (e) {
       console.error('AllTablesPage: error', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
+      this.showError(e);
     }
   }
 
@@ -99,7 +144,7 @@ struct AllTablesPage {
       router.pushUrl({ url: 'pages/EditTablePage', params: this.editParams(id) });
     } catch (e) {
       console.error('AllTablesPage: error', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
+      this.showError(e);
     }
   }
 
@@ -107,35 +152,75 @@ struct AllTablesPage {
    * 一键复制课表 — 对齐 Android AllTablesScreen.kt:149-157 → duplicateTable:
    * 建副本(命名自动顺延)后刷新列表; 不接管默认表也不切当前选中。
    */
-  async duplicateTableAndRefresh(id: number): Promise<void> {
+  private suggestCopyName(table: TimeTableEntity): void {
+    this.copyName = suggestUniqueName(
+      table.name,
+      this.tables.map((item: TimeTableEntity): string => item.name),
+      this.periodTableNames
+    );
+    this.copyTarget = table;
+  }
+
+  private copyNameTaken(): boolean {
+    const candidate = this.copyName.trim();
+    return candidate.length > 0 && isTableNameTaken(
+      candidate,
+      this.tables.map((item: TimeTableEntity): string => item.name),
+      this.periodTableNames
+    );
+  }
+
+  async duplicateNamedTableAndRefresh(): Promise<void> {
+    if (this.copying || this.copyTarget === null) return;
+    const target = this.copyTarget;
+    this.copying = true;
     try {
       if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
-      await this.repo.duplicateTable(id);
+      const newId = await this.repo.duplicateTable(target.id, this.copyName.trim());
+      if (newId > 0) { this.copyTarget = null; }
       await this.loadTables();
     } catch (e) {
       console.error('AllTablesPage: duplicateTable failed', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
+      this.showError(e);
+    } finally {
+      this.copying = false;
     }
   }
 
   build() {
-    Column() {
-      if (this.errorMessage) {
-        Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
+    Stack() {
+      Column() {
+        SleepySubpageScaffold({
+          title: $r('app.string.all_tables'),
+          onBack: (): void => { router.back(); },
+          contentOffsetY: this.scrollY,
+          content: (): void => { this.PageBody(); }
+        })
       }
-      // ── TopAppBar ──
-      Row() {
-        Image($r('sys.symbol.chevron_left'))
-          .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-          .onClick(() => router.back());
-        Text($r('app.string.all_tables'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 });
-      }.width('100%').padding(16);
+      .width('100%').height('100%')
 
+      if (this.copyTarget !== null) {
+        CopyNameDialog({
+          title: getContext(this).resourceManager.getStringSync($r('app.string.all_tables_duplicate')),
+          name: this.copyName,
+          nameLabel: getContext(this).resourceManager.getStringSync($r('app.string.edit_table_name')),
+          nameTaken: this.copyNameTaken(),
+          isDark: this.isDark,
+          confirmEnabled: !this.copying,
+          onNameChange: (value: string): void => { this.copyName = value; },
+          onConfirm: (): void => { this.duplicateNamedTableAndRefresh(); },
+          onDismiss: (): void => { if (!this.copying) { this.copyTarget = null; } }
+        })
+      }
+    }
+    .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+  }
+
+  @Builder
+  PageBody() {
+    Column() {
       // ── 课表列表 ──
-      List({ space: 12 }) {
+      List({ space: 12, scroller: this.scroller }) {
         ListItem() { Row().height(4); }
 
         ForEach(this.tables, (table: TimeTableEntity) => {
@@ -147,85 +232,139 @@ struct AllTablesPage {
         // 新建按钮
         ListItem() {
           Row() {
-            Text('+').fontSize(20).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Bold);
-            Text($r('app.string.all_tables_new')).fontSize(15).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Medium);
+            Image($r('app.media.ic_add'))
+              .width(20).height(20)
+              .fillColor(colors(this.isDark).onSecondaryContainer)
+              .margin({ right: 8 });
+            Text($r('app.string.all_tables_new')).fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSecondaryContainer).fontWeight(FontWeight.Medium);
           }
-          .width('100%').height(52)
+          .width('100%').height(48)
           .justifyContent(FlexAlign.Center)
-          .borderRadius(18)
-          .backgroundColor(colors(this.isDark).primary)
+          .borderRadius(SleepyShapes.large)
+          .backgroundColor(colors(this.isDark).secondaryContainer)
           .onClick(() => this.createAndEdit());
         };
 
         ListItem() { Row().height(16); }
       }
       .layoutWeight(1)
-      .padding({ left: 16, right: 16 });
+      .padding({ left: 16, right: 16 })
+      .onDidScroll((): void => {
+        this.scrollY = this.scroller.currentOffset().yOffset;
+      });
     }
-    .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+    .width('100%').height('100%');
   }
 
-  // ── TableRow (Kotlin: itemsIndexed 中的 Row) ──
+  private minimumTitleWidth(table: TimeTableEntity): number {
+    const measured: SizeOptions = this.getUIContext().getMeasureUtils().measureTextSize({
+      textContent: table.name, fontSize: 14, fontWeight: 600
+    });
+    return Math.min(56, px2vp(Number(measured.width)));
+  }
+
+  private markerSize(table: TimeTableEntity): number {
+    return this.cardWidth - 28 >= 24 + 12 + this.minimumTitleWidth(table) + 144 ? 24 : 20;
+  }
+
+  private actionsBelow(table: TimeTableEntity): boolean {
+    return this.cardWidth > 0 && this.cardWidth - 28 < this.markerSize(table)
+      + (this.markerSize(table) === 24 ? 12 : 8) + this.minimumTitleWidth(table) + 144;
+  }
+
   @Builder TableRow(table: TimeTableEntity) {
-    Row() {
-      if (table.id === this.selectedTableId) {
-        Text('✓')
-          .fontSize(16).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).primary)
-          .width(24).height(24)
-          .textAlign(TextAlign.Center);
+    Column() {
+      if (this.actionsBelow(table)) {
+        this.TableIdentity(table);
+        Row() {
+          this.TableActions(table);
+        }.width('100%').justifyContent(FlexAlign.End);
       } else {
-        Row()
-          .width(24).height(24)
-          .borderRadius(12)
-          .backgroundColor(colors(this.isDark).outlineVariant);
+        Row() {
+          Column() { this.TableIdentity(table); }.layoutWeight(1);
+          this.TableActions(table);
+        }.width('100%').alignItems(VerticalAlign.Center);
       }
-
-      // 课表名称 + 副标题
-      Column() {
-        Text(table.name)
-          .fontSize(15).fontWeight(FontWeight.Medium)
-          .fontColor(colors(this.isDark).onSurface);
-        Text(
-          table.id === this.selectedTableId
-            ? getContext(this).resourceManager.getStringSync($r('app.string.pg_current_week_short', this.activeWeek))
-            : getContext(this).resourceManager.getStringSync($r('app.string.pg_table_start_date_long', table.startDate))
-        )
+      if (table.createdAt > 0) {
+        Text(getContext(this).resourceManager.getStringSync(
+          $r('app.string.table_created_at', fullTimestamp(new Date(table.createdAt)))))
           .fontSize(12)
-          .fontColor(colors(this.isDark).onSurfaceVariant);
+          .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
+          .margin({ left: this.markerSize(table) + (this.markerSize(table) === 24 ? 12 : 8), top: 4 });
       }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      .margin({ left: 12 });
-
-      // 复制按钮 — 对齐 Android AllTablesScreen.kt:149-157 每行 ContentCopy IconButton
-      // → ScheduleViewModel.duplicateTable 一键建副本(命名自动顺延, 不切选中)
-      Image($r('sys.symbol.square_on_square_fill'))
-        .width(20).height(20)
-        .fillColor(colors(this.isDark).onSurfaceVariant)
-        .padding(8)
-        .onClick(() => {
-          this.duplicateTableAndRefresh(table.id);
-        });
-
-      // 设置按钮
-      Image($r('sys.symbol.gearshape'))
-        .width(20).height(20)
-        .fillColor(colors(this.isDark).onSurfaceVariant)
-        .padding(8)
-        .onClick(() => {
-          router.pushUrl({
-            url: 'pages/EditTablePage',
-            params: this.editParams(table.id)
-          });
-        });
     }
     .width('100%')
-    .padding(16)
-    .borderRadius(18)
+    .padding(14)
+    .borderRadius(SleepyShapes.large)
     .backgroundColor(table.id === this.selectedTableId ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
+    .onAreaChange((_oldArea: Area, newArea: Area): void => { this.cardWidth = Number(newArea.width); })
     .onClick(() => {
       if (!(table.id === this.selectedTableId)) this.selectTable(table.id);
     });
+  }
+
+  @Builder TableIdentity(table: TimeTableEntity) {
+    Row() {
+        if (table.id === this.selectedTableId) {
+          Image($r('app.media.ic_check_circle'))
+            .width(this.markerSize(table)).height(this.markerSize(table))
+            .fillColor(colors(this.isDark).primary);
+        } else {
+          Row()
+            .width(this.markerSize(table)).height(this.markerSize(table))
+            .borderRadius(12)
+            .backgroundColor(colors(this.isDark).outlineVariant);
+        }
+
+        Column() {
+          Text(table.name)
+            .fontSize(14).fontWeight(600)
+            .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis });
+          Text(
+            table.id === this.selectedTableId
+              ? getContext(this).resourceManager.getStringSync($r('app.string.current_table_week', this.activeWeek))
+              : getContext(this).resourceManager.getStringSync($r('app.string.table_start_date', table.startDate))
+          )
+            .fontSize(12)
+            .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
+            .margin({ top: 2 });
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        .margin({ left: this.markerSize(table) === 24 ? 12 : 8 });
+    }.width('100%').alignItems(VerticalAlign.Center);
+  }
+
+  @Builder TableActions(table: TimeTableEntity) {
+        Row({ space: 8 }) {
+          Image($r('app.media.ic_content_copy'))
+            .width(48).height(48)
+            .fillColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
+            .padding(14)
+            .onClick(() => { this.suggestCopyName(table); });
+
+          if (this.sourceVerified(table)) {
+            Image($r('app.media.ic_refresh'))
+              .width(48).height(48)
+              .fillColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
+              .padding(14)
+              .accessibilityText($r('app.string.update_from_jw'))
+              .onClick(() => {
+                router.pushUrl({ url: 'pages/imports/JwImportPage', params: this.updateParams(table.id) });
+              });
+          }
+
+          Image($r('app.media.ic_settings'))
+            .width(48).height(48)
+            .accessibilityText($r('app.string.action_settings'))
+            .fillColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
+            .padding(14)
+            .onClick(() => {
+              router.pushUrl({ url: 'pages/EditTablePage', params: this.editParams(table.id) });
+            });
+        }
+        .alignItems(VerticalAlign.Center);
   }
 }

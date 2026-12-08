@@ -23,12 +23,6 @@ import { router, promptAction } from '@kit.ArkUI';
 import { Context } from '@kit.AbilityKit';
 import { AppPrefs } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
-import { SleepyDatabase } from '../database/SleepyDatabase';
-import { ScheduleRepository } from '../model/ScheduleRepository';
-import { TimeTableEntity, TimeSlotRow } from '../model/ScheduleData';
-import { TimeTableUtils } from '../utils/TimeTableUtils';
-import { TimeSlotEditorManualOnly } from '../components/TimeSlotEditor';
-import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import {
   PeriodHeaderFormatter, getPeriodHeaderStyle, setPeriodHeaderStyle,
   getPeriodHeaderLayout, setPeriodHeaderLayout,
@@ -37,35 +31,34 @@ import {
   isPeriodHeaderHideTime, setPeriodHeaderHideTime,
   getPeriodHeaderTimeAlignment, setPeriodHeaderTimeAlignment
 } from '../utils/PeriodHeaderFormatter';
+import { SettingsFlatCard, SettingToggleRow } from '../components/SettingsCards';
+import { SettingsLayout } from '../components/SettingsLayout';
+import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 
 // 表头样式档位 — 与 Android HeaderStylePreviews (PeriodHeaderSettingsScreen.kt:194-200) 同序
 const STYLE_KEYS: string[] = ['arabic', 'chinese', 'financial', 'circled', 'roman'];
-const STYLE_CAPTIONS: string[] = ['1 2 3', '一 二 三', '壹 贰 叁', '① ② ③', 'Ⅰ Ⅱ Ⅲ'];
+const STYLE_CAPTIONS: string[] = ['1  2  3', '一  二  三', '壹  贰  叁', '①  ②  ③', 'Ⅰ  Ⅱ  Ⅲ'];
 // 布局/对齐档位 — 文案对齐 Android strings.xml:1025/1028/1035-1036
 // 标签改由资源键直取: appearance_layout_legacy / appearance_layout_three_line /
 // appearance_header_alignment_dash / appearance_header_alignment_center
-const LAYOUT_KEYS: string[] = ['legacy', 'three_line'];
-const ALIGN_KEYS: string[] = ['dash', 'center'];
 
 @Entry
 @Component
 struct PeriodHeaderSettingsPage {
-  @State tables: TimeTableEntity[] = [];
-  @State selectedTableId: number = 0;
-  @State slotRows: TimeSlotRow[] = [];
-  @State loaded: boolean = false;
-  @State errorMessage: string = '';
   // ── 表头偏好 (六键, 对齐 Android PeriodHeaderSettingsScreen 的六项能力) ──
   @State headerStyle: string = 'arabic';
   @State headerLayout: string = 'legacy';
   @State hangingUnits: number = 0;
+  @State hangingBaseline: number = 0;
+  @State sliderWidth: number = 0;
   @State showX: boolean = false;
   @State hideTime: boolean = false;
   @State timeAlignment: string = 'dash';
+  @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
 
-  private repo: ScheduleRepository | null = null;
+  private scroller: Scroller = new Scroller();
 
   async aboutToAppear(): Promise<void> {
     try {
@@ -77,70 +70,13 @@ struct PeriodHeaderSettingsPage {
       this.headerStyle = getPeriodHeaderStyle(ctx);
       this.headerLayout = getPeriodHeaderLayout(ctx);
       this.hangingUnits = getPeriodHeaderHanging(ctx);
+      this.hangingBaseline = this.hangingUnits;
       this.showX = isPeriodHeaderShowX(ctx);
       this.hideTime = isPeriodHeaderHideTime(ctx);
       this.timeAlignment = getPeriodHeaderTimeAlignment(ctx);
-      const db: SleepyDatabase = await SleepyDatabase.init(getContext(this));
-      this.repo = new ScheduleRepository(db);
-      this.tables = await this.repo.getAllTables();
-      const def: TimeTableEntity | undefined = this.tables.find((t: TimeTableEntity) => t.isDefault);
-      const first: TimeTableEntity | undefined = def ?? this.tables[0];
-      if (first !== undefined) {
-        this.selectedTableId = first.id;
-        this.slotRows = TimeTableUtils.parseTimeSlotRows(first.timeJson);
-      }
-      this.loaded = true;
     } catch (e) {
       console.error('PeriodHeaderSettingsPage: load failed', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
-    }
-  }
-
-  private selectTable(id: number): void {
-    this.selectedTableId = id;
-    const hit: TimeTableEntity | undefined = this.tables.find((t: TimeTableEntity) => t.id === id);
-    this.slotRows = hit === undefined ? [] : TimeTableUtils.parseTimeSlotRows(hit.timeJson);
-  }
-
-  private currentTable(): TimeTableEntity | null {
-    const hit: TimeTableEntity | undefined =
-      this.tables.find((t: TimeTableEntity) => t.id === this.selectedTableId);
-    return hit ?? null;
-  }
-
-  /** 编辑器改动 → 立即写回课表 */
-  private async onRowsChange(rows: TimeSlotRow[]): Promise<void> {
-    const table: TimeTableEntity | null = this.currentTable();
-    if (table === null || !this.repo) return;
-    const next: TimeTableEntity = new TimeTableEntity({
-      id: table.id,
-      name: table.name,
-      startDate: table.startDate,
-      maxWeek: table.maxWeek,
-      nodesPerDay: rows.length,
-      timeJson: TimeTableUtils.buildTimeJsonFromRows(rows),
-      color: table.color,
-      isDefault: table.isDefault,
-      smartConfigJson: table.smartConfigJson,
-      createdAt: table.createdAt,
-      periodTableId: table.periodTableId,
-      preBindSnapshotJson: table.preBindSnapshotJson,
-      reminderEnabled: table.reminderEnabled,
-      reminderOverride: table.reminderOverride,
-      importSourceJson: table.importSourceJson,
-      jwSchoolSourceJson: table.jwSchoolSourceJson,
-      jwSchoolSourceVerified: table.jwSchoolSourceVerified
-    });
-    try {
-      await this.repo.updateTable(next);
-      this.tables = await this.repo.getAllTables();
-      WidgetUpdater.refreshAll().catch((e: Error): void => {
-        console.error('PeriodHeaderSettingsPage: refreshWidgets failed', e.message);
-      });
-    } catch (e) {
-      console.error('PeriodHeaderSettingsPage: updateTable failed', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_save_failed')) });
+      promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
     }
   }
 
@@ -188,210 +124,132 @@ struct PeriodHeaderSettingsPage {
     return PeriodHeaderFormatter.range(12, 12, styleKey);
   }
 
-  /** 「当前表头」行标签 — 渲染真源 PeriodHeaderFormatter; showX 开 → 第X节 */
-  private currentRowLabel(slot: TimeSlotRow): string {
-    if (this.showX) {
-      return PeriodHeaderFormatter.fullLabel(slot.node, this.headerStyle);
+  private textWidth(text: string, fontSize: number, fontWeight: number = 400): number {
+    const measured: SizeOptions = this.getUIContext().getMeasureUtils().measureTextSize({
+      textContent: text, fontSize: fontSize, fontWeight: fontWeight
+    });
+    return px2vp(Number(measured.width));
+  }
+
+  private previewWidth(key: string): number {
+    const labelWidth: number = this.textWidth(this.previewLabelFor(key), 12, 600);
+    const timeWidth: number = this.textWidth('08:00', 10);
+    if (this.headerLayout === 'three_line') {
+      return Math.max(46, labelWidth + timeWidth + 6);
     }
-    return PeriodHeaderFormatter.range(slot.node, slot.node, this.headerStyle);
+    return Math.max(46, Math.max(labelWidth, this.hideTime ? 0 : this.textWidth('08:00-08:45', 10)) + 6);
+  }
+
+  private hangingOffset(key: string): number {
+    return this.hangingUnits * (this.textWidth(this.previewLabelFor(key), 12, 600) + this.textWidth('08:00', 10)) / 2;
   }
 
   build() {
     Column() {
-      Row() {
-        Image($r('sys.symbol.chevron_left'))
-          .width(24).height(24).fillColor(colors(this.isDark).onBackground)
-          .onClick(() => router.back());
-        Text($r('app.string.pg_period_header_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 });
-      }.width('100%').padding(16);
-
-      if (!this.loaded) {
-        Column() {
-          Text($r('app.string.pg_loading')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
-        }
-        .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
-      } else if (this.tables.length === 0) {
-        Column() {
-          Text($r('app.string.schedule_empty')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
-        }
-        .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
-      } else {
-        Scroll() {
-          Column({ space: 12 }) {
-            if (this.errorMessage.length > 0) {
-              Text(this.errorMessage).fontSize(13)
-                .fontColor(colors(this.isDark).onErrorContainer).padding(12).width('100%')
-                .borderRadius(16).backgroundColor(colors(this.isDark).errorContainer);
-            }
-
-            this.SectionHeader($r('app.string.pg_pick_table'), $r('app.string.pg_header_pick_sub'));
-
-            Column() {
-              ForEach(this.tables, (table: TimeTableEntity) => {
-                Row() {
-                  Column() {
-                    Text(table.name).fontSize(15)
-                      .fontColor(this.selectedTableId === table.id
-                        ? colors(this.isDark).primary : colors(this.isDark).onSurface);
-                    Text($r('app.string.period_table_nodes_count', table.nodesPerDay))
-                      .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
-                  }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-                  if (this.selectedTableId === table.id) {
-                    Text('✓').fontSize(16).fontColor(colors(this.isDark).primary).fontWeight(FontWeight.Bold);
-                  }
-                }.width('100%').padding({ top: 10, bottom: 10, left: 4, right: 4 })
-                 .onClick(() => { this.selectTable(table.id); });
-              }, (table: TimeTableEntity) => `table-${table.id}`);
-            }.width('100%').padding(16).borderRadius(20)
-             .backgroundColor(colors(this.isDark).surfaceContainer);
-
-            this.SectionHeader($r('app.string.pg_period_time_section'), $r('app.string.pg_period_time_section_sub'));
-
-            Column() {
-              TimeSlotEditorManualOnly({
-                rows: $slotRows,
-                isDark: this.isDark,
-                onRowsChange: (rows: TimeSlotRow[]) => { this.onRowsChange(rows); }
-              });
-            }.width('100%').padding(16).borderRadius(20)
-             .backgroundColor(colors(this.isDark).surfaceContainer);
-
-            this.SectionHeader($r('app.string.appearance_header_style'), $r('app.string.pg_header_style_sub'));
-
-            Row({ space: 8 }) {
-              ForEach(STYLE_KEYS, (key: string, idx: number) => {
-                Column() {
-                  Text(this.previewLabelFor(key))
-                    .fontSize(16).fontWeight(FontWeight.Bold).maxLines(1)
-                    .fontColor(this.headerStyle === key
-                      ? colors(this.isDark).onPrimaryContainer
-                      : colors(this.isDark).onSurface);
-                  Text(STYLE_CAPTIONS[idx]).fontSize(11).margin({ top: 4 })
-                    .fontColor(this.headerStyle === key
-                      ? colors(this.isDark).onPrimaryContainer
-                      : colors(this.isDark).onSurfaceVariant);
-                }
-                .layoutWeight(1)
-                .padding({ top: 12, bottom: 12 })
-                .borderRadius(14)
-                .backgroundColor(this.headerStyle === key
-                  ? colors(this.isDark).primaryContainer
-                  : colors(this.isDark).surfaceContainerHigh)
-                .onClick(() => { this.selectStyle(key); });
-              }, (key: string) => `style-${key}`);
-            }.width('100%');
-
-            this.SectionHeader($r('app.string.appearance_header_layout'), $r('app.string.pg_header_layout_sub'));
-
-            Row({ space: 8 }) {
-              ForEach(LAYOUT_KEYS, (key: string, idx: number) => {
-                Text(key === 'legacy'
-                  ? $r('app.string.appearance_layout_legacy')
-                  : $r('app.string.appearance_layout_three_line'))
-                  .fontSize(14)
-                  .textAlign(TextAlign.Center)
-                  .layoutWeight(1)
-                  .padding({ top: 10, bottom: 10 })
-                  .borderRadius(12)
-                  .fontColor(this.headerLayout === key
-                    ? colors(this.isDark).onPrimaryContainer
-                    : colors(this.isDark).onSurface)
-                  .backgroundColor(this.headerLayout === key
-                    ? colors(this.isDark).primaryContainer
-                    : colors(this.isDark).surfaceContainerHigh)
-                  .onClick(() => { this.selectLayout(key); });
-              }, (key: string) => `layout-${key}`);
-            }.width('100%');
-
-            this.SectionHeader($r('app.string.pg_display_options_section'), $r('app.string.pg_header_display_sub'));
-
-            Column() {
-              Row() {
-                Text($r('app.string.pg_header_show_x')).fontSize(14).layoutWeight(1)
-                  .fontColor(colors(this.isDark).onSurface);
-                Toggle({ type: ToggleType.Switch, isOn: this.showX })
-                  .onChange((v: boolean) => { this.toggleShowX(v); });
-              }.width('100%').padding({ top: 6, bottom: 6 });
-
-              if (this.headerLayout === 'legacy') {
-                Row() {
-                  Column() {
-                    Text($r('app.string.appearance_header_hide_time')).fontSize(14).fontColor(colors(this.isDark).onSurface);
-                    Text($r('app.string.pg_header_hide_time_sub'))
-                      .fontSize(11).margin({ top: 2 })
-                      .fontColor(colors(this.isDark).onSurfaceVariant);
-                  }.layoutWeight(1).alignItems(HorizontalAlign.Start);
-                  Toggle({ type: ToggleType.Switch, isOn: this.hideTime })
-                    .onChange((v: boolean) => { this.toggleHideTime(v); });
-                }.width('100%').padding({ top: 6, bottom: 6 });
-              }
-
-              if (this.headerLayout === 'three_line') {
-                Text($r('app.string.appearance_header_hanging', this.hangingUnits.toFixed(1)))
-                  .fontSize(12).margin({ top: 6 })
-                  .fontColor(colors(this.isDark).onSurfaceVariant);
-                Slider({ value: this.hangingUnits, min: -1, max: 1, step: 0.1 })
-                  .width('100%').margin({ top: 4 })
-                  .onChange((value: number, mode: SliderChangeMode) => { this.onHangingChange(value, mode); });
-              }
-            }.width('100%').padding(16).borderRadius(20)
-             .backgroundColor(colors(this.isDark).surfaceContainer);
-
-            if (this.headerLayout === 'legacy' && !this.hideTime) {
-              this.SectionHeader($r('app.string.appearance_header_time_alignment'), $r('app.string.pg_time_align_sub'));
-              Row({ space: 8 }) {
-                ForEach(ALIGN_KEYS, (key: string, idx: number) => {
-                  Text(key === 'dash'
-                    ? $r('app.string.appearance_header_alignment_dash')
-                    : $r('app.string.appearance_header_alignment_center'))
-                    .fontSize(14)
-                    .textAlign(TextAlign.Center)
-                    .layoutWeight(1)
-                    .padding({ top: 10, bottom: 10 })
-                    .borderRadius(12)
-                    .fontColor(this.timeAlignment === key
-                      ? colors(this.isDark).onPrimaryContainer
-                      : colors(this.isDark).onSurface)
-                    .backgroundColor(this.timeAlignment === key
-                      ? colors(this.isDark).primaryContainer
-                      : colors(this.isDark).surfaceContainerHigh)
-                    .onClick(() => { this.selectTimeAlignment(key); });
-                }, (key: string) => `align-${key}`);
-              }.width('100%');
-            }
-
-            this.SectionHeader($r('app.string.pg_header_current'), $r('app.string.pg_header_current_sub'));
-
-            Column() {
-              ForEach(this.slotRows, (slot: TimeSlotRow) => {
-                Row() {
-                  Text(this.currentRowLabel(slot)).fontSize(14)
-                    .fontColor(colors(this.isDark).onSurface).width(64);
-                  Text(`${slot.start}-${slot.end}`).fontSize(13)
-                    .fontColor(colors(this.isDark).onSurfaceVariant);
-                }.width('100%').padding({ top: 6, bottom: 6 });
-              }, (slot: TimeSlotRow) => `slot-${slot.node}`);
-            }.width('100%').padding(16).borderRadius(20)
-             .backgroundColor(colors(this.isDark).surfaceContainer);
-
-            Text($r('app.string.pg_header_note'))
-              .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 4, top: 4 });
-          }
-          .width('100%').padding({ left: 16, right: 16, bottom: 32 });
-        }
-        .layoutWeight(1).width('100%').scrollBar(BarState.Off);
-      }
+      SleepySubpageScaffold({
+        title: $r('app.string.appearance_period_header'),
+        onBack: (): void => { router.back(); },
+        contentOffsetY: this.scrollY,
+        content: (): void => { this.PageBody(); }
+      })
     }
-    .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+    .width('100%')
+    .height('100%');
   }
 
-  @Builder SectionHeader(title: ResourceStr, subtitle: ResourceStr) {
-    Column() {
-      Text(title).fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onBackground);
-      Text(subtitle).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-    }.width('100%').padding({ top: 8, left: 4 }).alignItems(HorizontalAlign.Start);
+  @Builder
+  PageBody() {
+    Scroll(this.scroller) {
+      Column({ space: SettingsLayout.cardGap }) {
+        Column({ space: 8 }) {
+          Text($r('app.string.appearance_header_preview'))
+            .fontSize(SettingsLayout.headingStyle.fontSize)
+            .fontWeight(SettingsLayout.headingStyle.fontWeight)
+            .fontColor(colors(this.isDark).onSurface);
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(STYLE_KEYS, (key: string, index: number) => {
+              Column({ space: 5 }) {
+                Column() {
+                  if (this.headerLayout === 'three_line') {
+                    Text('08:00').fontSize(10).lineHeight(14).fontColor(colors(this.isDark).onSurfaceVariant)
+                      .translate({ x: -this.hangingOffset(key) / 2 });
+                  }
+                  Text(this.previewLabelFor(key)).fontSize(12).lineHeight(14).fontWeight(600)
+                    .fontColor(colors(this.isDark).onSurface)
+                    .translate({ x: this.headerLayout === 'three_line' ? this.hangingOffset(key) / 2 : 0 });
+                  if (this.headerLayout === 'three_line') {
+                    Text('08:45').fontSize(10).lineHeight(14).fontColor(colors(this.isDark).onSurfaceVariant)
+                      .translate({ x: -this.hangingOffset(key) / 2 });
+                  } else if (!this.hideTime) {
+                    Text('08:00-08:45').fontSize(10)
+                      .fontColor(colors(this.isDark).onSurfaceVariant);
+                  }
+                }
+                .width(this.previewWidth(key)).height(52).padding(3)
+                .justifyContent(FlexAlign.Center).borderRadius(8)
+                .backgroundColor(colors(this.isDark).surfaceContainerLow);
+                Text(STYLE_CAPTIONS[index]).fontSize(11).lineHeight(16)
+                  .fontColor(this.headerStyle === key ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant);
+              }
+              .constraintSize({ minWidth: 76 }).padding(6).margin({ right: 8, bottom: 8 })
+              .borderRadius(12)
+              .backgroundColor(this.headerStyle === key ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
+              .accessibilitySelected(this.headerStyle === key)
+              .onClick((): void => { this.selectStyle(key); });
+            }, (key: string): string => key);
+          }.width('100%');
+        }.width('100%').alignItems(HorizontalAlign.Start);
+        SettingsFlatCard({
+          title: $r('app.string.appearance_header_layout'),
+          options: [
+            getContext(this).resourceManager.getStringSync($r('app.string.appearance_layout_legacy')),
+            getContext(this).resourceManager.getStringSync($r('app.string.appearance_layout_three_line'))
+          ],
+          selectedKey: this.headerLayout === 'three_line' ? 1 : 0,
+          onSelect: (index: number): void => { this.selectLayout(index === 1 ? 'three_line' : 'legacy'); }
+        });
+        Column({ space: 12 }) {
+          SettingToggleRow({
+            label: $r('app.string.appearance_header_show_x'), checked: this.showX,
+            showTopSeparator: false,
+            onCheckedChange: (value: boolean): void => { this.toggleShowX(value); }
+          });
+          if (this.headerLayout === 'legacy') {
+            SettingToggleRow({
+              label: $r('app.string.appearance_header_hide_time'),
+              subtitle: $r('app.string.appearance_header_hide_time_sub'), checked: this.hideTime,
+              onCheckedChange: (value: boolean): void => { this.toggleHideTime(value); }
+            });
+          } else {
+            Text($r('app.string.appearance_header_hanging', `${this.hangingUnits >= 0 ? '+' : ''}${this.hangingUnits.toFixed(1)}`))
+              .fontSize(SettingsLayout.itemStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
+            Stack({ alignContent: Alignment.Start }) {
+              Slider({ value: this.hangingUnits, min: -1, max: 1, step: 0.1 })
+                .width('100%').height(40).selectedColor(colors(this.isDark).primary)
+                .onChange((value: number, mode: SliderChangeMode): void => { this.onHangingChange(value, mode); });
+              if (Math.abs(this.hangingUnits - this.hangingBaseline) > 0.05) {
+                Row().width(2).height(16).backgroundColor(colors(this.isDark).primary)
+                  .position({ x: 12 + Math.max(0, this.sliderWidth - 24) * (this.hangingBaseline + 1) / 2, y: 12 })
+                  .hitTestBehavior(HitTestMode.None).accessibilityLevel('no');
+              }
+            }.width('100%').height(40)
+            .onAreaChange((_oldArea: Area, newArea: Area): void => { this.sliderWidth = Number(newArea.width); });
+          }
+        }.width('100%').padding(16).borderRadius(16).backgroundColor(colors(this.isDark).surfaceContainer);
+        if (this.headerLayout === 'legacy' && !this.hideTime) {
+          SettingsFlatCard({
+            title: $r('app.string.appearance_header_time_alignment'),
+            options: [
+              getContext(this).resourceManager.getStringSync($r('app.string.appearance_header_alignment_dash')),
+              getContext(this).resourceManager.getStringSync($r('app.string.appearance_header_alignment_center'))
+            ],
+            selectedKey: this.timeAlignment === 'center' ? 1 : 0,
+            onSelect: (index: number): void => { this.selectTimeAlignment(index === 1 ? 'center' : 'dash'); }
+          });
+        }
+      }.width('100%').padding(16);
+    }.width('100%').height('100%').scrollBar(BarState.Off)
+    .onDidScroll((): void => { this.scrollY = this.scroller.currentOffset().yOffset; });
   }
+
 }

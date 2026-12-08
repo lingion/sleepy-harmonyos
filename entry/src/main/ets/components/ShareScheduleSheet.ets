@@ -2,11 +2,12 @@
  * ShareScheduleSheet — 顶栏分享按钮的格式选择底部弹窗
  * 对齐 Android ui/component/ShareScheduleSheet.kt (157L)
  *
- * 四个条目（Android 同款顺序）：
- *   1. WakeUp JSON —— 文件导出
- *   2. 分享文本 —— sleepy-v1 分享文本(复制到剪贴板)
- *   3. ICS 日历 —— 文件导出
- *   4. Sleepy 原生格式 —— sleepy-v1 分享文本(复制到剪贴板)
+ * 五个条目（对齐 Android ui/component/ShareScheduleSheet.kt, #520 之后顺序）：
+ *   1. 分享网页预览链接 —— SleepyShareLinkCodec 加密链接(复制到剪贴板, #520)
+ *   2. Sleepy 原生格式 —— sleepy-v1 分享文本(复制到剪贴板)
+ *   3. 分享文本 —— sleepy-v1 分享文本(复制到剪贴板)
+ *   4. WakeUp JSON —— 文件导出
+ *   5. ICS 日历 —— 文件导出
  */
 import { promptAction } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -15,7 +16,9 @@ import { common } from '@kit.AbilityKit';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { colors } from '../theme/Theme';
 import { exportWakeUpJson, exportIcs } from '../parser/ScheduleExporter';
+import { getHolidayTransfers } from '../utils/AppPrefs';
 import { exportNativeShareTextFromTable } from '../parser/SleepyNativeExporter';
+import { encodeScheduleLink } from '../parser/SleepyShareLinkCodec';
 
 @Component
 export struct ShareScheduleSheet {
@@ -122,8 +125,27 @@ export struct ShareScheduleSheet {
     if (!this.table) {
       return;
     }
-    const content: string = exportIcs(this.table, this.courses);
+    const content: string = exportIcs(this.table, this.courses,
+      getHolidayTransfers(getContext(this), this.table.id));
     await this.saveFile(`sleepy_${this.tableName()}_${this.stamp()}.ics`, content);
+  }
+
+  /** 分享网页预览链接 (#520) */
+  private async shareWebLink(): Promise<void> {
+    if (!this.table) {
+      return;
+    }
+    try {
+      const link: string = await encodeScheduleLink(
+        this.table.name, this.table.startDate, this.table.maxWeek,
+        this.table.nodesPerDay, this.table.timeJson, this.courses
+      );
+      await this.copyText(link,
+        getContext(this).resourceManager.getStringSync($r('app.string.cmp_web_link_copied')));
+    } catch (e) {
+      console.error('[ShareScheduleSheet] shareWebLink failed', e);
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.cmp_copy_failed')) });
+    }
   }
 
   build() {
@@ -134,25 +156,29 @@ export struct ShareScheduleSheet {
         Column() {
           Row() {
             Text($r('app.string.share_sheet_title'))
-              .fontSize(20).fontWeight(FontWeight.Bold)
+              .fontSize(16).fontWeight(FontWeight.Bold)
               .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
-            Image($r('sys.symbol.xmark')).width(24).height(24)
-              .fillColor(colors(this.isDark).onSurfaceVariant)
-              .onClick(() => { this.hide(); });
-          }.padding(20);
+          }.padding({ left: 16, right: 16, top: 12, bottom: 12 });
 
-          this.ExportItem($r('sys.symbol.code'), 'WakeUp JSON',
-            getContext(this).resourceManager.getStringSync($r('app.string.cmp_wakeup_json_sub')), () => { this.exportJson(); });
-          this.ExportItem($r('sys.symbol.share'), getContext(this).resourceManager.getStringSync($r('app.string.export_share_title')),
+          this.ExportItem($r('app.media.ic_link'), getContext(this).resourceManager.getStringSync($r('app.string.export_web_link_title')),
+            getContext(this).resourceManager.getStringSync($r('app.string.export_web_link_subtitle')), () => { this.shareWebLink(); });
+          this.Divider();
+          this.ExportItem($r('app.media.ic_star'), getContext(this).resourceManager.getStringSync($r('app.string.export_native_title')),
+            getContext(this).resourceManager.getStringSync($r('app.string.export_native_subtitle')), () => { this.shareNative(); });
+          this.Divider();
+          this.ExportItem($r('app.media.ic_share'), getContext(this).resourceManager.getStringSync($r('app.string.export_share_title')),
             getContext(this).resourceManager.getStringSync($r('app.string.export_share_subtitle')), () => { this.shareText(); });
-          this.ExportItem($r('sys.symbol.calendar'), getContext(this).resourceManager.getStringSync($r('app.string.export_ics_title')),
-            getContext(this).resourceManager.getStringSync($r('app.string.cmp_ics_sub')), () => { this.exportIcsFile(); });
-          this.ExportItem($r('sys.symbol.star'), getContext(this).resourceManager.getStringSync($r('app.string.export_native_title')),
-            getContext(this).resourceManager.getStringSync($r('app.string.cmp_share_native_sub')), () => { this.shareNative(); });
+          this.Divider();
+          this.ExportItem($r('app.media.ic_code'), getContext(this).resourceManager.getStringSync($r('app.string.export_json_title')),
+            getContext(this).resourceManager.getStringSync($r('app.string.export_json_subtitle')), () => { this.exportJson(); });
+          this.Divider();
+          this.ExportItem($r('app.media.ic_calendar_month'), getContext(this).resourceManager.getStringSync($r('app.string.export_ics_title')),
+            getContext(this).resourceManager.getStringSync($r('app.string.export_ics_subtitle')), () => { this.exportIcsFile(); });
         }
         .width('100%')
         .backgroundColor(colors(this.isDark).surface)
-        .borderRadius({ topLeft: 24, topRight: 24 });
+        .borderRadius({ topLeft: 24, topRight: 24 })
+        .padding({ bottom: 24 });
 
         // 点击空白关闭
         Column()
@@ -167,31 +193,32 @@ export struct ShareScheduleSheet {
 
   @Builder
   Divider() {
-    Row().width('100%').height(0.5)
-      .backgroundColor(colors(this.isDark).outlineVariant).opacity(0.4)
-      .padding({ left: 20, right: 20 });
+    Row() {
+      Row().width('100%').height(0.5)
+        .backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
+    }
+    .width('100%').padding({ left: 16, right: 16 });
   }
 
   @Builder
   ExportItem(icon: Resource, title: string, subtitle: string, onClick: () => void) {
     Row() {
       Row() {
-        SymbolGlyph(icon).fontSize(20).fontColor([colors(this.isDark).primary]);
+        Image(icon).width(23).height(23).fillColor(colors(this.isDark).onPrimaryContainer);
       }
       .width(44).height(44).borderRadius(12)
-      .backgroundColor(colors(this.isDark).primary)
-      .opacity(0.12)
+      .backgroundColor(colors(this.isDark).primaryContainer)
       .justifyContent(FlexAlign.Center);
 
       Column() {
-        Text(title).fontSize(15).fontWeight(FontWeight.Medium)
+          Text(title).fontSize(15).fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSurface);
         Text(subtitle).fontSize(12)
           .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
       }
-      .layoutWeight(1).margin({ left: 16 }).alignItems(HorizontalAlign.Start);
+      .layoutWeight(1).margin({ left: 12 }).alignItems(HorizontalAlign.Start);
     }
-    .width('100%').padding({ left: 20, right: 20, top: 14, bottom: 14 })
+    .width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
     .onClick(onClick);
   }
 }
