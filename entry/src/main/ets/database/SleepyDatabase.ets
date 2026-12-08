@@ -24,7 +24,7 @@ import { readAllRows, readFirstRow, readFirstLong, closeRs } from './RdbRowHelpe
 
 const DB_NAME = 'sleepy.db';
 /** 与 Android AppDatabase.APP_DATABASE_VERSION 一致 */
-const DB_VERSION = 18;
+const DB_VERSION = 19;
 
 // ─── DDL ─────────────────────────────────────────────────
 const SQL_CREATE_TIME_TABLES = `CREATE TABLE IF NOT EXISTS time_tables (
@@ -62,6 +62,7 @@ const SQL_CREATE_COURSES = `CREATE TABLE IF NOT EXISTS courses (
   startWeek INTEGER NOT NULL DEFAULT 1,
   endWeek INTEGER NOT NULL DEFAULT 16,
   type INTEGER NOT NULL DEFAULT 0,
+  selectedWeeks TEXT NOT NULL DEFAULT '',
   color TEXT NOT NULL DEFAULT '#FF6750A4',
   colorMode INTEGER NOT NULL DEFAULT 0,
   ownTime INTEGER NOT NULL DEFAULT 0,
@@ -154,6 +155,7 @@ const SQL_INDEXES: string[] = [
 //   v15→ v16: time_tables.jwSchoolSourceJson
 //   v16→ v17: time_tables.jwSchoolSourceVerified
 //   v17→ v18: period_tables.comboScheduleJson
+//   v18→ v19: courses.selectedWeeks
 
 /** 表是否存在 */
 async function tableExists(store: relationalStore.RdbStore, table: string): Promise<boolean> {
@@ -252,6 +254,7 @@ async function migrateToCurrent(
   const addedIrregularTime: boolean =
     await addColumnIfMissing(store, 'courses', 'isIrregularTime', 'isIrregularTime INTEGER NOT NULL DEFAULT 0');
   await addColumnIfMissing(store, 'courses', 'fixedDate', 'fixedDate TEXT DEFAULT NULL');
+  await addColumnIfMissing(store, 'courses', 'selectedWeeks', "selectedWeeks TEXT NOT NULL DEFAULT ''");
 
   // v4 → v5: ownTime=1 的旧行并入新的"非常规时间"标志
   if (addedIrregularTime) {
@@ -495,6 +498,7 @@ export class CourseDao {
       startWeek: c.startWeek,
       endWeek: c.endWeek,
       type: c.type,
+      selectedWeeks: c.selectedWeeks,
       color: c.color,
       colorMode: c.colorMode,
       ownTime: c.ownTime ? 1 : 0,

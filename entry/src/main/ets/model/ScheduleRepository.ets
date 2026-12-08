@@ -15,7 +15,7 @@ import { PeriodTableDao } from '../database/PeriodTableDao';
 import { ImportDraftDao } from '../database/ImportDraftDao';
 import { CalendarImportRecordDao } from '../database/CalendarImportRecordDao';
 import { CourseColorDao } from '../database/CourseColorDao';
-import { CourseEntity, TimeTableEntity } from './ScheduleData';
+import { CourseEntity, TimeTableEntity, TimeSlotRow } from './ScheduleData';
 import { PeriodTableEntity } from './PeriodTableData';
 import { ImportDraftEntity } from './ImportDraftData';
 import { CalendarImportRecordEntity } from './CalendarImportRecordData';
@@ -38,9 +38,10 @@ import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
 import { diff as rowKeyDiff, courseEquals, courseListEquals, tableEquals, periodEquals, DiffResult } from './RowKeyDiffer';
 import { getHolidayTransfers } from '../utils/AppPrefs';
 import { CourseOccurrences } from './CourseOccurrence';
-import { reclaimUnusedEdgeNodes, timeToNode, parseTimeSlotRows, firstMissingCourseNode } from '../utils/TimeTableUtils';
+import { reclaimUnusedEdgeNodes, timeToNode, parseTimeSlotRows, parseClockMinutes, firstMissingCourseNode, mergeMostComplete } from '../utils/TimeTableUtils';
 import { selectIncoming, timeJsonForAppend } from '../utils/CourseImportPolicy';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
+import { remapCourseNodes, remapRenumberedEdgeCourses } from '../utils/PeriodTableEdgeRemapping';
 
 /**
  * 简易 UUID 生成器 (等同 java.util.UUID.randomUUID())
@@ -347,6 +348,216 @@ export class ScheduleRepository {
     this.notifyWidget();
   }
 
+  private static ownTimeTimeToNode(startTime: string, endTime: string,
+    timeJson: string): [number, number] | null {
+    const rows = parseTimeSlotRows(timeJson).slice()
+      .sort((a: TimeSlotRow, b: TimeSlotRow): number => a.node - b.node);
+    if (rows.length === 0) return null;
+    const startMinutes = parseClockMinutes(startTime);
+    const endMinutes = parseClockMinutes(endTime);
+    if (startMinutes < 0 || endMinutes < 0) return null;
+    let startIndex = 0;
+    for (let index = 0; index < rows.length; index++) {
+      if (parseClockMinutes(rows[index].start) <= startMinutes) startIndex = index;
+    }
+    let endIndex = startIndex;
+    for (let index = startIndex + 1; index < rows.length; index++) {
+      if (parseClockMinutes(rows[index].start) < endMinutes) endIndex = index;
+    }
+    const startNode = rows[startIndex].node;
+    const endNode = rows[endIndex].node;
+    if (endNode < startNode) return null;
+    return [startNode, endNode - startNode + 1];
+  }
+
+  private static cloneCourse(course: CourseEntity): CourseEntity {
+    return new CourseEntity({
+      id: course.id, groupId: course.groupId, tableId: course.tableId,
+      courseName: course.courseName, teacher: course.teacher, room: course.room,
+      note: course.note, alias: course.alias, day: course.day,
+      startNode: course.startNode, step: course.step, startWeek: course.startWeek,
+      endWeek: course.endWeek, type: course.type, selectedWeeks: course.selectedWeeks,
+      color: course.color, colorMode: course.colorMode, ownTime: course.ownTime,
+      isIrregularNode: course.isIrregularNode, isIrregularTime: course.isIrregularTime,
+      startTime: course.startTime, endTime: course.endTime,
+      credit: course.credit, level: course.level, fixedDate: course.fixedDate
+    });
+  }
+
+  private static courseFromTable(table: TimeTableEntity,
+    name: string | undefined,
+    startDate: string | undefined,
+    maxWeek: number | undefined,
+    timeJson: string | undefined,
+    smartConfigJson: string | undefined,
+    nodesPerDay: number | undefined): TimeTableEntity {
+    const finalName = name !== undefined ? name : table.name;
+    const finalStartDate = startDate !== undefined ? startDate : table.startDate;
+    const finalMaxWeek = maxWeek !== undefined ? maxWeek : table.maxWeek;
+    const finalTimeJson = timeJson !== undefined ? timeJson : table.timeJson;
+    const finalSmartConfigJson = smartConfigJson !== undefined ? smartConfigJson : table.smartConfigJson;
+    const finalNodesPerDay = nodesPerDay !== undefined ? nodesPerDay : table.nodesPerDay;
+    return new TimeTableEntity({
+      id: table.id, name: finalName, startDate: finalStartDate, maxWeek: finalMaxWeek,
+      nodesPerDay: finalNodesPerDay, timeJson: finalTimeJson,
+      color: table.color, isDefault: table.isDefault, smartConfigJson,
+      createdAt: table.createdAt, periodTableId: table.periodTableId,
+      preBindSnapshotJson: table.preBindSnapshotJson,
+      reminderEnabled: table.reminderEnabled, reminderOverride: table.reminderOverride,
+      importSourceJson: table.importSourceJson,
+      jwSchoolSourceJson: table.jwSchoolSourceJson,
+      jwSchoolSourceVerified: table.jwSchoolSourceVerified
+    });
+  }
+
+  private async updateTableMetadata(table: TimeTableEntity,
+    writeTimeDomain: boolean = false): Promise<void> {
+    const current = await this.tableDao.getById(table.id);
+    if (current === null) return;
+    const merged = ScheduleRepository.courseFromTable(
+      current,
+      table.name,
+      table.startDate,
+      table.maxWeek,
+      writeTimeDomain ? table.timeJson : undefined,
+      writeTimeDomain ? table.smartConfigJson : undefined,
+      writeTimeDomain ? table.nodesPerDay : undefined
+    );
+    if (!tableEquals(merged, current)) await this.tableDao.update(merged);
+    this.notifyAllTables();
+    this.notifyTable(table.id);
+    this.notifyWidget();
+  }
+
+  private async updateSharedPeriodPreservingEdgeCourses(
+    table: PeriodTableEntity
+  ): Promise<void> {
+    const previous = await this.periodTableDao.getById(table.id);
+    if (previous !== null && previous.timeJson !== table.timeJson) {
+      const boundIds = await this.periodTableDao.boundTableIds(table.id);
+      for (const tableId of boundIds) {
+        const courses = await this.courseDao.getByTable(tableId);
+        const remapped = remapRenumberedEdgeCourses(
+          courses, previous.timeJson, table.timeJson
+        );
+        const changed: CourseEntity[] = [];
+        for (let index = 0; index < remapped.length; index++) {
+          if (!courseEquals(remapped[index], courses[index])) changed.push(remapped[index]);
+        }
+        for (const course of changed) await this.courseDao.update(course);
+      }
+    }
+    table.updatedAt = Date.now();
+    await this.periodTableDao.update(table);
+  }
+
+  async updateTableMetadataWithPeriodTable(table: TimeTableEntity,
+    periodTable: PeriodTableEntity): Promise<void> {
+    const current = await this.tableDao.getById(table.id);
+    if (current === null) return;
+    const existing = await this.periodTableDao.getById(periodTable.id);
+    if (existing === null) return;
+    await this.captureForUndo();
+    await this.tableDao.update(ScheduleRepository.courseFromTable(
+      current, table.name, table.startDate, table.maxWeek,
+      undefined, undefined, undefined
+    ));
+    await this.updateSharedPeriodPreservingEdgeCourses(periodTable);
+    this.notifyAllTables();
+    this.notifyTable(table.id);
+    this.notifyWidget();
+  }
+
+  async updateTableMetadataAndBind(table: TimeTableEntity,
+    periodTableId: number | null,
+    periodContent: PeriodTableEntity | null = null): Promise<void> {
+    const current = await this.tableDao.getById(table.id);
+    if (current === null) return;
+    if (periodTableId !== null) {
+      const target = await this.periodTableDao.getById(periodTableId);
+      if (target === null) return;
+    }
+    if (periodContent !== null) {
+      const content = await this.periodTableDao.getById(periodContent.id);
+      if (content === null) return;
+    }
+    if (current.periodTableId === periodTableId && periodContent === null) {
+      await this.updateTableMetadata(table, periodTableId === null);
+      return;
+    }
+    await this.captureForUndo();
+    let next: TimeTableEntity;
+    if (current.periodTableId === null && periodTableId !== null) {
+      next = TimeTableEntity.snapshotForBind(current, periodTableId);
+    } else if (current.periodTableId !== null && periodTableId === null) {
+      next = TimeTableEntity.restoredForUnbind(current);
+      next.timeJson = table.timeJson;
+      next.smartConfigJson = table.smartConfigJson;
+      next.nodesPerDay = table.nodesPerDay;
+    } else {
+      next = ScheduleRepository.courseFromTable(
+        current, undefined, undefined, undefined, undefined, undefined, undefined
+      );
+      next.periodTableId = periodTableId;
+    }
+    if (periodContent !== null) {
+      await this.updateSharedPeriodPreservingEdgeCourses(periodContent);
+    }
+    await this.tableDao.update(ScheduleRepository.courseFromTable(
+      next, table.name, table.startDate, table.maxWeek,
+      undefined, undefined, undefined
+    ));
+    this.notifyAllTables();
+    this.notifyTable(table.id);
+    this.notifyWidget();
+  }
+
+  async updateTableRemappingCourses(table: TimeTableEntity,
+    previousTimeJson: string | null = null): Promise<void> {
+    const current = await this.tableDao.getById(table.id);
+    if (current === null) return;
+    const bound = current.periodTableId !== null
+      ? await this.periodTableDao.getById(current.periodTableId) : null;
+    const oldJson = previousTimeJson !== null ? previousTimeJson
+      : (bound !== null ? bound.timeJson : current.timeJson);
+    await this.captureForUndo();
+    await this.tableDao.update(table);
+    if (table.timeJson !== oldJson) {
+      const courses = await this.courseDao.getByTable(table.id);
+      const edges = remapRenumberedEdgeCourses(courses, oldJson, table.timeJson);
+      const remapped = courses.map((course: CourseEntity, index: number): CourseEntity => {
+        if (course.isIrregularNode) return edges[index];
+        if (course.ownTime) {
+          const mapped = ScheduleRepository.ownTimeTimeToNode(
+            course.startTime, course.endTime, table.timeJson
+          );
+          if (mapped === null) return ScheduleRepository.cloneCourse(course);
+          return ScheduleRepository.courseFromCourse(course, mapped[0], mapped[1]);
+        }
+        const mappedNodes = remapCourseNodes(
+          course.startNode, course.step, oldJson, table.timeJson
+        );
+        return ScheduleRepository.courseFromCourse(course, mappedNodes[0], mappedNodes[1]);
+      });
+      const changed: CourseEntity[] = [];
+      for (let index = 0; index < remapped.length; index++) {
+        if (!courseEquals(remapped[index], courses[index])) changed.push(remapped[index]);
+      }
+      for (const course of changed) await this.courseDao.update(course);
+    }
+    this.notifyAllTables();
+    this.notifyTable(table.id);
+    this.notifyWidget();
+  }
+
+  private static courseFromCourse(course: CourseEntity, startNode: number,
+    step: number): CourseEntity {
+    const fresh = ScheduleRepository.cloneCourse(course);
+    fresh.startNode = startNode;
+    fresh.step = step;
+    return fresh;
+  }
+
   /** 等同 Kotlin: suspend fun deleteTable(id: Long) */
   async deleteTable(id: number): Promise<void> {
     // 删表前拍快照 — 撤回后这张表连同它的课一起回来(对齐 Android deleteTable)
@@ -639,6 +850,131 @@ export class ScheduleRepository {
     await this.courseDao.replaceAll(tableId, withGroupIds);
     // 覆盖导入会产生新组 → 也要补持久色相 (spec §2.3 时机4 / §2.4)
     await this.persistNewGroupHuesForNewRows(withGroupIds);
+    this.notifyWidget();
+    this.notifyCoursesForTable(tableId);
+  }
+
+  async updateImportedCourses(tableId: number, courses: CourseEntity[],
+    incomingTimeJson: string = ''): Promise<void> {
+    const table: TimeTableEntity | null = await this.tableDao.getById(tableId);
+    if (table === null) {
+      throw new Error('Target timetable no longer exists');
+    }
+    const existing: CourseEntity[] = await this.courseDao.getByTable(tableId);
+    const existingIds: Set<number> = new Set<number>();
+    for (const course of existing) {
+      existingIds.add(course.id);
+    }
+    const retained: number[] = [];
+    for (const course of courses) {
+      if (course.id > 0) {
+        retained.push(course.id);
+      }
+    }
+    const retainedSet: Set<number> = new Set<number>(retained);
+    if (retained.length !== retainedSet.size) {
+      throw new Error('Updated course IDs must be unique and belong to the target timetable');
+    }
+    for (const id of retained) {
+      if (!existingIds.has(id)) {
+        throw new Error('Updated course IDs must be unique and belong to the target timetable');
+      }
+    }
+
+    const bound: PeriodTableEntity | null = table.periodTableId !== null
+      ? await this.periodTableDao.getById(table.periodTableId)
+      : null;
+    const effectiveTimeJson: string = bound !== null ? bound.timeJson : table.timeJson;
+    const effectiveNodesPerDay: number = bound !== null ? bound.nodesPerDay : table.nodesPerDay;
+    let incomingMaxNode: number = 0;
+    for (const course of courses) {
+      const endNode: number = course.startNode + course.step - 1;
+      if (endNode > incomingMaxNode) {
+        incomingMaxNode = endNode;
+      }
+    }
+    const extended: string = mergeMostComplete(
+      effectiveTimeJson, incomingTimeJson, Math.max(effectiveNodesPerDay, incomingMaxNode));
+    await this.captureForUndo();
+
+    const generatedGroups: Map<string, string> = new Map<string, string>();
+    const rows: CourseEntity[] = courses.map((course: CourseEntity): CourseEntity => {
+      const copy: CourseEntity = new CourseEntity({
+        id: course.id, groupId: course.groupId, tableId: course.tableId,
+        courseName: course.courseName, teacher: course.teacher, room: course.room,
+        note: course.note, alias: course.alias, day: course.day,
+        startNode: course.startNode, step: course.step, startWeek: course.startWeek,
+        endWeek: course.endWeek, type: course.type, selectedWeeks: course.selectedWeeks,
+        color: course.color, colorMode: course.colorMode, ownTime: course.ownTime,
+        isIrregularNode: course.isIrregularNode, isIrregularTime: course.isIrregularTime,
+        startTime: course.startTime, endTime: course.endTime,
+        credit: course.credit, level: course.level, fixedDate: course.fixedDate
+      });
+      copy.id = Math.max(copy.id, 0);
+      copy.tableId = tableId;
+      if (copy.groupId.trim().length === 0) {
+        const key = copy.courseName.trim().toLowerCase();
+        const generated = generatedGroups.get(key);
+        copy.groupId = generated !== undefined ? generated : randomUUID();
+        if (generated === undefined) {
+          generatedGroups.set(key, copy.groupId);
+        }
+      }
+      return copy;
+    });
+
+    const retainedIds: Set<number> = new Set<number>();
+    for (const course of rows) {
+      if (course.id > 0) {
+        retainedIds.add(course.id);
+      }
+    }
+    const deletedIds: number[] = [];
+    for (const course of existing) {
+      if (!retainedIds.has(course.id)) {
+        deletedIds.push(course.id);
+      }
+    }
+    for (const id of deletedIds) {
+      await this.courseDao.deleteById(id);
+    }
+    for (const course of rows) {
+      if (course.id > 0) {
+        await this.courseDao.update(course);
+      }
+    }
+    const inserts: CourseEntity[] = rows.filter(
+      (course: CourseEntity): boolean => course.id === 0);
+    if (inserts.length > 0) {
+      await this.courseDao.insertAll(inserts);
+      await this.persistNewGroupHuesForNewRows(inserts);
+    }
+
+    let maxNode: number = 0;
+    for (const row of parseTimeSlotRows(extended)) {
+      if (row.node > maxNode) {
+        maxNode = row.node;
+      }
+    }
+    if (maxNode <= 0) {
+      maxNode = effectiveNodesPerDay;
+    }
+    if (bound !== null) {
+      bound.timeJson = extended;
+      bound.nodesPerDay = maxNode;
+      await this.periodTableDao.update(bound);
+    }
+    let incomingMaxEndWeek: number = table.maxWeek;
+    for (const row of rows) {
+      incomingMaxEndWeek = Math.max(incomingMaxEndWeek, row.endWeek);
+    }
+    table.maxWeek = incomingMaxEndWeek;
+    if (bound === null) {
+      table.timeJson = extended;
+      table.nodesPerDay = maxNode;
+    }
+    await this.tableDao.update(table);
+    await this.tableDao.setDefault(tableId);
     this.notifyWidget();
     this.notifyCoursesForTable(tableId);
   }
@@ -946,16 +1282,18 @@ export class ScheduleRepository {
    * 等同 Android ScheduleViewModel.duplicateTable (ledger 核实的一键口径):
    * 源不存在返回 -1。
    */
-  async duplicateTable(id: number): Promise<number> {
+  async duplicateTable(id: number, requestedName?: string): Promise<number> {
     const source: TimeTableEntity | null = await this.getTable(id);
     if (source === null) return -1;
     const tables: TimeTableEntity[] = await this.getAllTables();
     const periods: PeriodTableEntity[] = await this.getAllPeriodTables();
-    const name: string = suggestUniqueName(
-      source.name,
-      tables.map((t: TimeTableEntity): string => t.name),
-      periods.map((p: PeriodTableEntity): string => p.name)
-    );
+    const name: string = requestedName !== undefined && requestedName.length > 0
+      ? requestedName
+      : suggestUniqueName(
+          source.name,
+          tables.map((t: TimeTableEntity): string => t.name),
+          periods.map((p: PeriodTableEntity): string => p.name)
+        );
     const courses: CourseEntity[] = await this.getCourses(id);
     UndoManager.beginBatch();
     let newId: number = -1;
@@ -1047,11 +1385,14 @@ export class ScheduleRepository {
 
   /** 修改时间节次表内容 — 更新实体 + updatedAt */
   async updatePeriodTable(table: PeriodTableEntity): Promise<void> {
-    // 改作息表前拍快照 — 撤回后作息回到改之前
-    // (对齐 Android updatePeriodTable / savePeriodTable 的 captureForUndo)
     await this.captureForUndo();
-    table.updatedAt = Date.now();
-    await this.periodTableDao.update(table);
+    await this.updateSharedPeriodPreservingEdgeCourses(table);
+    this.notifyWidget();
+    const boundIds = await this.periodTableDao.boundTableIds(table.id);
+    for (const tableId of boundIds) {
+      this.notifyTable(tableId);
+    }
+    this.notifyAllTables();
   }
 
   /**

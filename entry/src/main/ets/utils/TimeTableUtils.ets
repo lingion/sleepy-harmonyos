@@ -10,6 +10,7 @@
  */
 
 import { BreakOption, CourseEntity, DurationOption, SmartPeriodConfig, TimeSlotRow } from '../model/ScheduleData';
+import { Context } from '@kit.AbilityKit';
 
 // ─── Default time JSON ────────────────────────────────────
 
@@ -177,6 +178,9 @@ export function timeToNode(startTime: string, endTime: string, timeJson: string)
 /** Parse timeJson -> editable rows (preserves array order, edge 元数据一并读出) */
 export function parseTimeSlotRows(timeJson: string): TimeSlotRow[] {
   try {
+    if (timeJson.trim().length === 0) {
+      return [];
+    }
     const arr: object[] = JSON.parse(timeJson) as object[];
     return arr.map((o: object, i: number): TimeSlotRow => {
       const rec = o as Record<string, Object>;
@@ -1176,4 +1180,174 @@ export function suggestUniqueName(
     index++;
   }
   return `${effective}${index}`;
+}
+
+// ─── 节次校验 (对齐 Android TimeTableUtils.PeriodValidationResult / validatePeriodRows / validateTimeJson) ───
+
+/** HH:mm 分钟制时钟解析 — 对齐 Android parsePeriodClock: 严格 HH:mm, 非法返回 -1, 不猜测上下午 */
+export function parseClockMinutes(raw: string): number {
+  const value: string = raw.trim();
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+    return -1;
+  }
+  const parts: string[] = value.split(':');
+  return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+}
+
+/**
+ * 校验结果 — 等同 Android TimeTableUtils.PeriodValidationResult。
+ * kind: 'valid' | 'empty' | 'invalidFormat' | 'endBeforeStart' | 'invalidData' | 'duplicateNode' | 'overlap'
+ */
+export class PeriodValidationResult {
+  kind: string = 'valid';
+  node: number = 0;
+  rawStart: string = '';
+  rawEnd: string = '';
+  prevNode: number = 0;
+  prevEnd: string = '';
+  nextNode: number = 0;
+  nextStart: string = '';
+
+  constructor(kind: string = 'valid') {
+    this.kind = kind;
+  }
+
+  /** 错误文案 — 经 Context 取本地化资源, 对齐 Android errorMessage(context); valid 返回空串 */
+  errorMessage(ctx: Context): string {
+    const rm = ctx.resourceManager;
+    if (this.kind === 'empty') {
+      return rm.getStringByNameSync('period_validation_empty');
+    }
+    if (this.kind === 'invalidFormat') {
+      return rm.getStringByNameSync('period_validation_invalid_format', this.node);
+    }
+    if (this.kind === 'endBeforeStart') {
+      return rm.getStringByNameSync('period_validation_end_before_start', this.node, this.rawStart, this.rawEnd);
+    }
+    if (this.kind === 'invalidData') {
+      return rm.getStringByNameSync('period_validation_invalid_data');
+    }
+    if (this.kind === 'duplicateNode') {
+      return rm.getStringByNameSync('period_validation_duplicate_node', this.node);
+    }
+    if (this.kind === 'overlap') {
+      return rm.getStringByNameSync('period_validation_overlap', this.prevNode, this.prevEnd, this.nextNode, this.nextStart);
+    }
+    return '';
+  }
+}
+
+/**
+ * 校验节次行 — 身份、分钟钟点与时序, 不猜授课时长。
+ * 等同 Android TimeTableUtils.validatePeriodRows: 重复节次 → 格式 → 结束晚于开始 → 按节次升序检查重叠。
+ */
+export function validatePeriodRows(rows: TimeSlotRow[]): PeriodValidationResult {
+  if (rows.length === 0) {
+    return new PeriodValidationResult('empty');
+  }
+  const seen: Set<number> = new Set<number>();
+  const starts: number[] = [];
+  const ends: number[] = [];
+  const nodes: number[] = [];
+  for (const row of rows) {
+    if (seen.has(row.node)) {
+      const dup = new PeriodValidationResult('duplicateNode');
+      dup.node = row.node;
+      return dup;
+    }
+    seen.add(row.node);
+    const start: number = parseClockMinutes(row.start);
+    const end: number = parseClockMinutes(row.end);
+    if (start < 0 || end < 0) {
+      const bad = new PeriodValidationResult('invalidFormat');
+      bad.node = row.node;
+      bad.rawStart = row.start;
+      bad.rawEnd = row.end;
+      return bad;
+    }
+    if (end <= start) {
+      const bad = new PeriodValidationResult('endBeforeStart');
+      bad.node = row.node;
+      bad.rawStart = row.start;
+      bad.rawEnd = row.end;
+      return bad;
+    }
+    starts.push(start);
+    ends.push(end);
+    nodes.push(row.node);
+  }
+  const order: number[] = nodes.map((_v: number, i: number): number => i);
+  order.sort((a: number, b: number): number => nodes[a] - nodes[b]);
+  for (let i = 0; i < order.length - 1; i++) {
+    const prev: number = order[i];
+    const next: number = order[i + 1];
+    if (starts[next] < ends[prev]) {
+      const conflict = new PeriodValidationResult('overlap');
+      conflict.prevNode = nodes[prev];
+      conflict.prevEnd = rows[prev].end;
+      conflict.nextNode = nodes[next];
+      conflict.nextStart = rows[next].start;
+      return conflict;
+    }
+  }
+  return new PeriodValidationResult('valid');
+}
+
+/** JSON node 字段 → 整数; 非整数返回 NaN (对齐 Android toIntOrNull 失败分支) */
+function parseIntegerNode(v: Object): number {
+  if (typeof v === 'number') {
+    return Number.isInteger(v) ? v : Number.NaN;
+  }
+  if (typeof v === 'string' && /^[+-]?\d+$/.test(v)) {
+    return parseInt(v, 10);
+  }
+  return Number.NaN;
+}
+
+/**
+ * 校验持久化的 timeJson — 对齐 Android TimeTableUtils.validateTimeJson。
+ * 不使用编辑器的缺省值补齐: 缺 start/end、非数组、非对象元素一律 invalidData。
+ * 无 node 键时按数组序号补 1 起 (兼容旧格式)。
+ */
+export function validateTimeJson(timeJson: string): PeriodValidationResult {
+  if (timeJson.trim().length === 0) {
+    return new PeriodValidationResult('empty');
+  }
+  let parsed: Object[] = [];
+  try {
+    parsed = JSON.parse(timeJson) as Object[];
+  } catch (e) {
+    return new PeriodValidationResult('invalidData');
+  }
+  if (!Array.isArray(parsed)) {
+    return new PeriodValidationResult('invalidData');
+  }
+  const rows: TimeSlotRow[] = [];
+  for (let index = 0; index < parsed.length; index++) {
+    const raw: Object | null = parsed[index] as Object | null;
+    if (raw === null || Array.isArray(raw) || typeof raw !== 'object') {
+      return new PeriodValidationResult('invalidData');
+    }
+    const rec = raw as Record<string, Object | undefined>;
+    let node: number = index + 1;
+    const nodeRaw: Object | undefined = rec['node'];
+    if (nodeRaw !== undefined) {
+      node = parseIntegerNode(nodeRaw);
+      if (Number.isNaN(node)) {
+        return new PeriodValidationResult('invalidData');
+      }
+    }
+    const startRaw: Object | undefined = rec['start'];
+    const endRaw: Object | undefined = rec['end'];
+    if (typeof startRaw !== 'string' || typeof endRaw !== 'string') {
+      return new PeriodValidationResult('invalidData');
+    }
+    rows.push(new TimeSlotRow(node, startRaw, endRaw));
+  }
+  return validatePeriodRows(rows);
+}
+
+/** 持久化作息是否合法 — 对齐 Android TimeTableUtils.isPeriodTableValid */
+export function isPeriodTableValid(timeJson: string): boolean {
+  return validateTimeJson(timeJson).kind === 'valid';
 }

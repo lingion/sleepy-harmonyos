@@ -28,6 +28,12 @@ export const WEEK_DISPLAY_STATUS_NORMAL: WeekDisplayStatus = 'NORMAL';
 /** 已自动跳到今天之后最近的某一天有课那天。 */
 export const WEEK_DISPLAY_STATUS_NEAREST_BUSY_DAY: WeekDisplayStatus = 'NEAREST_BUSY_DAY';
 
+// ─── 跳转触发档 — Android NearestBusyDayTrigger enum 的 ArkTS 表达 ──
+/** 上完课后: 今天还有未结束的课就不跳 (缺省档, 与旧行为一致)。 */
+export const NEAREST_BUSY_TRIGGER_AFTER_CLASSES: string = 'after_classes';
+/** 仅全天无课: 今天只要有课(即使已全部上完)就不跳。 */
+export const NEAREST_BUSY_TRIGGER_EMPTY_DAY: string = 'empty_day';
+
 // ─── 调课映射条目 — 对齐 Android HolidayRange.kt HolidayTransferEntry ──
 export class HolidayTransferEntry {
   /** 被放假挪走课的那天 (yyyy-MM-dd) */
@@ -130,21 +136,27 @@ function clampWeek(week: number, maxWeek: number): number {
 // ─── 解析器本体 — 对齐 Android object WeekDisplayResolver ─────
 export class WeekDisplayResolver {
   static resolve(startDate: string, maxWeek: number, now: Date, courses: CourseEntity[],
-    timeJson: string, enabled: boolean, transfers: HolidayTransferEntry[] = []): WeekDisplayContext {
+    timeJson: string, enabled: boolean, transfers: HolidayTransferEntry[] = [],
+    trigger: string = NEAREST_BUSY_TRIGGER_AFTER_CLASSES): WeekDisplayContext {
     const safeMaxWeek: number = Math.max(1, maxWeek);
     const today: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const semesterStatusValue: SemesterStatus = DateUtils.semesterStatus(startDate, safeMaxWeek, today);
     const actualWeek: number = clampWeek(DateUtils.currentWeek(startDate, today), safeMaxWeek);
 
-    // 今天是否还有未结束的课 — 任一课解析不出结束时间按"还有课"算 (Kotlin ?: true)
+    // 今天是否还有未结束的课 — AFTER_CLASSES: 任一课解析不出结束时间按"还有课"算 (Kotlin ?: true);
+    // EMPTY_DAY: 今天只要有课就不跳 (Android when(trigger) EMPTY_DAY 分支 todayCourses.isNotEmpty())
     const nowMinutes: number = now.getHours() * 60 + now.getMinutes();
     const todayCourses: CourseEntity[] = WeekDisplayResolver.coursesForDate(today, startDate, safeMaxWeek, courses, transfers);
     let todayHasRemaining: boolean = false;
-    for (const course of todayCourses) {
-      const endMinutes: number | null = WeekDisplayResolver.courseEndMinutes(course, timeJson);
-      if (endMinutes === null || endMinutes > nowMinutes) {
-        todayHasRemaining = true;
-        break;
+    if (trigger === NEAREST_BUSY_TRIGGER_EMPTY_DAY) {
+      todayHasRemaining = todayCourses.length > 0;
+    } else {
+      for (const course of todayCourses) {
+        const endMinutes: number | null = WeekDisplayResolver.courseEndMinutes(course, timeJson);
+        if (endMinutes === null || endMinutes > nowMinutes) {
+          todayHasRemaining = true;
+          break;
+        }
       }
     }
 

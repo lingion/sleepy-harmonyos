@@ -91,6 +91,7 @@ export function copyCourse(c: CourseEntity): CourseEntity {
   copy.startWeek = c.startWeek;
   copy.endWeek = c.endWeek;
   copy.type = c.type;
+  copy.selectedWeeks = c.selectedWeeks;
   copy.color = c.color;
   copy.colorMode = c.colorMode;
   copy.ownTime = c.ownTime;
@@ -120,6 +121,7 @@ export function entitiesEqual(a: CourseEntity, b: CourseEntity): boolean {
     && a.startWeek === b.startWeek
     && a.endWeek === b.endWeek
     && a.type === b.type
+    && a.selectedWeeks === b.selectedWeeks
     && a.color === b.color
     && a.colorMode === b.colorMode
     && a.ownTime === b.ownTime
@@ -293,23 +295,25 @@ function nodeRangeTextOf(a: CourseEntity, b: CourseEntity): string {
   return lo === hi ? `${lo}` : `${lo}-${hi}`;
 }
 
-/** 周奇偶命中: type=1 单周, type=2 双周, 其余区间内每周。 */
-function weekHitsType(week: number, type: number): boolean {
-  if (type === 1) {
-    return week % 2 === 1;
+/** 公共上课周命中结果: weeks 为两侧 inWeek 同时命中的实际周; parity 0=无限定, 1=单周, 2=双周; hasExplicitSelection 表示 type=3 显式周集合。 */
+class CommonWeeks {
+  weeks: number[];
+  parity: number;
+  hasExplicitSelection: boolean;
+
+  constructor(weeks: number[], parity: number, hasExplicitSelection: boolean) {
+    this.weeks = weeks;
+    this.parity = parity;
+    this.hasExplicitSelection = hasExplicitSelection;
   }
-  if (type === 2) {
-    return week % 2 === 0;
-  }
-  return true;
 }
 
 /**
- * 公共上课周三元组 [首命中周, 末命中周, 奇偶限定(0=无)]; 无公共周 null。
- * 对齐 Kotlin commonWeeks: 任一方单周 → 单周限定; 任一方双周 → 双周限定;
- * 单双相斥由命中循环落空兜住。
+ * 公共上课周 (两侧 inWeek 同时命中的实际周); 无公共周 null。
+ * 对齐 Kotlin commonWeeks: 命中统一走 inWeek (含单双周与 type=3 显式周集合);
+ * 任一方单周 → 单周限定; 任一方双周 → 双周限定; 单双相斥由命中循环落空兜住。
  */
-function commonWeeksOf(a: CourseEntity, b: CourseEntity): number[] | null {
+function commonWeeksOf(a: CourseEntity, b: CourseEntity): CommonWeeks | null {
   const lo: number = Math.max(a.startWeek, b.startWeek);
   const hi: number = Math.min(a.endWeek, b.endWeek);
   if (lo > hi) {
@@ -321,29 +325,32 @@ function commonWeeksOf(a: CourseEntity, b: CourseEntity): number[] | null {
   } else if (a.type === 2 || b.type === 2) {
     parity = 2;
   }
-  let first: number = -1;
-  let last: number = -1;
+  const weeks: number[] = [];
   for (let week: number = lo; week <= hi; week++) {
-    if (weekHitsType(week, a.type) && weekHitsType(week, b.type)) {
-      if (first < 0) {
-        first = week;
-      }
-      last = week;
+    if (a.inWeek(week) && b.inWeek(week)) {
+      weeks.push(week);
     }
   }
-  if (first < 0) {
+  if (weeks.length === 0) {
     return null;
   }
-  return [first, last, parity];
+  const hasExplicitSelection: boolean = (a.type === 3 && a.explicitWeeks() !== null)
+    || (b.type === 3 && b.explicitWeeks() !== null);
+  return new CommonWeeks(weeks, parity, hasExplicitSelection);
 }
 
-/** 周文案: 「第1-16周」/「第5周」/「单周 第1-15周」/「双周 第2-14周」。 */
-function weekTextOf(hit: number[]): string {
-  const range: string = hit[0] === hit[1] ? `${hit[0]}` : `${hit[0]}-${hit[1]}`;
+/** 周文案: 「第1-16周」/「第5周」/「单周 第1-15周」/「双周 第2-14周」/显式周集「第1,3,5周」。 */
+function weekTextOf(common: CommonWeeks): string {
+  if (common.hasExplicitSelection) {
+    return `第${common.weeks.join(',')}周`;
+  }
+  const range: string = common.weeks.length === 1
+    ? `${common.weeks[0]}`
+    : `${common.weeks[0]}-${common.weeks[common.weeks.length - 1]}`;
   let prefix: string = '';
-  if (hit[2] === 1) {
+  if (common.parity === 1) {
     prefix = '单周 ';
-  } else if (hit[2] === 2) {
+  } else if (common.parity === 2) {
     prefix = '双周 ';
   }
   return `${prefix}第${range}周`;
@@ -382,11 +389,13 @@ function draftConflictDetails(drafts: CourseEntity[], stored: CourseEntity[],
     }
     hits.sort((a: CourseEntity, b: CourseEntity): number => a.startNode - b.startNode);
     for (const s of hits) {
-      const weeks: number[] | null = commonWeeksOf(nDraft, s);
-      const hit: number[] = weeks !== null ? weeks : [0, 0, 0];
+      const common: CommonWeeks | null = commonWeeksOf(nDraft, s);
+      if (common === null) {
+        continue;
+      }
       out.push(new ConflictDetail(
         s.courseName, draft.courseName, draft.day,
-        chineseDayText(draft.day), nodeRangeTextOf(nDraft, s), weekTextOf(hit)));
+        chineseDayText(draft.day), nodeRangeTextOf(nDraft, s), weekTextOf(common)));
     }
   }
   return out;

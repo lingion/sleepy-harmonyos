@@ -286,6 +286,7 @@ interface CourseInit {
   startWeek?: number;
   endWeek?: number;
   type?: number;
+  selectedWeeks?: string;
   color?: string;
   colorMode?: number;
   ownTime?: boolean;
@@ -498,6 +499,8 @@ export class CourseEntity {
   endWeek: number = 16;
   /** 周次类型: 0=每周, 1=单周, 2=双周 */
   type: number = 0;
+  /** type=3 的显式周集合, 逗号分隔升序周号; 空串 = 未设置 */
+  selectedWeeks: string = '';
   /** 颜色 (ARGB Hex, 例如 "#FF6750A4") */
   color: string = '#FF6750A4';
   /** 颜色模式: 0=GROUP 组色, 1=AUTO 自动色, 2=CUSTOM 自定义色 */
@@ -535,6 +538,7 @@ export class CourseEntity {
       if (init.startWeek !== undefined) this.startWeek = init.startWeek;
       if (init.endWeek !== undefined) this.endWeek = init.endWeek;
       if (init.type !== undefined) this.type = init.type;
+      if (init.selectedWeeks !== undefined) this.selectedWeeks = init.selectedWeeks;
       if (init.color !== undefined) this.color = init.color;
       if (init.colorMode !== undefined) this.colorMode = init.colorMode;
       if (init.ownTime !== undefined) this.ownTime = init.ownTime;
@@ -553,6 +557,21 @@ export class CourseEntity {
   /** 结束节次 (计算属性) */
   get endNode(): number { return this.startNode + this.step - 1; }
 
+  /** 显式周集合; 未设置或全部非法返回 null。 */
+  explicitWeeks(): Set<number> | null {
+    const weeks: Set<number> | null = decodeSelectedWeeks(this.selectedWeeks);
+    if (weeks === null) {
+      return null;
+    }
+    const explicit: Set<number> = new Set<number>();
+    for (const week of weeks) {
+      if (week >= this.startWeek && week <= this.endWeek) {
+        explicit.add(week);
+      }
+    }
+    return explicit.size > 0 ? explicit : null;
+  }
+
   /**
    * 第 week 周是否上这门课
    * 对齐 Android CourseEntity.inWeek (commit e46c3a889 已移除起止周强制纳入):
@@ -564,6 +583,10 @@ export class CourseEntity {
    */
   inWeek(week: number): boolean {
     if (week < this.startWeek || week > this.endWeek) return false;
+    if (this.type === 3) {
+      const explicit: Set<number> | null = this.explicitWeeks();
+      if (explicit !== null) return explicit.has(week);
+    }
     switch (this.type) {
       case 0: return true;
       case 1: return week % 2 === 1;
@@ -622,6 +645,7 @@ export class CourseEntity {
       courseName: this.courseName, teacher: this.teacher, room: this.room,
       note: this.note, alias: this.alias, day: this.day, startNode: this.startNode, step: this.step,
       startWeek: this.startWeek, endWeek: this.endWeek, type: this.type,
+      selectedWeeks: this.selectedWeeks,
       color: this.color, colorMode: this.colorMode, ownTime: this.ownTime,
       isIrregularNode: this.isIrregularNode, isIrregularTime: this.isIrregularTime,
       startTime: this.startTime,
@@ -652,6 +676,7 @@ export class CourseEntity {
       startWeek: row['startWeek'] as number ?? 1,
       endWeek: row['endWeek'] as number ?? 16,
       type: (row['type'] as number) ?? 0,
+      selectedWeeks: (row['selectedWeeks'] as string) || '',
       color: (row['color'] as string) || '#FF6750A4',
       colorMode: (row['colorMode'] as number) ?? 0,
       ownTime: Number(row['ownTime']) === 1,
@@ -665,6 +690,33 @@ export class CourseEntity {
         ? null : (rawFixedDate as string)
     });
   }
+}
+
+/** 把周集合编码为存储串: 去重、升序、逗号分隔; 空集合返回空串。 */
+export function encodeSelectedWeeks(weeks: Set<number>): string {
+  const values: number[] = [];
+  for (const week of weeks) {
+    if (week > 0 && !values.includes(week)) {
+      values.push(week);
+    }
+  }
+  values.sort((a: number, b: number): number => a - b);
+  return values.join(',');
+}
+
+/** 解码存储串为周集合; 空串或无有效项返回 null。 */
+export function decodeSelectedWeeks(raw: string): Set<number> | null {
+  if (raw.trim() === '') {
+    return null;
+  }
+  const weeks: Set<number> = new Set<number>();
+  for (const item of raw.split(',')) {
+    const week: number = Number(item.trim());
+    if (!Number.isNaN(week) && week > 0) {
+      weeks.add(week);
+    }
+  }
+  return weeks.size > 0 ? weeks : null;
 }
 
 // ─── BreakOption (课间休息模板) ──────────────────────────────────────

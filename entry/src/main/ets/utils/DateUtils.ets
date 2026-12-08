@@ -6,7 +6,8 @@
 /** Calculate current week of semester (1-based). Returns 1 if before start. */
 export function currentWeek(startDate: string, today?: Date): number {
   try {
-    const start = parseDate(startDate);
+    // Android DateUtils.currentWeek: start = mondayOf(parse(startDate)) (issue#5 非周一起始归一)
+    const start = mondayOfDate(parseDate(startDate));
     const now = today ?? new Date();
     const days = Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
     return Math.max(1, Math.floor(days / 7) + 1);
@@ -22,7 +23,7 @@ export enum SemesterStatus { BEFORE_START = 0, IN_RANGE = 1, AFTER_END = 2 }
 /** 判断今天相对学期的状态 — 对应 Kotlin semesterStatus(startDate, maxWeek, today) */
 export function semesterStatus(startDate: string, maxWeek: number, today?: Date): SemesterStatus {
   try {
-    const start = parseDate(startDate);
+    const start = mondayOfDate(parseDate(startDate));
     const now = today ?? new Date();
     if (now.getTime() < start.getTime()) {
       return SemesterStatus.BEFORE_START;
@@ -46,7 +47,7 @@ export function todayDayOfWeek(today?: Date): number {
 
 /** Get specific date from week number and day-of-week */
 export function dateOfWeek(startDate: string, week: number, dayOfWeek: number): Date {
-  const start = parseDate(startDate);
+  const start = mondayOfDate(parseDate(startDate));
   const d = new Date(start);
   d.setDate(d.getDate() + (week - 1) * 7 + (dayOfWeek - 1));
   return d;
@@ -133,6 +134,12 @@ export function shortDateSlash(date: Date): string {
 }
 
 /** Get the Monday of the previous week (for new table start date — matches Android behavior) */
+export function fullTimestamp(date: Date): string {
+  const pad = (value: number, width: number): string => String(value).padStart(width, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1, 2)}-${pad(date.getDate(), 2)} ` +
+    `${pad(date.getHours(), 2)}:${pad(date.getMinutes(), 2)}:${pad(date.getSeconds(), 2)}`;
+}
+
 export function lastMondayDate(today?: Date): Date {
   const d = today ?? new Date();
   const dow = d.getDay(); // 0=Sun, 1=Mon ...
@@ -156,6 +163,15 @@ function parseDate(yyyyMMdd: string): Date {
   return new Date(y, m - 1, d);
 }
 
+/** 归一到该日期所在周的周一 (previous-or-same) — Android DateUtils.mondayOf (issue#5) */
+function mondayOfDate(date: Date): Date {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const dow = d.getDay();
+  const daysSinceMonday = dow === 0 ? 6 : dow - 1;
+  d.setDate(d.getDate() - daysSinceMonday);
+  return d;
+}
+
 export class DateUtils {
   static currentWeek(startDate: string, today?: Date): number { return currentWeek(startDate, today); }
   static semesterStatus(startDate: string, maxWeek: number, today?: Date): SemesterStatus { return semesterStatus(startDate, maxWeek, today); }
@@ -164,6 +180,7 @@ export class DateUtils {
   static dateOfWeekDay(ref: Date, day: number): Date { return dateOfWeekDay(ref, day); }
   static shortDate(date: Date): string { return shortDate(date); }
   static fullDate(date: Date): string { return fullDate(date); }
+  static fullTimestamp(date: Date): string { return fullTimestamp(date); }
   static normalizeStartDate(input: string): string { return normalizeStartDate(input); }
   static chineseDay(day: number): string { return chineseDay(day); }
   static lastMonday(today?: Date): Date { return lastMondayDate(today); }

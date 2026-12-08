@@ -84,6 +84,15 @@ export const KEY_GRID_PINCH_ZOOM = 'grid_pinch_zoom';
 export const KEY_GRID_SHOW_SEPARATORS = 'grid_show_separators';
 export const KEY_GRID_LONG_BREAK_SPACING = 'grid_long_break_spacing';
 export const KEY_NEAREST_BUSY_DAY = 'nearest_busy_day';
+export const KEY_NEAREST_BUSY_DAY_TRIGGER = 'nearest_busy_day_trigger';
+export const NEAREST_BUSY_DAY_TRIGGER_AFTER_CLASSES = 'after_classes';
+export const NEAREST_BUSY_DAY_TRIGGER_EMPTY_DAY = 'empty_day';
+export const KEY_NEAREST_BUSY_DAY_SCHEDULE = 'nearest_busy_day_schedule';
+export const KEY_NEAREST_BUSY_DAY_TODAY = 'nearest_busy_day_today';
+export const KEY_NEAREST_BUSY_DAY_WIDGET_TODAY = 'nearest_busy_day_widget_today';
+export const KEY_NEAREST_BUSY_DAY_WIDGET_TWODAY = 'nearest_busy_day_widget_twoday';
+export const KEY_NEAREST_BUSY_DAY_WIDGET_WEEKGRID = 'nearest_busy_day_widget_weekgrid';
+export const KEY_NEAREST_BUSY_DAY_WIDGET_WEEKLIST = 'nearest_busy_day_widget_weeklist';
 export const KEY_WEEK_SCALE = 'week_scale';
 export const KEY_GRID_CORNER_RATIO = 'grid_corner_ratio';
 export const KEY_WEEK_TWO_COLUMN = 'week_two_column';
@@ -155,6 +164,17 @@ export function writePref(context: Context, key: string, value: preferences.Valu
   }
 }
 
+export function containsPref(context: Context, key: string): boolean {
+  const prefs = getPrefs(context);
+  if (!prefs) return false;
+  try {
+    return prefs.hasSync(key);
+  } catch (_) {
+    console.error('AppPrefs: containsPref failed', _, key);
+    return false;
+  }
+}
+
 // ─── Theme mode 三态 (对齐 Android AppPrefs.kt:179-202) ──────────────────
 // 旧 boolean dark_mode 键仅在未写过三态 theme_mode 时兜底 (向后兼容, Android
 // legacy fallback 同语义: contains 检查用空串哨兵, 合法存值 light/dark/system
@@ -218,6 +238,12 @@ export function setThemeKey(context: Context, key: string): void { writePref(con
 // ─── Reminder ──────────────────────────────────────────────
 export function isReminderEnabled(context: Context): boolean { return readPref(context, KEY_REMINDER, false); }
 export function setReminderEnabled(context: Context, v: boolean): void { writePref(context, KEY_REMINDER, v); }
+/** AppStorage 键 — 我的页右侧状态摘要实时同步 */
+export const STORAGE_KEY_REMINDER_ENABLED = 'sleepy_reminder_enabled';
+export function setReminderEnabledPublished(context: Context, v: boolean): void {
+  writePref(context, KEY_REMINDER, v);
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_REMINDER_ENABLED, v);
+}
 export function isDailyReminderEnabled(context: Context): boolean { return readPref(context, KEY_DAILY_ENABLED, true); }
 export function setDailyReminderEnabled(context: Context, v: boolean): void { writePref(context, KEY_DAILY_ENABLED, v); }
 export function getDailyReminderTime(context: Context): string { return readPref(context, KEY_DAILY_TIME, '07:00') || '07:00'; }
@@ -276,6 +302,11 @@ export function setBeforeClassFluidFields(context: Context, fields: string[]): v
 // ─── Language ──────────────────────────────────────────────
 export function getLanguage(context: Context): string { return readPref(context, KEY_LANG, 'zh-CN') || 'zh-CN'; }
 export function setLanguage(context: Context, lang: string): void { writePref(context, KEY_LANG, lang); }
+export const STORAGE_KEY_LANGUAGE = 'sleepy_language';
+export function setLanguagePublished(context: Context, lang: string): void {
+  writePref(context, KEY_LANG, lang);
+  AppStorage.setOrCreate<string>(STORAGE_KEY_LANGUAGE, lang);
+}
 
 // ─── Display mode ───────────────────────────────────────────
 // 出厂默认 "time" (用户 2026-09-14 定令: 默认显示时间段) — Android AppPrefs.kt:83/380-381 同口径
@@ -827,7 +858,7 @@ export class AppPrefs {
   static getThemeKey(): string { return getThemeKey(AppPrefs.ctx()); }
   static setThemeKey(k: string): void { setThemeKey(AppPrefs.ctx(), k); }
   static isReminderEnabled(): boolean { return isReminderEnabled(AppPrefs.ctx()); }
-  static setReminderEnabled(v: boolean): void { setReminderEnabled(AppPrefs.ctx(), v); }
+  static setReminderEnabled(v: boolean): void { setReminderEnabledPublished(AppPrefs.ctx(), v); }
   static isDailyReminderEnabled(): boolean { return isDailyReminderEnabled(AppPrefs.ctx()); }
   static setDailyReminderEnabled(v: boolean): void { setDailyReminderEnabled(AppPrefs.ctx(), v); }
   static getDailyReminderTime(): string { return getDailyReminderTime(AppPrefs.ctx()); }
@@ -845,7 +876,7 @@ export class AppPrefs {
   static getBeforeClassFluidFields(): string[] { return getBeforeClassFluidFields(AppPrefs.ctx()); }
   static setBeforeClassFluidFields(v: string[]): void { setBeforeClassFluidFields(AppPrefs.ctx(), v); }
   static getLanguage(): string { return getLanguage(AppPrefs.ctx()); }
-  static setLanguage(v: string): void { setLanguage(AppPrefs.ctx(), v); }
+  static setLanguage(v: string): void { setLanguagePublished(AppPrefs.ctx(), v); }
   static isHighRefresh(): boolean { return isHighRefresh(AppPrefs.ctx()); }
   static setHighRefresh(v: boolean): void { setHighRefresh(AppPrefs.ctx(), v); }
   static getDisplayMode(): string { return getDisplayMode(AppPrefs.ctx()); }
@@ -883,6 +914,9 @@ export class AppPrefs {
   // 冲突簇默认置顶 — JSON 地图 {clusterKey: layerRepId} (Android AppPrefs.kt:534-577 同款)
   static getConflictDefaultTop(): Map<string, number> { return getConflictDefaultTop(AppPrefs.ctx()); }
   static setConflictDefaultTop(v: Map<string, number>): void { setConflictDefaultTop(AppPrefs.ctx(), v); }
+  static putConflictDefaultTop(clusterKey: string, layerRepId: number | null): void {
+    putConflictDefaultTop(AppPrefs.ctx(), clusterKey, layerRepId);
+  }
 
   // 最近忙碌日 — Android AppPrefs.kt:791-797 同款具名读写
   static isNearestBusyDay(): boolean { return isNearestBusyDay(AppPrefs.ctx()); }
@@ -898,6 +932,62 @@ export function isNearestBusyDay(context: Context): boolean {
 
 export function setNearestBusyDay(context: Context, v: boolean): void {
   writePref(context, KEY_NEAREST_BUSY_DAY, v);
+}
+
+export function getNearestBusyDayTrigger(context: Context): string {
+  return readPref(context, KEY_NEAREST_BUSY_DAY_TRIGGER, NEAREST_BUSY_DAY_TRIGGER_AFTER_CLASSES);
+}
+
+export function setNearestBusyDayTrigger(context: Context, v: string): void {
+  writePref(context, KEY_NEAREST_BUSY_DAY_TRIGGER, v);
+}
+
+export function isNearestBusyDaySchedule(context: Context): boolean {
+  return readPref(context, KEY_NEAREST_BUSY_DAY_SCHEDULE, true);
+}
+
+export function setNearestBusyDaySchedule(context: Context, v: boolean): void {
+  writePref(context, KEY_NEAREST_BUSY_DAY_SCHEDULE, v);
+}
+
+export function isNearestBusyDayToday(context: Context): boolean {
+  return readPref(context, KEY_NEAREST_BUSY_DAY_TODAY, true);
+}
+
+export function setNearestBusyDayToday(context: Context, v: boolean): void {
+  writePref(context, KEY_NEAREST_BUSY_DAY_TODAY, v);
+}
+
+export function isNearestBusyDayWidgetToday(context: Context): boolean {
+  return readPref(context, KEY_NEAREST_BUSY_DAY_WIDGET_TODAY, true);
+}
+
+export function setNearestBusyDayWidgetToday(context: Context, v: boolean): void {
+  writePref(context, KEY_NEAREST_BUSY_DAY_WIDGET_TODAY, v);
+}
+
+export function isNearestBusyDayWidgetTwoDay(context: Context): boolean {
+  return readPref(context, KEY_NEAREST_BUSY_DAY_WIDGET_TWODAY, true);
+}
+
+export function setNearestBusyDayWidgetTwoDay(context: Context, v: boolean): void {
+  writePref(context, KEY_NEAREST_BUSY_DAY_WIDGET_TWODAY, v);
+}
+
+export function isNearestBusyDayWidgetWeekGrid(context: Context): boolean {
+  return readPref(context, KEY_NEAREST_BUSY_DAY_WIDGET_WEEKGRID, true);
+}
+
+export function setNearestBusyDayWidgetWeekGrid(context: Context, v: boolean): void {
+  writePref(context, KEY_NEAREST_BUSY_DAY_WIDGET_WEEKGRID, v);
+}
+
+export function isNearestBusyDayWidgetWeekList(context: Context): boolean {
+  return readPref(context, KEY_NEAREST_BUSY_DAY_WIDGET_WEEKLIST, true);
+}
+
+export function setNearestBusyDayWidgetWeekList(context: Context, v: boolean): void {
+  writePref(context, KEY_NEAREST_BUSY_DAY_WIDGET_WEEKLIST, v);
 }
 
 export function isUpdateCheckEnabled(context: Context): boolean {

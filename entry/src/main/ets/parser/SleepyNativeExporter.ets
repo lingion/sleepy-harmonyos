@@ -10,7 +10,6 @@
  * 导出永不出现裸危险字符；字段编码紧凑；调色板走索引；同名异组强制 token。
  */
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
-import { parseNodes } from '../utils/TimeTableUtils';
 
 /** TimeTableUtils 内部的节次时间结构（该模块未导出此 class，此处按同形声明） */
 interface NodeTime {
@@ -185,8 +184,26 @@ function normalizeColor(color: string): string | null {
 }
 
 /** (S,E,type) → 规范形 token。type 0 恒带横线；type 3 恒带后缀（单值写 S定）。 */
-export function weekSpecToToken(startWeek: number, endWeek: number, type: number): string {
+export function weekSpecToToken(startWeek: number, endWeek: number, type: number,
+  selected: Set<number> | null = null): string {
   const range: string = `${startWeek}-${endWeek}`;
+  if (type === 3 && selected !== null && selected.size > 0) {
+    const values: number[] = Array.from(selected).sort((a: number, b: number): number => a - b);
+    if (values.length === 1) {
+      return `${values[0]}定`;
+    }
+    const parts: string[] = [];
+    let index: number = 0;
+    while (index < values.length) {
+      let last: number = index;
+      while (last + 1 < values.length && values[last + 1] === values[last] + 1) {
+        last++;
+      }
+      parts.push(index === last ? String(values[index]) : `${values[index]}-${values[last]}`);
+      index = last + 1;
+    }
+    return `${parts.join(',')}定`;
+  }
   if (type === 1) {
     return `${range}单`;
   }
@@ -205,6 +222,45 @@ export const ND_PRESET: string[] = [
   '14:00-14:45', '14:55-15:40', '16:00-16:45', '16:55-17:40',
   '19:00-19:45', '19:55-20:40', '20:50-21:35', '21:45-22:30'
 ];
+
+/** 节次时刻须为严格 HH:mm（对齐 Android TimeTableUtils.parsePeriodClock） */
+const MINUTE_CLOCK_PATTERN: RegExp = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+interface RawNodeTime {
+  node?: number;
+  start?: string;
+  end?: string;
+}
+
+/** 导出端节次解析，对齐 Android TimeTableUtils.parseNodes：缺省 node 按数组序号补（从 1 起）；任一时刻不合法或节次重复则整体判空，不做部分保留 */
+function parseNodes(timeJson: string): NodeTime[] {
+  try {
+    const parsed: RawNodeTime[] = JSON.parse(timeJson) as RawNodeTime[];
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const nodes: NodeTime[] = [];
+    for (let i = 0; i < parsed.length; i++) {
+      const raw: RawNodeTime = parsed[i];
+      const node: number = raw.node === undefined ? i + 1 : Number(raw.node);
+      const start: string = String(raw.start ?? '').trim();
+      const end: string = String(raw.end ?? '').trim();
+      if (!Number.isInteger(node) || !MINUTE_CLOCK_PATTERN.test(start) || !MINUTE_CLOCK_PATTERN.test(end)) {
+        return [];
+      }
+      nodes.push({ node: node, start: start, end: end });
+    }
+    nodes.sort((a: NodeTime, b: NodeTime): number => a.node - b.node);
+    for (let i = 1; i < nodes.length; i++) {
+      if (nodes[i].node === nodes[i - 1].node) {
+        return [];
+      }
+    }
+    return nodes;
+  } catch (e) {
+    return [];
+  }
+}
 
 /** 作息逐值等于冻结预设？决定写 Nd 还是逐节 N 行。 */
 export function matchesNdPreset(timeJson: string): boolean {
@@ -323,6 +379,20 @@ export function exportNativeShareText(
   const body: string = buildBody(tableName, startDate, maxWeek, nodesPerDay, timeJson, courses,
     periodTable, importSourceJson, jwSchoolSourceJson);
   return `【来自Sleepy】\n课程分享：\n\n<<<SLEEPY-BEGIN>>>\n${body}\n<<<SLEEPY-END>>>`;
+}
+
+/** 原始 sleepy-v1 正文 (无 marker、无 chk、不携带私有来源元数据) — 供网页分享链接压缩加密使用 */
+export function exportRawBody(
+  tableName: string,
+  startDate: string,
+  maxWeek: number,
+  nodesPerDay: number,
+  timeJson: string,
+  courses: CourseEntity[],
+  periodTable: PeriodTableExport | null = null
+): string {
+  return buildBody(tableName, startDate, maxWeek, nodesPerDay, timeJson, courses,
+    periodTable, '', '');
 }
 
 /** 从 TimeTableEntity + 课程列表导出文件形态 */
@@ -512,10 +582,17 @@ function buildCourseLine(c: CourseEntity, token: string): string {
   const ownTimePart: string = (c.ownTime && c.startTime.trim().length > 0 && c.endTime.trim().length > 0)
     ? `${c.startTime}-${c.endTime}`
     : '';
-  return `C${sleepyEscape(c.courseName)}|${c.day}|${c.startNode}-${c.startNode + c.step - 1}` +
-    `|${weekSpecToToken(c.startWeek, c.endWeek, c.type)}` +
+  let line: string = `C${sleepyEscape(c.courseName)}|${c.day}|${c.startNode}-${c.startNode + c.step - 1}` +
+    `|${weekSpecToToken(c.startWeek, c.endWeek, c.type, c.explicitWeeks())}` +
     `|${sleepyEscape(c.teacher)}|${sleepyEscape(c.room)}|${colorToToken(c.color)}` +
     `|${sleepyEscape(c.note)}|${ownTimePart}|${token}`;
+  if (c.alias.trim().length > 0 || c.fixedDate !== null) {
+    line += `|${sleepyEscape(c.alias.trim())}`;
+  }
+  if (c.fixedDate !== null) {
+    line += `|${c.fixedDate}`;
+  }
+  return line;
 }
 
 function hasSameNameMultipleGroups(courses: CourseEntity[]): boolean {

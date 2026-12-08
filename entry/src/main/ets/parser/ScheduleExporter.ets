@@ -13,19 +13,25 @@
  */
 
 import { BreakOption, CourseEntity, SmartPeriodConfig, TimeSlotRow, TimeTableEntity } from '../model/ScheduleData';
+import { copyCourse, CourseOccurrences } from '../model/CourseOccurrence';
+import { HolidayTransferOps } from '../utils/HolidayTransferOps';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 
 class ExportCourseData {
   name: string = '';
   teacher: string = '';
   position: string = '';
-  note: string = '';
   day: number = 1;
   startNode: number = 1;
   step: number = 1;
   startWeek: number = 1;
   endWeek: number = 20;
   type: number = 0;
+  selectedWeeks?: string;
   color: string = '';
+  fixedDate?: string;
+  startTime?: string;
+  endTime?: string;
 }
 
 class ExportTableInfo {
@@ -34,6 +40,8 @@ class ExportTableInfo {
   maxWeek: number = 20;
   nodesPerDay: number = 12;
   time: string = '';
+  importSourceJson: string = '';
+  jwSchoolSourceJson: string = '';
 }
 
 class ExportWakeUpData {
@@ -43,10 +51,16 @@ class ExportWakeUpData {
   courses: ExportCourseData[] = [];
 }
 
+class ExportShareTableInfo {
+  importSourceJson: string = '';
+  jwSchoolSourceJson: string = '';
+}
+
 class ExportShareData {
   name: string = '';
   startDate: string = '';
   courseDetailJson: string = '';
+  tableInfo: ExportShareTableInfo = new ExportShareTableInfo();
 }
 
 class TimeNodeData {
@@ -64,15 +78,31 @@ function toExportCourse(c: CourseEntity): ExportCourseData {
   result.name = c.courseName;
   result.teacher = c.teacher;
   result.position = c.room;
-  result.note = c.note;
   result.day = c.day;
   result.startNode = c.startNode;
   result.step = c.step;
   result.startWeek = c.startWeek;
   result.endWeek = c.endWeek;
   result.type = c.type;
+  if (c.selectedWeeks.trim().length > 0) {
+    result.selectedWeeks = c.selectedWeeks;
+  }
   result.color = c.color;
+  if (c.fixedDate !== null) {
+    result.fixedDate = c.fixedDate;
+  }
+  if (c.ownTime && c.startTime.trim().length > 0 && c.endTime.trim().length > 0) {
+    result.startTime = c.startTime;
+    result.endTime = c.endTime;
+  }
   return result;
+}
+
+/** 对齐 Java URLEncoder.encode(s, "UTF-8")：空格为 +，! ~ ' ( ) 亦被编码 */
+function javaUrlEncode(s: string): string {
+  return encodeURIComponent(s)
+    .replace(/[!'()~]/g, (ch: string): string => '%' + ch.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, '+');
 }
 
 // ─── WakeUp 兼容 JSON 导出 ─────────────────────────────────
@@ -86,29 +116,34 @@ export function exportWakeUpJson(table: TimeTableEntity, courses: CourseEntity[]
   info.maxWeek = table.maxWeek;
   info.nodesPerDay = table.nodesPerDay;
   info.time = table.timeJson;
+  info.importSourceJson = table.importSourceJson;
+  info.jwSchoolSourceJson = table.jwSchoolSourceJson;
   const obj = new ExportWakeUpData();
   obj.name = table.name;
   obj.startDate = table.startDate;
   obj.tableInfo = info;
   obj.courses = courseArr;
-  return JSON.stringify(obj, null, 2);
+  return JSON.stringify(obj, null, 4);
 }
 
 /** 导出 WakeUp 分享文本格式 (URL 编码的 JSON 字符串) */
 export function exportWakeUpShareText(table: TimeTableEntity, courses: CourseEntity[]): string {
   const courseArr: ExportCourseData[] = courses.map(c => toExportCourse(c));
-  const courseDetailJson = JSON.stringify(courseArr);
+  const courseDetailJson = JSON.stringify(courseArr, null, 4);
   const root = new ExportShareData();
   root.name = table.name;
   root.startDate = table.startDate;
-  root.courseDetailJson = encodeURIComponent(courseDetailJson);
-  return `【来自Sleepy】\n课程分享：\n\n${JSON.stringify(root)}`;
+  root.courseDetailJson = javaUrlEncode(courseDetailJson);
+  root.tableInfo.importSourceJson = table.importSourceJson;
+  root.tableInfo.jwSchoolSourceJson = table.jwSchoolSourceJson;
+  return `【来自Sleepy】\n课程分享：\n\n${JSON.stringify(root, null, 4)}`;
 }
 
 // ─── ICS 日历导出 ──────────────────────────────────────────
 
 /** 导出 ICS 日历 */
-export function exportIcs(table: TimeTableEntity, courses: CourseEntity[]): string {
+export function exportIcs(table: TimeTableEntity, courses: CourseEntity[],
+  transfers: HolidayTransferEntry[] = []): string {
   const lines: string[] = [];
   lines.push('BEGIN:VCALENDAR');
   lines.push('VERSION:2.0');
@@ -117,50 +152,106 @@ export function exportIcs(table: TimeTableEntity, courses: CourseEntity[]): stri
   lines.push('METHOD:PUBLISH');
   lines.push(`X-WR-CALNAME:${table.name}`);
 
-  // 简化：每门课生成一个 VEVENT，根据节次推算时间
-  const start = parseLocalDate(table.startDate);
-  if (!start) {
+  const parsedStart: Date | null = parseLocalDate(table.startDate);
+  if (parsedStart === null) {
     lines.push('END:VCALENDAR');
-    return lines.join('\n');
+    return lines.join('\n') + '\n';
   }
+  const start: Date = mondayOf(parsedStart);
+  const nodeStartTimes: [string, string][] = parseNodeTimes(table.timeJson);
+  const exported: CourseEntity[] = transfers.length === 0
+    ? courses : expandTransferred(table, courses, transfers);
 
-  const nodeStartTimes = parseNodeTimes(table.timeJson);
+  for (const c of exported) {
+    let firstWeek: number = c.startWeek;
+    if (c.type === 1) {
+      firstWeek = c.startWeek % 2 === 1 ? c.startWeek : c.startWeek + 1;
+    } else if (c.type === 2) {
+      firstWeek = c.startWeek % 2 === 0 ? c.startWeek : c.startWeek + 1;
+    }
+    if (firstWeek > c.endWeek) {
+      continue;
+    }
 
-  for (const c of courses) {
-    const startDate = addWeeks(addDays(start, c.day - 1), c.startWeek - 1);
-    const endDateLimit = addWeeks(addDays(start, c.day - 1), c.endWeek - 1);
+    const fixedDate: string | null = c.fixedDate;
+    const fixedParsed: Date | null = fixedDate !== null ? parseLocalDate(fixedDate) : null;
+    const startDate: Date = fixedParsed !== null
+      ? fixedParsed : addDays(addWeeks(start, firstWeek - 1), c.day - 1);
+    const endDate: Date = fixedParsed !== null
+      ? fixedParsed : addDays(addWeeks(start, c.endWeek - 1), c.day - 1);
 
-    const startTime = nodeStartTimes[c.startNode - 1]?.[0] ?? '080000';
-    const endTime = nodeStartTimes[c.startNode + c.step - 2]?.[1] ?? '090000';
+    const hasOwnTime: boolean = c.ownTime && c.startTime.trim().length > 0 && c.endTime.trim().length > 0;
+    let startTime: string;
+    let endTime: string;
+    if (hasOwnTime) {
+      startTime = compactTime(c.startTime);
+      endTime = compactTime(c.endTime);
+    } else {
+      startTime = nodeStartTimes[c.startNode - 1]?.[0] ?? '080000';
+      endTime = nodeStartTimes[c.startNode + c.step - 2]?.[1] ?? '090000';
+    }
 
-    const startDateStr = formatDateCompact(startDate);
-    const endDateStr = formatDateCompact(endDateLimit);
-    const dtStart = `${startDateStr}T${startTime}`;
-    const dtEnd = `${startDateStr}T${endTime}`;
-
-    const byDay = dayToIcs(c.day);
+    const startDateStr: string = formatDateCompact(startDate);
+    const endDateStr: string = formatDateCompact(endDate);
+    const dtStart: string = `${startDateStr}T${startTime}`;
+    const dtEnd: string = `${startDateStr}T${endTime}`;
+    const byDay: string | null = dayToIcs(c.day);
+    const interval: string = (c.type === 1 || c.type === 2) ? ';INTERVAL=2' : '';
+    const until: string = `;UNTIL=${endDateStr}T235959Z`;
+    const uidSuffix: string = fixedDate !== null ? `-${fixedDate}` : '';
 
     lines.push('BEGIN:VEVENT');
-    lines.push(`UID:${c.id}-${hashCode(c.courseName)}@wakeup-pure`);
+    lines.push(`UID:${c.id}-${hashCode(c.courseName)}${uidSuffix}@sleepy`);
     lines.push(`DTSTAMP:${icsTimestamp()}`);
     lines.push(`DTSTART:${dtStart}`);
     lines.push(`DTEND:${dtEnd}`);
-    if (byDay) {
-      lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${byDay};UNTIL=${endDateStr}T235959Z`);
-    } else {
-      lines.push(`RRULE:FREQ=WEEKLY;UNTIL=${endDateStr}T235959Z`);
+    if (fixedDate === null) {
+      if (byDay !== null) {
+        lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${byDay}${interval}${until}`);
+      } else {
+        lines.push(`RRULE:FREQ=WEEKLY${interval}${until}`);
+      }
     }
     lines.push(`SUMMARY:${escapeIcs(c.courseName)}`);
-    if (c.room.length > 0) {
+    if (c.room.trim().length > 0) {
       lines.push(`LOCATION:${escapeIcs(c.room)}`);
     }
-    if (c.teacher.length > 0) {
-      lines.push(`DESCRIPTION:老师：${escapeIcs(c.teacher)}`);
-    }
+    const ownTimeLine: string = hasOwnTime ? `\\n${c.startTime}-${c.endTime}` : '';
+    lines.push(`DESCRIPTION:第${c.startNode} - ${c.startNode + c.step - 1}节` +
+      (c.room.trim().length > 0 ? `\\n${escapeIcs(c.room)}` : '') +
+      (c.teacher.trim().length > 0 ? `\\n${escapeIcs(c.teacher)}` : '') + ownTimeLine);
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');
-  return lines.join('\n');
+  return lines.join('\n') + '\n';
+}
+
+/** 调休展开 — 对齐 Android exportIcs: 按 CourseOccurrences.dates 逐日取课并固定为单次事件 */
+function expandTransferred(table: TimeTableEntity, courses: CourseEntity[],
+  transfers: HolidayTransferEntry[]): CourseEntity[] {
+  const out: CourseEntity[] = [];
+  for (const date of CourseOccurrences.dates(table, transfers)) {
+    const rows: CourseEntity[] = HolidayTransferOps.coursesForDate(
+      date, table.startDate, table.maxWeek, courses, transfers);
+    for (const row of rows) {
+      const copy: CourseEntity = copyCourse(row);
+      copy.fixedDate = date;
+      out.push(copy);
+    }
+  }
+  return out;
+}
+
+/** 学期起始日规范化为所在周一 (对齐 Android .with(DayOfWeek.MONDAY)) */
+function mondayOf(d: Date): Date {
+  const dow: number = d.getDay() === 0 ? 7 : d.getDay();
+  return addDays(d, 1 - dow);
+}
+
+/** "HH:mm" → "HHmmss" */
+function compactTime(hhmm: string): string {
+  const t: string = hhmm.replace(':', '').trim();
+  return t.length === 4 ? `${t}00` : t;
 }
 
 // ─── ICS 辅助函数 ──────────────────────────────────────────
@@ -246,5 +337,5 @@ function hashCode(s: string): number {
     hash = ((hash << 5) - hash) + chr;
     hash |= 0; // Convert to 32bit integer
   }
-  return Math.abs(hash);
+  return hash;
 }

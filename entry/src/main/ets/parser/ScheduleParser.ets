@@ -24,8 +24,9 @@
  *   - parseIcsRruleInt (RRULE integer parameter extraction)
  */
 
-import { CourseEntity } from '../model/ScheduleData';
+import { CourseEntity, decodeSelectedWeeks, encodeSelectedWeeks, TimeSlotRow } from '../model/ScheduleData';
 import { DateUtils } from '../utils/DateUtils';
+import { buildTimeJsonFromRows } from '../utils/TimeTableUtils';
 import { detectVersion, parseNative, NativeParseResult, ParsedPeriodTable } from './SleepyNativeParser';
 import { Context } from '@kit.AbilityKit';
 import { prefsContextOrNull } from '../utils/AppPrefs';
@@ -43,6 +44,7 @@ interface ParsedCourse {
   startWeek?: number | string;
   endWeek?: number | string;
   type?: number | string;
+  selectedWeeks?: string;
   color?: string;
 }
 
@@ -91,8 +93,10 @@ export function parseSchedule(
     throw new Error('空内容');
   }
 
-  // 防呆: 先统一全角字符(AI 常输出 １－２ / ～), 再分派 — 对齐 Android ScheduleParser.normalizeFullWidth
-  const trimmed = normalizeFullWidth(raw);
+  // 防呆: 先统一全角字符(AI 常输出 １－２ / ～), 再提取标识, 再分派 — 对齐 Android ScheduleParser.parse
+  const trimmed: string = extractMarkedBody(normalizeFullWidth(raw));
+  // 来源元数据是不透明记录(URL/入口标识原样保留), 只剥标识不做全角归一 — 对齐 Android original
+  const original: string = extractMarkedBody(raw);
 
   // 兼容性：导出端常在 JSON 前加 "【来自Sleepy】\n课程分享：\n\n" 前缀。
   // 如果 trimmed 不以 { 开头但包含 {，剥掉前缀再判别。
@@ -111,7 +115,7 @@ export function parseSchedule(
       : 'nativeVersion=' + nativeVersion);
   }
   if (nativeVersion === 1) {
-    const native: NativeParseResult = parseNative(trimmed, defaultTableId, defaultColor, text);
+    const native: NativeParseResult = parseNative(trimmed, defaultTableId, defaultColor, original);
     const result: ParseResult = {
       tableName: native.tableName,
       startDate: native.startDate,
@@ -128,6 +132,11 @@ export function parseSchedule(
       jwSchoolSourceJson: native.jwSchoolSourceJson
     };
     return result;
+  }
+
+  // Excel "另存为网页" 的 Frameset HTML (issue #6): 顶层只有 <frame> 引用, 给出明确指引
+  if (isExcelFrameset(trimmed)) {
+    throw new Error(excelFramesetError(trimmed));
   }
 
   if (body.includes('"courseDetailJson"')) {
@@ -148,6 +157,57 @@ export function parseSchedule(
     return parseCsv(trimmed, defaultTableId, defaultColor);
   }
   return parseSimpleText(trimmed, defaultTableId, defaultColor);
+}
+
+/**
+ * 提取 <<<SLEEPY-BEGIN>>> 和 <<<SLEEPY-END>>> 之间的内容(纯文本导入的 AI 输出隔离)。
+ * 对齐 Android extractMarkedBody: 容忍 2-4 个括号、大小写、横线/空格变体;
+ * 只有 BEGIN 取其后全部, 只有 END 取其前全部, 都没有原样返回。
+ */
+function extractMarkedBody(text: string): string {
+  const beginRe: RegExp = new RegExp('[<{(]{2,4}\\s*SLEEPY\\s*[-_ ]?\\s*begin\\s*[>})]{2,4}', 'i');
+  const endRe: RegExp = new RegExp('[<{(]{2,4}\\s*SLEEPY\\s*[-_ ]?\\s*end\\s*[>})]{2,4}', 'i');
+  const beginM: RegExpMatchArray | null = text.match(beginRe);
+  const endM: RegExpMatchArray | null = text.match(endRe);
+  let out: string = text;
+  if (beginM !== null && endM !== null && endM.index !== undefined && beginM.index !== undefined &&
+    endM.index > beginM.index) {
+    out = text.substring(beginM.index + beginM[0].length, endM.index);
+  } else if (beginM !== null && beginM.index !== undefined) {
+    out = text.substring(beginM.index + beginM[0].length);
+  } else if (endM !== null && endM.index !== undefined) {
+    out = text.substring(0, endM.index);
+  }
+  return out.trim();
+}
+
+/** 识别 Excel "另存为网页" 导出的 Frameset HTML。只认 frameset 不认 meta, 对齐 Android isExcelFrameset。 */
+function isExcelFrameset(html: string): boolean {
+  const lower: string = html.toLowerCase();
+  if (!lower.includes('<frameset')) {
+    return false;
+  }
+  return lower.includes('excel workbook frameset') || new RegExp('\\.files/sheet\\d+\\.html').test(lower);
+}
+
+/** 提取 frameset 里 shLink 或 frame src 指向的 sheet 文件引用; 无 → 空串。对齐 Android excelSheetRef。 */
+function excelSheetRef(html: string): string {
+  const shLinkM: RegExpMatchArray | null = html.match(/<link[^>]*id\s*=\s*"?shLink"?[^>]*>/i);
+  const frameM: RegExpMatchArray | null = shLinkM !== null ? null : html.match(/<frame[^>]*src\s*=\s*"?([^">]*)"?"?[^>]*>/i);
+  const tag: string = shLinkM !== null ? shLinkM[0] : (frameM !== null ? frameM[0] : '');
+  if (tag.length === 0) {
+    return '';
+  }
+  const refM: RegExpMatchArray | null = tag.match(/href\s*=\s*"?([^">\s]+)"?/i)
+    ?? tag.match(/src\s*=\s*"?([^">\s]+)"?/i);
+  return refM !== null ? refM[1].trim() : '';
+}
+
+/** Frameset 识别后的用户指引报错 — 点名 Excel 结构和可行出路。对齐 Android excelFramesetError。 */
+function excelFramesetError(html: string): string {
+  const ref: string = excelSheetRef(html);
+  const extra: string = ref.length > 0 ? `（课表在附属文件 ${ref} 里，本应用无法读取）` : '';
+  return `这是 Excel 导出的网页${extra}，无法直接解析。请在 Excel 中另存为 CSV 文件或普通网页（不要选「单个文件网页/网页-筛选」格式）后重新导入`;
 }
 
 // ─── 格式检测 ─────────────────────────────────────────────
@@ -283,6 +343,7 @@ function parseWakeUpJson(text: string, defaultTableId: number, defaultColor: str
       startWeek: intOrZero(el.startWeek) || 1,
       endWeek: intOrZero(el.endWeek) || 16,
       type: intOrZero(el.type) || 0,
+      selectedWeeks: encodeSelectedWeeks(decodeSelectedWeeks(el.selectedWeeks ?? '') ?? new Set<number>()),
       color: el.color ?? defaultColor
     });
   });
@@ -314,6 +375,7 @@ function parseCourseJsonArrayRaw(arr: ParsedCourse[], tableId: number): CourseEn
       startWeek: intOrZero(el.startWeek) || 1,
       endWeek: intOrZero(el.endWeek) || 16,
       type: intOrZero(el.type) || 0,
+      selectedWeeks: encodeSelectedWeeks(decodeSelectedWeeks(el.selectedWeeks ?? '') ?? new Set<number>()),
       color: el.color ?? '#FF6750A4'
     });
   });
@@ -343,7 +405,9 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     const location = extractIcsField(block, 'LOCATION') ?? '';
     const description = extractIcsField(block, 'DESCRIPTION') ?? '';
 
-    const timeInfo = extractIcsTime(block);
+    const descLines: string[] = description.split('\\n');
+    const explicitNode: [number, number] | null = extractIcsExplicitNode(description);
+    const timeInfo: [number, number] | null = explicitNode !== null ? explicitNode : extractIcsTime(block);
     if (!timeInfo) continue;
     const startNode: number = timeInfo[0];
     const step: number = timeInfo[1];
@@ -356,7 +420,20 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     const endWeek: number = weekInfo ? weekInfo[1] : 16;
     const type: number = weekInfo ? weekInfo[2] : 0;
 
-    const teacher = description.length > 0 ? description : '';
+    let teacher: string = '';
+    if (descLines.length >= 3) {
+      teacher = descLines[2].trim();
+    } else if (description.startsWith('老师：') || description.startsWith('老师:')) {
+      teacher = description.substring(3).trim();
+    }
+    let room: string = location;
+    if (descLines.length >= 2 && descLines[1].trim().length > 0) {
+      room = descLines[1].trim();
+    } else if (location.length > 0 && teacher.length > 0 && location.endsWith(teacher)) {
+      room = location.substring(0, location.length - teacher.length).trim();
+    }
+    const ownMatch: RegExpExecArray | null = descLines.length > 3
+      ? /(\d{1,2}:\d{2})-(\d{1,2}:\d{2})/.exec(descLines[3].trim()) : null;
 
     courses.push(new CourseEntity({
       id: 0,
@@ -364,7 +441,7 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
       tableId: defaultTableId,
       courseName: summary,
       teacher: teacher,
-      room: location,
+      room: room,
       note: '',
       day: day,
       startNode: startNode,
@@ -372,7 +449,10 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
       startWeek: startWeek,
       endWeek: endWeek,
       type: type,
-      color: defaultColor
+      color: defaultColor,
+      ownTime: ownMatch !== null,
+      startTime: ownMatch !== null ? ownMatch[1] : '',
+      endTime: ownMatch !== null ? ownMatch[2] : ''
     }));
   }
 
@@ -389,6 +469,20 @@ function extractIcsField(block: string, name: string): string | null {
   const match = regex.exec(block);
   if (!match || match.length < 2) return null;
   return match[1].replace(/\n /g, '').trim();
+}
+
+/** DESCRIPTION 里的「第X - Y节」显式节次 (对齐 Android extractIcsNode, 导出端 exportIcs 写入) */
+function extractIcsExplicitNode(description: string): [number, number] | null {
+  const m: RegExpExecArray | null = /第\s*(\d+)\s*[-~－–]\s*(\d+)\s*节/.exec(description);
+  if (m === null) {
+    return null;
+  }
+  const first: number = parseInt(m[1], 10);
+  const last: number = parseInt(m[2], 10);
+  if (isNaN(first) || isNaN(last) || first < 1 || last < first) {
+    return null;
+  }
+  return [first, last - first + 1];
 }
 
 /** 从 DTSTART 提取节次（默认按 55min/节估算，8:00 对应第 1 节） */
@@ -590,63 +684,225 @@ function getISOWeekNumber(date: Date): number {
 
 // ─── 简化纯文本格式 ───────────────────────────────────────
 /**
+ * 作息表专用标识 — <<<SLEEPY-TIME-BEGIN>>> / <<<SLEEPY-TIME-END>>> 之间只放作息行。
+ * 对齐 Android ScheduleParser.kt timeMarkerRegex: 大小写、2-4 个任意括号、-/_/空格变体都兼容。
+ * SLEEPY 后紧跟的是 "-TIME-"，不会被 extractMarkedBody 的主 SLEEPY-BEGIN/END 标识误吞。
+ */
+function timeMarkerRegex(kind: string): RegExp {
+  return new RegExp(`[<{(]{2,4}\\s*SLEEPY\\s*[-_ ]?\\s*TIME\\s*[-_ ]?\\s*${kind}\\s*[>})]{2,4}`, 'i');
+}
+
+/**
+ * 节次时间表行 — "时间表 1 08:00 09:35" / "第1节 08:00-09:35" / "1 08:00~09:35"。
+ * 对齐 Android timeTableRegex：捕获起止节次与起止钟点。
+ */
+function matchTimeTableLine(line: string): RegExpExecArray | null {
+  const regex = new RegExp('^\\s*(?:时间表|节次|第)?\\s*(\\d{1,2})(?:\\s*[-–]\\s*(\\d{1,2}))?\\s*节?\\s*[\\s:：]*\\s*(\\d{1,2}):(\\d{2})\\s*[-–~～至\\s]+\\s*(\\d{1,2}):(\\d{2})\\s*$');
+  return regex.exec(line.trim());
+}
+
+/**
+ * 切出作息块。返回 [剩余课程文本, 作息块文本]。对齐 Android extractTimeBlock:
+ * - 有 TIME-BEGIN 且有 TIME-END: 两者之间整段视为作息块。
+ * - 只有 TIME-BEGIN: 从标识后连续吞作息行(含空行), 首个不匹配行起归还正文
+ *   — 自愈"AI 忘写 TIME-END"的场景, 课程行不会被吃进作息块。
+ * - 没有 TIME 标识: 原文整段返回, 作息块为空(走裸行兼容路径)。
+ */
+function extractTimeBlock(text: string): [string, string] {
+  const beginM = timeMarkerRegex('begin').exec(text);
+  if (beginM === null) return [text, ''];
+  const afterBegin = text.substring(beginM.index + beginM[0].length);
+  const endM = timeMarkerRegex('end').exec(afterBegin);
+  if (endM !== null) {
+    const block = afterBegin.substring(0, endM.index);
+    const rest = afterBegin.substring(endM.index + endM[0].length);
+    return [rest, block];
+  }
+  const afterLines = afterBegin.split(/\r?\n/);
+  let cut = 0;
+  while (cut < afterLines.length) {
+    const l = afterLines[cut];
+    if (l.trim().length === 0 || matchTimeTableLine(l) !== null) {
+      cut++;
+    } else {
+      break;
+    }
+  }
+  const blockLines: string[] = [];
+  const restLines: string[] = [];
+  for (let i = 0; i < afterLines.length; i++) {
+    if (i < cut) {
+      if (afterLines[i].trim().length > 0) blockLines.push(afterLines[i]);
+    } else {
+      restLines.push(afterLines[i]);
+    }
+  }
+  return [restLines.join('\n'), blockLines.join('\n')];
+}
+
+/**
+ * "08:00-09:35" / "08:00~09:35" / "08:00 09:35" → [起, 止] "HH:mm"; 非法返回 null。
+ * 对齐 Android parseTimeRange，用于课程行的「非标准时间」尾列(issue#55)。
+ */
+function parseOwnTimeRange(s: string): [string, string] | null {
+  const regex = new RegExp('(\\d{1,2}):(\\d{2})\\s*[-–~～至\\s]+\\s*(\\d{1,2}):(\\d{2})');
+  const m = regex.exec(s);
+  if (m === null) return null;
+  const sh = parseInt(m[1]);
+  const sm = parseInt(m[2]);
+  const eh = parseInt(m[3]);
+  const em = parseInt(m[4]);
+  if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return null;
+  if (sh * 60 + sm >= eh * 60 + em) return null;
+  const startStr = (sh < 10 ? '0' + sh : String(sh)) + ':' + (sm < 10 ? '0' + sm : String(sm));
+  const endStr = (eh < 10 ? '0' + eh : String(eh)) + ':' + (em < 10 ? '0' + em : String(em));
+  return [startStr, endStr];
+}
+
+/** 区间反写(16-1)自动排序为 (1,16)。对齐 Android sortRange。 */
+function sortRange(p: [number, number]): [number, number] {
+  return p[0] <= p[1] ? p : [p[1], p[0]];
+}
+
+/**
  * 解析简化的纯文本格式：
- * 一行一课，字段间用制表符或全角逗号分隔。
+ * 一行一课，字段间用制表符、全角逗号或空格分隔。
  *
  * 示例:
  * ```
  * 高等数学\t张三\tA101\t1\t1-2\t1-16\t0
  * 大学英语\t李四\tB202\t2\t3-4\t1-16\t0
  * ```
+ *
+ * 对齐 Android parseSimpleText(738L 版):
+ *  - <<<SLEEPY-TIME-BEGIN>>>/<<<SLEEPY-TIME-END>>> 作息块优先切出, 裸作息行兼容
+ *  - Markdown 管道表格行(| a | b |)、|---| 分隔行、**加粗**、`反引号` 先剥离
+ *  - 星期列 0/8 越界钳到 1..7
+ *  - 节次/周次区间反写(16-1)自动排序
+ *  - 类型列缺省 = 3(按周次, 不回退到"每周", 保护用户数据)
+ *  - 尾列(第 8/9 列)为"非标准时间"钟点, 写入 ownTime/startTime/endTime
+ *  - 解析失败的非空行计入 droppedLines, 不静默丢弃
  */
 function parseSimpleText(text: string, defaultTableId: number, defaultColor: string): ParseResult {
   const courses: CourseEntity[] = [];
-  const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0 && !l.startsWith('#'));
+  const dropped: string[] = [];
+  const nodeTimes = new Map<number, [string, string]>();
 
-  for (const line of lines) {
-    const trimmedLine = line.trim();
-    if (trimmedLine.length === 0) continue;
+  const splitResult = extractTimeBlock(text);
+  const courseText = splitResult[0];
+  const timeBlock = splitResult[1];
 
-    // 优先按 tab 分隔（文档标准格式），再按全角逗号/中文逗号，最后退化为多空格
-    let parts: string[];
-    if (trimmedLine.includes('\t')) {
-      parts = trimmedLine.split('\t').map(s => s.trim()).filter(s => s.length > 0);
-    } else if (trimmedLine.includes('，')) {
-      parts = trimmedLine.split(/，/).map(s => s.trim()).filter(s => s.length > 0);
-    } else {
-      // 空格分隔：对课程名中含空格的情况更友好（将前3个段落分别作为 name/teacher/room，
-      // 其余按空格继续）
-      const spaceParts = trimmedLine.split(/\s+/).filter(s => s.length > 0);
-      if (spaceParts.length >= 6) {
-        parts = spaceParts;
-      } else {
-        parts = spaceParts;
+  const timeBlockLines = timeBlock.split(/\r?\n/);
+  for (const tl of timeBlockLines) {
+    if (tl.trim().length === 0) continue;
+    const tt = matchTimeTableLine(tl);
+    if (tt === null) {
+      dropped.push(tl.trim().substring(0, 40));
+      continue;
+    }
+    const startNode = parseInt(tt[1]);
+    const endNode = tt[2] !== undefined ? parseInt(tt[2]) : startNode;
+    const sh = parseInt(tt[3]);
+    const sm = parseInt(tt[4]);
+    const eh = parseInt(tt[5]);
+    const em = parseInt(tt[6]);
+    const validTime = !isNaN(sh) && !isNaN(sm) && !isNaN(eh) && !isNaN(em) && (sh * 60 + sm) < (eh * 60 + em);
+    if (!isNaN(startNode) && !isNaN(endNode) && endNode >= startNode && validTime) {
+      const startStr = (sh < 10 ? '0' + sh : String(sh)) + ':' + (sm < 10 ? '0' + sm : String(sm));
+      const endStr = (eh < 10 ? '0' + eh : String(eh)) + ':' + (em < 10 ? '0' + em : String(em));
+      for (let node = startNode; node <= endNode; node++) {
+        nodeTimes.set(node, [startStr, endStr]);
       }
+    } else {
+      dropped.push(tl.trim().substring(0, 40));
+    }
+  }
+
+  const lines = courseText.split(/\r?\n/).filter(l => l.trim().length > 0 && !l.startsWith('#'));
+
+  for (const raw of lines) {
+    // 裸作息行兼容: 没写 TIME 标识的输入, "带两个 HH:mm 的行"必是时间表行
+    const bareTt = matchTimeTableLine(raw);
+    if (bareTt !== null) {
+      const startNode = parseInt(bareTt[1]);
+      const endNode = bareTt[2] !== undefined ? parseInt(bareTt[2]) : startNode;
+      const sh = parseInt(bareTt[3]);
+      const sm = parseInt(bareTt[4]);
+      const eh = parseInt(bareTt[5]);
+      const em = parseInt(bareTt[6]);
+      const validTime = !isNaN(sh) && !isNaN(sm) && !isNaN(eh) && !isNaN(em) && (sh * 60 + sm) < (eh * 60 + em);
+      if (!isNaN(startNode) && !isNaN(endNode) && endNode >= startNode && validTime) {
+        const startStr = (sh < 10 ? '0' + sh : String(sh)) + ':' + (sm < 10 ? '0' + sm : String(sm));
+        const endStr = (eh < 10 ? '0' + eh : String(eh)) + ':' + (em < 10 ? '0' + em : String(em));
+        for (let node = startNode; node <= endNode; node++) {
+          nodeTimes.set(node, [startStr, endStr]);
+        }
+      }
+      continue;
     }
 
-    if (parts.length < 6) continue;
+    // 剥 Markdown: 管道表格行 + 表头分隔行 + 星号加粗 + 反引号
+    let line = raw.trim();
+    if (new RegExp('^\\|?[\\s|:-]+\\|?$').test(line)) continue;
+    if (line.startsWith('|') || line.endsWith('|')) {
+      const noOuterPipes = line.replace(new RegExp('^\\|+'), '').replace(new RegExp('\\|+$'), '');
+      line = noOuterPipes.replace(new RegExp('\\s*\\|\\s*', 'g'), '\t');
+    }
+    line = line.replace(/\*\*/g, '').replace(/`/g, '').trim();
+    if (line.length === 0) continue;
+
+    const parts = line.split(/\s+|，/).map(s => s.trim()).filter(s => s.length > 0);
+    if (parts.length < 6) {
+      dropped.push(line.substring(0, 40));
+      continue;
+    }
 
     const name = parts[0];
     const teacher = parts[1];
     const room = parts[2];
 
-    // day: 支持数字 1-7 和中文 "周一" 等
-    const day = parseDay(parts[3]);
-    if (day === null) continue;
+    // day: 纯数字 0/8 越界也收(钳到 1..7), 其余走 parseDay(周一/Monday)
+    const rawDayNum = parseInt(parts[3]);
+    let day: number | null = !isNaN(rawDayNum) ? rawDayNum : parseDay(parts[3]);
+    if (day === null) {
+      dropped.push(line.substring(0, 40));
+      continue;
+    }
+    day = Math.min(7, Math.max(1, day));
 
-    // 节次列是 start-end 格式 (e.g. "1-2"), 转为 (startNode, step=end-start+1)
-    const nodeRange = parseRange(parts[4]);
-    if (!nodeRange) continue;
+    const nodeRangeRaw = parseRange(parts[4]);
+    if (nodeRangeRaw === null) {
+      dropped.push(line.substring(0, 40));
+      continue;
+    }
+    const nodeRange = sortRange(nodeRangeRaw);
     const nodeStart: number = nodeRange[0];
     const nodeEnd: number = nodeRange[1];
     const step = Math.max(1, nodeEnd - nodeStart + 1);
 
-    const weekRange = parseRange(parts[5]);
-    if (!weekRange) continue;
+    const weekRangeRaw = parseRange(parts[5]);
+    if (weekRangeRaw === null) {
+      dropped.push(line.substring(0, 40));
+      continue;
+    }
+    const weekRange = sortRange(weekRangeRaw);
     const startWeek: number = weekRange[0];
     const endWeek: number = weekRange[1];
 
-    const type = parts.length > 6 ? (parseInt(parts[6]) || 0) : 0;
+    // 类型列缺省 = 3(按周次), 不回退到 0(每周), 避免把"单次实验"误标成"每周都上"
+    const type = parts.length > 6 ? parseType(parts[6]) : 3;
+
+    // issue#55: 类型之后再跟钟点 → 该行是非标准时间课程, 起止为课程私有。
+    // 两种写法都认: "20:50 22:00"(两列) / "20:50-22:00"(一列)。
+    const extra7 = parts.length > 7 ? parts[7] : '';
+    const extra8 = parts.length > 8 ? parts[8] : '';
+    let ownPair: [string, string] | null = null;
+    if (extra8.length > 0 && parseOwnTimeRange(extra7 + '-' + extra8) !== null) {
+      ownPair = parseOwnTimeRange(extra7 + '-' + extra8);
+    } else if (extra7.includes(':')) {
+      ownPair = parseOwnTimeRange(extra7);
+    }
+    const rowOwnTime = ownPair !== null;
 
     courses.push(new CourseEntity({
       id: 0,
@@ -661,7 +917,10 @@ function parseSimpleText(text: string, defaultTableId: number, defaultColor: str
       startWeek: startWeek,
       endWeek: endWeek,
       type: type,
-      color: defaultColor
+      color: defaultColor,
+      ownTime: rowOwnTime,
+      startTime: rowOwnTime && ownPair !== null ? ownPair[0] : '',
+      endTime: rowOwnTime && ownPair !== null ? ownPair[1] : ''
     }));
   }
 
@@ -669,10 +928,30 @@ function parseSimpleText(text: string, defaultTableId: number, defaultColor: str
     throw new Error('未能解析任何课程');
   }
 
+  // 无损收尾: 节次数 = max(作息声明, 课程到达), 对齐 Android lossless()
+  let declaredNodes = 0;
+  const rows: TimeSlotRow[] = [];
+  const sortedNodes: number[] = Array.from(nodeTimes.keys()).sort((a, b) => a - b);
+  for (const node of sortedNodes) {
+    const pair = nodeTimes.get(node);
+    if (pair !== undefined) {
+      rows.push(new TimeSlotRow(node, pair[0], pair[1], ''));
+      if (node > declaredNodes) declaredNodes = node;
+    }
+  }
+  let courseReach = 0;
+  for (const c of courses) {
+    const reach = c.startNode + c.step - 1;
+    if (reach > courseReach) courseReach = reach;
+  }
+
   return {
     tableName: '导入的课表',
     startDate: DateUtils.fullDate(new Date()),
-    courses: courses
+    courses: courses,
+    timeJson: rows.length > 0 ? buildTimeJsonFromRows(rows) : '',
+    nodesPerDay: Math.max(declaredNodes, courseReach),
+    droppedLines: dropped
   };
 }
 
@@ -977,10 +1256,12 @@ function parseDay(s: string): number | null {
 /** 解析 "类型" 列：0=每周 1=单周 2=双周 */
 function parseType(s: string): number {
   const t = s.trim().toLowerCase();
-  if (t.length === 0) return 0;
+  if (t.length === 0) return 3;
+  if (t === '0' || t === '每周' || t === '每周都上') return 0;
   if (t.includes('单') || t === '1' || t === 'odd') return 1;
   if (t.includes('双') || t === '2' || t === 'even') return 2;
-  return 0;
+  if (t === '3' || t.includes('自定义') || t.includes('按周次')) return 3;
+  return 3;
 }
 
 // ─── HTML 解析 ─────────────────────────────────────────────

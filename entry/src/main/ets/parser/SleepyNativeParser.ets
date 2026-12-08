@@ -9,7 +9,7 @@
  * 生成的最终 groupId 由 groupIdsAuthoritative=true 声明权威, 落库绕过再分配(§3.4 契约一)。
  */
 
-import { CourseEntity } from '../model/ScheduleData';
+import { CourseEntity, encodeSelectedWeeks } from '../model/ScheduleData';
 import { crc32Hex, colorFromToken, sleepyUnescape, AUTO_COLOR, ND_PRESET } from './SleepyNativeExporter';
 
 // ─── 解析产物 ────────────────────────────────────────────────────────────────
@@ -59,11 +59,36 @@ export class WeekSpec {
   end: number = 0;
   type: number = 0;
 
-  constructor(start: number, end: number, type: number) {
+  selected: Set<number> | null = null;
+
+  constructor(start: number, end: number, type: number, selected: Set<number> | null = null) {
     this.start = start;
     this.end = end;
     this.type = type;
+    this.selected = selected;
   }
+}
+
+/** 逗号分隔的单周或区间, 展开为升序去重周号; 无有效周返回 null。 */
+function explicitWeekList(body: string): Set<number> | null {
+  const weeks: Set<number> = new Set<number>();
+  for (const part of body.split(/[,，、]/)) {
+    const values: string[] = part.split('-');
+    if (values.length === 0) {
+      return null;
+    }
+    const lo: number | null = parseIntOrNull(values[0]);
+    const hi: number | null = parseIntOrNull(values[values.length - 1]);
+    if (lo === null || hi === null) {
+      return null;
+    }
+    const left: number = Math.max(Math.min(lo, hi), 1);
+    const right: number = Math.min(Math.max(lo, hi), 300);
+    for (let week: number = left; week <= right; week++) {
+      weeks.add(week);
+    }
+  }
+  return weeks.size > 0 ? weeks : null;
 }
 
 /** P 行表级信息(名/源 id/节数) */
@@ -212,6 +237,16 @@ export function parseWeekSpec(s: string): WeekSpec | null {
   const t: string = s.trim();
   if (t.length === 0) {
     return null;
+  }
+  const explicitMatch: RegExpExecArray | null =
+    new RegExp('^([0-9]+(?:-[0-9]+)?(?:[,，、][0-9]+(?:-[0-9]+)?)+)定$').exec(t);
+  if (explicitMatch !== null) {
+    const selected: Set<number> | null = explicitWeekList(explicitMatch[1]);
+    if (selected === null) {
+      return null;
+    }
+    const values: number[] = Array.from(selected).sort((a: number, b: number): number => a - b);
+    return new WeekSpec(values[0], values[values.length - 1], 3, selected);
   }
   // 未知后缀判定: 形如 数字+区间+单字符后缀但后缀不在词表 → null(形状非法, 上报)
   const m: RegExpExecArray | null =
@@ -882,6 +917,7 @@ function parseCourseLine(
   course.startWeek = wStart;
   course.endWeek = wEnd;
   course.type = weekSpec.type;
+  course.selectedWeeks = encodeSelectedWeeks(weekSpec.selected ?? new Set<number>());
   course.color = color;
   course.ownTime = ownTime;
   course.startTime = startTime;
