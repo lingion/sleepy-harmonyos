@@ -9,9 +9,16 @@
 /.cxx
 *.p12
 *.cer
+*.pem
 *.jks
-/.learnings
 /material/
+entry/src/main/resources/rawfile/agconnect-services.json
+/.learnings
 /.md5_baseline.json
 /build-profile.json5.bak
 *.DS_Store
+**/.hvigor
+*.log
+*.hap
+*.abc
+docs/android-parity-20261205/string-diff-current.json
