@@ -60,6 +60,10 @@ export function parseClockRange(range: string): number[] | null {
 export class WinCourseInput {
   id: number = 0;
   timeStr: string = '';
+  /** 窗口锚点分钟专用真实时间 — Android courseStartEndMin 走 effectiveCourseTime,
+   *  与 displayMode 无关; timeStr 是显示文本 (node 档 = "3-4节"), 不可当分钟解析。
+   *  空 = 回退 timeStr (旧行为, 仅 time 档等价)。 */
+  windowTimeStr: string = '';
 }
 
 /** 平铺行模型 entries — 每课一行, 分钟 = 该课 timeStr 真实分钟; 全不可解析 → -1 */
@@ -69,7 +73,7 @@ export function entriesOfCourses(courses: WinCourseInput[], rowHeightVp: number)
     const e = new WindowEntry();
     e.ids = [c.id];
     e.heightVp = rowHeightVp;
-    const mins = parseClockRange(c.timeStr);
+    const mins = parseClockRange(c.windowTimeStr !== '' ? c.windowTimeStr : c.timeStr);
     if (mins !== null) {
       e.startMin = mins[0];
       e.endMin = mins[1];

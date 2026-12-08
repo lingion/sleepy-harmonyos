@@ -19,9 +19,10 @@ import {
   AppPrefs, resolveSchemePublic, courseColor,
   todayDayOfWeek, currentWeek,
   parseDate, formatDate, plusDays, dayOfWeek,
-  STR, initStr, widgetNodeText,
+  STR, initStr, widgetCourseTimeText,
 } from './WidgetData';
 import { WidgetTableResolver } from './WidgetTableResolver';
+import { weekLaneRows } from '../components/ConflictLayout';
 
 const TAG = 'TwoDayFormAbility';
 const DOMAIN = 0x0001;
@@ -59,9 +60,13 @@ export default class TwoDayFormAbility extends FormExtensionAbility {
           'room': c.room || '',
           'startNode': c.startNode,
           'step': c.step,
-          'timeStr': courseTimeString(c.startNode, c.step, d.timeJson, c.ownTime, c.startTime, c.endTime)
-            || widgetNodeText(c.startNode),
+          'timeStr': widgetCourseTimeText(c, d.timeJson),
           'bgColor': courseColor(c.courseName, scheme),
+        })),
+        'rows': weekLaneRows(d.courses, d.timeJson).map(row => ({
+          'ids': row.courses.map(c => c.id),
+          'lanes': row.courses.map(c => row.laneCount > 1 ? (row.laneOf.get(c.id) ?? 0) : 0),
+          'laneCount': row.laneCount,
         })),
       }));
 

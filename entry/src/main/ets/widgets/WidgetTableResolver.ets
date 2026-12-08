@@ -7,9 +7,12 @@
  * 4. 否则 null (widget 显示"请先创建课表")
  */
 
+import { Context } from '@kit.AbilityKit';
 import { TimeTableEntity } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
+import { PeriodTableEntity } from '../model/PeriodTableData';
 import { getCurrentTableIdWithoutContext } from '../utils/AppPrefs';
+import { getWidgetTableBinding } from './WidgetBindingPrefs';
 
 const TAG = 'WidgetTableResolver';
 
@@ -17,8 +20,10 @@ export class WidgetTableResolver {
   /**
    * 查找当前要展示的课表。
    * 原 Kotlin: WidgetTableResolver.resolveCurrentTable()
+   * date — 水合口径日期 (组合作息按日期取生效 timeJson), 缺省今天,
+   * 对齐 Android resolveCurrentTable(date = LocalDate.now(AppClock))。
    */
-  static async resolveCurrentTable(): Promise<TimeTableEntity | null> {
+  static async resolveCurrentTable(date: Date = new Date()): Promise<TimeTableEntity | null> {
     try {
       const db = SleepyDatabase.getInstance();
       if (!db) return null;
@@ -53,13 +58,72 @@ export class WidgetTableResolver {
       }
 
       // issue#40 语义: 选中 → 默认(有课) → 有课最多 → null。
-      // (鸿蒙装载链无 period-table 水合步骤, Android hydratedWith 对应物在
-      // 装载方 effectivePeriodTable, 保持原架构不动。)
       const chosen = selectedHit ?? defaultHit ?? (bestCount > 0 ? best : null);
-      return chosen;
+      // issue#40: 选出的表若绑定了独立时间节次表, 出口水合 —
+      // 节次时间/智慧节次/节次数按绑定表解释, 兼容列兜底。悬空引用静默回退旧列。
+      return await WidgetTableResolver.hydrate(chosen, date);
     } catch (error) {
       console.error(`${TAG}: resolveCurrentTable failed`, error);
       return null;
+    }
+  }
+
+  /**
+   * 解析指定小组件实例绑定的课表。
+   * 未绑定或绑定课表已删除时返回 null，调用方回退全局课表；
+   * 删除绑定延迟失效，对齐 Android resolveBoundTable。
+   */
+  static async resolveBoundTable(context: Context, formId: string, date: Date = new Date()): Promise<TimeTableEntity | null> {
+    try {
+      const boundId = getWidgetTableBinding(context, formId);
+      if (boundId === null) return null;
+      const db = SleepyDatabase.getInstance();
+      if (!db) return null;
+      const table = await db.timeTableDao.getById(boundId);
+      // issue#40: 绑定实例同样按其绑定的独立时间节次表水合 (Android resolveBoundTable 同口径)
+      return await WidgetTableResolver.hydrate(table, date);
+    } catch (error) {
+      console.error(`${TAG}: resolveBoundTable failed`, error);
+      return null;
+    }
+  }
+
+  /** 绑定优先，未绑定回退全局解析。 */
+  static async resolveTableForForm(context: Context, formId: string, date: Date = new Date()): Promise<TimeTableEntity | null> {
+    const bound = await WidgetTableResolver.resolveBoundTable(context, formId, date);
+    if (bound !== null) return bound;
+    return await WidgetTableResolver.resolveCurrentTable(date);
+  }
+
+  /**
+   * issue#40 出口水合 — Android TimeTableEntity.hydratedWith(periodTable, date) 同构:
+   * nodesPerDay / timeJson(按日期取组合作息生效表) / smartConfigJson 三字段替换。
+   * DAO 每次查询产出新实体, 但仍按 Android copy 语义新建对象, 不改入参。
+   * periodTableId 为 null / 查无此行 / 读表异常 → 原表 (兼容列兜底)。
+   */
+  private static async hydrate(table: TimeTableEntity | null, date: Date): Promise<TimeTableEntity | null> {
+    if (table === null) return null;
+    try {
+      const boundId: number | null = table.periodTableId;
+      if (boundId === null) return table;
+      const db = SleepyDatabase.getInstance();
+      if (!db) return table;
+      const period: PeriodTableEntity | null = await db.periodTableDao.getById(boundId);
+      if (period === null) return table;
+      const ymd: number = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+      return new TimeTableEntity({
+        id: table.id, name: table.name, startDate: table.startDate, maxWeek: table.maxWeek,
+        nodesPerDay: period.nodesPerDay, timeJson: period.effectiveTimeJson(ymd),
+        color: table.color, isDefault: table.isDefault, smartConfigJson: period.smartConfigJson,
+        createdAt: table.createdAt, periodTableId: table.periodTableId,
+        preBindSnapshotJson: table.preBindSnapshotJson,
+        reminderEnabled: table.reminderEnabled, reminderOverride: table.reminderOverride,
+        importSourceJson: table.importSourceJson, jwSchoolSourceJson: table.jwSchoolSourceJson,
+        jwSchoolSourceVerified: table.jwSchoolSourceVerified
+      });
+    } catch (error) {
+      console.error(`${TAG}: hydrate failed, fallback to compat columns`, error);
+      return table;
     }
   }
 }

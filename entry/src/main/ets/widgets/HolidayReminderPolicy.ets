@@ -307,6 +307,54 @@ export class HolidayReminderPolicy {
     }
   }
 
+  static isRulesEnabled(context: Context): boolean {
+    return HolidayReminderPolicy.readBool(context, KEY_HOLIDAY_REMINDER_RULES_ENABLED, false);
+  }
+
+  static isPublicHolidayEnabled(context: Context): boolean {
+    return HolidayReminderPolicy.readBool(context, KEY_HOLIDAY_REMINDER_PUBLIC_HOLIDAY, true);
+  }
+
+  static isTransferHolidayEnabled(context: Context): boolean {
+    return HolidayReminderPolicy.readBool(context, KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY, true);
+  }
+
+  static isMakeupWorkdayEnabled(context: Context): boolean {
+    return HolidayReminderPolicy.readBool(context, KEY_HOLIDAY_REMINDER_MAKEUP_WORKDAY, true);
+  }
+
+  static isOrdinaryWeekendEnabled(context: Context): boolean {
+    return HolidayReminderPolicy.readBool(context, KEY_HOLIDAY_REMINDER_ORDINARY_WEEKEND, true);
+  }
+
+  private static writeBool(context: Context, key: string, value: boolean): void {
+    const prefs: preferences.Preferences | undefined =
+      preferences.getPreferencesSync(context, { name: PREF_FILE });
+    if (!prefs) return;
+    prefs.putSync(key, value);
+    prefs.flush();
+  }
+
+  static setRulesEnabled(context: Context, value: boolean): void {
+    HolidayReminderPolicy.writeBool(context, KEY_HOLIDAY_REMINDER_RULES_ENABLED, value);
+  }
+
+  static setPublicHolidayEnabled(context: Context, value: boolean): void {
+    HolidayReminderPolicy.writeBool(context, KEY_HOLIDAY_REMINDER_PUBLIC_HOLIDAY, value);
+  }
+
+  static setTransferHolidayEnabled(context: Context, value: boolean): void {
+    HolidayReminderPolicy.writeBool(context, KEY_HOLIDAY_REMINDER_TRANSFER_HOLIDAY, value);
+  }
+
+  static setMakeupWorkdayEnabled(context: Context, value: boolean): void {
+    HolidayReminderPolicy.writeBool(context, KEY_HOLIDAY_REMINDER_MAKEUP_WORKDAY, value);
+  }
+
+  static setOrdinaryWeekendEnabled(context: Context, value: boolean): void {
+    HolidayReminderPolicy.writeBool(context, KEY_HOLIDAY_REMINDER_ORDINARY_WEEKEND, value);
+  }
+
   private static readString(context: Context, key: string, fallback: string): string {
     try {
       const prefs: preferences.Preferences | undefined =

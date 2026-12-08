@@ -31,6 +31,7 @@ import {
   todayDate, parseDate, dayOfWeek, todayDayOfWeek,
   currentWeek, dateOfWeekDay, plusDays, formatDate,
   localizedDay, shortDate, STR, initStr, widgetNodeText,
+  widgetCourseTimeText,
 } from './WidgetData';
 import { WidgetTableResolver } from './WidgetTableResolver';
 import {
@@ -40,7 +41,10 @@ import * as CourseColorUtil from '../utils/CourseColorUtil';
 import {
   getCourseColorModeWithoutContext, getCourseColorSeedHueWithoutContext,
   isCourseColorlessWithoutContext, isWidgetColorlessWithoutContext,
-  readPrefWithoutContext, KEY_NEAREST_BUSY_DAY, getHolidayTransfers
+  readPrefWithoutContext, KEY_NEAREST_BUSY_DAY, getHolidayTransfers,
+  isNearestBusyDayWidgetToday, isNearestBusyDayWidgetTwoDay,
+  isNearestBusyDayWidgetWeekGrid, isNearestBusyDayWidgetWeekList,
+  getNearestBusyDayTrigger
 } from '../utils/AppPrefs';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
@@ -51,23 +55,21 @@ import {
   FORM_BUNDLE_NAME, FORM_MODULE_NAME, FORM_ABILITY_NAME
 } from './WidgetCards';
 import { todayNavTarget, hasTodayNavigation, shiftTodayNav, removeTodayNav } from '../utils/WidgetDateNavPrefs';
-import { semesterStatus, SemesterStatus } from '../utils/DateUtils';
-import { isWidgetScrollEnabled, isCompactTodayFirst, isWideGridLabelRight } from './WidgetBindingPrefs';
-import { gridDayLanes, timeToFractionalRowsJson, parseClockMinutes } from '../components/ConflictLayout';
+import { semesterStatus, SemesterStatus, DateUtils } from '../utils/DateUtils';
+import {
+  isWidgetScrollEnabledFor, isCompactTodayFirstFor, isWideGridLabelRightFor,
+  removeWidgetInstancePrefs
+} from './WidgetBindingPrefs';
+import { gridDayLanes, timeToFractionalRowsJson, parseClockMinutes, weekLaneRows } from '../components/ConflictLayout';
 import { holidayGreyOptions, holidayOverrides, isStrikethroughStyle } from '../utils/HolidayGrey';
 import { shouldGreyDate } from '../utils/HolidayRules';
-import { isGridShowSeparators } from '../utils/ScheduleDisplayPrefs';
+import { isGridShowSeparators, isGridLongBreakSpacing } from '../utils/ScheduleDisplayPrefs';
+import { MealBreakDetector } from '../utils/MealBreakDetector';
 import { isVertPunctReplace } from '../utils/AppPrefs';
+import { isPeriodHeaderHideTime } from '../utils/PeriodHeaderFormatter';
 
 const TAG = 'ScheduleWidget';
 const DOMAIN = 0x0001;
-
-// Helper interface to access FormInfo fields not exposed in strict ArkTS type
-interface FormInfoInternal extends formInfo.FormInfo {
-  formId?: string;
-  formName?: string;
-  dimension?: number;
-}
 
 export class FormBindingPayload {
   loading: number = 0; date: string = ''; dayName: string = ''; dateLabel: string = '';
@@ -124,6 +126,16 @@ export class FormBindingPayload {
   periodsJson: string = '[]';
   /** 列头日期显示 — 1 = 显示 (对齐 Android AppPrefs.isShowDate) */
   showDate: number = 1;
+  /** 网格节间隙高 (vp) — 卡片 WidgetCards 订阅; Android gapH 1.5dp 同值下发 */
+  gapH: number = 1.5;
+  /** 网格列间隙宽 (vp) — Android gapW 2.5dp 同值下发 */
+  gapW: number = 2.5;
+  /** 长课间薄带行集合 — Android mealBreakAfterRows 序列化 (detectDisplayRowIndexes) */
+  mealRowsJson: string = '[]';
+  /** legacy 表头隐藏时间行 — 1 = 隐藏 (Android AppPrefs.isPeriodHeaderHideTime, 仅 rowH>18 的时间副行) */
+  hideTime: number = 0;
+  /** 长课间薄带厚度 (vp) — Android mealBreakBandPx 24dp 恒值下发 */
+  mealGapExtra: number = 24;
 }
 export class FormLoadingData { loading: number = 1; }
 export class GenericCourseCard { id: number = 0; name: string = ''; room: string = ''; time: string = ''; color: string = ''; day: number = 0; alias: string = ''; }
@@ -132,27 +144,36 @@ export class GenericFallbackPayload {
 }
 export class FormCourseData {
   id: number = 0; courseName: string = ''; room: string = ''; startNode: number = 0; step: number = 0; timeStr: string = ''; bgColor: string = ''; isDarkOn: number = 0;
-  day: number = 0;
+  day: number = 0; laneStart: number = 0; laneW: number = 1;
+  grey: number = 0;
   /** 课程别名(可选)— 展示名, 空 = 原名。对齐 Android widget_use_alias 语义 */
   alias: string = '';
+  /** FIXED 窗口锚点分钟专用真实时间 — 与 displayMode 无关 (Android courseStartEndMin 口径) */
+  winTime: string = '';
 }
 export class TimeSlotEntry { node: number = 0; start: string = ''; end: string = ''; }
 export class FormDayData {
   dow: number = 0; isToday: number = 0; dayName: string = ''; dateStr: string = ''; courseCount: number = 0; courses: FormCourseData[] = [];
-  dayOfWeek: number = 0; dayLabel: string = ''; coursesJson: string = '';
+  dayOfWeek: number = 0; dayLabel: string = ''; coursesJson: string = ''; grey: number = 0;
 }
 export class FormSlotData { node: number = 0; start: string = ''; period: number = 0; }
 
 // Two-day serialization format matching TwoDayWidgetCard TwoDayJson interface
 class TwoDaySerialDay {
   title: string = ''; dayLabel: string = ''; isToday: number = 0; isTomorrow: number = 0;
-  dayOfWeek: number = 0; courses: TwoDaySerialCourse[] = [];
+  dayOfWeek: number = 0; courses: TwoDaySerialCourse[] = []; rows: TwoDaySerialRow[] = [];
+}
+class TwoDaySerialRow {
+  ids: number[] = []; lanes: number[] = []; laneCount: number = 1;
 }
 class TwoDaySerialCourse {
+  grey: number = 0;
   id: number = 0; courseName: string = ''; room: string = ''; timeStr: string = ''; bgColor: string = '';
   day: number = 0; startNode: number = 0;
   /** 课程别名(可选)— 展示名, 空 = 原名 */
   alias: string = '';
+  /** FIXED 窗口锚点分钟专用真实时间 — 与 displayMode 无关 (Android courseStartEndMin 口径) */
+  winTime: string = '';
 }
 
 /** 宽档数据载体 — loadWideData 输出 (Android WeekData 宽档同构) */
@@ -199,22 +220,12 @@ export default class ScheduleWidget extends FormExtensionAbility {
       let formName = '';
       let formDimension = '';
       try {
-        const forms = await formProvider.getFormsInfo();
-        const form = forms.find((f: formInfo.FormInfo) => {
-          const fi = f as FormInfoInternal;
-          return fi.formId === formId;
-        });
-        if (form) {
-          const fi = form as FormInfoInternal;
-          // formName from form_config.json ("TodayWidgetCard", "WeekGridWidgetCard", etc.)
-          formName = fi.formName || '';
-          formDimension = String(fi.dimension || '');
-          hilog.info(DOMAIN, TAG, `formInfo found: formName=${formName}, bundleName=${form.bundleName}, dimension=${formDimension}`);
-        } else {
-          hilog.warn(DOMAIN, TAG, `form not found in getFormsInfo for formId=${formId}`);
-        }
+        const form = await formProvider.getPublishedRunningFormInfoById(formId);
+        formName = form.formName;
+        formDimension = String(form.dimension || '');
+        hilog.info(DOMAIN, TAG, `form found: formName=${formName}, bundleName=${form.bundleName}, dimension=${formDimension}`);
       } catch (err) {
-        hilog.warn(DOMAIN, TAG, `getFormsInfo failed: ${err}, using generic fallback`);
+        hilog.warn(DOMAIN, TAG, `getPublishedRunningFormInfoById failed: ${err}, using generic fallback`);
       }
 
       hilog.info(DOMAIN, TAG, `dispatching: formName=${formName}, dimension=${formDimension}`);
@@ -224,22 +235,42 @@ export default class ScheduleWidget extends FormExtensionAbility {
         case 'TodayWidgetCard':
           await this.updateToday(formId);
           break;
+        case 'TodaySmallWidgetCard':
+          await this.updateToday(formId, true);
+          break;
+        case 'TodayWideWidgetCard':
+          await this.updateToday(formId);
+          break;
         case 'WeekListWidgetCard':
           await this.updateWeekList(formId, formDimension);
+          break;
+        case 'WeekListSmallWidgetCard':
+          await this.updateWeekList(formId, '2');
+          break;
+        case 'WeekListWideWidgetCard':
+          await this.updateWeekList(formId, '3');
           break;
         case 'WeekViewWidgetCard':
           await this.updateWeekView(formId, formDimension);
           break;
+        case 'WeekViewSmallWidgetCard':
+          await this.updateWeekView(formId, '2');
+          break;
         case 'WeekGridWidgetCard':
           await this.updateWeekGrid(formId, formDimension);
           break;
-        case 'WeekGridWideWidgetCard':
-          await this.updateWeekGridWide(formId, WIDE_MODE_VERTICAL);
+        case 'WeekGridSmallWidgetCard':
+          await this.updateWeekGrid(formId, '2');
           break;
+        case 'WeekGridWideWidgetCard':
         case 'WeekGridWideHWidgetCard':
-          await this.updateWeekGridWide(formId, WIDE_MODE_HORIZONTAL);
+          await this.updateWeekGridWide(formId, formName === 'WeekGridWideHWidgetCard' ? 2 : 1);
           break;
         case 'TwoDayWidgetCard':
+          await this.updateTwoDay(formId);
+          break;
+        case 'TwoDaySmallWidgetCard':
+        case 'TwoDayWideWidgetCard':
           await this.updateTwoDay(formId);
           break;
         default:
@@ -300,6 +331,14 @@ export default class ScheduleWidget extends FormExtensionAbility {
 
   onRemoveForm(formId: string): void {
     hilog.info(DOMAIN, TAG, `onRemoveForm: ${formId}`);
+    // Android 各 Provider.onDeleted: 清绑定/滚动/紧凑窗口/宽档标签侧 + 今日导航态。
+    // formId 系统可能复用, 残留偏好会让新实例继承前任设置。
+    try {
+      removeWidgetInstancePrefs(this.context, formId);
+      removeTodayNav(this.context, formId);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `onRemoveForm cleanup failed: ${e}`);
+    }
   }
 
   onCastToNormalForm(formId: string): void {
@@ -347,6 +386,19 @@ export default class ScheduleWidget extends FormExtensionAbility {
     return all.filter((c: CourseEntity) => c.groupId === course.groupId);
   }
 
+  /**
+   * FIXED 窗口锚点分钟的真实时间 — Android FixedWindowCore.courseStartEndMin 走
+   * effectiveCourseTime(isIrregularTime||ownTime), 与显示模式无关;
+   * widgetCourseTimeText 在 node 档返回 "3-4节", 不可当分钟解析。
+   * 解析不出 → 空串 (卡侧回退 timeStr, 与 Android null → HEAD 首行锚同义)。
+   */
+  private windowTimeRange(c: CourseEntity, timeJson: string): string {
+    if ((c.isIrregularTime || c.ownTime) && c.startTime.trim() !== '' && c.endTime.trim() !== '') {
+      return `${c.startTime.trim()}-${c.endTime.trim()}`;
+    }
+    return courseTimeString(c.startNode, c.step, timeJson) || '';
+  }
+
   // ═══════════════════════════════════════════════════════════════
   // 课程边界精确刷新 — 对齐 Android widget/WidgetBoundaryScheduler.kt
   // ═══════════════════════════════════════════════════════════════
@@ -384,7 +436,8 @@ export default class ScheduleWidget extends FormExtensionAbility {
    *   minute = "duration minute before next update" — 距下次刷新的**时长**分钟,
    *   不是当天时刻; 文档未写明数值区间, 按 401 参数错误语义取下限 5 分钟。
    * 因此换算: 边界时刻 (今天 0 点 + end+1 分钟) − now, 向上取整, 夹取到 [5, 1440]。
-   * 无未来边界 → 不排 (闹钟链自然终止, 周期兜底 updateDuration:1 继续生效)。
+   * 无未来边界 → 排到下一本地午夜 (对齐 Android WidgetUpdater.armMidnightRefresh
+   * 的跨天单次链: 午夜重刷换日后链内自续), updateDuration:1 周期兜底继续生效。
    * 失败 (16501001 formId 不存在 / 16501003 无权操作等) → 静默降级, 只打 warn。
    */
   private async scheduleNextBoundary(formId: string, courses: CourseEntity[], timeJson: string): Promise<void> {
@@ -398,16 +451,56 @@ export default class ScheduleWidget extends FormExtensionAbility {
         const boundary = end + 1; // end+1 分钟才判定"已结束" — 与 Android 同一契约
         if (boundary > nowMin && (nextMin < 0 || boundary < nextMin)) nextMin = boundary;
       }
-      if (nextMin < 0) {
-        hilog.info(DOMAIN, TAG, `boundary: no future boundary today, skip arm (formId=${formId})`);
-        return;
-      }
-      const durationMin = Math.max(5, Math.min(nextMin - nowMin, 24 * 60));
+      const durationMin = nextMin < 0
+        ? Math.max(5, Math.min(24 * 60 - nowMin, 24 * 60))
+        : Math.max(5, Math.min(nextMin - nowMin, 24 * 60));
       await formProvider.setFormNextRefreshTime(formId, durationMin);
-      hilog.info(DOMAIN, TAG, `boundary armed: +${durationMin}min (at minute ${nextMin}, formId=${formId})`);
+      hilog.info(DOMAIN, TAG, `boundary armed: +${durationMin}min (at minute ${nextMin < 0 ? 'next-midnight' : String(nextMin)}, formId=${formId})`);
     } catch (err) {
       const be = err as BusinessError;
       hilog.warn(DOMAIN, TAG, `boundary arm failed, degrade to 30-min fallback: ${be.code} ${be.message}`);
+    }
+  }
+
+  /** 竖排宽档可见节次窗 — 对齐 Android WeekGridWideWindowCore.visiblePeriods (count 夹 [4, len], takeWhile 已结束头部节次不越过 len-count)。 */
+  private wideWinStart(periods: WidePeriodBuild[], minute: number, capacity: number): number {
+    const count: number = Math.min(Math.max(capacity, 4), periods.length);
+    let finished: number = 0;
+    for (const p of periods) {
+      if (p.hasTime === 1 && minute >= p.endMinute) { finished++; } else { break; }
+    }
+    return Math.min(finished, Math.max(periods.length - count, 0));
+  }
+
+  /**
+   * 竖排宽档节次窗移位边界 — 对齐 Android WidgetBoundaryScheduler.nextWidePeriodBoundary:
+   * 第一个使 visiblePeriods(periods, end, capacity) != 当前窗的节次 end (> now, 按 end 升序)。
+   * capacity = floor((hDp-12)/36) 下限 4 (Android WeekGridWideRenderer.capacity, 字号缩放 ArkUI fp 自适应故 font=1),
+   * hDp=140 与 updateWeekGridWide 下发 payload 同值。
+   */
+  private async scheduleWideVerticalBoundary(formId: string, periods: WidePeriodBuild[]): Promise<void> {
+    try {
+      const now = new Date();
+      const nowMin: number = now.getHours() * 60 + now.getMinutes();
+      const capacity: number = Math.max(Math.floor((140 - 12) / 36), 4);
+      const current: number = this.wideWinStart(periods, nowMin, capacity);
+      const ends: number[] = [];
+      for (const p of periods) {
+        if (p.hasTime === 1 && p.endMinute >= 0 && p.endMinute <= 1439 && p.endMinute > nowMin) { ends.push(p.endMinute); }
+      }
+      ends.sort((a: number, b: number): number => a - b);
+      let nextMin: number = -1;
+      for (const end of ends) {
+        if (this.wideWinStart(periods, end, capacity) !== current) { nextMin = end; break; }
+      }
+      const durationMin = nextMin < 0
+        ? Math.max(5, Math.min(24 * 60 - nowMin, 24 * 60))
+        : Math.max(5, Math.min(nextMin - nowMin, 24 * 60));
+      await formProvider.setFormNextRefreshTime(formId, durationMin);
+      hilog.info(DOMAIN, TAG, `wide boundary armed: +${durationMin}min (at minute ${nextMin < 0 ? 'next-midnight' : String(nextMin)}, formId=${formId})`);
+    } catch (err) {
+      const be = err as BusinessError;
+      hilog.warn(DOMAIN, TAG, `wide boundary arm failed, degrade to 30-min fallback: ${be.code} ${be.message}`);
     }
   }
 
@@ -424,11 +517,13 @@ export default class ScheduleWidget extends FormExtensionAbility {
    * 恒等于今天/当前周/NORMAL, 调用方照常落回今天口径。
    * transfers — 对齐 Android WidgetWeekDataLoader.kt:87 (resolve 带 transfers)。
    */
-  private busyDayContext(table: TimeTableEntity, courses: CourseEntity[]): WeekDisplayContext {
-    const enabled: boolean = readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false);
+  private busyDayContext(table: TimeTableEntity, courses: CourseEntity[], familyEnabled: boolean): WeekDisplayContext {
+    // 族闸 — 对齐 Android isNearestBusyDayEnabledForWidgetXxx = 总开关 && 每族键 (默认 true)
+    const enabled: boolean = readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false) && familyEnabled;
     const transfers: HolidayTransferEntry[] = getHolidayTransfers(this.context, table.id);
     return WeekDisplayResolver.resolve(
-      table.startDate, table.maxWeek, new Date(), courses, table.timeJson, enabled, transfers);
+      table.startDate, table.maxWeek, new Date(), courses, table.timeJson, enabled, transfers,
+      getNearestBusyDayTrigger(this.context));
   }
 
   /**
@@ -457,37 +552,68 @@ export default class ScheduleWidget extends FormExtensionAbility {
         shiftTodayNav(this.context, formId, today, action === TODAY_NAV_PREV ? -1 : 1);
         hilog.info(DOMAIN, TAG, `today nav shift ${action} (formId=${formId})`);
       }
-      await this.updateToday(formId);
+      // WeekGrid 最小档内嵌今日脸无导航钮, 但事件仍可能送达 — 族键跟来源卡
+      // (Android WeekGrid SMALL: loadWeekData 用 WeekGrid 族键)。
+      let isGridSmall: boolean = false;
+      try {
+        const form = await formProvider.getPublishedRunningFormInfoById(formId);
+        isGridSmall = form.formName === 'WeekGridSmallWidgetCard';
+      } catch (err) {
+        hilog.warn(DOMAIN, TAG, `handleTodayNav form lookup failed: ${err}`);
+      }
+      await this.updateToday(formId, isGridSmall, isGridSmall);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `today nav failed: ${e}`);
     }
   }
 
-  private async updateToday(formId: string, minMode: boolean = false): Promise<void> {
+  /** 灰显判定 (日期→是否灰) — 对齐 Android HolidayManager.shouldGrey(date, tableId): 节假日/周末按灰显设置, 调休上课日不灰 */
+  private async greyDayFn(formId: string): Promise<(d: Date) => boolean> {
+    const context = this.context;
+    const table = await WidgetTableResolver.resolveTableForForm(context, formId);
+    if (!table) {
+      return (): boolean => false;
+    }
+    const transfers: HolidayTransferEntry[] = getHolidayTransfers(context, table.id);
+    const gOpts = holidayGreyOptions(context);
+    const gOver = holidayOverrides(context);
+    return (d: Date): boolean => shouldGreyDate(d, gOver, gOpts, transfers);
+  }
+
+  private async updateToday(formId: string, minMode: boolean = false, weekGridFamily: boolean = false): Promise<void> {
     const context = this.context;
     const today = new Date();
     // 日期导航读态 (Android loadDataSync: manualNavigation 抑制最近有课日自动跳转)
     const manualNav: boolean = minMode ? false : hasTodayNavigation(context, formId);
     const navTarget: Date | null = manualNav ? todayNavTarget(context, formId, today) : null;
-    const data = await this.loadWidgetData(context, navTarget);
+    // 族闸 — Android TodayWidget.loadDataForDate 用 WidgetToday 键;
+    // WeekGrid 最小档数据经 loadWeekData → WidgetWeekGrid 键
+    const familyEnabled: boolean = weekGridFamily
+      ? isNearestBusyDayWidgetWeekGrid(context) : isNearestBusyDayWidgetToday(context);
+    const data = await this.loadWidgetData(context, formId, navTarget, familyEnabled);
     const scheme = resolveSchemePublic(data.themeKey, data.isDark);
     const colorCtx = await this.buildColorContext(context, data.isDark, data.themeKey);
 
     const coursesJson: FormCourseData[] = [];
     const todayDow: number = todayDayOfWeek(new Date());
+    const todayGreyOf: (d: Date) => boolean = await this.greyDayFn(formId);
+    // 灰显按内容日判 — Android loadDataForDate: shouldGrey(effectiveTarget) (跳转日, 不是今天)
+    const todayGrey: boolean = todayGreyOf(parseDate(data.date));
     for (const c of data.courses) {
       const item = new FormCourseData(); item.id=c.id; item.courseName=c.courseName; item.room=c.room || ''; item.startNode=c.startNode; item.step=c.step;
-      item.timeStr=courseTimeString(c.startNode,c.step,data.timeJson,c.ownTime,c.startTime,c.endTime) || widgetNodeText(c.startNode);
+      item.timeStr=widgetCourseTimeText(c, data.timeJson);
+      item.winTime=this.windowTimeRange(c, data.timeJson);
       item.bgColor=widgetCourseColor(c, this.groupRowsOf(data.courses, c), colorCtx);
-      item.day=c.day || todayDow; item.alias=c.alias; coursesJson.push(item);
+      item.day=c.day || todayDow; item.alias=c.alias; item.grey = todayGrey ? 1 : 0; coursesJson.push(item);
     }
     const payload = new FormBindingPayload(); payload.loading=0; payload.date=data.date; payload.dayName=data.dayName; payload.dateLabel=data.dateLabel; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.coursesJson=JSON.stringify(coursesJson); payload.schemeJson=JSON.stringify(scheme);
     // 今日卡标题 — 对齐 Android TodayWidget.kt:495 statusForSelectedDate + WidgetBitmapRenderers.kt:268-274
     // (statusText 顶掉默认「今天 · 周X」); 日期行 dateLabel 已随内容日 (targetDate) 换。
     const todayStr: string = formatDate(new Date());
     // 导航态不套「最近有课的一天」标题 — Android 导航态走 statusForSelectedDate
-    // 非 busy 分支: 默认标题 + 目标日期行。
-    if (navTarget === null && data.hasTable && data.date !== todayStr) {
+    // 非 busy 分支: 默认标题 + 目标日期行。内容日 != 今天还不够 —
+    // 今天全天无课且之后无课 (findNearestBusyDays 空回 today) 时 Android status=NORMAL 不顶标题。
+    if (navTarget === null && data.hasTable && data.date !== todayStr && data.busyJump) {
       payload.todayTitle = context.resourceManager.getStringByNameSync('wc_today_title_nearest_busy', data.dayName);
     }
     // 导航态标记 — 1 = 正在看今天, 0 = 看其他日期 (回今天钮显示; Android data.isToday 取反下发)
@@ -496,11 +622,15 @@ export default class ScheduleWidget extends FormExtensionAbility {
     payload.useAlias = AppPrefs.isWidgetUseAlias(context) ? 1 : 0;
     // 滚动开关 — 死键起活: WidgetBindingPrefs 读 sleepy_prefs/widget_scroll_enabled
     // (对齐 Android AppPrefs.isWidgetScrollEnabled), 卡片侧订阅 payload.scrollEnabled
-    payload.scrollEnabled = isWidgetScrollEnabled(context) ? 1 : 0;
+    payload.scrollEnabled = isWidgetScrollEnabledFor(context, formId) ? 1 : 0;
     // WeekGrid 最小档标记 — WeekGridWidgetCard 2*2 档内嵌今日脸用 (Android 同构)
     payload.minMode = minMode ? 1 : 0;
+    // 学期状态 — 数据装载单一口径 (Android WidgetData.semesterStatus, 按映射源日判)
+    payload.semesterStatus = data.semesterStatus;
     // 竖排标点形态 — 卡片侧订阅 payload.vertPunct (让 KEY_VERT_PUNCT 开关在真机生效)
     payload.vertPunct = isVertPunctReplace(context) ? 1 : 0;
+    // 灰显删除线样式 — 对齐 Android getHolidayStyle == strikethrough (Today 灰显课名删除线)
+    payload.strike = isStrikethroughStyle(context) ? 1 : 0;
     // Populate individual scheme fields for TodayWidgetCard @LocalStorageProp bindings
     payload.schemeBg = scheme.bg; payload.schemePrimary = scheme.primary; payload.schemeOnSurface = scheme.onSurface; payload.schemeOnSurfaceVariant = scheme.onSurfaceVariant;
     payload.schemePrimaryContainer = scheme.primaryContainer; payload.schemeOnPrimaryContainer = scheme.onPrimaryContainer; payload.schemeSurfaceContainer = scheme.surfaceContainer; payload.schemeSurfaceVariant = scheme.surfaceVariant;
@@ -519,70 +649,78 @@ export default class ScheduleWidget extends FormExtensionAbility {
    * 内容日 = targetDate (最近有课的一天), 标题与日期行随之换;
    * 开关关 = 下方走现状今天口径, 行为与现状逐字节一致。
    */
-  private async loadWidgetData(context: Context, navTarget: Date | null = null): Promise<WidgetData> {
+  private async loadWidgetData(context: Context, formId: string, navTarget: Date | null = null,
+    familyEnabled: boolean = true): Promise<WidgetData> {
     const today = new Date();
     const todayStr = formatDate(today);
-    const dayOfWeekVal = todayDayOfWeek(today);
     const isDark = AppPrefs.isDarkMode(context);
     const themeKey = AppPrefs.getThemeKey(context);
 
     try {
-      const table = await WidgetTableResolver.resolveCurrentTable();
+      const table = await WidgetTableResolver.resolveTableForForm(context, formId);
       if (!table) {
         return new WidgetData(todayStr, [], DEFAULT_TIME_JSON, false, isDark, themeKey);
       }
 
-      const week = currentWeek(table.startDate, today);
       const db = SleepyDatabase.getInstance();
       if (!db) {
         return new WidgetData(todayStr, [], DEFAULT_TIME_JSON, false, isDark, themeKey);
       }
 
-      // 日期导航目标日 (Android loadDataForDate 口径): 学期外 → 无课;
-      // 学期内 → 按目标日的有效星期 (调休映射后) + 目标日周次查询。
+      // 日期导航目标日 (Android loadDataForDate 口径): 有效日 = navTarget 本身,
+      // 取课走 source.coursesOn (调休映射 + fixedDate, 放假日无课/补班日上源日课)。
       // 本分支在最近有课日跳转判定之前 return — 导航态抑制自动跳转 (Android 同款)。
       if (navTarget !== null) {
-        const st: SemesterStatus = semesterStatus(table.startDate, table.maxWeek, navTarget);
-        if (st !== SemesterStatus.IN_RANGE) {
-          return new WidgetData(formatDate(navTarget), [], table.timeJson, true, isDark, themeKey);
-        }
-        const dow: number = HolidayTransferOps.effectiveDayOfWeek(
-          formatDate(navTarget), getHolidayTransfers(context, table.id));
-        const navWeek: number = currentWeek(table.startDate, navTarget);
-        const allNav = await db.courseDao.getByTableAndDayOnce(table.id, dow);
-        const visibleNav = allNav.filter((c: CourseEntity) => c.inWeek(navWeek))
+        const allNav = await db.courseDao.getByTable(table.id);
+        const navKey: string = formatDate(navTarget);
+        const navTransfers: HolidayTransferEntry[] = getHolidayTransfers(context, table.id);
+        const visibleNav = HolidayTransferOps.coursesForDate(
+          navKey, table.startDate, table.maxWeek, allNav, navTransfers)
           .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
-        return new WidgetData(formatDate(navTarget), visibleNav, table.timeJson, true, isDark, themeKey);
+        // 学期状态按映射源日判 — Android loadDataForDate: semesterStatus(courseDateForDate(target) ?: target)
+        const navSourceKey: string = HolidayTransferOps.courseDateForDate(navKey, navTransfers) ?? navKey;
+        const navStatus: SemesterStatus = semesterStatus(table.startDate, table.maxWeek, parseDate(navSourceKey));
+        return new WidgetData(navKey, visibleNav, table.timeJson, true, isDark, themeKey,
+          this.todayStatusNum(navStatus));
       }
 
       // 「没课时显示最近有课的一天」— 开关关: 原样现状查询; 开关开: 全表课程喂 resolve
       // (同 Android WidgetWeekDataLoader.kt:79 repo.getCourses(table.id))。
-      const enabled: boolean = readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false);
-      if (enabled) {
-        const all = await db.courseDao.getByTable(table.id);
-        const ctx: WeekDisplayContext = this.busyDayContext(table, all);
-        if (this.isBusyDayJump(ctx)) {
-          // 内容日 = 最近有课日 — 对齐 Android TodayWidget.kt:484 coursesOn(effectiveTarget)
-          // → WidgetWeekDataLoader.coursesOn (:33-42): ops.coursesForDate 按映射取课
-          // (放假日 → 无课; 补班日 → 源日课), 按起始节次排序。
-          const targetKey: string = formatDate(ctx.targetDate);
-          const visible: CourseEntity[] = HolidayTransferOps.coursesForDate(
-            targetKey, table.startDate, table.maxWeek, all,
-            getHolidayTransfers(context, table.id))
-            .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
-          return new WidgetData(formatDate(ctx.targetDate), visible, table.timeJson, true, isDark, themeKey);
-        }
+      const all = await db.courseDao.getByTable(table.id);
+      const ctx: WeekDisplayContext = this.busyDayContext(table, all, familyEnabled);
+      const busyJump: boolean = this.isBusyDayJump(ctx);
+      const contentDate: Date = busyJump ? ctx.targetDate : today;
+      const transfersToday: HolidayTransferEntry[] = getHolidayTransfers(context, table.id);
+      const contentKey: string = formatDate(contentDate);
+      // 学期状态按映射源日判 — Android loadDataForDate: semesterStatus(courseDateForDate(effectiveTarget) ?: effectiveTarget)
+      const sourceKey: string = HolidayTransferOps.courseDateForDate(contentKey, transfersToday) ?? contentKey;
+      const statusNum: number = this.todayStatusNum(
+        semesterStatus(table.startDate, table.maxWeek, parseDate(sourceKey)));
+      if (busyJump) {
+        // 内容日 = 最近有课日 — 对齐 Android TodayWidget.kt:484 coursesOn(effectiveTarget)
+        // → WidgetWeekDataLoader.coursesOn (:33-42): ops.coursesForDate 按映射取课
+        // (放假日 → 无课; 补班日 → 源日课), 按起始节次排序。
+        const visible: CourseEntity[] = HolidayTransferOps.coursesForDate(
+          contentKey, table.startDate, table.maxWeek, all, transfersToday)
+          .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
+        return new WidgetData(contentKey, visible, table.timeJson, true, isDark, themeKey, statusNum, busyJump);
       }
 
-      // 今天口径 (现状不动) — 开关关 / 开关开但未跳转 (今天还有课 / 学期外 / 无未来课) 时走这里
-      const allToday = await db.courseDao.getByTableAndDayOnce(table.id, dayOfWeekVal);
-      const visibleToday = allToday.filter((c: CourseEntity) => c.inWeek(week))
+      // 今天口径 — 开关关 / 开关开但未跳转 (今天还有课 / 学期外 / 无未来课) 时走这里。
+      // 取课对齐 Android source.coursesOn(today): ops.coursesForDate 按调休映射 + fixedDate。
+      const visibleToday = HolidayTransferOps.coursesForDate(
+        contentKey, table.startDate, table.maxWeek, all, transfersToday)
         .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
-      return new WidgetData(todayStr, visibleToday, table.timeJson, true, isDark, themeKey);
+      return new WidgetData(contentKey, visibleToday, table.timeJson, true, isDark, themeKey, statusNum, busyJump);
     } catch (e) {
       hilog.error(DOMAIN, TAG, `loadWidgetData failed: ${e}`);
       return new WidgetData(todayStr, [], DEFAULT_TIME_JSON, false, isDark, themeKey);
     }
+  }
+
+  /** 学期状态 → payload 数值 (0 IN_RANGE, 1 BEFORE_START, 2 AFTER_END) */
+  private todayStatusNum(st: SemesterStatus): number {
+    return st === SemesterStatus.IN_RANGE ? 0 : (st === SemesterStatus.BEFORE_START ? 1 : 2);
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -590,12 +728,12 @@ export default class ScheduleWidget extends FormExtensionAbility {
   // ═══════════════════════════════════════════════════════════════
   private async updateWeekList(formId: string, formDimension: string): Promise<void> {
     const context = this.context;
-    const data = await this.loadWeekData(context, false);
+    const data = await this.loadWeekData(context, formId, false, isNearestBusyDayWidgetWeekList(context));
     // compact 小档 (Android SMALL 变体 <150dp 紧凑脸): daysJson 只装三天真实日期窗口
     // (compactWindowDates 方向 pref), 卡片按 payload 顺序渲染 3 列 — 列选取在 provider 单一口径。
     let weekDays: DayData[] = data.days;
     if (parseInt(formDimension) === 2) {
-      const cdays = await this.loadCompactDays(context);
+      const cdays = await this.loadCompactDays(context, formId, data.nearestBusyAnchor);
       if (cdays.length > 0) { weekDays = cdays; }
     }
 
@@ -615,18 +753,20 @@ export default class ScheduleWidget extends FormExtensionAbility {
     // 今天高亮按日期判 — 对齐 Android WeekGridWidgetProvider.kt:363 isDateToday(dayData.date):
     // 未跳转时与按星期几判逐字节一致; 跳转到其他周时今天不在内容周, 无列高亮。
     const todayStr: string = formatDate(new Date());
-    for (const d of data.days) {
+    const greyOf: (d: Date) => boolean = await this.greyDayFn(formId);
+    for (const d of weekDays) {
       const item = new FormDayData(); item.dayOfWeek=d.dayOfWeek; item.dayLabel=dayLabels[d.dayOfWeek]; item.isToday=(formatDate(d.date) === todayStr) ? 1 : 0; item.courseCount=d.courses.length;
       const items: FormCourseData[] = [];
-      for (const c of d.courses) { const ci=new FormCourseData(); ci.id=c.id; ci.courseName=c.courseName; ci.room=c.room || ''; ci.startNode=c.startNode; ci.step=c.step; ci.day=c.day || d.dayOfWeek; ci.alias=c.alias; ci.bgColor=widgetCourseColor(c, this.groupRowsOf(allWeekCourses, c), colorCtx); ci.isDarkOn=isDarkOnColor(ci.bgColor) ? 1 : 0; items.push(ci); }
+      for (const c of d.courses) { const ci=new FormCourseData(); ci.id=c.id; ci.courseName=c.courseName; ci.room=c.room || ''; ci.startNode=c.startNode; ci.step=c.step; ci.day=c.day || d.dayOfWeek; ci.alias=c.alias; ci.grey=greyOf(d.date) ? 1 : 0; ci.timeStr=widgetCourseTimeText(c, d.timeJson); ci.bgColor=widgetCourseColor(c, this.groupRowsOf(allWeekCourses, c), colorCtx); ci.isDarkOn=isDarkOnColor(ci.bgColor) ? 1 : 0; items.push(ci); }
       item.coursesJson=JSON.stringify(items); daysJson.push(item);
     }
     const payload = new FormBindingPayload(); payload.loading=0; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.daysJson=JSON.stringify(daysJson); payload.schemeJson=JSON.stringify(scheme);
+    payload.strike = isStrikethroughStyle(context) ? 1 : 0;
     // 别名开关 + 课程间分隔线 — 对齐 Android: 渲染时读全局 widget_use_alias / widget_separator
     payload.useAlias = AppPrefs.isWidgetUseAlias(context) ? 1 : 0;
     payload.showSeparator = AppPrefs.isWidgetSeparator(context) ? 1 : 0;
     // 滚动开关 — 对齐 Android AppPrefs.isWidgetScrollEnabled, 卡片侧订阅 payload.scrollEnabled
-    payload.scrollEnabled = isWidgetScrollEnabled(context) ? 1 : 0;
+    payload.scrollEnabled = isWidgetScrollEnabledFor(context, formId) ? 1 : 0;
     // 竖排标点形态 — 卡片侧订阅 payload.vertPunct (让 KEY_VERT_PUNCT 开关在真机生效)
     payload.vertPunct = isVertPunctReplace(context) ? 1 : 0;
     // semester status for the card status row
@@ -651,12 +791,12 @@ export default class ScheduleWidget extends FormExtensionAbility {
   // ═══════════════════════════════════════════════════════════════
   private async updateWeekView(formId: string, formDimension: string): Promise<void> {
     const context = this.context;
-    const data = await this.loadWeekData(context, false);
+    const data = await this.loadWeekData(context, formId, false, isNearestBusyDayWidgetWeekList(context));
     // compact 小档 (Android SMALL 变体 <150dp 紧凑脸): daysJson 只装三天真实日期窗口
     // (compactWindowDates 方向 pref), 卡片按 payload 顺序渲染 3 列 — 列选取在 provider 单一口径。
     let weekDays: DayData[] = data.days;
     if (parseInt(formDimension) === 2) {
-      const cdays = await this.loadCompactDays(context);
+      const cdays = await this.loadCompactDays(context, formId, data.nearestBusyAnchor);
       if (cdays.length > 0) { weekDays = cdays; }
     }
 
@@ -669,18 +809,20 @@ export default class ScheduleWidget extends FormExtensionAbility {
     // 今天高亮按日期判 — 对齐 Android WeekGridWidgetProvider.kt:363 isDateToday(dayData.date):
     // 未跳转时与按星期几判逐字节一致; 跳转到其他周时今天不在内容周, 无列高亮。
     const todayStr: string = formatDate(new Date());
+    const greyOf: (d: Date) => boolean = await this.greyDayFn(formId);
     for (const d of weekDays) {
-      const item = new FormDayData(); item.dayOfWeek=d.dayOfWeek; item.dayLabel=dayLabels[d.dayOfWeek]; item.isToday=(formatDate(d.date) === todayStr) ? 1 : 0; item.courseCount=d.courses.length;
+      const item = new FormDayData(); item.dayOfWeek=d.dayOfWeek; item.dayLabel=dayLabels[d.dayOfWeek]; item.isToday=(formatDate(d.date) === todayStr) ? 1 : 0; item.courseCount=d.courses.length; item.grey=greyOf(d.date) ? 1 : 0;
       const items: FormCourseData[] = [];
-      for (const c of d.courses) { const ci=new FormCourseData(); ci.id=c.id; ci.courseName=c.courseName; ci.room=c.room || ''; ci.startNode=c.startNode; ci.step=c.step; ci.day=c.day || d.dayOfWeek; ci.alias=c.alias; items.push(ci); }
+      for (const c of d.courses) { const ci=new FormCourseData(); ci.id=c.id; ci.courseName=c.courseName; ci.room=c.room || ''; ci.startNode=c.startNode; ci.step=c.step; ci.day=c.day || d.dayOfWeek; ci.alias=c.alias; ci.grey=greyOf(d.date) ? 1 : 0; ci.timeStr=widgetCourseTimeText(c, d.timeJson); items.push(ci); }
       item.coursesJson=JSON.stringify(items); daysJson.push(item);
     }
     const payload = new FormBindingPayload(); payload.loading=0; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.daysJson=JSON.stringify(daysJson); payload.schemeJson=JSON.stringify(scheme);
+    payload.strike = isStrikethroughStyle(context) ? 1 : 0;
     // 别名开关 + 课程间分隔线 — 对齐 Android: 渲染时读全局 widget_use_alias / widget_separator
     payload.useAlias = AppPrefs.isWidgetUseAlias(context) ? 1 : 0;
     payload.showSeparator = AppPrefs.isWidgetSeparator(context) ? 1 : 0;
     // 滚动开关 — 对齐 Android AppPrefs.isWidgetScrollEnabled, 卡片侧订阅 payload.scrollEnabled
-    payload.scrollEnabled = isWidgetScrollEnabled(context) ? 1 : 0;
+    payload.scrollEnabled = isWidgetScrollEnabledFor(context, formId) ? 1 : 0;
     // 竖排标点形态 — 卡片侧订阅 payload.vertPunct (让 KEY_VERT_PUNCT 开关在真机生效)
     payload.vertPunct = isVertPunctReplace(context) ? 1 : 0;
     // semester status for the card status row
@@ -706,11 +848,12 @@ export default class ScheduleWidget extends FormExtensionAbility {
     // WeekGrid 最小档 (Android week_grid_small 2x2): 数据 = 最近有课日/今天,
     // 卡面 = 今日课程脸 (无导航钮, 底部条只亮「+N」胶囊) — 复用 updateToday 全管线。
     if (parseInt(formDimension) === 2) {
-      await this.updateToday(formId, true);
+      await this.updateToday(formId, true, true);
       return;
     }
 
-    const data = await this.loadWeekData(context, true);
+    const data = await this.loadWeekData(context, formId, true, isNearestBusyDayWidgetWeekGrid(context));
+    const greyOf: (d: Date) => boolean = await this.greyDayFn(formId);
 
     const scheme = resolveSchemePublic(data.themeKey, data.isDark);
     const colorCtx = await this.buildColorContext(context, data.isDark, data.themeKey);
@@ -741,21 +884,48 @@ export default class ScheduleWidget extends FormExtensionAbility {
     const allSlots = parseTimeSlots(timeJson);
     const slots = allSlots.slice(0, maxNode);
 
+    // ── 长课间薄带检测 (Android WeekGridWidgetProvider.kt:255-265 同口径) ──
+    // longBreakSpacing 闸控; displayedNodeEnds = 显示行节号 (逐节行 nodeEnd==node)。
+    const longBreakSpacing: boolean = isGridLongBreakSpacing(context);
+    const displayedNodeEnds: number[] = [];
+    for (let i = 0; i < slots.length; i++) { displayedNodeEnds.push(slots[i].node); }
+    let mealRowsList: number[] = [];
+    if (longBreakSpacing) {
+      const allCoursesForMeal: CourseEntity[] = [];
+      for (const d of data.days) {
+        for (const c of d.courses) { allCoursesForMeal.push(c); }
+      }
+      MealBreakDetector.detectDisplayRowIndexes(timeJson, allCoursesForMeal, displayedNodeEnds)
+        .forEach((v: number) => { mealRowsList.push(v); });
+      mealRowsList.sort((a, b) => a - b);
+    }
+    // 有效餐段带数 — 与 Android mealBreakCount = afterRows.count { it in 0 until maxNode - 1 } 同口径
+    let mealBreakCount: number = 0;
+    for (const r of mealRowsList) {
+      if (r >= 0 && r < maxNode - 1) { mealBreakCount++; }
+    }
+    // 长课间薄带厚度 (vp) — Android mealBreakBandPx 24dp×density×fontScale; 卡片无 fontScale 通道按 24
+    const mealGapExtra: number = 24;
+
     // Layout
     const outerPad = 6;
     const headerH = 56;
-    const timeW = 40;
+    // legacy 隐藏时间行 — Android WeekGridWidgetProvider: timeW = hideTime ? 36 : 40
+    const hideTime: boolean = isPeriodHeaderHideTime(context);
+    const timeW = hideTime ? 36 : 40;
     const gapH = 1.5;
     const gapW = 2.5;
     const sortedDays = [...data.visibleDays].sort((a, b) => a - b);
     const dayCount = Math.min(Math.max(sortedDays.length, 1), 7);
 
     const bodyW = wDp - outerPad * 2;
-    const bodyH = hDp - outerPad * 2 - headerH;
+    // bodyH 地板 20vp — 对齐 Android weekGridBodyGeomPx (hPx - 6dp*2 - 56dp).coerceAtLeast(20dp)
+    const bodyH = Math.max(hDp - outerPad * 2 - headerH, 20);
     const totalGapW = gapW * (dayCount + 1);
     const dayW = Math.max((bodyW - timeW - totalGapW) / dayCount, 10);
     const totalGapH = gapH * (maxNode + 1);
-    const slotH = Math.max((bodyH - totalGapH) / maxNode, 3);
+    // 餐段薄带先从可用 body 高扣除, 余高均分为等高行 (Android weekGridBodyGeomPx 行高刚性口径)
+    const slotH = Math.max((bodyH - totalGapH - mealGapExtra * mealBreakCount) / maxNode, 3);
     const perNodeHeight = Math.max((hDp - 30 - 12) / maxNode, 40);
 
     // Day data
@@ -774,7 +944,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
       const dayData = data.days.find(d => d.dayOfWeek === dow);
       const item = new FormDayData();
       item.dow = dow; item.isToday = (dayData !== undefined && formatDate(dayData.date) === todayStr) ? 1 : 0; item.dayName = localizedDay(dow); item.dateStr = data.showDate && dayData ? shortDate(dayData.date) : ''; item.courseCount = dayData?.courses.length || 0;
-      if (dayData) { for (const c of dayData.courses) { const fc = new FormCourseData(); fc.id=c.id; fc.courseName=c.courseName; fc.room=c.room || ''; fc.startNode=c.startNode; fc.step=c.step; fc.bgColor=widgetCourseColor(c, this.groupRowsOf(allWeekCourses, c), colorCtx); fc.isDarkOn=isDarkOnColor(fc.bgColor) ? 1 : 0; fc.timeStr=''; fc.day=c.day || dow; fc.alias=c.alias; item.courses.push(fc); } }
+      if (dayData) { const laneRects = gridDayLanes(dayData.courses, dayData.timeJson); for (const c of dayData.courses) { const fc = new FormCourseData(); fc.id=c.id; fc.courseName=c.courseName; fc.room=c.room || ''; fc.startNode=c.startNode; fc.step=c.step; fc.bgColor=widgetCourseColor(c, this.groupRowsOf(allWeekCourses, c), colorCtx); fc.isDarkOn=isDarkOnColor(fc.bgColor) ? 1 : 0; fc.timeStr=widgetCourseTimeText(c, dayData.timeJson); fc.day=c.day || dow; fc.alias=c.alias; fc.grey=greyOf(dayData.date) ? 1 : 0; const laneRect = laneRects.find(r => r.course.id === c.id); fc.laneStart = laneRect !== undefined ? laneRect.laneStartFraction : 0; fc.laneW = laneRect !== undefined ? laneRect.laneWidthFraction : 1; item.courses.push(fc); } }
       item.dayOfWeek=dow; item.dayLabel=item.dayName; item.coursesJson=JSON.stringify(item.courses); sortedDayData.push(item);
     }
 
@@ -785,12 +955,20 @@ export default class ScheduleWidget extends FormExtensionAbility {
     const bindingPayload = new FormBindingPayload();
     bindingPayload.loading=0; bindingPayload.hasTable=data.hasTable ? 1 : 0; bindingPayload.isDark=data.isDark ? 1 : 0; bindingPayload.schemeJson=JSON.stringify(scheme); bindingPayload.daysJson=JSON.stringify(sortedDayData);
     bindingPayload.maxNode=maxNode; bindingPayload.dayCount=dayCount; bindingPayload.wDp=wDp; bindingPayload.hDp=hDp; bindingPayload.dayW=dayW; bindingPayload.slotH=slotH; bindingPayload.perNodeHeight=perNodeHeight; bindingPayload.headerH=headerH; bindingPayload.timeW=timeW; bindingPayload.outerPad=outerPad; bindingPayload.slotsJson=JSON.stringify(slotsJson);
+    bindingPayload.hideTime = hideTime ? 1 : 0;
+    // 分隔线/长课间几何下发 — 卡片侧 WidgetCards 订阅 (commit 0440e106d #159 widget 口径)
+    bindingPayload.showSeparators = isGridShowSeparators(context) ? 1 : 0;
+    bindingPayload.gapH = gapH;
+    bindingPayload.gapW = gapW;
+    bindingPayload.mealRowsJson = JSON.stringify(mealRowsList);
+    bindingPayload.mealGapExtra = mealGapExtra;
     // 别名开关 — 对齐 Android: 渲染时读全局 widget_use_alias (AppPrefs.isWidgetUseAlias)
     bindingPayload.useAlias = AppPrefs.isWidgetUseAlias(context) ? 1 : 0;
     // 滚动开关 — 对齐 Android AppPrefs.isWidgetScrollEnabled, 卡片侧订阅 payload.scrollEnabled
-    bindingPayload.scrollEnabled = isWidgetScrollEnabled(context) ? 1 : 0;
+    bindingPayload.scrollEnabled = isWidgetScrollEnabledFor(context, formId) ? 1 : 0;
     // 竖排标点形态 — 卡片侧订阅 payload.vertPunct (让 KEY_VERT_PUNCT 开关在真机生效)
     bindingPayload.vertPunct = isVertPunctReplace(context) ? 1 : 0;
+    bindingPayload.strike = isStrikethroughStyle(context) ? 1 : 0;
     const binding = formBindingData.createFormBindingData(bindingPayload);
 
 
@@ -809,7 +987,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
   // ═══════════════════════════════════════════════════════════════
   private async updateWeekGridWide(formId: string, wideMode: number): Promise<void> {
     const context = this.context;
-    const wd: WideDataBuild = await this.loadWideData(context, wideMode);
+    const wd: WideDataBuild = await this.loadWideData(context, formId, wideMode);
     const scheme = resolveSchemePublic(wd.themeKey, wd.isDark);
     const colorCtx = await this.buildColorContext(context, wd.isDark, wd.themeKey);
     const today: Date = new Date();
@@ -875,18 +1053,23 @@ export default class ScheduleWidget extends FormExtensionAbility {
     payload.daysJson = JSON.stringify(daysJsonArr);
     payload.periodsJson = JSON.stringify(periodsArr);
     payload.wideMode = wideMode;
-    payload.labelSide = isWideGridLabelRight(context) ? 2 : 1;
+    payload.labelSide = isWideGridLabelRightFor(context, formId) ? 2 : 1;
     payload.showSeparators = isGridShowSeparators(context) ? 1 : 0;
     payload.colorless = isWidgetColorlessWithoutContext() ? 1 : 0;
     payload.strike = isStrikethroughStyle(context) ? 1 : 0;
     payload.useAlias = AppPrefs.isWidgetUseAlias(context) ? 1 : 0;
+    // 日期行显示闸 — Android dataForSource showDate = AppPrefs.isShowDate
+    payload.showDate = AppPrefs.isShowDate(context) ? 1 : 0;
     const binding = formBindingData.createFormBindingData(payload);
 
     await formProvider.updateForm(formId, binding);
-    // 边界刷新 — 今日课程行末 (宽档时间窗随节次推进, 对齐 Android WidgetBoundaryScheduler)
-    const todayWide = wd.days.find((d: WideDayBuild): boolean => formatDate(d.date) === todayStr);
-    if (todayWide && todayWide.courses.length > 0) {
-      await this.scheduleNextBoundary(formId, todayWide.courses, todayWide.timeJson);
+    // 边界刷新 — 竖排按节次窗移位边界 (Android armNext 对 WeekGridVertical 走
+    // nextWidePeriodBoundary, 按单节 end 而非多节课程行末); 横排全节次窗不滚
+    // (Android PeriodWindow(0, periods.size), armNext 候选不含横排) → 只排午夜兜底。
+    if (wideMode === WIDE_MODE_VERTICAL) {
+      await this.scheduleWideVerticalBoundary(formId, wd.periods);
+    } else {
+      await this.scheduleNextBoundary(formId, [], '');
     }
     const total = allWide.length;
     hilog.info(DOMAIN, TAG, `WeekGridWide updated: mode=${wideMode}, days=${wd.days.length}, courses=${total}, hasTable=${wd.hasTable}`);
@@ -927,10 +1110,10 @@ export default class ScheduleWidget extends FormExtensionAbility {
    * 日期窗 + coursesForDate (调休映射 + 学期前预习行 inWeek(1)) + per-date 灰显。
    * 节次表 = 首日 timeJson (Android renderer periods(data.days.first()) 同源)。
    */
-  private async loadWideData(context: Context, wideMode: number): Promise<WideDataBuild> {
+  private async loadWideData(context: Context, formId: string, wideMode: number): Promise<WideDataBuild> {
     const isDark: boolean = AppPrefs.isDarkMode(context);
     const themeKey: string = AppPrefs.getThemeKey(context);
-    const table = await WidgetTableResolver.resolveCurrentTable();
+    const table = await WidgetTableResolver.resolveTableForForm(context, formId);
     if (!table) { return new WideDataBuild([], [], false, isDark, themeKey); }
     const db = SleepyDatabase.getInstance();
     if (!db) { return new WideDataBuild([], [], false, isDark, themeKey); }
@@ -939,7 +1122,11 @@ export default class ScheduleWidget extends FormExtensionAbility {
     const gOpts = holidayGreyOptions(context);
     const gOver = holidayOverrides(context);
     const today: Date = new Date();
-    const dates: Date[] = this.wideVisibleDates(today, wideMode);
+    // 日期窗锚点 — Android dataForSource: NEAREST_BUSY_DAY 时锚 targetDate,
+    // 族闸 = WidgetWeekGrid 键 (WeekGridWideWidgetProvider.loadData 同源)。
+    const ctx: WeekDisplayContext = this.busyDayContext(table, rows, isNearestBusyDayWidgetWeekGrid(context));
+    const anchorDate: Date = this.isBusyDayJump(ctx) ? ctx.targetDate : today;
+    const dates: Date[] = this.wideVisibleDates(anchorDate, wideMode);
     const days: WideDayBuild[] = [];
     for (const d of dates) {
       const key: string = formatDate(d);
@@ -953,6 +1140,8 @@ export default class ScheduleWidget extends FormExtensionAbility {
           .sort((a: CourseEntity, b: CourseEntity): number => a.startNode - b.startNode);
         for (const c of preview) { actual.push(c); }
       }
+      // Android coursesForDate(source, date): (actual + preview).sortedBy { startNode } — 合排
+      actual.sort((a: CourseEntity, b: CourseEntity): number => a.startNode - b.startNode);
       const grey: boolean = shouldGreyDate(d, gOver, gOpts, transfers);
       days.push(new WideDayBuild(d, dayOfWeek(d), actual, table.timeJson, grey));
     }
@@ -967,8 +1156,8 @@ export default class ScheduleWidget extends FormExtensionAbility {
     const context = this.context;
     // 紧凑窗口方向 — 对齐 Android WidgetCompactWindowStore.isTodayFirst (全局一档):
     // true = 今天/明天, false = 昨天/今天 (鸿蒙两日卡固定两栏, 窗口随之平移)
-    const todayFirst = isCompactTodayFirst(context);
-    const data = await this.loadTwoDayData(context, todayFirst);
+    const todayFirst = isCompactTodayFirstFor(context, formId);
+    const data = await this.loadTwoDayData(context, formId, todayFirst);
     const scheme = resolveSchemePublic(data.themeKey, data.isDark);
     const colorCtx = await this.buildColorContext(context, data.isDark, data.themeKey);
 
@@ -980,6 +1169,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
 
     // Build TwoDayJson format that TwoDayWidgetCard.parseDays() expects
     const daysJsonArr: TwoDaySerialDay[] = [];
+    const twoDayGreyOf: (d: Date) => boolean = await this.greyDayFn(formId);
     for (const d of data.days) {
       const courseItems: TwoDaySerialCourse[] = [];
       for (const c of d.courses) {
@@ -988,7 +1178,9 @@ export default class ScheduleWidget extends FormExtensionAbility {
         ci.courseName = c.courseName;
         ci.alias = c.alias;
         ci.room = c.room || '';
-        ci.timeStr = courseTimeString(c.startNode, c.step, d.timeJson, c.ownTime, c.startTime, c.endTime) || widgetNodeText(c.startNode);
+        ci.timeStr = widgetCourseTimeText(c, d.timeJson);
+        ci.winTime = this.windowTimeRange(c, d.timeJson);
+        ci.grey = twoDayGreyOf(d.date) ? 1 : 0;
         ci.bgColor = widgetCourseColor(c, this.groupRowsOf(allTwoDayCourses, c), colorCtx);
         ci.day = c.day || d.dayOfWeek;
         ci.startNode = c.startNode;
@@ -1001,6 +1193,15 @@ export default class ScheduleWidget extends FormExtensionAbility {
       day.isTomorrow = d.isTomorrow ? 1 : 0;
       day.dayOfWeek = d.dayOfWeek;
       day.courses = courseItems;
+      for (const laneRow of weekLaneRows(d.courses, d.timeJson)) {
+        const serialRow = new TwoDaySerialRow();
+        serialRow.laneCount = laneRow.laneCount;
+        for (const rowCourse of laneRow.courses) {
+          serialRow.ids.push(rowCourse.id);
+          serialRow.lanes.push(laneRow.laneCount > 1 ? (laneRow.laneOf.get(rowCourse.id) ?? 0) : 0);
+        }
+        day.rows.push(serialRow);
+      }
       daysJsonArr.push(day);
     }
 
@@ -1008,13 +1209,14 @@ export default class ScheduleWidget extends FormExtensionAbility {
     // 别名开关 — 对齐 Android: 渲染时读全局 widget_use_alias (AppPrefs.isWidgetUseAlias)
     payload.useAlias = AppPrefs.isWidgetUseAlias(context) ? 1 : 0;
     // 滚动开关 + 紧凑窗口方向 — 卡片侧订阅 payload.scrollEnabled / payload.compactTodayFirst
-    payload.scrollEnabled = isWidgetScrollEnabled(context) ? 1 : 0;
+    payload.scrollEnabled = isWidgetScrollEnabledFor(context, formId) ? 1 : 0;
     // 竖排标点形态 — 卡片侧订阅 payload.vertPunct (让 KEY_VERT_PUNCT 开关在真机生效)
     payload.vertPunct = isVertPunctReplace(context) ? 1 : 0;
     payload.compactTodayFirst = todayFirst ? 1 : 0;
     // 学期外屏幕 + 列头日期闸 — 对齐 Android renderTwoDay 学期外分支 / showDate 门
     payload.semesterStatus = data.semesterStatus;
     payload.showDate = AppPrefs.isShowDate(context) ? 1 : 0;
+    payload.strike = isStrikethroughStyle(context) ? 1 : 0;
     const binding = formBindingData.createFormBindingData(payload);
 
     await formProvider.updateForm(formId, binding);
@@ -1037,7 +1239,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
    * 不足两个有课日 → [targetDate, targetDate+1] 保持日历相邻;
    * 开关关 / 未跳转 = 现状窗口 (今天/明天 或 昨天/今天), 行为逐字节一致。
    */
-  private async loadTwoDayData(context: Context, todayFirst: boolean): Promise<TwoDayData> {
+  private async loadTwoDayData(context: Context, formId: string, todayFirst: boolean): Promise<TwoDayData> {
     const today = new Date();
     const windowStart = todayFirst ? today : plusDays(today, -1);
     const windowSecond = todayFirst ? plusDays(today, 1) : today;
@@ -1045,40 +1247,38 @@ export default class ScheduleWidget extends FormExtensionAbility {
     const themeKey = AppPrefs.getThemeKey(context);
 
     try {
-      const table = await WidgetTableResolver.resolveCurrentTable();
+      const table = await WidgetTableResolver.resolveTableForForm(context, formId);
       if (!table) {
         return new TwoDayData([], false, isDark, themeKey);
       }
 
-      const week = currentWeek(table.startDate, today);
       const db = SleepyDatabase.getInstance();
       if (!db) return new TwoDayData([], false, isDark, themeKey);
 
-      // 「没课时显示最近有课的一天」— 开关关: 原样现状窗口; 开关开: 全表课程喂 resolve
-      const enabled: boolean = readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false);
-      if (enabled) {
-        const all = await db.courseDao.getByTable(table.id);
-        const ctx: WeekDisplayContext = this.busyDayContext(table, all);
-        if (this.isBusyDayJump(ctx)) {
-          // 对齐 Android TwoDayWidget.kt:198 findNearestBusyDays(count=2):
-          // 两列 = 最近两个未来有课日; 不足两个 → targetDate+1 日历相邻 (:207)
-          const nearest: Date[] = WeekDisplayResolver.findNearestBusyDays(
-            table.startDate, ctx.actualWeek, table.maxWeek, today, all, 2);
-          if (nearest.length >= 2) {
-            return await this.twoDayWindowData([nearest[0], nearest[1]], all, table, isDark, themeKey);
-          }
-          return await this.twoDayWindowData([ctx.targetDate, plusDays(ctx.targetDate, 1)], all, table, isDark, themeKey);
+      // 「没课时显示最近有课的一天」— 族闸 WidgetTwoDay 键 + trigger 在 busyDayContext
+      const all = await db.courseDao.getByTable(table.id);
+      const ctx: WeekDisplayContext = this.busyDayContext(table, all, isNearestBusyDayWidgetTwoDay(context));
+      const transfers: HolidayTransferEntry[] = getHolidayTransfers(context, table.id);
+      if (this.isBusyDayJump(ctx)) {
+        // 对齐 Android TwoDayWidget.kt:198 findNearestBusyDays(count=2, transfers):
+        // 两列 = 最近两个未来有课日; 不足两个 → targetDate+1 日历相邻 (:207)
+        const nearest: Date[] = WeekDisplayResolver.findNearestBusyDays(
+          table.startDate, ctx.actualWeek, table.maxWeek, today, all, 2, transfers);
+        if (nearest.length >= 2) {
+          return await this.twoDayWindowData([nearest[0], nearest[1]], all, table, isDark, themeKey);
         }
+        return await this.twoDayWindowData([ctx.targetDate, plusDays(ctx.targetDate, 1)], all, table, isDark, themeKey);
       }
 
-      // 现状窗口口径 (开关关 / 未跳转): 窗口两天各自按星期几 + 当前周次查询
+      // 现状窗口口径 (开关关 / 未跳转): 每列取课对齐 Android source.coursesOn(date)
+      // — ops.coursesForDate 调休映射 + fixedDate + 源日周次 (放假日无课/补班日上源日课)。
       const startDow = dayOfWeek(windowStart);
       const secondDow = dayOfWeek(windowSecond);
-      const startAll = await db.courseDao.getByTableAndDayOnce(table.id, startDow);
-      const startCourses = startAll.filter((c: CourseEntity) => c.inWeek(week))
+      const startCourses = HolidayTransferOps.coursesForDate(
+        formatDate(windowStart), table.startDate, table.maxWeek, all, transfers)
         .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
-      const secondAll = await db.courseDao.getByTableAndDayOnce(table.id, secondDow);
-      const secondCourses = secondAll.filter((c: CourseEntity) => c.inWeek(week))
+      const secondCourses = HolidayTransferOps.coursesForDate(
+        formatDate(windowSecond), table.startDate, table.maxWeek, all, transfers)
         .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
 
       return new TwoDayData([
@@ -1146,7 +1346,8 @@ export default class ScheduleWidget extends FormExtensionAbility {
    * targetDate 所在周 (Android source.dateFor = dateOfWeekDay(display.targetDate, dow),
    * 周视图无标题文案分支); 开关关 = 内容周 currentWeek + 日期锚今天, 与现状逐字节一致。
    */
-  private async loadWeekData(context: Context, useVisibleDays: boolean): Promise<WeekData> {
+  private async loadWeekData(context: Context, formId: string, useVisibleDays: boolean,
+    familyEnabled: boolean): Promise<WeekData> {
     const today = new Date();
     const isDark = AppPrefs.isDarkMode(context);
     const themeKey = AppPrefs.getThemeKey(context);
@@ -1155,61 +1356,70 @@ export default class ScheduleWidget extends FormExtensionAbility {
     const visibleDays = AppPrefs.getVisibleDays(context);
 
     try {
-      const table = await WidgetTableResolver.resolveCurrentTable();
+      // 每实例绑定表优先 — Android WidgetWeekDataLoader.resolve → resolveBoundTable(appWidgetId)
+      const table = await WidgetTableResolver.resolveTableForForm(context, formId);
       if (!table) {
         return new WeekData([], false, isDark, themeKey, displayMode, showDate, visibleDays);
       }
 
-      const week = currentWeek(table.startDate, today);
       const db = SleepyDatabase.getInstance();
       if (!db) return new WeekData([], false, isDark, themeKey, displayMode, showDate, visibleDays);
 
-      // 「没课时显示最近有课的一天」— 开关关: 原样现状周; 开关开: 全表课程喂 resolve
-      const enabled: boolean = readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false);
-      let contentWeek: number = week;
-      let anchorDate: Date = today;
-      let jumpCourses: CourseEntity[] | null = null;
-      if (enabled) {
-        const all = await db.courseDao.getByTable(table.id);
-        const ctx: WeekDisplayContext = this.busyDayContext(table, all);
-        if (this.isBusyDayJump(ctx)) {
-          contentWeek = ctx.targetWeek;
-          anchorDate = ctx.targetDate;
-          jumpCourses = all;
-        }
-      }
+      // 「没课时显示最近有课的一天」— 族闸 (WeekGrid/WeekList 各自键) + trigger 在 busyDayContext;
+      // 全表课程喂 resolve (Android WidgetWeekDataLoader 单一口径)。
+      const all = await db.courseDao.getByTable(table.id);
+      const ctx: WeekDisplayContext = this.busyDayContext(table, all, familyEnabled);
+      const jump: boolean = this.isBusyDayJump(ctx);
+      const anchorDate: Date = jump ? ctx.targetDate : today;
+      const transfers: HolidayTransferEntry[] = getHolidayTransfers(context, table.id);
 
       const daysToLoad = useVisibleDays ? visibleDays : [1, 2, 3, 4, 5, 6, 7];
       const days: DayData[] = [];
       for (const dow of daysToLoad) {
-        const date = dateOfWeekDay(anchorDate, dow);
-        let visible: CourseEntity[];
-        if (jumpCourses !== null) {
-          // 跳转列 — 对齐 Android WeekListWidget.kt:189 / WeekGridWidgetProvider.kt:1052
-          // source.coursesOn(date) → ops.coursesForDate 按映射取课 (放假日无课, 补班日上源日课)。
-          const dateKey: string = formatDate(date);
-          visible = HolidayTransferOps.coursesForDate(
-            dateKey, table.startDate, table.maxWeek, jumpCourses,
-            getHolidayTransfers(this.context, table.id))
-            .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
-        } else {
-          const all = await db.courseDao.getByTableAndDayOnce(table.id, dow);
-          visible = all.filter((c: CourseEntity) => c.inWeek(contentWeek))
-            .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
-        }
+        // 列日期 — Android WidgetWeekSource.dateFor: 学期前且 NORMAL 钳到第 1 周 (预习),
+        // 否则锚在 targetDate (跳转) / 今天 (NORMAL) 所在周。
+        const date: Date = (ctx.semesterStatus === SemesterStatus.BEFORE_START && !jump)
+          ? DateUtils.dateOfWeek(table.startDate, 1, dow)
+          : dateOfWeekDay(anchorDate, dow);
+        // 取课 — Android source.coursesOn(date, previewBeforeStart=true) 单一口径:
+        // 调休映射 (放假日无课/补班日上源日课) + fixedDate + 该日期所在周周次。
+        const visible = this.weekColumnCourses(table, all, transfers, date);
         days.push(new DayData(date, dow, visible, table.timeJson));
       }
 
-      hilog.info(DOMAIN, TAG, `loadWeekData: table=${table.id}, week=${contentWeek}, totalCourses=${days.reduce((s, d) => s + d.courses.length, 0)}`);
+      hilog.info(DOMAIN, TAG, `loadWeekData: table=${table.id}, week=${ctx.targetWeek}, totalCourses=${days.reduce((s, d) => s + d.courses.length, 0)}`);
       // 学期状态 — 对齐 Android WeekList/WeekView loadDataSync: 仅学期后且有课 → 回 IN_RANGE
       // (学期前预览课保留 BEFORE_START, 状态行照画 — Android renderWeekList 学期外状态行同源)
       const st: SemesterStatus = semesterStatus(table.startDate, table.maxWeek, anchorDate);
       return new WeekData(days, true, isDark, themeKey, displayMode, showDate, visibleDays,
-        this.weekStatusNumOf(st, days));
+        this.weekStatusNumOf(st, days), jump ? ctx.targetDate : null);
     } catch (e) {
       hilog.error(DOMAIN, TAG, `loadWeekData failed: ${e}`);
       return new WeekData([], false, isDark, themeKey, displayMode, showDate, visibleDays);
     }
+  }
+
+  /**
+   * 周族单列取课 — Android WidgetWeekSource.coursesOn(date, previewBeforeStart=true) 1:1:
+   * 学期后且该日非补班日 → 清空; 学期前且该日与调休无涉 → 第 1 周预习课;
+   * 其余 → ops.coursesForDate (调休映射 + fixedDate + 源日周次), 按起始节次排序。
+   */
+  private weekColumnCourses(table: TimeTableEntity, all: CourseEntity[],
+    transfers: HolidayTransferEntry[], date: Date): CourseEntity[] {
+    const key: string = formatDate(date);
+    const untouched: boolean = transfers.every((t: HolidayTransferEntry): boolean =>
+      t.sourceDate !== key && t.targetDate !== key);
+    const st: SemesterStatus = semesterStatus(table.startDate, table.maxWeek, date);
+    if (st === SemesterStatus.AFTER_END && transfers.every((t: HolidayTransferEntry): boolean => t.targetDate !== key)) {
+      return [];
+    }
+    if (untouched && st === SemesterStatus.BEFORE_START) {
+      const dow: number = dayOfWeek(date);
+      return all.filter((c: CourseEntity): boolean => c.fixedDate === null && c.day === dow && c.inWeek(1))
+        .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
+    }
+    return HolidayTransferOps.coursesForDate(key, table.startDate, table.maxWeek, all, transfers)
+      .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
   }
 
   /**
@@ -1218,29 +1428,32 @@ export default class ScheduleWidget extends FormExtensionAbility {
    * → [t,+1,+2] / 否则 [t-1,t,+1]); 每列按该日期所在周周次过滤课程, 可越出本周;
    * 学期后日期课程清空 (coursesForDate 周次过滤自带), 学期前钳制第 1 周预习口径。
    */
-  private async loadCompactDays(context: Context): Promise<DayData[]> {
-    const table = await WidgetTableResolver.resolveCurrentTable();
+  private async loadCompactDays(context: Context, formId: string, anchorDate: Date | null = null): Promise<DayData[]> {
+    const table = await WidgetTableResolver.resolveTableForForm(context, formId);
     if (!table) { return []; }
     const db = SleepyDatabase.getInstance();
     if (!db) { return []; }
     const today = new Date();
-    const todayFirst: boolean = isCompactTodayFirst(context);
+    const todayFirst: boolean = isCompactTodayFirstFor(context, formId);
+    // 锚点 — Android WidgetCompactWindow.build(displayDate): 最近有课日跳转时窗口锚 targetDate
+    const anchor: Date = anchorDate !== null ? anchorDate : today;
     const dates: Date[] = todayFirst
-      ? [today, plusDays(today, 1), plusDays(today, 2)]
-      : [plusDays(today, -1), today, plusDays(today, 1)];
+      ? [anchor, plusDays(anchor, 1), plusDays(anchor, 2)]
+      : [plusDays(anchor, -1), anchor, plusDays(anchor, 1)];
     const rows = await db.courseDao.getByTable(table.id);
     const transfers = getHolidayTransfers(context, table.id);
     const days: DayData[] = [];
     for (const d of dates) {
       const key: string = formatDate(d);
-      const src: string | null = HolidayTransferOps.courseDateForDate(key, transfers);
-      const anchor: string = src ?? key;
-      const week: number = currentWeek(table.startDate, parseDate(anchor));
+      const sourceKey: string = HolidayTransferOps.courseDateForDate(key, transfers) ?? key;
+      const week: number = currentWeek(table.startDate, parseDate(sourceKey));
       let visible: CourseEntity[];
-      if (src === null && semesterStatus(table.startDate, table.maxWeek, d) === SemesterStatus.BEFORE_START) {
-        // 预习口径 — 学期前该日无调休映射: 按星期几取第 1 周课 (Android fixedDate==null 同构)
+      // 预习口径 — Android WidgetCompactWindow: 该日与调休无涉且学期前 → 按星期几取第 1 周课
+      const untouched: boolean = transfers.every((t: HolidayTransferEntry): boolean =>
+        t.sourceDate !== key && t.targetDate !== key);
+      if (untouched && semesterStatus(table.startDate, table.maxWeek, d) === SemesterStatus.BEFORE_START) {
         const dow: number = dayOfWeek(d);
-        visible = rows.filter((c: CourseEntity) => c.day === dow && c.inWeek(week))
+        visible = rows.filter((c: CourseEntity): boolean => c.fixedDate === null && c.day === dow && c.inWeek(week))
           .sort((a: CourseEntity, b: CourseEntity) => a.startNode - b.startNode);
       } else {
         visible = HolidayTransferOps.coursesForDate(key, table.startDate, table.maxWeek, rows, transfers)
@@ -1269,7 +1482,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
   private async updateGeneric(formId: string): Promise<void> {
     const context = this.context;
     try {
-      const table = await WidgetTableResolver.resolveCurrentTable();
+      const table = await WidgetTableResolver.resolveTableForForm(context, formId);
       if (!table) {
         const emptyPayload = new GenericFallbackPayload();
         emptyPayload.loading=0; emptyPayload.hasTable=0; emptyPayload.title=context.resourceManager.getStringByNameSync('wc_generic_no_table'); emptyPayload.courses='[]'; emptyPayload.weekCourses='[]'; emptyPayload.day1Courses='[]'; emptyPayload.day2Courses='[]'; emptyPayload.daysJson='[]'; emptyPayload.schemeJson='{}'; emptyPayload.slotsJson='[]';
@@ -1286,13 +1499,13 @@ export default class ScheduleWidget extends FormExtensionAbility {
       const allCourses = await db.courseDao.getByTable(table.id);
 
       // 「没课时显示最近有课的一天」— 同 Android WidgetWeekDataLoader 口径
-      // (generic 兜底无 Android 对应物, 闸门与四卡同款: 开且 NEAREST_BUSY_DAY 才换内容日/周)。
+      // (generic 兜底无 Android 对应物, 闸门与四卡同款: 总开关 && NEAREST_BUSY_DAY 才换内容日/周)。
       const enabled: boolean = readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false);
       let contentWeek: number = week;
       let contentDow: number = today;
       let contentKey: string = '';
       if (enabled) {
-        const ctx: WeekDisplayContext = this.busyDayContext(table, allCourses);
+        const ctx: WeekDisplayContext = this.busyDayContext(table, allCourses, true);
         if (this.isBusyDayJump(ctx)) {
           contentWeek = ctx.targetWeek;
           contentDow = dayOfWeek(ctx.targetDate);

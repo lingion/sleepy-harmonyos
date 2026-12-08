@@ -66,15 +66,18 @@ export class ClassDndScheduler {
    * @param table 当前课表
    * @param courses 该课表全部课程行
    * @param allowDate 节假日闸门(与提醒调度同一口径); null = 不限制
+   * @param nodesForDate 每天解析作息节点(组合作息按日期水合, 对齐 Android
+   *   buildIntervals 的 hydratedWith(periodTable, date)); null = 用 table.timeJson 解析一次。
    */
   static buildIntervals(
     context: Context,
     table: TimeTableEntity,
     courses: CourseEntity[],
-    allowDate: ((date: Date) => boolean) | null
+    allowDate: ((date: Date) => boolean) | null,
+    nodesForDate: ((date: Date) => NodeTime[]) | null = null
   ): ClassInterval[] {
     const result: ClassInterval[] = [];
-    const nodes: NodeTime[] = parseNodes(table.timeJson);
+    const fallbackNodes: NodeTime[] = parseNodes(table.timeJson);
     const dates: Date[] = CourseReminderWindow.windowDates(new Date());
     // 按表拉取调休映射 (getHolidayTransfers 内部按 tableId 缓存)
     const transfers: HolidayTransferEntry[] = getHolidayTransfers(context, table.id);
@@ -87,6 +90,7 @@ export class ClassDndScheduler {
       const list: CourseEntity[] = HolidayTransferOps.coursesForDate(
         dateKey, table.startDate, table.maxWeek, courses, transfers);
 
+      const nodes: NodeTime[] = nodesForDate !== null ? nodesForDate(date) : fallbackNodes;
       for (const course of list) {
         const interval: ClassInterval | null = ClassDndScheduler.courseInterval(course, date, nodes);
         if (interval !== null) result.push(interval);
@@ -183,6 +187,14 @@ export class ClassDndScheduler {
       console.error('ClassDndScheduler: isEnabled failed', e);
       return false;
     }
+  }
+
+  static setEnabled(context: Context, enabled: boolean): void {
+    const prefs: preferences.Preferences | undefined =
+      preferences.getPreferencesSync(context, { name: PREF_FILE });
+    if (!prefs) return;
+    prefs.putSync(KEY_CLASS_DND_ENABLED, enabled);
+    prefs.flush();
   }
 
   /** 窗口天数(与提醒窗口一致) */

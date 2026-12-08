@@ -22,10 +22,8 @@
  *     - default_course_name                            课程
  *     - notif_room_unknown                             未知教室
  *
- * 与 Android 的两处差异(都记在交付报告里):
- *   1. Android 没有课表时整份预览回落到静态示例文案(reminder_daily_preview 等),
- *      鸿蒙端不回落: 没有课表就如实显示「暂无课程」+ 真实日期, 不摆假数据。
- *   2. Android 的 coursesOn 走 HolidayTransferOps.coursesForDate, 带"放假日→补班日"调休映射;
+ * 与 Android 的一处平台实现差异(记在交付报告里):
+ *   Android 的 coursesOn 走 HolidayTransferOps.coursesForDate, 带"放假日→补班日"调休映射;
  *      鸿蒙端同一函数已接入同一映射 (getHolidayTransfers, context 经 prefsContextOrNull),
  *      与提醒页预览/通知正文共用一个取课口径。
  */
@@ -156,11 +154,11 @@ function dayPreview(
 /**
  * 载入整套预览数据 — 对齐 Android loadReminderSchedulePreview()。
  *
- * 与 Android 的差异: Android 在"没有课表 / 课表里一门课都没有"时返回 null,
- * 页面回落到静态示例文案; 鸿蒙端照旧返回一份"今天/明天都无课"的真实数据,
- * 让页面上永远不出现假课程。
+ * Android 在"没有课表 / 课表里一门课都没有"时返回 null,
+ * 页面回落到静态示例文案；有课表但目标日期无课时仍返回对象，
+ * 由动态无课文案如实显示当天没有课程。
  */
-export async function loadReminderSchedulePreview(): Promise<ReminderSchedulePreview> {
+export async function loadReminderSchedulePreview(): Promise<ReminderSchedulePreview | null> {
   const result: ReminderSchedulePreview = new ReminderSchedulePreview();
   const now: Date = new Date();
   const today: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -176,6 +174,9 @@ export async function loadReminderSchedulePreview(): Promise<ReminderSchedulePre
       if (db !== null) {
         allCourses = await db.courseDao.getByTable(table.id);
       }
+      if (allCourses.length === 0) {
+        return null;
+      }
       nodes = parseNodes(table.timeJson);
     }
   } catch (e) {
@@ -183,6 +184,10 @@ export async function loadReminderSchedulePreview(): Promise<ReminderSchedulePre
     table = null;
     allCourses = [];
     nodes = [];
+  }
+
+  if (table === null) {
+    return null;
   }
 
   result.today = dayPreview(today, table, allCourses, nodes);
@@ -239,10 +244,10 @@ function findNextClass(
  * 每日摘要预览文本 — 对齐 Android buildDailyPreviewText(context, day, dateLabelRes)。
  *
  * @param day 目标日期的预览数据
- * @param dayWord 日期前缀, "今日" 或 "明日"
+ * @param dateLabelRes 日期资源键
  *   (Android 用 res id 区分: reminder_preview_today_date / reminder_preview_tomorrow_date)
  */
-export function buildDailyPreviewText(day: ReminderDayPreview, dayWord: string): string {
+export function buildDailyPreviewText(day: ReminderDayPreview, dateLabelRes: string): string {
   const dow: number = CourseReminderWindow.dayOfWeek(day.date);
   const ctx: Context | null = prefsContextOrNull();
   if (ctx === null) {
@@ -250,10 +255,10 @@ export function buildDailyPreviewText(day: ReminderDayPreview, dayWord: string):
     return '';
   }
   const rm = ctx.resourceManager;
-  // 日期格式对齐 Android R.string.reminder_preview_date; 前缀(今日/明日)由调用方传入,
-  // 输出与 Android reminder_preview_today_date / reminder_preview_tomorrow_date 逐字一致
-  const dateLabel: string = `${dayWord} ` +
-    rm.getStringByNameSync('reminder_preview_date', shortDateSlash(day.date), localizedDay(dow));
+  // Android passes the dedicated resource id so each locale controls the full
+  // date label, including the today/tomorrow prefix and spacing.
+  const dateLabel: string =
+    rm.getStringByNameSync(dateLabelRes, shortDateSlash(day.date), localizedDay(dow));
 
   const first: ReminderCoursePreview | null = day.firstCourse;
   if (first === null) {

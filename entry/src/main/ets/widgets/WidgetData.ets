@@ -24,7 +24,7 @@ import {
   isDarkMode, getThemeKey, getDisplayMode, isShowDate, getVisibleDays,
   isReminderEnabled, isDailyReminderEnabled, isBeforeClassEnabled,
   getDailyReminderTime, getBeforeClassMinutes,
-  isWidgetUseAlias, isWidgetColorless, isWidgetSeparator
+  isWidgetUseAlias, isWidgetColorless, isWidgetSeparator, getSystemDarkSnapshot
 } from '../utils/AppPrefs';
 import * as CourseColorUtil from '../utils/CourseColorUtil';
 
@@ -123,6 +123,30 @@ export function widgetNodeText(node: number): string {
   return ctx.resourceManager.getStringByNameSync('course_node_format', node);
 }
 
+/** 课程短节次文案 — 对齐 Android CourseEntity.shortNodeString: ownTime 起止时间, 否则 course_period_range「起-止节」 */
+export function widgetShortNodeText(c: CourseEntity): string {
+  if (c.ownTime && c.startTime.trim() !== '' && c.endTime.trim() !== '') {
+    return `${c.startTime}-${c.endTime}`;
+  }
+  const ctx: Context | null = prefsContextOrNull();
+  if (ctx === null) return '';
+  return ctx.resourceManager.getStringByNameSync('course_period_range', c.startNode, c.startNode + Math.max(c.step, 1) - 1);
+}
+
+/** 小组件课程时间/节次文案 — 对齐 Android WidgetBitmapRenderers.drawCourse 的 displayMode 分支:
+ *  displayMode=time 且有时间表 → 时间段 (取不到回落短节次); 否则 → 短节次 (出厂默认 time, 同 AppPrefs.getDisplayMode)。 */
+export function widgetCourseTimeText(c: CourseEntity, timeJson: string): string {
+  const ctx: Context | null = prefsContextOrNull();
+  const mode: string = ctx === null ? 'time' : getDisplayMode(ctx);
+  if (mode === 'time' && timeJson.trim() !== '') {
+    const range: string | null = courseTimeString(c.startNode, c.step, timeJson, c.ownTime, c.startTime, c.endTime);
+    if (range !== null) {
+      return range;
+    }
+  }
+  return widgetShortNodeText(c);
+}
+
 export const STR: StringResources = new StringResources();
 
 // ═══════════════════════════════════════════════════════
@@ -205,7 +229,9 @@ export function todayDayOfWeek(date: Date): number {
 // the case where no prefs are set (first launch / unit tests).
 // ═══════════════════════════════════════════════════════
 export class AppPrefs {
-  static isDarkMode(context: Context): boolean { return isDarkMode(context); }
+  /** 深色三态 — 对齐 Android isDarkMode(context, isSystemDark): system 档跟系统深浅。
+   * 鸿蒙小组件进程拿不到系统 config, 用 MainPage 落盘的系统深浅快照。 */
+  static isDarkMode(context: Context): boolean { return isDarkMode(context, getSystemDarkSnapshot(context)); }
   static getThemeKey(context: Context): string { return getThemeKey(context); }
   static getDisplayMode(context: Context): string { return getDisplayMode(context); }
   static isShowDate(context: Context): boolean { return isShowDate(context); }
@@ -511,15 +537,23 @@ export class WidgetData {
   isDark: boolean;
   /** 主题 key (ThemePresets key) */
   themeKey: string;
+  /** 学期状态数值 — 0 IN_RANGE, 1 BEFORE_START, 2 AFTER_END (Android WidgetData.semesterStatus) */
+  semesterStatus: number;
+  /** 内容日是否真跳到最近有课日 (Android weekDisplayStatus == NEAREST_BUSY_DAY),
+   * 今日标题只在真跳转时顶掉默认标题 */
+  busyJump: boolean;
 
   constructor(date: string, courses: CourseEntity[], timeJson: string, hasTable: boolean,
-    isDark: boolean = false, themeKey: string = KEY_DEFAULT) {
+    isDark: boolean = false, themeKey: string = KEY_DEFAULT,
+    semesterStatus: number = 0, busyJump: boolean = false) {
     this.date = date;
     this.courses = courses;
     this.timeJson = timeJson;
     this.hasTable = hasTable;
     this.isDark = isDark;
     this.themeKey = themeKey;
+    this.semesterStatus = semesterStatus;
+    this.busyJump = busyJump;
   }
 
   /** 本地化星期名 — 复刻 Kotlin dayName */
@@ -618,11 +652,14 @@ export class WeekData {
   visibleDays: number[];
   /** 学期状态数值 — 0 IN_RANGE, 1 BEFORE_START, 2 AFTER_END (Android WeekData.semesterStatus) */
   semesterStatus: number;
+  /** 最近有课日锚点 — Android WeekData.nearestBusyTargetDate: 仅 NEAREST_BUSY_DAY 时非 null,
+   * compact 小档窗口锚定用 (WidgetCompactWindow.build displayDate) */
+  nearestBusyAnchor: Date | null;
 
   constructor(days: DayData[], hasTable: boolean, isDark: boolean = false,
     themeKey: string = KEY_DEFAULT, displayMode: string = 'node',
     showDate: boolean = false, visibleDays: number[] = [1, 2, 3, 4, 5, 6, 7],
-    semesterStatus: number = 0) {
+    semesterStatus: number = 0, nearestBusyAnchor: Date | null = null) {
     this.days = days;
     this.hasTable = hasTable;
     this.isDark = isDark;
@@ -631,6 +668,7 @@ export class WeekData {
     this.showDate = showDate;
     this.visibleDays = visibleDays;
     this.semesterStatus = semesterStatus;
+    this.nearestBusyAnchor = nearestBusyAnchor;
   }
 
   /** 序列化为 formBindingData */
@@ -644,7 +682,7 @@ export class WeekData {
       const dayCourseData: CourseJsonData[] = [];
       for (const c of d.courses) {
         const item = new CourseJsonData(); item.id=c.id; item.courseName=c.courseName; item.room=c.room; item.startNode=c.startNode; item.step=c.step;
-        item.timeStr=courseTimeString(c.startNode,c.step,d.timeJson,c.ownTime,c.startTime,c.endTime) || widgetNodeText(c.startNode); item.bgColor=courseColor(c.courseName,scheme); item.alias=c.alias; dayCourseData.push(item);
+        item.timeStr=widgetCourseTimeText(c, d.timeJson); item.bgColor=courseColor(c.courseName,scheme); item.alias=c.alias; dayCourseData.push(item);
       }
       const item = new WeekDayJsonData(d.dayOfWeek, dayLabels[d.dayOfWeek], d.dayOfWeek === todayDow ? 1 : 0, d.courses.length, JSON.stringify(dayCourseData));
       daysJson.push(item);

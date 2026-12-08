@@ -364,10 +364,11 @@ export class CourseNotificationScheduler {
   private async scheduleDaily(): Promise<void> {
     const timeStr = getDailyReminderTime(this.context);
     const parts = timeStr.split(':');
+    // 钳制到合法范围 — 对齐 Android scheduleDailyAlarm: 破损 pref("07:60"/负数)不触发异常
     const hourRaw = parseInt(parts[0]);
-    const hour = isNaN(hourRaw) ? 7 : hourRaw;
+    const hour = isNaN(hourRaw) ? 7 : Math.max(0, Math.min(23, hourRaw));
     const minuteRaw = parseInt(parts[1]);
-    const minute = isNaN(minuteRaw) ? 0 : minuteRaw;
+    const minute = isNaN(minuteRaw) ? 0 : Math.max(0, Math.min(59, minuteRaw));
 
     try {
       // 目标日期 = 今天 — 对齐 Android DailyNotifyReceiver 的 LocalDate.now(AppClock)。
@@ -604,7 +605,7 @@ export class CourseNotificationScheduler {
       let intervals: ClassInterval[] = [];
       if (dndEnabled) {
         // issue#44: 勿扰窗口走映射口径取课 (补班日覆盖挪来的课, 放假日不排)
-        intervals = ClassDndScheduler.buildIntervals(this.context, table, allCourses, allowDate);
+        intervals = ClassDndScheduler.buildIntervals(this.context, table, allCourses, allowDate, nodesForDate);
       }
 
       for (const slot of slots) {
@@ -648,15 +649,12 @@ export class CourseNotificationScheduler {
     const roomStr: string = slot.room ? slot.room : STR.notif_room_unknown;
     const teacher: string = slot.teacher ? slot.teacher : '';
 
-    // Android: banner 标准通知文本 (Android 同名资源 notif_before_class_text[_with_teacher]);
-    // 多表来源标注〔表名〕 — 对齐 Android notif_before_class_compact + source?.let { "〔$it〕" }。
+    // Android BeforeClassNotifyReceiver.handle: banner 正文 =
+    // notif_before_class_compact(startTime|agenda_time_unknown, roomStr) + 〔来源标注〕;
+    // 标题恒为 courseName(不区分形态); notif_before_class_text[_with_teacher] 是旧文案, 真源已不用。
     const rm = app.resourceManager;
-    let contentText: string;
-    if (teacher === '') {
-      contentText = rm.getStringByNameSync('notif_before_class_text', courseName, startTime, roomStr);
-    } else {
-      contentText = rm.getStringByNameSync('notif_before_class_text_with_teacher', courseName, startTime, roomStr, teacher);
-    }
+    const timeStr: string = startTime !== '' ? startTime : rm.getStringByNameSync('agenda_time_unknown');
+    let contentText: string = rm.getStringByNameSync('notif_before_class_compact', timeStr, roomStr);
     if (sourceLabel !== '') {
       contentText = `${contentText}〔${sourceLabel}〕`;
     }
@@ -677,8 +675,8 @@ export class CourseNotificationScheduler {
       const request = new BeforeClassTimerRequest();
       request.triggerTimeInSeconds = Math.floor(slot.notifyEpochMs / 1000);
       request.ringDuration = 30;
-      // Android line 472-473: fluid → title=courseName, text=fluidText; banner → title=固定, text=正文
-      request.title = fluid ? courseName : STR.notif_before_class_title;
+      // Android fallback: setContentTitle(courseName) 两形态同; text = fluid ? fluidText : compact
+      request.title = courseName;
       request.content = fluid ? fluidText : contentText;
       request.expiredContent = rm.getStringByNameSync('wc_notif_before_class_expired', courseName);
       request.notificationId = this.beforeClassNotificationId(slot);

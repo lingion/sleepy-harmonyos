@@ -150,3 +150,161 @@ export function setWideGridLabelRight(context: Context, v: boolean): void {
     console.error('WidgetBindingPrefs: write wide label side failed', e);
   }
 }
+
+// ═══════════════════════════════════════════════════════════════
+// 每实例设置 — formId 作 preferences 键，语义对齐 Android per-widgetId stores。
+// 缺失值回退旧全局键，保证升级前已放置的小组件行为不变。
+// ═══════════════════════════════════════════════════════════════
+export const KEY_WIDGET_TABLE_BINDING_PREFIX = 'widget_table_binding_';
+export const KEY_WIDGET_SCROLL_PREFIX = 'widget_scroll_enabled_';
+export const KEY_WIDGET_COMPACT_PREFIX = 'widget_compact_today_first_';
+export const KEY_WIDGET_LABEL_SIDE_PREFIX = 'widget_wide_grid_label_side_';
+
+function getWidgetPrefs(context: Context): preferences.Preferences | null {
+  try {
+    return preferences.getPreferencesSync(context, { name: 'widget_instance_prefs' });
+  } catch (e) {
+    console.error('WidgetBindingPrefs: getWidgetPrefs failed', e);
+    return null;
+  }
+}
+
+function readNumber(context: Context, key: string): number | null {
+  const prefs = getWidgetPrefs(context);
+  if (prefs === null) return null;
+  try {
+    const raw = prefs.getSync(key, -1);
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch (e) {
+    console.error(`WidgetBindingPrefs: read ${key} failed`, e);
+    return null;
+  }
+}
+
+function writeNumber(context: Context, key: string, value: number): void {
+  const prefs = getWidgetPrefs(context);
+  if (prefs === null) return;
+  try {
+    prefs.putSync(key, value);
+    prefs.flush();
+  } catch (e) {
+    console.error(`WidgetBindingPrefs: write ${key} failed`, e);
+  }
+}
+
+function readBoolean(context: Context, key: string): boolean | null {
+  const prefs = getWidgetPrefs(context);
+  if (prefs === null) return null;
+  try {
+    if (!prefs.hasSync(key)) return null;
+    const value = prefs.getSync(key, false);
+    return (value as boolean) === true;
+  } catch (e) {
+    console.error(`WidgetBindingPrefs: read ${key} failed`, e);
+    return null;
+  }
+}
+
+function writeBoolean(context: Context, key: string, value: boolean): void {
+  const prefs = getWidgetPrefs(context);
+  if (prefs === null) return;
+  try {
+    prefs.putSync(key, value);
+    prefs.flush();
+  } catch (e) {
+    console.error(`WidgetBindingPrefs: write ${key} failed`, e);
+  }
+}
+
+function readLabelSide(context: Context, key: string): boolean | null {
+  const prefs = getWidgetPrefs(context);
+  if (prefs === null) return null;
+  try {
+    if (!prefs.hasSync(key)) return null;
+    const value = prefs.getSync(key, 'LEFT');
+    return (value as string) === 'RIGHT';
+  } catch (e) {
+    console.error(`WidgetBindingPrefs: read ${key} failed`, e);
+    return null;
+  }
+}
+
+function writeLabelSide(context: Context, key: string, right: boolean): void {
+  const prefs = getWidgetPrefs(context);
+  if (prefs === null) return;
+  try {
+    prefs.putSync(key, right ? 'RIGHT' : 'LEFT');
+    prefs.flush();
+  } catch (e) {
+    console.error(`WidgetBindingPrefs: write ${key} failed`, e);
+  }
+}
+
+export function getWidgetTableBinding(context: Context, formId: string): number | null {
+  return readNumber(context, KEY_WIDGET_TABLE_BINDING_PREFIX + formId);
+}
+
+export function setWidgetTableBinding(context: Context, formId: string, tableId: number | null): void {
+  const key = KEY_WIDGET_TABLE_BINDING_PREFIX + formId;
+  if (tableId === null) {
+    const prefs = getWidgetPrefs(context);
+    if (prefs !== null) {
+      try {
+        prefs.deleteSync(key);
+        prefs.flush();
+      } catch (e) {
+        console.error('WidgetBindingPrefs: delete table binding failed', e);
+      }
+    }
+    return;
+  }
+  writeNumber(context, key, tableId);
+}
+
+export function isWidgetScrollEnabledFor(context: Context, formId: string): boolean {
+  const explicit = readBoolean(context, KEY_WIDGET_SCROLL_PREFIX + formId);
+  return explicit !== null ? explicit : isWidgetScrollEnabled(context);
+}
+
+export function setWidgetScrollEnabledFor(context: Context, formId: string, enabled: boolean): void {
+  writeBoolean(context, KEY_WIDGET_SCROLL_PREFIX + formId, enabled);
+}
+
+export function isCompactTodayFirstFor(context: Context, formId: string): boolean {
+  const explicit = readBoolean(context, KEY_WIDGET_COMPACT_PREFIX + formId);
+  return explicit !== null ? explicit : isCompactTodayFirst(context);
+}
+
+export function setCompactTodayFirstFor(context: Context, formId: string, enabled: boolean): void {
+  writeBoolean(context, KEY_WIDGET_COMPACT_PREFIX + formId, enabled);
+}
+
+export function isWideGridLabelRightFor(context: Context, formId: string): boolean {
+  const explicit = readLabelSide(context, KEY_WIDGET_LABEL_SIDE_PREFIX + formId);
+  return explicit !== null ? explicit : isWideGridLabelRight(context);
+}
+
+export function setWideGridLabelRightFor(context: Context, formId: string, right: boolean): void {
+  writeLabelSide(context, KEY_WIDGET_LABEL_SIDE_PREFIX + formId, right);
+}
+
+/**
+ * 实例移除清理 — Android 各 Provider.onDeleted 的并集:
+ * WidgetBindingStore.remove + WidgetScrollStore.remove +
+ * WidgetCompactWindowStore.remove + WeekGridWideSettingsStore.remove。
+ * formId 可能被系统复用, 不清会让新实例继承前任偏好。
+ */
+export function removeWidgetInstancePrefs(context: Context, formId: string): void {
+  const prefs = getWidgetPrefs(context);
+  if (prefs === null) return;
+  try {
+    prefs.deleteSync(KEY_WIDGET_TABLE_BINDING_PREFIX + formId);
+    prefs.deleteSync(KEY_WIDGET_SCROLL_PREFIX + formId);
+    prefs.deleteSync(KEY_WIDGET_COMPACT_PREFIX + formId);
+    prefs.deleteSync(KEY_WIDGET_LABEL_SIDE_PREFIX + formId);
+    prefs.flush();
+  } catch (e) {
+    console.error('WidgetBindingPrefs: remove instance prefs failed', e);
+  }
+}
