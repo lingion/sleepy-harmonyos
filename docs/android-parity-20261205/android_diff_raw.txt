@@ -1,0 +1,84 @@
+=== full stat github/main vs origin/main (the real latest baseline) ===
+ README.md                                          | 124 ++++----
+ README_EN.md                                       | 113 ++++---
+ .../lingion/sleepy/console/DebugUnlockDialog.kt    |  13 +-
+ .../sleepy/data/parser/SleepyNativeExporter.kt     |  13 +
+ .../sleepy/data/parser/SleepyShareLinkCodec.kt     | 185 +++++++++++
+ .../sleepy/ui/component/CourseDetailSheet.kt       |  18 +-
+ .../lingion/sleepy/ui/component/CourseTableView.kt |   2 +-
+ .../sleepy/ui/component/PillNavigationBar.kt       |   7 +-
+ .../lingion/sleepy/ui/component/QuickAddCourse.kt  |   8 +-
+ .../sleepy/ui/component/SegmentedSwitcher.kt       |   4 +-
+ .../lingion/sleepy/ui/component/SettingsCards.kt   |  16 +-
+ .../lingion/sleepy/ui/component/SettingsLayout.kt  | 122 +++++--
+ .../sleepy/ui/component/ShareScheduleSheet.kt      |  30 ++
+ .../sleepy/ui/component/SleepySubpageScaffold.kt   | 107 +++++++
+ .../component/liquidglass/GlasmioChromeBridge.kt   |  28 +-
+ .../sleepy/ui/screen/edit/AddCourseScreen.kt       |  57 +++-
+ .../sleepy/ui/screen/edit/OccurrenceEditor.kt      |  32 +-
+ .../ui/screen/imports/CourseSelectionSheet.kt      |  18 ++
+ .../sleepy/ui/screen/imports/ImportSheet.kt        |  12 +-
+ .../ui/screen/imports/JwImportGlassChrome.kt       |  10 +-
+ .../ui/screen/imports/JwWebViewLoginScreen.kt      |  12 +-
+ .../sleepy/ui/screen/imports/SchoolSelectScreen.kt |  41 +--
+ .../sleepy/ui/screen/manage/ManagementPage.kt      |   6 +-
+ .../lingion/sleepy/ui/screen/mine/AboutScreen.kt   |  10 +-
+ .../sleepy/ui/screen/mine/AllTablesScreen.kt       |  13 +-
+ .../sleepy/ui/screen/mine/AppearanceScreen.kt      |  27 +-
+ .../lingion/sleepy/ui/screen/mine/BackupScreen.kt  |  31 +-
+ .../sleepy/ui/screen/mine/CalendarImportDialog.kt  |  35 +-
+ .../sleepy/ui/screen/mine/CourseListScreen.kt      |  24 +-
+ .../ui/screen/mine/CustomThemeEditorScreen.kt      |  68 +++-
+ .../sleepy/ui/screen/mine/EditTableScreen.kt       |  26 +-
+ .../lingion/sleepy/ui/screen/mine/ExportScreen.kt  |  69 ++--
+ .../sleepy/ui/screen/mine/GeneralSettingsScreen.kt |  74 +----
+ .../sleepy/ui/screen/mine/HolidaySettingsScreen.kt |  25 +-
+ .../lingion/sleepy/ui/screen/mine/MineScreen.kt    | 353 ++++++++++++---------
+ .../ui/screen/mine/PeriodHeaderSettingsScreen.kt   |  62 ++--
+ .../sleepy/ui/screen/mine/PeriodTableEditScreen.kt | 111 +++----
+ .../sleepy/ui/screen/mine/PeriodTablesScreen.kt    |  30 +-
+ .../sleepy/ui/screen/mine/ReminderScreen.kt        |  47 +--
+ .../sleepy/ui/screen/mine/ScheduleDisplayGroups.kt |   8 +-
+ .../sleepy/ui/screen/mine/ScheduleDisplayScreen.kt | 102 +++---
+ .../sleepy/ui/screen/mine/TableReminderScreen.kt   |  66 ++--
+ .../sleepy/ui/screen/mine/WebDavBackupControls.kt  |  21 +-
+ .../sleepy/ui/screen/mine/WidgetSettingsScreen.kt  |  92 +-----
+ .../sleepy/ui/screen/schedule/ScheduleScreen.kt    |  75 +++--
+ .../ui/screen/schedule/ScheduleWeekPicker.kt       |   2 +-
+ .../sleepy/ui/screen/today/DailyAgendaActivity.kt  |  19 +-
+ .../lingion/sleepy/ui/screen/today/TodayScreen.kt  |  27 +-
+ .../ui/screen/widget/WidgetEditAliasSection.kt     |  38 +--
+ .../widget/WidgetEditCompactWindowSection.kt       |  38 +--
+ .../ui/screen/widget/WidgetEditScheduleSection.kt  |  37 +--
+ .../sleepy/ui/screen/widget/WidgetEditScreen.kt    |  24 +-
+ .../ui/screen/widget/WidgetEditScrollSection.kt    |  55 +---
+ .../ui/screen/widget/WidgetEditWideGridSection.kt  |  31 +-
+ .../sleepy/ui/screen/widget/WidgetGalleryScreen.kt |   7 +-
+ .../ui/screen/widget/WidgetManagementScreen.kt     | 159 ++++------
+ .../main/java/com/lingion/sleepy/ui/theme/Theme.kt |  10 +
+ app/src/main/res/values-en/settings_core.xml       |  10 +
+ app/src/main/res/values-en/strings.xml             |   3 +
+ app/src/main/res/values-es/settings_core.xml       |  10 +
+ app/src/main/res/values-es/strings.xml             |   3 +
+ app/src/main/res/values-ja/settings_core.xml       |  10 +
+ app/src/main/res/values-ja/strings.xml             |   3 +
+ app/src/main/res/values-zh-rCN/settings_core.xml   |  10 +
+ app/src/main/res/values-zh-rCN/strings.xml         |   3 +
+ app/src/main/res/values-zh-rTW/settings_core.xml   |  10 +
+ app/src/main/res/values-zh-rTW/strings.xml         |   3 +
+ app/src/main/res/values/settings_core.xml          |  10 +
+ app/src/main/res/values/strings.xml                |   3 +
+ app/src/test/golden/school_select_light.png        | Bin 154493 -> 156633 bytes
+ app/src/test/golden/today_screen_light.png         | Bin 62726 -> 62749 bytes
+ .../sleepy/SettingsNavigationStructureTest.java    |  17 +-
+ .../sleepy/data/parser/SleepyShareLinkCodecTest.kt | 104 ++++++
+ .../sleepy/ui/nav/GlasmioSubpageNavigationTest.kt  |   4 +-
+ .../mine/MineSettingsNavigationContractTest.kt     |   6 +-
+ .../screen/mine/NativeFormatOrderContractTest.kt   |   4 +-
+ .../mine/WidgetMiscOrganizationContractTest.java   |   2 +-
+ 77 files changed, 1739 insertions(+), 1270 deletions(-)
+=== commit list ===
+e1b61c5c0 refactor(ui): 对齐双主题官方 token、重组设置页并修复各级页面布局 (#519)
+eccf1bd88 feat(edit): 课程组色支持一键恢复默认自动配色 (#521)
+888316c46 feat(share): 新增临时课表网页预览加密分享链接 (#520)
+136948279 docs(readme): 重组双语 README 结构并下沉实现细节 (#518)

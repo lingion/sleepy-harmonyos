@@ -1,0 +1,80 @@
+still unreferenced (key or same text rendered): 79
+AboutScreen	about_update_dismiss	关闭更新提示
+CalendarImportDialog	calendar_transfer_mark	调课
+CalendarImportDialog	calendar_alarm_mark	尝试闹钟
+CalendarImportDialog	calendar_result_summary	新增 %1$d，更新 %2$d，未变 %3$d，手动修改跳过 %4$d，时间无效跳过 %5$
+CourseDetailSheet	conflict_default_top_title	选择默认置顶课程
+CourseNotificationScheduler	notif_channel_daily	每日课程提醒
+CourseNotificationScheduler	notif_channel_daily_desc	每天在指定时间推送当天或明日课程摘要
+CourseNotificationScheduler	notif_channel_before_class_desc	每节课开始前推送下节课信息
+CourseNotificationScheduler	notif_channel_fluid_desc	课前显示可展开的课程实时卡片
+CourseNotificationScheduler	notif_tomorrow_title_no_course	明天没有课
+CourseNotificationScheduler	notif_date_no_course	%1$s 没有课
+CourseNotificationScheduler	notif_tomorrow_text_no_course	好好休息，享受一天！
+CourseNotificationScheduler	notif_daily_text_no_course	好好休息，享受一天！
+CourseNotificationScheduler	notif_daily_title	今天有 %1$d 次课
+CourseNotificationScheduler	notif_tomorrow_title	明天有 %1$d 次课
+CourseNotificationScheduler	notif_date_title	%1$s · %2$d 次课
+CourseNotificationScheduler	agenda_source_count	%1$d 张课表
+CourseNotificationScheduler	agenda_more	另有 %1$d 次课
+DateTimePickers	select_time	选择时间
+DiagDumpProgress	jw_diag_stage_dom_inventory	抓取页面 DOM 可点元素…
+DiagDumpProgress	jw_diag_stage_storage	抓取 Web Storage 全键值…
+DiagDumpProgress	jw_diag_stage_links	抓取页面链接与下拉枚举…
+DiagDumpProgress	jw_diag_stage_network_snapshot	抓取运行时网络请求快照…
+DiagDumpProgress	jw_diag_stage_network_replay	网络请求重放（≤30秒）…
+DiagDumpProgress	jw_diag_stage_resource_replay	同源资源重取（≤16秒）…
+DiagDumpProgress	jw_diag_stage_cookies	抓取 Cookie 全量值…
+DiagDumpProgress	jw_diag_stage_zip	打包排查全量包…
+DiagDumpProgress	jw_diag_stage_save_share	存到下载目录并打开分享面板…
+ImportSheet	read_failed	读取失败: %1$s
+ImportSheet/JwImportActivity	jw_diag_success_expand	导入成功但解析有问题？
+JwCaptureDump	jw_diag_export_chooser	分享排查包
+JwImportActivity	jw_import_report_qq_manual	未检测到 QQ，群号 %1$s，请手动打开 QQ 搜索加入
+JwImportActivity	jw_diag_export_saved	排查包已存到 Download/Sleepy/教务日志/%1$s
+JwImportActivity	jw_parse_failed	解析失败：%1$s
+JwImportActivity	jw_combo_schedule_bind_conflict	该导入包含按日期切换的组合作息，不能绑定已有共享作息表，请在“作息表”中选择本次导入新建。
+JwImportActivity	jw_combo_schedule_skipped	已跳过课表的分季节作息(格式无法识别),课程已正常导入。
+JwImportActivity	jw_parse_failed_hint	\n\n提示：HEU 需在浏览器中登录后导航到『个人课表』页面再点导入
+JwImportActivity	jw_import_report_join_qq	加入 QQ 群
+JwImportActivity	jw_diag_progress_step	步骤 %1$d / %2$d
+JwImportActivity	jw_diag_progress_percent	%1$d%%
+ReminderScreen	reminder_preview_today_date	今日 %1$s（%2$s）
+ReminderScreen	reminder_preview_tomorrow_date	明日 %1$s（%2$s）
+ReminderScreen	reminder_fluid_gate_promoted	系统实时更新授权未开启
+ReminderScreen	reminder_reliability_vendor	厂商实时卡片：%1$s
+ReminderScreen	reminder_reliability_ready	已满足
+ReminderScreen	reminder_reliability_missing	未满足
+ReminderScreen	reminder_reliability_promoted	系统实时更新授权：%1$s
+ReminderScreen	reminder_reliability_not_applicable	系统不适用
+ReminderScreen	reminder_pick_time	选择提醒时间
+ReminderScreen	reminder_reliability_notification	通知权限：%1$s
+ReminderScreen	reminder_reliability_battery	电池优化：%1$s
+ReminderScreen	reminder_reliability_widget	桌面小组件：%1$s
+ScheduleViewModel	new_course	新课程
+SchoolSelectScreen	school_location_denied_compact	需要定位权限
+SchoolSelectScreen	school_location_accuracy_compact	定位精度不足
+SchoolSelectScreen	school_location_disabled_compact	系统定位已关闭
+SchoolSelectScreen	school_location_no_fix_compact	暂未获取到位置
+SchoolSelectScreen	school_location_unavailable_compact	附近未匹配到城市
+SchoolSelectScreen	school_location_hint_compact	定位查找同城学校
+ThemePresets	theme_name_default	淡紫
+ThemePresets	theme_name_spring	春绿
+ThemePresets	theme_name_ocean	海蓝
+ThemePresets	theme_name_peach	蜜桃粉
+ThemePresets	theme_name_slate	石板灰
+TimeSlotEditor	timeslot_drop_invalid	目标位置不合法，时间顺序不正确
+TimeSlotEditor	timeslot_longpress_to_reorder	长按整行可上下拖拽排序
+TimeSlotEditor	timeslot_reorder_in_progress	排序中
+TimeSlotEditor	timeslot_row_drop_target	插入位置
+TwoDayWidget/WeekListWidget/WeekViewWidget	widget_footer_more_short	+%1$d
+UpdateChangelogDialog	update_downloading	下载中 %1$d%%
+UpdateManager	error_no_version_found	主站和镜像都没找到最新版本
+UpdateManager	error_empty_download	下载文件为空
+VendorLiveNotificationAdapters	reminder_fluid_status_notification_required	需要通知权限才能开启此功能
+VendorLiveNotificationAdapters	reminder_fluid_status_unknown	无法直接读取流体云 / 超级岛的授权状态。点击下方按钮跳转到通知设置，确认系统权限。
+WebDavBackupControls	webdav_password_hide	隐藏密码
+WebDavBackupControls	webdav_password_show	显示密码
+WeekGridWidgetProvider	widget_open_sleepy	打开 Sleepy 开始添加
+WidgetBitmapRenderers	today_rest	休息 / 自习 都可以
+WidgetEditWideGridSection	widget_wide_grid_unavailable	此小组件已删除或不可用

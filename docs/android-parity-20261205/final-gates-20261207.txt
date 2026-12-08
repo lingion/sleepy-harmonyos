@@ -1,0 +1,17 @@
+
+date: 2026-12-07
+git HEAD: 7af5ebdcf
+Android truth HEAD: 7eacabfde
+gates:
+- check-arkts: PASS
+- feature-parity: 1 passed, 0 failed
+- check-jw-widget-parity: PASS
+- hvigorw assembleHap: BUILD SUCCESSFUL, entry-default-unsigned.hap 25M
+runtime/config:
+- agconnect-services.json is semantically identical to /Users/lingion_k/Downloads/agconnect-services.json (JSON object equality; formatting differs)
+- EntryAbility.onCreate calls AGConnectConfig.load; loader validates package com.lingion.sleepy, app_id, api_key, oauth client_id and initializes @hw-agconnect/hmcore
+route audit:
+- Android SleepyRoutes contains 27 route keys
+- Harmony main_pages contains 26 registered pages
+- 27 Android keys map to 22 distinct Harmony page destinations through parameterized and legacy-route mappings
+- 4 extra Harmony pages are platform destinations: CustomThemeEditorPage, DailyAgendaPage, JwImportPage, ExternalImportPage

@@ -1,0 +1,71 @@
+===== check-arkts =====
+EXIT=0
+===== resource-keys =====
+PASS: 145 literal resource key references resolved in all 6 locales
+EXIT=0
+===== feature-parity =====
+TAP version 13
+# PASS: Android golden codec, tamper/size boundaries, WebDAV verification/errors, import wiring and selection grouping
+# Subtest: tools/harmony/feature-parity.test.mjs
+ok 1 - tools/harmony/feature-parity.test.mjs
+  ---
+  duration_ms: 1291.945048
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1307.444469
+EXIT=0
+===== route-parity =====
+PASS: Android 7eacabfde routes map to 26 registered pages; 26 route pages and 7 form pages cover all 33 @Entry components
+EXIT=0
+===== icon-parity =====
+PASS: 72 referenced media assets resolve; 62 SVGs are vector-only; 18 Android custom icons covered
+EXIT=0
+===== fetchjs-diff =====
+WISEDU_FETCH_JS: IDENTICAL (6415 chars)
+NUIT_FETCH_JS: IDENTICAL (667 chars)
+KUST_FETCH_JS: IDENTICAL (641 chars)
+NEU_FETCH_JS: IDENTICAL (3525 chars)
+YETHAN_FETCH_JS: IDENTICAL (3337 chars)
+CQU_FETCH_JS: IDENTICAL (2659 chars)
+CHAOXING_FETCH_JS: IDENTICAL (7624 chars)
+QZ_APP_FETCH_JS: IDENTICAL (3105 chars)
+BOYA_PP_FETCH_JS: IDENTICAL (4814 chars)
+WHUT_FETCH_JS: IDENTICAL (4413 chars)
+EAMS5_FETCH_JS: IDENTICAL (9053 chars)
+CLASSIC_EAMS_FETCH_JS: IDENTICAL (5668 chars)
+BJTU_FETCH_JS: IDENTICAL (2584 chars)
+CAPTURE_FRAMES_JS_TEMPLATE: IDENTICAL (1579 chars)
+DESKTOP_VIEWPORT_JS: IDENTICAL (305 chars)
+CF_NEW_FETCH_JS: IDENTICAL (7784 chars)
+ZF_NEW_FETCH_JS: IDENTICAL (9311 chars)
+AHU_FETCH_JS: IDENTICAL (10364 chars)
+LIVE_HTML_JS: IDENTICAL (698 chars)
+SEU_WISEDU_PATCH: IDENTICAL (537 chars)
+DOM_INVENTORY_JS: IDENTICAL (1761 chars)
+STORAGE_JS: IDENTICAL (378 chars)
+LINKS_JS: IDENTICAL (934 chars)
+DIAGNOSTIC_NETWORK_INSTALL_JS: IDENTICAL (3502 chars)
+DIAGNOSTIC_NETWORK_SNAPSHOT_JS: IDENTICAL (134 chars)
+DIAGNOSTIC_NETWORK_EXPORT_JS: IDENTICAL (3247 chars)
+RESOURCE_REPLAY_JS: IDENTICAL (1642 chars)
+ALL FETCH JS TEMPLATES IDENTICAL
+EXIT=0
+===== jw-widget-parity =====
+PASS: Android 7eacabfde school catalogs, protocol constants, 9 fetch cases, invalid bridge envelope, 15 widget variants and binding selection
+EXIT=0
+===== verify-fixes =====
+displayName/category parity OK over 190 probes (185 constants + edge cases)
+initialDesktopUa/hostOf port parity OK over 10 cases
+ALL FIX VERIFICATIONS PASS
+EXIT=0
+===== theme-parity =====
+PASS: 19 typography tokens, management metrics, and TodayPage text/layout tokens match Android
+EXIT=0

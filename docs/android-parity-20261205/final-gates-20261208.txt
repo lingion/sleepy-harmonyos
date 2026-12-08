@@ -1,0 +1,168 @@
+# Sleepy HarmonyOS final gates 2026-12-08
+UTC 2026-12-07T17:12:40Z
+
+$ git rev-parse HEAD
+7af5ebdcf3599bfdc1a49ef7a8a3edb31c6074d4
+
+$ node check-arkts.mjs
+exit=0
+
+$ node tools/harmony/check-resource-keys.mjs
+PASS: 145 literal resource key references resolved in all 6 locales
+exit=0
+
+$ node --test tools/harmony/feature-parity.test.mjs
+TAP version 13
+# PASS: Android golden codec, tamper/size boundaries, WebDAV verification/errors, import wiring and selection grouping
+# Subtest: tools/harmony/feature-parity.test.mjs
+ok 1 - tools/harmony/feature-parity.test.mjs
+  ---
+  duration_ms: 1094.788516
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1108.413585
+exit=0
+
+$ node tools/harmony/check-route-parity.mjs
+PASS: 27 Android routes close to 26 Harmony pages
+exit=0
+
+$ node tools/harmony/check-icon-parity.mjs
+PASS: 72 referenced media assets resolve; 62 SVGs are vector-only; 18 Android custom icons covered
+exit=0
+
+$ node tools/harmony/audit-fetchjs-diff.mjs
+WISEDU_FETCH_JS: IDENTICAL (6415 chars)
+NUIT_FETCH_JS: IDENTICAL (667 chars)
+KUST_FETCH_JS: IDENTICAL (641 chars)
+NEU_FETCH_JS: IDENTICAL (3525 chars)
+YETHAN_FETCH_JS: IDENTICAL (3337 chars)
+CQU_FETCH_JS: IDENTICAL (2659 chars)
+CHAOXING_FETCH_JS: IDENTICAL (7624 chars)
+QZ_APP_FETCH_JS: IDENTICAL (3105 chars)
+BOYA_PP_FETCH_JS: IDENTICAL (4814 chars)
+WHUT_FETCH_JS: IDENTICAL (4413 chars)
+EAMS5_FETCH_JS: IDENTICAL (9053 chars)
+CLASSIC_EAMS_FETCH_JS: IDENTICAL (5668 chars)
+BJTU_FETCH_JS: IDENTICAL (2584 chars)
+CAPTURE_FRAMES_JS_TEMPLATE: IDENTICAL (1579 chars)
+DESKTOP_VIEWPORT_JS: IDENTICAL (305 chars)
+CF_NEW_FETCH_JS: IDENTICAL (7784 chars)
+ZF_NEW_FETCH_JS: IDENTICAL (9311 chars)
+AHU_FETCH_JS: IDENTICAL (10364 chars)
+LIVE_HTML_JS: IDENTICAL (698 chars)
+SEU_WISEDU_PATCH: IDENTICAL (537 chars)
+DOM_INVENTORY_JS: IDENTICAL (1761 chars)
+STORAGE_JS: IDENTICAL (378 chars)
+LINKS_JS: IDENTICAL (934 chars)
+DIAGNOSTIC_NETWORK_INSTALL_JS: IDENTICAL (3502 chars)
+DIAGNOSTIC_NETWORK_SNAPSHOT_JS: IDENTICAL (134 chars)
+DIAGNOSTIC_NETWORK_EXPORT_JS: IDENTICAL (3247 chars)
+RESOURCE_REPLAY_JS: IDENTICAL (1642 chars)
+ALL FETCH JS TEMPLATES IDENTICAL
+exit=0
+
+$ node tools/harmony/check-jw-widget-parity.mjs
+PASS: pinned school catalogs, protocol constants, 9 fetch cases, invalid bridge envelope, 15 widget variants and binding selection
+exit=0
+
+$ node tools/harmony/verify-fixes.mjs
+displayName/category parity OK over 190 probes (185 constants + edge cases)
+initialDesktopUa/hostOf port parity OK over 10 cases
+ALL FIX VERIFICATIONS PASS
+exit=0
+
+$ node tools/harmony/check-theme-parity.mjs
+PASS: 19 typography tokens and management entry text metrics match Android
+exit=0
+
+$ ./hvigorw assembleHap --mode module -p product=default
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetManagementPage.ets:116:38
+ 'back' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetManagementPage.ets:141:35
+ 'pushUrl' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetManagementPage.ets:162:41
+ 'pushUrl' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:68:25
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:71:27
+ 'getParams' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:75:51
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:76:53
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:77:51
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:78:47
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:81:15
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:120:28
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:155:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:155:42
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:170:27
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:185:31
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:191:29
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:197:30
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:212:40
+ 'back' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:409:26
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:409:26
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:409:59
+ 'getStringSync' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:411:26
+ 'getContext' has been deprecated.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:411:26
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets/pages/WidgetEditPage.ets:411:59
+ 'getStringSync' has been deprecated.
+[39m[39m
+[39m
+> hvigor [32mFinished :entry:default@PackageHap... after 227 ms [39m
+> hvigor [32mFinished :entry:default@PackingCheck... after 68 ms [39m
+> hvigor [33mWARN: No signingConfig found for product default[39m
+> hvigor [32mFinished :entry:default@SignHap... after 2 ms [39m
+> hvigor [32mFinished :entry:default@CollectDebugSymbol... after 2 ms [39m
+> hvigor [32mFinished :entry:assembleHap... after 1 ms [39m
+> hvigor [32mBUILD SUCCESSFUL in 18 s 4 ms [39m
+pipeline_exit=0

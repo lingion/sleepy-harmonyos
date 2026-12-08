@@ -1,0 +1,9 @@
+PASS: 145 literal resource key references resolved in all 6 locales
+PASS: Android 7eacabfde routes map to 26 registered pages; 26 route pages and 7 form pages cover all 33 @Entry components
+PASS: 72 referenced media assets resolve; 62 SVGs are vector-only; 18 Android custom icons covered
+ALL FETCH JS TEMPLATES IDENTICAL
+PASS: Android 7eacabfde school catalogs, protocol constants, 9 fetch cases, invalid bridge envelope, 15 widget variants and binding selection
+ALL FIX VERIFICATIONS PASS
+PASS: 19 typography tokens, management metrics, and TodayPage text/layout tokens match Android
+# pass 1
+# fail 0
