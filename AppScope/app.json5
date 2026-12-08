@@ -2,9 +2,9 @@
   "app": {
     "bundleName": "com.lingion.sleepy",
     "vendor": "lingion",
-    "versionCode": 10068,
-    "versionName": "1.0.68",
-    "icon": "$media:app_icon",
+    "versionCode": 10069,
+    "versionName": "1.0.69",
+    "icon": "$media:ic_launcher",
     "label": "$string:app_name"
   }
 }

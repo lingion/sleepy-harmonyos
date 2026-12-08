@@ -12,7 +12,6 @@
     "pages/CustomThemeEditorPage",
     "pages/GeneralSettingsPage",
     "pages/AboutPage",
-    "pages/LicensePage",
     "pages/CourseListPage",
     "pages/ScheduleDisplayPage",
     "pages/PeriodHeaderSettingsPage",
@@ -22,7 +21,10 @@
     "pages/TableReminderPage",
     "pages/DailyAgendaPage",
     "pages/imports/JwImportPage",
+    "pages/imports/AddTablePage",
     "pages/imports/ExternalImportPage",
     "pages/WidgetGalleryPage"
+    ,"pages/WidgetManagementPage"
+    ,"pages/WidgetEditPage"
   ]
 }
