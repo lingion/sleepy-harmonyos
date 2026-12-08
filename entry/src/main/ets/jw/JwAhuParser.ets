@@ -16,7 +16,8 @@ export class JwAhuSourcePeriods {
    * "A bad source row invalidates its matrix; never skip it and shift later periods."）。
    */
   static resolve(source: string): SourcePeriodRow[] {
-    const root: Record<string, Object> | null = asJsonObject(parseJsonOrNull(source));
+    const parsedRoot: Object | null = parseJsonOrNull(source);
+    const root: Record<string, Object> | null = parsedRoot === null ? null : asJsonObject(parsedRoot);
     if (root === null) {
       return [];
     }
@@ -73,7 +74,7 @@ export class JwAhuSourcePeriods {
   }
 
   private static integer(row: Record<string, Object>, key: string): number | null {
-    const text: string | null = jsonContent(row, key);
+    const text: string | null = jsonContent(row[key]);
     if (text === null) {
       return null;
     }

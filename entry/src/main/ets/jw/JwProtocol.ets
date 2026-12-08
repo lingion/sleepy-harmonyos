@@ -191,16 +191,10 @@ export class JwProtocol {
   static readonly TYPE_KUST: string = "kust";
   static readonly TYPE_NUIT: string = "nuit";
 
-  private static _convertLegacy(type: string): string {
-    if (type === 'qz_new') return JwProtocol.TYPE_QZ_2017;
-    return type;
-  }
-
   /** 协议显示名（用于 UI 提示） */
   static displayName(type: string | null): string {
     if (type === null || type.length === 0) return "";
-    const value = JwProtocol._convertLegacy(type);
-    switch (value) {
+    switch (type) {
       case JwProtocol.TYPE_SHUWEI_M:
         return "树维教务（shuwei_m）";
       case JwProtocol.TYPE_XATU_SHUWEI:
@@ -557,95 +551,6 @@ export class JwProtocol {
         return "如何选择教务类型";
       case JwProtocol.TYPE_MAINTAIN:
         return "维护中";
-      case JwProtocol.TYPE_QZ_2017:
-      case JwProtocol.TYPE_QZ_2024:
-      case JwProtocol.TYPE_QZ_FSPT:
-      case JwProtocol.TYPE_QZ_USTB:
-        return "qz";
-      case JwProtocol.TYPE_ZF_CLS:
-        return "zf";
-      case JwProtocol.TYPE_SIMC:
-        return "other";
-      case JwProtocol.TYPE_QZ_SINGLE_NODE:
-      case JwProtocol.TYPE_QZ_NJUST:
-      case JwProtocol.TYPE_QZ_WIT:
-      case JwProtocol.TYPE_QZ_ECUST:
-      case JwProtocol.TYPE_QZ_AHUT:
-      case JwProtocol.TYPE_QZ_BJFU:
-        return "qz";
-      case JwProtocol.TYPE_QZ:
-      case JwProtocol.TYPE_QZ_OLD:
-      case JwProtocol.TYPE_QZ_CRAZY:
-      case JwProtocol.TYPE_QZ_BR:
-      case JwProtocol.TYPE_QZ_WITH_NODE:
-      case JwProtocol.TYPE_QZ_APP:
-        return "qz";
-      case JwProtocol.TYPE_QZ_IEAS:
-        return "qz";
-      case JwProtocol.TYPE_UCAS:
-        return "other";
-      case JwProtocol.TYPE_ZF:
-      case JwProtocol.TYPE_ZF_1:
-      case JwProtocol.TYPE_ZF_NEW:
-        return "zf";
-      case JwProtocol.TYPE_URP:
-      case JwProtocol.TYPE_URP_NEW:
-        return "urp";
-      case JwProtocol.TYPE_KINGO_NEW:
-      case JwProtocol.TYPE_KINGO_ZX:
-      case JwProtocol.TYPE_JZ:
-      case JwProtocol.TYPE_SOUTH_SOFT:
-      case JwProtocol.TYPE_CHAOXING_LEGACY:
-      case JwProtocol.TYPE_SHUWEI:
-      case JwProtocol.TYPE_UMOOC:
-      case JwProtocol.TYPE_YL:
-      case JwProtocol.TYPE_SUDA_POST:
-      case JwProtocol.TYPE_CUMTB:
-      case JwProtocol.TYPE_XJU_POST:
-      case JwProtocol.TYPE_THU:
-      case JwProtocol.TYPE_NWPU_POST:
-      case JwProtocol.TYPE_NEW_URP_SUPER:
-      case JwProtocol.TYPE_ECUPL:
-      case JwProtocol.TYPE_ECUPL_SCRIPT:
-      case JwProtocol.TYPE_ECUPL_SUPER:
-      case JwProtocol.TYPE_SCAU:
-        return "other";
-      case JwProtocol.TYPE_WISEDU:
-        return "wisedu";
-      case JwProtocol.TYPE_CQU:
-        return "cqu";
-      case JwProtocol.TYPE_CHAOXING:
-        return "chaoxing";
-      case JwProtocol.TYPE_BOYA_PP:
-        return "other";
-      case JwProtocol.TYPE_EAMS5:
-        return "eams5";
-      case JwProtocol.TYPE_CLASSIC_EAMS:
-      case JwProtocol.TYPE_KUST:
-      case JwProtocol.TYPE_NUIT:
-        return "other";
-      case JwProtocol.TYPE_SEU:
-      case JwProtocol.TYPE_ZJU:
-      case JwProtocol.TYPE_USTC:
-      case JwProtocol.TYPE_SCU:
-      case JwProtocol.TYPE_NEU:
-      case JwProtocol.TYPE_WHUT:
-        return "other";
-      case JwProtocol.TYPE_SG_ASSET:
-        return "other";
-      case JwProtocol.TYPE_BJTU:
-        return "other";
-      case JwProtocol.TYPE_YETHAN:
-        return "other";
-      case JwProtocol.TYPE_HNUST:
-      case JwProtocol.TYPE_HNIU:
-        return "hnust";
-      case JwProtocol.TYPE_CF:
-      case JwProtocol.TYPE_CF_NEW:
-        return "cf";
-      case JwProtocol.TYPE_PKU:
-      case JwProtocol.TYPE_BNUZ:
-        return "other";
       default:
         return type;
     }
@@ -654,8 +559,7 @@ export class JwProtocol {
   /** 协议大类，用于 WebViewLogin UI 上的提示文案分类 */
   static category(type: string | null): string {
     if (type === null || type.length === 0) return "other";
-    const value = JwProtocol._convertLegacy(type);
-    switch (value) {
+    switch (type) {
       case JwProtocol.TYPE_QZ_2017:
       case JwProtocol.TYPE_QZ_2024:
       case JwProtocol.TYPE_QZ_FSPT:

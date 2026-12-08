@@ -161,8 +161,7 @@ export const WISEDU_FETCH_JS: string =
   "  } catch(err) {\n" +
   "    window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false, err:String(err)}));\n" +
   "  }\n" +
-  "})();\n" +
-  "";
+  "})();";
 /** Android 真源逐字节同源移植 (回读重构断言 + node --check 过闸)。 */
 export const NUIT_FETCH_JS: string =
   "\n" +
@@ -177,8 +176,7 @@ export const NUIT_FETCH_JS: string =
   "    .then(function(r){return r.text();})\n" +
   "    .then(function(data){window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:true,data:data}));})\n" +
   "    .catch(function(e){window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false,err:String(e)}));});\n" +
-  "})();\n" +
-  "";
+  "})();";
 /** Android 真源逐字节同源移植 (回读重构断言 + node --check 过闸)。 */
 export const KUST_FETCH_JS: string =
   "\n" +
@@ -193,8 +191,7 @@ export const KUST_FETCH_JS: string =
   "    .then(function(r){return r.text();})\n" +
   "    .then(function(data){window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:true,data:data}));})\n" +
   "    .catch(function(e){window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false,err:String(e)}));});\n" +
-  "})();\n" +
-  "";
+  "})();";
 /** Android 真源逐字节同源移植 (回读重构断言 + node --check 过闸)。 */
 export const NEU_FETCH_JS: string =
   "\n" +
@@ -287,8 +284,7 @@ export const NEU_FETCH_JS: string =
   "  } catch (error) {\n" +
   "    finish({ok:false, err:String(error && error.message ? error.message : error)});\n" +
   "  }\n" +
-  "})();\n" +
-  "";
+  "})();";
 /** Android 真源逐字节同源移植 (回读重构断言 + node --check 过闸)。 */
 export const YETHAN_FETCH_JS: string =
   "\n" +
@@ -374,8 +370,7 @@ export const YETHAN_FETCH_JS: string =
   "  } catch(err) {\n" +
   "    window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false, err:String(err)}));\n" +
   "  }\n" +
-  "})();\n" +
-  "";
+  "})();";
 /** Android 真源逐字节同源移植 (回读重构断言 + node --check 过闸)。 */
 export const CQU_FETCH_JS: string =
   "\n" +
@@ -444,8 +439,7 @@ export const CQU_FETCH_JS: string =
   "  } catch(err) {\n" +
   "    window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false, err:String(err)}));\n" +
   "  }\n" +
-  "})();\n" +
-  "";
+  "})();";
 /** Android 真源逐字节同源移植 (回读重构断言 + node --check 过闸)。 */
 export const CHAOXING_FETCH_JS: string =
   "\n" +
@@ -590,8 +584,7 @@ export const CHAOXING_FETCH_JS: string =
   "    finish({ok:true,data:JSON.stringify({xnxq:selected.xnxq,dqzc:clock && clock.data && clock.data.dqzc || null,\n" +
   "      rows:rows,periods:periods}),periods:periods});\n" +
   "  })().catch(function(error){finish({ok:false,err:String(error.message || error)});});\n" +
-  "})();\n" +
-  "";
+  "})();";
 /** Android 真源逐字节同源移植 (回读重构断言 + node --check 过闸)。 */
 export const QZ_APP_FETCH_JS: string =
   "\n" +
@@ -787,8 +780,7 @@ export const BOYA_PP_FETCH_JS: string =
   "  } catch(err) {\n" +
   "    window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false, err:String(err)}));\n" +
   "  }\n" +
-  "})();\n" +
-  "";
+  "})();";
 /** Android 真源逐字节同源移植 (回读重构断言 + node --check 过闸)。 */
 export const WHUT_FETCH_JS: string =
   "\n" +
@@ -883,8 +875,7 @@ export const WHUT_FETCH_JS: string =
   "  } catch(err) {\n" +
   "    window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false, err:String(err)}));\n" +
   "  }\n" +
-  "})();\n" +
-  "";
+  "})();";
 /** Android 真源逐字节同源移植 (回读重构断言 + node --check 过闸)。 */
 export const EAMS5_FETCH_JS: string =
   "\n" +
@@ -1071,8 +1062,7 @@ export const EAMS5_FETCH_JS: string =
   "  } catch(err) {\n" +
   "    window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false, err:String(err)}));\n" +
   "  }\n" +
-  "})();\n" +
-  "";
+  "})();";
 /** Android 真源逐字节同源移植 (回读重构断言 + node --check 过闸)。 */
 export const CLASSIC_EAMS_FETCH_JS: string =
   "\n" +
@@ -1185,8 +1175,7 @@ export const CLASSIC_EAMS_FETCH_JS: string =
   "  } catch(err) {\n" +
   "    fail(String(err));\n" +
   "  }\n" +
-  "})();\n" +
-  "";
+  "})();";
 /** Android 真源逐字节同源移植 (回读重构断言 + node --check 过闸)。 */
 export const BJTU_FETCH_JS: string =
   "\n" +
@@ -1261,8 +1250,7 @@ export const BJTU_FETCH_JS: string =
   "  } catch(e) {\n" +
   "    err(String(e && e.message ? e.message : e));\n" +
   "  }\n" +
-  "})();\n" +
-  "";
+  "})();";
 
 /** Android JwWebViewLoginScreen.kt SEU 分支内联替换块 — 逐字节同源移植。 */
 export const SEU_WISEDU_PATCH: string =

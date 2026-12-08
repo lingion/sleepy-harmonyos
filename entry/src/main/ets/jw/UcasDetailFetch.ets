@@ -117,7 +117,7 @@ export class UcasDetailFetch {
         connectTimeout: UcasDetailFetch.CONNECT_TIMEOUT_MS,
         readTimeout: UcasDetailFetch.READ_TIMEOUT_MS,
         header: header,
-        expectDataType: http.ExpectDataType.ARRAY_BUFFER,
+        expectDataType: http.HttpDataType.ARRAY_BUFFER,
       };
       const response: http.HttpResponse = await client.request(url, options);
       const code: number = response.responseCode;

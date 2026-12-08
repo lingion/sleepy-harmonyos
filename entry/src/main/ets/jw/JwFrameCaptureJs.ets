@@ -45,5 +45,4 @@ export const CAPTURE_FRAMES_JS: string =
   "  var out = [];\n" +
   "  walk(window, 0, [], out);\n" +
   "  return JSON.stringify({ok:true, url:location.href, depth:maxDepth, frames:out});\n" +
-  "})\n" +
-  "";
+  "})";

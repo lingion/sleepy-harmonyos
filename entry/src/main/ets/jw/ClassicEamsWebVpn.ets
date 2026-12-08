@@ -186,11 +186,24 @@ export class ClassicEamsWebVpn {
   private static hostOf(value: string): string | null {
     try {
       const parsed: url.URL = url.URL.parseURL(value);
-      const scheme: string = parsed.scheme === undefined ? '' : parsed.scheme.toLowerCase();
+      const serialized: string = parsed.toString();
+      const separator: number = serialized.indexOf('://');
+      const scheme: string = separator >= 0 ? serialized.substring(0, separator).toLowerCase() : '';
       if (scheme !== 'http' && scheme !== 'https') {
         return null;
       }
-      const host: string = parsed.host === undefined ? '' : parsed.host;
+      const remainder: string = serialized.substring(separator + 3);
+      const authority: string = remainder.split('/')[0].split('?')[0].split('#')[0];
+      const hostPort: string = authority.split('@').length > 1
+        ? authority.substring(authority.lastIndexOf('@') + 1) : authority;
+      let host: string = hostPort;
+      if (hostPort.startsWith('[')) {
+        const closing: number = hostPort.indexOf(']');
+        host = closing >= 0 ? hostPort.substring(0, closing + 1) : hostPort;
+      } else {
+        const colon: number = hostPort.indexOf(':');
+        host = colon >= 0 ? hostPort.substring(0, colon) : hostPort;
+      }
       return host.length > 0 ? host.toLowerCase() : null;
     } catch (e) {
       return null;

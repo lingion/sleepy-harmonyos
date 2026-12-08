@@ -234,5 +234,4 @@ export const ZF_NEW_FETCH_JS: string =
   "  } catch(err) {\n" +
   "    fail('FORMAT_ERROR', String(err));\n" +
   "  }\n" +
-  "})();\n" +
-  "";
+  "})();";

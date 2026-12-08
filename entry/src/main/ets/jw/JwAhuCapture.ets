@@ -224,5 +224,4 @@ export const FETCH_JS: string =
   "      finish({ok:true, data:text, periods:[]});\n" +
   "    }).catch(function(error) { finish({ok:false, err:String(error)}); });\n" +
   "  } catch (error) { finish({ok:false, err:String(error)}); }\n" +
-  "})();\n" +
-  "";
+  "})();";

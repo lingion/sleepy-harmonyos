@@ -24,8 +24,7 @@ export const LIVE_HTML_JS: string =
   "    } else saved[i].setAttribute('value', String(live[i].value || ''));\n" +
   "  }\n" +
   "  return root.outerHTML;\n" +
-  "})()\n" +
-  "";
+  "})()";
 
 /** Android @kit.NetworkKit 原生 HTTP 等价 (JwThuSemesterCapture.kt capture)。 */
 

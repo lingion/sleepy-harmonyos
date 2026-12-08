@@ -44,7 +44,7 @@ import { JwGlietParser } from './JwGlietParser';
 import { JwGzhuyjsParser } from './JwGzhuyjsParser';
 import { JwHbmzuParser } from './JwHbmzuParser';
 import { JwHitParser } from './JwHitParser';
-import { JwHniuparser } from './JwHniuparser';
+import { JwHniuparser } from './JwHniuParser';
 import { JwHnustParser } from './JwHnustParser';
 import { JwHomeParser } from './JwHomeParser';
 import { JwHustParser } from './JwHustParser';
@@ -76,7 +76,9 @@ import { JwQzIeasParser } from './JwQzIeasParser';
 import { JwQzParser } from './JwQzParser';
 import { JwQzSchoolParser } from './JwQzSchoolParser';
 import { JwQzUstbParser } from './JwQzUstbParser';
-import { JwQzWithNodeParser } from './JwQzWithNodeParser';
+import { JwQzWithNodeParser, qzModernFeatures } from './JwQzWithNodeParser';
+import { parseHtml, SimpleHtmlElement } from './SimpleHtml';
+import { attr, selectAll } from './JwExplicitScheduleBounds';
 import { JwRucParser } from './JwRucParser';
 import { JwScauParser } from './JwScauParser';
 import { JwSchoolGridParser } from './JwSchoolGridParser';
@@ -617,12 +619,18 @@ export class JwParserRegistry {
       } catch (e) {
         // ArkTS 的 Object 上没有 .message, 先收窄成 Error 再取;
         // 非 Error 的抛出物退回 String(err)。
+        // 对齐 Android selectBest: 首个 attempt 异常优先; 否则缺 #kbtable 标记; 否则 "Error: msg"(截 60)。
+        // Harmony 的 QZ 解析器以 Error 文案携带 NO_TABLE_CONTAINER_MARKER (非 JwParseException), 两路都识别。
         const err: Error = e as Error;
-        if (err instanceof JwParseException) {
-          const first: ParserAttempt | undefined = err.attempts.length > 0 ? err.attempts[0] : undefined;
-          exception = first !== undefined ? first.exception : (err.message ?? '');
+        const msg: string = err.message ?? String(err);
+        const first: ParserAttempt | undefined = (err instanceof JwParseException && err.attempts.length > 0)
+          ? err.attempts[0] : undefined;
+        if (first !== undefined && first.exception.length > 0) {
+          exception = first.exception;
+        } else if (msg.includes('#kbtable') || msg.includes('NO_TABLE_CONTAINER_MARKER')) {
+          exception = 'NO_TABLE_CONTAINER_MARKER';
         } else {
-          exception = err.message ?? String(err);
+          exception = 'Error: ' + msg.slice(0, 60);
         }
       }
       let features: string[] = [];
@@ -672,7 +680,7 @@ export class JwParserRegistry {
       if (r.result.length === 0 || r.attempt.confidence < 80) {
         continue;
       }
-      if (best === null || JwParserRegistry.betterThan(r, best, true)) {
+      if (best === null || JwParserRegistry.compareByConfidence(best, r) < 0) {
         best = r;
       }
     }
@@ -684,30 +692,40 @@ export class JwParserRegistry {
       if (r.result.length === 0) {
         continue;
       }
-      if (fallback === null || JwParserRegistry.betterThan(r, fallback, false)) {
+      if (fallback === null || JwParserRegistry.compareByCount(fallback, r) < 0) {
         fallback = r;
       }
     }
     return fallback !== null ? fallback.result : [];
   }
 
-  /** 比较两个候选行；byConfidence=true 时按 confidence 优先，否则按课程数优先 */
-  private static betterThan(a: RegistryRow, b: RegistryRow, byConfidence: boolean): boolean {
-    const pa: number = JwParserRegistry.TYPE_PRIORITY.get(a.type) ?? 999;
-    const pb: number = JwParserRegistry.TYPE_PRIORITY.get(b.type) ?? 999;
-    if (byConfidence) {
-      if (a.attempt.confidence !== b.attempt.confidence) {
-        return a.attempt.confidence > b.attempt.confidence;
-      }
-      return pa < pb;
+  /**
+   * 对齐 Android maxWithOrNull(compareBy{confidence}.thenBy{priority})：
+   * 返回值 < 0 表示 b 严格优于 a；同分时 Android 取协议优先级数值更大者。
+   */
+  private static compareByConfidence(a: RegistryRow, b: RegistryRow): number {
+    if (a.attempt.confidence !== b.attempt.confidence) {
+      return a.attempt.confidence - b.attempt.confidence;
     }
+    return JwParserRegistry.priorityOf(a) - JwParserRegistry.priorityOf(b);
+  }
+
+  /**
+   * 对齐 Android maxWithOrNull(compareBy{size}.thenByDescending{confidence}.thenBy{priority})：
+   * 课程数优先；同数时置信度取较小者（thenByDescending 的反向语义）；再同分时取优先级数值更大者。
+   */
+  private static compareByCount(a: RegistryRow, b: RegistryRow): number {
     if (a.result.length !== b.result.length) {
-      return a.result.length > b.result.length;
+      return a.result.length - b.result.length;
     }
     if (a.attempt.confidence !== b.attempt.confidence) {
-      return a.attempt.confidence > b.attempt.confidence;
+      return b.attempt.confidence - a.attempt.confidence;
     }
-    return pa < pb;
+    return JwParserRegistry.priorityOf(a) - JwParserRegistry.priorityOf(b);
+  }
+
+  private static priorityOf(r: RegistryRow): number {
+    return JwParserRegistry.TYPE_PRIORITY.get(r.type) ?? 999;
   }
 
   /**
@@ -716,20 +734,26 @@ export class JwParserRegistry {
    *   - qz-2017-element-table: .el-table__header 里有七个星期且 .cell[style] 居中。
    */
   static isModernQzHtml(html: string): boolean {
-    if (html.includes('qz-tooltipContent-title') || html.includes('qz-toolitiplists')) {
+    const doc: SimpleHtmlElement = parseHtml(html);
+    if (qzModernFeatures(doc).length > 0) {
       return true;
     }
-    if (!html.includes('el-table__header')) {
-      return false;
-    }
-    const weekChars: string[] = ['一', '二', '三', '四', '五', '六', '日'];
-    let found: number = 0;
-    for (const ch of weekChars) {
-      if (html.includes('星期' + ch)) {
-        found++;
+    const titles: Set<string> = new Set<string>(
+      ['老师', '教师', '教室', '上课地点', '周次', '节次', '周次(节次)', '选课人数']);
+    const selectors: string[] = [
+      'table#kbtable .kbcontent [title]',
+      'table#kbtable .kbcontent1 [title]',
+      'table#timetable .kbcontent [title]',
+      'table#timetable .kbcontent1 [title]',
+    ];
+    for (const selector of selectors) {
+      for (const el of selectAll(doc, selector)) {
+        if (titles.has(attr(el, 'title'))) {
+          return true;
+        }
       }
     }
-    return found === 7 && html.includes('el-table__body');
+    return false;
   }
 
   /**

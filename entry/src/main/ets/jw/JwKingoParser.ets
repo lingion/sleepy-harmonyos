@@ -1358,9 +1358,19 @@ export class WakeUpCompat {
       }
       const weekPattern: RegExp = /^([0-9]+)(?:[-~至]([0-9]+))?周?(?:[\(（]([单双])[）\)]|([单双])周?)?$/;
       const weeks: WeekTriple[] = [];
-      const rawWeeks: string[] = weeksText.split(/[,，;；]/);
+      const rawWeeks: string[] = weeksText.split(/[,，;；]/).map((raw: string): string => raw.replace(/\s/g, ''));
+      // 新青果 kbDiv 教学安排的单双周尾标常写在逗号列表末尾 (如 "3-4,8-11,13-18双周"):
+      // 整串仅有一个单/双且位于末段时, 传播到所有段 (对齐 Android JwWakeUpCompat #508)。
+      let trailingParity: string = '';
+      if (weeksText.split('单').length - 1 + weeksText.split('双').length - 1 === 1 && rawWeeks.length > 0) {
+        const lastMatch: RegExpExecArray | null = weekPattern.exec(rawWeeks[rawWeeks.length - 1]);
+        if (lastMatch !== null) {
+          const lastParity: string = lastMatch[3].length > 0 ? lastMatch[3] : lastMatch[4];
+          trailingParity = lastParity ? lastParity : '';
+        }
+      }
       for (const raw of rawWeeks) {
-        const match: RegExpExecArray | null = weekPattern.exec(raw.replace(/\s/g, ''));
+        const match: RegExpExecArray | null = weekPattern.exec(raw);
         if (match === null) {
           return [];
         }
@@ -1376,11 +1386,23 @@ export class WakeUpCompat {
           return [];
         }
         const parity: string = match[3].length > 0 ? match[3] : match[4];
+        const effectiveParity: string = parity ? parity : trailingParity;
         let type: number = 0;
-        if (parity === '单') {
+        if (effectiveParity === '单') {
           type = 1;
-        } else if (parity === '双') {
+        } else if (effectiveParity === '双') {
           type = 2;
+        }
+        // 过滤掉在单双约束下无匹配周次的空段 (对齐 Android mapNotNull 语义)。
+        let hasMatchingWeek: boolean = false;
+        for (let value = first; value <= last; value++) {
+          if (type === 0 || value % 2 === type % 2) {
+            hasMatchingWeek = true;
+            break;
+          }
+        }
+        if (!hasMatchingWeek) {
+          continue;
         }
         weeks.push({ first: first, second: last, third: type });
       }
@@ -1735,6 +1757,41 @@ export class WakeUpCompat {
     errors.push('chain2 thead: no valid course row');
 
     const kbDiv: JwCourseRecord[] = [];
+    const kbDivCellLines = (cell: SimpleHtmlElement): string[] => {
+      const raw: string = cell.html();
+      if (raw.trim().length === 0) {
+        return [trimmedText(cell)].filter((line: string): boolean => line.length > 0);
+      }
+      const withBreaks: string = raw
+        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+        .replace(/<(br|hr)\b[^>]*>/gi, '\n')
+        .replace(/<\/?(div|p|li)\b[^>]*>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/gi, "'");
+      return withBreaks.split('\n').map((line: string): string => line.trim())
+        .filter((line: string): boolean => line.length > 0);
+    };
+    const addKbDivEntry = (name: string, detail: string, day: number, section: number): void => {
+      const parts: string[] = [];
+      for (const part of detail.split(/\s+/)) {
+        if (part.trim().length > 0) {
+          parts.push(part);
+        }
+      }
+      if (name.trim().length === 0 || parts.length === 0) {
+        return;
+      }
+      const room: string = parts.length > 1 ? parts[parts.length - 1] : '';
+      for (const course of emit(name, '', room, day, section.toString(), parts[0])) {
+        kbDiv.push(course);
+      }
+    };
     for (const doc of documents) {
       const tables: SimpleHtmlElement[] = selectAll(doc, '#kbDiv');
       for (const table of tables) {
@@ -1743,30 +1800,30 @@ export class WakeUpCompat {
           continue;
         }
         const body: SimpleHtmlElement = bodies[bodies.length - 1];
-        const rows: SimpleHtmlElement[] = selectAll(body, 'tr');
+        const rows: SimpleHtmlElement[] = selectAll(body, 'tr').filter((row: SimpleHtmlElement): boolean =>
+          selectAll(row, 'th').length === 0 && !trimmedText(row).includes('星期一'));
         for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
           const allCells: SimpleHtmlElement[] = selectAll(rows[rowIndex], 'td');
           const cells: SimpleHtmlElement[] = allCells.slice(Math.max(0, allCells.length - 7));
           for (let dayIndex = 0; dayIndex < cells.length; dayIndex++) {
-            const text: string = trimmedText(cells[dayIndex]);
-            const name: string = text.substring(0, text.lastIndexOf('(')).trim();
-            let detail: string = '';
-            const open: number = text.lastIndexOf('(');
-            if (open >= 0) {
-              detail = text.substring(open + 1).split(')')[0];
-            }
-            const parts: string[] = [];
-            for (const part of detail.split(/\s+/)) {
-              if (part.trim().length > 0) {
-                parts.push(part);
+            for (const line of kbDivCellLines(cells[dayIndex])) {
+              const entryPattern: RegExp = new RegExp('(.+?)[(（](\\d[^()（）]*)[)）](?!\\s*[(（]\\d)', 'g');
+              const entries: string[][] = [];
+              let entry: RegExpExecArray | null = entryPattern.exec(line);
+              while (entry !== null) {
+                entries.push([entry[1].trim(), entry[2].trim()]);
+                entry = entryPattern.exec(line);
               }
-            }
-            if (name.trim().length === 0 || parts.length === 0) {
-              continue;
-            }
-            const room: string = parts.length > 1 ? parts[parts.length - 1] : '';
-            for (const course of emit(name, '', room, dayIndex + 1, (rowIndex + 1).toString(), parts[0])) {
-              kbDiv.push(course);
+              if (entries.length > 0) {
+                for (const pair of entries) {
+                  addKbDivEntry(pair[0], pair[1], dayIndex + 1, rowIndex + 1);
+                }
+              } else {
+                const open: number = line.lastIndexOf('(');
+                const name: string = (open >= 0 ? line.substring(0, open) : line).trim();
+                const detail: string = open >= 0 ? line.substring(open + 1).split(')')[0] : '';
+                addKbDivEntry(name, detail, dayIndex + 1, rowIndex + 1);
+              }
             }
           }
         }

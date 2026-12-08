@@ -184,6 +184,9 @@ export class JwImportViewModel {
    * Missing status preserves historical entries; unknown status fails closed.
    */
   static parseSchoolsJson(text: string): JwSchoolInfo[] {
+    if (text.trim().length === 0) {
+      return [];
+    }
     const arr: SchoolJsonRecord[] = JSON.parse(text) as SchoolJsonRecord[];
     const list: JwSchoolInfo[] = [];
     for (const obj of arr) {
