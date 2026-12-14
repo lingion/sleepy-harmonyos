@@ -4,14 +4,14 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const androidRoot = process.env.SLEEPY_ANDROID_ROOT || '/Users/lingion_k/sleepy';
-const androidRevision = process.env.SLEEPY_ANDROID_REVISION || execFileSync('git', ['-C', androidRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+const androidRevision = process.env.SLEEPY_ANDROID_REVISION || execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const androidNavHost = execFileSync('git', ['-C', androidRoot, 'show', `${androidRevision}:app/src/main/java/com/lingion/sleepy/ui/nav/SleepyNavHost.kt`], { encoding: 'utf8' });
 const manifest = JSON.parse(fs.readFileSync('entry/src/main/resources/base/profile/main_pages.json', 'utf8'));
 
 const routeFiles = new Map([
   ['Main', 'pages/MainPage.ets'],
   ['AddTable', 'pages/imports/AddTablePage.ets'],
-  ['AddCourseEntry', 'pages/imports/JwImportPage.ets'],
+  ['AddCourseEntry', 'pages/imports/AddTablePage.ets'],
   ['AddCourse', 'pages/AddCoursePage.ets'],
   ['AllTables', 'pages/AllTablesPage.ets'],
   ['CourseList', 'pages/CourseListPage.ets'],

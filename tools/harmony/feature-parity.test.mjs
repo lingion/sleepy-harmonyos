@@ -7,7 +7,7 @@ import ts from 'typescript';
 import { execFileSync } from 'node:child_process';
 
 const androidRoot = '/Users/lingion_k/sleepy';
-const baseline = process.env.SLEEPY_ANDROID_REVISION || execFileSync('git', ['-C', androidRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+const baseline = process.env.SLEEPY_ANDROID_REVISION || execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const androidSource = relative => execFileSync('git', ['-C', androidRoot, 'show', `${baseline}:${relative}`], { encoding: 'utf8' });
 const source = relative => fs.readFileSync(`entry/src/main/ets/${relative}`, 'utf8');
 function load(relative, imports = {}) {

@@ -7,7 +7,7 @@ import ts from 'typescript';
 
 const root = process.cwd();
 const androidRoot = process.env.SLEEPY_ANDROID_ROOT || '/Users/lingion_k/sleepy';
-const revision = process.env.SLEEPY_ANDROID_REVISION || execFileSync('git', ['-C', androidRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+const revision = execFileSync('git', ['-C', androidRoot, 'rev-parse', process.env.SLEEPY_ANDROID_REVISION || 'github/main'], { encoding: 'utf8' }).trim();
 const source = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const android = relative => execFileSync('git', ['-C', androidRoot, 'show', `${revision}:app/src/main/${relative}`], {
   encoding: 'utf8', maxBuffer: 16 * 1024 * 1024
@@ -54,8 +54,18 @@ assert.equal(deliveries[0].captureId, 'capture-1');
 
 const { widgetVariantByKey, widgetFormNameForKey } = load('entry/src/main/ets/widgets/WidgetVariants.ets');
 const forms = JSON.parse(source('entry/src/main/resources/base/profile/form_config.json')).forms;
+const settingsLayoutAndroid = android('java/com/lingion/sleepy/ui/component/SettingsLayout.kt');
+const settingsCardsAndroid = android('java/com/lingion/sleepy/ui/component/SettingsCards.kt');
+assert.ok(settingsLayoutAndroid.includes('LocalMaterialOptionRowInset provides SettingsLayout.cardInset'));
+assert.ok(settingsCardsAndroid.includes('.padding(horizontal = LocalMaterialOptionRowInset.current, vertical = 8.dp)'));
+const settingsLayoutHarmony = source('entry/src/main/ets/components/SettingsLayout.ets');
+const settingsCardsHarmony = source('entry/src/main/ets/components/SettingsCards.ets');
+assert.ok(settingsLayoutHarmony.includes("@Provide({allowOverride: 'settingsMaterialOptionRowInset'}) materialOptionRowInset: number = SettingsLayout.cardInset"));
+assert.ok(settingsCardsHarmony.includes("@Consume('settingsMaterialOptionRowInset') materialOptionRowInset: number = 0"));
+assert.ok(settingsCardsHarmony.includes('.padding({ left: this.materialOptionRowInset, right: this.materialOptionRowInset, top: SettingsLayout.toggleRowVerticalPadding, bottom: SettingsLayout.toggleRowVerticalPadding })'));
 const variants = [...android('java/com/lingion/sleepy/widget/WidgetVariantInfo.kt')
-  .matchAll(/WidgetVariantInfo\(\w+::class.java,\s+R.string.(\w+),\s+R.drawable.(\w+)/g)];
+  .matchAll(/WidgetVariantInfo\(\w+::class.java,\s+R.string.(\w+),\s+R.drawable.(\w+),\s*(\w+),\s*(\w+)\)/g)];
+const androidDimensions = { S_W: 110, S_H: 110, M_W: 300, M_H: 160, L_W: 300, L_H: 250 };
 assert.equal(forms.length, variants.length);
 for (const [index, form] of forms.entries()) {
   const dimension = form.defaultDimension === '2*2' ? '22' : form.defaultDimension === '2*4' ? '42' : '44';
@@ -63,12 +73,42 @@ for (const [index, form] of forms.entries()) {
   assert.notEqual(variant.key, '', form.name);
   assert.equal(widgetFormNameForKey(variant.key), form.name);
   assert.equal(variant.labelKey, variants[index][1]);
+  assert.deepEqual(form.supportDimensions, [form.defaultDimension], form.name);
+  assert.equal(form.description, `$string:${variants[index][1]}`, form.name);
+  // Android receiver android:label 与 appwidget-provider android:description 同键 —
+  // 鸿蒙 displayName(卡片名) / description(卡片说明) 必须都指向该键
+  assert.equal(form.displayName, `$string:${variants[index][1]}`, form.name);
+  assert.equal(form.uiSyntax, 'arkts', form.name);
+  // ArkTS 静态卡: Android 侧全部走 RemoteViews 一次性渲染, 无 JS 动态卡语义
+  assert.equal(form.isDynamic, false, form.name);
+  assert.equal(form.updateEnabled, true, form.name);
+  assert.equal(form.updateDuration, 1, form.name);
+  // Android updatePeriodMillis=0 + WorkManager 15min 兜底 → 鸿蒙只用 updateDuration,
+  // 不得声明 scheduledUpdateTime(同时配置时系统改按固定时刻刷新, 压掉周期刷新)
+  assert.equal(form.scheduledUpdateTime, undefined, form.name);
+  assert.equal(form.multiScheduledUpdateTime, undefined, form.name);
+  // android:previewImage 逐一对应 — 卡片库预览图与 Android 同名同尺寸
+  assert.deepEqual(form.previewImages, [`$media:${variants[index][2]}`], form.name);
   assert.ok(fs.existsSync(path.join(root, 'entry/src/main', form.src)));
   assert.ok(fs.existsSync(path.join(root, 'entry/src/main/resources/base/media', `${variants[index][2]}.png`)));
+}
+const gallery = source('entry/src/main/ets/pages/WidgetGalleryPage.ets');
+for (const [index, variant] of variants.entries()) {
+  const expected = `new GalleryVariant('${widgetVariantByKey(forms[index].name, forms[index].defaultDimension === '2*2' ? '22' : forms[index].defaultDimension === '2*4' ? '42' : '44').key}', $r('app.string.${variant[1]}'), $r('app.media.${variant[2]}'), ${androidDimensions[variant[3]]}, ${androidDimensions[variant[4]]})`;
+  assert.ok(gallery.includes(expected), `gallery size or preview drift: ${variant[1]}`);
 }
 const edit = source('entry/src/main/ets/pages/WidgetEditPage.ets');
 assert.ok(edit.includes("this.BindingRow($r('app.string.widget_edit_default_label'), null)"));
 assert.ok(edit.includes('this.BindingRow(table.name, table.id'));
+assert.ok(edit.includes("this.formName === 'WeekListSmallWidgetCard' || this.formName === 'WeekViewSmallWidgetCard'"));
+assert.ok(edit.includes("this.formName === 'WeekGridWideWidgetCard' || this.formName === 'WeekGridWideHWidgetCard'"));
+assert.ok(edit.includes("if (this.formName === 'WeekGridWideHWidgetCard')"));
+assert.ok(edit.includes('if (!this.isGridFamily())'));
+const scheduleWidget = source('entry/src/main/ets/widgets/ScheduleWidget.ets');
+assert.ok(scheduleWidget.includes('removeWidgetInstancePrefs(this.context, formId)'));
+assert.ok(scheduleWidget.includes('removeTodayNav(this.context, formId)'));
+assert.ok(scheduleWidget.includes('payload.showDate = AppPrefs.isShowDate(context) ? 1 : 0'));
+assert.ok(scheduleWidget.includes('payload.todayRowsJson = JSON.stringify(todayRows)'));
 // Android 现势 WidgetEditScheduleSection 用共享 DisplayModeOption：选中主色文字 + Check 20
 const opt = source('entry/src/main/ets/components/SettingsCards.ets');
 assert.ok(opt.includes('export struct DisplayModeOption'));

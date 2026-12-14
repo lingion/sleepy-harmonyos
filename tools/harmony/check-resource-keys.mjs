@@ -9,19 +9,42 @@ import path from 'node:path';
 
 const LOCALES = ['base', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP'];
 const ROOT = 'entry/src/main';
-const names = {};
+const names = { string: {}, strarray: {}, plural: {} };
+const preProblems = [];
 for (const locale of LOCALES) {
-  const file = `${ROOT}/resources/${locale}/element/string.json`;
-  names[locale] = new Set(JSON.parse(fs.readFileSync(file, 'utf8')).string.map(x => x.name));
+  for (const type of ['string', 'strarray', 'plural']) {
+    const file = `${ROOT}/resources/${locale}/element/${type}.json`;
+    const items = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8'))[type] : [];
+    names[type][locale] = new Set(items.map(x => x.name));
+    if (type === 'plural') {
+      // restool 硬要求: 复数键必须含 'other' 档, 数量档不得重复
+      for (const item of items) {
+        const quantities = item.value.map(entry => entry.quantity);
+        if (quantities.includes('other') === false) preProblems.push(`${file}: ${item.name} lacks 'other'`);
+        if (new Set(quantities).size !== quantities.length) preProblems.push(`${file}: ${item.name} duplicate quantity`);
+      }
+    }
+  }
 }
 
 function auditResourceRefs(out, text, file, seen) {
-  for (const match of text.matchAll(/\$r\('app\.string\.([A-Za-z0-9_]+)'/g)) {
+  for (const match of text.matchAll(/\$r\('app\.plural\.([A-Za-z0-9_]+)'/g)) {
     const key = match[1];
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const missing = LOCALES.filter(locale => !names[locale].has(key));
-    if (missing.length > 0) out.push(`${file}: '$r(' app.string.${key}') missing in ${missing.join(',')}`);
+    const identity = `plural.${key}`;
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    const missing = LOCALES.filter(locale => !names.plural[locale].has(key));
+    if (missing.length > 0) out.push(`${file}: app.plural.${key} missing in ${missing.join(',')}`);
+  }
+  for (const type of ['string', 'strarray']) {
+    for (const match of text.matchAll(new RegExp(`\\$r\\('app\\.${type}\\.([A-Za-z0-9_]+)'`, 'g'))) {
+      const key = match[1];
+      const identity = `${type}.${key}`;
+      if (seen.has(identity)) continue;
+      seen.add(identity);
+      const missing = LOCALES.filter(locale => !names[type][locale].has(key));
+      if (missing.length > 0) out.push(`${file}: app.${type}.${key} missing in ${missing.join(',')}`);
+    }
   }
 }
 
@@ -36,7 +59,7 @@ function walk(dir, out) {
 
 const literal = /getString(?:ByName)?Sync\(\s*'([A-Za-z0-9_]+)'\s*([+,)])/g;
 const callLiteral = /(?:reliabilityText|getString(?:ByName)?Sync)\(\s*'([A-Za-z0-9_]+)'/g;
-const problems = [];
+const problems = [...preProblems];
 let checked = 0;
 for (const file of walk(`${ROOT}/ets`, [])) {
   const text = fs.readFileSync(file, 'utf8');
@@ -47,10 +70,10 @@ for (const file of walk(`${ROOT}/ets`, [])) {
     if (seen.has(key)) continue;
     seen.add(key);
     checked++;
-    const missing = LOCALES.filter(locale => !names[locale].has(key));
+    const missing = LOCALES.filter(locale => !names.string[locale].has(key));
     if (missing.length === 0) continue;
     // 动态拼接键（如 'day_short_' + n）：只要该前缀能覆盖到实际存在的键即视为可解析
-    if (match[2] === '+' && LOCALES.every(locale => [...names[locale]].some(name => name.startsWith(key)))) continue;
+    if (match[2] === '+' && LOCALES.every(locale => [...names.string[locale]].some(name => name.startsWith(key)))) continue;
     problems.push(`${file}: '${key}' missing in ${missing.join(',')}`);
   }
 }

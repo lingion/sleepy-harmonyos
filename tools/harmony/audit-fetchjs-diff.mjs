@@ -1,9 +1,14 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const androidRoot = '/Users/lingion_k/sleepy/app/src/main/java/com/lingion/sleepy';
-const harmonyRoot = '/Users/lingion_k/Desktop/harmonyos/Sleepy/entry/src/main/ets';
+const androidRoot = process.env.SLEEPY_ANDROID_ROOT || '/Users/lingion_k/sleepy';
+const revision = execFileSync('git', ['-C', androidRoot, 'rev-parse', process.env.SLEEPY_ANDROID_REVISION || 'github/main'], { encoding: 'utf8' }).trim();
+const harmonyRoot = fileURLToPath(new URL('../../entry/src/main/ets', import.meta.url));
+const androidSource = file => execFileSync('git', ['-C', androidRoot, 'show',
+  `${revision}:app/src/main/java/com/lingion/sleepy/ui/screen/imports/${file}.kt`], { encoding: 'utf8' });
 
 function kotlinRaw(text, name) {
   const marker = new RegExp(`const val ${name} =\\s*"""`);
@@ -62,7 +67,7 @@ function tsConst(relative, name) {
   return sandbox.__value;
 }
 
-const loginKt = fs.readFileSync(`${androidRoot}/ui/screen/imports/JwWebViewLoginScreen.kt`, 'utf8');
+const loginKt = androidSource('JwWebViewLoginScreen');
 const pairs = [];
 for (const name of ['WISEDU_FETCH_JS','NUIT_FETCH_JS','KUST_FETCH_JS','NEU_FETCH_JS','YETHAN_FETCH_JS','CQU_FETCH_JS','CHAOXING_FETCH_JS','QZ_APP_FETCH_JS','BOYA_PP_FETCH_JS','WHUT_FETCH_JS','EAMS5_FETCH_JS','CLASSIC_EAMS_FETCH_JS','BJTU_FETCH_JS']) {
   pairs.push([name, kotlinRaw(loginKt, name), tsConst('jw/JwLoginFetchJs.ets', name)]);
@@ -70,13 +75,13 @@ for (const name of ['WISEDU_FETCH_JS','NUIT_FETCH_JS','KUST_FETCH_JS','NEU_FETCH
 pairs.push(['CAPTURE_FRAMES_JS_TEMPLATE', kotlinRaw(loginKt, 'CAPTURE_FRAMES_JS_TEMPLATE'), tsConst('jw/JwFrameCaptureJs.ets', 'CAPTURE_FRAMES_JS')]);
 pairs.push(['DESKTOP_VIEWPORT_JS', kotlinRaw(loginKt, 'DESKTOP_VIEWPORT_JS'), tsConst('pages/imports/JwWebViewLoginScreen.ets', 'DESKTOP_VIEWPORT_JS')]);
 for (const [file, names] of [['JwCfNewFetchJs', ['CF_NEW_FETCH_JS']], ['JwZfNewFetchJs', ['ZF_NEW_FETCH_JS']]]) {
-  const kt = fs.readFileSync(`${androidRoot}/ui/screen/imports/${file}.kt`, 'utf8');
+  const kt = androidSource(file);
   for (const name of names) pairs.push([name, kotlinRaw(kt, name), tsConst(`jw/${file}.ets`, name)]);
 }
 {
-  const ahuKt = fs.readFileSync(`${androidRoot}/ui/screen/imports/JwAhuCapture.kt`, 'utf8');
+  const ahuKt = androidSource('JwAhuCapture');
   pairs.push(['AHU_FETCH_JS', kotlinRaw(ahuKt, 'FETCH_JS'), tsConst('jw/JwAhuCapture.ets', 'FETCH_JS')]);
-  const thuKt = fs.readFileSync(`${androidRoot}/ui/screen/imports/JwThuSemesterCapture.kt`, 'utf8');
+  const thuKt = androidSource('JwThuSemesterCapture');
   pairs.push(['LIVE_HTML_JS', kotlinRaw(thuKt, 'LIVE_HTML_JS'), tsConst('jw/JwThuSemesterCapture.ets', 'LIVE_HTML_JS')]);
   const seuInline = /"""(var selected = document\.querySelector\('#dqxnxq2'\);[\s\S]*?)"""/.exec(loginKt);
   pairs.push(['SEU_WISEDU_PATCH', seuInline ? seuInline[1] : null, tsConst('jw/JwLoginFetchJs.ets', 'SEU_WISEDU_PATCH')]);
@@ -98,5 +103,5 @@ for (const [name, android, harmony] of pairs) {
   console.log(`  A: ${JSON.stringify(android.slice(Math.max(0, index - 60), index + 80))}`);
   console.log(`  H: ${JSON.stringify(harmony.slice(Math.max(0, index - 60), index + 80))}`);
 }
-console.log(failures === 0 ? 'ALL FETCH JS TEMPLATES IDENTICAL' : `${failures} template diffs`);
+console.log(failures === 0 ? `ALL ${pairs.length} FETCH JS TEMPLATES IDENTICAL to Android ${revision.slice(0, 9)}` : `${failures} template diffs`);
 process.exitCode = failures === 0 ? 0 : 1;
