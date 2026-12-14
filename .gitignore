@@ -8,6 +8,7 @@
 **/build
 /.cxx
 *.p12
+*.p7b
 *.cer
 *.pem
 *.jks
@@ -22,3 +23,4 @@ entry/src/main/resources/rawfile/agconnect-services.json
 *.hap
 *.abc
 docs/android-parity-20261205/string-diff-current.json
+/.appanalyzer/
