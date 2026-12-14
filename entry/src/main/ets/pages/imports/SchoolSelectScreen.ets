@@ -23,8 +23,10 @@ import { SchoolLocationState, LOC_STATE_IDLE, LOC_STATE_LOCATING, LOC_STATE_READ
 import { recentJwSchoolKeys, resolveRecentJwSchools } from '../../jw/RecentJwSchoolsPrefs';
 import { SchoolSearchIndex } from '../../jw/SchoolSearchIndex';
 import { common, Want, abilityAccessCtrl, bundleManager, PermissionRequestResult, Permissions } from '@kit.AbilityKit';
-import { LightScheme, SleepyThemeContext, WakeUpColorScheme, SleepyTypography } from '../../theme/Theme';
+import { LightScheme, DarkScheme, WakeUpColorScheme, SleepyTypography, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes } from '../../theme/Theme';
+import { resolveThemeScheme } from '../../theme/ThemeResolver';
 import { SettingsLayout } from '../../components/SettingsLayout';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../../components/DockThemeSelector';
 
 // ─── URL 检测工具函数（完整保留 Kotlin looksLikeUrl / normalizeUrl）─────
 
@@ -100,6 +102,10 @@ function groupByLetter(schools: JwSchoolInfo[]): SchoolSection[] {
 @Component
 export struct SchoolSelectScreen {
   @Prop viewModel: JwImportViewModel = new JwImportViewModel();
+  @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
+  @StorageProp(STORAGE_KEY_THEME) themeKey: string = 'default';
+  /** 底栏主题 — 对齐 Android SettingsLayout.isGlasmioSettings 的双分支开关口径 */
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   onSchoolSelected: (school: JwSchoolInfo) => void = () => {};
   onBack: () => void = () => {};
   @State query: string = "";
@@ -241,13 +247,15 @@ export struct SchoolSelectScreen {
   // 注意：ArkTS 编译器会剥离 @Component struct 上的 get 访问器（编译产物中
   // 定义消失，调用点残留 → undefined 崩溃）。因此全部用普通方法替代。
   private safeColors(): WakeUpColorScheme {
-    const candidate = SleepyThemeContext.colors;
-    // Previewer 的主题上下文可能在页面首次渲染时尚未完成初始化。
-    // 不能让颜色对象为空导致整个导入页渲染崩溃。
-    if (candidate && typeof candidate.background === 'string' && typeof candidate.onSurface === 'string') {
-      return candidate;
+    try {
+      const candidate: WakeUpColorScheme = resolveThemeScheme(this.themeKey, this.isDark, null);
+      if (candidate && typeof candidate.background === 'string' && typeof candidate.onSurface === 'string') {
+        return candidate;
+      }
+    } catch (e) {
+      console.warn(`[SchoolSelect] theme lookup failed: ${e}`);
     }
-    return LightScheme;
+    return this.isDark ? DarkScheme : LightScheme;
   }
 
   // 完整保留 Kotlin filtered (remember(schools, query))
@@ -412,8 +420,8 @@ export struct SchoolSelectScreen {
           .width('100%')
           .height(56)
           .fontSize(16)
-          .backgroundColor(this.safeColors().surfaceContainerHigh)
-          .borderRadius(12)
+          .backgroundColor(this.safeColors().surfaceContainerHighest)
+          .borderRadius(SleepyShapes.medium)
           .padding({ left: 12, right: 12 })
           .fontColor(this.safeColors().onSurface)
           .placeholderColor(this.safeColors().onSurfaceVariant)
@@ -431,14 +439,14 @@ export struct SchoolSelectScreen {
 
       // ── 计数行（完整保留 Kotlin Row with school count）───────────
       Row() {
-        Text($r('app.string.jw_catalog_counts', this.schools.length,
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_catalog_counts').id, this.schools.length,
           this.schools.filter((s: JwSchoolInfo) => isSchoolSupported(s) && schoolCanImport(s, JwParserRegistry.supports(s.type))).length,
           this.schools.filter((s: JwSchoolInfo) => isSchoolUnverified(s)).length))
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .fontColor(this.safeColors().onSurfaceVariant)
 
         if (this.query.trim()) {
-          Text($r('app.string.school_match_count', this.filtered().length))
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.school_match_count').id, this.filtered().length))
             .fontSize(SleepyTypography.bodySmall.fontSize)
             .fontColor(this.safeColors().primary)
         }
@@ -703,11 +711,11 @@ export struct SchoolSelectScreen {
 
         // 完整保留 Kotlin protocolType 显示逻辑 + issue #25 域名命中分支
         if (matchedSchool !== null) {
-          Text($r('app.string.url_match_school', matchedSchool.name))
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.url_match_school').id, matchedSchool.name))
             .fontSize(SleepyTypography.labelSmall.fontSize)
             .fontColor(this.safeColors().primary)
         } else if (protocolType) {
-          Text($r('app.string.url_detected', JwProtocol.displayName(protocolType || "")))
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.url_detected').id, JwProtocol.displayName(protocolType || "")))
             .fontSize(SleepyTypography.labelSmall.fontSize)
             .fontColor(this.safeColors().primary)
         } else {
@@ -769,31 +777,60 @@ export struct SchoolSelectScreen {
     .margin({ top: 8, bottom: 8 })
   }
 
-  /** 定位卡状态文案(Android stringResource 分支, Kotlin:518-527 同构)。 */
+  /**
+   * 复数文案取值 — 对齐 Android pluralStringResource(R.plurals.X, count, varargs)。
+   * 走 SDK 的 getIntPluralStringByNameSync (API 18+, 本工程 API 21), 按当前语言 CLDR
+   * 规则选 one/other 形态; 任何异常回落 full 文案的普通字符串键, 保证不空。
+   */
+  private pluralText(key: string, count: number, city: string, countArg: number): ResourceStr {
+    try {
+      return getContext(this).resourceManager.getIntPluralStringByNameSync(key, count, city, countArg);
+    } catch (e) {
+      console.warn(`[SchoolSelect] plural ${key} unavailable: ${(e as Error).message}`);
+      return getContext(this).resourceManager.getStringSync($r('app.string.school_location_city').id, city, countArg);
+    }
+  }
+
+  /**
+   * 定位卡状态文案 — 对齐 Android SchoolSelectScreen.kt:701-710 非 Glasmio 分支。
+   * READY 态在 Android 是 R.plurals.school_location_city + pluralStringResource(count)，
+   * 英语/西语有 one/other 两条形态; 鸿蒙侧用 getIntPluralStringByNameSync (API 18+) 取同一条
+   * CLDR 复数形态, 参数顺序与 Android 一致 (city, count)。取不到时回落普通字符串键。
+   */
   private locationStatusText(): ResourceStr {
     const state: string = this.locationState.state;
     if (state === LOC_STATE_READY) {
-      return $r('app.string.school_location_city', this.locationState.city, this.recommendedSchools().length);
+      const count: number = this.recommendedSchools().length;
+      const key: string = this.dockTheme === DOCK_THEME_LIQUID_GLASS ?
+        'school_location_city_compact' : 'school_location_city';
+      return this.pluralText(key, count, this.locationState.city, count);
     }
     if (state === LOC_STATE_LOCATING) {
       return $r('app.string.school_location_loading');
     }
     if (state === LOC_STATE_PERMISSION_DENIED) {
-      return $r('app.string.school_location_denied');
+      return this.dockTheme === DOCK_THEME_LIQUID_GLASS ?
+        $r('app.string.school_location_denied_compact') : $r('app.string.school_location_denied');
     }
     if (state === LOC_STATE_ACCURACY_INSUFFICIENT) {
-      return $r('app.string.school_location_accuracy_insufficient');
+      return this.dockTheme === DOCK_THEME_LIQUID_GLASS ?
+        $r('app.string.school_location_accuracy_compact') :
+        $r('app.string.school_location_accuracy_insufficient');
     }
     if (state === LOC_STATE_LOCATION_DISABLED) {
-      return $r('app.string.school_location_disabled');
+      return this.dockTheme === DOCK_THEME_LIQUID_GLASS ?
+        $r('app.string.school_location_disabled_compact') : $r('app.string.school_location_disabled');
     }
     if (state === LOC_STATE_POSITION_UNAVAILABLE) {
-      return $r('app.string.school_location_no_fix');
+      return this.dockTheme === DOCK_THEME_LIQUID_GLASS ?
+        $r('app.string.school_location_no_fix_compact') : $r('app.string.school_location_no_fix');
     }
     if (state === LOC_STATE_UNAVAILABLE) {
-      return $r('app.string.school_location_unavailable');
+      return this.dockTheme === DOCK_THEME_LIQUID_GLASS ?
+        $r('app.string.school_location_unavailable_compact') : $r('app.string.school_location_unavailable');
     }
-    return $r('app.string.school_location_hint');
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS ?
+      $r('app.string.school_location_hint_compact') : $r('app.string.school_location_hint');
   }
 
   /** 定位按钮文案(Android Kotlin:537-542 同构)。 */

@@ -28,6 +28,9 @@ const JW_IMPORT_PAGE_URL: string = 'pages/imports/JwImportPage';
 @Entry
 @Component
 struct ExternalImportPage {
+  /** Android LocalSettingsRowsAlreadyInset 根默认 false (SettingsLayout.kt:59),
+   * SettingsGroupedContent @Provide true — SettingsListRow(Glasmio)/SettingsPreferenceEntry 消费 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
   /** 深色模式 — 导入弹窗要跟随全局主题 */
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   /** 读到的课表文本 — 交给 ImportSheet 后由它弹导入预览 */

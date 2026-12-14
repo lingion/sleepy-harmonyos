@@ -24,7 +24,7 @@ import { promptAction } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { common } from '@kit.AbilityKit';
 import { util, url } from '@kit.ArkTS';
-import { SleepyThemeContext, WakeUpColorScheme, SleepyTypography } from '../../theme/Theme';
+import { SleepyThemeContext, WakeUpColorScheme, SleepyTypography, SleepyShapes, STORAGE_KEY_IS_DARK } from '../../theme/Theme';
 import { SchoolEntry, JwSgAssetBridge, quoteJsString } from '../../jw/JwSgAssetBridge';
 import { JwSgAssetInteraction, SgDialogSnapshot, SG_KIND_PROMPT,
   SG_KIND_SELECTION } from '../../jw/JwSgAssetInteraction';
@@ -50,10 +50,28 @@ import { FrameCaptureStatus, FrameCaptureResult, FrameSnapshotList, FrameTravers
 import { LIVE_HTML_JS, JwThuSemesterCapture } from '../../jw/JwThuSemesterCapture';
 import { DIAGNOSTIC_NETWORK_INSTALL_JS } from '../../jw/JwDiagnosticJs';
 import { JwThuCapturePayload } from '../../jw/JwThuparser';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../../components/DockThemeSelector';
+import { withAlpha } from '../../utils/HolidayGrey';
 
 // Android JwWebViewLoginScreen.kt:93/96 — sg_asset 专用超时: 拾光适配脚本逐周
 // 请求可达 60s+, 20s 闸会误杀慢部署; 普通抓取保持 20s。
 const FETCH_TIMEOUT_MS: number = 20000;
+
+/**
+ * Android ConsoleMessage.MessageLevel.name (TIP/LOG/DEBUG/INFO/WARNING/ERROR) 对位。
+ * ArkWeb MessageLevel 枚举序: Debug=0/Error=1/Info=2/Log=3/Warn=4 (web.d.ts:365-470),
+ * String(枚举) 会落数字 — 排错包 console.txt 必须是 Android 同名级别文本。
+ */
+function consoleLevelName(level: number): string {
+  switch (level) {
+    case 0: return 'DEBUG';
+    case 1: return 'ERROR';
+    case 2: return 'INFO';
+    case 3: return 'LOG';
+    case 4: return 'WARNING';
+    default: return 'LOG';
+  }
+}
 const SG_ASSET_TIMEOUT_MS: number = 120000;
 const DIAGNOSTIC_RING_LIMIT: number = 500;
 const DIAGNOSTIC_SESSION_START_MS: number = 0;
@@ -177,9 +195,15 @@ export interface JwDiagnosticCollector {
   diagnosticSessionId(): string;
   exportConsoleText(): string;
   exportNetlogText(): string;
+  /** Android JwDiagnosticSession.exportJsNetwork — 页面 recorder 增量回调的 JSON 数组文本 */
+  exportJsNetworkText(): string;
   mainDocumentHtml(): string;
   currentCookies(): Promise<string>;
   evaluateJsForDiagnostics(js: string): Promise<string | null>;
+  /** 一次性 __sleepyDiagBridge.onReplayResult 桥 (网络重放/资源重取共用), 超时 ms。 */
+  evaluateReplayJs(js: string, timeoutMs: number): Promise<string | null>;
+  /** 下载元数据文本 (Android exportDownloads; ArkWeb 无实体字节, 头注释平台差异)。 */
+  exportDownloadsText(): string;
 }
 
 // ─── 主组件（子组件，被 JwImportPage 使用）─────────────
@@ -187,6 +211,9 @@ export interface JwDiagnosticCollector {
 @Component
 export struct JwWebViewLoginScreen {
   @Prop school: JwSchoolInfo;
+  /** Android LocalUiStyle == LiquidGlass 对位 (glasmioChromeEnabled: API31+ 且 LiquidGlass) */
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
+  @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   onHtmlCaptured: (html: string, school: JwSchoolInfo, periods: PeriodInfo[], termStartDate: string) => Promise<void> = () => {
     return Promise.resolve();
   };
@@ -195,6 +222,9 @@ export struct JwWebViewLoginScreen {
   onCaptureFailed: (message: string, summary: JwCaptureDiagnosticSummary | null) => void = () => {};
   registerDiagnosticCollector: (collector: JwDiagnosticCollector) => void = () => {};
   onDiagnosticResult: (result: FrameCaptureResult) => void = () => {};
+  /** Android onWebViewReady/onWebViewDisposed — 父页 dump 会话生命周期 */
+  onWebViewReady: () => void = () => {};
+  onWebViewDisposed: () => void = () => {};
   @State progress: number = 0;
   @State isWebReady: boolean = false;
   // 浮动玻璃控件拖拽状态 (Android JwGlassDragHostState 同构: 钳制在屏内, 松手驻留)
@@ -241,12 +271,20 @@ export struct JwWebViewLoginScreen {
   private budgetDeadline: number = 0;
   private budgetRemaining: number = 0;
   private budgetWaiting: boolean = false;
+  /** 下载元数据 ring (Android JwDiagnosticSession.downloads; 实体字节 ArkWeb 不可得) */
+  private diagnosticDownloadRows: string[] = [];
+  /** 页面 recorder 增量回调 ring (Android JwDiagnosticSession.jsNetwork; 新条目在头) */
+  private diagnosticJsNetworkRows: string[] = [];
+  /** 一次性重放桥回调 — evaluateReplayJs 挂起期间有效 */
+  private replayBridgeReply: ((json: string) => void) | null = null;
 
   aboutToAppear(): void {
     // 模拟器/预览器 ArkWeb 的 WebAttribute shim 缺 API-12 onSslErrorEvent（实测 crash）
     this.isEmulator = deviceInfo.productModel === 'emulator';
     this.resetDiagnosticSession();
     this.registerDiagnosticCollector(this);
+    // Android onWebViewReady(wv): 父页登记 dump 会话并清旧快照
+    this.onWebViewReady();
     this.currentUrl = this.school.url;
     this.webSourceUrl = this.school.url;
     this.urlDraft = this.school.url;
@@ -275,6 +313,24 @@ export struct JwWebViewLoginScreen {
           }
         }
       }, '__sleepyBridge', ['onWiseduResult', 'onSgInteraction', 'onSgInteractionAcknowledged']);
+      // Android DiagnosticReplayBridge (JwWebViewLoginScreen.kt:2588) —
+      // __sleepyDiagBridge.onReplayResult 一次性回传网络重放/资源重取 JSON。
+      this.webController.registerJavaScriptProxy({
+        onReplayResult: (json: string) => {
+          if (this.replayBridgeReply !== null) {
+            const reply = this.replayBridgeReply;
+            this.replayBridgeReply = null;
+            reply(json);
+          }
+        }
+      }, '__sleepyDiagBridge', ['onReplayResult']);
+      // Android DiagnosticNetworkBridge (JwWebViewLoginScreen.kt:994/2578-2589) —
+      // __sleepyNetworkBridge.onNetworkRecord 增量兼容钩子; 权威导出走 pull (SNAPSHOT_JS)。
+      this.webController.registerJavaScriptProxy({
+        onNetworkRecord: (json: string) => {
+          this.recordJsNetwork(json);
+        }
+      }, '__sleepyNetworkBridge', ['onNetworkRecord']);
     } catch (e) {
       console.error('[JwWebView] registerJavaScriptProxy failed: ' + e);
     }
@@ -323,9 +379,12 @@ export struct JwWebViewLoginScreen {
   aboutToDisappear(): void {
     // Android cancelCapture(dismissAdapter = true) + WebView 清理。
     this.cancelCapture();
+    this.onWebViewDisposed();
+    this.replayBridgeReply = null;
     try {
       this.webController.stop();
       this.webController.deleteJavaScriptRegister('__sleepyBridge');
+      this.webController.deleteJavaScriptRegister('__sleepyDiagBridge');
       this.webController.removeCache(false);
     } catch (e) {
       console.error('[JwWebView] cleanup failed: ' + e);
@@ -766,8 +825,8 @@ export struct JwWebViewLoginScreen {
     } else {
       const err = (obj['err'] as string) || "";
       this.cancelCapture();
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_failed',
-        err !== '' ? err : getContext(this).resourceManager.getStringSync($r('app.string.jw_page_not_loaded')))) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_failed').id,
+        err !== '' ? err : getContext(this).resourceManager.getStringSync($r('app.string.jw_page_not_loaded'))) });
     }
   }
 
@@ -1062,20 +1121,26 @@ export struct JwWebViewLoginScreen {
     });
   }
 
-  // 分级错误提示 — Android JwImportActivity.kt:1130-1148 onCaptureError 同构 (status→资源串映射)
-  // 分级错误提示 — Android JwImportActivity.kt:1130-1148 onCaptureError 同构 (status→资源串映射)
-  // 统一上抛父页面弹窗 (Android 错误统一 AlertDialog), 不再落 toast。
+  /**
+   * 分级错误提示 — 逐分支对齐 Android JwImportActivity.kt 的 onCaptureError
+   * (1256-1268 行 when(result.status)): 分支顺序 CROSS_DOMAIN → CONTAINER_EMPTY →
+   * IFRAME_NAV_PENDING → WRONG_PAGE → SESSION_EXPIRED → else jw_parse_empty。
+   * CONTAINER_EMPTY_AFTER_DELAY 同 Android 直取资源不吃 hint。WRONG_PAGE 用 Android
+   * ifBlank 同口径 (全空白视为空), 保证 #18 UCAS 动线指引优先。
+   * 统一上抛父页面弹窗 (Android 错误统一 AlertDialog), 不再落 toast。
+   */
   private onCaptureError(result: FrameCaptureResult, hint: string): void {
     const rm = getContext(this).resourceManager;
     let message: string = rm.getStringSync($r('app.string.jw_parse_empty'));
     if (result.status === FrameCaptureStatus.CROSS_DOMAIN_IFRAME_BLOCKED) {
-      message = rm.getStringSync($r('app.string.jw_err_cross_domain_iframe', hint));
+      message = rm.getStringSync($r('app.string.jw_err_cross_domain_iframe').id, hint);
     } else if (result.status === FrameCaptureStatus.CONTAINER_EMPTY_AFTER_DELAY) {
-      message = hint !== '' ? hint : rm.getStringSync($r('app.string.jw_err_container_empty_after_delay'));
+      // Android 该分支直取资源 (hint 不参与), 鸿蒙同口径
+      message = rm.getStringSync($r('app.string.jw_err_container_empty_after_delay'));
     } else if (result.status === FrameCaptureStatus.IFRAME_NAV_PENDING) {
       message = rm.getStringSync($r('app.string.jw_err_iframe_nav_pending'));
     } else if (result.status === FrameCaptureStatus.WRONG_PAGE) {
-      message = hint !== '' ? hint : rm.getStringSync($r('app.string.jw_err_wrong_page'));
+      message = hint.trim().length > 0 ? hint : rm.getStringSync($r('app.string.jw_err_wrong_page'));
     } else if (result.status === FrameCaptureStatus.SESSION_EXPIRED) {
       message = rm.getStringSync($r('app.string.jw_err_session_expired'));
     }
@@ -1105,6 +1170,8 @@ export struct JwWebViewLoginScreen {
   private resetDiagnosticSession(): void {
     this.diagnosticConsoleRows.splice(0, this.diagnosticConsoleRows.length);
     this.diagnosticRequestRows.splice(0, this.diagnosticRequestRows.length);
+    this.diagnosticDownloadRows.splice(0, this.diagnosticDownloadRows.length);
+    this.diagnosticJsNetworkRows.splice(0, this.diagnosticJsNetworkRows.length);
     this.diagnosticSessionStartMs = Date.now();
     const now: Date = new Date();
     this.diagnosticSessionState = `${now.getFullYear()}${this.pad2(now.getMonth() + 1)}${this.pad2(now.getDate())}` +
@@ -1119,28 +1186,62 @@ export struct JwWebViewLoginScreen {
     return this.diagnosticSessionState;
   }
 
-  exportConsoleText(): string {
-    let output: string = '';
-    const rows: JwDiagnosticConsoleRow[] = this.diagnosticConsoleRows;
-    for (let i: number = 0; i < rows.length; i++) {
-      output += `[${rows[i].elapsedMs}ms ${rows[i].level}] ${rows[i].message} (${rows[i].sourceId})\n`;
+  /** Android JwDiagnosticSession.recordJsNetwork (kt:171-175): 空白丢弃, 单条截 512KiB, ring 500 */
+  private recordJsNetwork(json: string): void {
+    if (json.trim().length === 0) { return; }
+    this.diagnosticJsNetworkRows.unshift(json.length > 512 * 1024 ? json.substring(0, 512 * 1024) : json);
+    if (this.diagnosticJsNetworkRows.length > DIAGNOSTIC_RING_LIMIT) {
+      this.diagnosticJsNetworkRows.splice(DIAGNOSTIC_RING_LIMIT,
+        this.diagnosticJsNetworkRows.length - DIAGNOSTIC_RING_LIMIT);
     }
-    return output;
+  }
+
+  /** Android exportJsNetwork (kt:177): 时间序 JSON 数组文本 (新条目在头, 反转后拼接) */
+  exportJsNetworkText(): string {
+    const ordered: string[] = this.diagnosticJsNetworkRows.slice().reverse();
+    return '[' + ordered.join(',') + ']';
+  }
+
+  exportConsoleText(): string {
+    // Android JwDiagnosticSession.exportConsole (kt:200-208) — 头三行 + 空行 + 时间序行
+    const rows: JwDiagnosticConsoleRow[] = this.diagnosticConsoleRows;
+    const lines: string[] = [];
+    lines.push('# Session: ' + this.diagnosticSessionState);
+    lines.push('# Total: ' + String(rows.length) + ' console messages');
+    lines.push('# Format: +offsetMs LEVEL sourceId:line:col  message');
+    lines.push('');
+    for (let i: number = 0; i < rows.length; i++) {
+      const source: string = rows[i].sourceId.length > 0 ? rows[i].sourceId : '-';
+      lines.push(`+${rows[i].elapsedMs}ms ${rows[i].level} ${source}: ${rows[i].message}`);
+    }
+    return lines.join('\n') + '\n';
   }
 
   exportNetlogText(): string {
-    let output: string = '';
+    // Android JwDiagnosticSession.exportNetlog (kt:180-198) — 头三行 + 空行 +
+    // "+offsetMs METHOD status mime [MAIN] [REDIRECT] url" + "  > " 请求头逐行。
+    // 平台差异: ArkWeb onInterceptRequest 只给请求侧, status 恒 -1 → "unknown",
+    // mime 空 → "-", 响应头不可得 (Android shouldInterceptRequest 的 response 参数)。
     const rows: JwDiagnosticRequestRow[] = this.diagnosticRequestRows;
+    const lines: string[] = [];
+    lines.push('# Session: ' + this.diagnosticSessionState);
+    lines.push('# Total: ' + String(rows.length) + ' requests');
+    lines.push('# Format: +offsetMs METHOD status mime [MAIN|sub] [REDIRECT] url');
+    lines.push('');
     for (let i: number = 0; i < rows.length; i++) {
       const row: JwDiagnosticRequestRow = rows[i];
-      output += `${row.elapsedMs}ms ${row.method} ${row.url} status=${row.status} mime=${row.mime} ` +
-        `redirect=${row.isRedirect} main=${row.isMainFrame}\n`;
+      let flags: string = '';
+      if (row.isMainFrame) { flags += ' MAIN'; }
+      if (row.isRedirect) { flags += ' REDIRECT'; }
+      const status: string = row.status < 0 ? 'unknown' : String(row.status);
+      const mime: string = row.mime.length > 0 ? row.mime : '-';
+      lines.push(`+${row.elapsedMs}ms ${row.method} ${status} ${mime}${flags} ${row.url}`);
       const keys: string[] = Object.keys(row.requestHeaders);
       for (let k: number = 0; k < keys.length; k++) {
-        output += `  ${keys[k]}=${row.requestHeaders[keys[k]]}\n`;
+        lines.push(`  > ${keys[k]}: ${row.requestHeaders[keys[k]]}`);
       }
     }
-    return output;
+    return lines.join('\n') + '\n';
   }
 
   mainDocumentHtml(): string {
@@ -1170,6 +1271,52 @@ export struct JwWebViewLoginScreen {
       console.error('[JwWebView] diagnostic JS setup failed: ' + String(error));
       return Promise.resolve(null);
     }
+  }
+
+  /**
+   * 一次性 __sleepyDiagBridge 重放 (Android withTimeoutOrNull + DiagnosticReplayBridge)。
+   * runJavaScript 不等 Promise; 结果由 JS 桥回调核销, 超时返回 null (Android 同语义)。
+   */
+  evaluateReplayJs(js: string, timeoutMs: number): Promise<string | null> {
+    return new Promise<string | null>((resolve: (value: string | null) => void): void => {
+      let settled: boolean = false;
+      const timer: number = setTimeout((): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        this.replayBridgeReply = null;
+        resolve(null);
+      }, timeoutMs);
+      this.replayBridgeReply = (json: string): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        resolve(json);
+      };
+      try {
+        this.webController.runJavaScript(js);
+      } catch (error) {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          this.replayBridgeReply = null;
+          console.error('[JwWebView] replay JS failed: ' + String(error));
+          resolve(null);
+        }
+      }
+    });
+  }
+
+  /** Android exportDownloads — 元数据文本; ArkWeb 无实体字节 (头注释平台差异)。 */
+  exportDownloadsText(): string {
+    let output: string = '# Download metadata\n';
+    for (let i = 0; i < this.diagnosticDownloadRows.length; i++) {
+      output += this.diagnosticDownloadRows[i] + '\n';
+    }
+    return output;
   }
 
   /** 当前页面地址去掉 query 与 fragment, 防止 token 随 URL 进入排错包。 */
@@ -1294,7 +1441,7 @@ export struct JwWebViewLoginScreen {
                 const source: string = message.getSourceId();
                 this.diagnosticConsoleRows.push({
                   elapsedMs: Date.now() - this.diagnosticSessionStartMs,
-                  level: String(message.getMessageLevel()), message: message.getMessage(), sourceId: source
+                  level: consoleLevelName(message.getMessageLevel()), message: message.getMessage(), sourceId: source
                 });
                 if (this.diagnosticConsoleRows.length > DIAGNOSTIC_RING_LIMIT) {
                   this.diagnosticConsoleRows.splice(0, this.diagnosticConsoleRows.length - DIAGNOSTIC_RING_LIMIT);
@@ -1302,6 +1449,20 @@ export struct JwWebViewLoginScreen {
                 console.log(`[JwWebView] console: ${message.getMessage()}`);
               }
               return true;
+            })
+            // Android setDownloadListener → JwDiagnosticSession.recordDownload。
+            // ArkWeb 只给元数据; 实体字节走系统下载, 不落 ring (平台差异已在 dump 头注释记录)。
+            .onDownloadStart((event) => {
+              if (event && event.url && event.url.length > 0) {
+                const elapsed: number = Date.now() - this.diagnosticSessionStartMs;
+                this.diagnosticDownloadRows.push(
+                  `+${elapsed}ms ${event.mimetype ?? ''} ${event.contentLength ?? 0} ${event.url}`);
+                this.diagnosticDownloadRows.push(`  User-Agent: ${event.userAgent ?? ''}`);
+                this.diagnosticDownloadRows.push(`  Content-Disposition: ${event.contentDisposition ?? ''}`);
+                if (this.diagnosticDownloadRows.length > DIAGNOSTIC_RING_LIMIT * 3) {
+                  this.diagnosticDownloadRows.splice(0, this.diagnosticDownloadRows.length - DIAGNOSTIC_RING_LIMIT * 3);
+                }
+              }
             })
             .userAgent(this.desktopUa ? DESKTOP_USER_AGENT : 'Mozilla/5.0 (Phone) OpenHarmony')
             .attributeModifier(new SslProceedWebModifier(this.isEmulator))
@@ -1361,7 +1522,9 @@ export struct JwWebViewLoginScreen {
             if (this.editingUrl) {
               TextInput({ text: this.urlDraft, placeholder: $r('app.string.jw_url_hint') })
                 .width('100%')
-                .height(40)
+                .backgroundColor(SleepyThemeContext.colors.surfaceContainerHighest)
+                .borderRadius(SleepyShapes.medium)
+                .height(56)
                 .enterKeyType(EnterKeyType.Go)
                 .onChange((value: string) => {
                   this.urlDraft = value;
@@ -1372,8 +1535,8 @@ export struct JwWebViewLoginScreen {
             } else {
               Text(this.toolbarCollapsed ? this.school.name : this.currentUrl.length > 0 ? this.currentUrl : this.school.url)
                 .fontSize(this.toolbarCollapsed ? SleepyTypography.titleSmall.fontSize : 15)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(SleepyThemeContext.colors.onBackground)
+                .fontWeight(this.toolbarCollapsed ? FontWeight.Medium : FontWeight.Normal)
+                .fontColor(SleepyThemeContext.colors.onSurface)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
@@ -1381,8 +1544,10 @@ export struct JwWebViewLoginScreen {
           .layoutWeight(1)
           .alignItems(HorizontalAlign.Start)
           .margin({ left: 8, right: 8 })
-          .padding({ left: 14, right: 14, top: 9, bottom: 9 })
-          .constraintSize({ minHeight: 40 })
+          .padding(this.toolbarCollapsed && !this.editingUrl
+            ? { left: 12, right: 12, top: 8, bottom: 8 }
+            : { left: 14, right: 14, top: 11, bottom: 11 })
+          .constraintSize({ minHeight: this.toolbarCollapsed && !this.editingUrl ? 40 : 44 })
           .borderRadius(24)
           .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
           .onClick((): void => {
@@ -1474,7 +1639,7 @@ export struct JwWebViewLoginScreen {
           Row({ space: 8 }) {
             Text(this.school.name).fontSize(SleepyTypography.titleSmall.fontSize)
               .fontWeight(FontWeight.Medium).fontColor(SleepyThemeContext.colors.onSurface)
-              .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
               .constraintSize({ minHeight: 40 }).borderRadius(24)
               .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
@@ -1524,24 +1689,56 @@ export struct JwWebViewLoginScreen {
           .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
           .shadow({ radius: 12, color: '#33000000', offsetY: 4 })
 
-          Button() {
-            Row() {
-              Image($r('app.media.ic_check_circle'))
-                .width(20)
-                .height(20)
-                .fillColor(SleepyThemeContext.colors.onPrimary)
-                .margin({ right: 6 })
-              Text($r('app.string.jw_import_page'))
-                .fontSize(SleepyTypography.bodyMedium.fontSize)
-                .fontColor(SleepyThemeContext.colors.onPrimary)
+          // kt JwImportGlassChrome.kt:836-861: glasmioChromeEnabled → GlasmioProminentActionButton
+          // (Large50 / 17sp-18lh / W510 / h20 / spacedBy4 + Text start6 / Capsule, 字节码实证);
+          // else GlassButton standalone (minBody33.5 / 16sp Normal / 胶囊 / h16v10 调用方覆盖)
+          if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+            Button() {
+              Row({ space: 4 }) {
+                Image($r('app.media.ic_check_circle'))
+                  .width(20)
+                  .height(20)
+                  .fillColor(SleepyThemeContext.colors.onPrimary)
+                Text($r('app.string.jw_import_page'))
+                  .fontSize(17)
+                  .lineHeight(18)
+                  .fontWeight(510)
+                  .fontColor(SleepyThemeContext.colors.onPrimary)
+                  .padding({ left: 6 })
+              }
+              .alignItems(VerticalAlign.Center)
             }
+            .type(ButtonType.Capsule)
+            .backgroundColor(SleepyThemeContext.colors.primary)
+            .constraintSize({ minHeight: 50 })
+            .padding({ left: 20, right: 20 })
+            .onClick(() => this.captureHtml())
+            .enabled(this.isWebReady)
+          } else {
+            Button() {
+              Row() {
+                Image($r('app.media.ic_check_circle'))
+                  .width(20)
+                  .height(20)
+                  .fillColor(this.isWebReady ? SleepyThemeContext.colors.onPrimary
+                    : withAlpha(SleepyThemeContext.colors.onSurface, 0.38))
+                Text($r('app.string.jw_import_page'))
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Normal)
+                  .fontColor(this.isWebReady ? SleepyThemeContext.colors.onPrimary
+                    : withAlpha(SleepyThemeContext.colors.onSurface, 0.38))
+                  .padding({ left: 6 })
+              }
+              .alignItems(VerticalAlign.Center)
+            }
+            .type(ButtonType.Capsule)
+            .backgroundColor(this.isWebReady ? SleepyThemeContext.colors.primary
+              : withAlpha(SleepyThemeContext.colors.onSurface, 0.12))
+            .constraintSize({ minHeight: 33.5 })
+            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+            .onClick(() => this.captureHtml())
+            .enabled(this.isWebReady)
           }
-          .type(ButtonType.Capsule)
-          .backgroundColor(SleepyThemeContext.colors.primary)
-          .borderRadius(24)
-          .margin({ left: 12 })
-          .onClick(() => this.captureHtml())
-          .enabled(this.isWebReady)
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
@@ -1687,7 +1884,9 @@ export struct JwWebViewLoginScreen {
             .margin({ top: 8 })
           TextInput({ text: this.sgInputText })
             .width('100%')
-            .height(40)
+            .backgroundColor(SleepyThemeContext.colors.surfaceContainerHighest)
+            .borderRadius(SleepyShapes.medium)
+            .height(56)
             .margin({ top: 8 })
             .enabled(this.sgDialog !== null && !this.sgDialog.submitting)
             .onChange((value: string) => {

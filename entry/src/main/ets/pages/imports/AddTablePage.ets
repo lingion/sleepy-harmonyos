@@ -13,6 +13,9 @@ const JW_IMPORT_PAGE_URL: string = 'pages/imports/JwImportPage';
 @Entry
 @Component
 struct AddTablePage {
+  /** Android LocalSettingsRowsAlreadyInset 根默认 false (SettingsLayout.kt:59),
+   * SettingsGroupedContent @Provide true — SettingsListRow(Glasmio)/SettingsPreferenceEntry 消费 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @State addingCourses: boolean = false;
   @State targetTableId: number = 0;
