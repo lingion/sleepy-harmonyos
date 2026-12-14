@@ -1,8 +1,24 @@
 {
   "app": {
+    "signingConfigs": [
+      {
+        "name": "default",
+        "type": "HarmonyOS",
+        "material": {
+          "certpath": "/Users/lingion_k/Desktop/harmonyos/Sleepy/material/release/sleepy-release.cer",
+          "keyAlias": "sleepy-release",
+          "keyPassword": "00000030b5b752fe19f611bc04ea2d49fc91aa6d7b911199a8a8adfcbfb6611ee354559ff65646ba81b0cbef168722314c0c2d5207401d82d4587ee29c2a2af1",
+          "profile": "/Users/lingion_k/Desktop/harmonyos/Sleepy/material/release/sleepy-release.p7b",
+          "signAlg": "SHA256withECDSA",
+          "storeFile": "/Users/lingion_k/Desktop/harmonyos/Sleepy/material/release/sleepy-release.p12",
+          "storePassword": "0000003016dc601b559be2d907a3ff6b3f9892019793898f33fbfe0509fe662c752b89d33f9ff52e7957f64d8e0c0a3b2b50e804b502321fa929b6d6c0056843"
+        }
+      }
+    ],
     "products": [
       {
         "name": "default",
+        "signingConfig": "default",
         "compatibleSdkVersion": "6.0.1(21)",
         "targetSdkVersion": "6.0.1(21)",
         "runtimeOS": "HarmonyOS"
