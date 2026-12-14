@@ -29,6 +29,7 @@ import { util } from '@kit.ArkTS';
 import { huks } from '@kit.UniversalKeystoreKit';
 import { Context } from '@kit.AbilityKit';
 import { WebDavConfig } from './BackupWebDavClient';
+import { PrefsMirror } from '../utils/PrefsMirror';
 
 const PREFERENCES: string = 'sleepy_webdav';
 const KEY_ALIAS: string = 'sleepy.webdav.password.v1';
@@ -173,10 +174,13 @@ export class BackupCredentialStore {
     const prefs: preferences.Preferences | undefined = getPrefs(context);
     if (!prefs) return null;
     try {
-      const serverUrl: string = (prefs.getSync(SERVER_URL, '') as string) || '';
+      const serverUrl: string = PrefsMirror.resolve<string>(PREFERENCES, SERVER_URL,
+        (prefs.getSync(SERVER_URL, '') as string) || '', '');
       if (serverUrl.trim().length === 0) return null;
-      const cipherText: string = (prefs.getSync(PASSWORD_CIPHER_TEXT, '') as string) || '';
-      const iv: string = (prefs.getSync(PASSWORD_IV, '') as string) || '';
+      const cipherText: string = PrefsMirror.resolve<string>(PREFERENCES, PASSWORD_CIPHER_TEXT,
+        (prefs.getSync(PASSWORD_CIPHER_TEXT, '') as string) || '', '');
+      const iv: string = PrefsMirror.resolve<string>(PREFERENCES, PASSWORD_IV,
+        (prefs.getSync(PASSWORD_IV, '') as string) || '', '');
       let passwordNeedsReentry: boolean = false;
       let password: string = '';
       if (cipherText.length === 0 || iv.length === 0) {
@@ -186,6 +190,8 @@ export class BackupCredentialStore {
           password = await BackupCredentialStore.decrypt(cipherText, iv);
         } catch (e) {
           console.error('BackupCredentialStore: decrypt failed', e);
+          PrefsMirror.delete(PREFERENCES, PASSWORD_CIPHER_TEXT);
+          PrefsMirror.delete(PREFERENCES, PASSWORD_IV);
           prefs.deleteSync(PASSWORD_CIPHER_TEXT);
           prefs.deleteSync(PASSWORD_IV);
           prefs.flush();
@@ -195,8 +201,10 @@ export class BackupCredentialStore {
       }
       const config: WebDavConfig = new WebDavConfig(
         serverUrl.trim(),
-        (prefs.getSync(DIRECTORY, 'Sleepy') as string) || 'Sleepy',
-        (prefs.getSync(USERNAME, '') as string) || ''
+        PrefsMirror.resolve<string>(PREFERENCES, DIRECTORY,
+          (prefs.getSync(DIRECTORY, 'Sleepy') as string) || 'Sleepy', 'Sleepy'),
+        PrefsMirror.resolve<string>(PREFERENCES, USERNAME,
+          (prefs.getSync(USERNAME, '') as string) || '', '')
       );
       return new SavedWebDavSettings(config, password,
         cipherText.length > 0 && !passwordNeedsReentry, passwordNeedsReentry);
@@ -216,15 +224,22 @@ export class BackupCredentialStore {
     if (!prefs) {
       throw new Error('无法打开 WebDAV 配置存储');
     }
+    PrefsMirror.set(PREFERENCES, SERVER_URL, config.serverUrl.trim());
+    PrefsMirror.set(PREFERENCES, DIRECTORY, config.directory.trim());
+    PrefsMirror.set(PREFERENCES, USERNAME, config.username.trim());
     prefs.putSync(SERVER_URL, config.serverUrl.trim());
     prefs.putSync(DIRECTORY, config.directory.trim());
     prefs.putSync(USERNAME, config.username.trim());
     if (password !== null) {
       if (password.length === 0) {
+        PrefsMirror.delete(PREFERENCES, PASSWORD_CIPHER_TEXT);
+        PrefsMirror.delete(PREFERENCES, PASSWORD_IV);
         prefs.deleteSync(PASSWORD_CIPHER_TEXT);
         prefs.deleteSync(PASSWORD_IV);
       } else {
         const encrypted: string[] = await BackupCredentialStore.encrypt(password);
+        PrefsMirror.set(PREFERENCES, PASSWORD_CIPHER_TEXT, encrypted[0]);
+        PrefsMirror.set(PREFERENCES, PASSWORD_IV, encrypted[1]);
         prefs.putSync(PASSWORD_CIPHER_TEXT, encrypted[0]);
         prefs.putSync(PASSWORD_IV, encrypted[1]);
       }
@@ -239,6 +254,7 @@ export class BackupCredentialStore {
 
   /** 清空全部配置并删除 HUKS 密钥 */
   static async clear(context: Context): Promise<void> {
+    PrefsMirror.clear(PREFERENCES);
     const prefs: preferences.Preferences | undefined = getPrefs(context);
     if (prefs) {
       prefs.clearSync();

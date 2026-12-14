@@ -17,15 +17,23 @@ import { widgetVariantByKey } from '../widgets/WidgetVariants';
 @Entry
 @Component
 export struct WidgetSettingsPage {
+  /** Android LocalSettingsRowsAlreadyInset 根默认 false (SettingsLayout.kt:59),
+   * SettingsGroupedContent @Provide true — SettingsFooter/SettingsPreferenceEntry 消费 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
+  /** Android LocalMaterialOptionRowInset 根默认 0.dp (SettingsLayout.kt:61) */
+  @Provide({allowOverride: 'settingsMaterialOptionRowInset'}) materialOptionRowInset: number = 0;
   @State appearanceExpanded: boolean = true;
   @State widgetColorless: boolean = false;
   @State widgetSeparator: boolean = false;
   @State vertPunct: boolean = false;
   @State placedCount: number = 0;
   @State scrollY: number = 0;
+  @State snackbarVisible: boolean = false;
+  @State snackbarMessage: string = '';
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
   private scroller: Scroller = new Scroller();
+  private snackbarTimer: number = 0;
 
   async aboutToAppear(): Promise<void> {
     await AppPrefs.init(getContext(this));
@@ -41,9 +49,27 @@ export struct WidgetSettingsPage {
     this.loadPlaced();
   }
 
+  aboutToDisappear(): void {
+    if (this.snackbarTimer > 0) {
+      clearTimeout(this.snackbarTimer);
+      this.snackbarTimer = 0;
+    }
+  }
+
+  private showRefreshSnackbar(message: string): void {
+    this.snackbarMessage = message;
+    this.snackbarVisible = true;
+    if (this.snackbarTimer > 0) { clearTimeout(this.snackbarTimer); }
+    this.snackbarTimer = setTimeout((): void => {
+      this.snackbarVisible = false;
+      this.snackbarTimer = 0;
+    }, 4000);
+  }
+
   private async loadPlaced(): Promise<void> {
     try {
-      const running: formInfo.RunningFormInfo[] = await formProvider.getPublishedRunningFormInfos();
+      const runningRaw = await formProvider.getPublishedRunningFormInfos();
+      const running: formInfo.RunningFormInfo[] = Array.isArray(runningRaw) ? runningRaw : [];
       this.placedCount = running.filter((form: formInfo.RunningFormInfo): boolean =>
         widgetVariantByKey(form.formName, '').key.length > 0).length;
     } catch (e) {
@@ -55,7 +81,7 @@ export struct WidgetSettingsPage {
   private refreshWidgets(showFeedback: boolean = false): void {
     WidgetUpdater.refreshAll().then((): void => {
       if (showFeedback) {
-        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.mine_refresh_widgets_done')) });
+        this.showRefreshSnackbar(getContext(this).resourceManager.getStringSync($r('app.string.mine_refresh_widgets_done')));
       }
     }).catch((e: Error): void => {
       console.error('WidgetSettingsPage: refreshWidgets failed', e.message);
@@ -64,13 +90,29 @@ export struct WidgetSettingsPage {
   }
 
   build() {
-    Column() {
+    Stack({ alignContent: Alignment.Bottom }) {
       SleepySubpageScaffold({
         title: $r('app.string.mine_widget'),
         onBack: (): void => { router.back(); },
         contentOffsetY: this.scrollY,
         content: (): void => { this.Body(); }
       })
+      if (this.snackbarVisible) {
+        Row() {
+          Text(this.snackbarMessage)
+            .fontSize(14)
+            .lineHeight(20)
+            .fontColor(this.isDark ? '#313033' : '#F4EFF4')
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis });
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+        .borderRadius(4)
+        .backgroundColor(this.isDark ? '#F4EFF4' : '#313033')
+        .margin({ left: 24, right: 24, bottom: 24 })
+        .shadow({ radius: 6, color: '#33000000', offsetX: 0, offsetY: 3 });
+      }
     }
     .width('100%')
     .height('100%')
@@ -94,29 +136,7 @@ export struct WidgetSettingsPage {
           title: $r('app.string.settings_widget_global_appearance'),
           expanded: this.appearanceExpanded,
           onToggle: (): void => { this.appearanceExpanded = !this.appearanceExpanded; },
-          content: (): void => {
-            SettingToggleRow({
-              label: $r('app.string.settings_widget_colorless'),
-              subtitle: $r('app.string.settings_widget_colorless_sub'),
-              checked: this.widgetColorless,
-              showTopSeparator: false,
-              onCheckedChange: (value: boolean): void => {
-                this.widgetColorless = value;
-                AppPrefs.setWidgetColorless(value);
-                this.refreshWidgets();
-              }
-            });
-            SettingToggleRow({
-              label: $r('app.string.settings_widget_separator'),
-              subtitle: $r('app.string.settings_widget_separator_sub'),
-              checked: this.widgetSeparator,
-              onCheckedChange: (value: boolean): void => {
-                this.widgetSeparator = value;
-                AppPrefs.setWidgetSeparator(value);
-                this.refreshWidgets();
-              }
-            });
-          }
+          content: (): void => { this.AppearanceCardContent(); }
         });
 
         SettingsGroupedList() {
@@ -174,11 +194,39 @@ export struct WidgetSettingsPage {
         bottom: SleepySpacing.lg
       });
     }
+    .align(Alignment.TopStart)
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)
     .onDidScroll((): void => {
       this.scrollY = this.scroller.currentOffset().yOffset;
+    });
+  }
+
+  @Builder
+  AppearanceCardContent() {
+    SettingToggleRow({
+      label: $r('app.string.settings_widget_colorless'),
+      subtitle: $r('app.string.settings_widget_colorless_sub'),
+      checked: this.widgetColorless,
+      showTopSeparator: false,
+      onCheckedChange: (value: boolean): void => {
+        this.widgetColorless = value;
+        AppPrefs.setWidgetColorless(value);
+        this.refreshWidgets();
+      }
+    });
+    SettingToggleRow({
+      label: $r('app.string.settings_widget_separator'),
+      subtitle: $r('app.string.settings_widget_separator_sub'),
+      checked: this.widgetSeparator,
+      // kt WidgetSettingsScreen.kt:175 (fe93a0060) — 该行不画顶分隔线
+      showTopSeparator: false,
+      onCheckedChange: (value: boolean): void => {
+        this.widgetSeparator = value;
+        AppPrefs.setWidgetSeparator(value);
+        this.refreshWidgets();
+      }
     });
   }
 }

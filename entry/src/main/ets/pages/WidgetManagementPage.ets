@@ -57,6 +57,9 @@ function widgetVariantLabelKey(variant: WidgetVariant): string {
 @Entry
 @Component
 struct WidgetManagementPage {
+  /** Android LocalSettingsRowsAlreadyInset 根默认 false (SettingsLayout.kt:59),
+   * SettingsGroupedContent @Provide true — SettingsListRow(Glasmio)/SettingsPreferenceEntry 消费 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
   @State private items: PlacedWidgetItem[] = [];
   @State private scrollY: number = 0;
   private scroller: Scroller = new Scroller();
@@ -76,7 +79,8 @@ struct WidgetManagementPage {
 
   private async loadPlacedForms(): Promise<void> {
     try {
-      const running: formInfo.RunningFormInfo[] = await formProvider.getPublishedRunningFormInfos();
+      const runningRaw = await formProvider.getPublishedRunningFormInfos();
+      const running: formInfo.RunningFormInfo[] = Array.isArray(runningRaw) ? runningRaw : [];
       const rows: PlacedWidgetItem[] = [];
       for (const form of running) {
         const variant = widgetVariantByKey(form.formName, dimensionKey(form));
@@ -115,8 +119,8 @@ struct WidgetManagementPage {
         title: $r('app.string.widget_manage_title'),
         onBack: (): void => { router.back(); },
         contentOffsetY: this.scrollY,
-        actions: this.TopBarActions,
-        content: this.Body
+        actions: (): void => { this.TopBarActions(); },
+        content: (): void => { this.Body(); }
       })
     }
     .width('100%')
@@ -185,6 +189,7 @@ struct WidgetManagementPage {
         .width('100%')
         .padding(SettingsLayout.pageInset)
       }
+      .align(Alignment.TopStart)
       .width('100%')
       .height('100%')
       .scrollBar(BarState.Off)

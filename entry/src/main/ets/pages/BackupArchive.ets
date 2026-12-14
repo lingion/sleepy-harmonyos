@@ -31,6 +31,7 @@ import {
   encodeBackupPackage, isExcludedPrefKey, isZipBytes
 } from '../utils/MigrationPackage';
 import { utf8Decode } from '../utils/MigrationZip';
+import { PrefsMirror } from '../utils/PrefsMirror';
 
 /** 导入模式 — 对齐 Android MigrationExecutor.ImportMode */
 export enum BackupImportMode {
@@ -268,6 +269,14 @@ function readPrefFile(context: Context, fileName: string): Record<string, PrefSc
   } catch (e) {
     console.error('BackupArchive: readPrefFile failed', fileName, e);
   }
+  // Previewer 原生缺键时补镜像 (真机原生值优先)
+  const mirrored: Map<string, preferences.ValueType> = PrefsMirror.entries(fileName);
+  mirrored.forEach((v: preferences.ValueType, key: string): void => {
+    if (out[key] === undefined) {
+      const scalar: PrefScalar | null = toPrefScalar(v);
+      if (scalar !== null) out[key] = scalar;
+    }
+  });
   return out;
 }
 
@@ -280,14 +289,17 @@ async function applyPrefFile(context: Context, fileName: string, values: Record<
     for (const key of Object.keys(current)) {
       if (isExcludedPrefKey(key)) keep[key] = current[key];
     }
+    PrefsMirror.clear(fileName);
     prefs.clearSync();
     for (const key of Object.keys(keep)) {
+      PrefsMirror.set(fileName, key, keep[key]);
       prefs.putSync(key, keep[key]);
     }
   }
   let written: number = 0;
   for (const key of Object.keys(values)) {
     if (isExcludedPrefKey(key)) continue;
+    PrefsMirror.set(fileName, key, values[key]);
     prefs.putSync(key, values[key]);
     written++;
   }

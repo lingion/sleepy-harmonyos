@@ -282,6 +282,7 @@ struct WidgetGalleryPage {
         .padding({ left: 16, right: 16, top: 16, bottom: 16 })
         .alignItems(HorizontalAlign.Center);
       }
+      .align(Alignment.TopStart)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
       .onDidScroll((): void => {
@@ -331,13 +332,15 @@ struct WidgetGalleryPage {
     }
     .layoutWeight(1)
     .scale({
-      x: this.pressedCardKey === `collapsed_${variant.key}` ? SLEEPY_PRESS_SCALE : 1,
-      y: this.pressedCardKey === `collapsed_${variant.key}` ? SLEEPY_PRESS_SCALE : 1
+      x: this.pressedCardKey === `collapsed_${variant.key}` && !this.isCooling(variant.key) ? SLEEPY_PRESS_SCALE : 1,
+      y: this.pressedCardKey === `collapsed_${variant.key}` && !this.isCooling(variant.key) ? SLEEPY_PRESS_SCALE : 1
     })
     .animation({ curve: sleepyThumbSpring() })
+    .enabled(!this.isCooling(variant.key))
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityDescription($r('app.string.accordion_collapsed'))
     .onTouch((e: TouchEvent): void => {
+      if (this.isCooling(variant.key)) { return; }
       if (e.type === TouchType.Down) {
         this.beginCardPress(`collapsed_${variant.key}`);
       } else if (e.type === TouchType.Up || e.type === TouchType.Cancel) {
@@ -345,6 +348,7 @@ struct WidgetGalleryPage {
       }
     })
     .onClick((): void => {
+      this.pressedCardKey = '';
       const group: GalleryGroup | undefined = this.groups.find((candidate: GalleryGroup): boolean => candidate.variants[0].key === variant.key);
       if (group && group.isMultiSize) {
         this.expandedGroupKey = group.key;
