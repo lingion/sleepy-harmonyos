@@ -1,0 +1,30 @@
+{
+  "plural": [
+    {
+      "name": "school_location_city",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "Current city: %1$s · %2$d school entry"
+        },
+        {
+          "quantity": "other",
+          "value": "Current city: %1$s · %2$d school entries"
+        }
+      ]
+    },
+    {
+      "name": "school_location_city_compact",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%1$s · %2$d school"
+        },
+        {
+          "quantity": "other",
+          "value": "%1$s · %2$d schools"
+        }
+      ]
+    }
+  ]
+}

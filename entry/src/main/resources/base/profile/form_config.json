@@ -2,9 +2,11 @@
   "forms": [
     {
       "name": "WeekGridWidgetCard",
+      "displayName": "$string:widget_week_grid_label",
       "description": "$string:widget_week_grid_label",
       "src": "./ets/widgets/WeekGridWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -12,18 +14,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "4*4",
       "supportDimensions": [
         "4*4"
+      ],
+      "previewImages": [
+        "$media:widget_preview_weekgrid"
       ]
     },
     {
       "name": "WeekGridSmallWidgetCard",
+      "displayName": "$string:widget_week_grid_small_label",
       "description": "$string:widget_week_grid_small_label",
       "src": "./ets/widgets/WeekGridWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -31,18 +37,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "2*2",
       "supportDimensions": [
         "2*2"
+      ],
+      "previewImages": [
+        "$media:widget_preview_weekgrid_small"
       ]
     },
     {
       "name": "WeekGridWideWidgetCard",
+      "displayName": "$string:widget_week_grid_vertical_label",
       "description": "$string:widget_week_grid_vertical_label",
       "src": "./ets/widgets/WeekGridWideWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -50,18 +60,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "2*4",
       "supportDimensions": [
         "2*4"
+      ],
+      "previewImages": [
+        "$media:widget_preview_weekgrid_vertical"
       ]
     },
     {
       "name": "WeekGridWideHWidgetCard",
+      "displayName": "$string:widget_week_grid_horizontal_label",
       "description": "$string:widget_week_grid_horizontal_label",
       "src": "./ets/widgets/WeekGridWideHWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -69,18 +83,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "2*4",
       "supportDimensions": [
         "2*4"
+      ],
+      "previewImages": [
+        "$media:widget_preview_weekgrid_horizontal"
       ]
     },
     {
       "name": "TodayWidgetCard",
+      "displayName": "$string:widget_today_label",
       "description": "$string:widget_today_label",
       "src": "./ets/widgets/TodayWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -88,18 +106,22 @@
       "colorMode": "auto",
       "isDefault": true,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "4*4",
       "supportDimensions": [
         "4*4"
+      ],
+      "previewImages": [
+        "$media:widget_preview_today"
       ]
     },
     {
       "name": "TodaySmallWidgetCard",
+      "displayName": "$string:widget_today_small_label",
       "description": "$string:widget_today_small_label",
       "src": "./ets/widgets/TodayWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -107,18 +129,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "2*2",
       "supportDimensions": [
         "2*2"
+      ],
+      "previewImages": [
+        "$media:widget_preview_today_small"
       ]
     },
     {
       "name": "WeekListWidgetCard",
+      "displayName": "$string:widget_week_list_label",
       "description": "$string:widget_week_list_label",
       "src": "./ets/widgets/WeekListWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -126,18 +152,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "4*4",
       "supportDimensions": [
         "4*4"
+      ],
+      "previewImages": [
+        "$media:widget_preview_weeklist"
       ]
     },
     {
       "name": "WeekListSmallWidgetCard",
+      "displayName": "$string:widget_week_list_small_label",
       "description": "$string:widget_week_list_small_label",
       "src": "./ets/widgets/WeekListWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -145,18 +175,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "2*2",
       "supportDimensions": [
         "2*2"
+      ],
+      "previewImages": [
+        "$media:widget_preview_weeklist_small"
       ]
     },
     {
       "name": "WeekViewWidgetCard",
+      "displayName": "$string:widget_week_view_label",
       "description": "$string:widget_week_view_label",
       "src": "./ets/widgets/WeekViewWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -164,18 +198,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "4*4",
       "supportDimensions": [
         "4*4"
+      ],
+      "previewImages": [
+        "$media:widget_preview_weekview"
       ]
     },
     {
       "name": "WeekViewSmallWidgetCard",
+      "displayName": "$string:widget_week_view_small_label",
       "description": "$string:widget_week_view_small_label",
       "src": "./ets/widgets/WeekViewWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -183,18 +221,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "2*2",
       "supportDimensions": [
         "2*2"
+      ],
+      "previewImages": [
+        "$media:widget_preview_weekview_small"
       ]
     },
     {
       "name": "TwoDayWidgetCard",
+      "displayName": "$string:widget_twoday_label",
       "description": "$string:widget_twoday_label",
       "src": "./ets/widgets/TwoDayWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -202,18 +244,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "4*4",
       "supportDimensions": [
         "4*4"
+      ],
+      "previewImages": [
+        "$media:widget_preview_twoday"
       ]
     },
     {
       "name": "TwoDaySmallWidgetCard",
+      "displayName": "$string:widget_twoday_small_label",
       "description": "$string:widget_twoday_small_label",
       "src": "./ets/widgets/TwoDayWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -221,18 +267,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "2*2",
       "supportDimensions": [
         "2*2"
+      ],
+      "previewImages": [
+        "$media:widget_preview_twoday_small"
       ]
     },
     {
       "name": "TodayWideWidgetCard",
+      "displayName": "$string:widget_today_wide_label",
       "description": "$string:widget_today_wide_label",
       "src": "./ets/widgets/TodayWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -240,18 +290,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "2*4",
       "supportDimensions": [
         "2*4"
+      ],
+      "previewImages": [
+        "$media:widget_preview_today_wide"
       ]
     },
     {
       "name": "TwoDayWideWidgetCard",
+      "displayName": "$string:widget_twoday_wide_label",
       "description": "$string:widget_twoday_wide_label",
       "src": "./ets/widgets/TwoDayWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -259,18 +313,22 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "2*4",
       "supportDimensions": [
         "2*4"
+      ],
+      "previewImages": [
+        "$media:widget_preview_twoday_wide"
       ]
     },
     {
       "name": "WeekListWideWidgetCard",
+      "displayName": "$string:widget_week_list_wide_label",
       "description": "$string:widget_week_list_wide_label",
       "src": "./ets/widgets/WeekListWidgetForm.ets",
       "uiSyntax": "arkts",
+      "isDynamic": false,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -278,11 +336,13 @@
       "colorMode": "auto",
       "isDefault": false,
       "updateEnabled": true,
-      "scheduledUpdateTime": "10:30",
       "updateDuration": 1,
       "defaultDimension": "2*4",
       "supportDimensions": [
         "2*4"
+      ],
+      "previewImages": [
+        "$media:widget_preview_weeklist_wide"
       ]
     }
   ]

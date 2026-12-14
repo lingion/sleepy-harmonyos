@@ -22,7 +22,7 @@
     },
     {
       "name": "about_feedback_email_body",
-      "value": "请描述你遇到的问题或建议：\\n\\n— 环境 —\\n（选填）\\n"
+      "value": "请描述你遇到的问题或建议：\n\n— 环境 —\n（选填）\n"
     },
     {
       "name": "about_feedback_email_subject",
@@ -42,7 +42,7 @@
     },
     {
       "name": "about_license_detail",
-      "value": "开源许可与致谢"
+      "value": "在官网查看许可、贡献者与完整来源清单"
     },
     {
       "name": "about_license_title",
@@ -125,10 +125,6 @@
       "value": "当前已是最新版本 v%1$s"
     },
     {
-      "name": "about_version",
-      "value": "版本信息"
-    },
-    {
       "name": "about_version_detail",
       "value": "版本 %1$s（构建 %2$d）"
     },
@@ -178,7 +174,7 @@
     },
     {
       "name": "add_slot",
-      "value": "＋ 新增时段"
+      "value": "新增一个上课时段"
     },
     {
       "name": "agenda_count",
@@ -214,7 +210,7 @@
     },
     {
       "name": "ai_prompt_text",
-      "value": "任务：把接下来发给你的课表截图（或文件内容），转换成 sleepy-v1 纯文本格式输出。除了转换结果，不要输出任何解释、问候、Markdown 代码围栏或多余文字。输出第一行必须是 #sleepy-v1。\n\n========== 一、格式规则 ==========\n\n第一行固定写：#sleepy-v1\n\n其余每行一条记录，用竖线 | 分隔列。三种行：\n\n1. T 行（表信息，可选，最多一行）：\nT表名|学期开始日期|总周数|每天节数\n· 学期开始日期格式 YYYY-MM-DD，必须是第 1 周的周一\n· 课表上明确写出才填，没写的信息留空；可以只写到有值的列，例如 T|2026-03-02\n· 课表完全没提这些就整个 T 行不要输出，禁止猜测\n\n2. N 行（每节课的上下课时间，可选，每节课一行）：\nN节号|开始时间|结束时间\n· 例如 N3|10:00|10:45\n· 只有课表明确给出每节课的时间表才输出；时间用 24 小时制 HH:mm，8:00 要写成 08:00\n· 课表没给时间表就不要输出任何 N 行\n\n3. C 行（课程，主体，每门课每出现一次写一行）：\nC课名|星期|节次|周次|教师|教室|颜色|备注|上课时间|组\n固定 10 列、9 个竖线。没有内容的列留空，但竖线不能少。各列填法：\n  第1列 课名：照抄课表原文，一字不改，任何语言都原样保留\n  第2列 星期：周一至周日分别写 1 2 3 4 5 6 7\n  第3列 节次：第3-4节写 3-4；单节第6节写 6\n  第4列 周次：见「二、周次规则」\n  第5列 教师：课表有就照抄，没有留空\n  第6列 教室：同上\n  第7列 颜色：恒留空\n  第8列 备注：课表上有备注或说明才写，否则留空\n  第9列 上课时间：仅当课表对该课明确标出具体钟点（如晚课/非常规时间）才写 HH:mm-HH:mm；这是该课的私有起止钟点，不并入作息表，所以不要为它写对应的 N 行\n  第10列 组：恒留空\n\n========== 二、周次规则 ==========\n\n先从课表提取这门课的上课周集合，再按顺序判断：\n1. 连续区间且不限奇偶 → 写 S-E，如 1-16\n2. 区间内全部是单周（课表写「单周」「奇数周」）→ 写 S-E单，如 1-15单\n3. 区间内全部是双周（「双周」「偶数周」）→ 写 S-E双，如 2-16双\n4. 零散周（如「1-8周，10周，12-16周」）→ 按连续段拆开，每段写一个独立的 C 行，课名、星期、节次等其余列原样照抄：\n   · 全周连续段写 S-E（如 1-8、12-16）\n   · 孤立单周写 S定（如 10定）\n   · 纯奇数连续段写 S-E单，纯偶数连续段写 S-E双\n   · 段内不连续又非纯奇偶的写 S-E定（如 6,7 两周写 6-7定）\n5. 课表完全没提周次 → 写 1-16\n\n========== 三、提取规则 ==========\n\n· 同一门课一周出现多次（不同天或不同节）→ 写多个 C 行，一个上课时刻一行，不要合并成一行\n· 节次必须从课表的「第 X 节」读出；若整张课表没有节次只有时间，把全天不重叠的时间段按先后编为第 1、2、3…节，并用这些时间输出对应的 N 行\n· 课名、教师、教室照抄原文；文本里若含 | \\ \\\" &amp;lt; { ( 这几个字符，在每个字符前加一个 \\；文本内需要换行时写成 \n 两个字符，制表符写成 \t\n· 课表上没有的信息一律留空，禁止编造教师、教室、时间或周次\n\n========== 四、输出自检（在心里核对，不要输出清单） ==========\n\n· 第一行是 #sleepy-v1，除此之外没有任何多余文字，输出到最后一行记录为止\n· 每个 C 行恰好 9 个竖线、10 列\n· 星期是 1-7 的数字；时间小时两位（08:00 不是 8:00）\n· 周次列只出现 S-E、S-E单、S-E双、S-E定、S定 五种形态\n· 课名与课表原文一致；没有编造任何内容\n\n========== 五、示例输出 ==========\n\n#sleepy-v1\nT|2026-03-02\nN1|08:00|08:45\nN2|08:55|09:40\nN3|10:00|10:45\nN4|10:55|11:40\nN5|14:00|14:45\nN6|14:55|15:40\nN7|16:00|16:45\nN8|16:55|17:40\nN9|19:00|19:45\nN10|19:55|20:40\nC高等数学A|1|1-2|1-16|张三|A101||||\nC高等数学A|3|3-4|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC数据结构|4|3-4|2-16双|王五|C302||||\nC体育|4|5-6|3-4定||||||\nCJava实战|3|9-10|1-16||机房|||19:00-21:30|\nC影视鉴赏|7|6|10-16双||||||\nC形势与政策|5|8-9|1-8||||||\nC形势与政策|5|8-9|12-16||||||"
+      "value": "任务：把接下来发给你的课表截图（或文件内容），转换成 sleepy-v1 纯文本格式输出。除了转换结果，不要输出任何解释、问候、Markdown 代码围栏或多余文字。输出第一行必须是 #sleepy-v1。\n\n========== 一、格式规则 ==========\n\n第一行固定写：#sleepy-v1\n\n其余每行一条记录，用竖线 | 分隔列。三种行：\n\n1. T 行（表信息，可选，最多一行）：\nT表名|学期开始日期|总周数|每天节数\n· 学期开始日期格式 YYYY-MM-DD，必须是第 1 周的周一\n· 课表上明确写出才填，没写的信息留空；可以只写到有值的列，例如 T|2026-03-02\n· 课表完全没提这些就整个 T 行不要输出，禁止猜测\n\n2. N 行（每节课的上下课时间，可选，每节课一行）：\nN节号|开始时间|结束时间\n· 例如 N3|10:00|10:45\n· 只有课表明确给出每节课的时间表才输出；时间用 24 小时制 HH:mm，8:00 要写成 08:00\n· 课表没给时间表就不要输出任何 N 行\n\n3. C 行（课程，主体，每门课每出现一次写一行）：\nC课名|星期|节次|周次|教师|教室|颜色|备注|上课时间|组\n固定 10 列、9 个竖线。没有内容的列留空，但竖线不能少。各列填法：\n 第1列 课名：照抄课表原文，一字不改，任何语言都原样保留\n 第2列 星期：周一至周日分别写 1 2 3 4 5 6 7\n 第3列 节次：第3-4节写 3-4；单节第6节写 6\n 第4列 周次：见「二、周次规则」\n 第5列 教师：课表有就照抄，没有留空\n 第6列 教室：同上\n 第7列 颜色：恒留空\n 第8列 备注：课表上有备注或说明才写，否则留空\n 第9列 上课时间：仅当课表对该课明确标出具体钟点（如晚课/非常规时间）才写 HH:mm-HH:mm；这是该课的私有起止钟点，不并入作息表，所以不要为它写对应的 N 行\n 第10列 组：恒留空\n\n========== 二、周次规则 ==========\n\n先从课表提取这门课的上课周集合，再按顺序判断：\n1. 连续区间且不限奇偶 → 写 S-E，如 1-16\n2. 区间内全部是单周（课表写「单周」「奇数周」）→ 写 S-E单，如 1-15单\n3. 区间内全部是双周（「双周」「偶数周」）→ 写 S-E双，如 2-16双\n4. 零散周（如「1-8周，10周，12-16周」）→ 按连续段拆开，每段写一个独立的 C 行，课名、星期、节次等其余列原样照抄：\n · 全周连续段写 S-E（如 1-8、12-16）\n · 孤立单周写 S定（如 10定）\n · 纯奇数连续段写 S-E单，纯偶数连续段写 S-E双\n · 段内不连续又非纯奇偶的写 S-E定（如 6,7 两周写 6-7定）\n5. 课表完全没提周次 → 写 1-16\n\n========== 三、提取规则 ==========\n\n· 同一门课一周出现多次（不同天或不同节）→ 写多个 C 行，一个上课时刻一行，不要合并成一行\n· 节次必须从课表的「第 X 节」读出；若整张课表没有节次只有时间，把全天不重叠的时间段按先后编为第 1、2、3…节，并用这些时间输出对应的 N 行\n· 课名、教师、教室照抄原文；文本里若含 | \\ \\\" < { ( 这几个字符，在每个字符前加一个 \\；文本内需要换行时写成 \\n 两个字符，制表符写成 \\t\n· 课表上没有的信息一律留空，禁止编造教师、教室、时间或周次\n\n========== 四、输出自检（在心里核对，不要输出清单） ==========\n\n· 第一行是 #sleepy-v1，除此之外没有任何多余文字，输出到最后一行记录为止\n· 每个 C 行恰好 9 个竖线、10 列\n· 星期是 1-7 的数字；时间小时两位（08:00 不是 8:00）\n· 周次列只出现 S-E、S-E单、S-E双、S-E定、S定 五种形态\n· 课名与课表原文一致；没有编造任何内容\n\n========== 五、示例输出 ==========\n\n#sleepy-v1\nT|2026-03-02\nN1|08:00|08:45\nN2|08:55|09:40\nN3|10:00|10:45\nN4|10:55|11:40\nN5|14:00|14:45\nN6|14:55|15:40\nN7|16:00|16:45\nN8|16:55|17:40\nN9|19:00|19:45\nN10|19:55|20:40\nC高等数学A|1|1-2|1-16|张三|A101||||\nC高等数学A|3|3-4|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC数据结构|4|3-4|2-16双|王五|C302||||\nC体育|4|5-6|3-4定||||||\nCJava实战|3|9-10|1-16||机房|||19:00-21:30|\nC影视鉴赏|7|6|10-16双||||||\nC形势与政策|5|8-9|1-8||||||\nC形势与政策|5|8-9|12-16||||||"
     },
     {
       "name": "ai_prompt_title",
@@ -322,11 +318,11 @@
     },
     {
       "name": "break_continuous_0",
-      "value": "  ↓ 0 分钟连续"
+      "value": "↓ 0 分钟连续"
     },
     {
       "name": "break_continuous_n",
-      "value": "  ↓ %1$d 分钟 %2$s"
+      "value": "↓ %1$d 分钟 %2$s"
     },
     {
       "name": "break_min_two_periods",
@@ -509,10 +505,6 @@
       "value": "%5$s 与「%4$s」冲突: %1$s 第%2$s节 %3$s, 重叠 %6$s 至 %7$s, 共 %8$s 分钟"
     },
     {
-      "name": "cmp_conflict_sheet_sub",
-      "value": "新加的课程与以下已有课程时间重叠"
-    },
-    {
       "name": "cmp_consecutive_count",
       "value": "连续节数"
     },
@@ -559,10 +551,6 @@
     {
       "name": "cmp_delete_occurrence_title",
       "value": "删除本次课程"
-    },
-    {
-      "name": "cmp_downloading_pct",
-      "value": "下载中 %d%%"
     },
     {
       "name": "cmp_edit_this_once",
@@ -647,10 +635,6 @@
     {
       "name": "cmp_period_times_title",
       "value": "节次时间"
-    },
-    {
-      "name": "cmp_picker_layer_hint",
-      "value": "点击课程把它所在的层换到顶层"
     },
     {
       "name": "cmp_plain_format_hint",
@@ -914,7 +898,7 @@
     },
     {
       "name": "course_name_required",
-      "value": "请输入课程名"
+      "value": "课程名 *"
     },
     {
       "name": "course_node_format",
@@ -1430,7 +1414,7 @@
     },
     {
       "name": "format_wakeup_json_example",
-      "value": "{\n  \"name\": \"我的课表\",\n  \"startDate\": \"2026-09-07\",\n  \"courses\": [\n    {\"name\":\"高等数学\",\"teacher\":\"张三\",\"position\":\"A101\",\"day\":1,\"startNode\":1,\"step\":2,\"startWeek\":1,\"endWeek\":16,\"type\":0}\n  ]\n}"
+      "value": "{\n name: 我的课表,\n startDate: 2026-09-07,\n courses: [\n {name:高等数学,teacher:张三,position:A101,day:1,startNode:1,step:2,startWeek:1,endWeek:16,type:0}\n ]\n}"
     },
     {
       "name": "format_wakeup_json_when",
@@ -1442,11 +1426,11 @@
     },
     {
       "name": "format_wakeup_share_example",
-      "value": "【来自WakeUp课程表】\n课程分享:\n{\"name\":\"我的课表\",\"startDate\":\"2026-09-07\",\"courseDetailJson\":\"%5B%7B%22name%22…%5D\"}"
+      "value": "【来自WakeUp课程表】\n课程分享:\n{name:我的课表,startDate:2026-09-07,courseDetailJson:%5B%7B%22name%22…%5D}"
     },
     {
       "name": "format_wakeup_share_when",
-      "value": "从 WakeUp 课程表 app 整体搬家。在 WakeUp 里点「分享课程」生成的整段文字，原样粘贴即可。"
+      "value": "从 WakeUp 课程表 app 整体搬家。在 WakeUp 里点「分享课程」生成的整段文字，原样粘贴即可；WakeUp 新版的「分享口令」也可以直接粘贴口令。"
     },
     {
       "name": "group_color_confirm_msg",
@@ -1754,11 +1738,11 @@
     },
     {
       "name": "import_three_layers_dropped",
-      "value": "以下日期存在超过两层的冲突课程,已跳过:%s"
+      "value": "以下日期存在超过两层的冲突课程,已跳过:%1$s"
     },
     {
       "name": "import_three_layers_kept",
-      "value": "提示:%s存在超过两层重叠的课程,已保留"
+      "value": "提示:%1$s存在超过两层重叠的课程,已保留"
     },
     {
       "name": "import_warnings_title",
@@ -2374,7 +2358,7 @@
     },
     {
       "name": "no_course_today",
-      "value": " · 无课程"
+      "value": "· 无课程"
     },
     {
       "name": "no_school_found",
@@ -2466,7 +2450,7 @@
     },
     {
       "name": "occurrence_destination_message",
-      "value": "%1$s · %2$s\\n这一天改上 %3$s 的课程，原有课程被调休覆盖。默认随调休安排。"
+      "value": "%1$s · %2$s\n这一天改上 %3$s 的课程，原有课程被调休覆盖。默认随调休安排。"
     },
     {
       "name": "occurrence_destination_title",
@@ -2514,7 +2498,7 @@
     },
     {
       "name": "occurrence_overwritten_message",
-      "value": "%1$s · %2$s\\n这一天改上 %3$s 的课程。直接安排的这节课会被调休覆盖，不会在当天课表中显示。课程记录仍会保存，取消该调休后才会显示。仍要直接安排吗？"
+      "value": "%1$s · %2$s\n这一天改上 %3$s 的课程。直接安排的这节课会被调休覆盖，不会在当天课表中显示。课程记录仍会保存，取消该调休后才会显示。仍要直接安排吗？"
     },
     {
       "name": "occurrence_overwritten_title",
@@ -2566,7 +2550,7 @@
     },
     {
       "name": "occurrence_transfer_message",
-      "value": "%1$s · %2$s\\n该日课程将调至 %3$s。"
+      "value": "%1$s · %2$s\n该日课程将调至 %3$s。"
     },
     {
       "name": "occurrence_transfer_title",
@@ -2698,7 +2682,7 @@
     },
     {
       "name": "period_time_range",
-      "value": "第%1$s节  %2$s ~ %3$s"
+      "value": "第%1$s节 %2$s ~ %3$s"
     },
     {
       "name": "period_validation_duplicate_node",
@@ -3169,10 +3153,6 @@
       "value": "去授权"
     },
     {
-      "name": "pg_grey_note",
-      "value": "说明: 灰显对课表里的课程卡片生效 — 法定节假日与周末的课程底色变淡，选「灰色加删除线」时课程名上再加一道删除线。"
-    },
-    {
       "name": "pg_grid_section_sub",
       "value": "网格视图的专属显示项"
     },
@@ -3219,10 +3199,6 @@
     {
       "name": "pg_high_refresh_sub",
       "value": "屏幕最高 %1$dHz；开启后声明按最高档渲染，关闭后交回系统调度"
-    },
-    {
-      "name": "pg_holiday_display_section",
-      "value": "法定节假日与周末的课程灰显"
     },
     {
       "name": "pg_holiday_display_sub",
@@ -3553,10 +3529,6 @@
       "value": "从桌面读取, 可单独刷新"
     },
     {
-      "name": "pg_preview_no_courses_week",
-      "value": "当前周没有课程可预览"
-    },
-    {
       "name": "pg_preview_no_data_future",
       "value": "示例：未来没有可提醒的课程。"
     },
@@ -3567,14 +3539,6 @@
     {
       "name": "pg_preview_no_data_tomorrow",
       "value": "示例：明日无课程数据。"
-    },
-    {
-      "name": "pg_preview_no_table",
-      "value": "效果预览(还没有课表)"
-    },
-    {
-      "name": "pg_preview_title",
-      "value": "效果预览 · %1$s · 当前周"
     },
     {
       "name": "pg_previewing",
@@ -3715,10 +3679,6 @@
     {
       "name": "pg_rules_master_sub",
       "value": "规则开启后, 下列日期的课程不排上课提醒"
-    },
-    {
-      "name": "pg_rules_note",
-      "value": "说明: 内置规则表覆盖 2024 - 2027 年, 超出范围的年份按普通日期处理, 与 Android 端当年数据拉取失败时的兜底语义一致。规则只有应用后才会真正影响提醒。"
     },
     {
       "name": "pg_rules_section",
@@ -4446,7 +4406,7 @@
     },
     {
       "name": "reminder_mode_fluid_sub",
-      "value": "在支持的设备上显示实时课程卡片;系统不支持时可能不显示"
+      "value": "在支持的小米 / vivo / 三星 / 魅族手机上显示实时课程卡片;系统不支持时可能不显示"
     },
     {
       "name": "reminder_mode_label",
@@ -4462,11 +4422,11 @@
     },
     {
       "name": "reminder_reliability_battery",
-      "value": "电池优化：%s"
+      "value": "电池优化：%1$s"
     },
     {
       "name": "reminder_reliability_degraded",
-      "value": "降级执行"
+      "value": "降级运行"
     },
     {
       "name": "reminder_reliability_exact_alarm",
@@ -4482,11 +4442,11 @@
     },
     {
       "name": "reminder_reliability_notification",
-      "value": "通知权限：%s"
+      "value": "通知权限：%1$s"
     },
     {
       "name": "reminder_reliability_promoted",
-      "value": "系统实时更新授权：%s"
+      "value": "系统实时更新授权：%1$s"
     },
     {
       "name": "reminder_reliability_ready",
@@ -4502,11 +4462,11 @@
     },
     {
       "name": "reminder_reliability_vendor",
-      "value": "厂商实时卡片：%s"
+      "value": "厂商实时卡片：%1$s"
     },
     {
       "name": "reminder_reliability_widget",
-      "value": "桌面小组件：%s"
+      "value": "桌面小组件：%1$s"
     },
     {
       "name": "reminder_title",
@@ -4811,6 +4771,10 @@
     {
       "name": "select_school",
       "value": "选择学校"
+    },
+    {
+      "name": "select_time",
+      "value": "选择时间"
     },
     {
       "name": "selected",
@@ -5514,7 +5478,7 @@
     },
     {
       "name": "table_info",
-      "value": "开始日期: %1$s  |  第%2$d周  |  %3$d个上课安排"
+      "value": "开始日期: %1$s | 第%2$d周 | %3$d个上课安排"
     },
     {
       "name": "table_reminder_empty",
@@ -5694,7 +5658,7 @@
     },
     {
       "name": "today_suffix",
-      "value": " · 今天"
+      "value": "· 今天"
     },
     {
       "name": "today_today",
@@ -5809,10 +5773,6 @@
       "value": "调休放假日"
     },
     {
-      "name": "utl_theme_preset_default",
-      "value": "默认淡紫"
-    },
-    {
       "name": "view_cards",
       "value": "网格"
     },
@@ -5845,60 +5805,12 @@
       "value": "今日课表 第%d周"
     },
     {
-      "name": "wc_n_courses",
-      "value": "%d门"
-    },
-    {
       "name": "wc_native_version_too_new",
       "value": "文件由新版 Sleepy 导出(v%d)，请升级 Sleepy 后导入"
     },
     {
       "name": "wc_notif_before_class_expired",
       "value": "%s 已开始上课"
-    },
-    {
-      "name": "wc_notif_before_class_title",
-      "value": "课程提醒"
-    },
-    {
-      "name": "wc_notif_channel_before_class_desc",
-      "value": "每节课前提醒"
-    },
-    {
-      "name": "wc_notif_channel_daily",
-      "value": "课程提醒"
-    },
-    {
-      "name": "wc_notif_channel_daily_desc",
-      "value": "每日课程摘要提醒"
-    },
-    {
-      "name": "wc_notif_daily_first",
-      "value": "第一节 %s 于 %s 在 %s 上课"
-    },
-    {
-      "name": "wc_notif_daily_no_course",
-      "value": "%s %s 号 %s无课"
-    },
-    {
-      "name": "wc_notif_daily_text_no_course",
-      "value": "好好休息吧"
-    },
-    {
-      "name": "wc_notif_daily_title",
-      "value": "%s %s 号 您有 %d 节课"
-    },
-    {
-      "name": "wc_notif_daily_title_no_course",
-      "value": "今日 %d 号 今日无课"
-    },
-    {
-      "name": "wc_notif_day_tomorrow",
-      "value": "明日"
-    },
-    {
-      "name": "wc_notif_no_table_content",
-      "value": "今日还没有课表，快去创建吧"
     },
     {
       "name": "wc_repo_insert_post_failed",
@@ -5909,40 +5821,12 @@
       "value": "更新课程组失败: %s"
     },
     {
-      "name": "wc_section_single",
-      "value": "第%s节"
-    },
-    {
       "name": "wc_today_day_title",
       "value": "今天 · %s"
     },
     {
-      "name": "wc_today_no_course",
-      "value": "今天没有课"
-    },
-    {
-      "name": "wc_today_rest",
-      "value": "好好休息吧"
-    },
-    {
-      "name": "wc_today_semester_out_hint",
-      "value": "学期范围外，课程仅供参考"
-    },
-    {
       "name": "wc_today_title_nearest_busy",
       "value": "最近有课的一天 · %s"
-    },
-    {
-      "name": "wc_widget_open_sleepy",
-      "value": "打开 Sleepy 创建课表"
-    },
-    {
-      "name": "wc_widget_scroll_hint",
-      "value": "上下滑动查看更多课程"
-    },
-    {
-      "name": "wc_widget_twoday_label",
-      "value": "今明两天"
     },
     {
       "name": "webdav_config_forgotten",
@@ -6142,7 +6026,7 @@
     },
     {
       "name": "week_range",
-      "value": "周范围"
+      "value": "周次范围"
     },
     {
       "name": "week_range_sub",
@@ -6350,11 +6234,11 @@
     },
     {
       "name": "jw_diag_stage_network_replay",
-      "value": "网络请求重放（≤30s）…"
+      "value": "网络请求重放（≤30秒）…"
     },
     {
       "name": "jw_diag_stage_resource_replay",
-      "value": "同源资源重取（≤16s）…"
+      "value": "同源资源重取（≤16秒）…"
     },
     {
       "name": "jw_diag_stage_cookies",
@@ -6366,7 +6250,179 @@
     },
     {
       "name": "jw_diag_stage_save_share",
-      "value": "保存排查全量包…"
+      "value": "存到下载目录并打开分享面板…"
+    },
+    {
+      "name": "course_color",
+      "value": "颜色"
+    },
+    {
+      "name": "jw_combo_schedule_bind_conflict",
+      "value": "该导入包含按日期切换的组合作息，不能绑定已有共享作息表，请在“作息表”中选择本次导入新建。"
+    },
+    {
+      "name": "jw_combo_schedule_skipped",
+      "value": "已跳过课表的分季节作息(格式无法识别),课程已正常导入。"
+    },
+    {
+      "name": "jw_parse_failed",
+      "value": "解析失败：%1$s"
+    },
+    {
+      "name": "jw_parse_failed_hint",
+      "value": "\n\n提示：HEU 需在浏览器中登录后导航到『个人课表』页面再点导入"
+    },
+    {
+      "name": "jw_pending_close",
+      "value": "关闭"
+    },
+    {
+      "name": "n_courses",
+      "value": "%1$d 门"
+    },
+    {
+      "name": "notif_before_class_title",
+      "value": "课前提醒"
+    },
+    {
+      "name": "notif_channel_before_class_desc",
+      "value": "每节课开始前推送下节课信息"
+    },
+    {
+      "name": "notif_channel_daily",
+      "value": "每日课程提醒"
+    },
+    {
+      "name": "notif_channel_daily_desc",
+      "value": "每天在指定时间推送当天或明日课程摘要"
+    },
+    {
+      "name": "period_table_edit_title",
+      "value": "编辑作息表"
+    },
+    {
+      "name": "reminder_preview_today_date",
+      "value": "今日 %1$s（%2$s）"
+    },
+    {
+      "name": "reminder_preview_tomorrow_date",
+      "value": "明日 %1$s（%2$s）"
+    },
+    {
+      "name": "section_single",
+      "value": "第%1$d 节"
+    },
+    {
+      "name": "theme_name_default",
+      "value": "淡紫"
+    },
+    {
+      "name": "today_rest",
+      "value": "休息 / 自习 都可以"
+    },
+    {
+      "name": "widget_open_sleepy",
+      "value": "打开 Sleepy 开始添加"
+    },
+    {
+      "name": "widget_background_opacity",
+      "value": "背景不透明度 %1$d%%"
+    },
+    {
+      "name": "widget_reset_appearance",
+      "value": "恢复默认外观"
+    },
+    {
+      "name": "widget_course_color_marker",
+      "value": "使用课程小色标"
+    },
+    {
+      "name": "widget_preview_sample_math",
+      "value": "高等数学"
+    },
+    {
+      "name": "widget_preview_sample_english",
+      "value": "大学英语"
+    },
+    {
+      "name": "widget_preview_sample_math_room",
+      "value": "主楼 201"
+    },
+    {
+      "name": "widget_preview_sample_english_room",
+      "value": "外语楼 305"
+    },
+    {
+      "name": "widget_show_remaining_course_capsule",
+      "value": "显示剩余课程胶囊"
+    },
+    {
+      "name": "widget_appearance_section_title",
+      "value": "小组件外观"
+    },
+    {
+      "name": "widget_background_color",
+      "value": "背景底色"
+    },
+    {
+      "name": "widget_background_color_default",
+      "value": "跟随默认主题"
+    },
+    {
+      "name": "widget_background_color_custom",
+      "value": "自定义底色"
+    },
+    {
+      "name": "widget_add_custom_color",
+      "value": "添加自定义底色"
+    },
+    {
+      "name": "widget_remove_custom_color",
+      "value": "移除自定义底色"
+    },
+    {
+      "name": "reminder_pick_time",
+      "value": "选择提醒时间"
+    },
+    {
+      "name": "reminder_fluid_gate_go_settings",
+      "value": "去设置"
+    },
+    {
+      "name": "reminder_fluid_gate_promoted",
+      "value": "系统实时更新授权未开启"
+    },
+    {
+      "name": "reminder_fluid_status_unknown",
+      "value": "无法直接读取流体云 / 超级岛的授权状态。点击下方按钮跳转到通知设置，确认系统权限。"
+    },
+    {
+      "name": "reminder_fluid_status_notification_required",
+      "value": "需要通知权限才能开启此功能"
+    },
+    {
+      "name": "holiday_data_retry",
+      "value": "重试"
+    },
+    {
+      "name": "export_share_chooser",
+      "value": "分享课表"
+    },
+    {
+      "name": "update_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "update_downloading",
+      "value": "下载中 %1$d%%"
+    },
+    {
+      "name": "time_picker_hour_24h_suffix",
+      "value": "%1$d 小时"
+    },
+    {
+      "name": "time_picker_minute_suffix",
+      "value": "%1$d 分钟"
     }
   ]
 }

@@ -22,7 +22,7 @@
     },
     {
       "name": "about_feedback_email_body",
-      "value": "Por favor describe el problema o la idea:\\n\\n— Entorno —\\n(opcional)\\n"
+      "value": "Por favor describe el problema o la idea:\n\n— Entorno —\n(opcional)\n"
     },
     {
       "name": "about_feedback_email_subject",
@@ -42,7 +42,7 @@
     },
     {
       "name": "about_license_detail",
-      "value": "Licencia y agradecimientos"
+      "value": "Ver licencias, colaboradores y fuentes en el sitio web"
     },
     {
       "name": "about_license_title",
@@ -125,10 +125,6 @@
       "value": "Ya tienes la última versión v%1$s"
     },
     {
-      "name": "about_version",
-      "value": "Versión"
-    },
-    {
       "name": "about_version_detail",
       "value": "Versión %1$s (Compilación %2$d)"
     },
@@ -178,7 +174,7 @@
     },
     {
       "name": "add_slot",
-      "value": "+ Añadir franja"
+      "value": "Añadir horario"
     },
     {
       "name": "agenda_count",
@@ -214,7 +210,7 @@
     },
     {
       "name": "ai_prompt_text",
-      "value": "Tarea: Convierte la captura del horario (o el contenido del archivo) que te envie a continuacion al formato de texto plano sleepy-v1. No escribas nada mas alla del resultado: sin explicaciones, sin saludos, sin bloques de codigo markdown. La primera linea debe ser #sleepy-v1.\n\n========== 1. Reglas de formato ==========\n\nLa primera linea es siempre: #sleepy-v1\n\nCada linea siguiente es un registro con columnas separadas por barra vertical |. Tres tipos de linea:\n\n1. Linea T (info de la tabla, opcional, maximo una):\nTnombre|fechaInicio|semanasTotales|clasesPorDia\n· La fecha tiene formato YYYY-MM-DD y debe ser el lunes de la semana 1\n· Rellena solo lo que el horario indique explicitamente; deja vacio lo demas. Puedes cortar tras la ultima columna con valor, p. ej. T|2026-03-02\n· Si el horario no menciona nada de esto, omite la linea T por completo. Prohibido inventar.\n\n2. Linea N (horas de cada clase, opcional, una por clase):\nNnumero|horaInicio|horaFin\n· Ej.: N3|10:00|10:45\n· Solo si el horario incluye una tabla de horas por clase. Formato 24h HH:mm; 8:00 se escribe 08:00\n· Sin tabla de horas -> ninguna linea N\n\n3. Linea C (cursos, cuerpo principal, una por sesion):\nCnombre|dia|clases|semanas|profesor|aula|color|nota|hora|grupo\nSiempre 10 columnas / 9 barras. Las columnas vacias quedan vacias, pero las barras no se omiten. Reglas:\n  Col 1 nombre: copia el texto del horario literal, cualquier idioma\n  Col 2 dia: lunes..domingo = 1 2 3 4 5 6 7\n  Col 3 clases: clases 3-4 = 3-4; una sola clase 6 = 6\n  Col 4 semanas: ver \"2. Reglas de semanas\"\n  Col 5 profesor: copiar; vacio si no aparece\n  Col 6 aula: igual\n  Col 7 color: siempre vacia\n  Col 8 nota: solo si el horario indica una; si no, vacia\n  Col 9 hora: solo si el horario marca una hora concreta para ese curso (p. ej. clase nocturna/no estándar), HH:mm-HH:mm; es la hora privada de inicio/fin del curso y no debe convertirse en una fila N; si no, vacía\n  Col 10 grupo: siempre vacia\n\n========== 2. Reglas de semanas ==========\n\nExtrae el conjunto de semanas de cada curso y decide en orden:\n1. Rango continuo sin restriccion par/impar -> S-E, p. ej. 1-16\n2. Todas impares dentro del rango -> S-E单, p. ej. 1-15单\n3. Todas pares -> S-E双, p. ej. 2-16双\n4. Semanas dispersas (p. ej. 1-8, 10, 12-16) -> divide en tramos continuos maximos, una linea C por tramo, copiando las demas columnas:\n   · Tramo de semanas completas -> S-E (p. ej. 1-8, 12-16)\n   · Semana aislada -> S定 (p. ej. 10定)\n   · Tramo solo impar -> S-E单; solo par -> S-E双\n   · Tramo ni continuo ni par/impar puro -> S-E定 (p. ej. semanas 6,7 -> 6-7定)\n5. El horario no dice nada de semanas -> 1-16\n\n========== 3. Reglas de extraccion ==========\n\n· Un curso que se repite varias veces por semana (distintos dias u horas) -> varias lineas C, una por sesion; nunca fusionar\n· Lee el numero de clase del \"periodo X\" del horario; si solo hay horas, numera los tramos horarios 1, 2, 3... de arriba abajo y emite las lineas N correspondientes\n· Copia nombres, profesores y aulas literalmente; si un texto contiene | \\ \" &lt; { ( escapa cada uno con \\ delante; salto de linea dentro de texto = los dos caracteres \n, tabulacion = \t\n· Lo que el horario no indique queda vacio. Prohibido inventar profesores, aulas, horas o semanas.\n\n========== 4. Autocomprobacion (mental, no imprimir) ==========\n\n· La primera linea es #sleepy-v1 y no hay texto sobrante\n· Cada linea C tiene exactamente 9 barras / 10 columnas\n· El dia es un digito 1-7; la hora lleva dos digitos (08:00, no 8:00)\n· La columna de semanas solo muestra S-E, S-E单, S-E双, S-E定 o S定\n· Los nombres coinciden con el horario; nada inventado\n\n========== 5. Ejemplo de salida ==========\n\n#sleepy-v1\nT|2026-03-02\nN1|08:00|08:45\nN2|08:55|09:40\nN3|10:00|10:45\nN4|10:55|11:40\nN5|14:00|14:45\nN6|14:55|15:40\nN7|16:00|16:45\nN8|16:55|17:40\nN9|19:00|19:45\nN10|19:55|20:40\nC高等数学A|1|1-2|1-16|张三|A101||||\nC高等数学A|3|3-4|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC数据结构|4|3-4|2-16双|王五|C302||||\nC体育|4|5-6|3-4定||||||\nCJava实战|3|9-10|1-16||机房|||19:00-21:30|\nC影视鉴赏|7|6|10-16双||||||\nC形势与政策|5|8-9|1-8||||||\nC形势与政策|5|8-9|12-16||||||"
+      "value": "Tarea: Convierte la captura del horario (o el contenido del archivo) que te envie a continuacion al formato de texto plano sleepy-v1. No escribas nada mas allá del resultado: sin explicaciones, sin saludos, sin bloques de codigo markdown. La primera línea debe ser #sleepy-v1.\n\n========== 1. Reglas de formato ==========\n\nLa primera línea es siempre: #sleepy-v1\n\nCada línea siguiente es un registro con columnas separadas por barra vertical |. Tres tipos de línea:\n\n1. Línea T (info de la tabla, opcional, máximo una):\nTnombre|fechaInicio|semanasTotales|clasesPorDia\n· La fecha tiene formato YYYY-MM-DD y debe ser el lunes de la semana 1\n· Rellena solo lo que el horario indique explicitamente; deja vacio lo demas. Puedes cortar tras la ultima columna con valor, p. ej. T|2026-03-02\n· Si el horario no menciona nada de esto, omite la línea T por completo. Prohibido inventar.\n\n2. Línea N (horas de cada clase, opcional, una por clase):\nNnumero|horaInicio|horaFin\n· Ej.: N3|10:00|10:45\n· Solo si el horario incluye una tabla de horas por clase. Formato 24h HH:mm; 8:00 se escribe 08:00\n· Sin tabla de horas -> ninguna línea N\n\n3. Línea C (cursos, cuerpo principal, una por sesion):\nCnombre|día|clases|semanas|profesor|aula|color|nota|hora|grupo\nSiempre 10 columnas / 9 barras. Las columnas vacias quedan vacias, pero las barras no se omiten. Reglas:\n Col 1 nombre: copia el texto del horario literal, cualquier idioma\n Col 2 día: lunes..domingo = 1 2 3 4 5 6 7\n Col 3 clases: clases 3-4 = 3-4; una sola clase 6 = 6\n Col 4 semanas: ver \"2. Reglas de semanas\"\n Col 5 profesor: copiar; vacio si no aparece\n Col 6 aula: igual\n Col 7 color: siempre vacia\n Col 8 nota: solo si el horario indica una; si no, vacia\n Col 9 hora: solo si el horario marca una hora concreta para ese curso (p. ej. clase nocturna/no estándar), HH:mm-HH:mm; es la hora privada de inicio/fin del curso y no debe convertirse en una fila N; si no, vacía\n Col 10 grupo: siempre vacia\n\n========== 2. Reglas de semanas ==========\n\nExtrae el conjunto de semanas de cada curso y decide en orden:\n1. Rango continuo sin restriccion par/impar -> S-E, p. ej. 1-16\n2. Todas impares dentro del rango -> S-E单, p. ej. 1-15单\n3. Todas pares -> S-E双, p. ej. 2-16双\n4. Semanas dispersas (p. ej. 1-8, 10, 12-16) -> divide en tramos continuos maximos, una línea C por tramo, copiando las demas columnas:\n · Tramo de semanas completas -> S-E (p. ej. 1-8, 12-16)\n · Semana aislada -> S定 (p. ej. 10定)\n · Tramo solo impar -> S-E单; solo par -> S-E双\n · Tramo ni continuo ni par/impar puro -> S-E定 (p. ej. semanas 6,7 -> 6-7定)\n5. El horario no dice nada de semanas -> 1-16\n\n========== 3. Reglas de extraccion ==========\n\n· Un curso que se repite varias veces por semana (distintos días u horas) -> varias líneas C, una por sesion; nunca fusionar\n· Lee el numero de clase del \"periodo X\" del horario; si solo hay horas, numera los tramos horarios 1, 2, 3... de arriba abajo y emite las líneas N correspondientes\n· Copia nombres, profesores y aulas literalmente; si un texto contiene | \\ \" < { ( escapa cada uno con \\ delante; salto de línea dentro de texto = los dos caracteres \\n, tabulacion = \\t\n· Lo que el horario no indique queda vacio. Prohibido inventar profesores, aulas, horas o semanas.\n\n========== 4. Autocomprobacion (mental, no imprimir) ==========\n\n· La primera línea es #sleepy-v1 y no hay texto sobrante\n· Cada línea C tiene exactamente 9 barras / 10 columnas\n· El día es un digito 1-7; la hora lleva dos digitos (08:00, no 8:00)\n· La columna de semanas solo muestra S-E, S-E单, S-E双, S-E定 o S定\n· Los nombres coinciden con el horario; nada inventado\n\n========== 5. Ejemplo de salida ==========\n\n#sleepy-v1\nT|2026-03-02\nN1|08:00|08:45\nN2|08:55|09:40\nN3|10:00|10:45\nN4|10:55|11:40\nN5|14:00|14:45\nN6|14:55|15:40\nN7|16:00|16:45\nN8|16:55|17:40\nN9|19:00|19:45\nN10|19:55|20:40\nC高等数学A|1|1-2|1-16|张三|A101||||\nC高等数学A|3|3-4|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC数据结构|4|3-4|2-16双|王五|C302||||\nC体育|4|5-6|3-4定||||||\nCJava实战|3|9-10|1-16||机房|||19:00-21:30|\nC影视鉴赏|7|6|10-16双||||||\nC形势与政策|5|8-9|1-8||||||\nC形势与政策|5|8-9|12-16||||||"
     },
     {
       "name": "ai_prompt_title",
@@ -322,11 +318,11 @@
     },
     {
       "name": "break_continuous_0",
-      "value": "  ↓ 0 min continuo"
+      "value": "↓ 0 min continuo"
     },
     {
       "name": "break_continuous_n",
-      "value": "  ↓ %1$d min %2$s"
+      "value": "↓ %1$d min %2$s"
     },
     {
       "name": "break_min_two_periods",
@@ -466,7 +462,7 @@
     },
     {
       "name": "cannot_read_file",
-      "value": "No se puede leer el archivo seleccionado"
+      "value": "No se puede leer el archivo"
     },
     {
       "name": "change_group_color",
@@ -482,7 +478,7 @@
     },
     {
       "name": "cmp_adjust_occurrence",
-      "value": "Ajustar solo esta"
+      "value": "Modificar esta sesión"
     },
     {
       "name": "cmp_cal_adjusted_suffix",
@@ -509,10 +505,6 @@
       "value": "%5$s entra en conflicto con \"%4$s\": %1$s periodo %2$s %3$s, se solapa de %6$s a %7$s, %8$s minutos en total"
     },
     {
-      "name": "cmp_conflict_sheet_sub",
-      "value": "La asignatura nueva se solapa con estas ya existentes"
-    },
-    {
       "name": "cmp_consecutive_count",
       "value": "Períodos consecutivos"
     },
@@ -534,7 +526,7 @@
     },
     {
       "name": "cmp_custom_time_toggle",
-      "value": "Personalizar hora de inicio y fin de esta ocurrencia"
+      "value": "Personalizar las horas de esta sesión"
     },
     {
       "name": "cmp_date_label",
@@ -542,7 +534,7 @@
     },
     {
       "name": "cmp_date_out_of_semester",
-      "value": "Elige una fecha dentro del semestre actual."
+      "value": "Elige una fecha dentro de este semestre."
     },
     {
       "name": "cmp_delete_failed",
@@ -554,15 +546,11 @@
     },
     {
       "name": "cmp_delete_occurrence",
-      "value": "Eliminar solo esta"
+      "value": "Eliminar esta sesión"
     },
     {
       "name": "cmp_delete_occurrence_title",
-      "value": "Eliminar esta ocurrencia"
-    },
-    {
-      "name": "cmp_downloading_pct",
-      "value": "Descargando %d%%"
+      "value": "¿Eliminar esta sesión?"
     },
     {
       "name": "cmp_edit_this_once",
@@ -602,11 +590,11 @@
     },
     {
       "name": "cmp_invalid_node_count",
-      "value": "Elige un período inicial y una cuenta consecutiva válidos."
+      "value": "Elige un período inicial y un número de períodos consecutivos válidos."
     },
     {
       "name": "cmp_invalid_time_range",
-      "value": "Introduce horas de inicio y fin válidas; el fin debe ser posterior al inicio."
+      "value": "Introduce horas válidas. La hora de fin debe ser posterior a la de inicio."
     },
     {
       "name": "cmp_missing_node_time",
@@ -642,15 +630,11 @@
     },
     {
       "name": "cmp_occurrence_changed",
-      "value": "La asignatura o el horario ha cambiado. Cierra y vuelve a elegir la asignatura."
+      "value": "Las clases o los períodos han cambiado. Cierra y vuelve a seleccionar la clase."
     },
     {
       "name": "cmp_period_times_title",
       "value": "Horarios de los períodos"
-    },
-    {
-      "name": "cmp_picker_layer_hint",
-      "value": "Toca una asignatura para subir su capa a la superior"
     },
     {
       "name": "cmp_plain_format_hint",
@@ -662,7 +646,7 @@
     },
     {
       "name": "cmp_processing",
-      "value": "Procesando…"
+      "value": "Guardando…"
     },
     {
       "name": "cmp_pure_period_name_fallback",
@@ -678,11 +662,11 @@
     },
     {
       "name": "cmp_save_failed_retry",
-      "value": "No se pudo guardar, inténtalo de nuevo."
+      "value": "No se pudo guardar. Inténtalo de nuevo."
     },
     {
       "name": "cmp_save_occurrence",
-      "value": "Guardar solo esta"
+      "value": "Guardar esta sesión"
     },
     {
       "name": "cmp_saved_file",
@@ -710,7 +694,7 @@
     },
     {
       "name": "cmp_start_node",
-      "value": "Período inicial"
+      "value": "Primer período"
     },
     {
       "name": "cmp_target_table_missing",
@@ -774,7 +758,7 @@
     },
     {
       "name": "conflict_detail_line",
-      "value": "Conflicto con \"%4$s\": %1$s, períodos %2$s, %3$s"
+      "value": "Conflicto con %4$s: %1$s, períodos %2$s, %3$s"
     },
     {
       "name": "conflict_detail_save_anyway",
@@ -914,7 +898,7 @@
     },
     {
       "name": "course_name_required",
-      "value": "Nombre del curso obligatorio"
+      "value": "Nombre del curso *"
     },
     {
       "name": "course_node_format",
@@ -1062,7 +1046,7 @@
     },
     {
       "name": "delete_course_confirm",
-      "value": "¿Eliminar curso \\\"%1$s\\\"? Esta acción no se puede deshacer."
+      "value": "¿Eliminar curso \"%1$s\"? Esta acción no se puede deshacer."
     },
     {
       "name": "delete_period",
@@ -1150,11 +1134,11 @@
     },
     {
       "name": "edit_table_delete_msg",
-      "value": "¿Eliminar horario \\\"%1$s\\\"? Esta acción no se puede deshacer."
+      "value": "¿Eliminar horario \"%1$s\"? Esta acción no se puede deshacer."
     },
     {
       "name": "edit_table_delete_msg_count",
-      "value": "¿Eliminar el horario \"%1$s\"? Sus %2$d cursos también se eliminarán. Esto no se puede deshacer."
+      "value": "¿Eliminar el horario %1$s? Sus %2$d cursos también se eliminarán. Esto no se puede deshacer."
     },
     {
       "name": "edit_table_max_week",
@@ -1274,7 +1258,7 @@
     },
     {
       "name": "export_share_subtitle",
-      "value": "Formato de texto breve, se puede pegar en cualquier app de chat"
+      "value": "Formato de texto corto, pegable en cualquier app de chat"
     },
     {
       "name": "export_share_title",
@@ -1350,7 +1334,7 @@
     },
     {
       "name": "format_csv_when",
-      "value": "Tablas exportadas del registro escolar, o Excel guardado como \"CSV (delimitado por comas)\"."
+      "value": "Tablas exportadas del registro escolar, o Excel guardado como CSV (delimitado por comas)."
     },
     {
       "name": "format_detail_content_desc",
@@ -1398,7 +1382,7 @@
     },
     {
       "name": "format_ics_when",
-      "value": "Archivos de calendario (.ics) exportados del sistema escolar o WakeUp. Selecciónalo con \"Importar desde archivo\", tócalo en tu gestor de archivos y elige Sleepy, o ábrelo en un editor de texto y pega todo."
+      "value": "Archivos de calendario (.ics) exportados del sistema escolar o WakeUp. Selecciónalo con Importar desde archivo, tócalo en tu gestor de archivos y elige Sleepy, o ábrelo en un editor de texto y pega todo."
     },
     {
       "name": "format_json_desc",
@@ -1430,7 +1414,7 @@
     },
     {
       "name": "format_wakeup_json_example",
-      "value": "{\n  \"name\": \"Mi horario\",\n  \"startDate\": \"2026-09-07\",\n  \"courses\": [\n    {\"name\":\"Cálculo\",\"teacher\":\"Juan\",\"position\":\"A101\",\"day\":1,\"startNode\":1,\"step\":2,\"startWeek\":1,\"endWeek\":16,\"type\":0}\n  ]\n}"
+      "value": "{\n name: Mi horario,\n startDate: 2026-09-07,\n courses: [\n {name:Cálculo,teacher:Juan,position:A101,day:1,startNode:1,step:2,startWeek:1,endWeek:16,type:0}\n ]\n}"
     },
     {
       "name": "format_wakeup_json_when",
@@ -1442,11 +1426,11 @@
     },
     {
       "name": "format_wakeup_share_example",
-      "value": "【来自WakeUp课程表】\n课程分享:\n{\"name\":\"Mi horario\",\"startDate\":\"2026-09-07\",\"courseDetailJson\":\"%5B%7B%22name%22…%5D\"}"
+      "value": "【来自WakeUp课程表】\n课程分享:\n{name:Mi horario,startDate:2026-09-07,courseDetailJson:%5B%7B%22name%22…%5D}"
     },
     {
       "name": "format_wakeup_share_when",
-      "value": "Migrar todo desde la app WakeUp. Copia el texto completo generado por \"Compartir cursos\" de WakeUp y pégalo tal cual."
+      "value": "Migrar todo desde la app WakeUp. Copia el texto completo generado por Compartir cursos de WakeUp y pégalo tal cual; también puedes pegar directamente el nuevo código de compartir de WakeUp."
     },
     {
       "name": "group_color_confirm_msg",
@@ -1574,7 +1558,7 @@
     },
     {
       "name": "import_ai_copied",
-      "value": "Prompt copiado. Envíalo a una IA junto con la captura del horario y pega la respuesta en \\\"Pegar texto\\\" para previsualizar."
+      "value": "Prompt copiado. Envíalo a una IA junto con la captura del horario y pega la respuesta en \"Pegar texto\" para previsualizar."
     },
     {
       "name": "import_ai_subtitle",
@@ -1754,11 +1738,11 @@
     },
     {
       "name": "import_three_layers_dropped",
-      "value": "Se omitieron los cursos de los siguientes días por superar dos capas superpuestas: %s"
+      "value": "Se omitieron cursos de estas fechas por solaparse en más de dos niveles: %1$s"
     },
     {
       "name": "import_three_layers_kept",
-      "value": "Aviso: hay cursos que se superponen en más de dos capas el %s; se han mantenido"
+      "value": "Aviso: %1$s tiene cursos superpuestos en más de dos niveles; se conservaron"
     },
     {
       "name": "import_warnings_title",
@@ -1950,7 +1934,7 @@
     },
     {
       "name": "jw_err_ucas_sep_portal",
-      "value": "Todavía está en el portal SEP de la UCAS. Tras iniciar sesión, abra \"Sistema de Selección de Cursos\" en la lista de aplicaciones e importe en la página del horario"
+      "value": "Todavía está en el portal SEP de la UCAS. Tras iniciar sesión, abra Sistema de Selección de Cursos en la lista de aplicaciones e importe en la página del horario"
     },
     {
       "name": "jw_err_wrong_page",
@@ -2054,7 +2038,7 @@
     },
     {
       "name": "jw_nav_hint",
-      "value": "Navega a \"Mi horario\", luego toca el botón derecho"
+      "value": "Navega a Mi horario, luego toca el botón derecho"
     },
     {
       "name": "jw_nav_hint_kingo_new",
@@ -2070,7 +2054,7 @@
     },
     {
       "name": "jw_parse_empty",
-      "value": "Resultado de análisis vacío. Asegúrate de estar en la página \"Mi horario\" (no inicio de sesión)"
+      "value": "Resultado de análisis vacío. Asegúrate de estar en la página Mi horario (no inicio de sesión)"
     },
     {
       "name": "jw_pending_grad",
@@ -2374,7 +2358,7 @@
     },
     {
       "name": "no_course_today",
-      "value": " · Sin clase"
+      "value": "· Sin clase"
     },
     {
       "name": "no_school_found",
@@ -2382,7 +2366,7 @@
     },
     {
       "name": "notif_before_class_compact",
-      "value": "Empieza %1$s · %2$s"
+      "value": "Empieza a las %1$s · %2$s"
     },
     {
       "name": "notif_before_class_text",
@@ -2466,7 +2450,7 @@
     },
     {
       "name": "occurrence_destination_message",
-      "value": "%1$s · %2$s\\nEste día usa el horario del %3$s en lugar de sus clases habituales. Por defecto se aplica esta reprogramación."
+      "value": "%1$s · %2$s\nEste día usa el horario del %3$s en lugar de sus clases habituales. Por defecto se aplica esta reprogramación."
     },
     {
       "name": "occurrence_destination_title",
@@ -2514,7 +2498,7 @@
     },
     {
       "name": "occurrence_overwritten_message",
-      "value": "%1$s · %2$s\\nEste día usa el horario del %3$s. Una clase programada directamente aquí quedará oculta por la reprogramación. Su registro se guardará y aparecerá si se elimina la reprogramación. ¿Programarla directamente de todos modos?"
+      "value": "%1$s · %2$s\nEste día usa el horario del %3$s. Una clase programada directamente aquí quedará oculta por la reprogramación. Su registro se guardará y aparecerá si se elimina la reprogramación. ¿Programarla directamente de todos modos?"
     },
     {
       "name": "occurrence_overwritten_title",
@@ -2566,7 +2550,7 @@
     },
     {
       "name": "occurrence_transfer_message",
-      "value": "%1$s · %2$s\\nLas clases de este día se trasladan al %3$s."
+      "value": "%1$s · %2$s\nLas clases de este día se trasladan al %3$s."
     },
     {
       "name": "occurrence_transfer_title",
@@ -2698,7 +2682,7 @@
     },
     {
       "name": "period_time_range",
-      "value": "Período %1$s  %2$s ~ %3$s"
+      "value": "Período %1$s %2$s ~ %3$s"
     },
     {
       "name": "period_validation_duplicate_node",
@@ -2714,7 +2698,7 @@
     },
     {
       "name": "period_validation_invalid_data",
-      "value": "Los datos de tramos están incompletos o no se pueden leer. Comprueba la numeración y los horarios."
+      "value": "El horario está incompleto o no se puede leer. Comprueba los identificadores y las horas de inicio y fin."
     },
     {
       "name": "period_validation_invalid_format",
@@ -2742,7 +2726,7 @@
     },
     {
       "name": "pg_add_single_course",
-      "value": "Añadir clase única"
+      "value": "Añadir una clase única"
     },
     {
       "name": "pg_add_slot",
@@ -2794,7 +2778,7 @@
     },
     {
       "name": "pg_auto_short",
-      "value": "Auto"
+      "value": "Desde"
     },
     {
       "name": "pg_backup_empty",
@@ -3030,7 +3014,7 @@
     },
     {
       "name": "pg_deleted",
-      "value": "Eliminado"
+      "value": "Eliminados"
     },
     {
       "name": "pg_detected",
@@ -3082,7 +3066,7 @@
     },
     {
       "name": "pg_empty_hint_hm",
-      "value": "Añade clases a este horario o importa uno nuevo"
+      "value": "Añade cursos o importa un nuevo horario"
     },
     {
       "name": "pg_enable",
@@ -3169,10 +3153,6 @@
       "value": "Autorizar"
     },
     {
-      "name": "pg_grey_note",
-      "value": "Nota: el gris afecta a las tarjetas de curso del horario — los festivos y las clases de fin de semana se atenúan; con «Gris con tachado» se añade una línea sobre el nombre del curso."
-    },
-    {
       "name": "pg_grid_section_sub",
       "value": "Opciones exclusivas de la vista de cuadrícula"
     },
@@ -3219,10 +3199,6 @@
     {
       "name": "pg_high_refresh_sub",
       "value": "Máximo %1$dHz de pantalla; activado = renderizar al nivel más alto, desactivado = devolver a la programación del sistema"
-    },
-    {
-      "name": "pg_holiday_display_section",
-      "value": "Atenuación de clases en festivos y fines de semana"
     },
     {
       "name": "pg_holiday_display_sub",
@@ -3338,7 +3314,7 @@
     },
     {
       "name": "pg_manual_add_sub",
-      "value": "Crea un horario vacío y añade clases a mano"
+      "value": "Crear un horario vacío, añadir cursos manualmente"
     },
     {
       "name": "pg_match_count",
@@ -3542,7 +3518,7 @@
     },
     {
       "name": "pg_pinch_sub",
-      "value": "Pellizca para ajustar la altura de fila"
+      "value": "Pellizco para ajustar filas"
     },
     {
       "name": "pg_placed_section",
@@ -3553,12 +3529,8 @@
       "value": "Leídos del escritorio, se pueden actualizar uno a uno"
     },
     {
-      "name": "pg_preview_no_courses_week",
-      "value": "No hay clases esta semana para previsualizar"
-    },
-    {
       "name": "pg_preview_no_data_future",
-      "value": "Ejemplo: no hay clases futuras que recordar."
+      "value": "Ejemplo: No hay próximas clases que recordar."
     },
     {
       "name": "pg_preview_no_data_today",
@@ -3567,14 +3539,6 @@
     {
       "name": "pg_preview_no_data_tomorrow",
       "value": "Ejemplo: sin datos de clases para mañana."
-    },
-    {
-      "name": "pg_preview_no_table",
-      "value": "Vista previa (aún sin horario)"
-    },
-    {
-      "name": "pg_preview_title",
-      "value": "Vista previa · %1$s · semana actual"
     },
     {
       "name": "pg_previewing",
@@ -3715,10 +3679,6 @@
     {
       "name": "pg_rules_master_sub",
       "value": "Con las reglas activadas, las clases de las fechas siguientes no reciben recordatorios"
-    },
-    {
-      "name": "pg_rules_note",
-      "value": "Nota: la tabla de reglas integrada cubre 2024 - 2027; los años fuera de rango se tratan como fechas normales, igual que la semántica de reserva de Android cuando falla la descarga de datos del año. Las reglas solo afectan a los recordatorios una vez aplicadas."
     },
     {
       "name": "pg_rules_section",
@@ -4446,7 +4406,7 @@
     },
     {
       "name": "reminder_mode_fluid_sub",
-      "value": "Tarjetas de curso en tiempo real en dispositivos compatibles; puede no mostrarse si no es compatible"
+      "value": "Tarjetas de curso en tiempo real en teléfonos Xiaomi, vivo, Samsung y Meizu compatibles; puede no mostrarse si no es compatible"
     },
     {
       "name": "reminder_mode_label",
@@ -4462,15 +4422,15 @@
     },
     {
       "name": "reminder_reliability_battery",
-      "value": "Optimización de batería: %s"
+      "value": "Optimización de batería: %1$s"
     },
     {
       "name": "reminder_reliability_degraded",
-      "value": "Funcionamiento degradado"
+      "value": "degradado"
     },
     {
       "name": "reminder_reliability_exact_alarm",
-      "value": "Alarma exacta: %1$s"
+      "value": "Alarmas exactas: %1$s"
     },
     {
       "name": "reminder_reliability_missing",
@@ -4482,11 +4442,11 @@
     },
     {
       "name": "reminder_reliability_notification",
-      "value": "Notificaciones: %s"
+      "value": "Notificaciones: %1$s"
     },
     {
       "name": "reminder_reliability_promoted",
-      "value": "Permiso de Live Updates: %s"
+      "value": "Permiso de Live Updates: %1$s"
     },
     {
       "name": "reminder_reliability_ready",
@@ -4502,11 +4462,11 @@
     },
     {
       "name": "reminder_reliability_vendor",
-      "value": "Tarjeta en vivo del fabricante: %s"
+      "value": "Tarjeta en vivo del fabricante: %1$s"
     },
     {
       "name": "reminder_reliability_widget",
-      "value": "Widgets de escritorio: %s"
+      "value": "Widgets de escritorio: %1$s"
     },
     {
       "name": "reminder_title",
@@ -4618,7 +4578,7 @@
     },
     {
       "name": "schedule_empty_name",
-      "value": "Horario \"%1$s\" está vacío"
+      "value": "Horario %1$s está vacío"
     },
     {
       "name": "schedule_empty_name_hint",
@@ -4813,6 +4773,10 @@
       "value": "Seleccionar escuela"
     },
     {
+      "name": "select_time",
+      "value": "Seleccionar hora"
+    },
+    {
       "name": "selected",
       "value": "Seleccionado"
     },
@@ -4926,7 +4890,7 @@
     },
     {
       "name": "settings_display_node_sub",
-      "value": "Todos los cursos muestran \\\"Período N\\\""
+      "value": "Todos los cursos muestran \"Período N\""
     },
     {
       "name": "settings_display_shared_footer",
@@ -4938,7 +4902,7 @@
     },
     {
       "name": "settings_display_time_sub",
-      "value": "Todos los cursos muestran \\\"HH:mm–HH:mm\\\""
+      "value": "Todos los cursos muestran \"HH:mm–HH:mm\""
     },
     {
       "name": "settings_display_views_section",
@@ -5406,7 +5370,7 @@
     },
     {
       "name": "slot_step_exceeds_max",
-      "value": "El horario %1$d ocupa los períodos %2$d-%3$d y supera el máximo del horario (%4$d)"
+      "value": "El horario %1$d ocupa los períodos %2$d–%3$d y supera el máximo del horario (%4$d)"
     },
     {
       "name": "slot_step_positive",
@@ -5458,7 +5422,7 @@
     },
     {
       "name": "slot_weeks_required",
-      "value": "Selecciona al menos una semana para el tramo %1$d"
+      "value": "La franja %1$d necesita al menos una semana"
     },
     {
       "name": "smart_period_exceeds_day",
@@ -5514,7 +5478,7 @@
     },
     {
       "name": "table_info",
-      "value": "Inicio: %1$s  |  Semana %2$d  |  %3$d clases"
+      "value": "Inicio: %1$s | Semana %2$d | %3$d clases"
     },
     {
       "name": "table_reminder_empty",
@@ -5694,7 +5658,7 @@
     },
     {
       "name": "today_suffix",
-      "value": " · Hoy"
+      "value": "· Hoy"
     },
     {
       "name": "today_today",
@@ -5730,19 +5694,19 @@
     },
     {
       "name": "update_from_jw_confirm",
-      "value": "Update"
+      "value": "Actualizar"
     },
     {
       "name": "update_from_jw_no_changes",
-      "value": "No timetable changes found"
+      "value": "No hay cambios en el horario"
     },
     {
       "name": "update_from_jw_summary",
-      "value": "Added %1$d, changed %2$d, removed %3$d"
+      "value": "Añadidos: %1$d, modificados: %2$d, eliminados: %3$d"
     },
     {
       "name": "update_from_jw_title",
-      "value": "Confirm timetable update"
+      "value": "Confirmar actualización del horario"
     },
     {
       "name": "update_installing",
@@ -5809,10 +5773,6 @@
       "value": "Festivo asignado"
     },
     {
-      "name": "utl_theme_preset_default",
-      "value": "Lila predeterminada"
-    },
-    {
       "name": "view_cards",
       "value": "Cuadrícula"
     },
@@ -5845,60 +5805,12 @@
       "value": "Hoy · Semana %d"
     },
     {
-      "name": "wc_n_courses",
-      "value": "%d"
-    },
-    {
       "name": "wc_native_version_too_new",
       "value": "Este archivo fue exportado por una versión más reciente de Sleepy (v%d). Actualiza Sleepy e impórtalo de nuevo."
     },
     {
       "name": "wc_notif_before_class_expired",
       "value": "%s ya ha comenzado"
-    },
-    {
-      "name": "wc_notif_before_class_title",
-      "value": "Recordatorio de clase"
-    },
-    {
-      "name": "wc_notif_channel_before_class_desc",
-      "value": "Te notifica sobre la próxima clase antes de que comience cada una"
-    },
-    {
-      "name": "wc_notif_channel_daily",
-      "value": "Recordatorio diario de horario"
-    },
-    {
-      "name": "wc_notif_channel_daily_desc",
-      "value": "Envía un resumen de cursos del mismo día o del siguiente a una hora especificada"
-    },
-    {
-      "name": "wc_notif_daily_first",
-      "value": "Primera clase %s a las %s en %s"
-    },
-    {
-      "name": "wc_notif_daily_no_course",
-      "value": "%s %s — sin clases"
-    },
-    {
-      "name": "wc_notif_daily_text_no_course",
-      "value": "¡Descansa y disfruta el día!"
-    },
-    {
-      "name": "wc_notif_daily_title",
-      "value": "%s %s — %d clases"
-    },
-    {
-      "name": "wc_notif_daily_title_no_course",
-      "value": "Hoy no hay clases"
-    },
-    {
-      "name": "wc_notif_day_tomorrow",
-      "value": "Mañana"
-    },
-    {
-      "name": "wc_notif_no_table_content",
-      "value": "Aún no hay horario hoy. ¡Crea uno!"
     },
     {
       "name": "wc_repo_insert_post_failed",
@@ -5909,40 +5821,12 @@
       "value": "Error al actualizar el grupo de cursos: %s"
     },
     {
-      "name": "wc_section_single",
-      "value": "Período %d"
-    },
-    {
       "name": "wc_today_day_title",
       "value": "Hoy · %s"
     },
     {
-      "name": "wc_today_no_course",
-      "value": "No hay clases hoy"
-    },
-    {
-      "name": "wc_today_rest",
-      "value": "Día libre"
-    },
-    {
-      "name": "wc_today_semester_out_hint",
-      "value": "Fuera del rango del semestre: las clases son solo de referencia"
-    },
-    {
       "name": "wc_today_title_nearest_busy",
       "value": "Próximo día con clases · %s"
-    },
-    {
-      "name": "wc_widget_open_sleepy",
-      "value": "Abre Sleepy para agregar"
-    },
-    {
-      "name": "wc_widget_scroll_hint",
-      "value": "Desliza para ver más clases"
-    },
-    {
-      "name": "wc_widget_twoday_label",
-      "value": "Próximos dos días"
     },
     {
       "name": "webdav_config_forgotten",
@@ -5982,11 +5866,11 @@
     },
     {
       "name": "webdav_error_authentication",
-      "value": "El servidor rechazó el usuario o la contraseña. Compruébalos e inténtalo de nuevo."
+      "value": "El servidor rechazó el nombre de usuario o la contraseña. Compruébalos e inténtalo de nuevo."
     },
     {
       "name": "webdav_error_configuration",
-      "value": "Comprueba la dirección del servidor, la carpeta de copia y el usuario."
+      "value": "Comprueba la dirección del servidor, la carpeta de copias y el nombre de usuario."
     },
     {
       "name": "webdav_error_forbidden",
@@ -5994,7 +5878,7 @@
     },
     {
       "name": "webdav_error_generic",
-      "value": "La operación WebDAV falló. Revisa la configuración e inténtalo de nuevo."
+      "value": "Falló WebDAV. Comprueba la configuración e inténtalo de nuevo."
     },
     {
       "name": "webdav_error_http_status",
@@ -6006,15 +5890,15 @@
     },
     {
       "name": "webdav_error_network",
-      "value": "No se puede conectar con el servidor. Comprueba la red y el certificado HTTPS."
+      "value": "No se pudo conectar. Comprueba la red y el certificado HTTPS."
     },
     {
       "name": "webdav_error_response",
-      "value": "No se pudieron interpretar los datos WebDAV devueltos por el servidor."
+      "value": "La respuesta WebDAV del servidor no se reconoce."
     },
     {
       "name": "webdav_error_too_large",
-      "value": "El archivo de copia supera el límite de 100 MB."
+      "value": "La copia supera el límite de 100 MB."
     },
     {
       "name": "webdav_forget_configuration",
@@ -6146,7 +6030,7 @@
     },
     {
       "name": "week_range_sub",
-      "value": "Rango de semanas por defecto del curso; usa \\\"Aplicar a todas las franjas\\\" para sobrescribir cada franja"
+      "value": "Rango de semanas por defecto del curso; usa \"Aplicar a todas las franjas\" para sobrescribir cada franja"
     },
     {
       "name": "widget_add_unsupported_hint",
@@ -6366,7 +6250,179 @@
     },
     {
       "name": "jw_diag_stage_save_share",
-      "value": "Guardando archivo de diagnóstico…"
+      "value": "Guardando y abriendo para compartir…"
+    },
+    {
+      "name": "course_color",
+      "value": "Color"
+    },
+    {
+      "name": "jw_combo_schedule_bind_conflict",
+      "value": "Esta importación incluye un horario por temporadas según la fecha y no se puede vincular a un horario compartido existente. Crea un horario nuevo para esta importación."
+    },
+    {
+      "name": "jw_combo_schedule_skipped",
+      "value": "Se omitió el horario por temporadas porque su formato no es reconocido. Los cursos se importaron normalmente."
+    },
+    {
+      "name": "jw_parse_failed",
+      "value": "Error de análisis: %1$s"
+    },
+    {
+      "name": "jw_parse_failed_hint",
+      "value": "\n\nSugerencia: Para HEU, inicia sesión en el navegador y navega a Mi horario antes de importar"
+    },
+    {
+      "name": "jw_pending_close",
+      "value": "Cerrar"
+    },
+    {
+      "name": "n_courses",
+      "value": "%1$d"
+    },
+    {
+      "name": "notif_before_class_title",
+      "value": "Recordatorio de clase"
+    },
+    {
+      "name": "notif_channel_before_class_desc",
+      "value": "Te notifica sobre la próxima clase antes de que comience cada una"
+    },
+    {
+      "name": "notif_channel_daily",
+      "value": "Recordatorio diario de horario"
+    },
+    {
+      "name": "notif_channel_daily_desc",
+      "value": "Envía un resumen de cursos del mismo día o del siguiente a una hora especificada"
+    },
+    {
+      "name": "period_table_edit_title",
+      "value": "Editar horario de períodos"
+    },
+    {
+      "name": "reminder_preview_today_date",
+      "value": "Hoy %1$s (%2$s)"
+    },
+    {
+      "name": "reminder_preview_tomorrow_date",
+      "value": "Mañana %1$s (%2$s)"
+    },
+    {
+      "name": "section_single",
+      "value": "Período %1$d"
+    },
+    {
+      "name": "theme_name_default",
+      "value": "Lila"
+    },
+    {
+      "name": "today_rest",
+      "value": "Día libre"
+    },
+    {
+      "name": "widget_open_sleepy",
+      "value": "Abre Sleepy para agregar"
+    },
+    {
+      "name": "widget_background_opacity",
+      "value": "Opacidad del fondo %1$d%%"
+    },
+    {
+      "name": "widget_reset_appearance",
+      "value": "Restablecer apariencia"
+    },
+    {
+      "name": "widget_course_color_marker",
+      "value": "Usar marcadores de color pequeños"
+    },
+    {
+      "name": "widget_preview_sample_math",
+      "value": "Matemáticas avanzadas"
+    },
+    {
+      "name": "widget_preview_sample_english",
+      "value": "Inglés universitario"
+    },
+    {
+      "name": "widget_preview_sample_math_room",
+      "value": "Edificio principal 201"
+    },
+    {
+      "name": "widget_preview_sample_english_room",
+      "value": "Edificio de idiomas 305"
+    },
+    {
+      "name": "widget_show_remaining_course_capsule",
+      "value": "Mostrar cápsula de cursos restantes"
+    },
+    {
+      "name": "widget_appearance_section_title",
+      "value": "Apariencia del widget"
+    },
+    {
+      "name": "widget_background_color",
+      "value": "Color de fondo"
+    },
+    {
+      "name": "widget_background_color_default",
+      "value": "Seguir tema predeterminado"
+    },
+    {
+      "name": "widget_background_color_custom",
+      "value": "Color de fondo personalizado"
+    },
+    {
+      "name": "widget_add_custom_color",
+      "value": "Añadir color personalizado"
+    },
+    {
+      "name": "widget_remove_custom_color",
+      "value": "Quitar color personalizado"
+    },
+    {
+      "name": "reminder_pick_time",
+      "value": "Elegir hora de recordatorio"
+    },
+    {
+      "name": "reminder_fluid_gate_go_settings",
+      "value": "Ir a configuración"
+    },
+    {
+      "name": "reminder_fluid_gate_promoted",
+      "value": "Autorización de actualizaciones en vivo desactivada"
+    },
+    {
+      "name": "reminder_fluid_status_unknown",
+      "value": "No se puede leer directamente el estado de autorización de Nube Fluida / Súper Isla. Use el botón para abrir la configuración de notificaciones y confirmar el permiso del sistema."
+    },
+    {
+      "name": "reminder_fluid_status_notification_required",
+      "value": "Se requiere permiso de notificación para activar esta función."
+    },
+    {
+      "name": "holiday_data_retry",
+      "value": "Reintentar"
+    },
+    {
+      "name": "export_share_chooser",
+      "value": "Compartir horario"
+    },
+    {
+      "name": "update_cancel",
+      "value": "Cancelar"
+    },
+    {
+      "name": "update_downloading",
+      "value": "Descargando %1$d%%"
+    },
+    {
+      "name": "time_picker_hour_24h_suffix",
+      "value": "%1$d horas"
+    },
+    {
+      "name": "time_picker_minute_suffix",
+      "value": "%1$d minutos"
     }
   ]
 }

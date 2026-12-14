@@ -10,7 +10,7 @@
     },
     {
       "name": "about_feedback",
-      "value": "Feedback &amp; Suggestions"
+      "value": "Feedback & Suggestions"
     },
     {
       "name": "about_feedback_detail",
@@ -22,7 +22,7 @@
     },
     {
       "name": "about_feedback_email_body",
-      "value": "Please describe the issue or idea:\\n\\n— Environment —\\n(optional)\\n"
+      "value": "Please describe the issue or idea:\n\n— Environment —\n(optional)\n"
     },
     {
       "name": "about_feedback_email_subject",
@@ -42,7 +42,7 @@
     },
     {
       "name": "about_license_detail",
-      "value": "License & Acknowledgements"
+      "value": "View licenses, contributors and sources on the website"
     },
     {
       "name": "about_license_title",
@@ -122,11 +122,7 @@
     },
     {
       "name": "about_update_latest",
-      "value": "You\\'re on the latest version v%1$s"
-    },
-    {
-      "name": "about_version",
-      "value": "Version"
+      "value": "You're on the latest version v%1$s"
     },
     {
       "name": "about_version_detail",
@@ -178,7 +174,7 @@
     },
     {
       "name": "add_slot",
-      "value": "+ Add time slot"
+      "value": "Add time slot"
     },
     {
       "name": "agenda_count",
@@ -214,7 +210,7 @@
     },
     {
       "name": "ai_prompt_text",
-      "value": "Task: Convert the timetable screenshot (or file content) I send next into the sleepy-v1 plain-text format. Output nothing besides the conversion result itself - no explanations, no greetings, no markdown code fences. The first line of your output must be #sleepy-v1.\n\n========== 1. Format rules ==========\n\nThe first line is always: #sleepy-v1\n\nEvery other line is one record, with columns separated by a vertical bar |. Three kinds of lines:\n\n1. T line (table info, optional, at most one):\nTtableName|termStartDate|totalWeeks|nodesPerDay\n· The start date format is YYYY-MM-DD and must be the Monday of week 1\n· Fill in only what the timetable explicitly states; leave unspecified fields empty. You may stop after the last known column, e.g. T|2026-03-02\n· If the timetable does not mention these at all, omit the T line entirely. Never guess.\n\n2. N line (per-period times, optional, one line per period):\nNnumber|startTime|endTime\n· e.g. N3|10:00|10:45\n· Only output N lines if the timetable explicitly provides a period-time table. Use 24-hour HH:mm; write 8:00 as 08:00\n· No period-time table in the timetable -> output no N lines at all\n\n3. C line (courses, the main body, one line per occurrence):\nCname|day|nodes|weeks|teacher|room|color|note|time|group\nAlways exactly 10 columns / 9 bars. Empty columns stay empty, but the bars must not be dropped. Column rules:\n  Col 1 name: copy the timetable verbatim, character for character, any language\n  Col 2 day: Monday..Sunday = 1 2 3 4 5 6 7\n  Col 3 nodes: periods 3-4 = 3-4; single period 6 = 6\n  Col 4 weeks: see \"2. Week rules\"\n  Col 5 teacher: copy from the timetable; empty if absent\n  Col 6 room: same\n  Col 7 color: always empty\n  Col 8 note: only if the timetable states a note; otherwise empty\n  Col 9 time: only when the timetable explicitly marks a clock time for this course (e.g. an evening/non-standard-time class), as HH:mm-HH:mm; this is the private course start/end time and must not be added as an N period-time row; otherwise empty\n  Col 10 group: always empty\n\n========== 2. Week rules ==========\n\nExtract the set of weeks each course meets, then decide in order:\n1. A continuous range with no odd/even restriction -> S-E, e.g. 1-16\n2. All odd weeks within the range (\"odd weeks\") -> S-E单, e.g. 1-15单\n3. All even weeks (\"even weeks\") -> S-E双, e.g. 2-16双\n4. Scattered weeks (e.g. \"weeks 1-8, 10, 12-16\") -> split into maximal runs, one C line each, copying all other columns:\n   · A full-week run -> S-E (e.g. 1-8, 12-16)\n   · A lone single week -> S定 (e.g. 10定)\n   · A purely odd run -> S-E单; a purely even run -> S-E双\n   · A run that is neither continuous nor purely odd/even -> S-E定 (e.g. weeks 6,7 -> 6-7定)\n5. The timetable says nothing about weeks -> 1-16\n\n========== 3. Extraction rules ==========\n\n· A course meeting multiple times per week (different days or periods) -> multiple C lines, one per meeting; never merge into one line\n· Read period numbers from \"period X\" in the timetable; if it has only times and no periods, number the non-overlapping time slots 1, 2, 3... top to bottom and emit matching N lines\n· Copy names, teachers and rooms verbatim; if a text contains | \\ \" &lt; { ( escape each with a leading \\; a newline inside text is the two characters \n and a tab is \t\n· Anything the timetable does not state stays empty. Never invent teachers, rooms, times or weeks.\n\n========== 4. Output self-check (verify silently, do not print) ==========\n\n· First line is #sleepy-v1 and nothing else precedes or follows the records\n· Every C line has exactly 9 bars / 10 columns\n· Day is a digit 1-7; hours are two digits (08:00, not 8:00)\n· The weeks column only ever shows S-E, S-E单, S-E双, S-E定 or S定\n· Names match the timetable verbatim; nothing was invented\n\n========== 5. Example output ==========\n\n#sleepy-v1\nT|2026-03-02\nN1|08:00|08:45\nN2|08:55|09:40\nN3|10:00|10:45\nN4|10:55|11:40\nN5|14:00|14:45\nN6|14:55|15:40\nN7|16:00|16:45\nN8|16:55|17:40\nN9|19:00|19:45\nN10|19:55|20:40\nC高等数学A|1|1-2|1-16|张三|A101||||\nC高等数学A|3|3-4|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC数据结构|4|3-4|2-16双|王五|C302||||\nC体育|4|5-6|3-4定||||||\nCJava实战|3|9-10|1-16||机房|||19:00-21:30|\nC影视鉴赏|7|6|10-16双||||||\nC形势与政策|5|8-9|1-8||||||\nC形势与政策|5|8-9|12-16||||||"
+      "value": "Task: Convert the timetable screenshot (or file content) I send next into the sleepy-v1 plain-text format. Output nothing besides the conversion result itself - no explanations, no greetings, no markdown code fences. The first line of your output must be #sleepy-v1.\n\n========== 1. Format rules ==========\n\nThe first line is always: #sleepy-v1\n\nEvery other line is one record, with columns separated by a vertical bar |. Three kinds of lines:\n\n1. T line (table info, optional, at most one):\nTtableName|termStartDate|totalWeeks|nodesPerDay\n· The start date format is YYYY-MM-DD and must be the Monday of week 1\n· Fill in only what the timetable explicitly states; leave unspecified fields empty. You may stop after the last known column, e.g. T|2026-03-02\n· If the timetable does not mention these at all, omit the T line entirely. Never guess.\n\n2. N line (per-period times, optional, one line per period):\nNnumber|startTime|endTime\n· e.g. N3|10:00|10:45\n· Only output N lines if the timetable explicitly provides a period-time table. Use 24-hour HH:mm; write 8:00 as 08:00\n· No period-time table in the timetable -> output no N lines at all\n\n3. C line (courses, the main body, one line per occurrence):\nCname|day|nodes|weeks|teacher|room|color|note|time|group\nAlways exactly 10 columns / 9 bars. Empty columns stay empty, but the bars must not be dropped. Column rules:\n Col 1 name: copy the timetable verbatim, character for character, any language\n Col 2 day: Monday..Sunday = 1 2 3 4 5 6 7\n Col 3 nodes: periods 3-4 = 3-4; single period 6 = 6\n Col 4 weeks: see \"2. Week rules\"\n Col 5 teacher: copy from the timetable; empty if absent\n Col 6 room: same\n Col 7 color: always empty\n Col 8 note: only if the timetable states a note; otherwise empty\n Col 9 time: only when the timetable explicitly marks a clock time for this course (e.g. an evening/non-standard-time class), as HH:mm-HH:mm; this is the private course start/end time and must not be added as an N period-time row; otherwise empty\n Col 10 group: always empty\n\n========== 2. Week rules ==========\n\nExtract the set of weeks each course meets, then decide in order:\n1. A continuous range with no odd/even restriction -> S-E, e.g. 1-16\n2. All odd weeks within the range (\"odd weeks\") -> S-E单, e.g. 1-15单\n3. All even weeks (\"even weeks\") -> S-E双, e.g. 2-16双\n4. Scattered weeks (e.g. \"weeks 1-8, 10, 12-16\") -> split into maximal runs, one C line each, copying all other columns:\n · A full-week run -> S-E (e.g. 1-8, 12-16)\n · A lone single week -> S定 (e.g. 10定)\n · A purely odd run -> S-E单; a purely even run -> S-E双\n · A run that is neither continuous nor purely odd/even -> S-E定 (e.g. weeks 6,7 -> 6-7定)\n5. The timetable says nothing about weeks -> 1-16\n\n========== 3. Extraction rules ==========\n\n· A course meeting multiple times per week (different days or periods) -> multiple C lines, one per meeting; never merge into one line\n· Read period numbers from \"period X\" in the timetable; if it has only times and no periods, number the non-overlapping time slots 1, 2, 3... top to bottom and emit matching N lines\n· Copy names, teachers and rooms verbatim; if a text contains |  \" < { ( escape each with a leading \\; a newline inside text is the two characters \\n and a tab is \\t\n· Anything the timetable does not state stays empty. Never invent teachers, rooms, times or weeks.\n\n========== 4. Output self-check (verify silently, do not print) ==========\n\n· First line is #sleepy-v1 and nothing else precedes or follows the records\n· Every C line has exactly 9 bars / 10 columns\n· Day is a digit 1-7; hours are two digits (08:00, not 8:00)\n· The weeks column only ever shows S-E, S-E单, S-E双, S-E定 or S定\n· Names match the timetable verbatim; nothing was invented\n\n========== 5. Example output ==========\n\n#sleepy-v1\nT|2026-03-02\nN1|08:00|08:45\nN2|08:55|09:40\nN3|10:00|10:45\nN4|10:55|11:40\nN5|14:00|14:45\nN6|14:55|15:40\nN7|16:00|16:45\nN8|16:55|17:40\nN9|19:00|19:45\nN10|19:55|20:40\nC高等数学A|1|1-2|1-16|张三|A101||||\nC高等数学A|3|3-4|1-16|张三|A101||||\nC大学英语|2|3-4|1-15单|李四|C301||||\nC数据结构|4|3-4|2-16双|王五|C302||||\nC体育|4|5-6|3-4定||||||\nCJava实战|3|9-10|1-16||机房|||19:00-21:30|\nC影视鉴赏|7|6|10-16双||||||\nC形势与政策|5|8-9|1-8||||||\nC形势与政策|5|8-9|12-16||||||"
     },
     {
       "name": "ai_prompt_title",
@@ -322,11 +318,11 @@
     },
     {
       "name": "break_continuous_0",
-      "value": "  ↓ 0 min continuous"
+      "value": "↓ 0 min continuous"
     },
     {
       "name": "break_continuous_n",
-      "value": "  ↓ %1$d min %2$s"
+      "value": "↓ %1$d min %2$s"
     },
     {
       "name": "break_min_two_periods",
@@ -466,7 +462,7 @@
     },
     {
       "name": "cannot_read_file",
-      "value": "Cannot read the selected file"
+      "value": "Cannot read file"
     },
     {
       "name": "change_group_color",
@@ -482,7 +478,7 @@
     },
     {
       "name": "cmp_adjust_occurrence",
-      "value": "Adjust this occurrence"
+      "value": "Adjust this class"
     },
     {
       "name": "cmp_cal_adjusted_suffix",
@@ -509,12 +505,8 @@
       "value": "%5$s conflicts with \"%4$s\": %1$s period %2$s %3$s, overlapping %6$s to %7$s, %8$s minutes in total"
     },
     {
-      "name": "cmp_conflict_sheet_sub",
-      "value": "The new course overlaps these existing courses"
-    },
-    {
       "name": "cmp_consecutive_count",
-      "value": "Consecutive periods"
+      "value": "Period count"
     },
     {
       "name": "cmp_consecutive_periods",
@@ -534,7 +526,7 @@
     },
     {
       "name": "cmp_custom_time_toggle",
-      "value": "Custom start and end time for this occurrence"
+      "value": "Custom time for this class"
     },
     {
       "name": "cmp_date_label",
@@ -542,7 +534,7 @@
     },
     {
       "name": "cmp_date_out_of_semester",
-      "value": "Pick a date within the current semester."
+      "value": "Choose a date within this semester."
     },
     {
       "name": "cmp_delete_failed",
@@ -554,15 +546,11 @@
     },
     {
       "name": "cmp_delete_occurrence",
-      "value": "Delete this occurrence"
+      "value": "Delete this class"
     },
     {
       "name": "cmp_delete_occurrence_title",
-      "value": "Delete this occurrence"
-    },
-    {
-      "name": "cmp_downloading_pct",
-      "value": "Downloading %d%%"
+      "value": "Delete this occurrence?"
     },
     {
       "name": "cmp_edit_this_once",
@@ -602,11 +590,11 @@
     },
     {
       "name": "cmp_invalid_node_count",
-      "value": "Pick a valid start period and consecutive count."
+      "value": "Choose valid consecutive periods."
     },
     {
       "name": "cmp_invalid_time_range",
-      "value": "Enter valid start and end times; the end must be after the start."
+      "value": "Enter valid times with the end later than the start."
     },
     {
       "name": "cmp_missing_node_time",
@@ -642,15 +630,11 @@
     },
     {
       "name": "cmp_occurrence_changed",
-      "value": "The course or schedule has changed. Close this and pick the course again."
+      "value": "The schedule changed. Close and select the class again."
     },
     {
       "name": "cmp_period_times_title",
       "value": "Period times"
-    },
-    {
-      "name": "cmp_picker_layer_hint",
-      "value": "Tap a course to bring its layer to the top"
     },
     {
       "name": "cmp_plain_format_hint",
@@ -662,7 +646,7 @@
     },
     {
       "name": "cmp_processing",
-      "value": "Working…"
+      "value": "Saving…"
     },
     {
       "name": "cmp_pure_period_name_fallback",
@@ -678,11 +662,11 @@
     },
     {
       "name": "cmp_save_failed_retry",
-      "value": "Save failed, please try again."
+      "value": "Could not save. Please try again."
     },
     {
       "name": "cmp_save_occurrence",
-      "value": "Save this occurrence"
+      "value": "Save this class"
     },
     {
       "name": "cmp_saved_file",
@@ -710,7 +694,7 @@
     },
     {
       "name": "cmp_start_node",
-      "value": "Start period"
+      "value": "First period"
     },
     {
       "name": "cmp_target_table_missing",
@@ -774,7 +758,7 @@
     },
     {
       "name": "conflict_detail_line",
-      "value": "Conflicts with \"%4$s\" — %1$s, period %2$s, %3$s"
+      "value": "Conflicts with %4$s — %1$s, period %2$s, %3$s"
     },
     {
       "name": "conflict_detail_save_anyway",
@@ -806,7 +790,7 @@
     },
     {
       "name": "course_color_classic",
-      "value": "Don\\'t follow theme color"
+      "value": "Don't follow theme color"
     },
     {
       "name": "course_color_custom_seed",
@@ -914,7 +898,7 @@
     },
     {
       "name": "course_name_required",
-      "value": "Course name required"
+      "value": "Course Name *"
     },
     {
       "name": "course_node_format",
@@ -1062,7 +1046,7 @@
     },
     {
       "name": "delete_course_confirm",
-      "value": "Delete course \\\"%1$s\\\"? This cannot be undone."
+      "value": "Delete course \"%1$s\"? This cannot be undone."
     },
     {
       "name": "delete_period",
@@ -1150,11 +1134,11 @@
     },
     {
       "name": "edit_table_delete_msg",
-      "value": "Delete schedule \\\"%1$s\\\"? This cannot be undone."
+      "value": "Delete schedule \"%1$s\"? This cannot be undone."
     },
     {
       "name": "edit_table_delete_msg_count",
-      "value": "Delete timetable \"%1$s\"? Its %2$d courses will be deleted too. This cannot be undone."
+      "value": "Delete timetable %1$s? Its %2$d courses will be deleted too. This cannot be undone."
     },
     {
       "name": "edit_table_max_week",
@@ -1350,7 +1334,7 @@
     },
     {
       "name": "format_csv_when",
-      "value": "Registry-exported tables, or Excel files saved as \"CSV (comma delimited)\"."
+      "value": "Registry-exported tables, or Excel files saved as CSV (comma delimited)."
     },
     {
       "name": "format_detail_content_desc",
@@ -1398,7 +1382,7 @@
     },
     {
       "name": "format_ics_when",
-      "value": "Calendar files (.ics) exported from your school system or WakeUp. Pick the file via \"Import from file\", tap it in your file manager and choose Sleepy, or open it in a text editor and paste everything."
+      "value": "Calendar files (.ics) exported from your school system or WakeUp. Pick the file via Import from file, tap it in your file manager and choose Sleepy, or open it in a text editor and paste everything."
     },
     {
       "name": "format_json_desc",
@@ -1430,7 +1414,7 @@
     },
     {
       "name": "format_wakeup_json_example",
-      "value": "{\n  \"name\": \"My table\",\n  \"startDate\": \"2026-09-07\",\n  \"courses\": [\n    {\"name\":\"Calculus\",\"teacher\":\"John\",\"position\":\"A101\",\"day\":1,\"startNode\":1,\"step\":2,\"startWeek\":1,\"endWeek\":16,\"type\":0}\n  ]\n}"
+      "value": "{\n name: My table,\n startDate: 2026-09-07,\n courses: [\n {name:Calculus,teacher:John,position:A101,day:1,startNode:1,step:2,startWeek:1,endWeek:16,type:0}\n ]\n}"
     },
     {
       "name": "format_wakeup_json_when",
@@ -1442,11 +1426,11 @@
     },
     {
       "name": "format_wakeup_share_example",
-      "value": "【来自WakeUp课程表】\n课程分享:\n{\"name\":\"My table\",\"startDate\":\"2026-09-07\",\"courseDetailJson\":\"%5B%7B%22name%22…%5D\"}"
+      "value": "【来自WakeUp课程表】\n课程分享:\n{name:My table,startDate:2026-09-07,courseDetailJson:%5B%7B%22name%22…%5D}"
     },
     {
       "name": "format_wakeup_share_when",
-      "value": "Migrating everything from the WakeUp app. Copy the entire text generated by WakeUp's \"Share courses\" and paste it as-is."
+      "value": "Migrating everything from the WakeUp app. Copy the entire text generated by WakeUp's Share courses and paste it as-is; WakeUp's newer share code can be pasted directly too."
     },
     {
       "name": "group_color_confirm_msg",
@@ -1574,7 +1558,7 @@
     },
     {
       "name": "import_ai_copied",
-      "value": "Prompt copied. Send it to an AI with your timetable screenshot, then paste the reply under \\\"Paste Text\\\" to preview."
+      "value": "Prompt copied. Send it to an AI with your timetable screenshot, then paste the reply under \"Paste Text\" to preview."
     },
     {
       "name": "import_ai_subtitle",
@@ -1754,11 +1738,11 @@
     },
     {
       "name": "import_three_layers_dropped",
-      "value": "Courses on the following days exceed two overlapping layers and were skipped: %s"
+      "value": "Courses on these dates overlap more than two layers and were skipped: %1$s"
     },
     {
       "name": "import_three_layers_kept",
-      "value": "Note: courses on %s overlap more than two layers and were kept (the timetable does not show overlapping courses side by side yet)"
+      "value": "Notice: %1$s has courses overlapping more than two layers; they were kept (the schedule does not support column display)"
     },
     {
       "name": "import_warnings_title",
@@ -1922,7 +1906,7 @@
     },
     {
       "name": "jw_err_container_empty_after_delay",
-      "value": "Timetable area found but not fully loaded yet. Wait until the timetable is fully displayed, then tap \"Import this page\" again"
+      "value": "Timetable area found but not fully loaded yet. Wait until the timetable is fully displayed, then tap Import this page again"
     },
     {
       "name": "jw_err_cross_domain_iframe",
@@ -1938,11 +1922,11 @@
     },
     {
       "name": "jw_err_iframe_nav_pending",
-      "value": "The timetable frame has not started loading. Wait until the timetable is fully displayed, then tap \"Import this page\" again"
+      "value": "The timetable frame has not started loading. Wait until the timetable is fully displayed, then tap Import this page again"
     },
     {
       "name": "jw_err_session_expired",
-      "value": "Session expired. Please log in again on the page, then tap \"Import this page\""
+      "value": "Session expired. Please log in again on the page, then tap Import this page"
     },
     {
       "name": "jw_err_thu_course_page",
@@ -1950,7 +1934,7 @@
     },
     {
       "name": "jw_err_ucas_sep_portal",
-      "value": "You are still on the UCAS SEP portal page. After signing in, open \"Course Selection System\" from the app list, then import on the timetable page"
+      "value": "You are still on the UCAS SEP portal page. After signing in, open Course Selection System from the app list, then import on the timetable page"
     },
     {
       "name": "jw_err_wrong_page",
@@ -1978,7 +1962,7 @@
     },
     {
       "name": "jw_fetch_no_courses",
-      "value": "Fetched successfully but no courses were parsed: make sure the page shows this semester\\'s timetable and the semester is correct"
+      "value": "Fetched successfully but no courses were parsed: make sure the page shows this semester's timetable and the semester is correct"
     },
     {
       "name": "jw_fetch_timeout",
@@ -2026,7 +2010,7 @@
     },
     {
       "name": "jw_import_report_hint",
-      "value": "This school\\'s academic portal had not been verified before; your success is a real verification. Copy the report text below, join QQ group %1$s, and paste it there. Once confirmed, this school will show no more prompts in the next release."
+      "value": "This school's academic portal had not been verified before; your success is a real verification. Copy the report text below, join QQ group %1$s, and paste it there. Once confirmed, this school will show no more prompts in the next release."
     },
     {
       "name": "jw_import_report_join_qq",
@@ -2054,7 +2038,7 @@
     },
     {
       "name": "jw_nav_hint",
-      "value": "Navigate to \"My Schedule\" page, then tap the button on the right"
+      "value": "Navigate to My Schedule page, then tap the button on the right"
     },
     {
       "name": "jw_nav_hint_kingo_new",
@@ -2070,7 +2054,7 @@
     },
     {
       "name": "jw_parse_empty",
-      "value": "Parse result is empty. Please make sure you are on the \"My Schedule\" page (not home/login page)"
+      "value": "Parse result is empty. Please make sure you are on the My Schedule page (not home/login page)"
     },
     {
       "name": "jw_pending_grad",
@@ -2234,7 +2218,7 @@
     },
     {
       "name": "manage_export",
-      "value": "Backup &amp; Export"
+      "value": "Backup & Export"
     },
     {
       "name": "manage_export_sub",
@@ -2290,7 +2274,7 @@
     },
     {
       "name": "mine_appearance",
-      "value": "Appearance &amp; theme"
+      "value": "Appearance & theme"
     },
     {
       "name": "mine_general",
@@ -2374,7 +2358,7 @@
     },
     {
       "name": "no_course_today",
-      "value": " · No class"
+      "value": "· No class"
     },
     {
       "name": "no_school_found",
@@ -2466,7 +2450,7 @@
     },
     {
       "name": "occurrence_destination_message",
-      "value": "%1$s · %2$s\\nThis day follows the schedule from %3$s, replacing its regular classes. The default is to follow this transfer."
+      "value": "%1$s · %2$s\nThis day follows the schedule from %3$s, replacing its regular classes. The default is to follow this transfer."
     },
     {
       "name": "occurrence_destination_title",
@@ -2514,7 +2498,7 @@
     },
     {
       "name": "occurrence_overwritten_message",
-      "value": "%1$s · %2$s\\nThis day follows the schedule from %3$s. A class scheduled directly here will be hidden by the holiday transfer. Its record will be saved and will appear if this transfer is removed. Schedule it directly anyway?"
+      "value": "%1$s · %2$s\nThis day follows the schedule from %3$s. A class scheduled directly here will be hidden by the holiday transfer. Its record will be saved and will appear if this transfer is removed. Schedule it directly anyway?"
     },
     {
       "name": "occurrence_overwritten_title",
@@ -2566,7 +2550,7 @@
     },
     {
       "name": "occurrence_transfer_message",
-      "value": "%1$s · %2$s\\nClasses on this day move to %3$s."
+      "value": "%1$s · %2$s\nClasses on this day move to %3$s."
     },
     {
       "name": "occurrence_transfer_title",
@@ -2618,7 +2602,7 @@
     },
     {
       "name": "period_table_delete_msg_body",
-      "value": "Delete bell schedule \"%1$s\"?"
+      "value": "Delete bell schedule %1$s?"
     },
     {
       "name": "period_table_import_body",
@@ -2686,7 +2670,7 @@
     },
     {
       "name": "period_table_unbound",
-      "value": "Not bound (use this table\\'s periods)"
+      "value": "Not bound (use this table's periods)"
     },
     {
       "name": "period_tables_tab",
@@ -2698,7 +2682,7 @@
     },
     {
       "name": "period_time_range",
-      "value": "Period %1$s  %2$s ~ %3$s"
+      "value": "Period %1$s %2$s ~ %3$s"
     },
     {
       "name": "period_validation_duplicate_node",
@@ -2714,7 +2698,7 @@
     },
     {
       "name": "period_validation_invalid_data",
-      "value": "Period data is incomplete or unreadable. Check the period numbers and times."
+      "value": "The bell schedule is incomplete or unreadable. Check period IDs and start/end times."
     },
     {
       "name": "period_validation_invalid_format",
@@ -2742,7 +2726,7 @@
     },
     {
       "name": "pg_add_single_course",
-      "value": "Add single class"
+      "value": "Add a single class"
     },
     {
       "name": "pg_add_slot",
@@ -2794,7 +2778,7 @@
     },
     {
       "name": "pg_auto_short",
-      "value": "Auto"
+      "value": "From"
     },
     {
       "name": "pg_backup_empty",
@@ -3082,7 +3066,7 @@
     },
     {
       "name": "pg_empty_hint_hm",
-      "value": "Add classes to this timetable or import a new one"
+      "value": "Add courses to this schedule, or import a new one"
     },
     {
       "name": "pg_enable",
@@ -3169,10 +3153,6 @@
       "value": "Authorize"
     },
     {
-      "name": "pg_grey_note",
-      "value": "Note: greying applies to course cards in the timetable — public holidays and weekend classes get a lighter background; with \"Grey with strikethrough\" a strikethrough is added over the course name."
-    },
-    {
       "name": "pg_grid_section_sub",
       "value": "Display items exclusive to the grid view"
     },
@@ -3219,10 +3199,6 @@
     {
       "name": "pg_high_refresh_sub",
       "value": "Screen max %1$dHz; on = render at the top tier, off = hand back to system scheduling"
-    },
-    {
-      "name": "pg_holiday_display_section",
-      "value": "Greying of public-holiday and weekend classes"
     },
     {
       "name": "pg_holiday_display_sub",
@@ -3338,7 +3314,7 @@
     },
     {
       "name": "pg_manual_add_sub",
-      "value": "Create a blank timetable and add classes by hand"
+      "value": "Create a blank schedule, add courses manually"
     },
     {
       "name": "pg_match_count",
@@ -3542,7 +3518,7 @@
     },
     {
       "name": "pg_pinch_sub",
-      "value": "Pinch to adjust row height"
+      "value": "Pinch to resize rows"
     },
     {
       "name": "pg_placed_section",
@@ -3553,12 +3529,8 @@
       "value": "Read from the home screen, refreshable one by one"
     },
     {
-      "name": "pg_preview_no_courses_week",
-      "value": "No classes in the current week to preview"
-    },
-    {
       "name": "pg_preview_no_data_future",
-      "value": "Sample: no classes to remind about in the future."
+      "value": "Example: No upcoming classes to remind you about."
     },
     {
       "name": "pg_preview_no_data_today",
@@ -3567,14 +3539,6 @@
     {
       "name": "pg_preview_no_data_tomorrow",
       "value": "Sample: no class data for tomorrow."
-    },
-    {
-      "name": "pg_preview_no_table",
-      "value": "Preview (no timetable yet)"
-    },
-    {
-      "name": "pg_preview_title",
-      "value": "Preview · %1$s · current week"
     },
     {
       "name": "pg_previewing",
@@ -3717,10 +3681,6 @@
       "value": "After rules are enabled, classes on the dates below get no class reminders"
     },
     {
-      "name": "pg_rules_note",
-      "value": "Note: the built-in rules table covers 2024 - 2027; years outside are treated as normal dates, matching Android's fallback semantics when fetching a year's data fails. Rules only affect reminders once applied."
-    },
-    {
       "name": "pg_rules_section",
       "value": "Built-in rules table"
     },
@@ -3734,7 +3694,7 @@
     },
     {
       "name": "pg_sample_course",
-      "value": "Sample"
+      "value": "Example"
     },
     {
       "name": "pg_save_changes",
@@ -3894,7 +3854,7 @@
     },
     {
       "name": "pg_target_table_sub",
-      "value": "Timetable"
+      "value": "Schedule"
     },
     {
       "name": "pg_test_and_save",
@@ -4274,7 +4234,7 @@
     },
     {
       "name": "reminder_daily_sub",
-      "value": "Set daily course summaries: today\\'s and tomorrow-evening preview"
+      "value": "Set daily course summaries: today's and tomorrow-evening preview"
     },
     {
       "name": "reminder_daily_time_label",
@@ -4286,7 +4246,7 @@
     },
     {
       "name": "reminder_daily_today_toggle_sub",
-      "value": "Send today\\'s course summary at the set time"
+      "value": "Send today's course summary at the set time"
     },
     {
       "name": "reminder_daily_today_toggle_title",
@@ -4446,7 +4406,7 @@
     },
     {
       "name": "reminder_mode_fluid_sub",
-      "value": "Real-time course cards on supported devices; may not appear if unsupported"
+      "value": "Real-time course cards on supported Xiaomi, vivo, Samsung, and Meizu phones; may not appear if unsupported"
     },
     {
       "name": "reminder_mode_label",
@@ -4462,15 +4422,15 @@
     },
     {
       "name": "reminder_reliability_battery",
-      "value": "Battery optimization: %s"
+      "value": "Battery optimization: %1$s"
     },
     {
       "name": "reminder_reliability_degraded",
-      "value": "Degraded operation"
+      "value": "degraded"
     },
     {
       "name": "reminder_reliability_exact_alarm",
-      "value": "Exact alarm: %1$s"
+      "value": "Exact alarms: %1$s"
     },
     {
       "name": "reminder_reliability_missing",
@@ -4482,11 +4442,11 @@
     },
     {
       "name": "reminder_reliability_notification",
-      "value": "Notifications: %s"
+      "value": "Notifications: %1$s"
     },
     {
       "name": "reminder_reliability_promoted",
-      "value": "Live Updates permission: %s"
+      "value": "Live Updates permission: %1$s"
     },
     {
       "name": "reminder_reliability_ready",
@@ -4502,11 +4462,11 @@
     },
     {
       "name": "reminder_reliability_vendor",
-      "value": "Vendor live card: %s"
+      "value": "Vendor live card: %1$s"
     },
     {
       "name": "reminder_reliability_widget",
-      "value": "Home-screen widgets: %s"
+      "value": "Home-screen widgets: %1$s"
     },
     {
       "name": "reminder_title",
@@ -4522,7 +4482,7 @@
     },
     {
       "name": "reminder_tomorrow_toggle_sub",
-      "value": "Send tomorrow\\'s summary the previous evening"
+      "value": "Send tomorrow's summary the previous evening"
     },
     {
       "name": "reminder_tomorrow_toggle_title",
@@ -4618,7 +4578,7 @@
     },
     {
       "name": "schedule_empty_name",
-      "value": "Schedule \\\"%1$s\\\" is still empty"
+      "value": "Schedule \"%1$s\" is still empty"
     },
     {
       "name": "schedule_empty_name_hint",
@@ -4813,6 +4773,10 @@
       "value": "Select School"
     },
     {
+      "name": "select_time",
+      "value": "Select time"
+    },
+    {
       "name": "selected",
       "value": "Selected"
     },
@@ -4822,7 +4786,7 @@
     },
     {
       "name": "semester_not_started",
-      "value": "Semester hasn\\'t started"
+      "value": "Semester hasn't started"
     },
     {
       "name": "semester_out_of_range",
@@ -4926,7 +4890,7 @@
     },
     {
       "name": "settings_display_node_sub",
-      "value": "All courses show as \\\"Period N\\\""
+      "value": "All courses show as \"Period N\""
     },
     {
       "name": "settings_display_shared_footer",
@@ -4938,7 +4902,7 @@
     },
     {
       "name": "settings_display_time_sub",
-      "value": "All courses show as \\\"HH:mm–HH:mm\\\""
+      "value": "All courses show as \"HH:mm–HH:mm\""
     },
     {
       "name": "settings_display_views_section",
@@ -5026,15 +4990,15 @@
     },
     {
       "name": "settings_group_appearance_display",
-      "value": "Appearance &amp; Display"
+      "value": "Appearance & Display"
     },
     {
       "name": "settings_group_general_data",
-      "value": "General &amp; Data"
+      "value": "General & Data"
     },
     {
       "name": "settings_group_schedule_reminders",
-      "value": "Reminders &amp; Schedule"
+      "value": "Reminders & Schedule"
     },
     {
       "name": "settings_high_refresh",
@@ -5194,7 +5158,7 @@
     },
     {
       "name": "settings_nearest_busy_day_scope_widget_weeklist",
-      "value": "Week list &amp; week view widgets"
+      "value": "Week list & week view widgets"
     },
     {
       "name": "settings_nearest_busy_day_sub",
@@ -5206,7 +5170,7 @@
     },
     {
       "name": "settings_nearest_busy_day_trigger_after_classes",
-      "value": "After today\\'s classes end"
+      "value": "After today's classes end"
     },
     {
       "name": "settings_nearest_busy_day_trigger_empty_day",
@@ -5406,7 +5370,7 @@
     },
     {
       "name": "slot_step_exceeds_max",
-      "value": "Slot %1$d periods %2$d-%3$d exceed the timetable max period (%4$d)"
+      "value": "Slot %1$d periods %2$d–%3$d exceed the timetable's max period (%4$d)"
     },
     {
       "name": "slot_step_positive",
@@ -5458,7 +5422,7 @@
     },
     {
       "name": "slot_weeks_required",
-      "value": "Select at least one week for slot %1$d"
+      "value": "Slot %1$d needs at least one week"
     },
     {
       "name": "smart_period_exceeds_day",
@@ -5514,7 +5478,7 @@
     },
     {
       "name": "table_info",
-      "value": "Start: %1$s  |  Week %2$d  |  %3$d arrangements"
+      "value": "Start: %1$s | Week %2$d | %3$d arrangements"
     },
     {
       "name": "table_reminder_empty",
@@ -5562,7 +5526,7 @@
     },
     {
       "name": "theme_editor_delete_confirm_body",
-      "value": "Pages and widgets using it will fall back to the default \"Lilac\" theme."
+      "value": "Pages and widgets using it will fall back to the default Lilac theme."
     },
     {
       "name": "theme_editor_from_seed",
@@ -5694,7 +5658,7 @@
     },
     {
       "name": "today_suffix",
-      "value": " · Today"
+      "value": "· Today"
     },
     {
       "name": "today_today",
@@ -5809,10 +5773,6 @@
       "value": "Mapped holiday"
     },
     {
-      "name": "utl_theme_preset_default",
-      "value": "Default lilac"
-    },
-    {
       "name": "view_cards",
       "value": "Grid"
     },
@@ -5845,60 +5805,12 @@
       "value": "Today · Week %d"
     },
     {
-      "name": "wc_n_courses",
-      "value": "%d"
-    },
-    {
       "name": "wc_native_version_too_new",
       "value": "This file was exported by a newer version of Sleepy (v%d). Update Sleepy and import again."
     },
     {
       "name": "wc_notif_before_class_expired",
       "value": "%s has started"
-    },
-    {
-      "name": "wc_notif_before_class_title",
-      "value": "Class Reminder"
-    },
-    {
-      "name": "wc_notif_channel_before_class_desc",
-      "value": "Notifies you about the next class before each one starts"
-    },
-    {
-      "name": "wc_notif_channel_daily",
-      "value": "Daily Schedule Reminder"
-    },
-    {
-      "name": "wc_notif_channel_daily_desc",
-      "value": "Pushes a same-day or next-day course summary at a specified time"
-    },
-    {
-      "name": "wc_notif_daily_first",
-      "value": "First class %s at %s in %s"
-    },
-    {
-      "name": "wc_notif_daily_no_course",
-      "value": "%s %s — no classes"
-    },
-    {
-      "name": "wc_notif_daily_text_no_course",
-      "value": "Take a break and enjoy the day!"
-    },
-    {
-      "name": "wc_notif_daily_title",
-      "value": "%s %s — %d classes"
-    },
-    {
-      "name": "wc_notif_daily_title_no_course",
-      "value": "No classes today"
-    },
-    {
-      "name": "wc_notif_day_tomorrow",
-      "value": "Tomorrow"
-    },
-    {
-      "name": "wc_notif_no_table_content",
-      "value": "No schedule yet today. Create one now!"
     },
     {
       "name": "wc_repo_insert_post_failed",
@@ -5909,40 +5821,12 @@
       "value": "Failed to update course group: %s"
     },
     {
-      "name": "wc_section_single",
-      "value": "Period %d"
-    },
-    {
       "name": "wc_today_day_title",
       "value": "Today · %s"
     },
     {
-      "name": "wc_today_no_course",
-      "value": "No classes today"
-    },
-    {
-      "name": "wc_today_rest",
-      "value": "Free day"
-    },
-    {
-      "name": "wc_today_semester_out_hint",
-      "value": "Outside the semester range — classes shown for reference"
-    },
-    {
       "name": "wc_today_title_nearest_busy",
-      "value": "Next busy day · %s"
-    },
-    {
-      "name": "wc_widget_open_sleepy",
-      "value": "Open Sleepy to add"
-    },
-    {
-      "name": "wc_widget_scroll_hint",
-      "value": "Swipe up or down to see more classes"
-    },
-    {
-      "name": "wc_widget_twoday_label",
-      "value": "Next Two Days"
+      "value": "Next class day · %s"
     },
     {
       "name": "webdav_config_forgotten",
@@ -5982,19 +5866,19 @@
     },
     {
       "name": "webdav_error_authentication",
-      "value": "The server rejected the user name or password. Check and try again."
+      "value": "The server rejected the username or password. Check them and try again."
     },
     {
       "name": "webdav_error_configuration",
-      "value": "Check the server address, backup folder and user name."
+      "value": "Check the server address, backup directory, and username."
     },
     {
       "name": "webdav_error_forbidden",
-      "value": "The server denied access to this folder. Check the account permissions."
+      "value": "The server denied access to this directory. Check the account permissions."
     },
     {
       "name": "webdav_error_generic",
-      "value": "WebDAV operation failed. Check the settings and try again."
+      "value": "WebDAV failed. Check the settings and try again."
     },
     {
       "name": "webdav_error_http_status",
@@ -6006,15 +5890,15 @@
     },
     {
       "name": "webdav_error_network",
-      "value": "Cannot reach the server. Check the network and HTTPS certificate."
+      "value": "Could not connect. Check the network and HTTPS certificate."
     },
     {
       "name": "webdav_error_response",
-      "value": "The WebDAV data returned by the server could not be recognised."
+      "value": "The server returned an unrecognized WebDAV response."
     },
     {
       "name": "webdav_error_too_large",
-      "value": "The backup file exceeds the 100 MB limit."
+      "value": "The backup exceeds the 100 MB limit."
     },
     {
       "name": "webdav_forget_configuration",
@@ -6142,11 +6026,11 @@
     },
     {
       "name": "week_range",
-      "value": "Week range"
+      "value": "Week Range"
     },
     {
       "name": "week_range_sub",
-      "value": "Default week range for the course; use \\\"Apply to all slots\\\" to overwrite every slot"
+      "value": "Default week range for the course; use \"Apply to all slots\" to overwrite every slot"
     },
     {
       "name": "widget_add_unsupported_hint",
@@ -6230,11 +6114,11 @@
     },
     {
       "name": "widget_today_label",
-      "value": "Today\\'s Classes"
+      "value": "Today's Classes"
     },
     {
       "name": "widget_today_small_label",
-      "value": "Today\\'s Classes · Small"
+      "value": "Today's Classes · Small"
     },
     {
       "name": "widget_today_wide_label",
@@ -6366,7 +6250,179 @@
     },
     {
       "name": "jw_diag_stage_save_share",
-      "value": "Saving diagnostic archive…"
+      "value": "Saving to Downloads and opening share sheet…"
+    },
+    {
+      "name": "course_color",
+      "value": "Color"
+    },
+    {
+      "name": "jw_combo_schedule_bind_conflict",
+      "value": "This import includes a date-based seasonal schedule and cannot be bound to an existing shared period table. Create a new period table for this import instead."
+    },
+    {
+      "name": "jw_combo_schedule_skipped",
+      "value": "The seasonal period schedule was skipped because its format is not recognized. Courses were imported normally."
+    },
+    {
+      "name": "jw_parse_failed",
+      "value": "Parse failed: %1$s"
+    },
+    {
+      "name": "jw_parse_failed_hint",
+      "value": "\n\nTip: For HEU, log in via browser then navigate to My Schedule page before clicking import"
+    },
+    {
+      "name": "jw_pending_close",
+      "value": "Close"
+    },
+    {
+      "name": "n_courses",
+      "value": "%1$d"
+    },
+    {
+      "name": "notif_before_class_title",
+      "value": "Class Reminder"
+    },
+    {
+      "name": "notif_channel_before_class_desc",
+      "value": "Notifies you about the next class before each one starts"
+    },
+    {
+      "name": "notif_channel_daily",
+      "value": "Daily Schedule Reminder"
+    },
+    {
+      "name": "notif_channel_daily_desc",
+      "value": "Pushes a same-day or next-day course summary at a specified time"
+    },
+    {
+      "name": "period_table_edit_title",
+      "value": "Edit bell schedule"
+    },
+    {
+      "name": "reminder_preview_today_date",
+      "value": "Today, %1$s (%2$s)"
+    },
+    {
+      "name": "reminder_preview_tomorrow_date",
+      "value": "Tomorrow, %1$s (%2$s)"
+    },
+    {
+      "name": "section_single",
+      "value": "Period %1$d"
+    },
+    {
+      "name": "theme_name_default",
+      "value": "Lilac"
+    },
+    {
+      "name": "today_rest",
+      "value": "Free day"
+    },
+    {
+      "name": "widget_open_sleepy",
+      "value": "Open Sleepy to add"
+    },
+    {
+      "name": "widget_background_opacity",
+      "value": "Background opacity %1$d%%"
+    },
+    {
+      "name": "widget_reset_appearance",
+      "value": "Reset appearance"
+    },
+    {
+      "name": "widget_course_color_marker",
+      "value": "Use small course color markers"
+    },
+    {
+      "name": "widget_preview_sample_math",
+      "value": "Advanced Mathematics"
+    },
+    {
+      "name": "widget_preview_sample_english",
+      "value": "College English"
+    },
+    {
+      "name": "widget_preview_sample_math_room",
+      "value": "Main Building 201"
+    },
+    {
+      "name": "widget_preview_sample_english_room",
+      "value": "Language Building 305"
+    },
+    {
+      "name": "widget_show_remaining_course_capsule",
+      "value": "Show remaining course capsule"
+    },
+    {
+      "name": "widget_appearance_section_title",
+      "value": "Widget appearance"
+    },
+    {
+      "name": "widget_background_color",
+      "value": "Background color"
+    },
+    {
+      "name": "widget_background_color_default",
+      "value": "Follow theme"
+    },
+    {
+      "name": "widget_background_color_custom",
+      "value": "Custom background color"
+    },
+    {
+      "name": "widget_add_custom_color",
+      "value": "Add custom color"
+    },
+    {
+      "name": "widget_remove_custom_color",
+      "value": "Remove custom color"
+    },
+    {
+      "name": "reminder_pick_time",
+      "value": "Pick Reminder Time"
+    },
+    {
+      "name": "reminder_fluid_gate_go_settings",
+      "value": "Go to settings"
+    },
+    {
+      "name": "reminder_fluid_gate_promoted",
+      "value": "Live updates authorization off"
+    },
+    {
+      "name": "reminder_fluid_status_unknown",
+      "value": "The Fluid Cloud / Super Island authorization status cannot be read directly. Use the button below to open notification settings and confirm the system permission."
+    },
+    {
+      "name": "reminder_fluid_status_notification_required",
+      "value": "Notification permission is required to enable this feature."
+    },
+    {
+      "name": "holiday_data_retry",
+      "value": "Retry"
+    },
+    {
+      "name": "export_share_chooser",
+      "value": "Share Schedule"
+    },
+    {
+      "name": "update_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "update_downloading",
+      "value": "Downloading %1$d%%"
+    },
+    {
+      "name": "time_picker_hour_24h_suffix",
+      "value": "%1$d hours"
+    },
+    {
+      "name": "time_picker_minute_suffix",
+      "value": "%1$d minutes"
     }
   ]
 }
