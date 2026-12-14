@@ -1,0 +1,15 @@
+== final gates 2026-12-13 02:28 (table-reminder inline 收口) ==
+check-arkts EXIT 0
+PASS: 161 literal resource key references resolved in all 6 locales
+PASS: Android 2821323d2 routes map to 26 registered pages; 26 route pages and 7 form pages cover all 33 @Entry components
+PASS: 19 typography tokens, management metrics, and TodayPage text/layout tokens match Android
+PASS: 71 referenced media assets resolve; 62 SVGs are vector-only; 18 Android custom icons covered
+PASS: Android 2821323d2 school catalogs, protocol constants, 9 fetch cases, invalid bridge envelope, 15 widget variants and binding selection
+ALL 27 FETCH JS TEMPLATES IDENTICAL to Android 2821323d2
+PASS: Android baseline 2821323d2 keys cross-checked against harmony resources; 711 key-shaped literals clean, 1613 string + 8 strarray + 2 plural defined
+# tests 430
+# pass 430
+# fail 0
+diff-check EXIT 0
+> hvigor [32mBUILD SUCCESSFUL in 27 s 137 ms [39m
+4caaae9a493770ae78d038beb6c601649159e705ad716353a4e565f1d2991ae5  entry/build/default/outputs/default/entry-default-unsigned.hap

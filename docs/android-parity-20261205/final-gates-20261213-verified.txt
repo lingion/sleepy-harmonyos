@@ -1,0 +1,13 @@
+Sleepy HarmonyOS 全量门禁 — 2026-12-13 01:54 真实运行（Android 真源 github/main 2821323d2）
+node check-arkts.mjs -> EXIT 0
+check-resource-keys -> PASS 161 literal keys x6 locales
+check-key-closure -> PASS 711 key-shaped literals (Android 2821323d2)
+node --test tools/harmony/*.test.mjs -> # tests 415 / pass 415 / fail 0
+check-route-parity -> PASS 27 routes -> 26 pages (33 @Entry)
+check-theme-parity -> PASS 19 typography tokens
+check-icon-parity -> PASS 71 media / 62 SVG / 18 custom icons
+check-jw-widget-parity -> PASS
+audit-fetchjs-diff -> ALL 27 IDENTICAL
+git diff --check -> EXIT 0
+hvigorw assembleHap -> BUILD SUCCESSFUL in 9s721ms (ERROR 0)
+HAP 29179485 B  sha256 6f9cea8ffc5af09fb7aa98a382f4e99aea4627ff2f6581e3010d200a52b5e670

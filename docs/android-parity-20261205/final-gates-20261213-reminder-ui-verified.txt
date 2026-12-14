@@ -1,0 +1,28 @@
+Sleepy HarmonyOS 全量门禁 (2026-12-13 03:13, ReminderPage 卡壳/行集 Glasmio 双分支收口后)
+Android 真源: git -C /Users/lingion_k/sleepy show github/main (2821323d292312fcbd23bc7bc92b42345a6e66dd)
+
+node tools/harmony/check-resource-keys.mjs → EXIT 0
+  PASS: 161 literal resource key references resolved in all 6 locales
+node tools/harmony/check-route-parity.mjs → EXIT 0
+  PASS: Android 2821323d2 routes map to 26 registered pages; 26 route pages and 7 form pages cover all 33 @Entry components
+node tools/harmony/check-theme-parity.mjs → EXIT 0
+  PASS: 19 typography tokens, management metrics, and TodayPage text/layout tokens match Android
+node tools/harmony/check-icon-parity.mjs → EXIT 0
+  PASS: 71 referenced media assets resolve; 62 SVGs are vector-only; 18 Android custom icons covered
+node tools/harmony/check-jw-widget-parity.mjs → EXIT 0
+  PASS: Android 2821323d2 school catalogs, protocol constants, 9 fetch cases, invalid bridge envelope, 15 widget variants and binding selection
+node tools/harmony/check-key-closure.mjs → EXIT 0
+  PASS: Android baseline 2821323d2 keys cross-checked against harmony resources; 711 key-shaped literals clean, 1613 string + 8 strarray + 2 plural defined
+node tools/harmony/audit-fetchjs-diff.mjs → EXIT 0
+  ALL 27 FETCH JS TEMPLATES IDENTICAL to Android 2821323d2
+node check-arkts.mjs → EXIT 0 (全量 .ets)
+node --test tools/harmony/*.test.mjs → # tests 444
+node --test tools/harmony/*.test.mjs → # pass 444
+node --test tools/harmony/*.test.mjs → # fail 0
+  含新增 reminder-ui-parity.test.mjs 14 用例; 红树 REMINDER_UI_ROOT=/tmp/parity/redcheck-reminder-ui → 6 pass 8 fail (红绿已验)
+git diff --check → EXIT 0
+./hvigorw clean assembleHap --mode module -p product=default → BUILD SUCCESSFUL in 1 min 19 s 473 ms 
+HAP: entry/build/default/outputs/default/entry-default-unsigned.hap
+  29316641 bytes, mtime 2026-12-13 03:13:20.962534
+  SHA-256 ede6f3c774af9cbdfc202454668120e64d2d50923148a15d24c1f9864394a542
+无 signingConfigs → unsigned, 上架仍需 AGC 发布证书 + Profile (app_id 6917623653930997912 / com.lingion.sleepy)

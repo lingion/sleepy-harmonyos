@@ -1,0 +1,15 @@
+== final gates 2026-12-13 04:44 (rerun after settingsSection title fix; clean build 1min25s498ms) (schedule-display + settings glasmio dual-branch) ==
+check-arkts EXIT=0
+PASS: 161 literal resource key references resolved in all 6 locales
+PASS: Android 2821323d2 routes map to 26 registered pages; 26 route pages and 7 form pages cover all 33 @Entry components
+PASS: 19 typography tokens, management metrics, and TodayPage text/layout tokens match Android
+PASS: 71 referenced media assets resolve; 62 SVGs are vector-only; 18 Android custom icons covered
+PASS: Android 2821323d2 school catalogs, protocol constants, 9 fetch cases, invalid bridge envelope, 15 widget variants and binding selection
+PASS: Android baseline 2821323d2 keys cross-checked against harmony resources; 711 key-shaped literals clean, 1613 string + 8 strarray + 2 plural defined
+ALL 27 FETCH JS TEMPLATES IDENTICAL to Android 2821323d2
+# tests 465
+# pass 465
+# fail 0
+diff-check EXIT=0
+-rw-r--r--  1 lingion_k  staff  29540452 Dec 13 04:44 entry/build/default/outputs/default/entry-default-unsigned.hap
+22ec9d20abdba7e19fd0af97c3274d9ebfe3e5b7da1cda7b3a08158e61d08cc7  entry/build/default/outputs/default/entry-default-unsigned.hap

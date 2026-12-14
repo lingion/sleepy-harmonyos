@@ -1,0 +1,23 @@
+== final gates 2026-12-13 glasmio-branch-closure ==
+-- node check-arkts.mjs
+EXIT 0
+-- check-resource-keys
+PASS: 161 literal resource key references resolved in all 6 locales
+-- check-route-parity
+PASS: Android 2821323d2 routes map to 26 registered pages; 26 route pages and 7 form pages cover all 33 @Entry components
+-- check-icon-parity
+PASS: 71 referenced media assets resolve; 62 SVGs are vector-only; 18 Android custom icons covered
+-- check-theme-parity
+PASS: 19 typography tokens, management metrics, and TodayPage text/layout tokens match Android
+-- check-jw-widget-parity
+PASS: Android 2821323d2 school catalogs, protocol constants, 9 fetch cases, invalid bridge envelope, 15 widget variants and binding selection
+-- audit-fetchjs-diff (tail)
+ALL 27 FETCH JS TEMPLATES IDENTICAL to Android 2821323d2
+-- git diff --check
+EXIT 0
+-- node --test tools/harmony/*.test.mjs
+# tests 488 / pass 488 / fail 0 (含 glasmio-branch-closure 13, 红树 3/13 → 工作树 13/13)
+-- ./hvigorw clean assembleHap --mode module -p product=default
+BUILD SUCCESSFUL in 1 min 19 s 653 ms
+HAP entry/build/default/outputs/default/entry-default-unsigned.hap
+29,943,720 B · 2026-12-13 09:09 · SHA-256 ca0ac924cfb8042dc773750ad0a5cb879bb563b54dc1625030257e5468c17530

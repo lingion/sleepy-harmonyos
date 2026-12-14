@@ -1,0 +1,24 @@
+Sleepy HarmonyOS 最终门禁 — SettingsListRow Glasmio 委托 + ExportItem 双分支 (2026-12-13 08:30)
+Android 真源: git -C ~/sleepy show github/main = 2821323d292312fcbd23bc7bc92b42345a6e66dd
+
+node check-arkts.mjs                        → EXIT 0
+node tools/harmony/check-resource-keys.mjs  → PASS 161 keys ×6 locales
+node tools/harmony/check-route-parity.mjs   → PASS 26 pages + 7 form pages / 33 @Entry
+node tools/harmony/check-theme-parity.mjs   → PASS 19 typography tokens
+node tools/harmony/check-icon-parity.mjs    → PASS 71 media / 62 SVG / 18 custom icons
+node tools/harmony/check-jw-widget-parity.mjs → PASS catalogs/protocol/9 fetch/15 variants
+node tools/harmony/check-key-closure.mjs    → PASS 712 literals / 1613 string + 8 strarray + 2 plural
+node tools/harmony/audit-fetchjs-diff.mjs   → ALL 27 FETCH JS TEMPLATES IDENTICAL
+node --test tools/harmony/*.test.mjs        → # tests 475 / pass 475 / fail 0 (含新增 settings-list-row-parity 10)
+git diff --check                            → EXIT 0
+./hvigorw clean assembleHap --mode module -p product=default → BUILD SUCCESSFUL in 2min27s664ms
+
+HAP: entry/build/default/outputs/default/entry-default-unsigned.hap
+29,598,289 B · mtime 2026-12-13 08:30
+SHA-256 26254efe902143ed4a7584eeedfa5150a10410442ef7fd7ca6c5577f08758baf
+无 signingConfig (WARN: No signingConfig found for product default) — 上架仍需 AGC 发布签名。
+
+红绿验证: SETTINGS_LIST_ROW_PARITY_ROOT=/tmp/parity/redcheck-slr (git show HEAD 导出 19 文件)
+  → 3/10 绿 (仅 K1-K3 真源断言); 工作树 10/10 绿。
+既有断言随双分支收口更新: SS5/SS6 (share-sheet), PS5 (period-share-sheet), SD-H8 (schedule-display)。
+运行时像素级验收未做 (Previewer 禁操控)。
