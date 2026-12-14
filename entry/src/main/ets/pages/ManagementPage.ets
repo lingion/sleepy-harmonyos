@@ -1,11 +1,10 @@
-import { router, promptAction, window } from '@kit.ArkUI';
+import { router, promptAction } from '@kit.ArkUI';
 import { TimeTableEntity } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { DateUtils } from '../utils/DateUtils';
-import { AppPrefs, STORAGE_KEY_NAV_DOCK } from '../utils/AppPrefs';
+import { AppPrefs } from '../utils/AppPrefs';
 import { colors, SleepySpacing, SleepyShapes, SleepyTypography, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
-import { NavDockSpec } from '../components/PillNavigationBar';
 import { DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { withAlpha } from '../utils/HolidayGrey';
 /**
@@ -23,8 +22,7 @@ export struct ManagementPage {
   @State courseCount: number = 0;
   @State currentWeek: number = 1;
   @State errorMessage: string = '';
-  @State bottomInset: number = 0;
-  @StorageProp(STORAGE_KEY_NAV_DOCK) navDock: boolean = false;
+  @Prop navExtra: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
   @StorageProp('sleepy_dock_theme') dockTheme: string = 'classic';
@@ -37,8 +35,6 @@ export struct ManagementPage {
 
   async aboutToAppear(): Promise<void> {
     try {
-      const currentWindow = await window.getLastWindow(getContext(this));
-      this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
       await AppPrefs.init(getContext(this));
       this.currentThemeKey = AppPrefs.getThemeKey();
       const db = await SleepyDatabase.init(getContext(this));
@@ -47,14 +43,48 @@ export struct ManagementPage {
     } catch (e) {
       console.error('ManagementPage: init failed', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_init_failed', this.errorMessage)) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_init_failed').id, this.errorMessage) });
     }
   }
 
   async reload(): Promise<void> {
     try {
       if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
-      this.tables = await this.repo.getAllTables();
+      // Android ManagementPage 用 viewModel.state(tables/currentTable) 的响应式流;
+      // 鸿蒙 tab 组件不随路由返回重建, 必须订阅 observeAllTables 才能在
+      // 新建/导入/删除课表返回后刷新当前表卡 (一次性 getAllTables 只反映挂载时快照)。
+      this.observeTablesOnce();
+      await this.reloadCurrent();
+    } catch (e) {
+      console.error('ManagementPage: reload failed', e);
+      this.errorMessage = e instanceof Error ? e.message : String(e);
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_load_failed').id, this.errorMessage) });
+    }
+  }
+
+  private unsubscribeTables: (() => void) | null = null;
+
+  private observeTablesOnce(): void {
+    if (!this.repo || this.unsubscribeTables) return;
+    this.unsubscribeTables = this.repo.observeAllTables((tables: TimeTableEntity[]) => {
+      this.tables = tables;
+      this.currentTable = tables.find((table: TimeTableEntity) => table.isDefault) ?? tables[0] ?? null;
+      this.reloadCurrent().catch((e: Error): void => {
+        console.error('ManagementPage: observer reload failed', e);
+      });
+    });
+  }
+
+  aboutToDisappear(): void {
+    if (this.unsubscribeTables) {
+      this.unsubscribeTables();
+      this.unsubscribeTables = null;
+    }
+  }
+
+  private async reloadCurrent(): Promise<void> {
+    try {
+      if (!this.repo) return;
       this.currentTable = this.tables.find((table: TimeTableEntity) => table.isDefault) ?? this.tables[0] ?? null;
       if (this.currentTable) {
         const courses = await this.repo.getCourses(this.currentTable.id);
@@ -64,18 +94,15 @@ export struct ManagementPage {
         this.courseCount = 0;
       }
     } catch (e) {
-      console.error('ManagementPage: reload failed', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_load_failed', this.errorMessage)) });
+      console.error('ManagementPage: reloadCurrent failed', e);
     }
   }
 
   private openManualAdd(): void {
-    if (!this.currentTable) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_no_table_yet')) });
-      return;
-    }
-    if (this.onManualAddRequested) this.onManualAddRequested(this.currentTable.id);
+    // Android SleepyNavHost.kt:1168 — onManualAdd = openAddCourseEntry(selectedTableId ?: 0L),
+    // 无课表时也进入 AddCourseEntry(targetTableId=0) → AddTableScreen(addingCourses=true)。
+    // 页内 canImport=false 并显示无课表提示行, 不做入口拦截。
+    if (this.onManualAddRequested) this.onManualAddRequested(this.currentTable ? this.currentTable.id : 0);
   }
 
   private openAllTables(): void {
@@ -110,7 +137,7 @@ export struct ManagementPage {
                   .lineHeight(SleepyTypography.titleLarge.lineHeight)
                   .fontColor(colors(this.isDark).onSurface);
                 Text(this.currentTable
-                  ? $r('app.string.table_info', this.currentTable.startDate, this.currentWeek, this.courseCount)
+                  ? getContext(this).resourceManager.getStringSync($r('app.string.table_info').id, this.currentTable.startDate, this.currentWeek, this.courseCount)
                   : $r('app.string.manage_no_table_hint'))
                   .fontSize(12)
                   .lineHeight(16)
@@ -138,12 +165,12 @@ export struct ManagementPage {
               .onClick((): void => { this.openAllTables(); });
             }
             .width('100%')
-            .borderRadius(SleepyShapes.large)
+            .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.large)
             .backgroundColor(colors(this.isDark).surfaceContainer)
             .clip(true)
             .alignItems(VerticalAlign.Top);
 
-            Column({ space: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 10 : SleepySpacing.sm }) {
+            Column({ space: SleepySpacing.sm }) {
               this.ManageCard('file_upload', $r('app.string.manage_add_table'), $r('app.string.manage_add_table_sub'), (): void => {
                 router.pushUrl({ url: 'pages/imports/AddTablePage' });
               });
@@ -160,8 +187,9 @@ export struct ManagementPage {
             .width('100%')
           }
           .width('100%')
-          .padding({ left: SleepySpacing.md, right: SleepySpacing.md, top: SleepySpacing.md, bottom: SleepySpacing.md + (this.navDock ? NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat + this.bottomInset : this.bottomInset) });
+          .padding({ left: SleepySpacing.md, right: SleepySpacing.md, top: SleepySpacing.md, bottom: SleepySpacing.md + this.navExtra });
         }
+        .align(Alignment.TopStart)
         .layoutWeight(1)
         .scrollBar(BarState.Off);
       }

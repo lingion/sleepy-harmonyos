@@ -3,7 +3,8 @@ import { common } from '@kit.AbilityKit';
 import { systemDateTime } from '@kit.BasicServicesKit';
 import {
   AppPrefs, START_VIEW_CARDS, START_VIEW_TODAY, STORAGE_KEY_START_VIEW,
-  getThemeMode, isDarkMode, setSystemDarkSnapshot, THEME_MODE_SYSTEM, STORAGE_KEY_NAV_DOCK
+  getThemeMode, isDarkMode, setSystemDarkSnapshot, THEME_MODE_SYSTEM, STORAGE_KEY_NAV_DOCK,
+  STORAGE_KEY_REMINDER_ENABLED
 } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { PillNavigationBar, NavItem, NavIconMotionKey, SinglePageTabContent, NavDockSpec } from '../components/NavigationComponents';
@@ -15,7 +16,7 @@ import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import {
   DeepLinkPayload, DEEP_LINK_TARGET_TODAY, DEEP_LINK_TARGET_AGENDA,
-  AGENDA_EXTRA_DATE, subscribeDeepLink, takePendingDeepLink
+  DEEP_LINK_TARGET_WIDGET_CONFIGURE, AGENDA_EXTRA_DATE, subscribeDeepLink, takePendingDeepLink
 } from '../entryability/CardDeepLink';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { withAlpha } from '../utils/HolidayGrey';
@@ -24,6 +25,8 @@ import { withAlpha } from '../utils/HolidayGrey';
 @Component
 struct MainPage {
   @State selectedIndex: number = 0;
+  /** 我的页重建版本号 — 切回我的页签/子页返回时递增, ForEach key 驱动 MinePage 重建直读偏好 */
+  @State mineRefreshVersion: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
   /** 启动视图 — 对齐 Android SleepyNavHost.startViewFlow */
@@ -37,6 +40,8 @@ struct MainPage {
   private lastBackAt: number = 0;
   /** 待推的议程日期 — 页面尚未显示时先存着, 显示后再推 */
   private pendingAgendaDate: string = '';
+  /** 待推的小组件配置 formId — 冷启动深链先存, onPageShow 再推 (同议程深链时机) */
+  private pendingWidgetConfigureFormId: string = '';
   /** 页面是否已显示 — 只有显示后才做 router 操作 */
   private pageShown: boolean = false;
   /** 系统深浅 mediaquery 监听 — prefers-color-scheme 信号源 (theme_mode 跟随系统档) */
@@ -134,8 +139,14 @@ struct MainPage {
 
       // 底栏标签 — 静态创建时无组件上下文, 这里用本地化资源填齐
       const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
-      const currentWindow = await window.getLastWindow(getContext(this));
-      this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
+      // Previewer 二次 push 页面时 getWindowAvoidArea 可能抛 UI execution context not found,
+      // 真机正常; 失败回落 0 (Android 无手势条时 navigationBars inset=0 同语义)。
+      try {
+        const currentWindow = await window.getLastWindow(getContext(this));
+        this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
+      } catch (e) {
+        this.bottomInset = 0;
+      }
       const labels: string[] = [
         ctx.resourceManager.getStringByNameSync('tab_schedule'),
         ctx.resourceManager.getStringByNameSync('tab_today'),
@@ -225,10 +236,16 @@ struct MainPage {
    */
   onPageShow(): void {
     this.pageShown = true;
+    this.refreshMineReminderSummary();
     if (this.pendingAgendaDate.length > 0) {
       const date: string = this.pendingAgendaDate;
       this.pendingAgendaDate = '';
       this.pushDailyAgenda(date);
+    }
+    if (this.pendingWidgetConfigureFormId.length > 0) {
+      const formId: string = this.pendingWidgetConfigureFormId;
+      this.pendingWidgetConfigureFormId = '';
+      this.pushWidgetConfigure(formId);
     }
   }
 
@@ -245,6 +262,10 @@ struct MainPage {
   private handleDeepLink(payload: DeepLinkPayload): void {
     if (payload.target === DEEP_LINK_TARGET_AGENDA) {
       this.openDailyAgenda(payload.agendaDate);
+      return;
+    }
+    if (payload.target === DEEP_LINK_TARGET_WIDGET_CONFIGURE) {
+      this.openWidgetConfigure(payload.widgetFormId);
       return;
     }
     if (payload.courseId > 0) {
@@ -292,6 +313,31 @@ struct MainPage {
     });
   }
 
+  /**
+   * 打开小组件实例配置页 — 对齐 Android TwoDay footerConfigurePi →
+   * WidgetConfigureActivity(appWidgetId)。卡片进程 onFormEvent 把 formId
+   * 经 want.parameters.widgetFormId 送进来; 这里推 WidgetEditPage。
+   * 时机与议程深链一致: 页面未显示先存 pending, onPageShow 再推。
+   */
+  private openWidgetConfigure(formId: string): void {
+    if (!this.pageShown) {
+      this.pendingWidgetConfigureFormId = formId;
+      return;
+    }
+    this.pushWidgetConfigure(formId);
+  }
+
+  private pushWidgetConfigure(formId: string): void {
+    const params: Record<string, Object> = {};
+    params['formId'] = formId;
+    router.pushUrl({
+      url: 'pages/WidgetEditPage',
+      params: params
+    }).catch((e: Error): void => {
+      console.error('[MainPage] openWidgetConfigure failed: ' + e.message);
+    });
+  }
+
   /** 打开课程编辑页 — 对齐 Android navigator.openAddCourse(courseId, editing = true) */
   private openCourseEditor(courseId: number): void {
     this.openCourseEditorAsync(courseId).catch((e: Error): void => {
@@ -321,6 +367,25 @@ struct MainPage {
 
   private selectTab(index: number): void {
     this.selectedIndex = this.tabIndexForOrdered(index);
+    this.refreshMineReminderSummary();
+  }
+
+  /**
+   * 我的页摘要回读 — Android MineScreen.kt:97-99 重组时直读 AppPrefs.isReminderEnabled。
+   * MinePage 是 @Component: 子页返回不触发其 onPageShow, 同页签重复点击也不走 selectTab,
+   * 故子页返回(onPageShow)与切页签(selectTab)两个入口都重发布。
+   */
+  private refreshMineReminderSummary(): void {
+    if (this.selectedIndex !== 3) { return; }
+    try {
+      AppStorage.setOrCreate<boolean>(STORAGE_KEY_REMINDER_ENABLED, AppPrefs.isReminderEnabled());
+      // Previewer 的 @StorageProp 跨组件传播不可靠 (实测 AppStorage 已更新但子组件不重渲染);
+      // 版本号递增让 ForEach key 重建 MinePage, aboutToAppear 直读偏好 —
+      // 对齐 Android key(targetState) 整组重建 + MineScreen 重组直读语义, 真机同样成立。
+      this.mineRefreshVersion++;
+    } catch (e) {
+      console.error('MainPage: reminder summary refresh failed', e);
+    }
   }
 
   /**
@@ -329,6 +394,10 @@ struct MainPage {
    */
   private effectiveRightTab(): number {
     return this.selectedIndex === 0 ? 1 : this.selectedIndex;
+  }
+
+  private navExtra(): number {
+    return this.navDock ? NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat + this.bottomInset : 0;
   }
 
   /**
@@ -344,7 +413,10 @@ struct MainPage {
       Row() {
         // 左: 课表永久固定 (Android SleepyNavHost.kt:549-560)
         Column() {
-          SchedulePage({ onGoManage: (): void => { this.selectedIndex = 2; } });
+          SchedulePage({
+            onGoManage: (): void => { this.selectedIndex = 2; },
+            onManualAddCourse: (tableId: number): void => { router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: tableId } }); }
+          });
         }
         .layoutWeight(1)
         .height('100%')
@@ -381,7 +453,7 @@ struct MainPage {
   @Builder
   rightPane() {
     if (this.effectiveRightTab() === 1) {
-      TodayPage();
+      TodayPage({ compactPane: true });
     } else if (this.effectiveRightTab() === 2) {
       ManagementPage({
         onImportRequested: (): void => { router.pushUrl({ url: 'pages/imports/JwImportPage' }); },
@@ -391,7 +463,7 @@ struct MainPage {
     } else if (this.effectiveRightTab() === 3) {
       MinePage();
     } else {
-      TodayPage();
+      TodayPage({ compactPane: true });
     }
   }
 
@@ -536,18 +608,22 @@ struct MainPage {
   tabContentBuilder() {
     if (this.selectedIndex === 0) {
       SchedulePage({
-        onGoManage: () => { this.selectedIndex = 2; }
+        onGoManage: () => { this.selectedIndex = 2; },
+        onManualAddCourse: (tableId: number): void => { router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: tableId } }); }
       });
     } else if (this.selectedIndex === 1) {
-      TodayPage();
+      TodayPage({ navExtra: this.navExtra() });
     } else if (this.selectedIndex === 2) {
       ManagementPage({
+        navExtra: this.navExtra(),
         onImportRequested: () => { router.pushUrl({ url: 'pages/imports/JwImportPage' }); },
         onManualAddRequested: (tableId: number) => { router.pushUrl({ url: 'pages/imports/AddTablePage', params: { addingCourses: true, targetTableId: tableId } }); },
         onOpenAllTables: () => { router.pushUrl({ url: 'pages/AllTablesPage' }); }
       });
     } else {
-      MinePage();
+      ForEach([this.mineRefreshVersion], (_v: number) => {
+        MinePage({ navExtra: this.navExtra() });
+      }, (v: number) => 'mine-' + v);
     }
   }
 
@@ -591,7 +667,7 @@ struct MainPage {
         .width('100%');
       }
 
-      if (!this.navDock) {
+      if (!this.isWideScreen && !this.navDock) {
         PillNavigationBar({
           selectedIndex: this.selectedOrderedIndex(),
           items: this.orderedNavItems(),
@@ -606,7 +682,8 @@ struct MainPage {
     .backgroundColor(colors(this.isDark).background)
     .onAreaChange((_oldArea: Area, newArea: Area) => {
       const width: number = newArea.width as number;
-      const wide: boolean = width >= 600;
+      const height: number = newArea.height as number;
+      const wide: boolean = width >= 600 && width >= height;
       if (wide !== this.isWideScreen) {
         this.isWideScreen = wide;
       }

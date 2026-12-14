@@ -4,7 +4,7 @@
  * 保留：TodayHeader + EmptyToday + TodayCourseCard + Stat + pickCourseColor
  */
 import { CourseEntity, TimeTableEntity, pickCourseColorWithGroupRows, courseTimeString } from '../model/ScheduleData';
-import { router, window } from '@kit.ArkUI';
+import { router } from '@kit.ArkUI';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { DateUtils, SemesterStatus } from '../utils/DateUtils';
@@ -13,7 +13,9 @@ import { AppPrefs } from '../utils/AppPrefs';
 import { KEY_NEAREST_BUSY_DAY, readPrefWithoutContext } from '../utils/AppPrefs';
 import { getHolidayTransfers, STORAGE_KEY_HOLIDAY_TRANSFERS } from '../utils/AppPrefs';
 import { WeekDisplayContext, WeekDisplayResolver, HolidayTransferEntry, WEEK_DISPLAY_STATUS_NEAREST_BUSY_DAY } from '../utils/WeekDisplayResolver';
-import { validateTimeJson, PeriodValidationResult } from '../utils/TimeTableUtils';
+import { validateTimeJson, PeriodValidationResult, sanitizeTimeJsonForDisplay } from '../utils/TimeTableUtils';
+import { PeriodTableEntity } from '../model/PeriodTableData';
+import { dateToYmd } from '../model/EffectivePeriodResolver';
 import { fmtTransferDate, HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { CourseHueStore, STORAGE_KEY_COURSE_HUE_VERSION, COURSE_COLOR_MODE_CLASSIC, textColorOnHex } from '../utils/CourseColorUtil';
 import { weekLaneRows, WeekLaneRow } from '../components/ConflictLayout';
@@ -21,8 +23,6 @@ import { CourseDetailSheet } from '../components/CourseDetailSheet';
 import {
   STORAGE_KEY_COURSE_COLORLESS, STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED
 } from '../utils/AppPrefs';
-import { STORAGE_KEY_NAV_DOCK } from '../utils/AppPrefs';
-import { NavDockSpec } from '../components/NavigationComponents';
 
 @Reusable
 @Component
@@ -35,6 +35,10 @@ export struct TodayPage {
   @State weekStatus: SemesterStatus = SemesterStatus.IN_RANGE;
   @State todayDate: Date = new Date();
   @State timeJson: string = '';
+  /** 水合但未净化的节次时间 — 冲突诊断读它 (Android periodValidation 读 effectiveCurrentTable.timeJson 原值) */
+  private hydratedTimeJson: string = '';
+  /** 当前水合口径的展示日期毫秒 — 防 observeTables 首推与 applyTodayCourses 的日期重解析互相触发的循环 */
+  private renderDateMs: number = -1;
   @State table: TimeTableEntity | null = null;
   // ── 最近有课日 / 作息冲突 — 对齐 Android TodayHeader 与 PeriodConflictBanner ──
   @State displayDate: Date = new Date();
@@ -55,8 +59,8 @@ export struct TodayPage {
   @StorageProp(STORAGE_KEY_COURSE_COLOR_SEED) courseColorSeed: number = -1;
   @StorageProp(STORAGE_KEY_COURSE_COLORLESS) courseColorless: boolean = false;
   @StorageProp(STORAGE_KEY_COURSE_HUE_VERSION) hueVersion: number = 0;
-  @StorageProp(STORAGE_KEY_NAV_DOCK) navDock: boolean = false;
-  @State bottomInset: number = 0;
+  @Prop navExtra: number = 0;
+  @Prop compactPane: boolean = false;
   private currentThemeKey: string = 'default';
 
 
@@ -89,40 +93,11 @@ export struct TodayPage {
     this.todayDate = new Date();
     this.todayDay = DateUtils.todayDayOfWeek(this.todayDate);
 
-    // 重新订阅观察者（observeAllTables 立即推送，异步更新 courses）
-    if (this.repo) {
-      this.unsubscribeTables = this.repo.observeAllTables((tables: TimeTableEntity[]) => {
-        this.table = tables.find(t => t.isDefault) ?? tables[0] ?? null;
-        const newTableId = this.table ? this.table.id : -1;
-        // 解绑旧 courses 观察者（若有且 tableId 变化）
-        if (newTableId !== this.observedTableId && this.unsubscribeCourses) {
-          this.unsubscribeCourses();
-          this.unsubscribeCourses = null;
-        }
-        // 重新订阅 courses 观察者 — 即使 tableId 未变也必须重建，
-        // 因为 aboutToDisappear 已经解绑了旧观察者
-        if (this.table) {
-          this.observedTableId = newTableId;
-          this.timeJson = this.table.timeJson;
-          this.transfers = getHolidayTransfers(getContext(this), this.table.id);
-          this.todayWeek = DateUtils.currentWeek(this.table.startDate, this.todayDate);
-          // 仅当 tableId 变化或 unsubscribeCourses 为 null（已被解绑）时才重新订阅
-          if (newTableId !== this.observedTableId || !this.unsubscribeCourses) {
-            this.unsubscribeCourses = this.repo!.observeCourses(this.table.id, (allCourses: CourseEntity[]) => {
-              this.applyTodayCourses(allCourses);
-            });
-          }
-        } else {
-          this.courses = [];
-        }
-      });
-    }
+    this.observeTables();
   }
 
   async aboutToAppear(): Promise<void> {
     try {
-      const currentWindow = await window.getLastWindow(getContext(this));
-      this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
       const db = await SleepyDatabase.init(getContext(this));
       await AppPrefs.init(getContext(this));
 
@@ -131,46 +106,75 @@ export struct TodayPage {
       this.repo = new ScheduleRepository(db);
       // 冷启动刷新持久色相快照 (对齐 Android CourseHueStore.start 的首载)
       await this.repo.refreshCourseHueSnapshot();
-      const tables = await this.repo.getAllTables();
-      this.table = tables.find(t => t.isDefault) ?? tables[0] ?? null;
-      if (!this.table) return;
-      this.timeJson = this.table.timeJson;
-      this.transfers = getHolidayTransfers(getContext(this), this.table.id);
-
       this.todayDate = new Date();
       this.todayDay = DateUtils.todayDayOfWeek(this.todayDate);
-      this.todayWeek = DateUtils.currentWeek(this.table.startDate, this.todayDate);
-
-      await this.refreshTodayCourses();
-      // 记录当前观察的 tableId，避免重复解绑/重绑
-      this.observedTableId = this.table.id;
-      this.unsubscribeTables = this.repo.observeAllTables((tables: TimeTableEntity[]) => {
-        this.table = tables.find(t => t.isDefault) ?? tables[0] ?? null;
-        const newTableId = this.table ? this.table.id : -1;
-        // 仅当表格真正变化时才重建 courses 观察者
-        if (newTableId !== this.observedTableId) {
-          this.observedTableId = newTableId;
-          if (this.unsubscribeCourses) {
-            this.unsubscribeCourses();
-            this.unsubscribeCourses = null;
-          }
-          if (this.table) {
-            this.timeJson = this.table.timeJson;
-            this.transfers = getHolidayTransfers(getContext(this), this.table.id);
-            this.todayWeek = DateUtils.currentWeek(this.table.startDate, this.todayDate);
-            // observeCourses 内部立即推送一次当前数据 — 无需额外调用 refreshTodayCourses
-            this.unsubscribeCourses = this.repo!.observeCourses(this.table.id, (allCourses: CourseEntity[]) => {
-              this.applyTodayCourses(allCourses);
-            });
-          } else {
-            this.courses = [];
-          }
-        }
-      });
+      this.observeTables();
     } catch (e) {
       console.error('TodayPage: loadData failed', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
     }
+  }
+
+  private observeTables(): void {
+    if (!this.repo || this.unsubscribeTables) return;
+    this.unsubscribeTables = this.repo.observeAllTables((tables: TimeTableEntity[]) => {
+      this.table = tables.find(t => t.isDefault) ?? tables[0] ?? null;
+      const newTableId: number = this.table ? this.table.id : -1;
+      if (newTableId !== this.observedTableId && this.unsubscribeCourses) {
+        this.unsubscribeCourses();
+        this.unsubscribeCourses = null;
+      }
+      this.observedTableId = newTableId;
+      if (!this.table) {
+        this.allCourses = [];
+        this.courses = [];
+        this.laneRows = [];
+        this.hasPeriodConflict = false;
+        this.nearestShown = false;
+        this.nearestAvailable = false;
+        this.weekStatus = SemesterStatus.IN_RANGE;
+        this.hydratedTimeJson = '';
+        return;
+      }
+      // issue#40 展示层水合 + 净化 — kt TodayScreen.kt:99-101 renderTj =
+      // effectiveTableFor(displayDate)?.timeJson?.let(::sanitize)。
+      // 先同步落兼容列 (首帧不空), 异步水合完成后按守卫覆写。
+      this.hydratedTimeJson = this.table.timeJson;
+      this.timeJson = sanitizeTimeJsonForDisplay(this.table.timeJson);
+      this.refreshRenderTimeJson(this.table, newTableId, this.displayDate);
+      this.transfers = getHolidayTransfers(getContext(this), this.table.id);
+      this.todayWeek = DateUtils.currentWeek(this.table.startDate, this.todayDate);
+      if (!this.unsubscribeCourses) {
+        this.unsubscribeCourses = this.repo!.observeCourses(newTableId, (allCourses: CourseEntity[]) => {
+          if (this.observedTableId === newTableId) this.applyTodayCourses(allCourses);
+        });
+      } else {
+        this.applyTodayCourses(this.allCourses);
+      }
+    });
+  }
+
+  /**
+   * 按展示日期水合节次时间 — Android TimeTableEntity.hydratedWith(periodTable, date)
+   * 同构 (三字段替换; 本页只消费 timeJson)。绑定不存在/悬空 → 兼容列。
+   * date = 正在展示的日期 (最近有课日跳转后 ≠ 今天), 对齐 effectiveTableFor(displayDate)。
+   * 竞态守卫: await 期间换表 (observedTableId 变化) → 结果作废。
+   */
+  private async refreshRenderTimeJson(table: TimeTableEntity, tableId: number, date: Date): Promise<void> {
+    const repo: ScheduleRepository | null = this.repo;
+    if (repo === null) {
+      return;
+    }
+    const period: PeriodTableEntity | null = await repo.effectivePeriodTable(table.id);
+    if (this.observedTableId !== tableId) {
+      return;
+    }
+    this.renderDateMs = date.getTime();
+    const raw: string = period !== null ? period.effectiveTimeJson(dateToYmd(date)) : table.timeJson;
+    this.hydratedTimeJson = raw;
+    this.timeJson = sanitizeTimeJsonForDisplay(raw);
+    // 水合落地后重算取课/分栏/诊断 (口径与 observeCourses 首推一致)
+    this.applyTodayCourses(this.allCourses);
   }
 
   /**
@@ -225,7 +229,12 @@ export struct TodayPage {
     this.nearestAvailable = nearestActive;
     this.nearestShown = showNearest;
     const displayDate: Date = showNearest ? nearest.targetDate : this.todayDate;
+    const displayChanged: boolean = this.displayDate.getTime() !== displayDate.getTime();
     this.displayDate = displayDate;
+    // 展示日期变化 (今天 ↔ 最近有课日) → 组合作息按新日期重解析 (kt effectiveTableFor(displayDate))
+    if (displayChanged && this.table !== null && this.renderDateMs !== displayDate.getTime()) {
+      this.refreshRenderTimeJson(this.table, this.observedTableId, displayDate);
+    }
     // 取课与周次按正在展示的日期 (issue#44 反向查补班日, 放假日无课)
     const displayStr: string = fmtTransferDate(displayDate);
     const courseDateStr: string | null =
@@ -245,7 +254,9 @@ export struct TodayPage {
 
   /** 作息冲突诊断 — 对齐 Android ScheduleViewModel.periodValidation/hasPeriodConflict: 只读存储的 timeJson, 不补编辑器默认值 */
   private refreshPeriodValidation(): void {
-    const result: PeriodValidationResult = validateTimeJson(this.timeJson);
+    // kt ScheduleViewModel.kt:103-104 — periodValidation 读水合表原值 (未净化), 非法值保持可诊断
+    const result: PeriodValidationResult = validateTimeJson(
+      this.hydratedTimeJson !== '' ? this.hydratedTimeJson : this.timeJson);
     this.hasPeriodConflict = result.kind !== 'valid';
     this.periodConflictMessage = this.hasPeriodConflict ? result.errorMessage(getContext(this)) : '';
   }
@@ -258,6 +269,7 @@ export struct TodayPage {
 
   /** 映射广播 — 对齐 Android ScheduleViewModel.refreshTransfer (:742-746) */
   private onTransfersChanged(): void {
+    if (this.table) this.transfers = getHolidayTransfers(getContext(this), this.table.id);
     this.refreshTodayCourses();
   }
 
@@ -274,7 +286,7 @@ export struct TodayPage {
     Stack() {
     Column() {
       Scroll() {
-        Column({ space: 16 }) {
+        Column({ space: this.compactPane ? 12 : 16 }) {
           this.TodayHeader();
 
           if (this.hasPeriodConflict) {
@@ -300,10 +312,11 @@ export struct TodayPage {
         .padding({
           left: 16,
           right: 16,
-          top: 16,
-          bottom: 16 + (this.navDock ? NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat + this.bottomInset : this.bottomInset)
+          top: this.compactPane ? 12 : 16,
+          bottom: this.compactPane ? 12 : 16 + this.navExtra
         });
       }
+      .align(Alignment.TopStart)
       .layoutWeight(1)
       .scrollBar(BarState.Off);
     }
@@ -333,7 +346,7 @@ export struct TodayPage {
     Column({ space: 8 }) {
       Row({ space: 8 }) {
         Text(this.nearestShown
-          ? $r('app.string.today_nearest_busy_day_banner', this.displayDate.getMonth() + 1, this.displayDate.getDate())
+          ? getContext(this).resourceManager.getStringSync($r('app.string.today_nearest_busy_day_banner').id, this.displayDate.getMonth() + 1, this.displayDate.getDate())
           : $r('app.string.today_today'))
           .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight)
           .fontWeight(this.nearestShown ? FontWeight.Medium : FontWeight.Normal)
@@ -362,7 +375,7 @@ export struct TodayPage {
       }
       .width('100%');
       Row({ space: 8 }) {
-        Text($r('app.string.date_long_format', this.displayDate.getMonth() + 1, this.displayDate.getDate()))
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.date_long_format').id, this.displayDate.getMonth() + 1, this.displayDate.getDate()))
           .fontSize(SleepyTypography.headlineMedium.fontSize).lineHeight(SleepyTypography.headlineMedium.lineHeight)
           .fontWeight(FontWeight.Normal)
           .fontColor(colors(this.isDark).onSurface);
@@ -378,10 +391,10 @@ export struct TodayPage {
         } else if (this.weekStatus === SemesterStatus.AFTER_END) {
           this.Stat($r('app.string.semester_ended'), colors(this.isDark).secondaryContainer, colors(this.isDark).onSecondaryContainer);
         } else {
-          this.Stat($r('app.string.schedule_week_prefix', this.displayWeek), colors(this.isDark).primaryContainer, colors(this.isDark).onPrimaryContainer);
+          this.Stat(getContext(this).resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.displayWeek), colors(this.isDark).primaryContainer, colors(this.isDark).onPrimaryContainer);
         }
         this.Stat(
-          this.courses.length === 0 ? $r('app.string.no_course') : $r('app.string.n_course_periods', this.courses.length),
+          this.courses.length === 0 ? $r('app.string.no_course') : getContext(this).resourceManager.getStringSync($r('app.string.n_course_periods').id, this.courses.length),
           colors(this.isDark).tertiaryContainer, colors(this.isDark).onTertiaryContainer);
       }
     }
@@ -397,7 +410,7 @@ export struct TodayPage {
       Text(this.nearestShown ? $r('app.string.schedule_nearest_busy_day') : $r('app.string.widget_today_label'))
         .fontSize(SleepyTypography.sectionHead.fontSize).lineHeight(SleepyTypography.sectionHead.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface)
         .layoutWeight(1);
-      Text($r('app.string.n_periods', this.courses.length))
+      Text(getContext(this).resourceManager.getStringSync($r('app.string.n_periods').id, this.courses.length))
         .fontSize(SleepyTypography.smallMeta.fontSize).lineHeight(SleepyTypography.smallMeta.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
     }
     .width('100%');
@@ -444,7 +457,8 @@ export struct TodayPage {
 
   @Builder Stat(label: ResourceStr, bg: string, fg: string) {
     Text(label)
-      .fontSize(12).fontWeight(FontWeight.Medium).fontColor(fg)
+      .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight)
+      .fontWeight(FontWeight.Medium).fontColor(fg)
       .padding({ left: 12, right: 12, top: 6, bottom: 6 })
     .borderRadius(SleepyShapes.medium)
       .backgroundColor(bg);
@@ -456,7 +470,7 @@ export struct TodayPage {
       Image($r('app.media.ic_notifications'))
         .width(20).height(20)
         .fillColor(colors(this.isDark).onErrorContainer);
-      Text($r('app.string.period_conflict_detected_banner', this.periodConflictMessage))
+      Text(getContext(this).resourceManager.getStringSync($r('app.string.period_conflict_detected_banner').id, this.periodConflictMessage))
         .fontSize(SleepyTypography.bodySmall.fontSize).lineHeight(SleepyTypography.bodySmall.lineHeight)
         .fontColor(colors(this.isDark).onErrorContainer)
         .layoutWeight(1);
