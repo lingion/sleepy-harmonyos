@@ -1,6 +1,5 @@
-import { router, window } from '@kit.ArkUI';
-import { NavDockSpec } from '../components/PillNavigationBar';
-import { AppPrefs, STORAGE_KEY_NAV_DOCK, STORAGE_KEY_START_VIEW } from '../utils/AppPrefs';
+import { router } from '@kit.ArkUI';
+import { AppPrefs, STORAGE_KEY_START_VIEW, STORAGE_KEY_REMINDER_ENABLED } from '../utils/AppPrefs';
 import {
   SleepyThemeContext, colors, SleepySpacing, SleepyShapes, SleepyTypography,
   STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME
@@ -24,9 +23,7 @@ export struct MinePage {
   @State periodTableCount: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) darkMode: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
-  // 底部补偿对齐 ManagementPage: 手势条高度 + (Dock 模式时) 胶囊高度与悬浮间距
-  @StorageProp(STORAGE_KEY_NAV_DOCK) navDock: boolean = false;
-  @State bottomInset: number = 0;
+  @Prop navExtra: number = 0;
   @StorageProp('sleepy_update_notice_visible') updateNoticeVisible: boolean = false;
   @StorageProp('sleepy_dock_theme') dockTheme: string = 'classic';
   @StorageProp(STORAGE_KEY_START_VIEW) startView: string = 'cards';
@@ -38,8 +35,6 @@ export struct MinePage {
 
   async aboutToAppear(): Promise<void> {
     try {
-      const currentWindow = await window.getLastWindow(getContext(this));
-      this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
       await AppPrefs.init(getContext(this));
       const db = await SleepyDatabase.init(getContext(this));
       this.repo = new ScheduleRepository(db);
@@ -55,6 +50,19 @@ export struct MinePage {
       }
     } catch (e) {
       console.error('MinePage: loadStats failed', e);
+    }
+  }
+
+  /**
+   * 提醒摘要回读 — Android MineScreen.kt:97-99 在 recomposition 时直接
+   * AppPrefs.isReminderEnabled(context); 本页常驻 MainPage Tab, 子页开关改写后
+   * 返回不会重跑 aboutToAppear, 用 onPageShow 重发布到 AppStorage 对齐该语义。
+   */
+  onPageShow(): void {
+    try {
+      AppStorage.setOrCreate<boolean>(STORAGE_KEY_REMINDER_ENABLED, AppPrefs.isReminderEnabled());
+    } catch (e) {
+      console.error('MinePage: onPageShow reminder refresh failed', e);
     }
   }
 
@@ -110,7 +118,6 @@ export struct MinePage {
             .lineHeight(SleepyTypography.bodyMedium.lineHeight)
             .fontColor(colors(this.darkMode).onSurfaceVariant);
         }
-        .height(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 56 : undefined)
         .width('100%').alignItems(HorizontalAlign.Start);
 
         this.StatsCard();
@@ -164,8 +171,9 @@ export struct MinePage {
         .clip(true);
       }
       .width('100%')
-      .padding({ left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, top: SettingsLayout.pageInset, bottom: SettingsLayout.pageInset + (this.navDock ? NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat + this.bottomInset : this.bottomInset) });
+      .padding({ left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, top: SettingsLayout.pageInset, bottom: SettingsLayout.pageInset + this.navExtra });
     }
+    .align(Alignment.TopStart)
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)
@@ -188,7 +196,7 @@ export struct MinePage {
     .width('100%')
     .justifyContent(FlexAlign.SpaceEvenly)
     .alignItems(VerticalAlign.Center)
-    .padding({ top: 18, bottom: 18, left: SleepySpacing.xs, right: SleepySpacing.xs })
+    .padding({ top: SleepySpacing.md, bottom: SleepySpacing.md, left: SleepySpacing.xs, right: SleepySpacing.xs })
     .borderRadius(SettingsLayout.groupShapeRadius())
     .backgroundColor(SettingsLayout.groupColor(this.darkMode))
     .clip(true);
@@ -208,11 +216,36 @@ export struct MinePage {
         .fontColor(colors(this.darkMode).onSurfaceVariant);
     }
     .alignItems(HorizontalAlign.Center)
-    .padding({ left: SleepySpacing.sm, right: SleepySpacing.sm, top: SleepySpacing.xs, bottom: SleepySpacing.xs })
+    .padding({ left: SleepySpacing.sm, right: SleepySpacing.sm, top: SleepySpacing.xxs, bottom: SleepySpacing.xxs })
     .borderRadius(SleepyShapes.medium)
     .onClick((): void => {
       router.pushUrl({ url: url });
     });
+  }
+
+  /**
+   * 行最小高 — Android SettingsLayout 两分支:
+   *  Material(SettingsListRow:405) 恒 heightIn(min = minRowHeight=52);
+   *  Glasmio(SettingsPreferenceEntry:471) (hasDescription || content != null) ? 68 : 52。
+   *  鸿蒙无 Glasmio 载体, 但 LiquidGlass 走 Glasmio 分支几何。
+   */
+  private mineRowMinHeight(detail: ResourceStr): number {
+    if (this.dockTheme !== DOCK_THEME_LIQUID_GLASS) {
+      return SettingsLayout.minRowHeight;
+    }
+    return this.hasDetail(detail) ? 68 : SettingsLayout.minRowHeight;
+  }
+
+  /** 行垂直内边距 — Glasmio 分支 12/8 二值, Material 分支恒 12 */
+  private mineRowVerticalPadding(detail: ResourceStr): number {
+    if (this.dockTheme !== DOCK_THEME_LIQUID_GLASS) {
+      return SettingsLayout.rowVerticalPadding;
+    }
+    return this.hasDetail(detail) ? 12 : 8;
+  }
+
+  private hasDetail(detail: ResourceStr): boolean {
+    return detail !== '' && detail !== undefined && detail !== null;
   }
 
   @Builder
@@ -222,13 +255,13 @@ export struct MinePage {
         Row()
           .width('100%')
           .height(1)
-          .margin({ left: 72, right: 0 })
+          .margin({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
           .backgroundColor(SettingsLayout.separatorColor(this.darkMode));
       }
       Row({ space: 0 }) {
         if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
           Image(this.leadingIconResource(icon))
-            .width(23).height(23)
+            .width(22).height(22)
             .fillColor(colors(this.darkMode).primary);
         } else {
           Row() {
@@ -236,38 +269,38 @@ export struct MinePage {
               .width(20).height(20)
               .fillColor(colors(this.darkMode).onPrimaryContainer);
           }
-          .width(40)
-          .height(40)
+          .width(36)
+          .height(36)
           .borderRadius(SleepyShapes.medium)
           .backgroundColor(colors(this.darkMode).primaryContainer)
           .justifyContent(FlexAlign.Center);
         }
         Text(title)
-          .fontSize(SleepyTypography.bodyLarge.fontSize)
-          .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
           .fontColor(colors(this.darkMode).onSurface)
           .layoutWeight(1)
-          .margin({ left: 16 });
+          .margin({ left: SettingsLayout.controlGap });
         if (detail !== '' && detail !== undefined && detail !== null) {
           Text(detail)
-            .fontSize(SleepyTypography.labelMedium.fontSize)
-            .lineHeight(SleepyTypography.labelMedium.lineHeight)
+            .fontSize(SettingsLayout.descriptionStyle.fontSize)
+            .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
             .fontColor(colors(this.darkMode).onSurfaceVariant)
-            .margin({ right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 8 : 0 });
+            .margin({ right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 16 : 0 });
         }
         // Android MineScreen.SettingsItem 恒传 showDisclosure = true（两种主题都显示右箭头）
         Image($r('app.media.ic_chevron_right'))
           .width(20).height(20)
           .fillColor(SettingsLayout.disclosureColor(this.darkMode))
-          .margin({ left: 8 });
+          .margin({ left: SettingsLayout.controlGap });
       }
       .width('100%')
-      .constraintSize({ minHeight: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 68 : 52 })
+      .constraintSize({ minHeight: this.mineRowMinHeight(detail) })
       .padding({
-        left: 16,
-        right: 16,
-        top: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 10 : 14,
-        bottom: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 10 : 14
+        left: SettingsLayout.cardInset,
+        right: SettingsLayout.cardInset,
+        top: this.mineRowVerticalPadding(detail),
+        bottom: this.mineRowVerticalPadding(detail)
       })
       .backgroundColor(highlighted ? withAlpha(colors(this.darkMode).primary, 0.10) : Color.Transparent)
       .alignItems(VerticalAlign.Center)

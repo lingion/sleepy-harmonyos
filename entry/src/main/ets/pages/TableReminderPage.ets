@@ -21,29 +21,49 @@
  *              / .reminderOverride, 按 ReminderTableScope 语义筛选参与提醒的课表。
  */
 import { router } from '@kit.ArkUI';
-import { AppPrefs } from '../utils/AppPrefs';
+import { AppPrefs, getCurrentTableId } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, SleepySpacing, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
+import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
 import { TimeTableEntity } from '../model/ScheduleData';
-import { SettingsFooter, SettingsGroupedList, SettingsLayout, SettingsListRow } from '../components/SettingsLayout';
+import {
+  SettingsFooter, SettingsGroupedContent, SettingsGroupedList, SettingsLayout, SettingsListRow
+} from '../components/SettingsLayout';
+import {
+  STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS
+} from '../components/DockThemeSelector';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+
+/** 开关行参数 — ArkTS 显式 interface */
+interface TableSwitchParams {
+  table: TimeTableEntity;
+}
 
 @Entry
 @Component
 struct TableReminderPage {
+  /** Android LocalSettingsRowsAlreadyInset 根默认 false (SettingsLayout.kt:59),
+   * SettingsGroupedContent @Provide true — SettingsFooter/SettingsPreferenceEntry 消费 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
+  /** Android LocalMaterialOptionRowInset 根默认 0.dp (SettingsLayout.kt:61) */
+  @Provide({allowOverride: 'settingsMaterialOptionRowInset'}) materialOptionRowInset: number = 0;
   @State tables: TimeTableEntity[] = [];
   @State loaded: boolean = false;
   @State errorMessage: string = '';
   @State masterEnabled: boolean = false;
+  @State pendingTableIds: number[] = [];
   @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  /** Android SettingsLayout.isGlasmioSettings — uiStyle==LiquidGlass(全应用 GlassHost 恒在场) */
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   private db: SleepyDatabase | null = null;
   private repo: ScheduleRepository | null = null;
   private scroller: Scroller = new Scroller();
+  private unsubscribeTables: (() => void) | null = null;
 
   async aboutToAppear(): Promise<void> {
     try {
@@ -54,43 +74,37 @@ struct TableReminderPage {
       const db: SleepyDatabase = await SleepyDatabase.init(getContext(this));
       this.db = db;
       this.repo = new ScheduleRepository(db);
-      this.tables = await this.repo.getAllTables();
-      this.loaded = true;
+      // Android TableReminderViewModel(tables = repository.observeReminderTables()):
+      // 行值 = 折入 scope 的 reminderEnabled(ScheduleRepository.kt:114), 不再本地二次判定。
+      this.unsubscribeTables = this.repo.observeReminderTables((tables: TimeTableEntity[]): void => {
+        this.tables = tables;
+        this.loaded = true;
+      });
     } catch (e) {
       console.error('TableReminderPage: load failed', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
     }
   }
 
-  /**
-   * 某张表的实际提醒状态。
-   * 语义完全对齐 Android ReminderTableScope.resolveReminderTableScope:
-   *   有任何一张表做过手动覆盖 → 只看每张表的 reminderOverride
-   *   否则 → 只有选中的那张表(默认表)参与提醒
-   */
-  private effectiveEnabled(table: TimeTableEntity): boolean {
-    let customized: boolean = false;
-    for (const t of this.tables) {
-      if (t.reminderOverride !== null && t.reminderOverride !== undefined) {
-        customized = true;
-        break;
-      }
+  aboutToDisappear(): void {
+    if (this.unsubscribeTables) {
+      this.unsubscribeTables();
+      this.unsubscribeTables = null;
     }
-    if (customized) {
-      return table.reminderOverride === true;
-    }
-    const selected: TimeTableEntity | undefined =
-      this.tables.find((t: TimeTableEntity) => t.isDefault) ?? this.tables[0];
-    return table.id === (selected?.id ?? -1) && table.reminderEnabled;
+  }
+
+  /** Android SettingsLayout.isGlasmioSettings = LocalUiStyle==LiquidGlass && GlassHost!=null */
+  private glasmioSettings(): boolean {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS;
   }
 
   private async onToggle(table: TimeTableEntity, enabled: boolean): Promise<void> {
-    if (!this.repo) return;
+    if (!this.repo || this.pendingTableIds.includes(table.id)) return;
+    this.pendingTableIds = this.pendingTableIds.concat([table.id]);
     try {
       // #143: 走仓库层写入 — 首次手动改动冻结全部生效值为 override 后再改目标表
       // (对齐 Android setTableReminderEnabled), 写完回读真实库态刷新整卡列表。
       const changed: boolean = await this.repo.setTableReminderEnabled(table.id, enabled);
-      this.tables = await this.repo.getAllTables();
       if (changed) {
         // 与提醒页开关同口径: 开关变化立即重排, 不等下次回前台
         const scheduler = new CourseNotificationScheduler(getContext(this));
@@ -104,7 +118,17 @@ struct TableReminderPage {
       } catch (resourceError) {
         console.error('TableReminderPage: load error text failed', resourceError);
       }
-      this.tables = await this.repo.getAllTables();
+      // Android onFailure 只 Toast, 列表保持 Flow 现值; 失败后重读也走同一 scope 折入口径
+      const raw: TimeTableEntity[] = await this.repo.getAllTables();
+      const selectedId: number | null = getCurrentTableId(getContext(this));
+      const scope: Map<number, boolean> =
+        resolveReminderTableScope(raw, selectedId === null ? -1 : selectedId);
+      this.tables = raw.map((t: TimeTableEntity): TimeTableEntity => {
+        t.reminderEnabled = scope.get(t.id) === true;
+        return t;
+      });
+    } finally {
+      this.pendingTableIds = this.pendingTableIds.filter((id: number): boolean => id !== table.id);
     }
   }
 
@@ -136,35 +160,31 @@ struct TableReminderPage {
             .backgroundColor(colors(this.isDark).errorContainer);
         }
 
-        SettingsGroupedList() {
+        // Android TableReminderScreen(embeddedInGroup=false) 双分支:
+        // isGlasmioSettings → SettingsGroupedList(行集) + SettingsFooter;
+        // 否则 → 副标题 bodyMedium 在顶 + 空态纯文本 + 独立圆角行(spacedBy cardGap)。
+        if (this.glasmioSettings()) {
+          SettingsGroupedList() {
+            this.TableRows(true)
+          }
+          SettingsFooter({
+            text: this.masterEnabled
+              ? $r('app.string.table_reminder_subtitle')
+              : $r('app.string.table_reminder_master_off')
+          });
+        } else {
+          Text(this.masterEnabled
+            ? $r('app.string.table_reminder_subtitle')
+            : $r('app.string.table_reminder_master_off'))
+            .width('100%').fontSize(14).lineHeight(20)
+            .fontColor(colors(this.isDark).onSurfaceVariant);
           if (this.loaded && this.tables.length === 0) {
             Text($r('app.string.table_reminder_empty'))
-              .width('100%')
-              .padding(SettingsLayout.cardInset)
-              .fontSize(SettingsLayout.itemStyle.fontSize)
-              .lineHeight(SettingsLayout.itemStyle.lineHeight)
-              .fontColor(SettingsLayout.secondaryContentColor(this.isDark));
+              .width('100%').fontSize(14).lineHeight(20)
+              .fontColor(colors(this.isDark).onSurfaceVariant);
           }
-          ForEach(this.tables, (table: TimeTableEntity, index: number) => {
-            SettingsListRow({
-              title: table.name,
-              hasOnClick: true,
-              onActivated: (): void => { this.onToggle(table, !this.effectiveEnabled(table)); },
-              hasTrailing: true,
-              trailing: (): void => { this.TableSwitch(table); },
-              showDisclosure: 0,
-              showTopSeparator: index > 0,
-              toggleableState: this.effectiveEnabled(table) ? 2 : 1,
-              interactionRole: AccessibilityRoleType.SWITCH
-            });
-          }, (table: TimeTableEntity): string => `table-${table.id}`);
+          this.TableRows(false)
         }
-
-        SettingsFooter({
-          text: this.masterEnabled
-            ? $r('app.string.table_reminder_subtitle')
-            : $r('app.string.table_reminder_master_off')
-        });
       }
       .width('100%')
       .padding({
@@ -174,6 +194,7 @@ struct TableReminderPage {
         bottom: SleepySpacing.lg
       });
     }
+    .align(Alignment.TopStart)
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)
@@ -183,8 +204,64 @@ struct TableReminderPage {
   }
 
   @Builder
-  TableSwitch(table: TimeTableEntity) {
-    Toggle({ type: ToggleType.Switch, isOn: this.effectiveEnabled(table) })
+  TableRows(embeddedInGroup: boolean) {
+    if (embeddedInGroup && this.loaded && this.tables.length === 0) {
+      // Android: SettingsGroupedContent(horizontalInset 16, verticalInset 12) { Text(empty) }
+      SettingsGroupedContent({
+        horizontalInset: 16,
+        verticalInset: 12,
+        content: (): void => { this.EmptyText(); }
+      });
+    }
+    ForEach(this.tables, (table: TimeTableEntity, index: number) => {
+      if (embeddedInGroup) {
+        // Android kt:222-243 — showTopSeparator = embeddedInGroup || index > 0(独立页=false)
+        SettingsListRow({
+          title: table.name,
+          hasOnClick: true,
+          isInteractive: !this.pendingTableIds.includes(table.id),
+          onActivated: (): void => { this.onToggle(table, !table.reminderEnabled); },
+          hasTrailing: true,
+          trailing: (): void => { this.TableSwitch({ table: table }); },
+          showDisclosure: 0,
+          showTopSeparator: index > 0,
+          toggleableState: table.reminderEnabled ? 2 : 1,
+          interactionRole: AccessibilityRoleType.SWITCH
+        });
+      } else {
+        // Android classic kt:194-216 — clip(liquidGlass?26:large)+surfaceContainer+toggleable+cardInset
+        Row({ space: 12 }) {
+          Text(table.name)
+            .fontSize(14).lineHeight(20).fontWeight(600)
+            .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
+          this.TableSwitch({ table: table })
+        }
+        .width('100%').padding(SettingsLayout.cardInset)
+        .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS
+          ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
+        .backgroundColor(colors(this.isDark).surfaceContainer)
+        .accessibilityRole(AccessibilityRoleType.SWITCH)
+        .accessibilityChecked(table.reminderEnabled)
+        .onClick((): void => {
+          if (this.pendingTableIds.includes(table.id)) return;
+          this.onToggle(table, !table.reminderEnabled);
+        });
+      }
+    }, (table: TimeTableEntity): string => `table-${table.id}`);
+  }
+
+  @Builder
+  EmptyText() {
+    Text($r('app.string.table_reminder_empty'))
+      .fontSize(SettingsLayout.itemStyle.fontSize)
+      .lineHeight(SettingsLayout.itemStyle.lineHeight)
+      .fontColor(SettingsLayout.secondaryContentColor(this.isDark));
+  }
+
+  @Builder
+  TableSwitch($$: TableSwitchParams) {
+    Toggle({ type: ToggleType.Switch, isOn: $$.table.reminderEnabled })
+      .enabled(!this.pendingTableIds.includes($$.table.id))
       .hitTestBehavior(HitTestMode.None)
       .selectedColor(colors(this.isDark).primary);
   }

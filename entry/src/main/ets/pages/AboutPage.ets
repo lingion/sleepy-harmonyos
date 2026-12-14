@@ -21,13 +21,52 @@ import { http } from '@kit.NetworkKit';
 import { pasteboard, deviceInfo, BusinessError } from '@kit.BasicServicesKit';
 import { i18n } from '@kit.LocalizationKit';
 import { AppPrefs, isUpdateCheckEnabled, setUpdateCheckEnabled } from '../utils/AppPrefs';
-import { clearUpdateCache, dismissUpdateNotice, openReleasePage } from '../utils/UpdateNotifier';
+import { clearUpdateCache, dismissUpdateNotice, openReleasePage, parseMirrorPage, mirrorPageForceFlag } from '../utils/UpdateNotifier';
 import { getVersionName, getVersionCode, compareVersion } from '../utils/VersionUtils';
 import { SleepyThemeContext, SleepyTypography, SleepyShapes, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 import { UpdateChangelogDialog, UpdateDialogPhase, EMBEDDED_CHANGELOG } from '../components/UpdateChangelogDialog';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { DebugGate, DebugUnlockResult, UnlockTapCounter } from '../console/DebugGate';
+import { SettingsGroupedList, SettingsGroupedContent } from '../components/SettingsLayout';
+import { GlasmioIsolatedIconButton } from '../components/SettingsCards';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
+
+/**
+ * AboutInfoCard — Android AboutScreen.kt:629-656 InfoCard 双分支:
+ *   Glasmio → Column(fillMaxWidth){ SettingsGroupedList{ SettingsGroupedContent(h20 v16){content} } }
+ *   Material → Column large16 + surfaceContainer + padding20
+ * ArkTS @Builder 参数收含 this 的 lambda 受限, 用 @Component + @BuilderParam 尾随闭包。
+ */
+@Component
+struct AboutInfoCard {
+  @BuilderParam content: () => void;
+
+  @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
+  @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
+
+  build() {
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      Column() {
+        SettingsGroupedList() {
+          SettingsGroupedContent({ horizontalInset: 20, verticalInset: 16 }) {
+            this.content()
+          }
+        }
+      }
+      .width('100%')
+    } else {
+      Column() {
+        this.content()
+      }
+      .width('100%')
+      .padding(20)
+      .borderRadius(SleepyShapes.large)
+      .backgroundColor(colors(this.isDark).surfaceContainer)
+    }
+  }
+}
 
 /** GitHub Releases API — 与 Android util/UpdateManager.kt 的 GITHUB_API 同址 */
 const GITHUB_RELEASES_LATEST: string = 'https://api.github.com/repos/lingion/sleepy/releases/latest';
@@ -63,6 +102,9 @@ const QQ_WEB_FALLBACK_PREFIX: string = 'https://qm.qq.com/cgi-bin/qm/qr?from=app
 struct AboutPage {
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
+  /** SettingsGroupedContent @Provide true — SettingsPreferenceEntry 消费链 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
 
   /** 更新状态机 — 对齐 Android sealed class UpdateUiState */
   @State updatePhase: UpdateDialogPhase = UpdateDialogPhase.IDLE;
@@ -92,8 +134,8 @@ struct AboutPage {
   @State showDebugUnlock: boolean = false;
   /** DebugUnlockDialog 输入 */
   @State debugPassphrase: string = '';
-  /** DebugUnlockDialog 错误文案; empty 表示无错误 */
-  @State debugError: Resource = $r('app.string.cancel');
+  /** DebugUnlockDialog 错误文案; null 表示无错误 (Android error: Int? 的投影) */
+  @State debugError: Resource | null = null;
   /** 解锁确认中 */
   @State debugBusy: boolean = false;
 
@@ -102,6 +144,8 @@ struct AboutPage {
     this.isDark = AppPrefs.isDarkMode();
     SleepyThemeContext.fromPrefs(this.isDark, AppPrefs.getThemeKey());
     this.updateCheckEnabled = isUpdateCheckEnabled(getContext(this));
+    // Android AboutScreen 经 DebugGate.status collectAsState 投影进程态; 重进本页需回填
+    this.debugActive = DebugGate.isReleaseUnlocked;
   }
 
   private openLink(url: string): void {
@@ -275,7 +319,7 @@ struct AboutPage {
         usingCache: false
       });
       if (response.responseCode !== 200) {
-        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_api_error', response.responseCode)));
+        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_api_error').id, response.responseCode));
       }
       const raw: Object = response.result;
       if (typeof raw !== 'string') {
@@ -315,7 +359,7 @@ struct AboutPage {
         usingCache: false
       });
       if (response.responseCode !== 200) {
-        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_mirror_error', response.responseCode)));
+        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_mirror_error').id, response.responseCode));
       }
       const raw: Object = response.result;
       if (typeof raw !== 'string') {
@@ -327,9 +371,13 @@ struct AboutPage {
       }
       const tag = matched[1];
       const version = tag.startsWith('v') ? tag.substring(1) : tag;
-      this.updateChangelog = EMBEDDED_CHANGELOG;
-      // 镜像页面不暴露 release body → 无法判定强制更新标记
-      this.forceUpdate = false;
+      // 对齐 Android UpdateManager.fetchUpdateInfo 镜像分支 (UpdateManager.kt:67):
+      // changelog 从页面 markdown-body 块提取 (parseMirrorPage, 含 v1.1.0 li 内 <p> 解包);
+      // 提取不到 (页面结构变化) 回退内嵌日志。release body 渲染进页面 HTML,
+      // 含 FORCE_FLAG 即强制更新 (与 UpdateNotifier.fetchTagAndForceFromPage 同口径)。
+      const md = parseMirrorPage(raw as string, tag);
+      this.updateChangelog = md === '' ? EMBEDDED_CHANGELOG : md;
+      this.forceUpdate = mirrorPageForceFlag(raw as string);
       return version;
     } finally {
       request.destroy();
@@ -371,7 +419,7 @@ struct AboutPage {
       } else {
         this.updateVersion = version;
         this.updatePhase = UpdateDialogPhase.NO_UPDATE;
-        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.about_update_latest', version)) });
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.about_update_latest').id, version) });
         this.updatePhase = UpdateDialogPhase.IDLE;
       }
     } catch (e) {
@@ -406,7 +454,7 @@ struct AboutPage {
     UnlockTapCounter.reset();
     this.debugPassphrase = '';
     this.debugBusy = false;
-    this.debugError = $r('app.string.cancel');
+    this.debugError = null;
   }
 
   /** Android ConsoleBootstrap.unlock: 只校验口令和 arm 窗口, 不启动网络服务 */
@@ -469,6 +517,38 @@ struct AboutPage {
           this.checkUpdate();
         }
       });
+
+      // 7 击版本号后的解锁弹窗 (Android AboutScreen.kt:132-136 if (showDebugUnlock) DebugUnlockDialog(...))
+      this.DebugUnlockDialog();
+    }
+  }
+
+  /** 标题字重 — Android headingStyle: Glasmio labelLarge Medium(500) / Material titleSmall SemiBold(600) */
+  private aboutTitleWeight(): number {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 500 : 600;
+  }
+
+  /**
+   * 行尾外链按钮 — Android AboutScreen AboutExternalLinkCard/Feedback/QQ:
+   * glasmioChromeEnabled → GlasmioIsolatedIconButton(tint primary, 默认盒44 icon20;
+   * AboutExternalLinkCard 覆写 size48); 否则 IconButton 默认48盒 + Icon20 primary。
+   */
+  @Builder
+  AboutTrailingButton(icon: Resource, desc: Resource, boxSize: number, onClick: () => void) {
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      GlasmioIsolatedIconButton({
+        icon: icon,
+        contentDesc: desc,
+        boxSize: boxSize,
+        iconSize: 20,
+        tint: colors(this.isDark).primary,
+        onActivated: onClick
+      })
+    } else {
+      Image(icon).width(48).height(48).padding(14)
+        .fillColor(colors(this.isDark).primary)
+        .accessibilityText(desc)
+        .onClick(onClick);
     }
   }
 
@@ -483,7 +563,7 @@ struct AboutPage {
               Row() {
                 Image($r('app.media.ic_new_releases'))
                   .width(20).height(20).fillColor(colors(this.isDark).primary);
-                Text($r('app.string.about_update_available', 'v' + this.updateAvailableVersion))
+                Text(getContext(this).resourceManager.getStringSync($r('app.string.about_update_available').id, 'v' + this.updateAvailableVersion))
                   .fontSize(14).fontWeight(FontWeight.Bold)
                   .fontColor(colors(this.isDark).primary)
                   .layoutWeight(1)
@@ -518,27 +598,28 @@ struct AboutPage {
               .fontSize(SleepyTypography.headlineMedium.fontSize).fontWeight(FontWeight.Bold)
               .fontColor(colors(this.isDark).onSurface);
             Text(`v${getVersionName()}`)
-              .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
+              .fontSize(12).lineHeight(16).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 })
+              .onClick(() => { this.tapVersion(); });
           }
-          .width('100%').alignItems(HorizontalAlign.Center).padding({ top: this.updateNoticeVisible && this.updateAvailableVersion.length > 0 ? 28 : 32, bottom: 12 });
-          Text($r('app.string.about_version'))
-            .fontSize(14).fontWeight(600)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .width('100%').margin({ bottom: -4 });
+    // Android AboutScreen.kt:304-340 Spacer 链 (外层 Column spacedBy 不参与, 逐段手加):
+    //   无横幅: Spacer(24) + Spacer(8) = 32
+    //   有横幅: Spacer(12) + Banner + Spacer(8) + Spacer(24) + Spacer(8) = 40
+    //   外层 Column(space:12) 已给横幅与版本块之间垫 12, 故版本块自身只补 28。
+    .width('100%').alignItems(HorizontalAlign.Center)
+    .padding({ top: this.updateNoticeVisible && this.updateAvailableVersion.length > 0 ? 28 : 32, bottom: 12 });
           // ── 版本信息卡 ──
-          Column() {
+          AboutInfoCard() {
             Row() {
               Image($r('app.media.ic_new_releases')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
-                Text($r('app.string.about_version_detail', getVersionName(), getVersionCode()))
+                Text(getContext(this).resourceManager.getStringSync($r('app.string.about_version_detail').id, getVersionName(), getVersionCode()))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 });
             }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+            .onClick(() => { this.tapVersion(); });
           }
-          .width('100%').padding(20).borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).surfaceContainer)
-          .alignItems(HorizontalAlign.Start)
-          .onClick(() => { this.tapVersion(); });
 
           if (this.debugActive) {
             Row() {
@@ -556,28 +637,34 @@ struct AboutPage {
           }
 
           // ── 获取更新卡 (Android AboutScreen §362-399) ──
-          Column({ space: 12 }) {
+          AboutInfoCard() {
+            Column({ space: 12 }) {
             Row() {
               Image($r('app.media.ic_download')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_update'))
-                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_update_detail'))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
             }
 
+            // Android AboutScreen.kt:386-399 SleepyGlassActionButton 非 glass 分支
+            // = M3 Button(fillMaxWidth): 图标默认 24dp + Spacer(8) + labelLarge 14sp,
+            //   高度 = ButtonDefaults.MinHeight 40dp (内容驱动, 不硬撑),
+            //   形状 = SleepyTheme.Buttons.shape = shapes.large = 16。
             Row() {
-              Image($r('app.media.ic_download')).width(18).height(18)
+              Image($r('app.media.ic_download')).width(24).height(24)
                 .fillColor(colors(this.isDark).onPrimary).margin({ right: 8 });
               // 对齐 Android AboutScreen §394-396 的按钮文案切换
               Text(this.updateChecking ? $r('app.string.about_update_checking') : $r('app.string.about_update'))
                 .fontSize(14).fontColor(colors(this.isDark).onPrimary)
                 .fontWeight(FontWeight.Medium);
             }
-            .width('100%').height(44)
+            .width('100%').constraintSize({ minHeight: 40 })
             .justifyContent(FlexAlign.Center)
-            .borderRadius(18)
+            .borderRadius(SleepyShapes.large)
+            .padding({ left: 24, right: 24, top: 8, bottom: 8 })
             .backgroundColor(colors(this.isDark).primary)
             .opacity(this.updateChecking ? 0.6 : 1.0)
             .onClick(() => {
@@ -585,20 +672,20 @@ struct AboutPage {
                 this.checkUpdate();
               }
             });
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start)
           }
-          .width('100%').padding(20).borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).surfaceContainer)
-          .alignItems(HorizontalAlign.Start);
 
           // ── 自动检查更新开关行 (Android AboutScreen §403-433) ──
           // 关闭 = 写偏好 + clearUpdateCache(): 冷启动不再拉远端, 高亮/横幅立即消失。
           // 开启 = 只写偏好, 检查动作仍由下次冷启动 maybeCheckOnStart 执行。
           // 手动「获取更新」按钮不受本开关影响(与 Android 一致, 检查卡在上, 开关卡在下)。
-          Column() {
+          AboutInfoCard() {
             Row() {
               Column() {
                 Text($r('app.string.about_update_check'))
-                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_update_check_detail'))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.layoutWeight(1).alignItems(HorizontalAlign.Start);
@@ -612,133 +699,142 @@ struct AboutPage {
                   }
                 });
             }.width('100%');
-          }
-          .width('100%').padding(20).borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).surfaceContainer);
+
+          };
 
           // ── 反馈卡 (Android AboutScreen §440-476) ──
-          Column() {
+          AboutInfoCard() {
             Row() {
               Image($r('app.media.ic_bug_report')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_feedback'))
-                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_feedback_detail'))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Image($r('app.media.ic_open_in_new')).width(48).height(48).padding(14)
-                .fillColor(colors(this.isDark).primary)
-                .accessibilityText($r('app.string.about_feedback_github'))
-                .onClick(() => { this.openGitHubFeedback(); });
-              Image($r('app.media.ic_email')).width(48).height(48).padding(14)
-                .fillColor(colors(this.isDark).primary)
-                .accessibilityText($r('app.string.about_feedback_email'))
-                .onClick(() => { this.openEmailFeedback(); });
+              this.AboutTrailingButton($r('app.media.ic_open_in_new'), $r('app.string.about_feedback_github'), 44,
+                (): void => { this.openGitHubFeedback(); });
+              this.AboutTrailingButton($r('app.media.ic_email'), $r('app.string.about_feedback_email'), 44,
+                (): void => { this.openEmailFeedback(); });
             }
-          }
-          .width('100%').padding(20).borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).surfaceContainer);
+
+          };
 
           // ── QQ 群入口 (Android AboutScreen §478-524): 点卡复制群号并尝试拉起 QQ ──
-          Column() {
+          AboutInfoCard() {
             Row() {
               Image($r('app.media.ic_groups')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_qq_title'))
-                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
-                Text($r('app.string.about_qq_detail', QQ_GROUP_NUMBER))
+                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                Text(getContext(this).resourceManager.getStringSync($r('app.string.about_qq_detail').id, QQ_GROUP_NUMBER))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Image($r('app.media.ic_content_copy')).width(48).height(48).padding(14)
-                .fillColor(colors(this.isDark).primary)
-                .accessibilityText($r('app.string.about_qq_copy_action'))
-                .onClick(() => { this.joinQqGroup(); });
+              this.AboutTrailingButton($r('app.media.ic_content_copy'), $r('app.string.about_qq_copy_action'), 44,
+                (): void => { this.joinQqGroup(); });
             }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+            .onClick(() => { this.joinQqGroup(); })
+
           }
-          .width('100%').padding(20).borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).surfaceContainer)
-          .onClick(() => { this.joinQqGroup(); });
 
           // ── 作者卡 ──
-          Column() {
+          AboutInfoCard() {
             Row() {
               Image($r('app.media.ic_person')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_author'))
-                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_author_name'))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Image($r('app.media.ic_open_in_new')).width(48).height(48).padding(14)
-                .fillColor(colors(this.isDark).primary)
-                .onClick(() => { this.openLink('https://github.com/lingion'); });
+              this.AboutTrailingButton($r('app.media.ic_open_in_new'), $r('app.string.about_author'), 44,
+                (): void => { this.openLink('https://github.com/lingion'); });
             }
-          }
-          .width('100%').padding(20).borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).surfaceContainer);
+
+          };
 
           // ── 源码卡 ──
-          Column() {
+          AboutInfoCard() {
             Row() {
               Image($r('app.media.ic_code')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_source'))
-                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_source_url'))
                   .fontSize(12).fontColor(colors(this.isDark).primary).decoration({ type: TextDecorationType.Underline })
                   .onClick(() => { this.openLink('https://github.com/lingion/sleepy'); });
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Image($r('app.media.ic_open_in_new')).width(48).height(48).padding(14)
-                .fillColor(colors(this.isDark).primary)
-                .onClick(() => { this.openLink('https://github.com/lingion/sleepy'); });
+              this.AboutTrailingButton($r('app.media.ic_open_in_new'), $r('app.string.about_source'), 48,
+                (): void => { this.openLink('https://github.com/lingion/sleepy'); });
             }
-          }
-          .width('100%').padding(20).borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).surfaceContainer);
+
+          };
 
           // ── 隐私政策卡 (对齐 Android AboutScreen.kt AboutPrivacyCard, 顺序: 源码 → 隐私 → 许可) ──
-          Column() {
+          AboutInfoCard() {
             Row() {
               Image($r('app.media.ic_shield')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_privacy'))
-                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_privacy_url'))
                   .fontSize(12).fontColor(colors(this.isDark).primary).decoration({ type: TextDecorationType.Underline })
                   .onClick(() => { this.openLink('https://sleepy.qdp.qzz.io/privacy'); });
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
-              Image($r('app.media.ic_open_in_new')).width(48).height(48).padding(14)
-                .fillColor(colors(this.isDark).primary)
-                .onClick(() => { this.openLink('https://sleepy.qdp.qzz.io/privacy'); });
+              this.AboutTrailingButton($r('app.media.ic_open_in_new'), $r('app.string.about_privacy'), 48,
+                (): void => { this.openLink('https://sleepy.qdp.qzz.io/privacy'); });
             }
-          }
-          .width('100%').padding(20).borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).surfaceContainer);
 
-          // ── 许可入口行 (Android AboutScreen.kt:615/:668): 直接打开开源许可网页 ──
-          Column() {
-            Row() {
-              Column() {
-                Text($r('app.string.about_license_title'))
-                  .fontSize(14).fontWeight(600).fontColor(colors(this.isDark).onSurface);
-                Text($r('app.string.about_license_detail'))
-                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+          };
+
+          // ── 许可入口行 (Android AboutScreen.kt:685-712 AboutExternalLinks):
+          //    glass → AboutExternalLinkCard(Description 图标 + primary 下划线 detail + isolated48);
+          //    非 glass → InfoCard + headingStyle/bodySmall + OpenInNew 20 onSurfaceVariant ──
+          if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+            AboutInfoCard() {
+              Row() {
+                Image($r('app.media.ic_description')).width(24).height(24).fillColor(colors(this.isDark).primary);
+                Column({ space: 4 }) {
+                  Text($r('app.string.about_license_title'))
+                    .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                  Text($r('app.string.about_license_detail'))
+                    .fontSize(12).fontColor(colors(this.isDark).primary)
+                    .decoration({ type: TextDecorationType.Underline })
+                    .onClick(() => { this.openLink('https://sleepy.is-my.app/licenses/'); });
+                }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
+                this.AboutTrailingButton($r('app.media.ic_open_in_new'), $r('app.string.about_license_title'), 48,
+                  (): void => { this.openLink('https://sleepy.is-my.app/licenses/'); });
               }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start);
-              Image($r('app.media.ic_open_in_new'))
-                .width(20).height(20)
-                .fillColor(colors(this.isDark).onSurfaceVariant);
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
             }
-            .width('100%');
+          } else {
+            AboutInfoCard() {
+              Row() {
+                Column() {
+                  Text($r('app.string.about_license_title'))
+                    .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                  Text($r('app.string.about_license_detail'))
+                    // Android AboutScreen.kt:700 非 glass 分支 spacedBy(SettingsLayout.descriptionGap)=4
+                    .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
+                }
+                .layoutWeight(1)
+                .alignItems(HorizontalAlign.Start);
+                Image($r('app.media.ic_open_in_new'))
+                  .width(20).height(20)
+                  .fillColor(colors(this.isDark).onSurfaceVariant);
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+              .onClick(() => { this.openLink('https://sleepy.is-my.app/licenses/'); })
+            }
           }
-          .width('100%').padding(20).borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).surfaceContainer)
-          .alignItems(HorizontalAlign.Start)
-          .onClick(() => { this.openLink('https://sleepy.is-my.app/licenses/'); });
         }
         .width('100%').padding({ left: 16, right: 16, bottom: 48 });
       }
+      .align(Alignment.TopStart)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
       // 远端有新版且未按版本关闭时: 内容区底色轻刷主题色 alpha 5% (Android AboutScreen.kt:245-250)。
@@ -755,8 +851,14 @@ struct AboutPage {
   @Builder
   DebugUnlockDialog() {
     if (this.showDebugUnlock) {
-      Column() {
-        Blank();
+      // 遮罩与面板为 Stack 兄弟层 (同 CopyNameDialog.ets:153-158 惯例):
+      // 面板若嵌在带 onClick 的遮罩内, 点击标题/输入框会冒泡到遮罩而误关弹窗。
+      Stack({ alignContent: Alignment.Center }) {
+        Column()
+          .width('100%').height('100%')
+          .backgroundColor('rgba(0, 0, 0, 0.40)')
+          .onClick(() => { this.dismissDebugUnlock(); });
+
         Column({ space: 12 }) {
           Text($r('app.string.debug_unlock_title'))
             .fontSize(20).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
@@ -764,15 +866,16 @@ struct AboutPage {
             .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
           TextInput({ text: this.debugPassphrase, placeholder: $r('app.string.debug_unlock_key') })
             .type(InputType.Password)
+            .borderRadius(SleepyShapes.medium)
             .width('100%')
-            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+            .backgroundColor(colors(this.isDark).surfaceContainerHighest)
             .fontColor(colors(this.isDark).onSurface)
             .placeholderColor(colors(this.isDark).onSurfaceVariant)
             .onChange((value: string) => {
               this.debugPassphrase = value;
-              this.debugError = $r('app.string.cancel');
+              this.debugError = null;
             });
-          if (this.debugError !== $r('app.string.cancel')) {
+          if (this.debugError !== null) {
             Text(this.debugError)
               .fontSize(12).fontColor(colors(this.isDark).error);
           }
@@ -796,11 +899,8 @@ struct AboutPage {
         .padding(24)
         .borderRadius(28)
         .backgroundColor(colors(this.isDark).surfaceContainer);
-        Blank();
       }
-      .width('100%').height('100%')
-      .backgroundColor('rgba(0, 0, 0, 0.40)')
-      .onClick(() => { this.dismissDebugUnlock(); });
+      .width('100%').height('100%');
     }
   }
 }

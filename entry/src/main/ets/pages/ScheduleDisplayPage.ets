@@ -91,14 +91,85 @@ import {
   CONFLICT_INSET_MIN, CONFLICT_INSET_MAX,
   CONFLICT_FOLD_SIZE_MIN, CONFLICT_FOLD_SIZE_MAX
 } from '../utils/ScheduleDisplayPrefs';
-import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes } from '../theme/Theme';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { DateUtils } from '../utils/DateUtils';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { SegmentedSwitcher } from '../components/NavigationComponents';
+import { TimePickerField } from '../components/DateTimePickers';
 import { DisplayModeOption, SectionHeader, SettingToggleRow, SettingsCard, SettingsFlatCard } from '../components/SettingsCards';
-import { SettingsLayout, SettingsFooter, SettingsListRow } from '../components/SettingsLayout';
+import { SettingsLayout, SettingsFooter, SettingsListRow, SettingsGroupedList, SettingsGroupedContent, SettingsSection, SettingsPreferenceEntry, SettingsSectionTitle } from '../components/SettingsLayout';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { isGridAutoHideEmptyEvening, setGridAutoHideEmptyEvening, getGridEveningStart, setGridEveningStart } from '../utils/TimetableViewportPolicy';
+import { withAlpha } from '../utils/HolidayGrey';
+
+/**
+ * DisplayGroupShell — Android DisplaySettingsGroup(ScheduleDisplayGroups.kt:44-70) 双分支:
+ * Glasmio → SettingsGroupedList { richContent ? SettingsGroupedContent(h20 v16, spacedBy cardGap) : 裸行 };
+ * Material → Surface(shapes.large, surfaceContainer) { Column padding16 spacedBy12 }。
+ * Android 组内 ScheduleDisplayContent 自身是 Column(spacedBy 8) 单子项,
+ * 该内层列由各 content builder 自带; shell 行距恒 cardGap=12 (两分支一致)。
+ * ArkTS arkts-no-standalone-this 禁止 @Builder 方法参数收含 this 的 lambda,
+ * 用 @Component + @BuilderParam 尾随闭包承载(与 ReminderCardShell 同法)。
+ */
+/** 开关行参数 — ArkTS 显式 interface */
+interface ScheduleToggleRowParams {
+  label: ResourceStr;
+  subtitle: ResourceStr;
+  checked: boolean;
+  onCheckedChange: (v: boolean) => void;
+  showTopSeparator?: boolean;
+}
+
+/** 单选行参数 — ArkTS 显式 interface */
+interface OptionRowParams {
+  label: ResourceStr;
+  subtitle: ResourceStr;
+  selected: boolean;
+  onClick: () => void;
+  showTopSeparator?: boolean;
+}
+
+/** 开关行参数 — ArkTS 要求对象字面量对应显式 interface (arkts-no-untyped-obj-literals) */
+interface RowSwitchParams {
+  checked: boolean;
+  onCheckedChange: (v: boolean) => void;
+}
+
+@Component
+struct DisplayGroupShell {
+  /** Android richContent=true → Glasmio 分支加 SettingsGroupedContent(h20 v16) */
+  richContent: boolean = false;
+  @BuilderParam content: () => void;
+
+  @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
+  @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
+
+  build() {
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      SettingsGroupedList() {
+        if (this.richContent) {
+          SettingsGroupedContent({
+            horizontalInset: 20,
+            verticalInset: 16,
+            content: (): void => { this.content(); }
+          });
+        } else {
+          this.content()
+        }
+      }
+    } else {
+      Column({ space: SettingsLayout.cardGap }) {
+        this.content()
+      }
+      .width('100%')
+      .padding(16)
+      .borderRadius(SleepyShapes.large)
+      .backgroundColor(colors(this.isDark).surfaceContainer)
+    }
+  }
+}
 
 @Entry
 @Component
@@ -151,6 +222,12 @@ struct ScheduleDisplayPage {
   @State gridAutoHideEvening: boolean = false;
   @State gridEveningStart: string = '18:00';
   @State sliderWidth: number = 0;
+  /** Android LocalMaterialOptionRowInset 根默认 0.dp (SettingsLayout.kt:61) — 页面级 Provide,
+   * SettingsGroupedList/SettingsCard 各自 @Provide 覆写, DisplayGroupShell 不覆写 → 行内缩 0 */
+  @Provide({allowOverride: 'settingsMaterialOptionRowInset'}) materialOptionRowInset: number = 0;
+  /** Android LocalSettingsRowsAlreadyInset 根默认 false (SettingsLayout.kt:59),
+   * SettingsGroupedContent @Provide true — SettingsPreferenceEntry 消费 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
   @State gridScaleBaseline: number = 1;
   @State weekScaleBaseline: number = 1;
   @State cornerBaseline: number = 1;
@@ -188,6 +265,7 @@ struct ScheduleDisplayPage {
   @State holidayStyle: string = HOLIDAY_STYLE_GREY;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   async aboutToAppear(): Promise<void> {
     await AppPrefs.init(getContext(this));
@@ -309,33 +387,34 @@ struct ScheduleDisplayPage {
   // ── 课表显示设置 12 项 setter — 写偏好即广播, 课表渲染层 @StorageProp 即刻重渲染 ──
   // 频率语义对齐 Android: 滑杆拖动只动本地回显, 松手才落库 (幽灵基线语义)。
   private commitGridScale(v: number): void {
-    const c: number = Math.max(SCALE_MIN, Math.min(SCALE_MAX, v));
+    // Android ScheduleDisplayScreen.kt:73-77 非玻璃路径: (it*20).toInt()/20f 截断量化
+    const c: number = Math.max(SCALE_MIN, Math.min(SCALE_MAX, Math.trunc(v * 20) / 20));
     this.gridScale = c;
     setGridScale(getContext(this), c);
   }
 
   private moveGridScale(v: number): void {
-    this.gridScale = v;
+    this.gridScale = Math.trunc(v * 20) / 20;
   }
 
   private commitWeekScale(v: number): void {
-    const c: number = Math.max(SCALE_MIN, Math.min(SCALE_MAX, v));
+    const c: number = Math.max(SCALE_MIN, Math.min(SCALE_MAX, Math.trunc(v * 20) / 20));
     this.weekScale = c;
     setWeekScale(getContext(this), c);
   }
 
   private moveWeekScale(v: number): void {
-    this.weekScale = v;
+    this.weekScale = Math.trunc(v * 20) / 20;
   }
 
   private commitCornerRatio(v: number): void {
-    const c: number = Math.max(CORNER_RATIO_MIN, Math.min(CORNER_RATIO_MAX, v));
+    const c: number = Math.max(CORNER_RATIO_MIN, Math.min(CORNER_RATIO_MAX, Math.trunc(v * 20) / 20));
     this.gridCornerRatio = c;
     setGridCornerRatio(getContext(this), c);
   }
 
   private moveCornerRatio(v: number): void {
-    this.gridCornerRatio = v;
+    this.gridCornerRatio = Math.trunc(v * 20) / 20;
   }
 
   private setGridSubInfo(value: string): void {
@@ -352,19 +431,6 @@ struct ScheduleDisplayPage {
   private setGridPinch(value: boolean): void {
     this.gridPinch = value;
     setGridPinchZoom(getContext(this), value);
-  }
-
-  private openEveningTimePicker(): void {
-    const parts: string[] = this.gridEveningStart.split(':');
-    const now: Date = new Date();
-    TimePickerDialog.show({
-      selected: new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(parts[0]), Number(parts[1])),
-      useMilitaryTime: true,
-      onAccept: (result: TimePickerResult): void => {
-        this.gridEveningStart = `${String(result.hour ?? 0).padStart(2, '0')}:${String(result.minute ?? 0).padStart(2, '0')}`;
-        setGridEveningStart(getContext(this), this.gridEveningStart);
-      }
-    });
   }
 
   private commitRowScale(v: number): void {
@@ -516,6 +582,11 @@ struct ScheduleDisplayPage {
     this.refreshWidgets();
   }
 
+  /** Android SettingsLayout.isGlasmioSettings = uiStyle==LiquidGlass(GlassHost 恒在场), 鸿蒙 dockTheme 同口径 */
+  private glasmioSettings(): boolean {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS;
+  }
+
   build() {
     Column() {
       SleepySubpageScaffold({
@@ -532,7 +603,7 @@ struct ScheduleDisplayPage {
   PageBody() {
       Scroll(this.scroller) {
         Column({ space: 12 }) {
-          SectionHeader({ title: $r('app.string.settings_appearance_common') });
+          SettingsSectionTitle({ title: $r('app.string.settings_appearance_common') });
 
           // 默认课表视图 — 对齐 Android ScheduleDisplayGroups.CommonDisplaySettings
           // 的第一个 SettingsFlatCard(标题 + 副标题 + 三选一分段)。
@@ -548,14 +619,12 @@ struct ScheduleDisplayPage {
               onSelect: (index: number) => { this.setStartView(index); }
           });
 
-          // 显示视图切换栏 — 对齐 Android 的 DisplaySettingsGroup { SettingToggleRow }
-          Column() {
-            this.ToggleRow($r('app.string.settings_show_view_switcher'),
-              '', this.showViewSwitcher, (v: boolean) => {
+          // 显示视图切换栏 — Android DisplaySettingsGroup(richContent=true){SettingToggleRow}
+          DisplayGroupShell({ richContent: true }) {
+            this.ToggleRow({ label: $r('app.string.settings_show_view_switcher'), subtitle: '', checked: this.showViewSwitcher, onCheckedChange: (v: boolean) => {
                 this.setShowViewSwitcher(v);
-              }, false);
-          }.width('100%').padding(16).borderRadius(16)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
+              }, showTopSeparator: false });
+          }
 
           SettingsCard({
             title: $r('app.string.settings_visible_days'),
@@ -563,12 +632,11 @@ struct ScheduleDisplayPage {
             onToggle: (): void => { this.daysExpanded = !this.daysExpanded; },
             content: (): void => { this.VisibleDaysContent(); }
           });
-          Column() {
-            this.ToggleRow($r('app.string.settings_appearance_header_date'), $r('app.string.settings_appearance_header_date_sub'), this.showDate, (v: boolean) => {
+          DisplayGroupShell({ richContent: true }) {
+            this.ToggleRow({ label: $r('app.string.settings_appearance_header_date'), subtitle: $r('app.string.settings_appearance_header_date_sub'), checked: this.showDate, onCheckedChange: (v: boolean) => {
               this.setShowDate(v);
-            }, false);
-          }.width('100%').padding(16).borderRadius(16)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
+            }, showTopSeparator: false });
+          }
           SettingsFlatCard({
               title: $r('app.string.settings_display_mode'),
               subtitle: $r('app.string.settings_appearance_time_scope'),
@@ -580,16 +648,18 @@ struct ScheduleDisplayPage {
               onSelect: (index: number): void => { this.setDisplayMode(index === 0 ? 'node' : 'time'); }
           });
 
-          // 最近忙碌日 — 对齐 Android ScheduleDisplayGroups.kt:137-140 (strings.xml:544-545)
-          Column() {
-            this.ToggleRow($r('app.string.settings_nearest_busy_day'),
-              $r('app.string.settings_nearest_busy_day_sub'), this.nearestBusyDay, (v: boolean) => {
+          // 最近忙碌日 — Android DisplaySettingsGroup(richContent=true) (ScheduleDisplayGroups.kt:166-243)
+          DisplayGroupShell({ richContent: true }) {
+            this.ToggleRow({ label: $r('app.string.settings_nearest_busy_day'), subtitle: $r('app.string.settings_nearest_busy_day_sub'), checked: this.nearestBusyDay, onCheckedChange: (v: boolean) => {
                 this.setNearestBusyDayToggle(v);
-              }, false);
+              }, showTopSeparator: false });
             if (this.nearestBusyDay) {
-              Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
+              // Android kt:180 HorizontalDivider(outlineVariant.copy(alpha=0.5f)) — Glasmio 分支也画(非 SubDivider)
+              Row().width('100%').height(1).backgroundColor(withAlpha(colors(this.isDark).outlineVariant, 0.5));
               Column({ space: 8 }) {
-                Text($r('app.string.settings_nearest_busy_day_trigger')).fontSize(14)
+                Text($r('app.string.settings_nearest_busy_day_trigger'))
+                  .fontSize(SettingsLayout.itemStyle.fontSize)
+                  .lineHeight(SettingsLayout.itemStyle.lineHeight)
                   .fontColor(colors(this.isDark).onSurface);
                 SegmentedSwitcher({
                   labels: [
@@ -602,49 +672,43 @@ struct ScheduleDisplayPage {
                 });
                 Text($r('app.string.settings_nearest_busy_day_trigger_sub')).fontSize(12)
                   .fontColor(colors(this.isDark).onSurfaceVariant);
-              }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 8 });
-              Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-              this.ToggleRow($r('app.string.settings_nearest_busy_day_scope_schedule'), '', this.nearestSchedule, (v: boolean): void => {
+              }.width('100%').alignItems(HorizontalAlign.Start);
+              Row().width('100%').height(1).backgroundColor(withAlpha(colors(this.isDark).outlineVariant, 0.5));
+              // Android kt:205-241: schedule 行 showTopSeparator=false(上面已画粗线), 其余行 true 自带分隔线
+              this.ToggleRow({ label: $r('app.string.settings_nearest_busy_day_scope_schedule'), subtitle: '', checked: this.nearestSchedule, onCheckedChange: (v: boolean): void => {
                 this.nearestSchedule = v;
                 setNearestBusyDaySchedule(getContext(this), v);
-              });
-              Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-              this.ToggleRow($r('app.string.settings_nearest_busy_day_scope_today'), '', this.nearestToday, (v: boolean): void => {
+              }, showTopSeparator: false });
+              this.ToggleRow({ label: $r('app.string.settings_nearest_busy_day_scope_today'), subtitle: '', checked: this.nearestToday, onCheckedChange: (v: boolean): void => {
                 this.nearestToday = v;
                 setNearestBusyDayToday(getContext(this), v);
-              });
-              Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-              this.ToggleRow($r('app.string.settings_nearest_busy_day_scope_widget_today'), '', this.nearestWidgetToday, (v: boolean): void => {
+              } });
+              this.ToggleRow({ label: $r('app.string.settings_nearest_busy_day_scope_widget_today'), subtitle: '', checked: this.nearestWidgetToday, onCheckedChange: (v: boolean): void => {
                 this.nearestWidgetToday = v;
                 setNearestBusyDayWidgetToday(getContext(this), v);
                 this.refreshWidgets();
-              });
-              Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-              this.ToggleRow($r('app.string.settings_nearest_busy_day_scope_widget_twoday'), '', this.nearestWidgetTwoDay, (v: boolean): void => {
+              } });
+              this.ToggleRow({ label: $r('app.string.settings_nearest_busy_day_scope_widget_twoday'), subtitle: '', checked: this.nearestWidgetTwoDay, onCheckedChange: (v: boolean): void => {
                 this.nearestWidgetTwoDay = v;
                 setNearestBusyDayWidgetTwoDay(getContext(this), v);
                 this.refreshWidgets();
-              });
-              Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-              this.ToggleRow($r('app.string.settings_nearest_busy_day_scope_widget_weekgrid'),
-                $r('app.string.settings_nearest_busy_day_scope_widget_weekgrid_sub'), this.nearestWidgetWeekGrid, (v: boolean): void => {
+              } });
+              this.ToggleRow({ label: $r('app.string.settings_nearest_busy_day_scope_widget_weekgrid'), subtitle: $r('app.string.settings_nearest_busy_day_scope_widget_weekgrid_sub'), checked: this.nearestWidgetWeekGrid, onCheckedChange: (v: boolean): void => {
                   this.nearestWidgetWeekGrid = v;
                   setNearestBusyDayWidgetWeekGrid(getContext(this), v);
                   this.refreshWidgets();
-                });
-              Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-              this.ToggleRow($r('app.string.settings_nearest_busy_day_scope_widget_weeklist'), '', this.nearestWidgetWeekList, (v: boolean): void => {
+                } });
+              this.ToggleRow({ label: $r('app.string.settings_nearest_busy_day_scope_widget_weeklist'), subtitle: '', checked: this.nearestWidgetWeekList, onCheckedChange: (v: boolean): void => {
                 this.nearestWidgetWeekList = v;
                 setNearestBusyDayWidgetWeekList(getContext(this), v);
                 this.refreshWidgets();
-              });
+              } });
             }
-          }.width('100%').padding(16).borderRadius(16)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
+          }
 
           SettingsFooter({ text: $r('app.string.settings_display_shared_footer') });
           Column() {
-            SectionHeader({ title: $r('app.string.settings_display_views_section') });
+            SettingsSectionTitle({ title: $r('app.string.settings_display_views_section') });
           }.padding({ top: SettingsLayout.sectionGap - SettingsLayout.cardGap });
 
           // ── 周视图分组 (对齐 Android ScheduleDisplayScreen 的 WeekDisplaySettings) ──
@@ -658,11 +722,33 @@ struct ScheduleDisplayPage {
             onToggle: (): void => { this.gridExpanded = !this.gridExpanded; },
             content: (): void => { this.GridContent(); }
           });
-          SettingsListRow({
-            title: $r('app.string.appearance_period_header'),
-            hasOnClick: true, showTopSeparator: false,
-            onActivated: (): void => { router.pushUrl({ url: 'pages/PeriodHeaderSettingsPage' }); }
-          });
+          // Android AppearanceNavigationRow.kt:25-64 双分支:
+          // Glasmio → SettingsGroupedList{SettingsListRow(showTopSeparator=false)};
+          // classic → Row(surfaceContainer, shapes.medium 12) padding h16v16 + bodyLarge16 + ChevronRight(onSurfaceVariant 24)
+          if (this.glasmioSettings()) {
+            SettingsGroupedList() {
+              SettingsListRow({
+                title: $r('app.string.appearance_period_header'),
+                hasOnClick: true, showTopSeparator: false,
+                onActivated: (): void => { router.pushUrl({ url: 'pages/PeriodHeaderSettingsPage' }); }
+              });
+            }
+          } else {
+            Row({ space: 12 }) {
+              Text($r('app.string.appearance_period_header'))
+                .fontSize(16).lineHeight(24)
+                .fontColor(colors(this.isDark).onSurface)
+                .layoutWeight(1);
+              Image($r('app.media.ic_chevron_right')).width(24).height(24)
+                .fillColor(colors(this.isDark).onSurfaceVariant);
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+            .borderRadius(SleepyShapes.medium)
+            .backgroundColor(colors(this.isDark).surfaceContainer)
+            .alignItems(VerticalAlign.Center)
+            .onClick((): void => { router.pushUrl({ url: 'pages/PeriodHeaderSettingsPage' }); });
+          }
           SettingsCard({
             title: $r('app.string.settings_conflict_style'), expanded: this.conflictExpanded,
             onToggle: (): void => { this.conflictExpanded = !this.conflictExpanded; },
@@ -674,8 +760,9 @@ struct ScheduleDisplayPage {
             content: (): void => { this.HolidayContent(); }
           });
         }
-        .width('100%').padding({ left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, top: SettingsLayout.pageInset, bottom: 32 });
+        .width('100%').padding({ left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, top: SettingsLayout.pageInset, bottom: SettingsLayout.sectionGap });
       }
+      .align(Alignment.TopStart)
       .layoutWeight(1).scrollBar(BarState.Off)
       .onDidScroll((): void => {
         this.scrollY = this.scroller.currentOffset().yOffset;
@@ -684,46 +771,57 @@ struct ScheduleDisplayPage {
 
   @Builder VisibleDaysContent() {
     Column() {
-      Text($r('app.string.settings_visible_days_sub')).fontSize(12)
-        .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 8 });
+      // Android kt:128-129: Glasmio → SettingsFooter(sub); classic → Text(bodySmall)
+      if (this.glasmioSettings()) {
+        SettingsFooter({ text: $r('app.string.settings_visible_days_sub') });
+      } else {
+        Text($r('app.string.settings_visible_days_sub'))
+          .fontSize(SettingsLayout.descriptionStyle.fontSize)
+          .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+          .fontColor(colors(this.isDark).onSurfaceVariant);
+      }
       ForEach([1, 2, 3, 4, 5, 6, 7], (day: number) => {
-        this.ToggleRow(this.localDayName(day), '', this.visibleDays.has(day),
-          (on: boolean): void => { this.toggleDay(day, on); }, day > 1);
+        this.ToggleRow({ label: this.localDayName(day), subtitle: '', checked: this.visibleDays.has(day), onCheckedChange: (on: boolean): void => { this.toggleDay(day, on); }, showTopSeparator: day > 1 });
       }, (day: number) => `day-${day}`);
     }.width('100%');
   }
 
   @Builder WeekContent() {
-    Column({ space: SettingsLayout.cardGap }) {
+    // Android WeekDisplaySettings = DisplaySettingsGroup(richContent=true) {
+    //   ScheduleDisplayContent(section=WEEK)  ← 自身 Column(spacedBy 8)
+    //   SettingToggleRow(two_column, showTopSeparator=false) / DisplayModeOption×2 / hide_empty / alias }
+    DisplayGroupShell({ richContent: true }) {
+      Column({ space: 8 }) {
             this.SliderRow($r('app.string.settings_pill_week_scale'), this.weekScale, SCALE_MIN, SCALE_MAX,
               (v: number) => { this.moveWeekScale(v); },
               (v: number) => { this.commitWeekScale(v); }, this.weekScaleBaseline);
-            this.ToggleRow($r('app.string.settings_week_two_column'),
-              '', this.weekTwoColumn, (v: boolean) => {
+      }.width('100%');
+      this.ToggleRow({ label: $r('app.string.settings_week_two_column'), subtitle: '', checked: this.weekTwoColumn, onCheckedChange: (v: boolean) => {
                 this.setWeekTwoColumn(v);
-              }, false);
+              }, showTopSeparator: false });
             if (this.weekTwoColumn) {
-              this.OptionRow($r('app.string.settings_week_two_column_days'), '',
-                this.weekTwoColumnMode === TWO_COLUMN_MODE_DAYS,
-                () => { this.setWeekTwoColumnMode(TWO_COLUMN_MODE_DAYS); }, false);
-              this.OptionRow($r('app.string.settings_week_two_column_balance'), '',
-                this.weekTwoColumnMode === TWO_COLUMN_MODE_BALANCE,
-                () => { this.setWeekTwoColumnMode(TWO_COLUMN_MODE_BALANCE); });
+              this.OptionRow({ label: $r('app.string.settings_week_two_column_days'), subtitle: '',
+                selected: this.weekTwoColumnMode === TWO_COLUMN_MODE_DAYS,
+                onClick: () => { this.setWeekTwoColumnMode(TWO_COLUMN_MODE_DAYS); }, showTopSeparator: false });
+              this.OptionRow({ label: $r('app.string.settings_week_two_column_balance'), subtitle: '',
+                selected: this.weekTwoColumnMode === TWO_COLUMN_MODE_BALANCE,
+                onClick: () => { this.setWeekTwoColumnMode(TWO_COLUMN_MODE_BALANCE); } });
             }
-            this.ToggleRow($r('app.string.settings_week_hide_empty'),
-              '', this.weekHideEmpty, (v: boolean) => {
+            this.ToggleRow({ label: $r('app.string.settings_week_hide_empty'), subtitle: '', checked: this.weekHideEmpty, onCheckedChange: (v: boolean) => {
                 this.setWeekHideEmpty(v);
-              });
-            this.ToggleRow($r('app.string.settings_week_alias'), '', this.weekUseAlias, (v: boolean) => {
+              } });
+            this.ToggleRow({ label: $r('app.string.settings_week_alias'), subtitle: '', checked: this.weekUseAlias, onCheckedChange: (v: boolean) => {
               this.setWeekUseAlias(v);
-            });
-          }.width('100%').padding(16).borderRadius(16)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
+            } });
+    }
   }
 
   @Builder GridContent() {
-    Column({ space: SettingsLayout.cardGap }) {
-
+    // Android GridDisplaySettings = DisplaySettingsGroup(richContent=true) {
+    //   ScheduleDisplayContent(section=GRID) ← Column(spacedBy 8){scale + corner}
+    //   sub_info 标题(itemStyle v12) + SegmentedSwitcher(Highest) + alias + 实验室 + … }
+    DisplayGroupShell({ richContent: true }) {
+      Column({ space: 8 }) {
           // 网格缩放 — issue#8 滑杆
             this.SliderRow($r('app.string.settings_pill_scale'), this.gridScale, SCALE_MIN, SCALE_MAX,
               (v: number) => { this.moveGridScale(v); },
@@ -731,6 +829,7 @@ struct ScheduleDisplayPage {
             this.SliderRow($r('app.string.settings_pill_corner'), this.gridCornerRatio, CORNER_RATIO_MIN, CORNER_RATIO_MAX,
               (v: number) => { this.moveCornerRatio(v); },
               (v: number) => { this.commitCornerRatio(v); }, this.cornerBaseline);
+      }.width('100%');
 
           // 网格卡片副信息 — 三档分段 (对齐 Android SegmentedSwitcher room/teacher/none)
             Text($r('app.string.settings_grid_sub_info')).fontSize(14).padding({ top: 12, bottom: 12 })
@@ -744,6 +843,7 @@ struct ScheduleDisplayPage {
               selectedIndex: this.gridSubInfo === GRID_SUB_INFO_TEACHER ? 1
                 : (this.gridSubInfo === GRID_SUB_INFO_NONE ? 2 : 0),
               isDark: this.isDark,
+              containerHighest: true,
               onSelect: (index: number) => {
                 if (index === 1) {
                   this.setGridSubInfo(GRID_SUB_INFO_TEACHER);
@@ -755,55 +855,63 @@ struct ScheduleDisplayPage {
               }
             });
 
-            this.ToggleRow($r('app.string.settings_grid_alias'), '', this.gridUseAlias, (v: boolean) => {
+            this.ToggleRow({ label: $r('app.string.settings_grid_alias'), subtitle: '', checked: this.gridUseAlias, onCheckedChange: (v: boolean) => {
               this.setGridUseAlias(v);
-            }, false);
+            }, showTopSeparator: false });
 
-          // 实验室开关 — 对齐 Android GridDisplaySettings 的 advanced_experimental 分段
-            Divider().color(SettingsLayout.separatorColor(this.isDark));
-            Text($r('app.string.settings_appearance_advanced_experimental')).fontSize(14).fontWeight(600)
-              .fontColor(colors(this.isDark).onSurface);
-            this.ToggleRow($r('app.string.settings_grid_adaptive_height'),
-              $r('app.string.settings_grid_adaptive_height_sub'), this.gridAdaptive, (v: boolean) => {
+          // 实验室开关 — Android kt:325-330: Glasmio → SettingsFooter; classic → Divider+headingStyle
+            if (this.glasmioSettings()) {
+              SettingsFooter({ text: $r('app.string.settings_appearance_advanced_experimental') });
+            } else {
+              Divider().color(SettingsLayout.separatorColor(this.isDark));
+              Text($r('app.string.settings_appearance_advanced_experimental'))
+                .fontSize(SettingsLayout.headingStyle.fontSize)
+                .lineHeight(SettingsLayout.headingStyle.lineHeight)
+                .fontWeight(SettingsLayout.headingStyle.fontWeight)
+                .fontColor(colors(this.isDark).onSurface);
+            }
+            this.ToggleRow({ label: $r('app.string.settings_grid_adaptive_height'), subtitle: $r('app.string.settings_grid_adaptive_height_sub'), checked: this.gridAdaptive, onCheckedChange: (v: boolean) => {
                 this.setGridAdaptive(v);
-              });
-            this.ToggleRow($r('app.string.settings_grid_pinch_zoom'),
-              $r('app.string.settings_grid_pinch_zoom_sub'), this.gridPinch, (v: boolean) => {
+              } });
+            this.ToggleRow({ label: $r('app.string.settings_grid_pinch_zoom'), subtitle: $r('app.string.settings_grid_pinch_zoom_sub'), checked: this.gridPinch, onCheckedChange: (v: boolean) => {
                 this.setGridPinch(v);
-              });
-            this.ToggleRow($r('app.string.settings_grid_auto_hide_evening'),
-              $r('app.string.settings_grid_auto_hide_evening_sub'), this.gridAutoHideEvening, (value: boolean): void => {
+              } });
+            this.ToggleRow({ label: $r('app.string.settings_grid_auto_hide_evening'), subtitle: $r('app.string.settings_grid_auto_hide_evening_sub'), checked: this.gridAutoHideEvening, onCheckedChange: (value: boolean): void => {
                 this.gridAutoHideEvening = value;
                 setGridAutoHideEmptyEvening(getContext(this), value);
-              });
+              } });
             if (this.gridAutoHideEvening) {
               Row({ space: 12 }) {
                 Text($r('app.string.settings_grid_evening_start')).fontSize(14)
                   .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
-                Text(this.gridEveningStart).fontSize(16).fontColor(colors(this.isDark).onSurface)
-                  .width(150).height(56).padding(16).borderRadius(12)
-                  .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-                  .onClick((): void => { this.openEveningTimePicker(); });
+                // Android TimePickerField(value, label="", width 150) — 共享非 compact 字段,
+                // label 空串 = 真空标签 (kt Text(label) 渲染空), 整块点击弹 TimePickerDialog
+                TimePickerField({
+                  value: this.gridEveningStart,
+                  label: '',
+                  isDark: this.isDark,
+                  onValueChange: (v: string): void => {
+                    this.gridEveningStart = v;
+                    setGridEveningStart(getContext(this), v);
+                  }
+                }).width(150);
               }.width('100%').padding({ top: 8, bottom: 8 });
             }
-            this.ToggleRow($r('app.string.settings_grid_show_separators'),
-              $r('app.string.settings_appearance_separator_scope'), this.gridSeparators, (v: boolean) => {
+            this.ToggleRow({ label: $r('app.string.settings_grid_show_separators'), subtitle: $r('app.string.settings_appearance_separator_scope'), checked: this.gridSeparators, onCheckedChange: (v: boolean) => {
                 this.setGridSeparators(v);
-              });
-            this.ToggleRow($r('app.string.settings_grid_long_break_spacing'),
-              $r('app.string.settings_appearance_break_scope'), this.gridLongBreak, (v: boolean) => {
+              } });
+            this.ToggleRow({ label: $r('app.string.settings_grid_long_break_spacing'), subtitle: $r('app.string.settings_appearance_break_scope'), checked: this.gridLongBreak, onCheckedChange: (v: boolean) => {
                 this.setGridLongBreak(v);
-              });
-          }.width('100%').padding(16).borderRadius(16)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
+              } });
+    }
   }
 
   @Builder ConflictContent() {
-    Column({ space: SettingsLayout.cardGap }) {
-          // ── 冲突课程样式 — 对齐 Android ScheduleDisplayScreen.kt:64-127: 子标题 +
-          //    三档分段 (stack/fold/rail) + 随样式切换的参数滑杆。写 ScheduleDisplayPrefs,
-          //    渲染层 ConflictCards.ets @StorageProp 订阅即刻重渲染 ──
-          Column() {
+    // Android Screen kt:236-240: DisplaySettingsGroup(richContent=true) {
+    //   ScheduleDisplayContent(section=CONFLICT) } — section!=ALL 无子标题,
+    //   内层 Column(spacedBy 8){ SegmentedSwitcher(Highest) + 参数滑杆 }
+    DisplayGroupShell({ richContent: true }) {
+          Column({ space: 8 }) {
             SegmentedSwitcher({
               labels: [
                 getContext(this).resourceManager.getStringSync($r('app.string.settings_conflict_stack')),
@@ -812,6 +920,7 @@ struct ScheduleDisplayPage {
               ],
               selectedIndex: this.conflictStyleIndex(),
               isDark: this.isDark,
+              containerHighest: true,
               onSelect: (index: number) => { this.setConflictStyleByIndex(index); }
             });
             if (this.conflictStyle === CONFLICT_STYLE_STACK) {
@@ -830,46 +939,36 @@ struct ScheduleDisplayPage {
                 (v: number) => { this.moveConflictRailInset(v); },
                 (v: number) => { this.commitConflictRailInset(v); }, this.conflictRailBaseline);
             }
-          }.width('100%').padding(16).borderRadius(16)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-
-          }
-
-          // ── 节假日显示分组 (对齐 Android ScheduleDisplayScreen.kt:220-222, 组合在
-          //    GridDisplaySettings 之后) — HolidayDisplaySettings 的四项, 文案逐字对齐
-          //    Android values-zh-rCN/settings_appearance.xml + strings.xml ──
+          }.width('100%');
+    }
   }
 
   @Builder HolidayContent() {
-    Column({ space: SettingsLayout.cardGap }) {
-
-          Column() {
-            this.ToggleRow($r('app.string.settings_holiday_holiday'),
-              $r('app.string.settings_holiday_holiday_sub'), this.greyHoliday, (v: boolean) => {
+    // Android HolidayDisplaySettings (Groups kt:378-414) = DisplaySettingsGroup(richContent=true) {
+    //   holiday/weekend/workday 开关 + 灰显样式标题(Glasmio SettingsFooter / classic itemStyle)
+    //   + SegmentedSwitcher(Highest, padding v12) } — 无内层间距列
+    DisplayGroupShell({ richContent: true }) {
+            this.ToggleRow({ label: $r('app.string.settings_holiday_holiday'), subtitle: $r('app.string.settings_holiday_holiday_sub'), checked: this.greyHoliday, onCheckedChange: (v: boolean) => {
                 this.setHolidayGreyHoliday(v);
-              }, false);
-            Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-
-            this.ToggleRow($r('app.string.settings_holiday_weekend'),
-              $r('app.string.settings_holiday_weekend_sub'), this.greyWeekend, (v: boolean) => {
+              }, showTopSeparator: false });
+            this.ToggleRow({ label: $r('app.string.settings_holiday_weekend'), subtitle: $r('app.string.settings_holiday_weekend_sub'), checked: this.greyWeekend, onCheckedChange: (v: boolean) => {
                 this.setHolidayGreyWeekend(v);
-              });
+              } });
 
             // 补班日不灰显 — Android 只在周末灰显开启时显示这一行 (ScheduleDisplayGroups.kt:277)
             if (this.greyWeekend) {
-              Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-
-              this.ToggleRow($r('app.string.settings_appearance_workday_visible'),
-                $r('app.string.settings_holiday_workday_sub'), this.ignoreWorkday, (v: boolean) => {
+              this.ToggleRow({ label: $r('app.string.settings_appearance_workday_visible'), subtitle: $r('app.string.settings_holiday_workday_sub'), checked: this.ignoreWorkday, onCheckedChange: (v: boolean) => {
                   this.setHolidayIgnoreWorkday(v);
-                });
+                } });
             }
 
-            Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant).opacity(0.3);
-
-            // 灰显样式 — Android SegmentedSwitcher 两档 (ScheduleDisplayGroups.kt:285-294)
-            Text($r('app.string.settings_holiday_style')).fontSize(14).fontColor(colors(this.isDark).onSurface)
-              .padding({ top: 8, bottom: 8, left: 4, right: 4 });
+            // 灰显样式 — Android kt:395-410: Glasmio → SettingsFooter; classic → Text(itemStyle);
+            // Switcher padding(vertical=12) 无水平 margin
+            if (this.glasmioSettings()) {
+              SettingsFooter({ text: $r('app.string.settings_holiday_style') });
+            } else {
+              Text($r('app.string.settings_holiday_style')).fontSize(14).fontColor(colors(this.isDark).onSurface);
+            }
             SegmentedSwitcher({
               labels: [
                 getContext(this).resourceManager.getStringSync($r('app.string.settings_holiday_style_grey')),
@@ -877,32 +976,16 @@ struct ScheduleDisplayPage {
               ],
               selectedIndex: this.holidayStyleIndex(),
               isDark: this.isDark,
+              containerHighest: true,
               onSelect: (index: number) => {
                 this.setHolidayStyleByIndex(index);
               }
             })
-              .margin({ left: 4, right: 4, bottom: 8 });
-          }.width('100%').padding(16).borderRadius(16)
-           .backgroundColor(colors(this.isDark).surfaceContainer);
-          }
+              .margin({ top: 12, bottom: 12 });
+    }
   }
 
   /** 可折叠分组标题行 — 对齐 Android SettingsCard 的 AccordionHeader (chevron 旋转 + 点击切换) */
-  @Builder CollapsibleHeader(title: ResourceStr, subtitle: ResourceStr, showSub: boolean, expanded: boolean, onToggle: () => void) {
-    Row() {
-      Column() {
-        Text(title).fontSize(15).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
-        if (showSub) {
-          Text(subtitle).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
-        }
-      }.alignItems(HorizontalAlign.Start).layoutWeight(1);
-      Image($r('app.media.ic_chevron_right')).rotate({ angle: expanded ? -90 : 90 })
-        .width(16).height(16).fillColor(colors(this.isDark).onSurfaceVariant);
-    }
-    .width('100%').padding({ left: 4, right: 4, top: 12, bottom: 12 })
-    .onClick((): void => { onToggle(); });
-  }
-
   @Builder SectionHeader(title: ResourceStr, subtitle: ResourceStr) {
     SectionHeader({
       title: title,
@@ -910,24 +993,49 @@ struct ScheduleDisplayPage {
     });
   }
 
-  @Builder OptionRow(label: ResourceStr, subtitle: ResourceStr, selected: boolean, onClick: () => void, showTopSeparator: boolean = true) {
+  @Builder OptionRow($$: OptionRowParams) {
     DisplayModeOption({
-      label: label,
-      subtitle: subtitle,
-      selected: selected,
-      onSelect: onClick,
-      showTopSeparator: showTopSeparator
+      label: $$.label,
+      subtitle: $$.subtitle,
+      selected: $$.selected,
+      onSelect: $$.onClick,
+      showTopSeparator: $$.showTopSeparator ?? true
     });
   }
 
-  @Builder ToggleRow(label: ResourceStr, subtitle: ResourceStr, checked: boolean, onCheckedChange: (v: boolean) => void, showTopSeparator: boolean = true) {
-    SettingToggleRow({
-      label: label,
-      subtitle: subtitle,
-      checked: checked,
-      onCheckedChange: onCheckedChange,
-      showTopSeparator: showTopSeparator
-    });
+  @Builder ToggleRow($$: ScheduleToggleRowParams) {
+    // 对象字面量传参 — 按值 @Builder 参数在父状态变化后不刷新, 引用语义才随源刷新
+    // (2026-12-14 运行时实测: 课表设置全部开关点了不变)
+    if (this.glasmioSettings()) {
+      // Android SettingToggleRow Glasmio 分支(SettingsCards.kt:388-406):
+      // SettingsPreferenceEntry(trailing Switch, onClick 翻转, Role.Switch, toggleableState)
+      SettingsPreferenceEntry({
+        title: $$.label,
+        description: $$.subtitle,
+        hasTrailing: true,
+        trailing: (): void => { this.RowSwitch({ checked: $$.checked, onCheckedChange: $$.onCheckedChange }); },
+        hasOnClick: true,
+        onActivated: (): void => { $$.onCheckedChange(!$$.checked); },
+        showTopSeparator: $$.showTopSeparator ?? true,
+        interactionRole: AccessibilityRoleType.SWITCH,
+        toggleableState: $$.checked ? 2 : 1
+      });
+    } else {
+      SettingToggleRow({
+        label: $$.label,
+        subtitle: $$.subtitle,
+        checked: $$.checked,
+        onCheckedChange: $$.onCheckedChange,
+        showTopSeparator: $$.showTopSeparator ?? true
+      });
+    }
+  }
+
+  /** 行尾 Switch — Glasmio SettingsPreferenceEntry trailing (kt:393-399) */
+  @Builder RowSwitch($$: RowSwitchParams) {
+    Toggle({ type: ToggleType.Switch, isOn: $$.checked })
+      .selectedColor(colors(this.isDark).primary)
+      .onChange($$.onCheckedChange);
   }
 
   /**
@@ -939,7 +1047,7 @@ struct ScheduleDisplayPage {
     Column() {
       Row() {
         Text(label).fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
-        Text(`${Math.round(value * 100)}%`)
+        Text(`${Math.trunc(value * 100)}%`)
           .fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSurfaceVariant);
       }.width('100%');
       Stack({ alignContent: Alignment.Start }) {
@@ -974,7 +1082,7 @@ struct ScheduleDisplayPage {
     Column() {
       Row() {
         Text(label).fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
-        Text(`${Math.round(value)}dp`)
+        Text(`${Math.trunc(value)}dp`)
           .fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSurfaceVariant);
       }.width('100%');
       Stack({ alignContent: Alignment.Start }) {

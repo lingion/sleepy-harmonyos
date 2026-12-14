@@ -22,7 +22,7 @@
 import { router, promptAction } from '@kit.ArkUI';
 import { Context } from '@kit.AbilityKit';
 import { AppPrefs } from '../utils/AppPrefs';
-import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SleepyThemeContext, colors, SleepyShapes, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import {
   PeriodHeaderFormatter, getPeriodHeaderStyle, setPeriodHeaderStyle,
   getPeriodHeaderLayout, setPeriodHeaderLayout,
@@ -32,12 +32,58 @@ import {
   getPeriodHeaderTimeAlignment, setPeriodHeaderTimeAlignment
 } from '../utils/PeriodHeaderFormatter';
 import { SettingsFlatCard, SettingToggleRow } from '../components/SettingsCards';
-import { SettingsLayout } from '../components/SettingsLayout';
+import { SettingsLayout, SettingsGroupedList, SettingsGroupedContent } from '../components/SettingsLayout';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+import { HeaderSlotInput, HeaderMeasureFn, PeriodHeaderAdaptiveFont, PeriodHeaderMetrics, PeriodHeaderPlacement,
+  LegacyDashRowInk, LegacyDashColumnVertical, legacyRowInkFor, legacyColumnVerticalFit,
+  PERIOD_HEADER_CARD_PAD_DP, HEADER_LABEL_WEIGHT, HEADER_TIME_WEIGHT,
+  headerTimeFontSp, headerLabelFontSp, headerLabelFor,
+  threeLineWidthVp, legacyTimeWidthVp, headerFontForPreview, solvePlacement } from '../utils/PeriodHeaderGeometry';
 
 // 表头样式档位 — 与 Android HeaderStylePreviews (PeriodHeaderSettingsScreen.kt:194-200) 同序
 const STYLE_KEYS: string[] = ['arabic', 'chinese', 'financial', 'circled', 'roman'];
 const STYLE_CAPTIONS: string[] = ['1  2  3', '一  二  三', '壹  贰  叁', '①  ②  ③', 'Ⅰ  Ⅱ  Ⅲ'];
+
+/**
+ * DisplayGroupShell — Android DisplaySettingsGroup(ScheduleDisplayGroups.kt:44-70) 双分支
+ * (与 ScheduleDisplayPage 同构副本):
+ * Glasmio → SettingsGroupedList { richContent ? SettingsGroupedContent(h20 v16) : 裸行 };
+ * Material → Surface(large16, surfaceContainer) { Column padding16 spacedBy12 }。
+ */
+@Component
+struct DisplayGroupShell {
+  richContent: boolean = false;
+  @BuilderParam content: () => void;
+
+  @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
+  @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
+
+  build() {
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      SettingsGroupedList() {
+        if (this.richContent) {
+          SettingsGroupedContent({
+            horizontalInset: 20,
+            verticalInset: 16,
+            content: (): void => { this.content(); }
+          });
+        } else {
+          this.content()
+        }
+      }
+    } else {
+      Column({ space: SettingsLayout.cardGap }) {
+        this.content()
+      }
+      .width('100%')
+      .padding(16)
+      .borderRadius(SleepyShapes.large)
+      .backgroundColor(colors(this.isDark).surfaceContainer)
+    }
+  }
+}
 // 布局/对齐档位 — 文案对齐 Android strings.xml:1025/1028/1035-1036
 // 标签改由资源键直取: appearance_layout_legacy / appearance_layout_three_line /
 // appearance_header_alignment_dash / appearance_header_alignment_center
@@ -45,6 +91,9 @@ const STYLE_CAPTIONS: string[] = ['1  2  3', '一  二  三', '壹  贰  叁', '
 @Entry
 @Component
 struct PeriodHeaderSettingsPage {
+  /** Android LocalSettingsRowsAlreadyInset 根默认 false (SettingsLayout.kt:59),
+   * SettingsGroupedContent @Provide true — SettingsListRow(Glasmio)/SettingsPreferenceEntry 消费 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
   // ── 表头偏好 (六键, 对齐 Android PeriodHeaderSettingsScreen 的六项能力) ──
   @State headerStyle: string = 'arabic';
   @State headerLayout: string = 'legacy';
@@ -57,6 +106,7 @@ struct PeriodHeaderSettingsPage {
   @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   private scroller: Scroller = new Scroller();
 
@@ -116,32 +166,84 @@ struct PeriodHeaderSettingsPage {
     }
   }
 
-  /** 预览标签 — 与 Android HeaderStylePreviews 同口径: 预览槽 = 单节 (node 12); showX 开 → fullLabel, 关 → range(12,12)=label */
+  // ─── 预览几何 — 与 Android HeaderStylePreviews 逐层相等 (同一 threeLineWidthDp/legacyTimeWidthDp/forPreview) ───
+
+  /** 预览槽 — Android remember TimeSlot(label 12, 08:00-08:45, node 12) */
+  private previewSlot(): HeaderSlotInput {
+    const s: HeaderSlotInput = new HeaderSlotInput();
+    s.nodeStart = 12;
+    s.nodeEnd = 12;
+    s.displayStart = '08:00';
+    s.displayEnd = '08:45';
+    return s;
+  }
+
+  private previewMeasure(): HeaderMeasureFn {
+    const mu = this.getUIContext().getMeasureUtils();
+    return (text: string, fontSize: number, fontWeight: number): number => {
+      const size: SizeOptions = mu.measureTextSize({ textContent: text, fontSize: fontSize, fontWeight: fontWeight });
+      return px2vp(Number(size.width));
+    };
+  }
+
   private previewLabelFor(styleKey: string): string {
-    if (this.showX) {
-      return PeriodHeaderFormatter.fullLabel(12, styleKey);
-    }
-    return PeriodHeaderFormatter.range(12, 12, styleKey);
+    return headerLabelFor(12, 12, styleKey, this.showX);
   }
 
-  private textWidth(text: string, fontSize: number, fontWeight: number = 400): number {
-    const measured: SizeOptions = this.getUIContext().getMeasureUtils().measureTextSize({
-      textContent: text, fontSize: fontSize, fontWeight: fontWeight
-    });
-    return px2vp(Number(measured.width));
-  }
-
+  /** 每样式卡宽 = 实测列宽 coerceAtLeast(46) — Android styleWidths/contentWidths 同式 */
   private previewWidth(key: string): number {
-    const labelWidth: number = this.textWidth(this.previewLabelFor(key), 12, 600);
-    const timeWidth: number = this.textWidth('08:00', 10);
-    if (this.headerLayout === 'three_line') {
-      return Math.max(46, labelWidth + timeWidth + 6);
-    }
-    return Math.max(46, Math.max(labelWidth, this.hideTime ? 0 : this.textWidth('08:00-08:45', 10)) + 6);
+    const slots: HeaderSlotInput[] = [this.previewSlot()];
+    const measure: HeaderMeasureFn = this.previewMeasure();
+    const raw: number = this.headerLayout === 'three_line'
+      ? threeLineWidthVp(slots, key, 1, measure, this.hangingUnits, this.showX)
+      : legacyTimeWidthVp(slots, key, 1, measure, this.showX, this.hideTime, this.timeAlignment === 'center');
+    return Math.max(raw, 46);
   }
 
-  private hangingOffset(key: string): number {
-    return this.hangingUnits * (this.textWidth(this.previewLabelFor(key), 12, 600) + this.textWidth('08:00', 10)) / 2;
+  /** 五样式统一字号 — max(styleWidths) 宽 × 52 高 forPreview (Android previewFont) */
+  private previewFont(): PeriodHeaderAdaptiveFont {
+    let maxW: number = 0;
+    for (const key of STYLE_KEYS) {
+      maxW = Math.max(maxW, this.previewWidth(key));
+    }
+    return headerFontForPreview(maxW, 52);
+  }
+
+  /** 三行墨迹排布 — 有效字号实测 (Android sharedPlacement 未传 → 逐卡 solvePlacement) */
+  private previewPlacement(key: string): PeriodHeaderPlacement {
+    const measure: HeaderMeasureFn = this.previewMeasure();
+    const font: PeriodHeaderAdaptiveFont = this.previewFont();
+    const label: string = this.previewLabelFor(key);
+    const startW: number = measure('08:00', font.timeSize, HEADER_TIME_WEIGHT);
+    const endW: number = measure('08:45', font.timeSize, HEADER_TIME_WEIGHT);
+    const labelW: number = measure(label, font.labelSize, HEADER_LABEL_WEIGHT);
+    const m: PeriodHeaderMetrics = new PeriodHeaderMetrics(startW, endW, labelW, this.showX);
+    return solvePlacement(m, this.hangingUnits);
+  }
+
+  private previewInkLeft(key: string): number {
+    const p: PeriodHeaderPlacement = this.previewPlacement(key);
+    return Math.min(p.timeBaseLeft, p.labelLeft);
+  }
+
+  private previewInkWidth(key: string): number {
+    const measure: HeaderMeasureFn = this.previewMeasure();
+    const font: PeriodHeaderAdaptiveFont = this.previewFont();
+    const p: PeriodHeaderPlacement = this.previewPlacement(key);
+    const startW: number = measure('08:00', font.timeSize, HEADER_TIME_WEIGHT);
+    const endW: number = measure('08:45', font.timeSize, HEADER_TIME_WEIGHT);
+    const labelW: number = measure(this.previewLabelFor(key), font.labelSize, HEADER_LABEL_WEIGHT);
+    const inkLeft: number = Math.min(p.timeBaseLeft, p.labelLeft);
+    const inkRight: number = Math.max(p.timeBaseLeft + Math.max(startW, endW), p.labelLeft + labelW);
+    return Math.max(inkRight - inkLeft, 0);
+  }
+
+  private previewTimeLeft(key: string): number {
+    return this.previewPlacement(key).timeBaseLeft - this.previewInkLeft(key);
+  }
+
+  private previewLabelLeft(key: string): number {
+    return this.previewPlacement(key).labelLeft - this.previewInkLeft(key);
   }
 
   build() {
@@ -169,24 +271,37 @@ struct PeriodHeaderSettingsPage {
           Flex({ wrap: FlexWrap.Wrap }) {
             ForEach(STYLE_KEYS, (key: string, index: number) => {
               Column({ space: 5 }) {
-                Column() {
+                Stack({ alignContent: Alignment.Center }) {
                   if (this.headerLayout === 'three_line') {
-                    Text('08:00').fontSize(10).lineHeight(14).fontColor(colors(this.isDark).onSurfaceVariant)
-                      .translate({ x: -this.hangingOffset(key) / 2 });
-                  }
-                  Text(this.previewLabelFor(key)).fontSize(12).lineHeight(14).fontWeight(600)
-                    .fontColor(colors(this.isDark).onSurface)
-                    .translate({ x: this.headerLayout === 'three_line' ? this.hangingOffset(key) / 2 : 0 });
-                  if (this.headerLayout === 'three_line') {
-                    Text('08:45').fontSize(10).lineHeight(14).fontColor(colors(this.isDark).onSurfaceVariant)
-                      .translate({ x: -this.hangingOffset(key) / 2 });
-                  } else if (!this.hideTime) {
-                    Text('08:00-08:45').fontSize(10)
-                      .fontColor(colors(this.isDark).onSurfaceVariant);
+                    Column() {
+                      Text('08:00')
+                        .fontSize(this.previewFont().timeSize)
+                        .lineHeight(this.previewFont().timeSize * 1.25)
+                        .fontColor(colors(this.isDark).onSurfaceVariant)
+                        .maxLines(1)
+                        .position({ x: this.previewTimeLeft(key), y: 0 });
+                      Text(this.previewLabelFor(key))
+                        .fontSize(this.previewFont().labelSize)
+                        .lineHeight(this.previewFont().labelSize * 1.25)
+                        .fontWeight(HEADER_LABEL_WEIGHT)
+                        .fontColor(colors(this.isDark).onSurface)
+                        .maxLines(1)
+                        .position({ x: this.previewLabelLeft(key), y: this.previewFont().timeSize * 1.25 });
+                      Text('08:45')
+                        .fontSize(this.previewFont().timeSize)
+                        .lineHeight(this.previewFont().timeSize * 1.25)
+                        .fontColor(colors(this.isDark).onSurfaceVariant)
+                        .maxLines(1)
+                        .position({ x: this.previewTimeLeft(key), y: (this.previewFont().timeSize + this.previewFont().labelSize) * 1.25 });
+                    }
+                    .width(this.previewInkWidth(key))
+                    .height((2 * this.previewFont().timeSize + this.previewFont().labelSize) * 1.25);
+                  } else {
+                    this.PreviewLegacyInk(key);
                   }
                 }
-                .width(this.previewWidth(key)).height(52).padding(3)
-                .justifyContent(FlexAlign.Center).borderRadius(8)
+                .width(this.previewWidth(key)).height(52).padding(PERIOD_HEADER_CARD_PAD_DP)
+                .borderRadius(8)
                 .backgroundColor(colors(this.isDark).surfaceContainerLow);
                 Text(STYLE_CAPTIONS[index]).fontSize(11).lineHeight(16)
                   .fontColor(this.headerStyle === key ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant);
@@ -208,7 +323,7 @@ struct PeriodHeaderSettingsPage {
           selectedKey: this.headerLayout === 'three_line' ? 1 : 0,
           onSelect: (index: number): void => { this.selectLayout(index === 1 ? 'three_line' : 'legacy'); }
         });
-        Column({ space: 12 }) {
+        DisplayGroupShell() {
           SettingToggleRow({
             label: $r('app.string.appearance_header_show_x'), checked: this.showX,
             showTopSeparator: false,
@@ -221,7 +336,14 @@ struct PeriodHeaderSettingsPage {
               onCheckedChange: (value: boolean): void => { this.toggleHideTime(value); }
             });
           } else {
-            Text($r('app.string.appearance_header_hanging', `${this.hangingUnits >= 0 ? '+' : ''}${this.hangingUnits.toFixed(1)}`))
+            // kt:126-152 — hanging 文本+GlassSlider 包 SettingsGroupedContent(
+            //   h = isGlasmio ? cardInset16 : 0, v = isGlasmio ? cardGap12 : 4)
+            SettingsGroupedContent({
+              horizontalInset: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? SettingsLayout.cardInset : 0,
+              verticalInset: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? SettingsLayout.cardGap : 4,
+              verticalSpace: SettingsLayout.cardGap
+            }) {
+            Text(getContext(this).resourceManager.getStringSync($r('app.string.appearance_header_hanging').id, `${this.hangingUnits >= 0 ? '+' : ''}${this.hangingUnits.toFixed(1)}`))
               .fontSize(SettingsLayout.itemStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
             Stack({ alignContent: Alignment.Start }) {
               Slider({ value: this.hangingUnits, min: -1, max: 1, step: 0.1 })
@@ -234,8 +356,9 @@ struct PeriodHeaderSettingsPage {
               }
             }.width('100%').height(40)
             .onAreaChange((_oldArea: Area, newArea: Area): void => { this.sliderWidth = Number(newArea.width); });
+            }
           }
-        }.width('100%').padding(16).borderRadius(16).backgroundColor(colors(this.isDark).surfaceContainer);
+        }
         if (this.headerLayout === 'legacy' && !this.hideTime) {
           SettingsFlatCard({
             title: $r('app.string.appearance_header_time_alignment'),
@@ -248,8 +371,69 @@ struct PeriodHeaderSettingsPage {
           });
         }
       }.width('100%').padding(16);
-    }.width('100%').height('100%').scrollBar(BarState.Off)
+    }
+    .align(Alignment.TopStart).width('100%').height('100%').scrollBar(BarState.Off)
     .onDidScroll((): void => { this.scrollY = this.scroller.currentOffset().yOffset; });
+  }
+
+  /** legacy 预览墨迹 — 与网格 LegacyHead 同一 dash 轴/垂直解 (卡高 52, gap 2) */
+  @Builder
+  PreviewLegacyInk(key: string) {
+    if (this.hideTime) {
+      Text(this.previewLabelFor(key))
+        .fontSize(12).lineHeight(15).fontWeight(HEADER_LABEL_WEIGHT)
+        .fontColor(colors(this.isDark).onSurface)
+        .maxLines(1);
+    } else {
+      Stack({ alignContent: Alignment.TopStart }) {
+        Text(this.previewLabelFor(key))
+          .fontSize(12).lineHeight(15).fontWeight(HEADER_LABEL_WEIGHT)
+          .fontColor(colors(this.isDark).onSurface)
+          .maxLines(1)
+          .position({ x: this.previewLegacyLabelLeft(key), y: this.previewLegacyFit(key).labelTopPx });
+        Row() {
+          Text('08:00').fontSize(11).lineHeight(13.75)
+            .fontColor(colors(this.isDark).onSurfaceVariant).maxLines(1);
+          Text('-').fontSize(11).lineHeight(13.75)
+            .fontColor(colors(this.isDark).onSurfaceVariant).maxLines(1);
+          Text('08:45').fontSize(11).lineHeight(13.75)
+            .fontColor(colors(this.isDark).onSurfaceVariant).maxLines(1);
+        }
+        .position({ x: this.previewLegacyTimeLeft(key), y: this.previewLegacyFit(key).timeTopPx });
+      }
+      .width('100%')
+      .height('100%');
+    }
+  }
+
+  private previewLegacyInk(key: string): LegacyDashRowInk {
+    return legacyRowInkFor(this.previewSlot(), this.previewLabelFor(key), this.previewMeasure(), 1);
+  }
+
+  private previewLegacyAxis(key: string): number {
+    const ink: LegacyDashRowInk = this.previewLegacyInk(key);
+    if (this.timeAlignment === 'center') {
+      return (this.previewWidth(key) - 2 * PERIOD_HEADER_CARD_PAD_DP) / 2;
+    }
+    return Math.max(ink.labelPx / 2, ink.timeLeftPx + ink.dashPx / 2);
+  }
+
+  private previewLegacyLabelLeft(key: string): number {
+    return this.previewLegacyAxis(key) - this.previewLegacyInk(key).labelPx / 2;
+  }
+
+  private previewLegacyTimeLeft(key: string): number {
+    const ink: LegacyDashRowInk = this.previewLegacyInk(key);
+    const offset: number = this.timeAlignment === 'center'
+      ? (ink.timeLeftPx + ink.dashPx + ink.timeRightPx) / 2
+      : ink.timeLeftPx + ink.dashPx / 2;
+    return this.previewLegacyAxis(key) - offset;
+  }
+
+  private previewLegacyFit(key: string): LegacyDashColumnVertical {
+    // 卡内容高 52−6=46; 单行 union=14+13+gap2=29 → 恒居中, 与网格同一解函数
+    const rows: LegacyDashRowInk[] = [this.previewLegacyInk(key)];
+    return legacyColumnVerticalFit(rows, 52 - 2 * PERIOD_HEADER_CARD_PAD_DP, 0.6, 2);
   }
 
 }

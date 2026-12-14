@@ -27,6 +27,7 @@ import { ScheduleRepository } from '../model/ScheduleRepository';
 import { CourseEntity } from '../model/ScheduleData';
 import { GLOBAL_TABLE_KEY } from '../model/CourseColorData';
 import * as CourseColorUtil from '../utils/CourseColorUtil';
+import { hsvToHex } from '../utils/CustomTheme';
 import {
   getCourseColorMode, setCourseColorMode, getCourseColorSeedHue, setCourseColorSeedHue,
   isCourseColorless, setCourseColorless,
@@ -36,8 +37,9 @@ import {
 } from '../utils/AppPrefs';
 import { SegmentedSwitcher } from '../components/NavigationComponents';
 import { SectionHeader, DisplayModeOption, SettingToggleRow, SettingsFlatCard } from '../components/SettingsCards';
-import { SettingsLayout } from '../components/SettingsLayout';
+import { SettingsLayout, SettingsSectionTitle } from '../components/SettingsLayout';
 import { DockThemeSelector } from '../components/DockThemeSelector';
+import { DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
 
 /** 预览课组 — gid + 课名 (对齐 Android AppearanceScreen 的 PreviewCourseGroup) */
 interface PreviewGroup {
@@ -48,6 +50,9 @@ interface PreviewGroup {
 @Entry
 @Component
 struct AppearancePage {
+  /** Android LocalSettingsRowsAlreadyInset 根默认 false (SettingsLayout.kt:59),
+   * SettingsGroupedContent @Provide true — SettingsListRow(Glasmio)/SettingsPreferenceEntry 消费 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageLink(STORAGE_KEY_THEME) currentThemeKey: string = 'default';
   @State displayMode: string = 'node';
@@ -57,6 +62,7 @@ struct AppearancePage {
   @State themeMode: string = THEME_MODE_SYSTEM;
   /** 底栏形态 — nav_dock 偏好 (false=贴底通栏, true=悬浮药丸 Dock) */
   @State navDock: boolean = false;
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = 'classic';
   /** 已保存的自定义主题 — 对齐 Android 的 customThemes 列表 */
   @State customThemes: CustomTheme[] = [];
   /** 内容区滚动偏移 — 驱动 SleepySubpageScaffold 顶栏滚动变色 (对应 Android nestedScroll 接线) */
@@ -70,6 +76,8 @@ struct AppearancePage {
   @StorageProp(STORAGE_KEY_COURSE_COLORLESS) courseColorless: boolean = false;
   /** 滑条本地值 — 拖动只动本地, 松手才提交 (对齐 Android onValueChangeFinished) */
   @State sliderHue: number = 0;
+  /** Android hueBaseline = CUSTOM 编辑区首次进组合时刻的 seed.coerceAtLeast(0) */
+  @State hueBaseline: number = 0;
   @State hueBarWidth: number = 0;
   /** 预览用课组 (gid → 课名) — 取默认课表前 5 个不同组 */
   @State previewGroups: PreviewGroup[] = [];
@@ -92,6 +100,7 @@ struct AppearancePage {
     this.courseColorSeed = getCourseColorSeedHue(getContext(this));
     this.courseColorless = isCourseColorless(getContext(this));
     this.sliderHue = this.courseColorSeed >= 0 ? this.courseColorSeed : 0;
+    this.hueBaseline = Math.max(0, this.courseColorSeed);
     await this.loadPreviewGroups();
     await this.refreshPersistedHues();
   }
@@ -228,6 +237,7 @@ struct AppearancePage {
         const hue: number = CourseColorUtil.hueOfHex(colors(this.isDark).primary);
         this.courseColorSeed = hue;
         this.sliderHue = hue;
+        this.hueBaseline = Math.max(0, hue);
         setCourseColorSeedHue(getContext(this), hue);
       }
       this.courseColorMode = newMode;
@@ -259,7 +269,7 @@ struct AppearancePage {
   /** 手动重排 — 对齐 Android 的 onRecalc (spec §2.3 时机6), Toast 报真实重算组数 */
   private async onRecalc(): Promise<void> {
     const n: number = await this.recalcAllCourses();
-    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.course_color_recalc_done', n)) });
+    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.course_color_recalc_done').id, n) });
     this.refreshWidgets();
   }
 
@@ -405,7 +415,7 @@ struct AppearancePage {
         Column({ space: SettingsLayout.cardGap }) {
           // ── 外观 — Android settingsSection(theme_appearance, first=true): 标题 + 深浅 SegmentedSwitcher, 无卡片底 ──
           Column() {
-            SectionHeader({ title: $r('app.string.theme_appearance') });
+            SettingsSectionTitle({ title: $r('app.string.theme_appearance') });
             SegmentedSwitcher({
               labels: [
                 getContext(this).resourceManager.getStringByNameSync('theme_mode_system'),
@@ -422,7 +432,7 @@ struct AppearancePage {
 
           // ── 主题色彩 — Android settingsSection(appearance_section_theme) 内含 SystemThemeCard ──
           Column() {
-            SectionHeader({ title: $r('app.string.appearance_section_theme') });
+            SettingsSectionTitle({ title: $r('app.string.appearance_section_theme') });
             this.SystemThemeCard();
           }
           .width('100%')
@@ -453,7 +463,7 @@ struct AppearancePage {
 
           // ── 底部导航 — Android settingsSection(settings_appearance_navigation) 内含 SettingsFlatCard(底栏样式, 贴底/悬浮) ──
           Column() {
-            SectionHeader({ title: $r('app.string.settings_appearance_navigation') });
+            SettingsSectionTitle({ title: $r('app.string.settings_appearance_navigation') });
             SettingsFlatCard({
               title: $r('app.string.settings_nav_style'),
               options: [
@@ -471,7 +481,7 @@ struct AppearancePage {
           DockThemeSelector();
 
           Column() {
-            SectionHeader({ title: $r('app.string.appearance_section_course_color') });
+            SettingsSectionTitle({ title: $r('app.string.appearance_section_course_color') });
             this.CourseColorSection();
           }
           .width('100%')
@@ -480,6 +490,7 @@ struct AppearancePage {
         .width('100%')
         .padding({ left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, top: SettingsLayout.pageInset, bottom: SettingsLayout.pageInset });
       }
+      .align(Alignment.TopStart)
       .layoutWeight(1).scrollBar(BarState.Off)
       .onDidScroll((): void => {
         this.scrollY = this.scroller.currentOffset().yOffset;
@@ -490,7 +501,7 @@ struct AppearancePage {
     Row() {
       Row() {
         Image($r('app.media.ic_auto_awesome')).width(28).height(28).fillColor(colors(this.isDark).onPrimaryContainer);
-      }.width(56).height(56).borderRadius(16)
+      }.width(56).height(56).borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 16)
        .backgroundColor(colors(this.isDark).primaryContainer)
        .justifyContent(FlexAlign.Center);
       Column() {
@@ -506,7 +517,7 @@ struct AppearancePage {
         Path().width(24).height(24).commands('M9.0 16.17 L4.83 12.0 L3.41 13.41 L9.0 19.0 L21.0 7.0 L19.59 5.59 Z').fill(colors(this.isDark).primary).accessibilityText($r('app.string.selected'));
       }
     }
-    .width('100%').padding(16).borderRadius(16)
+    .width('100%').padding(16).borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 16)
     .backgroundColor(this.currentThemeKey === KEY_SYSTEM
       ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
     .onClick(() => { this.setThemeKey(KEY_SYSTEM); });
@@ -515,20 +526,32 @@ struct AppearancePage {
   @Builder PresetThemeCard(p: ThemePreset) {
     Column() {
       Row({ space: 8 }) {
-        Row().width(28).height(28).borderRadius(8).backgroundColor(p.light.primary);
-        Row().width(28).height(28).borderRadius(8).backgroundColor(p.light.secondary);
-        Row().width(28).height(28).borderRadius(8).backgroundColor(p.light.tertiary);
-      };
+        Row({ space: 4 }) {
+          // Android scheme = if (background.red < 0.5) preset.light else preset.dark — 按当前深浅取板
+          Row().width(28).height(28).borderRadius(8).backgroundColor(this.isDark ? p.dark.primary : p.light.primary);
+          Row().width(28).height(28).borderRadius(8).backgroundColor(this.isDark ? p.dark.secondary : p.light.secondary);
+          Row().width(28).height(28).borderRadius(8).backgroundColor(this.isDark ? p.dark.tertiary : p.light.tertiary);
+        }.layoutWeight(1);
+        // Android defaultMinSize(48) 与右侧 touchTarget 占位：未选中的预设卡不改变行高。
+        Row().width(48).height(48);
+      }
+      .width('100%')
+      .constraintSize({ minHeight: 48 })
+      .alignItems(VerticalAlign.Center);
       Row() {
         Text(p.displayName).fontSize(SleepyTypography.titleSmall.fontSize)
           .lineHeight(SleepyTypography.titleSmall.lineHeight)
-          .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
-        if (this.currentThemeKey === p.key) {
-          Path().width(20).height(20).commands('M7.5 13.48 L4.03 10.0 L2.84 11.18 L7.5 15.83 L17.5 5.83 L16.32 4.66 Z').fill(colors(this.isDark).primary).accessibilityText($r('app.string.selected'));
+          .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface).layoutWeight(1)
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
+        Row() {
+          if (this.currentThemeKey === p.key) {
+            Path().width(20).height(20).commands('M7.5 13.48 L4.03 10.0 L2.84 11.18 L7.5 15.83 L17.5 5.83 L16.32 4.66 Z').fill(colors(this.isDark).primary).accessibilityText($r('app.string.selected'));
+          }
         }
+        .width(20).height(20).justifyContent(FlexAlign.Center);
       }.margin({ top: 12 });
     }
-    .width('100%').padding(16).borderRadius(16)
+    .width('100%').padding(16).borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 16)
     .backgroundColor(this.currentThemeKey === p.key
       ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
     .onClick(() => { this.setThemeKey(p.key); });
@@ -551,29 +574,35 @@ struct AppearancePage {
         // 编辑入口 — 微调既有主题(Android: onEdit)
         Row() {
           Image($r('app.media.ic_edit'))
-            .width(16).height(16).fillColor(colors(this.isDark).onSurfaceVariant)
+            .width(18).height(18).fillColor(colors(this.isDark).onSurfaceVariant)
             .accessibilityText($r('app.string.theme_custom_edit'));
         }
-        .width(32).height(32).borderRadius(16)
+        .width(48).height(48).borderRadius(24)
          .backgroundColor(colors(this.isDark).surfaceContainerHighest)
          .justifyContent(FlexAlign.Center)
          .onClick(() => { this.openCustomThemeEditor(theme.id); });
-      };
+      }
+      .width('100%')
+      .constraintSize({ minHeight: 48 })
+      .alignItems(VerticalAlign.Center);
 
       Row() {
-        Text(theme.name.trim().length > 0 ? theme.name : $r('app.string.pg_new_theme_name'))
+        Text(theme.name.trim().length > 0 ? theme.name : $r('app.string.theme_new'))
           .fontSize(SleepyTypography.titleSmall.fontSize)
           .lineHeight(SleepyTypography.titleSmall.lineHeight)
           .fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSurface)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1);
-        if (this.currentThemeKey === `${CUSTOM_KEY_PREFIX}${theme.id}`) {
-          Path().width(20).height(20).commands('M7.5 13.48 L4.03 10.0 L2.84 11.18 L7.5 15.83 L17.5 5.83 L16.32 4.66 Z').fill(colors(this.isDark).primary).accessibilityText($r('app.string.selected'));
+        Row() {
+          if (this.currentThemeKey === `${CUSTOM_KEY_PREFIX}${theme.id}`) {
+            Path().width(20).height(20).commands('M7.5 13.48 L4.03 10.0 L2.84 11.18 L7.5 15.83 L17.5 5.83 L16.32 4.66 Z').fill(colors(this.isDark).primary).accessibilityText($r('app.string.selected'));
+          }
         }
+        .width(20).height(20).justifyContent(FlexAlign.Center);
       }.margin({ top: 12 });
     }
-    .width('100%').padding(16).borderRadius(16)
+    .width('100%').padding(16).borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 16)
     .backgroundColor(this.currentThemeKey === `${CUSTOM_KEY_PREFIX}${theme.id}`
       ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
     .onClick(() => { this.setThemeKey(`${CUSTOM_KEY_PREFIX}${theme.id}`); });
@@ -590,18 +619,19 @@ struct AppearancePage {
    */
   @Builder NewThemeCard() {
     Row() {
-      Row() {
+      Stack({ alignContent: Alignment.Center }) {
+        // Android DashedCircleWithPlus: Canvas 圆环 stroke 1.5, dash [6,5], radius=(40−1.5)/2
+        Circle()
+          .width(38.5).height(38.5)
+          .fill(Color.Transparent)
+          .stroke(colors(this.isDark).onSurface)
+          .strokeWidth(1.5)
+          .strokeDashArray([6, 5]);
         Image($r('app.media.ic_add'))
           .width(20).height(20).fillColor(colors(this.isDark).onSurface)
           .accessibilityText($r('app.string.theme_new'));
       }
-      .width(40).height(40).borderRadius(20)
-       .border({
-         width: 1.5,
-         color: colors(this.isDark).onSurface,
-         style: BorderStyle.Dashed
-       })
-       .justifyContent(FlexAlign.Center);
+      .width(40).height(40);
     }
     .width('100%').height(112)
     .justifyContent(FlexAlign.Center)
@@ -619,27 +649,30 @@ struct AppearancePage {
   CourseColorSection() {
     Column({ space: 4 }) {
       // ── 四档选择 (Android: SegmentedSwitcher 4 选项) ──
-      Row({ space: 4 }) {
-        this.CourseColorOption($r('app.string.course_color_uniform'), this.courseColorless, () => {
-          this.onCourseColorlessSelect();
-        });
-        this.CourseColorOption($r('app.string.course_color_classic'), !this.courseColorless &&
-          this.courseColorMode === CourseColorUtil.COURSE_COLOR_MODE_CLASSIC, () => {
-          this.onCourseColorModeChange(CourseColorUtil.COURSE_COLOR_MODE_CLASSIC);
-        });
-        this.CourseColorOption($r('app.string.course_color_follow_theme'), !this.courseColorless &&
-          this.courseColorMode === CourseColorUtil.COURSE_COLOR_MODE_FOLLOW_THEME, () => {
-          this.onCourseColorModeChange(CourseColorUtil.COURSE_COLOR_MODE_FOLLOW_THEME);
-        });
-        this.CourseColorOption($r('app.string.course_color_custom_seed'), !this.courseColorless &&
-          this.courseColorMode === CourseColorUtil.COURSE_COLOR_MODE_CUSTOM, () => {
-          this.onCourseColorModeChange(CourseColorUtil.COURSE_COLOR_MODE_CUSTOM);
-        });
-      }
-      .width('100%')
-      .padding(4)
-      .borderRadius(14)
-      .backgroundColor(colors(this.isDark).surfaceContainerHighest);
+      // Android SegmentedSwitcher(containerColor = surfaceContainerHighest) — 弹簧 thumb + 逐字扫色,
+      // 替换旧手搓 if(sel) 选中盒 Row (2026-10-20 用户裁定: 全 app 同款轨道式分段)
+      SegmentedSwitcher({
+        labels: [
+          getContext(this).resourceManager.getStringByNameSync('course_color_uniform'),
+          getContext(this).resourceManager.getStringByNameSync('course_color_classic'),
+          getContext(this).resourceManager.getStringByNameSync('course_color_follow_theme'),
+          getContext(this).resourceManager.getStringByNameSync('course_color_custom_seed')
+        ],
+        selectedIndex: this.courseColorSegmentIndex(),
+        isDark: this.isDark,
+        containerHighest: true,
+        onSelect: (index: number): void => {
+          if (index === 0) {
+            this.onCourseColorlessSelect();
+          } else if (index === 1) {
+            this.onCourseColorModeChange(CourseColorUtil.COURSE_COLOR_MODE_CLASSIC);
+          } else if (index === 2) {
+            this.onCourseColorModeChange(CourseColorUtil.COURSE_COLOR_MODE_FOLLOW_THEME);
+          } else {
+            this.onCourseColorModeChange(CourseColorUtil.COURSE_COLOR_MODE_CUSTOM);
+          }
+        }
+      });
 
       // ── 色相滑条 (仅 CUSTOM 档) ──
       if (!this.courseColorless && this.courseColorMode === CourseColorUtil.COURSE_COLOR_MODE_CUSTOM) {
@@ -663,10 +696,10 @@ struct AppearancePage {
 
       // ── 试算预览 (Android: course_color_preview) ──
         Text($r('app.string.course_color_preview'))
-        .fontSize(SleepyTypography.bodySmall.fontSize)
-        .lineHeight(SleepyTypography.bodySmall.lineHeight)
+        .fontSize(SleepyTypography.labelMedium.fontSize)
+        .lineHeight(SleepyTypography.labelMedium.lineHeight)
         .fontColor(colors(this.isDark).onSurfaceVariant)
-        .margin({ top: 8, left: 8 });
+        .margin({ top: 4 });
 
       Scroll() {
         Row({ space: 8 }) {
@@ -682,6 +715,7 @@ struct AppearancePage {
           }, (gid: string) => `preview-${gid}`);
         }
       }
+      .align(Alignment.TopStart)
       .width('100%')
       .scrollable(ScrollDirection.Horizontal)
       .scrollBar(BarState.Off);
@@ -690,13 +724,14 @@ struct AppearancePage {
       if (!this.courseColorless) {
         Row() {
           Text($r('app.string.course_color_recalc'))
-            .fontSize(SleepyTypography.bodyMedium.fontSize)
-            .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+            .fontSize(SleepyTypography.labelLarge.fontSize)
+            .lineHeight(SleepyTypography.labelLarge.lineHeight)
             .fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).onSecondaryContainer);
         }
         .width('100%')
-        .height(48)
+        // FilledTonalButton 默认 ButtonDefaults.MinHeight = 40 (ButtonSmallTokens, javap 实测)
+        .height(40)
         .margin({ top: 8 })
         .borderRadius(16)
         .justifyContent(FlexAlign.Center)
@@ -710,28 +745,29 @@ struct AppearancePage {
     .backgroundColor(colors(this.isDark).surfaceContainer);
   }
 
-  /** 档位选项 (分段按钮的一格) */
-  @Builder
-  CourseColorOption(label: ResourceStr, selected: boolean, onClick: () => void) {
-    Text(label)
-      .fontSize(SleepyTypography.bodySmall.fontSize)
-      .lineHeight(SleepyTypography.bodySmall.lineHeight)
-      .fontWeight(selected ? FontWeight.Bold : FontWeight.Medium)
-      .fontColor(selected ? colors(this.isDark).onSecondaryContainer : colors(this.isDark).onSurfaceVariant)
-      .textAlign(TextAlign.Center)
-      .layoutWeight(1)
-      .height(34)
-      .borderRadius(12)
-      .backgroundColor(selected ? colors(this.isDark).secondaryContainer : '#00000000')
-      .onClick(onClick);
+  /** 四档分段索引 — colorless 优先, 否则按 mode (Android selected = if (colorless) null else mode) */
+  private courseColorSegmentIndex(): number {
+    if (this.courseColorless) {
+      return 0;
+    }
+    if (this.courseColorMode === CourseColorUtil.COURSE_COLOR_MODE_CLASSIC) {
+      return 1;
+    }
+    if (this.courseColorMode === CourseColorUtil.COURSE_COLOR_MODE_FOLLOW_THEME) {
+      return 2;
+    }
+    return 3;
   }
 
   /**
-   * 彩虹色相条 — 用 12 个等分色块拼出色环 (0°..360°)。
-   * 每块的颜色 = 该块中心色相按 S=1,L=0.5 渲染 (纯色相, 不参与课色算法)。
+   * 彩虹色相条 — Android AppearanceScreen 共享 HueSlider(ColorPickerDialog.kt:226):
+   * HSV 7 档渐变(非 HSL), height48 无 clip 无圆角, 指示器白 r10px + 当前色相 r8px,
+   * 幽灵基线双描条(黑@0.85 宽 2vp+2×1vp + 白@0.95 宽 2vp 满高)。
+   * 非 glass: onHueChange/Commit 均 roundToInt。
    */
   @Builder
   HueSpectrumBar(hue: number) {
+    Row() {
     Stack({ alignContent: Alignment.Start }) {
       Row()
         .width('100%')
@@ -739,36 +775,47 @@ struct AppearancePage {
         .linearGradient({
           angle: 90,
           colors: [
-            [CourseColorUtil.hslToHex(0, 1.0, 0.5), 0],
-            [CourseColorUtil.hslToHex(60, 1.0, 0.5), 0.1667],
-            [CourseColorUtil.hslToHex(120, 1.0, 0.5), 0.3333],
-            [CourseColorUtil.hslToHex(180, 1.0, 0.5), 0.5],
-            [CourseColorUtil.hslToHex(240, 1.0, 0.5), 0.6667],
-            [CourseColorUtil.hslToHex(300, 1.0, 0.5), 0.8333],
-            [CourseColorUtil.hslToHex(360, 1.0, 0.5), 1]
+            [hsvToHex(0, 1, 1), 0],
+            [hsvToHex(60, 1, 1), 0.1667],
+            [hsvToHex(120, 1, 1), 0.3333],
+            [hsvToHex(180, 1, 1), 0.5],
+            [hsvToHex(240, 1, 1), 0.6667],
+            [hsvToHex(300, 1, 1), 0.8333],
+            [hsvToHex(360, 1, 1), 1]
           ]
         });
+      // 幽灵双描条 — singleSliderGhostVisible(hue, baseline, 0.5)
+      if (Math.abs(hue - this.hueBaseline) > 0.5 && this.hueBarWidth > 0) {
+        Column()
+          .width(4)
+          .height('100%')
+          .backgroundColor('rgba(0, 0, 0, 0.85)')
+          .position({ x: this.ghostX() - 2 });
+        Column()
+          .width(2)
+          .height('100%')
+          .backgroundColor('rgba(255, 255, 255, 0.95)')
+          .position({ x: this.ghostX() - 1 });
+      }
+      // 指示器 — 白 r10px 外圈 + 当前色相 r8px 内圈 (px 半径, 非 vp)
       Row() {
         Row()
-          .width(32)
-          .height(32)
-          .borderRadius(16)
-          .backgroundColor(CourseColorUtil.hslToHex(hue, 1.0, 0.5));
+          .width(px2vp(16))
+          .height(px2vp(16))
+          .borderRadius(px2vp(8))
+          .backgroundColor(hsvToHex(hue, 1, 1));
       }
-      .width(40)
-      .height(40)
-      .borderRadius(20)
+      .width(px2vp(20))
+      .height(px2vp(20))
+      .borderRadius(px2vp(10))
       .backgroundColor('#FFFFFFFF')
       .justifyContent(FlexAlign.Center)
-      .margin({ left: (hue / 360) * 100 - 20 });
+      .position({ x: (hue / 360) * this.hueBarWidth - px2vp(10) });
     }
-    .width('100%')
+    .layoutWeight(1)
     .height(48)
-    .borderRadius(12)
-    .margin({ left: 8, right: 8, top: 4, bottom: 4 })
-    .clip(true)
     .onAreaChange((_old: Area, current: Area) => {
-      this.hueBarWidth = current.width as number;
+      this.hueBarWidth = Number(current.width);
     })
     .onTouch((event: TouchEvent) => {
       const localX: number = event.touches[0].x;
@@ -780,13 +827,23 @@ struct AppearancePage {
         this.setHueFromTouch(localX, true);
       }
     });
+    }
+    .width('100%')
+    // Android modifier.fillMaxWidth().padding(horizontal=8).height(48) — 内距收窄轨道, 触点坐标同域
+    .padding({ left: 8, right: 8 });
+  }
+
+  private ghostX(): number {
+    return (Math.max(0, Math.min(360, this.hueBaseline)) / 360) * this.hueBarWidth;
   }
 
   private setHueFromTouch(localX: number, commit: boolean): void {
     if (this.hueBarWidth <= 0) {
       return;
     }
-    const hue: number = Math.min(360, Math.max(0, (localX / this.hueBarWidth) * 360));
+    const raw: number = Math.min(360, Math.max(0, (localX / this.hueBarWidth) * 360));
+    // Android 非 glass: onHueChange = roundToInt; onHueCommit = roundToInt
+    const hue: number = Math.round(raw);
     this.sliderHue = hue;
     if (commit) {
       this.onSeedCommit(hue);
