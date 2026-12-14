@@ -1,0 +1,7 @@
+{
+  // Previewer-only 数据库模拟。release/HAP 构建由 ets-loader 自动剥离,
+  // 真机与上架包始终走真实 relationalStore。
+  "database/SleepyDatabase.ets": {
+    "source": "src/mock/SleepyDatabase.mock.ets"
+  }
+}
