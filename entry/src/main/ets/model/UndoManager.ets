@@ -53,6 +53,7 @@ import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { CourseEntity, TimeTableEntity } from './ScheduleData';
 import { PeriodTableEntity } from './PeriodTableData';
+import { PrefsMirror } from '../utils/PrefsMirror';
 
 /**
  * AppStorage 广播键 — 撤回栈状态。
@@ -84,7 +85,9 @@ const UNDO_PREFS_KEY: string = 'undo_depth';
 export function getUndoDepth(context: Context): number {
   try {
     const prefs = preferences.getPreferencesSync(context, { name: UNDO_PREFS_FILE });
-    const raw = prefs.getSync(UNDO_PREFS_KEY, UndoManager.DEFAULT_MAX_DEPTH as preferences.ValueType);
+    const raw = PrefsMirror.resolve<number>(UNDO_PREFS_FILE, UNDO_PREFS_KEY,
+      prefs.getSync(UNDO_PREFS_KEY, UndoManager.DEFAULT_MAX_DEPTH as preferences.ValueType) as number,
+      UndoManager.DEFAULT_MAX_DEPTH);
     const value = raw as number;
     if (typeof value !== 'number' || isNaN(value)) {
       return UndoManager.DEFAULT_MAX_DEPTH;
@@ -101,6 +104,7 @@ export function getUndoDepth(context: Context): number {
  * 写失败只记日志: 撤回是增值功能, 偏好写不进去不该影响正常使用。
  */
 export function setUndoDepth(context: Context, v: number): void {
+  PrefsMirror.set(UNDO_PREFS_FILE, UNDO_PREFS_KEY, v);
   try {
     const prefs = preferences.getPreferencesSync(context, { name: UNDO_PREFS_FILE });
     prefs.putSync(UNDO_PREFS_KEY, v);

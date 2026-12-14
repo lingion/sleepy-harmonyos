@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ScheduleRepository — 1:1 翻译自 Kotlin ScheduleRepository.kt (915 lines)
  *
  * 课表仓库 — 业务数据访问的唯一入口。
@@ -24,7 +24,6 @@ import { UndoManager, UndoSnapshot } from './UndoManager';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { suggestUniqueName } from '../utils/TimeTableUtils';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
-import { WidgetTableResolver } from '../widgets/WidgetTableResolver';
 import { Context } from '@kit.AbilityKit';
 import { knownNameToGroupId, normalizedImportGroups } from '../utils/ImportGroupPolicy';
 import * as CourseColorUtil from '../utils/CourseColorUtil';
@@ -32,12 +31,12 @@ import { resolveThemeScheme } from '../theme/ThemeResolver';
 import {
   getCourseColorModeWithoutContext, getCourseColorSeedHueWithoutContext,
   getThemeKeyWithoutContext, isDarkModeWithoutContext, prefsContextOrNull,
-  clearHolidayTransfers
+  clearHolidayTransfers, getCurrentTableIdWithoutContext
 } from '../utils/AppPrefs';
 import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
 import { diff as rowKeyDiff, courseEquals, courseListEquals, tableEquals, periodEquals, DiffResult } from './RowKeyDiffer';
 import { getHolidayTransfers } from '../utils/AppPrefs';
-import { CourseOccurrences } from './CourseOccurrence';
+import { CourseOccurrence, CourseOccurrences } from './CourseOccurrence';
 import { reclaimUnusedEdgeNodes, timeToNode, parseTimeSlotRows, parseClockMinutes, firstMissingCourseNode, mergeMostComplete } from '../utils/TimeTableUtils';
 import { selectIncoming, timeJsonForAppend } from '../utils/CourseImportPolicy';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
@@ -61,6 +60,7 @@ export class ScheduleRepository {
   private importDraftDao: ImportDraftDao;
   private calendarImportRecordDao: CalendarImportRecordDao;
   private courseColorDao: CourseColorDao;
+  private database: SleepyDatabase;
 
   // 观察者注册表必须跨页面/跨 Repository 实例共享：
   // 添加课程页、导入页和课表页通常各自创建 Repository；如果使用实例字段，
@@ -79,6 +79,7 @@ export class ScheduleRepository {
   private static previewNextCourseId: number = 1;
 
   constructor(db: SleepyDatabase) {
+    this.database = db;
     this.courseDao = db.courseDao!;
     this.tableDao = db.timeTableDao!;
     this.periodTableDao = db.periodTableDao!;
@@ -129,20 +130,20 @@ export class ScheduleRepository {
    * time_tables.periodTableId 指向 period_tables.id — 先插 periodTables
    * 保证引用目标先存在; 先课程后课表会触发外键约束闪退。
    *
-   * 对齐 Kotlin `private suspend fun applySnapshot(snap)`(Room 的 withTransaction
-   * 在鸿蒙端没有等价物 — 按顺序写, 中途失败不回滚, 但每张表的清空+重插
-   * 各自是独立语句, 失败时库处于中间态; 撤回是本地恢复动作, 风险可接受)。
+   * 对齐 Kotlin `private suspend fun applySnapshot(snap)`，整库恢复共用一次提交。
    */
   private async applySnapshot(snap: UndoSnapshot): Promise<void> {
-    await this.courseDao.deleteAll();
-    await this.tableDao.deleteAll();
-    await this.periodTableDao.deleteAll();
-    await this.periodTableDao.insertAll(snap.periodTables);
-    await this.tableDao.insertAll(snap.tables);
-    await this.courseDao.insertAllKeepingIds(snap.courses);
-    if (snap.defaultTableId !== null) {
-      await this.tableDao.setDefault(snap.defaultTableId);
-    }
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      await this.courseDao.deleteAll();
+      await this.tableDao.deleteAll();
+      await this.periodTableDao.deleteAll();
+      await this.periodTableDao.insertAll(snap.periodTables);
+      await this.tableDao.insertAll(snap.tables);
+      await this.courseDao.insertAllKeepingIds(snap.courses);
+      if (snap.defaultTableId !== null) {
+        await this.tableDao.setDefault(snap.defaultTableId);
+      }
+    });
   }
 
   /**
@@ -193,6 +194,11 @@ export class ScheduleRepository {
   // ═══════════════════════════════════════════════════════════════════
   // TimeTable
   // ═══════════════════════════════════════════════════════════════════
+
+  /** 在仓库边界执行复合课程编辑，确保多个 DAO 写入原子提交。 */
+  async runInTransaction<T>(work: () => Promise<T>): Promise<T> {
+    return await this.database.runInTransaction<T>(work);
+  }
 
   /** 等同 Kotlin: fun observeAllTables(): Flow<List<TimeTableEntity>> */
   observeAllTables(onChange: (tables: TimeTableEntity[]) => void): () => void {
@@ -246,45 +252,77 @@ export class ScheduleRepository {
   /**
    * 开启提醒的课表生效值(id → 生效开关) — 等同 Kotlin getReminderTables() (#143 每表独立提醒):
    * 任一表做过手动覆盖 → 完全按各表 reminderOverride; 否则只有选中表参与提醒。
-   * "选中表"取鸿蒙端现行当前表口径(WidgetTableResolver), 等价 Android
-   * getCurrentTableId 缺省时的回退链。
+   * "选中表" = AppPrefs 当前选中课表 id(getCurrentTableIdWithoutContext),
+   * 与 Android resolveReminderTables(tables) = resolveReminderTableScope(tables,
+   * AppPrefs.getCurrentTableId(...)) 同源(ScheduleRepository.kt:118-119)。
    */
   async getReminderTables(): Promise<Map<number, boolean>> {
     const tables: TimeTableEntity[] = await this.tableDao.getAll();
-    const current: TimeTableEntity | null = await WidgetTableResolver.resolveCurrentTable();
-    return resolveReminderTableScope(tables, current === null ? -1 : current.id);
+    const selectedId: number | null = getCurrentTableIdWithoutContext();
+    return resolveReminderTableScope(tables, selectedId === null ? -1 : selectedId);
+  }
+
+  /**
+   * 提醒表观察流 — 等同 Kotlin observeReminderTables()(ScheduleRepository.kt:114):
+   * observeAll().map(resolveReminderTables), 推给 UI 的行值已折入生效开关,
+   * 与写入事务同一 selectedId 口径, 展示值与写入判定不打架。
+   */
+  observeReminderTables(onChange: (tables: TimeTableEntity[]) => void): () => void {
+    const mapTables = (tables: TimeTableEntity[]): void => {
+      const selectedId: number | null = getCurrentTableIdWithoutContext();
+      const scope: Map<number, boolean> =
+        resolveReminderTableScope(tables, selectedId === null ? -1 : selectedId);
+      onChange(tables.map((t: TimeTableEntity): TimeTableEntity => {
+        t.reminderEnabled = scope.get(t.id) === true;
+        return t;
+      }));
+    };
+    const key = randomUUID();
+    ScheduleRepository.allTablesCallbacks.set(key, mapTables);
+    // 立即推送当前值(与 observeAllTables 同语义, 失败推空列表)
+    this.tableDao.getAll().then(mapTables).catch((error: Error): void => {
+      console.error(`[ScheduleRepository] observeReminderTables failed: ${error.message}`);
+      onChange([]);
+    });
+    return () => { ScheduleRepository.allTablesCallbacks.delete(key); };
   }
 
   /**
    * 课表级提醒开关写入 — 等同 Kotlin ScheduleRepository.setTableReminderEnabled (#143):
    * 首次手动改动时把当前全部生效值冻结成 override(否则第一次切开关会把整个作用域
    * 翻进"按 override"模式且其余表全成 false); 再写目标表。目标表不存在 → false 不动库。
+   * 读-判-冻结-写整体在单事务内(kt:311-326 db.withTransaction), 插入失败整体回滚;
+   * selectedId = AppPrefs.getCurrentTableId, 与 resolveReminderTables 同源。
    */
   async setTableReminderEnabled(id: number, enabled: boolean): Promise<boolean> {
-    const tables: TimeTableEntity[] = await this.tableDao.getAll();
-    const current: TimeTableEntity | null = await WidgetTableResolver.resolveCurrentTable();
-    const effective: Map<number, boolean> = resolveReminderTableScope(tables, current === null ? -1 : current.id);
-    const target: TimeTableEntity | undefined = tables.find((t: TimeTableEntity): boolean => t.id === id);
-    if (target === undefined) return false;
-    if (effective.get(id) === enabled) return false;
-    await this.captureForUndo();
-    // 首次手动改动: 冻结整个可见作用域 — 对齐 Android "Freeze the entire visible selection"
-    let customized: boolean = false;
-    for (const t of tables) {
-      if (t.reminderOverride !== null && t.reminderOverride !== undefined) {
-        customized = true;
-        break;
-      }
-    }
-    if (!customized) {
+    const changed: boolean = await this.database.runInTransaction<boolean>(async (): Promise<boolean> => {
+      const tables: TimeTableEntity[] = await this.tableDao.getAll();
+      const selectedId: number | null = getCurrentTableIdWithoutContext();
+      const effective: Map<number, boolean> =
+        resolveReminderTableScope(tables, selectedId === null ? -1 : selectedId);
+      const target: TimeTableEntity | undefined = tables.find((t: TimeTableEntity): boolean => t.id === id);
+      if (target === undefined) return false;
+      if (effective.get(id) === enabled) return false;
+      await this.captureForUndo();
+      // 首次手动改动: 冻结整个可见作用域 — 对齐 Android "Freeze the entire visible selection"
+      let customized: boolean = false;
       for (const t of tables) {
-        const eff: boolean | undefined = effective.get(t.id);
-        if (eff !== undefined) {
-          await this.tableDao.setReminderEnabled(t.id, eff);
+        if (t.reminderOverride !== null && t.reminderOverride !== undefined) {
+          customized = true;
+          break;
         }
       }
-    }
-    await this.tableDao.setReminderEnabled(id, enabled);
+      if (!customized) {
+        for (const t of tables) {
+          const eff: boolean | undefined = effective.get(t.id);
+          if (eff !== undefined) {
+            await this.tableDao.setReminderEnabled(t.id, eff);
+          }
+        }
+      }
+      return (await this.tableDao.setReminderEnabled(id, enabled)) > 0;
+    });
+    if (!changed) return false;
     this.notifyAllTables();
     this.notifyTable(id);
     this.notifyWidget();
@@ -458,11 +496,13 @@ export class ScheduleRepository {
     const existing = await this.periodTableDao.getById(periodTable.id);
     if (existing === null) return;
     await this.captureForUndo();
-    await this.tableDao.update(ScheduleRepository.courseFromTable(
-      current, table.name, table.startDate, table.maxWeek,
-      undefined, undefined, undefined
-    ));
-    await this.updateSharedPeriodPreservingEdgeCourses(periodTable);
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      await this.tableDao.update(ScheduleRepository.courseFromTable(
+        current, table.name, table.startDate, table.maxWeek,
+        undefined, undefined, undefined
+      ));
+      await this.updateSharedPeriodPreservingEdgeCourses(periodTable);
+    });
     this.notifyAllTables();
     this.notifyTable(table.id);
     this.notifyWidget();
@@ -500,13 +540,15 @@ export class ScheduleRepository {
       );
       next.periodTableId = periodTableId;
     }
-    if (periodContent !== null) {
-      await this.updateSharedPeriodPreservingEdgeCourses(periodContent);
-    }
-    await this.tableDao.update(ScheduleRepository.courseFromTable(
-      next, table.name, table.startDate, table.maxWeek,
-      undefined, undefined, undefined
-    ));
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      if (periodContent !== null) {
+        await this.updateSharedPeriodPreservingEdgeCourses(periodContent);
+      }
+      await this.tableDao.update(ScheduleRepository.courseFromTable(
+        next, table.name, table.startDate, table.maxWeek,
+        undefined, undefined, undefined
+      ));
+    });
     this.notifyAllTables();
     this.notifyTable(table.id);
     this.notifyWidget();
@@ -521,30 +563,32 @@ export class ScheduleRepository {
     const oldJson = previousTimeJson !== null ? previousTimeJson
       : (bound !== null ? bound.timeJson : current.timeJson);
     await this.captureForUndo();
-    await this.tableDao.update(table);
-    if (table.timeJson !== oldJson) {
-      const courses = await this.courseDao.getByTable(table.id);
-      const edges = remapRenumberedEdgeCourses(courses, oldJson, table.timeJson);
-      const remapped = courses.map((course: CourseEntity, index: number): CourseEntity => {
-        if (course.isIrregularNode) return edges[index];
-        if (course.ownTime) {
-          const mapped = ScheduleRepository.ownTimeTimeToNode(
-            course.startTime, course.endTime, table.timeJson
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      await this.tableDao.update(table);
+      if (table.timeJson !== oldJson) {
+        const courses = await this.courseDao.getByTable(table.id);
+        const edges = remapRenumberedEdgeCourses(courses, oldJson, table.timeJson);
+        const remapped = courses.map((course: CourseEntity, index: number): CourseEntity => {
+          if (course.isIrregularNode) return edges[index];
+          if (course.ownTime) {
+            const mapped = ScheduleRepository.ownTimeTimeToNode(
+              course.startTime, course.endTime, table.timeJson
+            );
+            if (mapped === null) return ScheduleRepository.cloneCourse(course);
+            return ScheduleRepository.courseFromCourse(course, mapped[0], mapped[1]);
+          }
+          const mappedNodes = remapCourseNodes(
+            course.startNode, course.step, oldJson, table.timeJson
           );
-          if (mapped === null) return ScheduleRepository.cloneCourse(course);
-          return ScheduleRepository.courseFromCourse(course, mapped[0], mapped[1]);
+          return ScheduleRepository.courseFromCourse(course, mappedNodes[0], mappedNodes[1]);
+        });
+        const changed: CourseEntity[] = [];
+        for (let index = 0; index < remapped.length; index++) {
+          if (!courseEquals(remapped[index], courses[index])) changed.push(remapped[index]);
         }
-        const mappedNodes = remapCourseNodes(
-          course.startNode, course.step, oldJson, table.timeJson
-        );
-        return ScheduleRepository.courseFromCourse(course, mappedNodes[0], mappedNodes[1]);
-      });
-      const changed: CourseEntity[] = [];
-      for (let index = 0; index < remapped.length; index++) {
-        if (!courseEquals(remapped[index], courses[index])) changed.push(remapped[index]);
+        for (const course of changed) await this.courseDao.update(course);
       }
-      for (const course of changed) await this.courseDao.update(course);
-    }
+    });
     this.notifyAllTables();
     this.notifyTable(table.id);
     this.notifyWidget();
@@ -575,6 +619,27 @@ export class ScheduleRepository {
     this.notifyAllTables();
     this.notifyTable(id);
     this.notifyWidget();
+  }
+
+  /** 弃置尚未保存的新表；删除与默认表恢复在同一事务内完成。 */
+  async discardNewTable(id: number, previousDefaultId: number): Promise<number | null> {
+    await this.captureForUndo();
+    const fallbackId: number | null = await this.database.runInTransaction<number | null>(
+      async (): Promise<number | null> => {
+        await this.tableDao.deleteById(id);
+        const remaining: TimeTableEntity[] = await this.tableDao.getAll();
+        const fallback: TimeTableEntity | undefined = remaining.find(
+          (table: TimeTableEntity): boolean => table.id === previousDefaultId)
+          ?? remaining.find((table: TimeTableEntity): boolean => table.isDefault)
+          ?? remaining[0];
+        if (fallback === undefined) return null;
+        await this.tableDao.setDefault(fallback.id);
+        return fallback.id;
+      });
+    this.notifyAllTables();
+    this.notifyTable(id);
+    this.notifyWidget();
+    return fallbackId;
   }
 
   /**
@@ -779,8 +844,10 @@ export class ScheduleRepository {
       // 改课组前拍快照 — 撤回后整组课回到改之前
       // (对齐 Android saveCourseDraft 事务内的 captureForUndo)
       await this.captureForUndo();
-      await this.courseDao.deleteByGroupId(tableId, groupId);
-      await this.courseDao.insertAll(newCourses);
+      await this.database.runInTransaction<void>(async (): Promise<void> => {
+        await this.courseDao.deleteByGroupId(tableId, groupId);
+        await this.courseDao.insertAll(newCourses);
+      });
       this.notifyWidget();
       this.notifyCoursesForTable(tableId);
     } catch (e) {
@@ -1396,28 +1463,30 @@ export class ScheduleRepository {
   }
 
   /**
-   * 删除时间节次表 — 返回是否真的删掉了。
-   * 删除守卫(设计 §7): 被引用的时间节次表禁止删除(返回 false), 无绑定才真删。
-   * 禁止产生悬空引用 — 对齐 Android ScheduleRepository.kt:438-445 删除守卫
-   * (boundTableCount 在拍快照与删行之前先行拦截)。
-   *
-   * [ignoreBoundGuard] 仅限备份覆盖恢复的全量重建流程使用 (BackupArchive OVERWRITE,
-   * 对位 Android MigrationExecutor 绕过仓库层守卫直接清库), 其余调用方一律保持 false。
+   * 删除时间节次表 — 先把绑定作息冻结进每张课表, 再移除共享作息来源。
+   * ignoreBoundGuard 为备份覆盖流程保留兼容参数; 删除前仍处理任何绑定, 避免悬空引用。
    */
   async deletePeriodTable(id: number, ignoreBoundGuard: boolean = false): Promise<boolean> {
-    const existing: PeriodTableEntity | null = await this.periodTableDao.getById(id);
-    if (existing === null) return false;
-    // 删除守卫 — 有课表绑定本作息表时直接拒绝, 不拍快照不删行
-    if (!ignoreBoundGuard) {
-      const bound: number = await this.periodTableDao.boundTableCount(id);
-      if (bound > 0) {
-        return false;
-      }
-    }
-    // 删作息表前拍快照 — 撤回后作息表回来
-    // (对齐 Android deletePeriodTable 的 captureUndo)
+    const period: PeriodTableEntity | null = await this.periodTableDao.getById(id);
+    if (period === null) return false;
+    const boundTables: TimeTableEntity[] = await this.tableDao.getAllBoundTo(id);
     await this.captureForUndo();
+    for (const table of boundTables) {
+      const frozen = new TimeTableEntity({
+        id: table.id, name: table.name, startDate: table.startDate, maxWeek: table.maxWeek,
+        nodesPerDay: period.nodesPerDay, timeJson: period.effectiveTimeJson(), color: table.color,
+        isDefault: table.isDefault, smartConfigJson: period.smartConfigJson,
+        createdAt: table.createdAt, periodTableId: null, preBindSnapshotJson: '',
+        reminderEnabled: table.reminderEnabled, reminderOverride: table.reminderOverride,
+        importSourceJson: table.importSourceJson, jwSchoolSourceJson: table.jwSchoolSourceJson,
+        jwSchoolSourceVerified: table.jwSchoolSourceVerified
+      });
+      await this.tableDao.update(frozen);
+    }
     await this.periodTableDao.deleteById(id);
+    this.notifyAllTables();
+    for (const table of boundTables) this.notifyTable(table.id);
+    this.notifyWidget();
     return true;
   }
 
@@ -1729,9 +1798,7 @@ export class ScheduleRepository {
    *     无水合, 改为直接比较 period 行, 并发改作息同样拒存)
    *   - 调休 transfers 与预期一致 (JSON 序列化比较)
    *
-   * 鸿蒙事务形态: RDB 无 withTransaction 等价物 (applySnapshot 注释既定),
-   * 按序写入, 任一步失败中断返回。captureForUndo 与 onDataChanged 的调用
-   * 顺序与 Android 一致。
+   * 快照校验、撤回捕获和所有 DAO 写入都在同一个 RDB 事务内。
    *
    * 与 Android 的已记档差异:
    *   - pruneDefaultTopPrefs 跳过 (ConflictLayout 在组件层, repo 引入成环;
@@ -1744,61 +1811,96 @@ export class ScheduleRepository {
     expectedCourses: CourseEntity[], expectedTable: TimeTableEntity, timeJson: string,
     expectedTransfers: HolidayTransferEntry[],
     expectedPeriod: PeriodTableEntity | null): Promise<boolean> {
-    const table: TimeTableEntity | null = await this.tableDao.getById(expectedTable.id);
-    if (table === null) {
-      return false;
-    }
-    const period: PeriodTableEntity | null = table.periodTableId !== null
-      ? await this.periodTableDao.getById(table.periodTableId)
-      : null;
-    // Android kt:760-761: 任一快照与现库不一致 → 拒存
-    const liveTransfers: HolidayTransferEntry[] | null = this.getTransfersForTable(table.id);
-    if (!tableEquals(table, expectedTable)
-      || !courseListEquals(await this.courseDao.getByTable(table.id), expectedCourses)
-      || (liveTransfers !== null
-        && JSON.stringify(expectedTransfers) !== JSON.stringify(liveTransfers))
-      || (table.periodTableId !== null && (period === null || expectedPeriod === null
-        || !periodEquals(period, expectedPeriod)))) {
-      return false;
-    }
-    await this.captureForUndo();
-    if (timeJson !== expectedTable.timeJson) {
-      // Android kt:763-765: 作息变了写 period 行, 无绑定写 table 行
-      if (period !== null) {
-        const p: PeriodTableEntity = period;
-        p.timeJson = timeJson;
-        // Android kt:764 为 Kotlin copy(timeJson=...), updatedAt 保留库中原值, 不盖戳
-        await this.periodTableDao.update(p);
+    const saved: boolean = await this.database.runInTransaction<boolean>(async (): Promise<boolean> => {
+      const table: TimeTableEntity | null = await this.tableDao.getById(expectedTable.id);
+      if (table === null) return false;
+      const period: PeriodTableEntity | null = table.periodTableId !== null
+        ? await this.periodTableDao.getById(table.periodTableId) : null;
+      const liveTransfers: HolidayTransferEntry[] | null = this.getTransfersForTable(table.id);
+      if (!tableEquals(table, expectedTable)
+        || !courseListEquals(await this.courseDao.getByTable(table.id), expectedCourses)
+        || (liveTransfers !== null
+          && JSON.stringify(expectedTransfers) !== JSON.stringify(liveTransfers))
+        || (table.periodTableId !== null && (period === null || expectedPeriod === null
+          || !periodEquals(period, expectedPeriod)))) return false;
+      await this.captureForUndo();
+      if (timeJson !== expectedTable.timeJson) {
+        // Android kt:763-765: 作息变了写 period 行, 无绑定写 table 行
+        if (period !== null) {
+          const p: PeriodTableEntity = period;
+          p.timeJson = timeJson;
+          // Android kt:764 为 Kotlin copy(timeJson=...), updatedAt 保留库中原值, 不盖戳
+          await this.periodTableDao.update(p);
+        } else {
+          const t: TimeTableEntity = table;
+          t.timeJson = timeJson;
+          await this.tableDao.update(t);
+        }
+      }
+      // Android kt:767-777: 编辑模式走 RowKeyDiffer 增量写, 新建走 assignGroupIds + 组色 hue 落库
+      if (editingGroup !== null) {
+        const gRows: CourseEntity[] =
+          expectedCourses.filter((c: CourseEntity): boolean => c.groupId === editingGroup);
+        const d: DiffResult = rowKeyDiff(drafts, gRows);
+        for (const id of d.toDelete) {
+          await this.courseDao.deleteById(id);
+        }
+        for (const row of d.toUpdate) {
+          await this.courseDao.update(row);
+        }
+        if (d.toInsert.length > 0) {
+          await this.courseDao.insertAll(d.toInsert);
+        }
+        await this.mergeMatchingCourseRows(table.id, editingGroup);
       } else {
-        const t: TimeTableEntity = table;
-        t.timeJson = timeJson;
-        await this.tableDao.update(t);
+        const rows: CourseEntity[] =
+          this.assignGroupIds(drafts, knownNameToGroupId(await this.courseDao.getAll()));
+        await this.courseDao.insertAll(rows);
+        await this.persistNewGroupHuesForNewRows(rows);
       }
-    }
-    // Android kt:767-777: 编辑模式走 RowKeyDiffer 增量写, 新建走 assignGroupIds + 组色 hue 落库
-    if (editingGroup !== null) {
-      const gRows: CourseEntity[] =
-        expectedCourses.filter((c: CourseEntity): boolean => c.groupId === editingGroup);
-      const d: DiffResult = rowKeyDiff(drafts, gRows);
-      for (const id of d.toDelete) {
-        await this.courseDao.deleteById(id);
+      await this.reclaimUnusedEdgeNodes(table.id);
+      return true;
+    });
+    if (saved) this.onDataChanged();
+    return saved;
+  }
+
+  /** 单次课程编辑：快照校验、拆行、替换、合并及边缘节次回收共用一次提交。 */
+  async saveOccurrence(occurrence: CourseOccurrence, replacement: CourseEntity | null,
+    expectedCourses: CourseEntity[], expectedTable: TimeTableEntity,
+    expectedTransfers: HolidayTransferEntry[], expectedPeriod: PeriodTableEntity | null): Promise<boolean> {
+    const saved: boolean = await this.database.runInTransaction<boolean>(async (): Promise<boolean> => {
+      const table: TimeTableEntity | null = await this.tableDao.getById(expectedTable.id);
+      if (table === null) return false;
+      const period: PeriodTableEntity | null = table.periodTableId !== null
+        ? await this.periodTableDao.getById(table.periodTableId) : null;
+      const liveTransfers: HolidayTransferEntry[] | null = this.getTransfersForTable(table.id);
+      if (!tableEquals(table, expectedTable)
+        || !courseListEquals(await this.courseDao.getByTable(table.id), expectedCourses)
+        || (liveTransfers !== null && JSON.stringify(expectedTransfers) !== JSON.stringify(liveTransfers))
+        || (table.periodTableId !== null && (period === null || expectedPeriod === null
+          || !periodEquals(period, expectedPeriod)))) return false;
+      const current: CourseEntity | null = await this.courseDao.getById(occurrence.course.id);
+      if (current === null || !courseEquals(current, occurrence.course)) return false;
+      const remaining: CourseEntity[] = CourseOccurrences.without(
+        occurrence.course, occurrence.sourceDate, table.startDate);
+      await this.captureForUndo();
+      await this.courseDao.deleteById(occurrence.course.id);
+      const rows: CourseEntity[] = remaining.slice();
+      if (replacement !== null) {
+        const rep: CourseEntity = ScheduleRepository.cloneCourse(replacement);
+        rep.id = remaining.length === 0 ? occurrence.course.id : 0;
+        rep.tableId = table.id;
+        rep.groupId = occurrence.course.groupId;
+        rows.push(rep);
       }
-      for (const row of d.toUpdate) {
-        await this.courseDao.update(row);
-      }
-      if (d.toInsert.length > 0) {
-        await this.courseDao.insertAll(d.toInsert);
-      }
-      await this.mergeMatchingCourseRows(table.id, editingGroup);
-    } else {
-      const rows: CourseEntity[] =
-        this.assignGroupIds(drafts, knownNameToGroupId(await this.courseDao.getAll()));
-      await this.courseDao.insertAll(rows);
-      await this.persistNewGroupHuesForNewRows(rows);
-    }
-    await this.reclaimUnusedEdgeNodes(table.id);
-    this.onDataChanged();
-    return true;
+      await this.courseDao.insertAllKeepingIds(rows);
+      if (replacement !== null) await this.mergeMatchingCourseRows(table.id, occurrence.course.groupId);
+      await this.reclaimUnusedEdgeNodes(table.id);
+      return true;
+    });
+    if (saved) this.onDataChanged();
+    return saved;
   }
 
   /**

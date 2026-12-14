@@ -599,32 +599,43 @@ export class CourseEntity {
   /**
    * "第 3-4 节" 或 "18:30-20:55" — 等同 Kotlin nodeString(context)
    *
-   * 默认节点范围格式经资源系统按当前语言取 (base 现有键 course_node_range),
-   * 传入非空 nodeRangeFmt 时按传入值走。资源不可用时返回空串。
-   * @param nodeRangeFmt 节点范围格式, 默认空串表示走资源 course_node_range
+   * 默认走 Android 同键 course_node_format ("第%1$s节", CourseEntity.kt:152-160):
+   * 参数是 "start-end" 区间字符串, 替换 %1$s。course_node_range 是鸿蒙独有旧键,
+   * 不再作默认。传入非空 nodeRangeFmt 时按传入值走 (%d-%d 双替换)。
+   * 资源不可用时返回空串。
+   * @param nodeRangeFmt 节点范围格式, 默认空串表示走资源 course_node_format
    * @param timeRangeFmt 时间范围格式, 默认 "%s-%s" (纯格式代码, 非文案)
    */
   nodeString(nodeRangeFmt: string = '', timeRangeFmt: string = '%s-%s'): string {
     if (this.ownTime && this.startTime.trim() !== '' && this.endTime.trim() !== '') {
       return timeRangeFmt.replace('%s', this.startTime).replace('%s', this.endTime);
     }
-    const fmt: string = (nodeRangeFmt !== '' ? nodeRangeFmt : resText('course_node_range'));
-    return fmt.replace('%d', String(this.startNode)).replace('%d', String(this.endNode));
+    if (nodeRangeFmt !== '') {
+      return nodeRangeFmt.replace('%d', String(this.startNode)).replace('%d', String(this.endNode));
+    }
+    // kt:157-159 — getString(course_node_format, "$startNode-${startNode + step - 1}")
+    return resText('course_node_format').replace('%1$s', `${this.startNode}-${this.endNode}`);
   }
 
   /**
    * "3-4节" 或 "18:30-20:55" — 等同 Kotlin shortNodeString(context)
    *
-   * 默认节点范围格式经资源系统按当前语言取 (base 现有键 short_node_range)。
-   * @param nodeRangeFmt 节点范围格式, 默认空串表示走资源 short_node_range
+   * 默认走 Android 同键 course_period_range ("%1$d-%2$d节", CourseEntity.kt:163-171):
+   * 两个数字参数分别替换 %1$d / %2$d。short_node_range 是鸿蒙独有旧键, 不再作默认。
+   * @param nodeRangeFmt 节点范围格式, 默认空串表示走资源 course_period_range
    * @param timeRangeFmt 时间范围格式, 默认 "%s-%s" (纯格式代码, 非文案)
    */
   shortNodeString(nodeRangeFmt: string = '', timeRangeFmt: string = '%s-%s'): string {
     if (this.ownTime && this.startTime.trim() !== '' && this.endTime.trim() !== '') {
       return timeRangeFmt.replace('%s', this.startTime).replace('%s', this.endTime);
     }
-    const fmt: string = (nodeRangeFmt !== '' ? nodeRangeFmt : resText('short_node_range'));
-    return fmt.replace('%d', String(this.startNode)).replace('%d', String(this.endNode));
+    if (nodeRangeFmt !== '') {
+      return nodeRangeFmt.replace('%d', String(this.startNode)).replace('%d', String(this.endNode));
+    }
+    // kt:168-170 — getString(course_period_range, startNode, startNode + step - 1)
+    return resText('course_period_range')
+      .replace('%1$d', String(this.startNode))
+      .replace('%2$d', String(this.endNode));
   }
 
   /**

@@ -750,6 +750,31 @@ export class SleepyDatabase {
     return SleepyDatabase.initPromise;
   }
 
+  /**
+   * 在同一 RDB 事务中执行复合写入。
+   * Android 端由 Room withTransaction 保证课表编辑的原子性；
+   * Harmony 端所有 DAO 共享这个 RdbStore，因此在仓库边界集中开启事务。
+   */
+  async runInTransaction<T>(work: () => Promise<T>): Promise<T> {
+    const store: relationalStore.RdbStore | null = this.store;
+    if (store === null) {
+      throw new Error('Database not initialized');
+    }
+    store.beginTransaction();
+    try {
+      const result: T = await work();
+      store.commit();
+      return result;
+    } catch (e) {
+      try {
+        store.rollBack();
+      } catch (rollbackError) {
+        console.error(`[SleepyDatabase] transaction rollback failed: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`);
+      }
+      throw new Error(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   /** Explicitly close the database and release resources */
   async close(): Promise<void> {
     // Wait for any in-flight init() to complete
