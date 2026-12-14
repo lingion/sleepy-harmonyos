@@ -46,6 +46,16 @@ interface ParsedCourse {
   type?: number | string;
   selectedWeeks?: string;
   color?: string;
+  fixedDate?: string;
+  ownTime?: boolean;
+  startTime?: string;
+  endTime?: string;
+}
+
+interface ParsedTimeListEntry {
+  node?: number | string;
+  startTime?: string;
+  endTime?: string;
 }
 
 interface ParsedRoot {
@@ -53,6 +63,12 @@ interface ParsedRoot {
   startDate?: string;
   courseDetailJson?: string;
   courses?: ParsedCourse[];
+  time?: string;
+  timeList?: ParsedTimeListEntry[];
+  nodesPerDay?: number | string;
+  maxWeek?: number | string;
+  importSourceJson?: string;
+  jwSchoolSourceJson?: string;
   tableInfo?: ParsedRoot;
 }
 export interface ParseResult {
@@ -97,6 +113,8 @@ export function parseSchedule(
   const trimmed: string = extractMarkedBody(normalizeFullWidth(raw));
   // 来源元数据是不透明记录(URL/入口标识原样保留), 只剥标识不做全角归一 — 对齐 Android original
   const original: string = extractMarkedBody(raw);
+  const originalBody: string = (!original.startsWith('{') && original.includes('{'))
+    ? original.substring(original.indexOf('{')) : original;
 
   // 兼容性：导出端常在 JSON 前加 "【来自Sleepy】\n课程分享：\n\n" 前缀。
   // 如果 trimmed 不以 { 开头但包含 {，剥掉前缀再判别。
@@ -140,10 +158,10 @@ export function parseSchedule(
   }
 
   if (body.includes('"courseDetailJson"')) {
-    return parseWakeUpShareText(body, defaultTableId);
+    return parseWakeUpShareText(body, defaultTableId, originalBody);
   }
   if (body.startsWith('{') && (body.includes('"courses"') || body.includes('"tableInfo"'))) {
-    return parseWakeUpJson(body, defaultTableId, defaultColor);
+    return parseWakeUpJson(body, defaultTableId, defaultColor, originalBody);
   }
   if (body.startsWith('BEGIN:VCALENDAR') || body.startsWith('BEGIN:VEVENT')) {
     return parseIcs(body, defaultTableId, defaultColor);
@@ -288,7 +306,7 @@ function isLikelyCsv(s: string): boolean {
  * {"name":"...","startDate":"...","courses":[...]}
  * ```
  */
-function parseWakeUpShareText(text: string, defaultTableId: number): ParseResult {
+function parseWakeUpShareText(text: string, defaultTableId: number, sourceText: string = text): ParseResult {
   const jsonStart = text.indexOf('{');
   if (jsonStart < 0) {
     throw new Error('找不到 JSON');
@@ -316,39 +334,26 @@ function parseWakeUpShareText(text: string, defaultTableId: number): ParseResult
     courses = parseCourseJsonArrayRaw(arr, defaultTableId);
   }
 
-  return { tableName: name, startDate: startDate, courses: courses };
+  const harvested: HarvestedTime = harvestTimeFromTableInfo(root, name);
+  return losslessWakeUp(name, startDate, courses, harvested, intOrZero(root.tableInfo?.maxWeek),
+    originalImportSource(sourceText), originalJwSchoolSource(sourceText));
 }
 
 // ─── WakeUp JSON ──────────────────────────────────────────
-function parseWakeUpJson(text: string, defaultTableId: number, defaultColor: string): ParseResult {
+function parseWakeUpJson(text: string, defaultTableId: number, defaultColor: string,
+  sourceText: string = text): ParseResult {
   const root: ParsedRoot = JSON.parse(text) as ParsedRoot;
   const name: string = root.name ?? '导入的课表';
   const startDate: string = root.startDate ?? DateUtils.fullDate(new Date());
-  const arr: ParsedCourse[] = root.courses ?? [];
-  if (arr.length === 0) {
+  const timeList: ParsedTimeListEntry[] | undefined = root.tableInfo?.timeList;
+  const arr: ParsedCourse[] = root.courses ?? (timeList !== undefined && timeList.length > 0 ? [] : []);
+  if (root.courses === undefined && (timeList === undefined || timeList.length === 0)) {
     throw new Error('找不到 courses 数组');
   }
-  const courses: CourseEntity[] = arr.map((el: ParsedCourse) => {
-    return new CourseEntity({
-      id: 0,
-      groupId: '',
-      tableId: defaultTableId,
-      courseName: el.name ?? el.courseName ?? '未命名',
-      teacher: el.teacher ?? '',
-      room: el.position ?? el.room ?? '',
-      note: el.note ?? '',
-      day: intOrZero(el.day) || 1,
-      startNode: intOrZero(el.startNode) || 1,
-      step: intOrZero(el.step) || 1,
-      startWeek: intOrZero(el.startWeek) || 1,
-      endWeek: intOrZero(el.endWeek) || 16,
-      type: intOrZero(el.type) || 0,
-      selectedWeeks: encodeSelectedWeeks(decodeSelectedWeeks(el.selectedWeeks ?? '') ?? new Set<number>()),
-      color: el.color ?? defaultColor
-    });
-  });
-
-  return { tableName: name, startDate: startDate, courses: courses };
+  const courses: CourseEntity[] = parseCourseJsonArrayRaw(arr, defaultTableId, defaultColor);
+  const harvested: HarvestedTime = harvestTimeFromTableInfo(root, name);
+  return losslessWakeUp(name, startDate, courses, harvested, intOrZero(root.tableInfo?.maxWeek),
+    originalImportSource(sourceText), originalJwSchoolSource(sourceText));
 }
 
 function parseCourseJsonArray(jsonStr: string, tableId: number): CourseEntity[] {
@@ -359,12 +364,17 @@ function parseCourseJsonArray(jsonStr: string, tableId: number): CourseEntity[] 
   return parseCourseJsonArrayRaw(arr, tableId);
 }
 
-function parseCourseJsonArrayRaw(arr: ParsedCourse[], tableId: number): CourseEntity[] {
+function parseCourseJsonArrayRaw(arr: ParsedCourse[], tableId: number,
+  defaultColor: string = '#FF6750A4'): CourseEntity[] {
   return arr.map((el: ParsedCourse) => {
+    const ownStart: string = el.startTime ?? '';
+    const ownEnd: string = el.endTime ?? '';
+    const ownTime: boolean = ownStart.trim().length > 0 && ownEnd.trim().length > 0;
     return new CourseEntity({
       id: 0,
       groupId: '',
       tableId: tableId,
+      fixedDate: parseFixedDate(el.fixedDate),
       courseName: el.name ?? el.courseName ?? '未命名',
       teacher: el.teacher ?? '',
       room: el.position ?? el.room ?? '',
@@ -376,9 +386,83 @@ function parseCourseJsonArrayRaw(arr: ParsedCourse[], tableId: number): CourseEn
       endWeek: intOrZero(el.endWeek) || 16,
       type: intOrZero(el.type) || 0,
       selectedWeeks: encodeSelectedWeeks(decodeSelectedWeeks(el.selectedWeeks ?? '') ?? new Set<number>()),
-      color: el.color ?? '#FF6750A4'
+      color: el.color ?? defaultColor,
+      ownTime: ownTime,
+      startTime: ownTime ? ownStart : '',
+      endTime: ownTime ? ownEnd : ''
     });
   });
+}
+
+interface HarvestedTime {
+  timeJson: string;
+  nodesPerDay: number;
+  periodTable: ParsedPeriodTable | null;
+}
+
+function losslessWakeUp(name: string, startDate: string, courses: CourseEntity[], harvested: HarvestedTime,
+  maxWeek: number, importSourceJson: string, jwSchoolSourceJson: string): ParseResult {
+  let courseReach: number = 0;
+  for (const course of courses) courseReach = Math.max(courseReach, course.startNode + course.step - 1);
+  const declaredNodes: number = harvested.nodesPerDay;
+  return {
+    tableName: name, startDate: startDate, courses: courses, timeJson: harvested.timeJson,
+    nodesPerDay: Math.max(declaredNodes, courseReach), maxWeek: maxWeek,
+    periodTable: harvested.periodTable, importSourceJson: importSourceJson,
+    jwSchoolSourceJson: jwSchoolSourceJson
+  };
+}
+
+function harvestTimeFromTableInfo(root: ParsedRoot, tableName: string): HarvestedTime {
+  const info: ParsedRoot | undefined = root.tableInfo;
+  if (info === undefined) return { timeJson: '', nodesPerDay: 0, periodTable: null };
+  const declared: number = intOrZero(info.nodesPerDay);
+  const rawTime: string = info.time ?? '';
+  if (rawTime.trim().length > 0) {
+    try {
+      const rows: TimeSlotRow[] = JSON.parse(rawTime) as TimeSlotRow[];
+      let lastNode: number = 0;
+      for (const row of rows) lastNode = Math.max(lastNode, intOrZero(row.node));
+      if (lastNode > 0) {
+        const nodes: number = Math.max(lastNode, declared);
+        return { timeJson: rawTime, nodesPerDay: nodes,
+          periodTable: new ParsedPeriodTable(0, tableName, nodes, rawTime) };
+      }
+    } catch (e) { /* WakeUp native timeList remains available below. */ }
+  }
+  const entries: ParsedTimeListEntry[] = info.timeList ?? [];
+  const rows: TimeSlotRow[] = [];
+  for (const entry of entries) {
+    const node: number = intOrZero(entry.node);
+    const start: string = normalizeIcsHm(entry.startTime ?? '');
+    const end: string = normalizeIcsHm(entry.endTime ?? '');
+    if (node >= 1 && start.length > 0 && end.length > 0 && start < end) {
+      rows.push(new TimeSlotRow(node, start, end, ''));
+    }
+  }
+  rows.sort((a: TimeSlotRow, b: TimeSlotRow): number => a.node - b.node);
+  if (rows.length === 0) return { timeJson: '', nodesPerDay: declared, periodTable: null };
+  const timeJson: string = buildTimeJsonFromRows(rows);
+  const nodes: number = Math.max(rows[rows.length - 1].node, declared);
+  return { timeJson: timeJson, nodesPerDay: nodes,
+    periodTable: new ParsedPeriodTable(0, tableName, nodes, timeJson) };
+}
+
+function originalImportSource(text: string): string {
+  try { return (JSON.parse(text) as ParsedRoot).tableInfo?.importSourceJson ?? ''; } catch (e) { return ''; }
+}
+
+function originalJwSchoolSource(text: string): string {
+  try {
+    const root: ParsedRoot = JSON.parse(text) as ParsedRoot;
+    return root.tableInfo?.jwSchoolSourceJson ?? root.jwSchoolSourceJson ?? '';
+  } catch (e) { return ''; }
+}
+
+function parseFixedDate(value: string | undefined): string | null {
+  if (value === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date: Date | null = parseIcsCalendarDate(value.replace(/-/g, ''));
+  return date === null ? null : value;
 }
 
 // ─── ICS 日历解析 (RFC 5545) ──────────────────────────────
@@ -393,11 +477,12 @@ function parseCourseJsonArrayRaw(arr: ParsedCourse[], tableId: number): CourseEn
  *   - 从 RRULE COUNT 计算结束周
  */
 function parseIcs(text: string, defaultTableId: number, defaultColor: string): ParseResult {
-  const courses: CourseEntity[] = [];
-  const events = text.split('BEGIN:VEVENT').slice(1);
-  for (const event of events) {
-    const end = event.indexOf('END:VEVENT');
-    const block = end > 0 ? event.substring(0, end) : event;
+  const events: IcsEvent[] = [];
+  const nodeTimes: Map<number, [string, string]> = new Map<number, [string, string]>();
+  const rawEvents: string[] = text.split('BEGIN:VEVENT').slice(1);
+  for (const rawEvent of rawEvents) {
+    const end = rawEvent.indexOf('END:VEVENT');
+    const block = end > 0 ? rawEvent.substring(0, end) : rawEvent;
 
     const summary = extractIcsField(block, 'SUMMARY');
     if (!summary) continue;
@@ -415,10 +500,16 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     const day = extractIcsDayOfWeek(block);
     if (day === null) continue;
 
-    const weekInfo = extractIcsWeeks(block);
-    const startWeek: number = weekInfo ? weekInfo[0] : 1;
-    const endWeek: number = weekInfo ? weekInfo[1] : 16;
-    const type: number = weekInfo ? weekInfo[2] : 0;
+    const firstDate: Date | null = extractIcsCalendarDate(block);
+    if (firstDate === null) continue;
+    const rrule: string = extractIcsField(block, 'RRULE') ?? '';
+    const interval: number = rrule.includes('INTERVAL=2') ? 2 : 1;
+    const untilMatch: RegExpExecArray | null = /UNTIL=(\d{8})/.exec(rrule);
+    const untilDate: Date = untilMatch === null ? firstDate :
+      (parseIcsCalendarDate(untilMatch[1]) ?? firstDate);
+    const deltaDays: number = Math.floor((untilDate.getTime() - firstDate.getTime()) / 86400000);
+    const lastDate: Date = addLocalDays(firstDate, deltaDays - deltaDays % 7);
+    harvestIcsNodeTimes(block, startNode, step, nodeTimes);
 
     let teacher: string = '';
     if (descLines.length >= 3) {
@@ -435,32 +526,150 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     const ownMatch: RegExpExecArray | null = descLines.length > 3
       ? /(\d{1,2}:\d{2})-(\d{1,2}:\d{2})/.exec(descLines[3].trim()) : null;
 
-    courses.push(new CourseEntity({
-      id: 0,
-      groupId: '',
-      tableId: defaultTableId,
-      courseName: summary,
-      teacher: teacher,
-      room: room,
-      note: '',
-      day: day,
-      startNode: startNode,
-      step: step,
-      startWeek: startWeek,
-      endWeek: endWeek,
-      type: type,
-      color: defaultColor,
-      ownTime: ownMatch !== null,
-      startTime: ownMatch !== null ? ownMatch[1] : '',
-      endTime: ownMatch !== null ? ownMatch[2] : ''
-    }));
+    events.push({ name: summary, day: day, startNode: startNode, step: step, teacher: teacher, room: room,
+      firstDate: firstDate, lastDate: lastDate, interval: interval,
+      ownStart: ownMatch !== null ? ownMatch[1] : '', ownEnd: ownMatch !== null ? ownMatch[2] : '' });
   }
-
+  if (events.length === 0) {
+    return { tableName: '导入的 ICS 课表', startDate: DateUtils.fullDate(new Date()), courses: [] };
+  }
+  let earliest: Date = events[0].firstDate;
+  for (const event of events) if (event.firstDate.getTime() < earliest.getTime()) earliest = event.firstDate;
+  const anchor: Date = mondayOfDate(earliest);
+  const groups: Map<string, IcsEvent[]> = new Map<string, IcsEvent[]>();
+  for (const event of events) {
+    const key: string = JSON.stringify([event.name, event.day, event.startNode, event.step, event.teacher]);
+    const list: IcsEvent[] = groups.get(key) ?? [];
+    list.push(event);
+    groups.set(key, list);
+  }
+  const courses: CourseEntity[] = [];
+  for (const list of groups.values()) {
+    list.sort((a: IcsEvent, b: IcsEvent): number => {
+      const aw: number = icsWeekOf(anchor, a.firstDate);
+      const bw: number = icsWeekOf(anchor, b.firstDate);
+      return aw - bw || a.lastDate.getTime() - b.lastDate.getTime() || a.room.localeCompare(b.room);
+    });
+    const first: IcsEvent = list[0];
+    const spans: [number, number][] = list.map((e: IcsEvent): [number, number] =>
+      [icsWeekOf(anchor, e.firstDate), icsWeekOf(anchor, e.lastDate)]);
+    const emit = (startWeek: number, endWeek: number, type: number, room: string): void => {
+      courses.push(new CourseEntity({ id: 0, groupId: '', tableId: defaultTableId, courseName: first.name,
+        teacher: first.teacher, room: room, note: '', day: first.day, startNode: first.startNode, step: first.step,
+        startWeek: startWeek, endWeek: endWeek, type: type, color: defaultColor,
+        ownTime: first.ownStart.length > 0 && first.ownEnd.length > 0,
+        startTime: first.ownStart, endTime: first.ownEnd }));
+    };
+    let contiguous: boolean = true;
+    for (let i: number = 1; i < spans.length; i++) if (spans[i][0] - spans[i - 1][1] !== 1) contiguous = false;
+    const allSingleSameParitySpaced2: boolean = spans.every((span: [number, number]): boolean => span[0] === span[1]) &&
+      spans.every((span: [number, number]): boolean => span[0] % 2 === spans[0][0] % 2) &&
+      spans.every((span: [number, number], index: number): boolean => index === 0 || span[0] - spans[index - 1][0] === 2);
+    if (spans.length === 1) emit(spans[0][0], spans[0][1], 0, first.room);
+    else if (contiguous) emit(spans[0][0], spans[spans.length - 1][1], 0, first.room);
+    else if (first.interval === 2 || allSingleSameParitySpaced2) {
+      emit(spans[0][0], spans[spans.length - 1][0], spans[0][0] % 2 === 1 ? 1 : 2, first.room);
+    } else {
+      let currentRoom: string = '';
+      let currentStart: number = 0;
+      let currentEnd: number = 0;
+      for (let i: number = 0; i < list.length; i++) {
+        if (currentRoom.length > 0 && list[i].room === currentRoom && spans[i][0] <= currentEnd + 1) {
+          currentEnd = Math.max(currentEnd, spans[i][1]);
+        } else {
+          if (currentRoom.length > 0) emit(currentStart, currentEnd, 0, currentRoom);
+          currentRoom = list[i].room; currentStart = spans[i][0]; currentEnd = spans[i][1];
+        }
+      }
+      if (currentRoom.length > 0) emit(currentStart, currentEnd, 0, currentRoom);
+    }
+  }
+  const timeRows: TimeSlotRow[] = [];
+  const nodes: number[] = Array.from(nodeTimes.keys()).sort((a: number, b: number): number => a - b);
+  for (const node of nodes) {
+    const value: [string, string] | undefined = nodeTimes.get(node);
+    if (value !== undefined) timeRows.push(new TimeSlotRow(node, value[0], value[1], ''));
+  }
+  let declaredNodes: number = nodes.length > 0 ? nodes[nodes.length - 1] : 0;
+  let courseReach: number = 0;
+  for (const course of courses) courseReach = Math.max(courseReach, course.startNode + course.step - 1);
   return {
     tableName: '导入的 ICS 课表',
-    startDate: DateUtils.fullDate(new Date()),
-    courses: courses
+    startDate: localDateText(anchor),
+    courses: courses,
+    timeJson: buildTimeJsonFromRows(timeRows),
+    nodesPerDay: Math.max(declaredNodes, courseReach)
   };
+}
+
+export interface IcsSlotKey { name: string; day: number; node: number; step: number; teacher: string; }
+interface IcsEvent {
+  name: string; day: number; startNode: number; step: number; teacher: string; room: string;
+  firstDate: Date; lastDate: Date; interval: number; ownStart: string; ownEnd: string;
+}
+
+function parseIcsCalendarDate(text: string): Date | null {
+  if (!/^\d{8}$/.test(text)) return null;
+  const year: number = parseInt(text.substring(0, 4), 10);
+  const month: number = parseInt(text.substring(4, 6), 10);
+  const day: number = parseInt(text.substring(6, 8), 10);
+  const date: Date = new Date(year, month - 1, day, 12, 0, 0, 0);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+}
+
+function extractIcsCalendarDate(block: string): Date | null {
+  const value: string | null = extractIcsField(block, 'DTSTART');
+  return value === null ? null : parseIcsCalendarDate(value.split('T')[0].substring(0, 8));
+}
+
+function addLocalDays(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, 12, 0, 0, 0);
+}
+
+function mondayOfDate(date: Date): Date {
+  const day: number = date.getDay() === 0 ? 7 : date.getDay();
+  return addLocalDays(date, 1 - day);
+}
+
+function icsWeekOf(anchor: Date, date: Date): number {
+  return Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) -
+    Date.UTC(anchor.getFullYear(), anchor.getMonth(), anchor.getDate())) / 604800000) + 1;
+}
+
+function localDateText(date: Date): string {
+  return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function normalizeIcsHm(value: string): string {
+  const match: RegExpExecArray | null = /(\d{1,2}):?(\d{2})/.exec(value.trim());
+  if (match === null) return '';
+  const hour: number = parseInt(match[1], 10);
+  const minute: number = parseInt(match[2], 10);
+  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59
+    ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}` : '';
+}
+
+function harvestIcsNodeTimes(block: string, startNode: number, step: number,
+  out: Map<number, [string, string]>): void {
+  const dtstart: string | null = extractIcsField(block, 'DTSTART');
+  const dtend: string | null = extractIcsField(block, 'DTEND');
+  if (dtstart === null || dtend === null) return;
+  const start: string = normalizeIcsHm(dtstart.split('T')[1]?.substring(0, 6) ?? '');
+  const end: string = normalizeIcsHm(dtend.split('T')[1]?.substring(0, 6) ?? '');
+  if (start.length === 0 || end.length === 0 || start >= end) return;
+  const endNode: number = startNode + step - 1;
+  if (step <= 2) {
+    for (let node: number = startNode; node <= endNode; node++) {
+      const previous: [string, string] | undefined = out.get(node);
+      out.set(node, [node === startNode ? start : (previous?.[0] ?? start),
+        node === endNode ? end : (previous?.[1] ?? end)]);
+    }
+  } else {
+    const first: [string, string] | undefined = out.get(startNode);
+    const last: [string, string] | undefined = out.get(endNode);
+    out.set(startNode, [start, first?.[1] ?? end]);
+    out.set(endNode, [last?.[0] ?? start, end]);
+  }
 }
 
 function extractIcsField(block: string, name: string): string | null {
