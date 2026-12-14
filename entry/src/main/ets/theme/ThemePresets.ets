@@ -28,9 +28,8 @@ export class ThemePreset {
 
   /**
    * 预设主题显示名 — 资源化读取(懒加载, 每次访问现取)。
-   * default 用鸿蒙新键 utl_theme_preset_default(base=默认淡紫), 其余四套与
-   * Android theme_name_spring/ocean/peach/slate 同名键对齐。Context 未就绪或
-   * 读取失败时回落主题 key, 不再内置中文兜底字面量。
+   * 五套预设全部用 Android 同名键 theme_name_default/spring/ocean/peach/slate。
+   * Context 未就绪或读取失败时回落主题 key, 不内置中文兜底字面量。
    */
   get displayName(): string {
     try {
@@ -43,12 +42,12 @@ export class ThemePreset {
 
 /** 预设主题 key → 资源键名映射 — 与 Android ThemePresets.kt nameRes 一一对应 */
 function presetNameResName(key: string): string {
-  if (key === KEY_DEFAULT) return 'utl_theme_preset_default';
+  if (key === KEY_DEFAULT) return 'theme_name_default';
   if (key === KEY_SPRING) return 'theme_name_spring';
   if (key === KEY_OCEAN) return 'theme_name_ocean';
   if (key === KEY_PEACH) return 'theme_name_peach';
   if (key === KEY_SLATE) return 'theme_name_slate';
-  return 'utl_theme_preset_default';
+  return 'theme_name_default';
 }
 
 // ═══════════════════════════════════════════════════════════════
