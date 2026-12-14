@@ -11,8 +11,20 @@
  *   - 名称为空 → 「确定」禁用
  *   - 名称已被占用 → 输入框标红 + 提示「该名称已被其他课表或作息表使用」,「确定」禁用
  *   - 点遮罩 / 「取消」→ onDismiss
+ *
+ * 壳双分支 (kt:36-74): glass = GlassAlertDialog 原生几何 (宽max320/r34/h30v22-4/
+ * 标题17/21SemiBold/正文16/19/scrim0.2|0.48), actions 放壳底部 confirm 槽;
+ * classic = Material 28/84%/24 padding/headlineSmall24, actions 放 text 尾 spacedBy20。
+ * growWithContent = true (kt:46)。
  */
-import { colors } from '../theme/Theme';
+import { colors, SleepyShapes } from '../theme/Theme';
+import { DialogActionButtons } from './DialogActionButtons';
+import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
+import {
+  dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+  dialogContentPadding, dialogShellBackground, dialogShellBlur
+} from './GlassDialogShell';
 
 @Component
 export struct CopyNameDialog {
@@ -28,6 +40,7 @@ export struct CopyNameDialog {
   @Prop confirmEnabled: boolean = true;
   /** 深色模式 */
   @Prop isDark: boolean = false;
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   /** 输入框是否聚焦 — 驱动 Material 浮动标签 */
   @State focused: boolean = false;
   /** 名称变化回调 */
@@ -73,12 +86,67 @@ export struct CopyNameDialog {
     return this.focused || this.name !== '';
   }
 
-  /** 标签颜色: 冲突 error / 聚焦 primary / 其余 onSurfaceVariant (对齐 Theme.fieldColors) */
-  private labelColor(): string {
-    if (this.nameTaken) {
-      return colors(this.isDark).error;
+  private glass(): boolean {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS;
+  }
+
+  @Builder
+  Actions() {
+    // kt:38-47 DialogActionButtons(ok/cancel, confirmEnabled=canConfirm, growWithContent=true)
+    DialogActionButtons({
+      confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+      onConfirm: (): void => { this.confirm(); },
+      dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+      onDismiss: (): void => { this.dismiss(); },
+      confirmEnabled: this.canConfirm(),
+      dismissEnabled: this.confirmEnabled,
+      growWithContent: true,
+      isDark: this.isDark
+    })
+      .width('100%');
+  }
+
+  @Builder
+  NameField() {
+    // 填充式输入框 = Android TextField + fieldColors (CopyNameDialog.kt:60-75):
+    // 浮动标签在字段内 (聚焦/有值浮起, labelSmall12; isError=nameTaken → 标签 error),
+    // 容器 surfaceContainerHighest 无描边, 形状 fieldShape = shapes.medium 12,
+    // minHeight 56 / 水平 padding 16 (TextFieldDefaults.MinHeight/TextFieldPadding)。
+    Column() {
+      if (this.floated()) {
+        Text(this.resolvedNameLabel())
+          .fontSize(12)
+          .fontColor(this.nameTaken
+            ? colors(this.isDark).error
+            : (this.focused ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant))
+          .width('100%');
+      }
+      TextInput({ text: this.name, placeholder: this.floated() ? '' : this.resolvedNameLabel() })
+        .fontSize(16)
+        .fontColor(colors(this.isDark).onSurface)
+        .placeholderColor(colors(this.isDark).onSurfaceVariant)
+        .backgroundColor(Color.Transparent)
+        .padding({ left: 0, right: 0, top: this.floated() ? 0 : 8, bottom: this.floated() ? 0 : 8 })
+        .width('100%')
+        .onEditChanged((isEditing: boolean) => { this.focused = isEditing; })
+        .onChange((value: string) => { this.changeName(value); });
     }
-    return this.focused ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant;
+    .width('100%')
+    .constraintSize({ minHeight: 56 })
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Start)
+    .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+    .borderRadius(SleepyShapes.medium)
+    .backgroundColor(colors(this.isDark).surfaceContainerHighest);
+
+    // supportingText — 字段下方 12sp error 文案 (kt:68-70, TextField supportingText 槽)
+    if (this.nameTaken) {
+      Text($r('app.string.period_table_name_taken'))
+        .fontSize(12)
+        .fontColor(colors(this.isDark).error)
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 4 });
+    }
   }
 
   build() {
@@ -86,77 +154,64 @@ export struct CopyNameDialog {
       // 遮罩 — 点击空白等同「取消」
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#00000040')
+        .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
         .onClick(() => { this.dismiss(); });
 
-      // 对话框主体
-      Column() {
-        Text(this.title)
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .width('100%')
-          .padding({ top: 24, left: 24, right: 24 });
-
+      if (this.glass()) {
+        // glass 壳: NativeGlassAlertContent 几何, actions 在 confirm 槽 (kt:52)
         Column() {
-          if (this.floated()) {
-            Text(this.resolvedNameLabel())
-              .fontSize(12)
-              .fontColor(this.labelColor())
-              .width('100%')
-              .margin({ left: 16, bottom: 4 });
-          }
-
-          // 填充式输入框: 容器 surfaceContainerHighest, 无描边(对齐 Android fieldColors 的透明 indicator)
-          TextInput({ text: this.name, placeholder: this.floated() ? '' : this.resolvedNameLabel() })
-            .fontSize(16)
-            .fontColor(colors(this.isDark).onSurface)
-            .placeholderColor(colors(this.isDark).onSurfaceVariant)
-            .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-            .borderRadius(12)
-            .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+          Column() {
+            Text(this.title)
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%');
+            Column() {
+              this.NameField();
+            }
             .width('100%')
-            .onEditChanged((isEditing: boolean) => { this.focused = isEditing; })
-            .onChange((value: string) => { this.changeName(value); });
-
-          if (this.nameTaken) {
-            Text($r('app.string.period_table_name_taken'))
-              .fontSize(12)
-              .fontColor(colors(this.isDark).error)
-              .width('100%')
-              .margin({ top: 6 });
+            .alignItems(HorizontalAlign.Start)
+            .margin({ top: dialogTitleGap(true) });
           }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          this.Actions();
         }
         .width('100%')
-        .alignItems(HorizontalAlign.Start)
-        .padding({ top: 14, left: 24, right: 24 });
-
-        Row({ space: 12 }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14)
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .borderRadius(dialogShellRadius(true))
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        // Material 壳 (既有几何): 标题 headlineSmall24 padding24, actions 在 text 尾 spacedBy20
+        Column() {
+          Text(this.title)
+            .fontSize(24)
             .fontColor(colors(this.isDark).onSurface)
-            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-            .borderRadius(12)
-            .layoutWeight(1)
-            .onClick(() => { this.dismiss(); });
+            .width('100%')
+            .padding({ top: 24, left: 24, right: 24 });
 
-          Button($r('app.string.ok'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onPrimary)
-            .backgroundColor(this.canConfirm()
-              ? colors(this.isDark).primary
-              : colors(this.isDark).surfaceContainerHigh)
-            .borderRadius(12)
-            .layoutWeight(1)
-            .enabled(this.canConfirm())
-            .onClick(() => { this.confirm(); });
+          Column() {
+            this.NameField();
+            Column() {
+              this.Actions();
+            }
+            .width('100%')
+            .margin({ top: 20 });
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding({ top: 14, left: 24, right: 24, bottom: 24 });
         }
-        .width('100%')
-        .padding({ left: 24, right: 24, top: 20, bottom: 24 });
+        .width(dialogShellWidth(false))
+        .borderRadius(SleepyShapes.extraLarge)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .shadow({ radius: 16, color: '#00000020' });
       }
-      .width('84%')
-      .borderRadius(24)
-      .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-      .shadow({ radius: 16, color: '#00000020' });
     }
     .width('100%').height('100%');
   }

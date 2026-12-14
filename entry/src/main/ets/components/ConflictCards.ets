@@ -15,7 +15,8 @@
  * utils/ConflictStyleOptions.ets。AppPrefs.ets 一行未改。
  */
 import { CourseEntity, pickCourseColorWithGroupRows } from '../model/ScheduleData';
-import { colors } from '../theme/Theme';
+import { colors, SleepyShapes } from '../theme/Theme';
+import { greyedBackground, greyedForeground, withAlpha } from '../utils/HolidayGrey';
 import {
   textColorOnHex, CourseHueStore, STORAGE_KEY_COURSE_HUE_VERSION, COURSE_COLOR_MODE_CLASSIC,
   parseColorInt,
@@ -124,16 +125,17 @@ class CardGeomItem {
 
 // ─── 颜色派生 (对齐 ConflictCard.kt conflictBorderColor / foldFlapColor) ──
 
-/** hex 颜色 → [r, g, b]; 解析失败返回 null */
-function rgbOfHex(hex: string): number[] | null {
+/** hex 颜色 → [a, r, g, b]; 解析失败返回 null (6 位按不透明处理) */
+function argbOfHex(hex: string): number[] | null {
   const parsed: number | null = parseColorInt(hex);
   if (parsed === null) {
     return null;
   }
+  const a: number = (parsed >>> 24) & 0xFF;
   const r: number = (parsed >> 16) & 0xFF;
   const g: number = (parsed >> 8) & 0xFF;
   const b: number = parsed & 0xFF;
-  const out: number[] = [r, g, b];
+  const out: number[] = [a, r, g, b];
   return out;
 }
 
@@ -142,36 +144,59 @@ function toHex2(v: number): string {
   return s.length < 2 ? '0' + s : s;
 }
 
-/**
- * 冲突卡描边色 — 由课色自派生: 亮色压暗/暗色提亮。
- * 对齐 Android: luminance > 0.5 → lerp(base, Black, 0.35), 否则 lerp(base, White, 0.45)。
- */
-export function conflictBorderColor(baseHex: string): string {
-  const rgb: number[] | null = rgbOfHex(baseHex);
-  if (rgb === null) {
-    return baseHex;
-  }
-  const lum: number = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
-  const isLight: boolean = lum > 0.5;
-  const target: number[] = isLight ? [0, 0, 0] : [255, 255, 255];
-  const t: number = isLight ? 0.35 : 0.45;
-  const r: number = Math.round(rgb[0] + (target[0] - rgb[0]) * t);
-  const g: number = Math.round(rgb[1] + (target[1] - rgb[1]) * t);
-  const b: number = Math.round(rgb[2] + (target[2] - rgb[2]) * t);
-  return `#${toHex2(r)}${toHex2(g)}${toHex2(b)}`;
+/** sRGB 通道线性化 — Compose Color.luminance() 的 gamma 展开 (kt:143 base.luminance()) */
+function linearChannel(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
-/** flap 色 = 课色压暗 (翻面朝里的物理意象) — 对齐 lerp(topColor, Black, 0.28) */
+/**
+ * Compose lerp(start, stop, t) 语义 — 四通道 (含 alpha) 在 sRGB 编码域线性插值。
+ * stop 为纯黑/纯白 (alpha=1), start 的 alpha 参与插值 (灰显课色 alpha 0.6 → 描边/flap
+ * 的 alpha 随之抬升, 与 Android 逐字节同式)。
+ */
+function lerpArgbTo(start: number[], stopRgb: number, t: number): string {
+  const a: number = Math.round(start[0] + (255 - start[0]) * t);
+  const r: number = Math.round(start[1] + (stopRgb - start[1]) * t);
+  const g: number = Math.round(start[2] + (stopRgb - start[2]) * t);
+  const b: number = Math.round(start[3] + (stopRgb - start[3]) * t);
+  return `#${toHex2(a)}${toHex2(r)}${toHex2(g)}${toHex2(b)}`;
+}
+
+/** #AARRGGBB / #RRGGBB → Canvas 可用的 rgba() 字符串 (Canvas strokeStyle/fillStyle 不吃 8 位 hex) */
+function hexToRgba(hex: string): string {
+  const argb: number[] | null = argbOfHex(hex);
+  if (argb === null) {
+    return hex;
+  }
+  const alpha: number = Math.round((argb[0] / 255) * 1000) / 1000;
+  return `rgba(${argb[1]}, ${argb[2]}, ${argb[3]}, ${alpha})`;
+}
+
+/**
+ * 冲突卡描边色 — 由课色自派生: 亮色压暗/暗色提亮。
+ * 对齐 Android kt:143-146: Compose luminance (sRGB 线性加权 0.2126/0.7152/0.0722 + gamma)
+ * > 0.5 → lerp(base, Black, 0.35), 否则 lerp(base, White, 0.45); alpha 参与 lerp。
+ */
+export function conflictBorderColor(baseHex: string): string {
+  const argb: number[] | null = argbOfHex(baseHex);
+  if (argb === null) {
+    return baseHex;
+  }
+  const lum: number = 0.2126 * linearChannel(argb[1] / 255)
+    + 0.7152 * linearChannel(argb[2] / 255)
+    + 0.0722 * linearChannel(argb[3] / 255);
+  const isLight: boolean = lum > 0.5;
+  const t: number = isLight ? 0.35 : 0.45;
+  return lerpArgbTo(argb, isLight ? 0 : 255, t);
+}
+
+/** flap 色 = 课色压暗 (翻面朝里的物理意象) — 对齐 kt:149 lerp(topColor, Black, 0.28), alpha 参与 */
 export function foldFlapColor(topHex: string): string {
-  const rgb: number[] | null = rgbOfHex(topHex);
-  if (rgb === null) {
+  const argb: number[] | null = argbOfHex(topHex);
+  if (argb === null) {
     return topHex;
   }
-  const t: number = 0.28;
-  const r: number = Math.round(rgb[0] * (1 - t));
-  const g: number = Math.round(rgb[1] * (1 - t));
-  const b: number = Math.round(rgb[2] * (1 - t));
-  return `#${toHex2(r)}${toHex2(g)}${toHex2(b)}`;
+  return lerpArgbTo(argb, 0, 0.28);
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -235,6 +260,11 @@ export struct ConflictClusterCard {
   onRotate?: () => void;
   /** 点 N 徽标: 宿主弹 ConflictCoursePickerSheet 选课换来看 */
   onBadgeClick?: () => void;
+  /** 长按真卡: 宿主接课程长按通道 (kt:439 onCourseLongClick; 未接线 = 无长按语义) */
+  onCourseLongClick?: (course: CourseEntity) => void;
+  /** 长按 Mark/flap/徽标: chooseOccurrence 选课弹层 (kt:522-524 pickingOccurrence=true;
+   *  仅 onCourseLongClick 接线时存在, 点选 = onCourseLongClick(该课), kt:1003-1006) */
+  onChooseOccurrence?: () => void;
 
   // ── 样式取值与槽位定位 ──
 
@@ -504,6 +534,12 @@ export struct ConflictClusterCard {
     return textColorOnHex(this.courseBgOf(course), this.isDark, colors(this.isDark).onSurface);
   }
 
+  /** 灰显后的课色 — kt:551-556 courseColorOf: isGrey → copy(alpha = Alpha.inactive = 0.6)
+   *  (flap/虚线取色与卡渲染同一灰显色, 描边由灰后色派生) */
+  private courseColorOf(course: CourseEntity): string {
+    return greyedBackground(this.courseBgOf(course), this.isGrey);
+  }
+
   private subTextOf(course: CourseEntity): string {
     if (this.gridSubInfo === 'room') {
       return course.room;
@@ -586,7 +622,7 @@ export struct ConflictClusterCard {
       f.x = this.colW - this.foldSize - 2;
       f.y = this.cardYOfId(host.id) + 2;
       f.size = this.foldSize;
-      f.hex = foldFlapColor(this.courseBgOf(host));
+      f.hex = hexToRgba(foldFlapColor(this.courseColorOf(host)));
       out.push(f);
     }
     return out;
@@ -674,7 +710,7 @@ export struct ConflictClusterCard {
       d.y = this.cardYOfId(item.course.id) + 2;
       d.w = this.colW - 4;
       d.h = Math.max(this.cardHOfId(item.course.id) - 4, 0);
-      d.hex = conflictBorderColor(this.courseBgOf(item.course));
+      d.hex = hexToRgba(conflictBorderColor(this.courseColorOf(item.course)));
       out.push(d);
     }
     return out;
@@ -763,6 +799,38 @@ export struct ConflictClusterCard {
     }
   }
 
+  /** 长按真卡统一出口 — kt:700/747/772 onLongClick = callback(course); 未接线 = 无长按语义 */
+  private fireLongPress(course: CourseEntity): void {
+    const cb: ((course: CourseEntity) => void) | undefined = this.onCourseLongClick;
+    if (cb !== null && cb !== undefined) {
+      cb(course);
+    }
+  }
+
+  /** 长按 Mark/flap/徽标出口 — kt:522-524 chooseOccurrence (onCourseLongClick null 时整个通道不存在) */
+  private fireChooseOccurrence(): void {
+    if (this.onCourseLongClick === null || this.onCourseLongClick === undefined) {
+      return;
+    }
+    const cb: (() => void) | undefined = this.onChooseOccurrence;
+    if (cb !== null && cb !== undefined) {
+      cb();
+    }
+  }
+
+  /** Mark/flap/徽标长按手势 — kt:830/847/872/939/984 onLongClick = chooseOccurrence
+   *  (弹选课层选具体课, 不是直接长按顶课; 返回类型 LongPressGestureInterface) */
+  private chooseOccurrencePress(): LongPressGestureInterface {
+    return LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
+      .onAction((): void => { this.fireChooseOccurrence(); });
+  }
+
+  /** 长按手势 (kt noRippleCombinedClickable onLongClick; duration 500 与 FloatDragLayer 同档) */
+  private longPressOf(course: CourseEntity): LongPressGestureInterface {
+    return LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
+      .onAction((): void => { this.fireLongPress(course); });
+  }
+
   build() {
     Column() {
       if (this.drawList().length === 0) {
@@ -782,6 +850,7 @@ export struct ConflictClusterCard {
               strike: this.strikeOf(),
               useAlias: this.useAlias,
               onCardTap: (): void => { this.fireCourseClick(li.course); },
+              onCardLongPress: (): void => { this.fireLongPress(li.course); },
             })
               .position({ x: li.x, y: li.y })
           }, (li: LaneItem) => `lane-${li.course.id}`)
@@ -807,6 +876,7 @@ export struct ConflictClusterCard {
                 strike: this.strikeOf(),
                 useAlias: this.useAlias,
                 onCardTap: (): void => { this.fireCourseClick(g.laid.course); },
+                onCardLongPress: (): void => { this.fireLongPress(g.laid.course); },
               })
                 .position({ x: g.rect.x, y: g.rect.y })
             } else {
@@ -817,6 +887,7 @@ export struct ConflictClusterCard {
                   .height(g.rect.height)
                   .position({ x: g.rect.x, y: g.rect.y })
                   .onClick((): void => { this.fireSwitchTap(g.laid.course.id); })
+                  .gesture(this.longPressOf(g.laid.course))
               } else {
                 ConflictCourseCardView({
                   course: g.laid.course,
@@ -829,6 +900,7 @@ export struct ConflictClusterCard {
                   strike: this.strikeOf(),
                   useAlias: this.useAlias,
                   onCardTap: (): void => { this.fireSwitchTap(g.laid.course.id); },
+                  onCardLongPress: (): void => { this.fireLongPress(g.laid.course); },
                 })
                   .position({ x: g.rect.x, y: g.rect.y })
               }
@@ -841,6 +913,7 @@ export struct ConflictClusterCard {
               .height(hit.h)
               .position({ x: hit.x, y: hit.y })
               .onClick((): void => { this.fireSwitchTap(hit.courseId); })
+              .gesture(this.chooseOccurrencePress())
           }, (hit: MarkHitItem) => `mark-${hit.courseId}`)
 
           ForEach(this.flapItems(), (f: FlapItem) => {
@@ -854,6 +927,7 @@ export struct ConflictClusterCard {
               .height(hit.h)
               .position({ x: hit.x, y: hit.y })
               .onClick((): void => { this.fireSwitchTap(hit.repId); })
+              .gesture(this.chooseOccurrencePress())
           }, (hit: FlapSwitchHitItem) => `flaps-${hit.x}-${hit.y}`)
 
           ForEach(this.outlineItems(), (d: DashItem) => {
@@ -874,10 +948,10 @@ export struct ConflictClusterCard {
               .height(this.badgeItem().h)
               .borderRadius(50)
               .backgroundColor(colors(this.isDark).surface)
-              .border({ width: CARD_BORDER_DP, color: colors(this.isDark).outlineVariant })
               .justifyContent(FlexAlign.Center)
               .position({ x: this.badgeItem().x, y: this.badgeItem().y })
               .onClick((): void => { this.fireBadgeClick(); })
+              .gesture(this.chooseOccurrencePress())
           }
         }
           .width(this.colW)
@@ -903,9 +977,18 @@ struct ConflictCourseCardView {
   @Prop strike: boolean = false;
   @Prop useAlias: boolean = false;
   onCardTap?: () => void;
+  /** 长按 (kt:1103 noRippleCombinedClickable(onClick, onLongClick)) */
+  onCardLongPress?: () => void;
 
   private fireTap(): void {
     const cb: (() => void) | undefined = this.onCardTap;
+    if (cb !== null && cb !== undefined) {
+      cb();
+    }
+  }
+
+  private fireLongPress(): void {
+    const cb: (() => void) | undefined = this.onCardLongPress;
     if (cb !== null && cb !== undefined) {
       cb();
     }
@@ -916,47 +999,91 @@ struct ConflictCourseCardView {
     return c !== null ? courseDisplayName(c, this.useAlias) : '';
   }
 
+  /** 灰显底色 — kt:1082 effectiveBg = bg.copy(alpha = Alpha.inactive = 0.6), 描边由灰后色派生 */
+  private bgEffective(): string {
+    return greyedBackground(this.bgHex, this.isGrey);
+  }
+
+  /** 灰显文字色 — kt:1083 effectiveFg = fg.copy(alpha = 0.6) (整卡 opacity 会把描边一并压暗, 与 Android 不同) */
+  private fgEffective(): string {
+    return greyedForeground(this.fgHex, this.isGrey);
+  }
+
+  /** 副行文字色 — kt:1147 effectiveFg.copy(alpha = Alpha.highContent = 0.8) (灰显时 0.6×0.8 叠乘) */
+  private fgSub(): string {
+    return withAlpha(this.fgEffective(), 0.8);
+  }
+
   build() {
     Column() {
+      // 内容容器承载卡面属性 — ArkTS if 语句不能挂属性链, 分支包进 Column
       Column() {
-        if (this.subText !== '') {
-          Blank()
-        }
-        Text(this.nameText())
-          .fontSize(10)
-          .fontWeight(600)
-          .fontColor(this.fgHex)
-          .textAlign(TextAlign.Center)
-          .maxLines(6)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .decoration({
-            type: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
-            color: this.fgHex,
-          })
-        if (this.subText !== '') {
-          Blank()
-          Text(this.subText)
-            .fontSize(9)
-            .fontColor(this.fgHex)
-            .opacity(0.8)
+        if (this.subText === '') {
+          // 无副行: 名字整卡居中 — kt:1108-1121 labelSmall.copy(10sp/13sp, SemiBold), align(Center)
+          Text(this.nameText())
+            .fontSize(10)
+            .lineHeight(13)
+            .fontWeight(600)
+            .fontColor(this.fgEffective())
             .textAlign(TextAlign.Center)
-            .maxLines(2)
+            .maxLines(6)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .decoration({
+              type: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
+              color: this.fgEffective(),
+            })
+        } else {
+          // 有副行: 名字 Box weight(1f) 居中 + 副行贴底 — kt:1126-1152 SpaceBetween
+          Column() {
+            Column() {
+              Text(this.nameText())
+                .fontSize(10)
+                .lineHeight(13)
+                .fontWeight(600)
+                .fontColor(this.fgEffective())
+                .textAlign(TextAlign.Center)
+                .maxLines(6)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .decoration({
+                  type: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
+                  color: this.fgEffective(),
+                })
+            }
+              .width('100%')
+              .layoutWeight(1)
+              .justifyContent(FlexAlign.Center)
+            Text(this.subText)
+              .fontSize(9)
+              .lineHeight(11)
+              .fontColor(this.fgSub())
+              .textAlign(TextAlign.Center)
+              .maxLines(2)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .decoration({
+                type: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
+                color: this.fgSub(),
+              })
+          }
+            .width('100%')
+            .height('100%')
+            .justifyContent(FlexAlign.SpaceBetween)
+            .alignItems(HorizontalAlign.Center)
         }
       }
         .width('100%')
         .height('100%')
         .justifyContent(FlexAlign.Center)
         .borderRadius(CARD_CORNER_DP)
-        .backgroundColor(this.bgHex)
-        .border({ width: CARD_BORDER_DP, color: conflictBorderColor(this.bgHex) })
+        .backgroundColor(this.bgEffective())
+        .border({ width: CARD_BORDER_DP, color: conflictBorderColor(this.bgEffective()) })
         .padding(4)
     }
       .width(this.cardW)
       .height(this.cardH)
       .padding(2)
-      .opacity(this.isGrey ? 0.45 : 1)
       .onClick((): void => { this.fireTap(); })
+      .gesture(LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
+        .onAction((): void => { this.fireLongPress(); }))
   }
 }
 
@@ -1026,8 +1153,13 @@ struct ConflictDashCanvas {
   }
 }
 
-/** N 徽标点开的层选择底部弹层 — 列出簇内全部课程, 点选即把其所在层换到顶层
- *  (Android ConflictCard 内嵌 AlertDialog 提升为页面级 sheet; 宿主持有 topRepId 状态) */
+/** N 徽标点开的层选择弹窗 — 1:1 对齐 kt:1196-1253 ConflictCoursePickerDialog (M3 AlertDialog):
+ *  居中弹窗 surfaceContainerHigh / extraLarge28 / 84% 宽 / padding24 / scrim '#99000000';
+ *  标题 headlineSmall24 (kt AlertDialog title 槽), 无副标题, 无确认/取消钮 (kt:1250-1251 双空槽);
+ *  行 = shapes.small(8) 圆角 + padding(v10,h8) + Column spacedBy(8) + heightIn(max 360) 滚动;
+ *  顶层行 primaryContainer / 其余 surfaceContainer; Check 18dp 只标层代表且 tint = colors.primary;
+ *  点选语义 kt:1000-1022: N≥3 簇 = 「换来看」onPickFromBadge(该层在基准序位置, 会话轮换不落盘);
+ *  两节簇 = onPickTop(id)。宿主未接 onPickFromBadge 时回落 onPick 由宿主编排。 */
 @Component
 export struct ConflictCoursePickerSheet {
   @Prop visible: boolean = false;
@@ -1035,16 +1167,67 @@ export struct ConflictCoursePickerSheet {
   @Prop isDark: boolean = false;
   @Prop useAlias: boolean = false;
   @Prop topRepId: number | null = null;
+  /** 置顶 override (持久层) — 组件内推导基准序 (kt:487 baselineOrderIds), null = 无 */
+  @Prop topOverrideId: number | null = null;
+  /** 会话轮换步数 (kt:493 rotationStep; null = 无轮换) */
+  @Prop rotationStep: number | null = null;
   onPick?: (courseId: number) => void;
+  /** N≥3 簇「换来看」出口 — 参数 = 目标层在基准序中的位置 (kt:1013-1017 onPickFromBadge(target)) */
+  onPickFromBadge?: (target: number) => void;
   onDismiss?: () => void;
 
-  private isTopLayer(course: CourseEntity): boolean {
+  /** 置顶感知基准序 — kt:486-488 overrideAwareLayerOrder(cluster.courses, topOverrideId) */
+  private baselineOrder(): number[] {
+    return overrideAwareLayerOrder(this.courses, this.topOverrideId);
+  }
+
+  /** 当前轮换层序 — kt:492-495: N≥3 且步数>0 才激活 */
+  private rotationLayerOrder(): number[] | null {
+    const base: number[] = this.baselineOrder();
+    const step: number | null = this.rotationStep;
+    if (base.length >= 3 && step !== null && step > 0) {
+      return applyLayerRotation(base, step);
+    }
+    return null;
+  }
+
+  /** 当前顶层代表 — kt:1003 topRepId = (rotationLayerOrder ?: baselineOrderIds).first() */
+  private currentTopRep(): number | null {
+    const rot: number[] | null = this.rotationLayerOrder();
+    const order: number[] = rot !== null ? rot : this.baselineOrder();
+    if (order.length > 0) {
+      return order[0];
+    }
+    return this.topRepId;
+  }
+
+  private repOf(course: CourseEntity): number {
     const rep: number | undefined = memberToLayerRep(this.courses).get(course.id);
-    const top: number | null = this.topRepId;
-    return top !== null && rep !== undefined && rep === top;
+    return rep !== undefined ? rep : course.id;
+  }
+
+  /** 同层成员与层代表同背景 — kt:1219 repId == topRepId (整层选中) */
+  private isTopLayer(course: CourseEntity): boolean {
+    const top: number | null = this.currentTopRep();
+    return top !== null && this.repOf(course) === top;
+  }
+
+  /** Check 只标层代表 — kt:1240 repId == course.id && isTopLayer */
+  private showCheck(course: CourseEntity): boolean {
+    return this.repOf(course) === course.id && this.isTopLayer(course);
   }
 
   private firePick(course: CourseEntity): void {
+    const base: number[] = this.baselineOrder();
+    if (base.length >= 3 && this.onPickFromBadge !== null && this.onPickFromBadge !== undefined) {
+      // kt:1013-1017: 层内任一成员反查层代表 → 基准序位置 → 轮换步数 (会话态不落盘)
+      const target: number = base.indexOf(this.repOf(course));
+      if (target >= 0) {
+        this.onPickFromBadge(target);
+      }
+      this.fireDismiss();
+      return;
+    }
     const cb: ((courseId: number) => void) | undefined = this.onPick;
     if (cb !== null && cb !== undefined) {
       cb(course.id);
@@ -1059,67 +1242,67 @@ export struct ConflictCoursePickerSheet {
   }
 
   build() {
-    Stack({ alignContent: Alignment.Bottom }) {
+    Stack({ alignContent: Alignment.Center }) {
       if (!this.visible) {
         Blank()
       } else {
-        // 全屏遮罩, 点击关闭
+        // 全屏遮罩 — M3 AlertDialog scrim 0.6 (kt:1197 GlassAlertDialog → M3 AlertDialog 默认)
         Column()
           .width('100%')
           .height('100%')
+          .backgroundColor('#99000000')
           .onClick((): void => { this.fireDismiss(); })
         Column() {
+          // 标题 — kt:1210 AlertDialog title 槽 (headlineSmall 24/32), 底 16
           Text($r('app.string.import_conflicts'))
-            .fontSize(16)
-            .fontWeight(FontWeight.Medium)
+            .fontSize(24)
+            .lineHeight(32)
             .fontColor(colors(this.isDark).onSurface)
-          Text($r('app.string.cmp_picker_layer_hint'))
-            .fontSize(12)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ top: 4 })
+            .width('100%')
+            .margin({ bottom: 16 })
           Scroll() {
-            Column() {
+            Column({ space: 8 }) {
               ForEach(this.courses, (course: CourseEntity) => {
                 Row() {
                   Text(courseDisplayName(course, this.useAlias))
                     .fontSize(14)
+                    .lineHeight(20)
+                    .fontWeight(FontWeight.Medium)
                     .fontColor(this.isTopLayer(course)
                       ? colors(this.isDark).onPrimaryContainer
                       : colors(this.isDark).onSurface)
                     .maxLines(2)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .layoutWeight(1)
-                  if (this.isTopLayer(course)) {
+                  if (this.showCheck(course)) {
                     Image($r('app.media.ic_check'))
                       .width(18)
                       .height(18)
-                      .fillColor(colors(this.isDark).onPrimaryContainer)
+                      .fillColor(colors(this.isDark).primary)
                   }
                 }
                   .width('100%')
-                  .height(44)
-                  .borderRadius(12)
-                  .padding({ left: 12, right: 12 })
+                  .borderRadius(SleepyShapes.small)
+                  .padding({ left: 8, right: 8, top: 10, bottom: 10 })
                   .backgroundColor(this.isTopLayer(course)
                     ? colors(this.isDark).primaryContainer
                     : colors(this.isDark).surfaceContainer)
-                  .margin({ top: 4 })
                   .onClick((): void => { this.firePick(course); })
               }, (course: CourseEntity) => `pick-${course.id}`)
             }
               .width('100%')
           }
-            .height(280)
-            .margin({ top: 12 })
+            .align(Alignment.TopStart)
+            .constraintSize({ maxHeight: 360 })
         }
-          .width('100%')
-          .borderRadius({ topLeft: 24, topRight: 24 })
-          .backgroundColor(colors(this.isDark).surface)
-          .padding({ left: 16, right: 16, top: 16, bottom: 32 })
+          .width('84%')
+          .borderRadius(SleepyShapes.extraLarge)
+          .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+          .padding(24)
+          .hitTestBehavior(HitTestMode.Transparent)
       }
     }
       .width('100%')
       .height('100%')
-      .backgroundColor('#40000000')
   }
 }

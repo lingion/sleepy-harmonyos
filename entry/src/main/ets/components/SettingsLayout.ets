@@ -11,10 +11,13 @@
  *
  * 平台差异(必须说清):
  *   1. Android 版每个 composable 都有 `SettingsLayout.isGlasmioSettings` 分支:
- *      LiquidGlass 走 Glasmio 官方组件(GlasmioGroupedList / GlasmioSectionTitle /
- *      SfIcon / LocalGlassColors / LocalGlasmioShapes / LocalGlasmioSpacing)。
- *      HarmonyOS 侧全项目无液态玻璃底板实现(grep backdropBlur / backgroundBlurStyle
- *      零命中), 因此本文件只翻译 Material 分支, Glasmio 分支整体省略。
+ *      LocalUiStyle == LiquidGlass 且 GlassHost 在场(Theme.kt:626 全应用包 GlassHost,
+ *      故等价 uiStyle == LiquidGlass)。HarmonyOS 侧以 dockTheme == liquid_glass 为同口径
+ *      开关(@StorageProp STORAGE_KEY_DOCK_THEME, 初值 = readPref(ui_style, readPref(dock_theme)),
+ *      与 AppPrefs.getUiStyle 的 KEY_UI_STYLE → KEY_DOCK_THEME 回退链一致)。
+ *      分支内的 Glasmio 官方组件(GlasmioGroupedList / SfIcon / LocalGlassColors)无
+ *      HarmonyOS 对应物, 用既有 Material 容器承载分支的结构与几何差异
+ *      (行集/脚注位置/分隔线口径/26 圆角), 不发明玻璃底板。
  *   2. Android 的 groupShape() 在 Material 分支取 SleepyTheme.shapes.large = 16dp;
  *      groupRadius = 26.dp 这个 token 在 Android 全仓没有任何引用(26 只出现在
  *      LiquidGlass 分支的 FlClashGlassShape(26f))。因此 HarmonyOS 侧分组容器圆角
@@ -39,6 +42,7 @@ import {
   STORAGE_KEY_THEME
 } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 
 // ═══════════════════════════════════════════════════════════════
 // SettingsAlpha — Android SleepyTheme.Alpha 的 HarmonyOS 落点
@@ -127,7 +131,8 @@ export class SettingsLayout {
 
   /**
    * 分组容器圆角 — Android groupShape() Material 分支 = SleepyTheme.shapes.large = 16。
-   * LiquidGlass 分支的 FlClashGlassShape(26f) 无 HarmonyOS 对应物, 不翻译。
+   * LiquidGlass 分支的 FlClashGlassShape(26f) 数值经 liquidGlassGroupShapeRadius() 导出,
+   * 消费点按 dockTheme 二选一(与 MinePage/BackupPage 既有分支同口径)。
    */
   static groupShapeRadius(): number {
     return SleepyShapes.large;
@@ -172,6 +177,11 @@ export class SettingsLayout {
   static enabledAlpha(enabled: boolean): number {
     return enabled ? 1 : SettingsAlpha.dragDim;
   }
+
+  /** Glasmio 三级内容色 — SettingsGlassColors.tertiaryContent = onSurfaceVariant.copy(alpha=.72f) */
+  static tertiaryContentColor(isDark: boolean): string {
+    return withAlpha(colors(isDark).onSurfaceVariant, 0.72);
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -183,6 +193,58 @@ function settingsEmptyBuilder(): void {
 
 @Builder
 function settingsEmptyRowScopeBuilder(): void {
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SettingsRowGlassTrailing — SettingsListRow Glasmio 委托的组合行尾
+// Android SettingsLayout.kt:359-381 (Glasmio 分支 trailing):
+//   Row(spacedBy 16, CenterVertically) {
+//     detail? → Text(itemStyle, secondaryContentColor);
+//     trailing?.invoke();
+//     showDisclosure → Box(w8, heightIn min22, Center){
+//       SfIcon chevron.forward requiredSize22 tint tertiaryContent } }
+// ArkTS @Builder 方法参数无法收含 this 的 lambda, 用 @Component + @BuilderParam 承载。
+// ═══════════════════════════════════════════════════════════════
+@Component
+struct SettingsRowGlassTrailing {
+  detail: ResourceStr = '';
+  @BuilderParam trailing: () => void = settingsEmptyRowScopeBuilder;
+  hasTrailing: boolean = false;
+  showDisclosure: boolean = false;
+
+  @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
+  @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+
+  private hasDetail(): boolean {
+    return this.detail !== '' && this.detail !== undefined && this.detail !== null;
+  }
+
+  build() {
+    Row({ space: 16 }) {
+      if (this.hasDetail()) {
+        // Glasmio detail = itemStyle (Material 分支才是 descriptionStyle)
+        Text(this.detail)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
+          .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+      }
+      if (this.hasTrailing) {
+        this.trailing()
+      }
+      if (this.showDisclosure) {
+        Row() {
+          Image($r('app.media.ic_chevron_right'))
+            .width(22).height(22)
+            .fillColor(SettingsLayout.tertiaryContentColor(this.isDark))
+        }
+        .width(8)
+        .constraintSize({ minHeight: 22 })
+        .justifyContent(FlexAlign.Center)
+      }
+    }
+    .alignItems(VerticalAlign.Center)
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -198,13 +260,17 @@ export struct SettingsGroupedList {
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  /** Android groupShape(): Glasmio → LocalGlasmioShapes.medium=26 (GlasmioGroupedList 内固定 26), Material → large 16 */
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
+  @Provide({allowOverride: 'settingsMaterialOptionRowInset'}) materialOptionRowInset: number = SettingsLayout.cardInset;
 
   build() {
     Column() {
       this.content()
     }
     .width('100%')
-    .borderRadius(SettingsLayout.groupShapeRadius())
+    .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS
+      ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
     .backgroundColor(SettingsLayout.groupColor(this.isDark))
     .clip(true)
   }
@@ -258,9 +324,13 @@ export struct SettingsGlassBackplate {
 
 // ═══════════════════════════════════════════════════════════════
 // SettingsSectionTitle — 分区标题
-// Android 非 Glasmio 分支直接委托 SectionHeader(title)。
+// Android (SettingsLayout.kt:258-285):
+//   Glasmio → GlasmioSectionTitle: Box(fillMaxWidth.height(39).padding(h16).padding(bottom 9),
+//     BottomStart) { Text(body.copy(fontWeight 590), secondaryContent) }
+//     (IosLists.kt:241 字节码实证: height 39 / h16 / bottom 9 / FontWeight(590));
+//   Material → Box(padding h cardInset, bottom headerGap) { SectionHeader(title) }。
 // 本文件不 import SettingsCards (避免循环依赖), 故在此内联同一套排版:
-// title = headingStyle + onBackground; 无副标题。
+// Material title = headingStyle + onBackground; 无副标题。
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsSectionTitle {
@@ -268,24 +338,48 @@ export struct SettingsSectionTitle {
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   build() {
-    Column() {
-      Text(this.title)
-        .fontSize(SettingsLayout.headingStyle.fontSize)
-        .lineHeight(SettingsLayout.headingStyle.lineHeight)
-        .fontWeight(SettingsLayout.headingStyle.fontWeight)
-        .fontColor(colors(this.isDark).onBackground)
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      // GlasmioSectionTitle — IosTypography.body = MaterialTheme.typography.bodyLarge (16/24),
+      // fontWeight 590, secondaryContent = onSurfaceVariant (SettingsGlassColors)
+      Column() {
+        Text(this.title)
+          .fontSize(SleepyTypography.bodyLarge.fontSize)
+          .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+          .fontWeight(590)
+          .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+      }
+      .width('100%')
+      .height(39)
+      .padding({ left: 16, right: 16 })
+      .padding({ bottom: 9 })
+      .justifyContent(FlexAlign.End)
+      .alignItems(HorizontalAlign.Start)
+    } else {
+      Column() {
+        Text(this.title)
+          .fontSize(SettingsLayout.headingStyle.fontSize)
+          .lineHeight(SettingsLayout.headingStyle.lineHeight)
+          .fontWeight(SettingsLayout.headingStyle.fontWeight)
+          .fontColor(colors(this.isDark).onBackground)
+      }
+      .width('100%')
+      .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset })
+      .padding({ bottom: SettingsLayout.headerGap })
+      .alignItems(HorizontalAlign.Start)
     }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
   }
 }
 
 // ═══════════════════════════════════════════════════════════════
 // SettingsFooter — 分组下方的说明脚注
-// Android Material 分支: Text(padding(horizontal = 16.dp, vertical = 8.dp)),
-// style = descriptionStyle, color = secondaryContentColor
+// Android (SettingsLayout.kt:287-311):
+//   Glasmio + alreadyInset → Text(padding top8 bottom6, footnote 12/16, secondaryContent);
+//   Glasmio 非 inset → GlasmioGroupedTableFooter: padding(start16, top8, end16, bottom6),
+//     body.copy(fontSize 13, lineHeight 18) (IosLists.kt:257 字节码实证);
+//   Material → Text(padding h16 v8), descriptionStyle, secondaryContentColor。
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsFooter {
@@ -293,15 +387,35 @@ export struct SettingsFooter {
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
+  @Consume('settingsRowsAlreadyInset') rowsAlreadyInset: boolean;
 
   build() {
-    Text(this.text)
-      .width('100%')
-      .padding({ left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, top: SettingsLayout.headerGap, bottom: SettingsLayout.headerGap })
-      .fontSize(SettingsLayout.descriptionStyle.fontSize)
-      .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
-      .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
-      .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      if (this.rowsAlreadyInset) {
+        Text(this.text)
+          .width('100%')
+          .padding({ top: 8, bottom: 6 })
+          .fontSize(SleepyTypography.bodySmall.fontSize)
+          .lineHeight(SleepyTypography.bodySmall.lineHeight)
+          .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+      } else {
+        Text(this.text)
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 8, bottom: 6 })
+          .fontSize(13)
+          .lineHeight(18)
+          .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+      }
+    } else {
+      Text(this.text)
+        .width('100%')
+        .padding({ left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, top: SettingsLayout.headerGap, bottom: SettingsLayout.headerGap })
+        .fontSize(SettingsLayout.descriptionStyle.fontSize)
+        .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+        .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
+        .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+    }
   }
 }
 
@@ -323,6 +437,9 @@ export struct SettingsGroupedContent {
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @Provide({allowOverride: 'settingsMaterialOptionRowInset'}) materialOptionRowInset: number = 0;
+  /** Android LocalSettingsRowsAlreadyInset provides true — 行/脚注不再自带水平内缩 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = true;
 
   build() {
     Column({ space: this.verticalSpace }) {
@@ -399,6 +516,7 @@ export struct SettingsListRow {
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   /** 箭头是否渲染 — showDisclosure 显式值优先, 否则按 Android 默认规则 */
   private disclosureVisible(): boolean {
@@ -419,8 +537,43 @@ export struct SettingsListRow {
     return this.detail !== '' && this.detail !== undefined && this.detail !== null;
   }
 
+  /** Glasmio trailing 条件 — kt:359 detail 非空 || trailing != null || showDisclosure */
+  private glassTrailingVisible(): boolean {
+    return this.hasDetail() || this.hasTrailing || this.disclosureVisible();
+  }
+
+  @Builder
+  GlassTrailing() {
+    SettingsRowGlassTrailing({
+      detail: this.detail,
+      hasTrailing: this.hasTrailing,
+      trailing: this.hasTrailing ? this.trailing : settingsEmptyRowScopeBuilder,
+      showDisclosure: this.disclosureVisible()
+    });
+  }
+
   build() {
-    Column() {
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      // Android kt:350-390 — Glasmio 整体委托 SettingsPreferenceEntry。
+      // 不传 titleFontWeight / verticalPadding (Glasmio 行高由 Entry 的 minH+v12/8 决定)。
+      SettingsPreferenceEntry({
+        title: this.title,
+        description: this.subtitle,
+        hasLeading: this.hasLeading,
+        leading: this.hasLeading ? this.leading : settingsEmptyBuilder,
+        hasTrailing: this.glassTrailingVisible(),
+        trailing: (): void => { this.GlassTrailing(); },
+        hasOnClick: this.hasOnClick,
+        onActivated: this.onActivated,
+        isInteractive: this.isInteractive,
+        showTopSeparator: this.showTopSeparator,
+        titleColor: this.titleColor,
+        interactionRole: this.interactionRole,
+        toggleableState: this.toggleableState,
+        hasLeadingInset: this.hasLeadingInset
+      })
+    } else {
+      Column() {
       // 顶部分隔线 — Android HorizontalDivider(padding(horizontal = dividerInset))
       if (this.showTopSeparator) {
         Row()
@@ -494,16 +647,22 @@ export struct SettingsListRow {
         }
         this.onActivated();
       })
+      }
+      .width('100%')
     }
-    .width('100%')
   }
 }
 
 // ═══════════════════════════════════════════════════════════════
 // SettingsPreferenceEntry — 内容感知的设置行
 //
-// Android Material 分支 = SettingsListRow(...) + content?.invoke()。
-// LiquidGlass 分支的 minimumHeight(68/52) 与 glasmioGroupedListSeparator 属玻璃专属, 不翻译。
+// Android Material 分支 = SettingsListRow(...) + content?.invoke();
+// Glasmio 分支 (SettingsLayout.kt:452-530) = 外壳 Row(padding h alreadyInset?0:16) {
+//   leading Box(alpha, padding h4)+Spacer12;
+//   内层 Row(weight1, heightIn min = hasDescription||content ? 68 : 52,
+//     glasmioGroupedListSeparator(visible=showTopSeparator), alpha, padding v 12/8) {
+//     Column(weight1, spacedBy descriptionGap){ title(itemStyle); description; content };
+//     trailing → Spacer12 + trailing } }。
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsPreferenceEntry {
@@ -521,7 +680,6 @@ export struct SettingsPreferenceEntry {
   hasOnClick: boolean = false;
   isInteractive: boolean = true;
   showTopSeparator: boolean = true;
-  showDisclosure: number = -1;
   titleColor: string = '';
   interactionRole: AccessibilityRoleType = AccessibilityRoleType.BUTTON;
   toggleableState: number = 0;
@@ -529,31 +687,112 @@ export struct SettingsPreferenceEntry {
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
+  /** Android LocalSettingsRowsAlreadyInset — SettingsGroupedContent provides true */
+  @Consume('settingsRowsAlreadyInset') rowsAlreadyInset: boolean;
+
+  private hasDescription(): boolean {
+    return this.description !== '' && this.description !== undefined && this.description !== null;
+  }
+
+  /** Glasmio minimumHeight = (hasDescription || content != null) ? 68 : 52 (kt:471) */
+  private glassMinHeight(): number {
+    return (this.hasDescription() || this.hasContent) ? 68 : SettingsLayout.minRowHeight;
+  }
+
+  /** Glasmio 内层行垂直内边距 = (content != null || hasDescription) ? 12 : 8 (kt:494) */
+  private glassVerticalPadding(): number {
+    return (this.hasDescription() || this.hasContent) ? 12 : 8;
+  }
+
+  /** 水平内缩 — Glasmio alreadyInset ? 0 : 16 (kt:482) */
+  private glassHorizontalInset(): number {
+    return (this.hasLeadingInset || this.rowsAlreadyInset) ? 0 : SettingsLayout.cardInset;
+  }
 
   build() {
-    Column() {
-      SettingsListRow({
-        title: this.title,
-        subtitle: this.description,
-        hasLeading: this.hasLeading,
-        leading: this.hasLeading ? this.leading : settingsEmptyBuilder,
-        hasTrailing: this.hasTrailing,
-        trailing: this.hasTrailing ? this.trailing : settingsEmptyRowScopeBuilder,
-        onActivated: this.onActivated,
-        hasOnClick: this.hasOnClick,
-        isInteractive: this.isInteractive,
-        showTopSeparator: this.showTopSeparator,
-        showDisclosure: this.showDisclosure,
-        titleColor: this.titleColor,
-        interactionRole: this.interactionRole,
-        toggleableState: this.toggleableState,
-        hasLeadingInset: this.hasLeadingInset
-      })
-      if (this.hasContent) {
-        this.content()
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      Row() {
+        if (this.hasLeading) {
+          // Android Box(alpha, padding h4){leading} + Spacer(12) (kt:485-488)
+          Row() {
+            this.leading()
+          }
+          .padding({ left: 4, right: 4 })
+          .opacity(this.isInteractive ? 1 : 0.5)
+          Blank().width(12)
+        }
+        Row() {
+          Column({ space: SettingsLayout.descriptionGap }) {
+            Text(this.title)
+              .fontSize(SettingsLayout.itemStyle.fontSize)
+              .lineHeight(SettingsLayout.itemStyle.lineHeight)
+              .fontWeight(SettingsLayout.itemStyle.fontWeight)
+              .fontColor(this.titleColor !== '' ? this.titleColor : SettingsLayout.itemColor(this.isDark))
+            if (this.hasDescription()) {
+              Text(this.description)
+                .fontSize(SettingsLayout.descriptionStyle.fontSize)
+                .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+                .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
+                .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+            }
+            if (this.hasContent) {
+              this.content()
+            }
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+
+          if (this.hasTrailing) {
+            Blank().width(12)
+            this.trailing()
+          }
+        }
+        .layoutWeight(1)
+        .constraintSize({ minHeight: this.glassMinHeight() })
+        .padding({ top: this.glassVerticalPadding(), bottom: this.glassVerticalPadding() })
+        .opacity(this.isInteractive ? 1 : 0.5)
+        .alignItems(VerticalAlign.Center)
+        // glasmioGroupedListSeparator — 行内顶边 hairline (Glasmio 原生 separator 语义位)
+        .border(this.showTopSeparator
+          ? { width: { top: SettingsLayout.dividerThickness }, color: { top: SettingsLayout.separatorColor(this.isDark) } }
+          : { width: 0 })
       }
+      .width('100%')
+      .padding({ left: this.glassHorizontalInset(), right: this.glassHorizontalInset() })
+      .alignItems(VerticalAlign.Center)
+      .accessibilityChecked(this.toggleableState === 2)
+      .accessibilityRole(this.interactionRole)
+      .onClick(() => {
+        if (!this.isInteractive || !this.hasOnClick || this.onActivated === undefined) {
+          return;
+        }
+        this.onActivated();
+      })
+    } else {
+      Column() {
+        SettingsListRow({
+          title: this.title,
+          subtitle: this.description,
+          hasLeading: this.hasLeading,
+          leading: this.hasLeading ? this.leading : settingsEmptyBuilder,
+          hasTrailing: this.hasTrailing,
+          trailing: this.hasTrailing ? this.trailing : settingsEmptyRowScopeBuilder,
+          onActivated: this.onActivated,
+          hasOnClick: this.hasOnClick,
+          isInteractive: this.isInteractive,
+          showTopSeparator: this.showTopSeparator,
+          titleColor: this.titleColor,
+          interactionRole: this.interactionRole,
+          toggleableState: this.toggleableState,
+          hasLeadingInset: this.hasLeadingInset
+        })
+        if (this.hasContent) {
+          this.content()
+        }
+      }
+      .width('100%')
     }
-    .width('100%')
   }
 }
 

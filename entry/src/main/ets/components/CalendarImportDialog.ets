@@ -44,8 +44,16 @@
 
 import { common } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
-import { colors } from '../theme/Theme';
+import { colors, SleepyShapes } from '../theme/Theme';
 import { DialogActionButtons } from './DialogActionButtons';
+import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
+import {
+  dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+  dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
+  dialogShellBackground, dialogShellBlur
+} from './GlassDialogShell';
+import { withAlpha } from '../utils/HolidayGrey';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
@@ -99,6 +107,54 @@ const SELECT_OPTION_FONT: Font = { size: 14 };
 /** 下拉选中项字体 */
 const SELECT_SELECTED_FONT: Font = { size: 14, weight: FontWeight.Medium };
 
+/**
+ * glass 动作槽单键 — NativeGlassAlertActionButton (GlassOverlayContent.kt:331-377):
+ * min48 胶囊 CircleShape(r24) + actionColor@0.12 底 + actionColor 字 17/21 Medium +
+ * h12v8 contentPadding; destructive → error, 否则 primary。
+ * kt GlassButton/GlassTextButton 在 LocalGlassAlertAction=true (GlassAlertActionScope /
+ * 壳 confirm/dismiss 槽) 时全部收敛到这一形态 (GlassButtons.kt:249-256/:345-352)。
+ */
+/** 范围单选行参数 — ArkTS 显式 interface */
+interface RangeRowParams {
+  label: string;
+  selected: boolean;
+}
+
+/** 开关行参数 — ArkTS 显式 interface */
+interface CalendarToggleRowParams {
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}
+
+@Component
+struct CalendarGlassAction {
+  @Prop label: string = '';
+  @Prop actionColor: string = '';
+  @Prop btnEnabled: boolean = true;
+  onTap?: () => void;
+
+  build() {
+    Button() {
+      Text(this.label)
+        .fontSize(17)
+        .lineHeight(21)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.actionColor)
+    }
+    .constraintSize({ minHeight: 48 })
+      .backgroundColor(withAlpha(this.actionColor, 0.12))
+      .borderRadius(24)
+      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+      .enabled(this.btnEnabled)
+      .onClick((): void => {
+        if (this.onTap) {
+          this.onTap();
+        }
+      })
+  }
+}
+
 @Component
 export struct CalendarImportDialog {
   /** 目标课表 */
@@ -109,6 +165,8 @@ export struct CalendarImportDialog {
   @Prop isDark: boolean = false;
   /** 关闭回调 */
   onDismiss?: () => void;
+  /** 弹窗壳双分支 — kt:72 nativeActions = uiStyle==LiquidGlass && GlassHost 恒在场 */
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   // ─── 状态 ──────────────────────────────────────────────
   /** 可写日历列表 */
@@ -400,7 +458,7 @@ export struct CalendarImportDialog {
         async (recordId: number): Promise<void> => {
           await repo.deleteCalendarImportRecord(recordId);
         });
-      this.deleteResult = getContext(this).resourceManager.getStringSync($r('app.string.calendar_delete_result', outcome.deleted, outcome.skippedEdited, outcome.missing));
+      this.deleteResult = getContext(this).resourceManager.getStringSync($r('app.string.calendar_delete_result').id, outcome.deleted, outcome.skippedEdited, outcome.missing);
       await this.refreshManagedCount();
     } catch (e) {
       console.error('CalendarImportDialog: delete failed', e);
@@ -429,9 +487,9 @@ export struct CalendarImportDialog {
 
   /** 结果摘要 — 对齐 Android calendar_result_summary */
   private resultSummary(outcome: CalendarImportResult): string {
-    return getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_1', outcome.inserted, outcome.updated, outcome.unchanged)) +
-      getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_2', outcome.skippedEdited, outcome.skippedInvalidTime)) +
-      getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_3', outcome.alarmFallback, outcome.errors));
+    return getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_1').id, outcome.inserted, outcome.updated, outcome.unchanged) +
+      getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_2').id, outcome.skippedEdited, outcome.skippedInvalidTime) +
+      getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_3').id, outcome.alarmFallback, outcome.errors);
   }
 
   private dismiss(): void {
@@ -440,79 +498,92 @@ export struct CalendarImportDialog {
     }
   }
 
+  private glass(): boolean {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS;
+  }
+
   // ─── UI ────────────────────────────────────────────────
 
   @Builder
-  RangeRow(label: string, selected: boolean) {
+  RangeRow($$: RangeRowParams) {
     Row() {
-      Radio({ value: label, group: 'calendar_range' })
-        .checked(selected)
+      Radio({ value: $$.label, group: 'calendar_range' })
+        .checked($$.selected)
         .onChange((checked: boolean): void => {
           if (checked) {
             const picked: CalendarImportRange | undefined = RANGE_OPTIONS.find(
-              (r: CalendarImportRange): boolean => calendarRangeLabel(r) === label);
+              (r: CalendarImportRange): boolean => calendarRangeLabel(r) === $$.label);
             if (picked !== undefined) this.selectRange(picked);
           }
         })
         .width(22).height(22);
 
-      Text(label)
-        .fontSize(14)
+      Text($$.label)
+        .fontSize(16)
         .fontColor(colors(this.isDark).onSurface)
-        .margin({ left: 8 })
-        .layoutWeight(1)
-        .onClick((): void => {
-          const picked: CalendarImportRange | undefined = RANGE_OPTIONS.find(
-            (r: CalendarImportRange): boolean => calendarRangeLabel(r) === label);
-          if (picked !== undefined) this.selectRange(picked);
-        });
+        .layoutWeight(1);
     }
     .width('100%')
-    .padding({ top: 4, bottom: 4 });
+    .constraintSize({ minHeight: 48 })
+    .alignItems(VerticalAlign.Center)
+    .onClick((): void => {
+      const picked: CalendarImportRange | undefined = RANGE_OPTIONS.find(
+        (r: CalendarImportRange): boolean => calendarRangeLabel(r) === $$.label);
+      if (picked !== undefined) this.selectRange(picked);
+    });
   }
 
   @Builder
-  ToggleRow(label: string, checked: boolean, onChange: (value: boolean) => void) {
+  ToggleRow($$: CalendarToggleRowParams) {
     Row() {
-      Text(label)
+      Text($$.label)
         .fontSize(14)
         .fontColor(colors(this.isDark).onSurface)
         .layoutWeight(1);
-      Toggle({ type: ToggleType.Switch, isOn: checked })
+      Toggle({ type: ToggleType.Switch, isOn: $$.checked })
         .selectedColor(colors(this.isDark).primary)
         .width(46).height(26)
-        .onChange((value: boolean): void => { onChange(value); });
+        .onChange((value: boolean): void => { $$.onChange(value); });
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)
     .padding({ top: 8, bottom: 8 });
   }
 
+  /** Android TextField: fillMaxWidth + label + suffix(reminder_before_minutes_unit) +
+   *  fieldShape + fieldColors, 无 border; 数字过滤 take(3) 在 onChange 调用方 */
   @Builder
   MinutesField(label: string, value: string, onChange: (value: string) => void) {
     Column() {
-      TextInput({ text: value, placeholder: label })
-        .type(InputType.Number)
-        .fontSize(15)
-        .fontColor(colors(this.isDark).onSurface)
-        .placeholderColor(colors(this.isDark).onSurfaceVariant)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .borderRadius(12)
-        .border({ width: 1, color: colors(this.isDark).outlineVariant })
-        .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-        .width('100%')
-        .maxLength(MINUTES_INPUT_MAX_LEN)
-        .onChange((newValue: string): void => { onChange(newValue); });
-
-      Text(getContext(this).resourceManager.getStringSync($r('app.string.unit_minutes')))
+      Text(label)
         .fontSize(12)
         .fontColor(colors(this.isDark).onSurfaceVariant)
         .width('100%')
-        .textAlign(TextAlign.End)
-        .margin({ top: 2 });
+        .margin({ left: 16, bottom: 4 });
+      Row() {
+        TextInput({ text: value })
+          .type(InputType.Number)
+          .fontSize(16)
+          .fontColor(colors(this.isDark).onSurface)
+          .backgroundColor(Color.Transparent)
+          .padding({ left: 0, right: 4, top: 0, bottom: 0 })
+          .layoutWeight(1)
+          .maxLines(1)
+          .maxLength(MINUTES_INPUT_MAX_LEN)
+          .onChange((newValue: string): void => { onChange(newValue); });
+        Text($r('app.string.reminder_before_minutes_unit'))
+          .fontSize(16)
+          .fontColor(colors(this.isDark).onSurfaceVariant);
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: 16, right: 16 });
     }
     .width('100%')
-    .margin({ top: 6 });
+    .constraintSize({ minHeight: 56 })
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+    .borderRadius(SleepyShapes.medium);
   }
 
   @Builder
@@ -521,13 +592,60 @@ export struct CalendarImportDialog {
       // 遮罩 — 点击空白等同「取消」
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#00000040')
+        .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
         .onClick((): void => { this.dismiss(); });
 
+      if (this.glass()) {
+        // glass 壳 = GlassAlertDialog + NativeGlassAlertContent (GlassOverlayContent.kt:168-216):
+        // 宽 max320 / r34 / h30 v22-4 / scrim 0.2|0.48; 标题 caller SemiBold 覆盖保留 (kt:126),
+        // 字号走 glass 17/21; 主 actions 在壳底 confirm 槽 (kt:357), text 区不渲染 actions/Spacer4。
+        Column() {
+          Column() {
+            Text($r('app.string.calendar_import_title'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Scroll() {
+              Column({ space: 10 }) {
+                this.MainTextContent();
+              }
+              .width('100%')
+              .alignItems(HorizontalAlign.Start);
+            }
+            .align(Alignment.TopStart)
+            .constraintSize({ maxHeight: 560 })
+            .layoutWeight(1)
+            .scrollBar(BarState.Off);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          // confirm 槽 — kt:357 confirmButton = { if (nativeActions) actions() };
+          // DialogActionButtons 自带 glass 分支与 inset16, 外面不再包 padding
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+            onConfirm: (): void => { this.dismiss(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.dismiss(); },
+            isDark: this.isDark
+          })
+            .width('100%');
+        }
+        .width('100%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true), maxHeight: 640 })
+        .borderRadius(dialogShellRadius(true))
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
       Column() {
         // 标题
         Text($r('app.string.calendar_import_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
+          .fontSize(24)
           .fontColor(colors(this.isDark).onSurface)
           .width('100%')
           .padding({ top: 20, left: 20, right: 20 });
@@ -535,6 +653,40 @@ export struct CalendarImportDialog {
         // 内容区
         Scroll() {
           Column({ space: 10 }) {
+            this.MainTextContent();
+          }
+          .width('100%')
+          .padding({ left: 20, right: 20, top: 12, bottom: 12 });
+        }
+        .align(Alignment.TopStart)
+        .constraintSize({ maxHeight: 560 })
+        .layoutWeight(1)
+        .scrollBar(BarState.Off);
+
+        Blank().height(4);
+        // 底部按钮 — Android actions() = DialogActionButtons(ok/cancel), 两键都关弹窗
+        DialogActionButtons({
+          confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+          onConfirm: (): void => { this.dismiss(); },
+          dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+          onDismiss: (): void => { this.dismiss(); },
+          isDark: this.isDark
+        })
+        .padding({ left: 20, right: 20, top: 8, bottom: 20 });
+      }
+      .width('86%')
+      .constraintSize({ maxHeight: 640 })
+      .borderRadius(28)
+      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+      .shadow({ radius: 16, color: '#00000020' });
+      }
+    }
+    .width('100%').height('100%');
+  }
+
+  /** 主弹窗 text 内容 — kt:128-350 滚动列 (两分支共用; classic 尾部 Spacer4+actions 由壳分支补) */
+  @Builder
+  MainTextContent() {
             if (this.permissionDenied) {
               Text($r('app.string.calendar_permission_denied'))
                 .fontSize(14)
@@ -548,64 +700,71 @@ export struct CalendarImportDialog {
                 .fontSize(14)
                 .fontColor(colors(this.isDark).onSurface)
                 .width('100%')
-                .padding(12)
-                .borderRadius(14)
+                .padding(16)
+                .borderRadius(16)
                 .backgroundColor(colors(this.isDark).surfaceContainer);
             } else {
-              // 目标日历
-              Text($r('app.string.calendar_target_label'))
-                .fontSize(12)
-                .fontColor(colors(this.isDark).onSurfaceVariant)
-                .width('100%');
+              // 目标日历 — Android SingleChoiceDropdown(Material): title titleSmall14 +
+              // spacedBy8 + FilledTonalButton min56 secondaryContainer + titleMedium16 label +
+              // trailing icon24 gap8 (ButtonDefaults Medium 档字节码实测)
+              Column({ space: 8 }) {
+                Text($r('app.string.calendar_target_label'))
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(colors(this.isDark).onSurface)
+                  .width('100%');
 
-              Select(this.calendarOptions())
-                .selected(this.selectedCalendarIndex())
-                .value(this.selectedCalendarLabel())
-                .optionFont(SELECT_OPTION_FONT)
-                .selectedOptionFont(SELECT_SELECTED_FONT)
-                .fontColor(colors(this.isDark).onSurface)
-                .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-                .borderRadius(14)
-                .border({ width: 1, color: colors(this.isDark).outlineVariant })
-                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                .width('100%')
-                .onSelect((index: number, value: string): void => {
-                  const picked: SystemCalendarInfo | undefined = this.calendars[index];
-                  if (picked !== undefined) this.selectCalendar(picked);
-                });
+                Select(this.calendarOptions())
+                  .selected(this.selectedCalendarIndex())
+                  .value(this.selectedCalendarLabel())
+                  .optionFont(SELECT_OPTION_FONT)
+                  .selectedOptionFont(SELECT_SELECTED_FONT)
+                  .font({ size: 16, weight: FontWeight.Medium })
+                  .fontColor(colors(this.isDark).onSecondaryContainer)
+                  .selectedOptionFont({ size: 16, weight: FontWeight.Medium })
+                  .selectedOptionBgColor(colors(this.isDark).secondaryContainer)
+                  .backgroundColor(colors(this.isDark).secondaryContainer)
+                  .borderRadius(16)
+                  .padding({ left: 24, right: 24, top: 16, bottom: 16 })
+                  .constraintSize({ minHeight: 56 })
+                  .width('100%')
+                  .onSelect((index: number, value: string): void => {
+                    const picked: SystemCalendarInfo | undefined = this.calendars[index];
+                    if (picked !== undefined) this.selectCalendar(picked);
+                  });
+              }
+              .width('100%');
 
               Text($r('app.string.calendar_choose_target'))
                 .fontSize(12)
                 .fontColor(colors(this.isDark).onSurfaceVariant)
                 .width('100%');
 
-              // 导入范围
-              Column() {
+              // 导入范围 — Surface(surfaceContainer, shapes.large16) + padding12 + spacedBy4
+              Column({ space: 4 }) {
                 Text($r('app.string.calendar_range_label'))
-                  .fontSize(13)
-                  .fontWeight(FontWeight.Medium)
+                  .fontSize(14)
                   .fontColor(colors(this.isDark).onSurface)
-                  .width('100%')
-                  .margin({ bottom: 4 });
-                this.RangeRow(getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_week')), this.range === CalendarImportRange.NEXT_WEEK);
-                this.RangeRow(getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_month')), this.range === CalendarImportRange.NEXT_MONTH);
-                this.RangeRow(getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_semester')), this.range === CalendarImportRange.SEMESTER);
+                  .width('100%');
+                this.RangeRow({ label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_week')), selected: this.range === CalendarImportRange.NEXT_WEEK });
+                this.RangeRow({ label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_month')), selected: this.range === CalendarImportRange.NEXT_MONTH });
+                this.RangeRow({ label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_semester')), selected: this.range === CalendarImportRange.SEMESTER });
               }
               .width('100%')
               .padding(12)
-              .borderRadius(14)
+              .borderRadius(16)
               .backgroundColor(colors(this.isDark).surfaceContainer);
 
               // 调课映射开关 — 对齐 Android CalendarImportDialog.kt:196-205
               // (有映射才显示; 切换写偏好并作废预览)
               if (this.hasTransfers) {
-                this.ToggleRow(getContext(this).resourceManager.getStringSync($r('app.string.calendar_apply_transfers')), this.transfersEnabled,
-                  (value: boolean): void => { this.toggleTransfers(value); });
+                this.ToggleRow({ label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_apply_transfers')), checked: this.transfersEnabled,
+                  onChange: (value: boolean): void => { this.toggleTransfers(value); } });
               }
 
               // 普通提醒
-              this.ToggleRow(getContext(this).resourceManager.getStringSync($r('app.string.calendar_normal_reminder')), this.reminderEnabled,
-                (value: boolean): void => { this.toggleReminder(value); });
+              this.ToggleRow({ label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_normal_reminder')), checked: this.reminderEnabled,
+                onChange: (value: boolean): void => { this.toggleReminder(value); } });
 
               if (this.reminderEnabled) {
                 this.MinutesField(getContext(this).resourceManager.getStringSync($r('app.string.calendar_minutes_before')), this.reminderMinutes,
@@ -613,8 +772,8 @@ export struct CalendarImportDialog {
               }
 
               // 第 1 节闹钟
-              this.ToggleRow(getContext(this).resourceManager.getStringSync($r('app.string.calendar_first_period_alarm')), this.alarmEnabled,
-                (value: boolean): void => { this.toggleAlarm(value); });
+              this.ToggleRow({ label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_first_period_alarm')), checked: this.alarmEnabled,
+                onChange: (value: boolean): void => { this.toggleAlarm(value); } });
 
               if (this.alarmEnabled) {
                 Text($r('app.string.calendar_first_period_scope'))
@@ -631,27 +790,42 @@ export struct CalendarImportDialog {
                   .width('100%');
               }
 
-              // 生成预览
-              Button($r('app.string.calendar_preview_action'))
-                .fontSize(15)
-                .fontColor(colors(this.isDark).onPrimary)
-                .backgroundColor(this.selectedCalendarId >= 0 && !this.busy
-                  ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
-                .borderRadius(14)
-                .width('100%')
-                .enabled(this.selectedCalendarId >= 0 && !this.busy)
-                .onClick((): void => { this.generatePreview(); });
+              Blank().height(2);
+              // 生成预览 — kt:272-284 GlassAlertActionScope { Button }:
+              // glass = NativeGlassAlertActionButton (min48 胶囊 primary@0.12 + 17/21 Medium);
+              // classic = 裸 M3 Button min40 + shapes.large16 + labelLarge14 Medium
+              if (this.glass()) {
+                CalendarGlassAction({
+                  label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_preview_action')),
+                  actionColor: colors(this.isDark).primary,
+                  btnEnabled: this.selectedCalendarId >= 0 && !this.busy,
+                  onTap: (): void => { this.generatePreview(); }
+                })
+                  .width('100%');
+              } else {
+                Button($r('app.string.calendar_preview_action'))
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(colors(this.isDark).onPrimary)
+                  .backgroundColor(this.selectedCalendarId >= 0 && !this.busy
+                    ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
+                  .borderRadius(16)
+                  .constraintSize({ minHeight: 40 })
+                  .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+                  .enabled(this.selectedCalendarId >= 0 && !this.busy)
+                  .onClick((): void => { this.generatePreview(); });
+              }
 
               // 预览结果
               if (this.preview !== null) {
                 Column({ space: 5 }) {
-                  Text($r('app.string.calendar_preview_count', this.preview.rows.length))
+                  Text(getContext(this).resourceManager.getStringSync($r('app.string.calendar_preview_count').id, this.preview.rows.length))
                     .fontSize(14).fontWeight(FontWeight.Medium)
                     .fontColor(colors(this.isDark).onSurface)
                     .width('100%');
 
                   if (this.preview.skippedInvalidTime > 0) {
-                    Text($r('app.string.calendar_invalid_skipped', this.preview.skippedInvalidTime))
+                    Text(getContext(this).resourceManager.getStringSync($r('app.string.calendar_invalid_skipped').id, this.preview.skippedInvalidTime))
                       .fontSize(12)
                       .fontColor(colors(this.isDark).onSurfaceVariant)
                       .width('100%');
@@ -667,7 +841,7 @@ export struct CalendarImportDialog {
                     (row: CalendarImportPreviewRow, index: number): string => `${row.date}-${row.start}-${index}`);
 
                   if (this.preview.rows.length > PREVIEW_MAX_ROWS) {
-                    Text($r('app.string.calendar_more_rows', this.preview.rows.length - PREVIEW_MAX_ROWS))
+                    Text(getContext(this).resourceManager.getStringSync($r('app.string.calendar_more_rows').id, this.preview.rows.length - PREVIEW_MAX_ROWS))
                       .fontSize(12)
                       .fontColor(colors(this.isDark).onSurfaceVariant)
                       .width('100%');
@@ -678,19 +852,32 @@ export struct CalendarImportDialog {
                     .fontColor(colors(this.isDark).error)
                     .width('100%');
 
-                  Button($r('app.string.calendar_confirm_import'))
-                    .fontSize(15)
-                    .fontColor(colors(this.isDark).onPrimary)
-                    .backgroundColor(this.preview.rows.length > 0 && !this.busy
-                      ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
-                    .borderRadius(14)
-                    .width('100%')
-                    .enabled(this.preview.rows.length > 0 && !this.busy)
-                    .onClick((): void => { this.showFinalConfirm = true; });
+                  // 确认导入 — kt:304-306 GlassAlertActionScope { Button }, 同预览键双分支
+                  if (this.glass()) {
+                    CalendarGlassAction({
+                      label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_confirm_import')),
+                      actionColor: colors(this.isDark).primary,
+                      btnEnabled: this.preview.rows.length > 0 && !this.busy,
+                      onTap: (): void => { this.showFinalConfirm = true; }
+                    })
+                      .width('100%');
+                  } else {
+                    Button($r('app.string.calendar_confirm_import'))
+                      .fontSize(14)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(colors(this.isDark).onPrimary)
+                      .backgroundColor(this.preview.rows.length > 0 && !this.busy
+                        ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
+                      .borderRadius(16)
+                      .constraintSize({ minHeight: 40 })
+                      .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+                      .enabled(this.preview.rows.length > 0 && !this.busy)
+                      .onClick((): void => { this.showFinalConfirm = true; });
+                  }
                 }
                 .width('100%')
                 .padding(12)
-                .borderRadius(14)
+                .borderRadius(12)
                 .backgroundColor(colors(this.isDark).surfaceContainer);
               }
 
@@ -710,16 +897,29 @@ export struct CalendarImportDialog {
                   .width('100%');
               }
 
-              // 删除已导入课程
+              // 删除已导入课程 — kt:334-346: glass = NativeGlassAlertActionButton destructive(error);
+              // classic = TextButton error 文字无底
               if (this.managedCount > 0) {
-                Button(getContext(this).resourceManager.getStringSync($r('app.string.calendar_delete_managed', this.managedCount)))
-                  .fontSize(14)
-                  .fontColor(colors(this.isDark).error)
-                  .backgroundColor(Color.Transparent)
-                  .borderRadius(12)
-                  .width('100%')
-                  .enabled(!this.busy)
-                  .onClick((): void => { this.showDeleteConfirm = true; });
+                if (this.glass()) {
+                  CalendarGlassAction({
+                    label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_delete_managed').id, this.managedCount),
+                    actionColor: colors(this.isDark).error,
+                    btnEnabled: !this.busy,
+                    onTap: (): void => { this.showDeleteConfirm = true; }
+                  })
+                    .width('100%');
+                } else {
+                  Button(getContext(this).resourceManager.getStringSync($r('app.string.calendar_delete_managed').id, this.managedCount))
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(colors(this.isDark).error)
+                    .backgroundColor(Color.Transparent)
+                    .borderRadius(16)
+                    .constraintSize({ minHeight: 40 })
+                    .padding({ left: 12, right: 12 })
+                    .enabled(!this.busy)
+                    .onClick((): void => { this.showDeleteConfirm = true; });
+                }
               }
             }
 
@@ -729,42 +929,6 @@ export struct CalendarImportDialog {
                 .color(colors(this.isDark).primary)
                 .margin({ top: 4 });
             }
-          }
-          .width('100%')
-          .padding({ left: 20, right: 20, top: 12, bottom: 12 });
-        }
-        .constraintSize({ maxHeight: 520 })
-        .layoutWeight(1)
-        .scrollBar(BarState.Off);
-
-        // 底部按钮
-        Row({ space: 12 }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onSurface)
-            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-            .borderRadius(12)
-            .layoutWeight(1)
-            .onClick((): void => { this.dismiss(); });
-
-          Button($r('app.string.ok'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onPrimary)
-            .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(12)
-            .layoutWeight(1)
-            .onClick((): void => { this.dismiss(); });
-        }
-        .width('100%')
-        .padding({ left: 20, right: 20, top: 8, bottom: 20 });
-      }
-      .width('86%')
-      .constraintSize({ maxHeight: 640 })
-      .borderRadius(24)
-      .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-      .shadow({ radius: 16, color: '#00000020' });
-    }
-    .width('100%').height('100%');
   }
 
   @Builder
@@ -772,9 +936,60 @@ export struct CalendarImportDialog {
     Stack({ alignContent: Alignment.Center }) {
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#00000040')
+        .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
         .onClick((): void => { this.showFinalConfirm = false; });
 
+      if (this.glass()) {
+        // glass 壳 — kt:362-377 FinalConfirm: confirm=GlassTextButton(import), dismiss=GlassTextButton(cancel);
+        // LocalGlassAlertAction=true → 两键均 NativeGlassAlertActionButton 形态,
+        // NativeGlassAlertActionGroup equalCells: inset16 gap8 两键等宽横排。
+        Column() {
+          Column() {
+            Text($r('app.string.calendar_final_confirm_title'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Text(getContext(this).resourceManager.getStringSync($r('app.string.calendar_final_confirm_body').id, this.preview !== null ? this.preview.rows.length : 0))
+              .fontSize(dialogBodyFontSize(true))
+              .lineHeight(dialogBodyLineHeight(true))
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%');
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          Row({ space: 8 }) {
+            CalendarGlassAction({
+              label: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              actionColor: colors(this.isDark).primary,
+              onTap: (): void => { this.showFinalConfirm = false; }
+            })
+              .layoutWeight(1)
+            CalendarGlassAction({
+              label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_final_import_action')),
+              actionColor: colors(this.isDark).primary,
+              btnEnabled: !this.busy,
+              onTap: (): void => {
+                this.showFinalConfirm = false;
+                this.doImport();
+              }
+            })
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .padding(16);
+        }
+        .width('100%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .borderRadius(dialogShellRadius(true))
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
       Column() {
         Text($r('app.string.calendar_final_confirm_title'))
           .fontSize(17).fontWeight(FontWeight.Bold)
@@ -782,7 +997,7 @@ export struct CalendarImportDialog {
           .width('100%')
           .padding({ top: 20, left: 20, right: 20 });
 
-        Text(getContext(this).resourceManager.getStringSync($r('app.string.calendar_final_confirm_body', this.preview !== null ? this.preview.rows.length : 0)))
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.calendar_final_confirm_body').id, this.preview !== null ? this.preview.rows.length : 0))
           .fontSize(14)
           .fontColor(colors(this.isDark).onSurfaceVariant)
           .width('100%')
@@ -804,9 +1019,10 @@ export struct CalendarImportDialog {
         .padding({ left: 20, right: 20, top: 16, bottom: 20 })
       }
       .width('84%')
-      .borderRadius(24)
-      .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+      .borderRadius(28)
+      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#00000020' });
+      }
     }
     .width('100%').height('100%');
   }
@@ -816,9 +1032,59 @@ export struct CalendarImportDialog {
     Stack({ alignContent: Alignment.Center }) {
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#00000040')
+        .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
         .onClick((): void => { this.showDeleteConfirm = false; });
 
+      if (this.glass()) {
+        // glass 壳 — kt:382-410 DeleteConfirm: confirm=NativeGlassAlertActionButton destructive(error),
+        // dismiss=GlassTextButton(cancel) → 同形态 primary; equalCells inset16 gap8。
+        Column() {
+          Column() {
+            Text($r('app.string.calendar_delete_confirm_title'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Text($r('app.string.calendar_delete_confirm_body'))
+              .fontSize(dialogBodyFontSize(true))
+              .lineHeight(dialogBodyLineHeight(true))
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%');
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          Row({ space: 8 }) {
+            CalendarGlassAction({
+              label: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              actionColor: colors(this.isDark).primary,
+              onTap: (): void => { this.showDeleteConfirm = false; }
+            })
+              .layoutWeight(1)
+            CalendarGlassAction({
+              label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_delete_action')),
+              actionColor: colors(this.isDark).error,
+              btnEnabled: !this.busy,
+              onTap: (): void => {
+                this.showDeleteConfirm = false;
+                this.deleteManaged();
+              }
+            })
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .padding(16);
+        }
+        .width('100%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .borderRadius(dialogShellRadius(true))
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
       Column() {
         Text($r('app.string.calendar_delete_confirm_title'))
           .fontSize(17).fontWeight(FontWeight.Bold)
@@ -849,9 +1115,10 @@ export struct CalendarImportDialog {
         .padding({ left: 20, right: 20, top: 16, bottom: 20 })
       }
       .width('84%')
-      .borderRadius(24)
-      .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+      .borderRadius(28)
+      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#00000020' });
+      }
     }
     .width('100%').height('100%');
   }

@@ -3,7 +3,7 @@
  * 翻译自 ui/component/PillNavigationBar.kt:
  *   - 贴底 = kt:127-339 经典通栏分支 (鸿蒙端既有形态);
  *   - dock=true 走 kt:355-547 DockNavigationBar 经典悬浮分支 (nav_dock=true 时启用),
- *     几何常量 NavDockSpec.kt:107-113: 左右距屏 16 / 底边悬浮 12 / 胶囊高 64 /
+ *     几何常量 NavDockSpec.kt:107-113: 左右距屏 16 / 底边悬浮 12 / 胶囊高 70 /
  * 动效与配色接线:
  *   - 图标渲染直接使用 Android 同源 SVG (Previewer Canvas/Path2D 兼容问题回退静态图标);
  *   - 选中色走 SelectionColors (SelectionColors.kt:15-20; Android dock kt:364 同源);
@@ -47,13 +47,28 @@ export class FixedNavSpec {
  */
 export class MaterialNavSpec {
   static readonly barHeight: number = 80;
-  static readonly indicatorWidth: number = 64;
+  // Material3 1.5.0-rc01 NavigationBarVerticalItemTokens.ActiveIndicatorWidth = 56dp
+  // (截图实测 55.2dp; IndicatorHorizontalPadding=(56-24)/2=16 同源)
+  static readonly indicatorWidth: number = 56;
   static readonly indicatorHeight: number = 32;
   static readonly indicatorRadius: number = 16;
   static readonly iconSize: number = 24;
   static readonly labelFontSize: number = 12;
+  // labelMedium 行高 16dp — 内容块高度确定化, 指示器才能与图标盒同轴
+  static readonly labelBoxHeight: number = 16;
+  // 指示器带顶边 (距栏顶) — Android 实测 11.05dp (emulator-5554 420dpi 截图量测)。
+  // NavigationBarKt.placeLabelAndIcon 字节码: itemHeight = icon24 + pad4 + toLabel4 + label16 = 48;
+  // topSpace = max((minHeight80 - 48)/2, pad4) = 16; indicatorY = topSpace - pad = 12dp。
+  // 公式 12 与实测 11.05 在量测误差 (~1dp) 内一致; 保留实测锚点 11。
+  static readonly indicatorBandTop: number = 11;
+  // Material3 1.5.0-rc01 NavigationBarKt static{}: IndicatorVerticalPadding =
+  // (NavigationBarVerticalItemTokens.ActiveIndicatorHeight 32 - IconSize 24) / 2 = 4 → 图标盒内上下留白。
   static readonly indicatorVerticalPadding: number = 4;
-  static readonly indicatorVerticalOffset: number = 4;
+  // NavigationBarKt.getIndicatorVerticalOffset(): bipush 12 → 12dp。
+  // 唯一调用点 NavigationBarItem$lambda$7$0$0 (offset(y=12)), 该 offset lambda 仅供
+  // indicatorRipple 层 (NavigationBarKt$lambda$7$2: layoutId("indicatorRipple")+clip(CornerFull)+ripple),
+  // 不参与指示器/图标定位。旧值 4 与字节码矛盾, 修正为 12 (仅 ripple 语义, 布局不消费)。
+  static readonly indicatorVerticalOffset: number = 12;
   static readonly indicatorToLabelPadding: number = 4;
   static readonly barTopPadding: number = 0;
   static readonly barBottomPadding: number = 0;
@@ -69,7 +84,7 @@ export class FixedNavInsets {
 export class NavDockSpec {
   static readonly horizontalMargin: number = 16;  // 左右距屏幕边缘
   static readonly bottomFloat: number = 12;       // 胶囊底边悬于手势条上方的高度
-  static readonly capsuleHeight: number = 64;     // 胶囊本体高 (icon+label 双行, 贴底 76 收一档)
+  static readonly capsuleHeight: number = 70;     // 胶囊本体高 (fe93a0060 加厚: 64→70, icon+label 双行)
   static readonly itemSeat: number = 56;          // 每 tab 座位宽 (>=48dp 触摸目标)
   static readonly itemGap: number = 4;            // 座位间距
   static readonly innerPad: number = 8;           // 胶囊内边距
@@ -174,6 +189,18 @@ export struct PillNavigationBar {
     );
   }
 
+  /**
+   * 指示器顶边 y — 直接取 Android 官方 NavigationBar 的实测几何。
+   * 依据: emulator-5554 (420dpi, 1dp=2.625px) 截图量测选中指示器
+   *   栏面 924..1134px (=80dp), 指示器 953..1036px
+   *   → 指示器顶距栏顶 (953-924)/2.625 = 11.05dp, 高 (1036-953+1)/2.625 = 32.0dp。
+   * 字节码公式 indicatorY = max((80-48)/2,4) - 4 = 12dp, 与实测在量测误差内一致。
+   * 按实测常量锚定。图标盒与指示器同轴。
+   */
+  private materialIndicatorTop(): number {
+    return MaterialNavSpec.indicatorBandTop;
+  }
+
   /** Material3 56dp 指示器区间与连续座位中心的覆盖率 */
   private materialIconCoverageFor(index: number): number {
     const indicatorCenter: number = this.slotCenter(index);
@@ -231,7 +258,7 @@ export struct PillNavigationBar {
         .backgroundColor(this.selection().selectedContainer)
         .offset({
           x: this.currentSweepCenter() - MaterialNavSpec.indicatorWidth / 2,
-          y: MaterialNavSpec.indicatorVerticalOffset
+          y: this.materialIndicatorTop()
         })
         .animation({ curve: sleepyThumbSpring() })
       Row({ space: 0 }) {
@@ -260,22 +287,26 @@ export struct PillNavigationBar {
             .height(MaterialNavSpec.indicatorHeight)
             .padding({
               left: (MaterialNavSpec.indicatorWidth - MaterialNavSpec.iconSize) / 2,
-              right: (MaterialNavSpec.indicatorWidth - MaterialNavSpec.iconSize) / 2,
-              top: MaterialNavSpec.indicatorVerticalPadding,
-              bottom: MaterialNavSpec.indicatorVerticalPadding
+              right: (MaterialNavSpec.indicatorWidth - MaterialNavSpec.iconSize) / 2
             })
             Text(item.label)
               .fontSize(MaterialNavSpec.labelFontSize)
+              .height(MaterialNavSpec.labelBoxHeight)
               .fontWeight(this.selectedIndex === index ? 600 : FontWeight.Medium)
+              // Android NavigationBarItem label 走 selectionColors 同一套扫色
+              // (NavigationBarItemDefaults.colors: unselected=onSurfaceVariant, selected=onSecondaryContainer),
+              // 与图标同覆盖率插值, 不能用 onSurface。
               .fontColor(sleepyColorLerp(
-                colors(this.isDark).onSurfaceVariant,
-                colors(this.isDark).onSurface,
-                this.selectedIndex === index ? 1 : 0
+                this.selection().unselectedContent,
+                this.selection().selectedContent,
+                this.materialIconCoverageFor(index)
               ))
               .margin({ top: MaterialNavSpec.indicatorToLabelPadding })
           }
           .width(this.slotWidth())
-          .padding({ top: MaterialNavSpec.indicatorVerticalPadding, bottom: MaterialNavSpec.indicatorVerticalPadding })
+          .height(MaterialNavSpec.barHeight)
+          .justifyContent(FlexAlign.Start)
+          .padding({ top: MaterialNavSpec.indicatorBandTop })
           .scale({
             x: this.pressedIndex === index ? SLEEPY_PRESS_SCALE : 1,
             y: this.pressedIndex === index ? SLEEPY_PRESS_SCALE : 1
@@ -418,7 +449,7 @@ export struct PillNavigationBar {
   /**
    * 悬浮药丸 Dock 本体 — DockNavigationBar.kt:355-547 经典分支翻译:
    * 胶囊 surfaceContainer 86% 透明度 (kt:373 glassBg) + 12dp 投影, thumb 色块
-   * 56x52 随选中座位弹簧滑移 (kt:437-450), 座位行 spacedBy(itemGap) 居中 (kt:451-455)。
+   * 56x56 随选中座位弹簧滑移 (kt:437-450, fe93a0060 加厚), 座位行 spacedBy(itemGap) 居中 (kt:451-455)。
    */
   @Builder
   DockBody() {
@@ -432,16 +463,16 @@ export struct PillNavigationBar {
         .opacity(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 0.65 : 0.86)
         .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
         .shadow({ radius: 12, color: '#40000000', offsetY: 2 })
-      // thumb 色块包住整个座位 (kt:437-450): 56x52, y=6 起, 弹簧滑移到选中座位
+      // thumb 色块包住整个座位 (kt:437-450): 56x56, y=7 起, 弹簧滑移到选中座位
       Row()
         .width(NavDockSpec.itemSeat)
-        .height(52)
-        .borderRadius(26)
+        .height(56)
+        .borderRadius(28)
         .backgroundColor(this.selection().selectedContainer)
         .offset({
           x: this.sweepProgress < 0 ? this.seatX(this.selectedIndex) :
             this.sweepProgress - NavDockSpec.itemSeat / 2,
-          y: 6
+          y: 7
         })
         .animation({ curve: sleepyThumbSpring() })
       // 座位行 — spacedBy(itemGap) 水平居中 (kt:451-455)
@@ -471,9 +502,10 @@ export struct PillNavigationBar {
             Text(item.label)
               .fontSize(11)
               .fontWeight(this.selectedIndex === index ? 600 : FontWeight.Medium)
+              // PillNavigationBar.kt:502 — selectionColors.unselectedContent → selectedContent
               .fontColor(sleepyColorLerp(
-                colors(this.isDark).onSurfaceVariant,
-                colors(this.isDark).onSurface,
+                this.selection().unselectedContent,
+                this.selection().selectedContent,
                 this.dockIconCoverageFor(index)
               ))
               .maxLines(1)

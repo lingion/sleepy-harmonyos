@@ -180,6 +180,83 @@ export class FloatPoint {
   h: number = 0;
 }
 
+// ── 末列长按菜单竖排 (Android v1.1.0 commit 58931ca3d) ──
+// CourseTableView.kt:1490-1492 menuStackedEdge = retainedLifted?.day == sortedDays.lastOrNull();
+// FloatDragGeometry.kt:75-98 floatOverlayPlacement(stackedPopup) —
+//   横排: 整条菜单底缘贴卡顶上方 popupOffset; 竖排: 骨架高 = 卡高 + 2×popupOffset,
+//   两枚胶囊贴上下两端 (SpaceBetween), 「调整本次」卡顶、「删除本次」卡底。
+/** 菜单距卡留白 — CourseTableView.kt:1498 popupOffset = d(36f), scale=1 时 36vp */
+export const FLOAT_POPUP_OFFSET: number = 36;
+
+/**
+ * 末列判据 — 只看课程所在日 = 本周可见列排序后的最右一列 (星期日等);
+ * 其余列保持完整横向双按钮, 不做任何扩展边界 (kt:1490-1492 注释原义)。
+ * liftedDay < 0 / 空列 → false。
+ */
+export function floatMenuStackedEdge(liftedDay: number, visibleDays: number[]): boolean {
+  if (liftedDay < 0 || visibleDays.length === 0) {
+    return false;
+  }
+  let last: number = visibleDays[0];
+  for (let i = 1; i < visibleDays.length; i++) {
+    if (visibleDays[i] > last) {
+      last = visibleDays[i];
+    }
+  }
+  return liftedDay === last;
+}
+
+/** 竖排定位骨架 (wrapper 坐标): 顶 = 卡顶 - 留白 (钳 0), 高 = 卡高 + 2×留白 */
+export function floatStackedPopupFrame(cardTop: number, cardH: number,
+  popupOffset: number): FloatPoint {
+  const p: FloatPoint = new FloatPoint();
+  p.y = Math.max(0, cardTop - popupOffset);
+  p.h = Math.max(0, cardH + popupOffset * 2);
+  return p;
+}
+
+/** 矩形命中 — Android Rect.contains 口径 (左/上含, 右/下不含) */
+export function floatRectContains(r: FloatPoint, x: number, y: number): boolean {
+  return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+/** 任一矩形命中 — FloatOccurrence.kt:336 popupBoundsList.any { it.contains(position) } */
+export function floatRectsContain(rects: FloatPoint[], x: number, y: number): boolean {
+  for (let i = 0; i < rects.length; i++) {
+    if (floatRectContains(rects[i], x, y)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 菜单命中矩形并集包围盒 — FloatOccurrence.kt:185-192 popupBounds 兼容读取口:
+ * listOfNotNull(...).reduce { min(left/top), max(right/bottom) }; 空列表 → null。
+ */
+export function floatPopupBoundsUnion(rects: FloatPoint[]): FloatPoint | null {
+  if (rects.length === 0) {
+    return null;
+  }
+  let left: number = rects[0].x;
+  let top: number = rects[0].y;
+  let right: number = rects[0].x + rects[0].w;
+  let bottom: number = rects[0].y + rects[0].h;
+  for (let i = 1; i < rects.length; i++) {
+    const r: FloatPoint = rects[i];
+    left = Math.min(left, r.x);
+    top = Math.min(top, r.y);
+    right = Math.max(right, r.x + r.w);
+    bottom = Math.max(bottom, r.y + r.h);
+  }
+  const out: FloatPoint = new FloatPoint();
+  out.x = left;
+  out.y = top;
+  out.w = right - left;
+  out.h = bottom - top;
+  return out;
+}
+
 /** 课程几何视图 — 只带换算所需字段 (避免跨模块依赖 CourseEntity) */
 export class CourseEntityLite {
   id: number = 0;

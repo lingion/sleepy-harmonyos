@@ -3,6 +3,7 @@
  * 只负责视觉与手势；位置、尺寸、节次吸附均由 CardsGridView 的真实网格几何给出。
  */
 import { colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 
 export const QUICK_ADD_HANDLE_HEIGHT: number = 14;
 
@@ -19,6 +20,8 @@ export struct QuickAddCapsule {
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  /** kt:88-89 — controlFill 玻璃宿主下透明; Material 分支才有 1dp primary 描边 */
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = 'classic';
 
   build() {
     Column() {
@@ -26,24 +29,29 @@ export struct QuickAddCapsule {
         this.ResizeHandle(true);
       }
       Stack() {
-        Image($r('app.media.ic_add'))
-          .width(20)
-          .height(20)
-          .fillColor(colors(this.isDark).onPrimaryContainer);
+        // kt QuickAddCourse.kt:97 — Text("+", headlineSmall, onPrimaryContainer)
+        // 居中, 非图标 (Material headlineSmall = 24sp/32 Normal)
+        Text('+')
+          .fontSize(24)
+          .lineHeight(32)
+          .fontColor(colors(this.isDark).onPrimaryContainer);
       }
       .layoutWeight(1)
       .width('100%')
       .onClick((): void => { if (this.onConfirm !== undefined) this.onConfirm(); })
-      .accessibilityText($r('app.string.occurrence_quick_add', this.startNode, this.endNode));
+      .accessibilityText(getContext(this).resourceManager.getStringSync($r('app.string.occurrence_quick_add').id, this.startNode, this.endNode));
       if (this.resizable) {
         this.ResizeHandle(false);
       }
     }
     .width(this.capsuleWidth).height(this.capsuleHeight)
-    .backgroundColor(withAlpha(colors(this.isDark).primaryContainer, 'E6'))
-    .border({ width: 1, color: colors(this.isDark).primary })
+    // kt:92 controlFill(primaryContainer) — Material 分支 = 原色不透明
+    // (E6 半透明是凭空多加, Android 无此形态); 玻璃宿主 → 透明 (GlassControlModifier.kt:294-295)
+    .backgroundColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS
+      ? Color.Transparent : colors(this.isDark).primaryContainer)
+    .border(this.dockTheme === DOCK_THEME_LIQUID_GLASS
+      ? { width: 0 } : { width: 1, color: colors(this.isDark).primary })
     .borderRadius(12)
-    .shadow({ radius: 10, color: '#22000000', offsetY: 2 })
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center);
   }
@@ -76,8 +84,4 @@ export struct QuickAddCapsule {
   private emitResize(isTop: boolean, offsetY: number): void {
     if (this.onResize !== undefined) this.onResize(isTop, offsetY);
   }
-}
-
-function withAlpha(hex: string, alpha: string): string {
-  return hex.length === 7 ? '#' + alpha + hex.substring(1) : hex;
 }

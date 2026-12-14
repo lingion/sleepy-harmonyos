@@ -23,24 +23,14 @@
 import { SmartPeriodConfig, BreakOption, DurationOption, TimeSlotRow,
   remapDurationAssignmentsAfterDeletion } from '../model/ScheduleData';
 import { promptAction } from '@kit.ArkUI';
-import { WakeUpColorScheme, SleepyTypography, colors } from '../theme/Theme';
+import { WakeUpColorScheme, SleepyTypography, colors, SleepyShapes } from '../theme/Theme';
+import { TimePickerField } from './DateTimePickers';
+import { withAlpha } from '../utils/HolidayGrey';
 
-/** 分组卡片网格间距 (Android GlassControlLayout.controlGap) */
-const GRID_GAP: number = 6;
-/** 分组卡片最小触达 (Android GlassControlLayout.touchTarget) */
-const GRID_CELL: number = 44;
-
-/** "HH:mm" → 当天 Date (TimePickerDialog.selected 用); 无效回退 08:00 */
-function parseTimeOfDay(raw: string): Date {
-  const parts: string[] = raw.split(':');
-  const now: Date = new Date();
-  const h: number = parts.length > 0 && !Number.isNaN(parseInt(parts[0], 10))
-    ? parseInt(parts[0], 10) : 8;
-  const m: number = parts.length > 1 && !Number.isNaN(parseInt(parts[1], 10))
-    ? parseInt(parts[1], 10) : 0;
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate(),
-    Math.min(Math.max(h, 0), 23), Math.min(Math.max(m, 0), 59));
-}
+/** 分组卡片网格间距 (Android GlassButtons.kt:65 controlGap = 8.dp) */
+const GRID_GAP: number = 8;
+/** 分组卡片最小触达 (Android GlassButtons.kt:62 touchTarget = 48.dp) */
+const GRID_CELL: number = 48;
 
 /** variant() 的补丁形状 — Kotlin data class copy 等价 */
 interface SmartPeriodConfigPatch {
@@ -51,11 +41,6 @@ interface SmartPeriodConfigPatch {
   transitionAssignments?: Array<number | null>;
   durations?: DurationOption[];
   periodAssignments?: Array<number | null>;
-}
-
-/** pad2 — 弹窗回填 HH:mm 用 */
-function pad2(n: number): string {
-  return n < 10 ? `0${n}` : `${n}`;
 }
 
 @Component
@@ -288,19 +273,6 @@ export struct SmartPeriodEditor {
     this.updateConfig(this.variant({ startTime: v }));
   }
 
-  /** Android TimePickerField 弹窗式 (DateTimePickers.kt:542-549 禁手输) */
-  private openStartTimePicker(): void {
-    TimePickerDialog.show({
-      selected: parseTimeOfDay(this.config.startTime),
-      useMilitaryTime: true,
-      onAccept: (result: TimePickerResult) => {
-        const h: number = result.hour || 0;
-        const m: number = result.minute || 0;
-        this.applyStartTime(`${pad2(h)}:${pad2(m)}`);
-      }
-    });
-  }
-
   build() {
     Column() {
       // ── 输入区标题 ──
@@ -332,24 +304,15 @@ export struct SmartPeriodEditor {
       .width('100%')
       .margin({ bottom: 6 });
 
-      // ── 第一节开始时间 (弹窗式, Android TimePickerField 禁手输) ──
-      Row() {
-        Text($r('app.string.edit_period_first_start'))
-          .fontSize(13)
-          .fontColor(this.palette().onSurfaceVariant)
-          .width(80);
-        Text(this.config.startTime)
-          .fontSize(13)
-          .fontColor(this.palette().onSurface)
-          .textAlign(TextAlign.Center)
-          .width(80)
-          .height(32)
-          .borderRadius(8)
-          .backgroundColor(this.palette().surfaceContainerHighest)
-          .onClick(() => { this.openStartTimePicker(); });
-      }
-      .width('100%')
-      .margin({ bottom: 4 });
+      // ── 第一节开始时间 (kt:143-149: TimePickerField 非 compact, fillMaxWidth + bottom 12) ──
+      TimePickerField({
+        value: this.config.startTime,
+        label: getContext(this).resourceManager.getStringSync($r('app.string.edit_period_first_start')),
+        isDark: this.isDark,
+        onValueChange: (v: string): void => { this.applyStartTime(v); }
+      })
+        .width('100%')
+        .margin({ bottom: 12 });
 
       // ── 内联校验错误行 (kt:151: rejectedChange ?: validationError) ──
       if (this.currentError() !== null) {
@@ -432,7 +395,7 @@ export struct SmartPeriodEditor {
       this.AssignmentGridBuilder(isBreak, groupIdx, this.slotCountFor(isBreak));
     }
     .width('100%')
-    .borderRadius(14)
+    .borderRadius(SleepyShapes.medium)
     .backgroundColor(this.palette().surfaceContainerLow)
     .padding(12)
     .margin({ top: 6, bottom: 6 });
@@ -455,17 +418,24 @@ export struct SmartPeriodEditor {
         value: this.groupMinutesAt(isBreak, groupIdx),
         onValueChange: (v: number): boolean => this.setGroupMinutes(isBreak, groupIdx, v),
         isDark: this.isDark
+      })
+        .width(110);
+      // kt:430-438: IconButton 48 触达盒内 Close 18
+      Row() {
+        Image($r('app.media.ic_close'))
+          .width(18).height(18)
+          .fillColor(this.palette().onSurfaceVariant);
+      }
+      .width(48).height(48)
+      .justifyContent(FlexAlign.Center)
+      .alignItems(VerticalAlign.Center)
+      .onClick(() => {
+        if (isBreak) {
+          this.removeBreak(groupIdx);
+        } else {
+          this.removeDuration(groupIdx);
+        }
       });
-      Image($r('app.media.ic_close'))
-        .width(18).height(18)
-        .fillColor(this.palette().onSurfaceVariant)
-        .onClick(() => {
-          if (isBreak) {
-            this.removeBreak(groupIdx);
-          } else {
-            this.removeDuration(groupIdx);
-          }
-        });
     }
     .width('100%')
     .margin({ bottom: 8 });
@@ -478,25 +448,32 @@ export struct SmartPeriodEditor {
       Grid() {
         ForEach(this.slotIndexes(slotCount), (posIdx: number) => {
           GridItem() {
-            Text(this.slotLabel(isBreak, posIdx))
-              .fontSize(12)
-              .fontColor(this.isAssigned(isBreak, posIdx, groupIdx)
-                ? this.palette().onPrimary : this.palette().onSurfaceVariant)
-              .fontWeight(this.isAssigned(isBreak, posIdx, groupIdx)
-                ? FontWeight.Bold : FontWeight.Normal)
-              .textAlign(TextAlign.Center)
-              .height(36)
-              .borderRadius(10)
-              .backgroundColor(this.isAssigned(isBreak, posIdx, groupIdx)
-                ? this.groupColorAt(isBreak, groupIdx)
-                : this.palette().surfaceContainerHigh)
-              .onClick(() => {
-                if (isBreak) {
-                  this.toggleTransitionAssignment(posIdx, groupIdx);
-                } else {
-                  this.togglePeriodAssignment(posIdx, groupIdx);
-                }
-              });
+            // kt:490-521 PositionCard: heightIn(min48) + small8 + padding(h4,v8)
+            // + labelMedium12, 选中 Bold, fg = tertiary组 onTertiary / 其余 onPrimary
+            Column() {
+              Text(this.slotLabel(isBreak, posIdx))
+                .fontSize(SleepyTypography.labelMedium.fontSize)
+                .fontColor(this.positionFg(isBreak, posIdx, groupIdx))
+                .fontWeight(this.isAssigned(isBreak, posIdx, groupIdx)
+                  ? FontWeight.Bold : FontWeight.Normal)
+                .textAlign(TextAlign.Center);
+            }
+            .width('100%')
+            .constraintSize({ minHeight: 48 })
+            .justifyContent(FlexAlign.Center)
+            .alignItems(HorizontalAlign.Center)
+            .padding({ left: 4, right: 4, top: 8, bottom: 8 })
+            .borderRadius(SleepyShapes.small)
+            .backgroundColor(this.isAssigned(isBreak, posIdx, groupIdx)
+              ? this.groupColorAt(isBreak, groupIdx)
+              : this.palette().surfaceContainerHigh)
+            .onClick(() => {
+              if (isBreak) {
+                this.toggleTransitionAssignment(posIdx, groupIdx);
+              } else {
+                this.togglePeriodAssignment(posIdx, groupIdx);
+              }
+            });
           }
         }, (posIdx: number): string => `${isBreak ? 'brk' : 'dur'}-${groupIdx}-${posIdx}`);
       }
@@ -523,6 +500,15 @@ export struct SmartPeriodEditor {
     return a !== null && a !== undefined && a === groupIdx;
   }
 
+  /** kt:498-500 选中前景: tertiary 组 onTertiary, 其余 onPrimary; 未选 onSurfaceVariant */
+  private positionFg(isBreak: boolean, posIdx: number, groupIdx: number): string {
+    if (!this.isAssigned(isBreak, posIdx, groupIdx)) {
+      return this.palette().onSurfaceVariant;
+    }
+    return this.groupColorAt(isBreak, groupIdx) === this.palette().tertiary
+      ? this.palette().onTertiary : this.palette().onPrimary;
+  }
+
   @Builder
   PreviewListBuilder() {
     if (this.config.derive().length === 0) {
@@ -539,7 +525,7 @@ export struct SmartPeriodEditor {
         }, (slot: TimeSlotRow) => slot.node.toString());
       }
       .width('100%')
-      .borderRadius(14)
+      .borderRadius(SleepyShapes.medium)
       .backgroundColor(this.palette().surfaceContainerLow)
       .padding(12);
     }
@@ -549,7 +535,7 @@ export struct SmartPeriodEditor {
   PreviewRowBuilder(slot: TimeSlotRow, i: number) {
     Column() {
       Text(getContext(this).resourceManager.getStringSync(
-        $r('app.string.period_time_range', slot.node, slot.start, slot.end)) + this.durationSuffix(i))
+        $r('app.string.period_time_range').id, String(slot.node), slot.start, slot.end) + this.durationSuffix(i))
         .fontSize(12)
         .fontColor(this.palette().onSurface);
 
@@ -574,7 +560,7 @@ export struct SmartPeriodEditor {
     const label: string = this.config.durations[idx].isLong
       ? rm.getStringSync($r('app.string.long_duration'))
       : rm.getStringSync($r('app.string.short_duration'));
-    return ' · ' + rm.getStringSync($r('app.string.duration_period_n', mins, label));
+    return ' · ' + rm.getStringSync($r('app.string.duration_period_n').id, mins, label);
   }
 
   /** 课间预览行 (kt:556-573): 0 → break_continuous_0; 否则 break_continuous_n(分钟, 长短课间) */
@@ -590,7 +576,7 @@ export struct SmartPeriodEditor {
       this.config.breaks[assignIdx].isLong;
     const label: string = isLong ? rm.getStringSync($r('app.string.long_break'))
       : rm.getStringSync($r('app.string.short_break'));
-    return rm.getStringSync($r('app.string.break_continuous_n', mins, label));
+    return rm.getStringSync($r('app.string.break_continuous_n').id, mins, label);
   }
 
   /** 课间行字重: >0 分钟 Medium (kt:571) */
@@ -601,34 +587,66 @@ export struct SmartPeriodEditor {
 
   @Builder
   AddBreakChipBuilder(label: string, color: string, onAdd: () => void) {
-    Row({ space: 4 }) {
-      Image($r('app.media.ic_add_circle'))
-        .width(16).height(16)
-        .fillColor(color);
-      Text($r('app.string.add_label', label))
-        .fontSize(13)
-        .fontColor(color);
-    }
-    .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-    .borderRadius(20)
-    .backgroundColor(color + '19')
-    .layoutWeight(1)
-    .onClick(onAdd);
+    SmartAddBreakChip({ label: label, color: color, isDark: this.isDark, onAdd: onAdd })
+      .layoutWeight(1);
   }
 }
 
 /**
- * 把智慧节次编辑器生成的 rows 转化为结果供调用方使用
+ * kt:640-680 AddBreakChip — FilterChip: h32 + small8 + padding(h8,v0)
+ * 底 = color@Alpha.tinted(0.12), 无边框; Add 16 + gap4 + labelLarge14;
+ * compact(<100dp): labelSmall11 + 纯 label (kt:648-666)。
  */
-export function smartConfigToRows(config: SmartPeriodConfig): TimeSlotRow[] {
-  return config.derive();
+@Component
+struct SmartAddBreakChip {
+  @Prop label: string = '';
+  @Prop color: string = '#000000';
+  @Prop isDark: boolean = false;
+  onAdd?: () => void;
+  @State chipWidth: number = 200;
+
+  private compact(): boolean {
+    return this.chipWidth < 100;
+  }
+
+  build() {
+    Row({ space: 4 }) {
+      Image($r('app.media.ic_add'))
+        .width(16).height(16)
+        .fillColor(this.color);
+      if (this.compact()) {
+        Text(this.label)
+          .fontSize(SleepyTypography.labelSmall.fontSize)
+          .fontColor(this.color)
+          .maxLines(1);
+      } else {
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.add_label').id, this.label))
+          .fontSize(SleepyTypography.labelLarge.fontSize)
+          .fontColor(this.color)
+          .maxLines(1);
+      }
+    }
+    .width('100%')
+    .height(32)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(VerticalAlign.Center)
+    .padding({ left: 8, right: 8 })
+    .borderRadius(SleepyShapes.small)
+    .backgroundColor(withAlpha(this.color, 0.12))
+    .onAreaChange((_o: Area, n: Area) => { this.chipWidth = Number(n.width); })
+    .onClick(() => { if (this.onAdd) { this.onAdd(); } });
+  }
 }
 
 /**
  * SmartPeriodNumberField — kt:579-636 NumberField 的 ArkTS 等价物。
  * 纯数字最长 4 位; 非法输入或被闸门拒绝时恢复旧文本 (kt:588-593)。
  * value 外部驱动; text 为本地镜像, value 变化时同步 (Kotlin remember(value) 等价)。
- * 布局: 容器自适内容; 顶层两字段由调用点 .layoutWeight(1) 撑半宽, 分组头内自适内容。
+ * kt:597 窄档(label 非空且宽<160dp): Column min56 + Highest + fieldShape
+ *   + padding(h8,v8) + spacedBy4, label labelSmall11,
+ *   Row(BasicTextField weight1 bodyLarge16 + unit labelSmall11, spacedBy4)。
+ * kt:615 宽档/空 label: M3 TextField 形态(浮动标签12 + 值 bodyLarge16 + suffix,
+ *   min56, h16 v8, fieldShape, Highest 底, fieldColors 无描线)。
  */
 @Component
 struct SmartPeriodNumberField {
@@ -638,6 +656,9 @@ struct SmartPeriodNumberField {
   onValueChange?: (v: number) => boolean;
   @Prop isDark: boolean = false;
   @State text: string = '0';
+  /** kt:596 BoxWithConstraints maxWidth 实测 */
+  @State fieldWidth: number = 200;
+  @State focused: boolean = false;
 
   aboutToAppear(): void {
     this.syncText();
@@ -649,6 +670,11 @@ struct SmartPeriodNumberField {
 
   private palette(): WakeUpColorScheme {
     return colors(this.isDark);
+  }
+
+  /** kt:597 窄档判定: label 非空 && maxWidth < 160dp (fontScale=1, ArkUI fp 自动缩放) */
+  private narrow(): boolean {
+    return this.label !== '' && this.fieldWidth < 160;
   }
 
   /** kt:579-636 输入验收: 纯数字最长 4 位, 回调返回 true 才接受, 否则恢复旧文本 */
@@ -683,30 +709,77 @@ struct SmartPeriodNumberField {
 
   build() {
     Column() {
-      if (this.label) {
+      if (this.narrow()) {
+        // kt:599-614 窄档
         Text(this.label)
-          .fontSize(11)
+          .fontSize(SleepyTypography.labelSmall.fontSize)
           .fontColor(this.palette().onSurfaceVariant)
-          .padding({ left: 4, bottom: 2 });
+          .width('100%');
+        Row({ space: 4 }) {
+          TextInput({ text: this.text })
+            .type(InputType.Number)
+            .maxLength(4)
+            .fontSize(SleepyTypography.bodyLarge.fontSize)
+            .fontColor(this.palette().onSurface)
+            .caretColor(this.palette().primary)
+            .backgroundColor(Color.Transparent)
+            .borderRadius(0)
+            .padding(0)
+            .height(24)
+            .layoutWeight(1)
+            .onChange((v: string) => { this.accept(v); });
+          Text(this.unit)
+            .fontSize(SleepyTypography.labelSmall.fontSize)
+            .fontColor(this.palette().onSurfaceVariant)
+            .maxLines(1);
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center);
+      } else {
+        // kt:615-634 M3 TextField 形态: 浮动标签 + suffix
+        if (this.label !== '') {
+          Text(this.label)
+            .fontSize(12)
+            .fontColor(this.focused ? this.palette().primary : this.palette().onSurfaceVariant)
+            .width('100%')
+            .margin({ bottom: 4 });
+        }
+        Row() {
+          TextInput({ text: this.text })
+            .type(InputType.Number)
+            .maxLength(4)
+            .fontSize(SleepyTypography.bodyLarge.fontSize)
+            .fontColor(this.palette().onSurface)
+            .caretColor(this.palette().primary)
+            .backgroundColor(Color.Transparent)
+            .borderRadius(0)
+            .padding(0)
+            .height(24)
+            .layoutWeight(1)
+            .onFocus(() => { this.focused = true; })
+            .onBlur(() => { this.focused = false; })
+            .onChange((v: string) => { this.accept(v); });
+          if (this.unit !== '') {
+            Text(this.unit)
+              .fontSize(SleepyTypography.bodyLarge.fontSize)
+              .fontColor(this.palette().onSurfaceVariant)
+              .maxLines(1)
+              .margin({ left: 4 });
+          }
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center);
       }
-      Row() {
-        TextInput({ text: this.text })
-          .type(InputType.Number)
-          .maxLength(4)
-          .fontSize(14)
-          .fontColor(this.palette().onSurface)
-          .backgroundColor(Color.Transparent)
-          .width(52)
-          .onChange((v: string) => { this.accept(v); });
-        Text(this.unit)
-          .fontSize(11)
-          .fontColor(this.palette().onSurfaceVariant)
-          .margin({ left: 4 });
-      }
-      .alignItems(VerticalAlign.Center)
     }
-    .borderRadius(12)
+    .width('100%')
+    .constraintSize({ minHeight: 56 })
+    .alignItems(HorizontalAlign.Start)
+    .justifyContent(FlexAlign.Center)
+    .padding(this.narrow()
+      ? { left: 8, right: 8, top: 8, bottom: 8 }
+      : { left: 16, right: 16, top: 8, bottom: 8 })
+    .borderRadius(SleepyShapes.medium)
     .backgroundColor(this.palette().surfaceContainerHighest)
-    .padding({ left: 12, right: 12, top: 8, bottom: 8 });
+    .onAreaChange((_o: Area, n: Area) => { this.fieldWidth = Number(n.width); });
   }
 }

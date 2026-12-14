@@ -13,9 +13,12 @@
  * 不能写 const 声明 —— 取色/派生值一律走私有方法。
  */
 
-import { TimeTableUtils } from '../utils/TimeTableUtils';
+import { TimeTableUtils, findConflictForSlot, PeriodValidationResult } from '../utils/TimeTableUtils';
 import { TimeSlotRow, SmartPeriodConfig } from '../model/ScheduleData';
 import { SmartPeriodEditor } from './SmartPeriodEditor';
+import { SegmentedSwitcher } from './SegmentedSwitcher';
+import { TimePickerField } from './DateTimePickers';
+import { withAlpha } from '../utils/HolidayGrey';
 import { WakeUpColorScheme, colors } from '../theme/Theme';
 
 /** Android TimeSlotEditor.kt:93-112 resolveAutoPeriodConfig — 进自动模式的配置归一:
@@ -111,6 +114,8 @@ export struct TimeSlotEditor {
   periodTableOptions: PeriodTableOption[] = [];
   selectedPeriodTableId: number | null = null;
   onSelectPeriodTable?: (id: number | null) => void;
+  /** Android excludePeriodTableId — 作息表编辑页排除自己(禁自引用) */
+  excludePeriodTableId: number | null = null;
   /** 选中态本地镜像 — plain 传值仅挂载时生效, 点选后本地流转并回调父层 */
   @State private selectedLocal: number | null = null;
 
@@ -203,16 +208,16 @@ export struct TimeSlotEditor {
 
   build() {
     Column() {
-      // ── Mode Tab Switch ──
-      Row() {
-        ForEach(this.modeLabels(), (label: string, idx: number) => {
-          this.ModeTabBuilder(label, idx);
-        }, (label: string) => label);
-      }
-      .width('100%')
-      .borderRadius(12)
-      .backgroundColor(this.palette().surfaceContainerLow)
-      .padding(4);
+      // ── Mode Tab Switch — Android ModeTabSwitch = SegmentedSwitcher(同款分段选择器) ──
+      SegmentedSwitcher({
+        labels: this.modeLabels(),
+        selectedIndex: this.modeIndex(),
+        isDark: this.isDark,
+        onSelect: (idx: number) => {
+          const target: Mode = idx === 0 ? Mode.Manual : (idx === 1 ? Mode.Auto : Mode.Bind);
+          this.onModeChange(target);
+        }
+      });
 
       Blank().height(8);
 
@@ -240,47 +245,44 @@ export struct TimeSlotEditor {
     }
   }
 
-  @Builder
-  ModeTabBuilder(label: string, idx: number) {
-    Text(label)
-      .fontSize(14)
-      .fontWeight(this.isModeSelected(idx) ? FontWeight.Bold : FontWeight.Normal)
-      .fontColor(this.isModeSelected(idx) ? this.palette().onPrimary : this.palette().onSurfaceVariant)
-      .textAlign(TextAlign.Center)
-      .height(40)
-      .borderRadius(10)
-      .backgroundColor(this.isModeSelected(idx) ? this.palette().primary : '#00000000')
-      .layoutWeight(1)
-      .onClick(() => {
-        const target: Mode = idx === 0 ? Mode.Manual : (idx === 1 ? Mode.Auto : Mode.Bind);
-        this.onModeChange(target);
-      });
-  }
-
-  private isModeSelected(idx: number): boolean {
-    return (idx === 0 && this.mode === Mode.Manual) || (idx === 1 && this.mode === Mode.Auto)
-      || (idx === 2 && this.mode === Mode.Bind);
+  private modeIndex(): number {
+    return this.mode === Mode.Manual ? 0 : (this.mode === Mode.Auto ? 1 : 2);
   }
 
   /** 第三 Tab「作息表」— 绑定已有共享作息表, 未选则用解析出的节次 (对齐 Android PeriodTableBindTab) */
+  /** Android PeriodTableBindTab: options.filterNot { it.id == excludePeriodTableId } */
+  private bindOptions(): PeriodTableOption[] {
+    if (this.excludePeriodTableId === null) {
+      return this.periodTableOptions;
+    }
+    return this.periodTableOptions.filter(
+      (o: PeriodTableOption): boolean => o.id !== this.excludePeriodTableId);
+  }
+
+  private selectBind(id: number | null): void {
+    this.selectedLocal = id;
+    if (this.onSelectPeriodTable) this.onSelectPeriodTable(id);
+  }
+
   @Builder
   BindTabBuilder() {
     Scroll() {
-      Column() {
+      Column({ space: 6 }) {
         this.BindChoiceRow(
           getContext(this).resourceManager.getStringSync($r('app.string.period_table_unbound')),
           '',
           this.selectedLocal === null,
-          (): void => { if (this.onSelectPeriodTable) this.onSelectPeriodTable(null); });
-        ForEach(this.periodTableOptions, (opt: PeriodTableOption) => {
+          (): void => { this.selectBind(null); });
+        ForEach(this.bindOptions(), (opt: PeriodTableOption) => {
           this.BindChoiceRow(
             opt.name,
             getContext(this).resourceManager.getStringByNameSync('period_table_nodes_count', opt.nodesPerDay),
             this.selectedLocal === opt.id,
-            (): void => { if (this.onSelectPeriodTable) this.onSelectPeriodTable(opt.id); });
+            (): void => { this.selectBind(opt.id); });
         }, (opt: PeriodTableOption) => `bind-${opt.id}`);
       }.width('100%')
     }
+    .align(Alignment.TopStart)
     .width('100%').constraintSize({ maxHeight: 240 }).scrollBar(BarState.Off);
   }
 
@@ -291,15 +293,19 @@ export struct TimeSlotEditor {
       Column() {
         Text(label).fontSize(14).fontColor(selected ? this.palette().onPrimaryContainer : this.palette().onSurface);
         if (subtitle.length > 0) {
-          Text(subtitle).fontSize(12).fontColor(this.palette().onSurfaceVariant).margin({ top: 2 });
+          Text(subtitle).fontSize(12).fontColor(this.palette().onSurfaceVariant);
         }
       }.alignItems(HorizontalAlign.Start).layoutWeight(1);
       if (selected) {
+        Blank().width(8);
         Image($r('app.media.ic_check')).width(18).height(18).fillColor(this.palette().onPrimaryContainer);
       }
     }
-    .width('100%').padding(12).borderRadius(12)
+    .width('100%')
+    .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+    .borderRadius(12)
     .backgroundColor(selected ? this.palette().primaryContainer : this.palette().surface)
+    .alignItems(VerticalAlign.Center)
     .onClick((): void => { onTap(); });
   }
 
@@ -308,7 +314,7 @@ export struct TimeSlotEditor {
     Column() {
       // Header — 对齐 Android TimeSlotEditor.kt:404-427 (n_periods + 图标 + add_period)
       Row() {
-        Text($r('app.string.n_periods', this.rows.length))
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.n_periods').id, this.rows.length))
           .fontSize(12)
           .fontColor(this.palette().onSurfaceVariant);
         Blank();
@@ -318,17 +324,19 @@ export struct TimeSlotEditor {
             .height(18)
             .fillColor(this.palette().onSecondaryContainer);
           Text($r('app.string.add_period'))
-            .fontSize(13)
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
             .fontColor(this.palette().onSecondaryContainer)
             .maxLines(1);
         }
-        .height(36)
-        .padding({ left: 16, right: 16 })
+        .constraintSize({ minHeight: 40 })
+        .padding({ left: 24, right: 24, top: 8, bottom: 8 })
         .borderRadius(12)
         .backgroundColor(this.palette().secondaryContainer)
         .onClick(() => { this.addRow(); });
       }
       .width('100%')
+      .alignItems(VerticalAlign.Center)
       .padding({ left: 12, right: 12, bottom: 6 });
 
       // Rows
@@ -344,169 +352,81 @@ export struct TimeSlotEditor {
     }
   }
 
+  /** Android TimeSlotRowItem: 行容器 clip(medium12)+bg(空白 secondaryContainer/冲突 errorContainer@0.4/正常 surface)
+   *  +padding(h10,v8)+spacedBy8; 节次标签 width44 bodyMedium; TimePickerField compact weight1;
+   *  删除 IconButton size48 内 icon20(不可删 Spacer width48); 空白注脚/冲突文案 padding(start12,end12,bottom4) bodySmall */
   @Builder
   ManualRowBuilder(row: TimeSlotRow, index: number) {
-    Row({ space: 8 }) {
-      // 节次标签
-      Text($r('app.string.course_node_format', row.node))
-        .fontSize(14)
-        .fontColor(this.palette().onSurface)
-        .width(44);
-
-      // 开始时间
-      TextInput({ text: row.start, placeholder: '08:00' })
-        .width(80)
-        .fontSize(13)
-        .textAlign(TextAlign.Center)
-        .backgroundColor(this.palette().surfaceContainerHighest)
-        .borderRadius(8)
-        .onChange((v: string) => {
-          this.updateRowStart(index, row.node, row.start, row.end, v);
-        });
-
-      Text('~')
-        .fontSize(13)
-        .fontColor(this.palette().onSurfaceVariant);
-
-      // 结束时间
-      TextInput({ text: row.end, placeholder: '08:45' })
-        .width(80)
-        .fontSize(13)
-        .textAlign(TextAlign.Center)
-        .backgroundColor(this.palette().surfaceContainerHighest)
-        .borderRadius(8)
-        .onChange((v: string) => {
-          this.updateRowEnd(index, row.node, row.start, row.end, v);
-        });
-
-      Blank();
-
-      // 删除按钮
-      if (this.rows.length > 1) {
-        Image($r('app.media.ic_remove_circle_outline'))
-          .width(20).height(20)
-          .fillColor(this.palette().error)
-          .onClick(() => { this.removeRow(row.node); });
-      } else {
-        Blank().width(32);
-      }
-    }
-    .width('100%');
-  }
-}
-
-/**
- * 给"导入前确认"等场景用的简化包装 — 只用手动模式（无 Tab 切换）
- */
-@Component
-export struct TimeSlotEditorManualOnly {
-  @Link rows: TimeSlotRow[];
-  @Prop isDark: boolean = false;
-  onRowsChange?: (rows: TimeSlotRow[]) => void;
-
-  private palette(): WakeUpColorScheme {
-    return colors(this.isDark);
-  }
-
-  private updateRowStart(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
-    // Android TimeTableUtils.kt:640-667: 边缘行保身份 + 空白卡完成入序
-    const updated = TimeTableUtils.updateManualRowTime(this.rows, node, value, null);
-    this.rows = updated;
-    if (this.onRowsChange) this.onRowsChange(updated);
-  }
-
-  private updateRowEnd(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
-    const updated = TimeTableUtils.updateManualRowTime(this.rows, node, null, value);
-    this.rows = updated;
-    if (this.onRowsChange) this.onRowsChange(updated);
-  }
-
-  private addRow(): void {
-    const newRows = TimeTableUtils.appendEmptyRow(this.rows);
-    this.rows = newRows;
-    if (this.onRowsChange) this.onRowsChange(newRows);
-  }
-
-  private removeRow(node: number): void {
-    const updated = TimeTableUtils.removeAndRenumber(this.rows, node);
-    this.rows = updated;
-    if (this.onRowsChange) this.onRowsChange(updated);
-  }
-
-  build() {
-    Column({ space: 10 }) {
-      // Header — 对齐 Android TimeSlotEditor.kt:404-427 (n_periods + 图标 + add_period)
-      Row() {
-        Text($r('app.string.n_periods', this.rows.length))
-          .fontSize(12)
-          .fontColor(this.palette().onSurfaceVariant);
-        Blank();
-        Row({ space: 4 }) {
-          Image($r('app.media.ic_add'))
-            .width(18)
-            .height(18)
-            .fillColor(this.palette().onSecondaryContainer);
-          Text($r('app.string.add_period'))
-            .fontSize(13)
-            .fontColor(this.palette().onSecondaryContainer)
-            .maxLines(1);
-        }
-        .height(36)
-        .padding({ left: 16, right: 16 })
-        .borderRadius(12)
-        .backgroundColor(this.palette().secondaryContainer)
-        .onClick(() => { this.addRow(); });
-      }
-      .width('100%')
-      .padding({ left: 12, right: 12, bottom: 6 });
-
-      // Rows
-      ForEach(this.rows, (row: TimeSlotRow, index: number) => {
-        this.ManualRowBuilder(row, index);
-      }, (row: TimeSlotRow) => row.node.toString());
-    }
-    .width('100%')
-    .borderRadius(16)
-    .backgroundColor(this.palette().surfaceContainerLow)
-    .padding(10);
-  }
-
-  @Builder
-  ManualRowBuilder(row: TimeSlotRow, index: number) {
-    Column({ space: 4 }) {
+    Column() {
       Row({ space: 8 }) {
-        Text($r('app.string.course_node_format', row.node))
+        // 节次标签 — bodyMedium, width44
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.course_node_format').id, String(row.node)))
           .fontSize(14)
           .fontColor(this.palette().onSurface)
           .width(44);
 
-        this.CompactTimeField(
-          getContext(this).resourceManager.getStringSync($r('app.string.start_label')), row.start,
-          index, row.node, row.start, row.end, true);
+        // 开始时间 — TimePickerField(compact) weight1, 禁手输
+        Column() {
+          TimePickerField({
+            value: row.start,
+            label: getContext(this).resourceManager.getStringSync($r('app.string.start_label')),
+            isDark: this.isDark,
+            compact: true,
+            onValueChange: (v: string) => {
+              this.updateRowStart(index, row.node, row.start, row.end, v);
+            }
+          });
+        }.layoutWeight(1);
 
-        this.CompactTimeField(
-          getContext(this).resourceManager.getStringSync($r('app.string.end_label')), row.end,
-          index, row.node, row.start, row.end, false);
+        // 结束时间
+        Column() {
+          TimePickerField({
+            value: row.end,
+            label: getContext(this).resourceManager.getStringSync($r('app.string.end_label')),
+            isDark: this.isDark,
+            compact: true,
+            onValueChange: (v: string) => {
+              this.updateRowEnd(index, row.node, row.start, row.end, v);
+            }
+          });
+        }.layoutWeight(1);
 
-        Blank();
-
+        // 删除 — 48 触控盒内 20 图标; 不可删时同宽占位
         if (this.rows.length > 1) {
-          Image($r('app.media.ic_remove_circle_outline'))
-            .width(20).height(20)
-            .fillColor(this.palette().error)
-            .accessibilityText($r('app.string.delete_period'))
-            .onClick(() => { this.removeRow(row.node); });
+          Row() {
+            Image($r('app.media.ic_remove_circle_outline'))
+              .width(20).height(20)
+              .fillColor(this.palette().error)
+              .accessibilityText($r('app.string.delete_period'));
+          }
+          .width(48).height(48)
+          .justifyContent(FlexAlign.Center)
+          .onClick(() => { this.removeRow(row.node); });
         } else {
-          Blank().width(20);
+          Blank().width(48);
         }
       }
-      .width('100%');
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+      .borderRadius(12)
+      .backgroundColor(this.rowContainerColor(row));
 
+      // 空白行注脚 — padding(start12,end12,bottom4) bodySmall onSurfaceVariant
       if (this.isBlankRow(row)) {
         Text($r('app.string.timeslot_row_blank_hint'))
           .fontSize(12)
           .fontColor(this.palette().onSurfaceVariant)
-          .padding({ left: 52 });
+          .width('100%')
+          .padding({ left: 12, right: 12, bottom: 4 });
+      }
+      // 冲突文案 — bodySmall error, 同注脚几何
+      if (this.rowConflictMessage(row).length > 0) {
+        Text(this.rowConflictMessage(row))
+          .fontSize(12)
+          .fontColor(this.palette().error)
+          .width('100%')
+          .padding({ left: 12, right: 12, bottom: 4 });
       }
     }
     .width('100%');
@@ -517,58 +437,23 @@ export struct TimeSlotEditorManualOnly {
     return row.start.trim().length === 0 && row.end.trim().length === 0;
   }
 
-  /** 对齐 Android TimePickerField(compact): 上标签 + 下时间, 整块点击弹 TimePickerDialog, 禁手输 */
-  @Builder
-  CompactTimeField(label: string, value: string, index: number, node: number,
-    currentStart: string, currentEnd: string, isStart: boolean) {
-    Column({ space: 2 }) {
-      Text(label)
-        .fontSize(11)
-        .fontColor(this.palette().onSurfaceVariant)
-        .maxLines(1);
-      Text(value.length > 0 ? value : '--:--')
-        .fontSize(15)
-        .fontColor(this.palette().onSurface)
-        .maxLines(1);
+  /** 行容器色 — 冲突 errorContainer@0.4 / 空白 secondaryContainer / 正常 surface */
+  private rowContainerColor(row: TimeSlotRow): string {
+    if (this.rowConflict(row) !== null) {
+      return withAlpha(this.palette().errorContainer, 0.4);
     }
-    .layoutWeight(1)
-    .constraintSize({ minHeight: 56 })
-    .alignItems(HorizontalAlign.Center)
-    .justifyContent(FlexAlign.Center)
-    .padding({ left: 4, right: 4, top: 8, bottom: 8 })
-    .backgroundColor(this.palette().surfaceContainerHighest)
-    .borderRadius(12)
-    .onClick(() => { this.openTimePicker(value, index, node, currentStart, currentEnd, isStart); });
+    if (this.isBlankRow(row)) {
+      return this.palette().secondaryContainer;
+    }
+    return this.palette().surface;
   }
 
-  private openTimePicker(value: string, index: number, node: number,
-    currentStart: string, currentEnd: string, isStart: boolean): void {
-    const seed: Date = this.parseTimeSeed(value);
-    TimePickerDialog.show({
-      selected: seed,
-      useMilitaryTime: true,
-      onAccept: (result: TimePickerResult) => {
-        const h: number = result.hour || 0;
-        const m: number = result.minute || 0;
-        const hh: string = h < 10 ? `0${h}` : `${h}`;
-        const mm: string = m < 10 ? `0${m}` : `${m}`;
-        const picked: string = `${hh}:${mm}`;
-        if (isStart) {
-          this.updateRowStart(index, node, currentStart, currentEnd, picked);
-        } else {
-          this.updateRowEnd(index, node, currentStart, currentEnd, picked);
-        }
-      }
-    });
+  private rowConflict(row: TimeSlotRow): PeriodValidationResult | null {
+    return findConflictForSlot(this.rows, row.node);
   }
 
-  /** "HH:mm" → Date; 空值或非法值回退 08:00 */
-  private parseTimeSeed(value: string): Date {
-    const parts: string[] = value.split(':');
-    const h: number = parts.length > 0 ? parseInt(parts[0], 10) : 8;
-    const m: number = parts.length > 1 ? parseInt(parts[1], 10) : 0;
-    const now: Date = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate(),
-      Number.isNaN(h) ? 8 : h, Number.isNaN(m) ? 0 : m);
+  private rowConflictMessage(row: TimeSlotRow): string {
+    const c = this.rowConflict(row);
+    return c === null ? '' : c.errorMessage(getContext(this));
   }
 }

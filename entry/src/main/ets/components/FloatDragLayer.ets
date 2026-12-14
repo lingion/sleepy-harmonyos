@@ -28,18 +28,22 @@ import {
 import {
   GridGeometry, FloatDropCell, FloatPoint, CourseEntityLite,
   snapDropTarget, matchCourseByTargetRect, matchRowByTargetRect,
-  FLOAT_CARD_INSET_RATIO, FLOAT_CARD_WIDTH_RATIO, FloatTargetMatch
+  FLOAT_CARD_INSET_RATIO, FLOAT_CARD_WIDTH_RATIO, FloatTargetMatch,
+  FLOAT_POPUP_OFFSET, floatMenuStackedEdge, floatStackedPopupFrame, floatRectsContain
 } from './FloatDragGeometry';
 import {
   FloatEdgePeek, FLOAT_EDGE_ZONE_DP, FLOAT_EDGE_DWELL_MS,
   FLOAT_EDGE_DWELL_STEP_MS, FLOAT_EDGE_SLOP_DP
 } from './EdgePeek';
+import { courseMenuTransition } from './SleepyMotion';
+import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
 
 /** 松手落点提交回调 — onDone(saved) 决定收层或弹回 (Android FloatOccurrenceHandler 口径) */
 type MoveDone = (saved: boolean) => void;
 type MoveCallback = (course: CourseEntity, day: number, node: number, step: number,
   onDone: MoveDone) => void;
 type QuickAddCallback = (day: number, node: number) => void;
+type OccurrenceActionCallback = (course: CourseEntity, week: number) => void;
 
 function numOr0(v: number): number {
   if (Number.isFinite(v)) {
@@ -57,6 +61,10 @@ function clampNum(v: number, min: number, max: number): number {
   }
   return v;
 }
+
+/** 竖排胶囊高 — Android labelLarge 行高 16 + 垂直 padding 8×2 = 32 (FloatOccurrence.kt:580/589),
+ *  必须 ≤ popupOffset 36, 否则「调整本次」底缘压进卡顶。 */
+const FLOAT_STACKED_CAPSULE_H: number = 32;
 
 /** 空内容默认 builder — @BuilderParam 缺省 */
 @Builder
@@ -83,6 +91,11 @@ export struct ScheduleGridGestureLayer {
   onQuickAddAt?: QuickAddCallback;
   /** 松手落点提交 — onDone(saved) 决定收层或弹回 (Android FloatOccurrenceHandler 口径) */
   onCommitMove?: MoveCallback;
+  onOccurrenceEdit?: OccurrenceActionCallback;
+  onOccurrenceDelete?: OccurrenceActionCallback;
+  /** 外部浮起通道注册口 — 子网格冲突簇真卡长按经此浮起 (kt:1212 floatAware liftCourse)。
+   *  aboutToAppear 注册 / aboutToDisappear 注销; 参数 null = 注销。 */
+  onLiftChannelReady?: (lift: ((course: CourseEntity) => void) | null) => void;
   /** 学期最大周数 — 边缘学期边界封锁判据 (Android floatMaxWeek 口径) */
   @Prop maxWeek: number = 20;
   /** 边缘驻留满翻页回调 (Android ScheduleScreen.kt:502 onEdgeDrag 口径) */
@@ -94,6 +107,7 @@ export struct ScheduleGridGestureLayer {
   @StorageProp(STORAGE_KEY_COURSE_COLORLESS) courseColorless: boolean = false;
   @StorageProp(STORAGE_KEY_COURSE_HUE_VERSION) hueVersion: number = 0;
   @StorageProp(STORAGE_KEY_GRID_USE_ALIAS) useAlias: boolean = false;
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   // ── 拖拽视觉状态 (wrapper 坐标, vp) ──
   @State lifted: CourseEntity | null = null;
@@ -136,6 +150,38 @@ export struct ScheduleGridGestureLayer {
   private pendingCommit: boolean = false;
   private selfWinX: number = 0;
   private selfWinY: number = 0;
+  // ── 菜单命中矩形按槽登记 (Android FloatOccurrence.kt:171-192 popup*Bounds) ──
+  // 横排整条一枚, 末列竖排上下两枚各一槽; 布局回调直写, 空档判定读同一状态。
+  private popupRowRect: FloatPoint | null = null;
+  private popupEditRect: FloatPoint | null = null;
+  private popupDeleteRect: FloatPoint | null = null;
+  // 胶囊实测宽 (onAreaChange 回填; 0 = 未测, 用 90vp 估值定位, 测后一帧内收敛)
+  private popupEditW: number = 0;
+  private popupDeleteW: number = 0;
+
+  /** popupBoundsList — 非空槽集合 (kt:177-178) */
+  private popupRects(): FloatPoint[] {
+    const out: FloatPoint[] = [];
+    if (this.popupRowRect !== null) {
+      out.push(this.popupRowRect);
+    }
+    if (this.popupEditRect !== null) {
+      out.push(this.popupEditRect);
+    }
+    if (this.popupDeleteRect !== null) {
+      out.push(this.popupDeleteRect);
+    }
+    return out;
+  }
+
+  /** clearPopupBounds — lift/dismiss 同点清空 (kt:280/293) */
+  private clearPopupRects(): void {
+    this.popupRowRect = null;
+    this.popupEditRect = null;
+    this.popupDeleteRect = null;
+    this.popupEditW = 0;
+    this.popupDeleteW = 0;
+  }
 
   private onExternalChange(_propName: string): void {
     // 翻周/外部刷新: 拖拽中的弹回, 浮起中的直接收层 (Android dismiss 口径)
@@ -159,6 +205,7 @@ export struct ScheduleGridGestureLayer {
     this.dragging = false;
     this.snapCell = null;
     this.pendingCommit = false;
+    this.clearPopupRects();
   }
 
   // ── 几何 ──
@@ -322,11 +369,14 @@ export struct ScheduleGridGestureLayer {
           && this.downX <= this.floatX + this.floatW + 4
           && this.downY >= this.floatY - 4
           && this.downY <= this.floatY + this.floatH + 4;
-        if (!insideFloat) {
+        // 菜单命中矩形逐槽判定 (kt:336 popupBoundsList.any):
+        // 竖排两枚胶囊之间隔着整张卡, 单一包围盒会把卡侧空档误判成菜单。
+        const insideMenu: boolean = floatRectsContain(this.popupRects(), this.downX, this.downY);
+        if (!insideFloat && !insideMenu) {
           this.clearFloat();
           return;
         }
-        // 按在浮卡上: 允许再次长按抓取, 不重算按下目标
+        // 按在浮卡/菜单上: 允许再次长按抓取或点按钮, 不重算按下目标
         return;
       }
       if (this.pendingCommit) return;
@@ -451,6 +501,7 @@ export struct ScheduleGridGestureLayer {
       this.snapCell = null;
       this.dragging = false;
       this.lifted = this.pressedCourse;
+      this.clearPopupRects();
     } else if (this.pressedIsCell && this.onQuickAddAt) {
       if (this.pressedCellNode >= 1 && this.pressedCellDay >= 1) {
         this.onQuickAddAt(this.pressedCellDay, this.pressedCellNode);
@@ -638,7 +689,77 @@ export struct ScheduleGridGestureLayer {
       return '';
     }
     const end: number = c.startNode + c.step - 1;
-    return getContext(this).resourceManager.getStringSync($r('app.string.course_period_range', c.startNode, end));
+    return getContext(this).resourceManager.getStringSync($r('app.string.course_period_range').id, c.startNode, end);
+  }
+
+  private actionPopupX(): number {
+    const popupWidth: number = 180;
+    return clampNum(this.floatX + this.floatW / 2 - popupWidth / 2, 0, Math.max(0, this.gridW - popupWidth));
+  }
+
+  /**
+   * 末列竖排判据 — Android CourseTableView.kt:1492 menuStackedEdge 1:1:
+   * 只看课程所在日 = 本周可见列最右一列; 不随浮起后的位置变化扩展边界。
+   */
+  private menuStackedEdge(): boolean {
+    const c: CourseEntity | null = this.lifted;
+    if (c === null) {
+      return false;
+    }
+    return floatMenuStackedEdge(c.day, this.visibleDays);
+  }
+
+  /** 横排菜单可见性 — 末列改竖排, 其余列保持完整横向双按钮 (kt:1503-1517 else 分支) */
+  private menuRowVisibility(): Visibility {
+    return this.menuStackedEdge() ? Visibility.None : Visibility.Visible;
+  }
+
+  /** 竖排骨架顶 (wrapper y) — floatOverlayPlacement stackedPopup: 卡顶 - 36 钳 0 */
+  private stackedFrameTop(): number {
+    return floatStackedPopupFrame(this.floatY, this.floatH, FLOAT_POPUP_OFFSET).y;
+  }
+
+  /** 竖排骨架高 = 卡高 + 2×36 (kt FloatDragGeometry.kt:97-98) */
+  private stackedFrameH(): number {
+    return floatStackedPopupFrame(this.floatY, this.floatH, FLOAT_POPUP_OFFSET).h;
+  }
+
+  /** 胶囊水平中心 = 卡中心 (SpaceBetween + CenterHorizontally), 左缘按实测宽回折 */
+  private capsuleX(width: number): number {
+    const w: number = width > 0 ? width : 90;
+    return this.floatX + this.floatW / 2 - w / 2;
+  }
+
+  /** 「删除本次」胶囊贴骨架底端 (SpaceBetween 下锚), 胶囊高 32 (labelLarge 16 + 8×2) */
+  private stackedDeleteY(): number {
+    return this.stackedFrameTop() + this.stackedFrameH() - FLOAT_STACKED_CAPSULE_H;
+  }
+
+  /** 布局回调直写命中槽 — 横排整条 (kt:594-599: 写 row 槽前清竖排两槽) */
+  private registerRowRect(x: number, y: number, area: Area): void {
+    this.popupEditRect = null;
+    this.popupDeleteRect = null;
+    const r: FloatPoint = new FloatPoint();
+    r.x = x;
+    r.y = y;
+    r.w = numOr0(area.width as number);
+    r.h = numOr0(area.height as number);
+    this.popupRowRect = r;
+  }
+
+  /** 布局回调直写竖排上/下胶囊槽 (kt:577/586 onGloballyPositioned) */
+  private registerCapsuleRect(edit: boolean, x: number, y: number, area: Area): void {
+    this.popupRowRect = null;
+    const r: FloatPoint = new FloatPoint();
+    r.x = x;
+    r.y = y;
+    r.w = numOr0(area.width as number);
+    r.h = numOr0(area.height as number);
+    if (edit) {
+      this.popupEditRect = r;
+    } else {
+      this.popupDeleteRect = r;
+    }
   }
 
   /** 浮卡的渲染位置 (吸附时取投影位, 否则跟手位) */
@@ -660,6 +781,39 @@ export struct ScheduleGridGestureLayer {
 
   aboutToDisappear(): void {
     this.stopEdgeDriver();
+    if (this.onLiftChannelReady) {
+      this.onLiftChannelReady(null);
+    }
+  }
+
+  aboutToAppear(): void {
+    if (this.onLiftChannelReady) {
+      this.onLiftChannelReady((course: CourseEntity): void => { this.liftExternal(course); });
+    }
+  }
+
+  /** 外部浮起 — kt liftCourse: 按课实体几何浮起 (整格口径), quickAdd 收层, 不依赖按下簿记 */
+  private liftExternal(course: CourseEntity): void {
+    if (!this.gestureEnabled || this.pendingCommit || this.lifted !== null) return;
+    const geo: GridGeometry = this.geo();
+    const dayIdx: number = geo.dayIndexOf(course.day, this.visibleDays);
+    if (dayIdx < 0 || this.gridW <= 0) return;
+    const li: CourseEntityLite = new CourseEntityLite();
+    li.id = course.id;
+    li.day = course.day;
+    li.startNode = course.startNode;
+    li.step = course.step;
+    const rect: FloatPoint = geo.courseTopLeft(li, dayIdx, this.scrollHat);
+    this.originX = rect.x;
+    this.originY = rect.y;
+    this.floatW = rect.w;
+    this.floatH = rect.h;
+    this.floatX = rect.x;
+    this.floatY = rect.y;
+    this.snapCell = null;
+    this.dragging = false;
+    this.lifted = course;
+    this.clearPopupRects();
   }
 
   build() {
@@ -670,22 +824,28 @@ export struct ScheduleGridGestureLayer {
       // ── 拖拽视觉层 ──
       if (this.gestureEnabled && this.lifted !== null) {
         // 原格压暗 (Android dragDimmed 口径)
+        // Theme.kt:400 dragDim=0.38 (M3 disabled-content 档); CourseTableView.kt:1759
+        // 原占位卡保留课程配色仅 graphicsLayer alpha=0.38。鸿蒙用 surface 蒙层等效:
+        // 蒙层 alpha = 1 - 0.38 = 0.62。旧 0.55 无 Android 出处。
         if (this.dragging) {
           Column()
             .width(this.floatW)
             .height(this.floatH)
             .backgroundColor(colors(this.isDark).surface)
-            .opacity(0.55)
+            .opacity(0.62)
             .borderRadius(12)
             .position({ x: this.originX, y: this.originY });
         }
         // 落点高亮
+        // Android 无独立虚线高亮层 — 磁吸浮卡本身即落点投影 (CourseTableView.kt:704-757
+        // applyFloatSnap), 浮卡圆角 CourseTableView.kt:1735 = 12dp。鸿蒙高亮为浮卡外扩
+        // 4dp 描边盒, 同心圆角 = 12 + 4 = 16; 旧 14 与两者都不对齐。
         if (this.dragging && this.snapCell !== null) {
           Column()
             .width(this.floatW + 8)
             .height(this.floatH + 8)
             .backgroundColor(this.withAlpha(colors(this.isDark).primary, '29'))
-            .borderRadius(14)
+            .borderRadius(16)
             .border({ width: 1.5, color: colors(this.isDark).primary, style: BorderStyle.Dashed })
             .position({ x: this.renderX() - 4, y: this.renderY() - 4 });
         }
@@ -695,7 +855,7 @@ export struct ScheduleGridGestureLayer {
             FloatEdgePeek({
               dir: -1,
               progress: this.peekProgress,
-              weekLabel: getContext(this).resourceManager.getStringSync($r('app.string.schedule_week_prefix', clampNum(this.week - 1, 1, this.maxWeek))),
+              weekLabel: getContext(this).resourceManager.getStringSync($r('app.string.schedule_week_prefix').id, clampNum(this.week - 1, 1, this.maxWeek)),
               blocked: this.edgeBlocked === -1,
               peekScale: 1,
               isDark: this.isDark
@@ -710,7 +870,7 @@ export struct ScheduleGridGestureLayer {
             FloatEdgePeek({
               dir: 1,
               progress: this.peekProgress,
-              weekLabel: getContext(this).resourceManager.getStringSync($r('app.string.schedule_week_prefix', clampNum(this.week + 1, 1, this.maxWeek))),
+              weekLabel: getContext(this).resourceManager.getStringSync($r('app.string.schedule_week_prefix').id, clampNum(this.week + 1, 1, this.maxWeek)),
               blocked: this.edgeBlocked === 1,
               peekScale: 1,
               isDark: this.isDark
@@ -730,6 +890,101 @@ export struct ScheduleGridGestureLayer {
               this.clearFloat();
             }
           });
+        if (!this.dragging && !this.pendingCommit) {
+          Row() {
+            Text($r('app.string.occurrence_adjust'))
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).primary)
+              .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+              .onClick((): void => {
+                const course: CourseEntity | null = this.lifted;
+                if (course !== null && this.onOccurrenceEdit !== undefined) {
+                  this.clearFloat();
+                  this.onOccurrenceEdit(course, this.week);
+                }
+              });
+            Column().width(1).height(20).backgroundColor(colors(this.isDark).outlineVariant);
+            Text($r('app.string.occurrence_delete'))
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).error)
+              .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+              .onClick((): void => {
+                const course: CourseEntity | null = this.lifted;
+                if (course !== null && this.onOccurrenceDelete !== undefined) {
+                  this.clearFloat();
+                  this.onOccurrenceDelete(course, this.week);
+                }
+              });
+          }
+          .constraintSize({ minWidth: 180 })
+          .height(40)
+          .justifyContent(FlexAlign.Center)
+          .visibility(this.menuRowVisibility())
+          .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+          .borderRadius(10)
+          .border({ width: 1, color: colors(this.isDark).outlineVariant })
+          .shadow({ radius: 8, color: '#33000000', offsetX: 0, offsetY: 3 })
+          // kt CourseTableView.kt:1493-1496: glass = glassMenuEnter/Exit(origin .5,1),
+          // classic = sleepyPopupEnter + 无退场
+          .transition(courseMenuTransition(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+          .position({ x: this.actionPopupX(), y: Math.max(0, this.floatY - FLOAT_POPUP_OFFSET - 4) })
+          .onAreaChange((_oldArea: Area, newArea: Area): void => {
+            this.registerRowRect(this.actionPopupX(), Math.max(0, this.floatY - FLOAT_POPUP_OFFSET - 4), newArea);
+          });
+        }
+        // ── 末列竖排 (Android FloatOccurrence.kt:564-590 stackedEdgeColumn 分支) ──
+        // 外层只当定位骨架 (高 = 卡高 + 2×36), 两枚独立胶囊贴上下两端、各自居中,
+        // 「调整本次」挂卡顶、「删除本次」挂卡底, 命中矩形分别登记。
+        if (!this.dragging && !this.pendingCommit && this.menuStackedEdge()) {
+          Text($r('app.string.occurrence_adjust'))
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(colors(this.isDark).primary)
+            .padding({ left: 14, right: 14, top: 8, bottom: 8 })
+            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+            .borderRadius(10)
+            .border({ width: 1, color: colors(this.isDark).outlineVariant })
+            .shadow({ radius: 8, color: '#33000000', offsetX: 0, offsetY: 3 })
+            .height(FLOAT_STACKED_CAPSULE_H)
+            .transition(courseMenuTransition(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .position({ x: this.capsuleX(this.popupEditW), y: this.stackedFrameTop() })
+            .onAreaChange((_oldArea: Area, newArea: Area): void => {
+              this.popupEditW = numOr0(newArea.width as number);
+              this.registerCapsuleRect(true, this.capsuleX(this.popupEditW), this.stackedFrameTop(), newArea);
+            })
+            .onClick((): void => {
+              const course: CourseEntity | null = this.lifted;
+              if (course !== null && this.onOccurrenceEdit !== undefined) {
+                this.clearFloat();
+                this.onOccurrenceEdit(course, this.week);
+              }
+            });
+          Text($r('app.string.occurrence_delete'))
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(colors(this.isDark).error)
+            .padding({ left: 14, right: 14, top: 8, bottom: 8 })
+            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+            .borderRadius(10)
+            .border({ width: 1, color: colors(this.isDark).outlineVariant })
+            .shadow({ radius: 8, color: '#33000000', offsetX: 0, offsetY: 3 })
+            .height(FLOAT_STACKED_CAPSULE_H)
+            .transition(courseMenuTransition(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .position({ x: this.capsuleX(this.popupDeleteW), y: this.stackedDeleteY() })
+            .onAreaChange((_oldArea: Area, newArea: Area): void => {
+              this.popupDeleteW = numOr0(newArea.width as number);
+              this.registerCapsuleRect(false, this.capsuleX(this.popupDeleteW), this.stackedDeleteY(), newArea);
+            })
+            .onClick((): void => {
+              const course: CourseEntity | null = this.lifted;
+              if (course !== null && this.onOccurrenceDelete !== undefined) {
+                this.clearFloat();
+                this.onOccurrenceDelete(course, this.week);
+              }
+            });
+        }
         // 跟手浮卡 (Android FloatingOccurrenceCard 观感: 阴影 + 原卡配色)
         Column() {
           Text(this.floatName())

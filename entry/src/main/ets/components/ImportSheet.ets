@@ -11,7 +11,8 @@ import { DateUtils } from '../utils/DateUtils';
 import { TimeTableUtils, parseTimeSlotRows, parseNodes, firstMissingCourseNode, mergeMostComplete, suggestUniqueName, isTableNameTaken, buildTimeJsonFromRows, DEFAULT_TIME_JSON } from '../utils/TimeTableUtils';
 import { conflicts as policyConflicts, selectIncoming, timeJsonForAppend } from '../utils/CourseImportPolicy';
 import { validateSchedule } from '../model/EffectivePeriodResolver';
-import { WakeUpColorScheme, SleepyThemeContext, colors } from '../theme/Theme';
+import { WakeUpColorScheme, SleepyThemeContext, colors, SleepyShapes, SleepyTypography } from '../theme/Theme';
+import { withAlpha } from '../utils/HolidayGrey';
 import { parseSchedule, ParseResult } from '../parser/ScheduleParser';
 import { ParsedPeriodTable } from '../parser/SleepyNativeParser';
 import { CourseSelectionSheet, CourseSelectionResult } from './CourseSelectionSheet';
@@ -21,7 +22,15 @@ import { promptAction, router } from '@kit.ArkUI';
 import { TimeSlotEditor, PeriodTableOption } from './TimeSlotEditor';
 import { DatePickerField } from './DateTimePickers';
 import { DialogActionButtons } from './DialogActionButtons';
-import { SettingsGroupedList, SettingsGroupedContent, SettingsListRow } from './SettingsLayout';
+import { SettingsGroupedList, SettingsGroupedContent, SettingsListRow, SettingsLayout } from './SettingsLayout';
+import { GlasmioPlainDisclosureButton, GlasmioPlainInfoButton, AccordionHeaderRow } from './SettingsCards';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
+import {
+  dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+  dialogContentPadding, dialogShellBackground, dialogShellBlur,
+  dialogBodyFontSize, dialogBodyLineHeight
+} from './GlassDialogShell';
 import { applyNewTableImport, usableComboScheduleJson, NewTableImportSource } from '../utils/ImportApplier';
 import { validatePeriodRows } from '../utils/TimeTableUtils';
 import { JwSgSourceMetadata } from '../jw/JwSgSourceMetadata';
@@ -41,6 +50,181 @@ enum ImportFormat { WAKEUP_SHARE, WAKEUP_JSON, ICS, CSV, HTML, PLAIN }
 @Builder
 function emptyImportBuilder() {
   Stack();
+}
+
+/**
+ * ImportFormatRow — Android ImportSheet.kt:1096-1180 FormatRow (Material 分支)。
+ * BoxWithConstraints(padding v3) + rememberTextMeasurer 三档排布:
+ *   regularInlineFits = minimumNameWidth <= (maxWidth - bullet - touchTarget48 - 24) * .45
+ *   compactInlineFits = maxWidth >= bullet + nameWidth + minimumDescriptionWidth + 48 + 12
+ *   stackText = 两者皆否 → Column(spacedBy 2); regular → weight .9/1.1; compact → 名宽实测 + desc weight1
+ * 行尾 = IconButton 默认 48 盒 + Info 20 onSurfaceVariant (glasmio 分支由 GlassFormatRow 承载)。
+ * nameStyle = bodySmall Medium; descriptionStyle = bodySmall; minimumDescriptionWidth 上限 fontSize*4。
+ */
+@Component
+struct ImportFormatRow {
+  @Prop name: string = '';
+  @Prop desc: string = '';
+  @Prop isDark: boolean = false;
+  onDetail?: () => void;
+
+  /** 容器可用宽度 — onAreaChange 实测, 对应 Android BoxWithConstraints.maxWidth */
+  @State private containerWidth: number = 0;
+
+  /** Android rememberTextMeasurer 的 ArkUI 对应 — 真实字体度量 */
+  private measure(text: string, weight: FontWeight): number {
+    const measured: SizeOptions = this.getUIContext().getMeasureUtils().measureTextSize({
+      textContent: text,
+      fontSize: SleepyTypography.bodySmall.fontSize,
+      fontWeight: weight
+    });
+    return px2vp(Number(measured.width));
+  }
+
+  private nameWidth(): number {
+    return this.measure(this.name, FontWeight.Medium);
+  }
+
+  /** Android name.split(' ').maxOf { word -> measure(word) } */
+  private minimumNameWidth(): number {
+    let widest: number = 0;
+    for (const word of this.name.split(' ')) {
+      const w: number = this.measure(word, FontWeight.Medium);
+      if (w > widest) { widest = w; }
+    }
+    return widest;
+  }
+
+  private bulletWidth(): number {
+    return this.measure('•', FontWeight.Normal);
+  }
+
+  /** Android coerceAtMost(descriptionStyle.fontSize * 4f) */
+  private minimumDescriptionWidth(): number {
+    return Math.min(this.measure(this.desc, FontWeight.Normal), SleepyTypography.bodySmall.fontSize * 4);
+  }
+
+  private regularInlineFits(): boolean {
+    const regularNameWidth: number =
+      (this.containerWidth - this.bulletWidth() - 48 - 24) * 0.45;
+    return this.minimumNameWidth() <= regularNameWidth;
+  }
+
+  private compactInlineFits(): boolean {
+    return this.containerWidth >=
+      this.bulletWidth() + this.nameWidth() + this.minimumDescriptionWidth() + 48 + 12;
+  }
+
+  private stackText(): boolean {
+    return !this.regularInlineFits() && !this.compactInlineFits();
+  }
+
+  build() {
+    Column() {
+      Row({ space: this.regularInlineFits() ? 8 : 4 }) {
+        Text('•')
+          .fontSize(SleepyTypography.bodySmall.fontSize)
+          .lineHeight(SleepyTypography.bodySmall.lineHeight)
+          .fontColor(colors(this.isDark).primary)
+        if (this.stackText()) {
+          Column({ space: 2 }) {
+            Text(this.name)
+              .fontSize(SleepyTypography.bodySmall.fontSize)
+              .lineHeight(SleepyTypography.bodySmall.lineHeight)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+            Text(this.desc)
+              .fontSize(SleepyTypography.bodySmall.fontSize)
+              .lineHeight(SleepyTypography.bodySmall.lineHeight)
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%')
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+        } else if (this.regularInlineFits()) {
+          Text(this.name)
+            .fontSize(SleepyTypography.bodySmall.fontSize)
+            .lineHeight(SleepyTypography.bodySmall.lineHeight)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(colors(this.isDark).onSurface)
+            .layoutWeight(0.9)
+          Text(this.desc)
+            .fontSize(SleepyTypography.bodySmall.fontSize)
+            .lineHeight(SleepyTypography.bodySmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .layoutWeight(1.1)
+        } else {
+          Text(this.name)
+            .fontSize(SleepyTypography.bodySmall.fontSize)
+            .lineHeight(SleepyTypography.bodySmall.lineHeight)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(colors(this.isDark).onSurface)
+            .width(this.nameWidth())
+          Text(this.desc)
+            .fontSize(SleepyTypography.bodySmall.fontSize)
+            .lineHeight(SleepyTypography.bodySmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .layoutWeight(1)
+        }
+        // Android IconButton 默认 48 触控盒 + Icons.Outlined.Info 20 onSurfaceVariant
+        Row() {
+          Image($r('app.media.ic_info'))
+            .width(20).height(20)
+            .fillColor(colors(this.isDark).onSurfaceVariant)
+        }
+        .width(48).height(48)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .accessibilityText($r('app.string.format_detail_content_desc'))
+        .onClick(() => {
+          if (this.onDetail !== undefined) { this.onDetail(); }
+        })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .padding({ top: 3, bottom: 3 })
+    .onAreaChange((_oldArea: Area, newArea: Area): void => {
+      this.containerWidth = Number(newArea.width);
+    })
+  }
+}
+
+/**
+ * glass 动作槽单键 — NativeGlassAlertActionButton (GlassOverlayContent.kt:331-377):
+ * min48 胶囊 r24 + actionColor@0.12 底 + actionColor 字 17/21 Medium + h12v8。
+ * kt GlassButton/GlassTextButton 在 confirm/dismiss 槽 (LocalGlassAlertAction=true)
+ * 收敛到此形态 (GlassButtons.kt:249-256/:345-352); 单键槽由
+ * NativeGlassAlertActionGroup 补 inset16 (kt:264-325)。
+ */
+@Component
+struct ImportGlassAction {
+  @Prop label: string = '';
+  @Prop actionColor: string = '';
+  @Prop btnEnabled: boolean = true;
+  onTap?: () => void;
+
+  build() {
+    Button() {
+      Text(this.label)
+        .fontSize(17)
+        .lineHeight(21)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.actionColor)
+    }
+    .constraintSize({ minHeight: 48 })
+      .backgroundColor(withAlpha(this.actionColor, 0.12))
+      .borderRadius(24)
+      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+      .enabled(this.btnEnabled)
+      .onClick((): void => {
+        if (this.onTap) {
+          this.onTap();
+        }
+      })
+  }
 }
 
 
@@ -71,6 +255,8 @@ interface ImportPreview extends NewTableImportSource {
 
 @Component
 export struct ImportSheet {
+  /** Android SettingsLayout.isGlasmioSettings — 全应用 GlassHost 恒在场, 等价 uiStyle==LiquidGlass */
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @Prop visible: boolean = false;
   @State textExpanded: boolean = false;
   @State inputText: string = '';
@@ -140,10 +326,23 @@ export struct ImportSheet {
   /** 是否显示逐组勾选弹窗 — 对齐 Android pendingSelection != null */
   @State showCourseSelection: boolean = false;
   @Prop isDark: boolean = false;
+  /**
+   * 解析器警示条 — 对齐 Android ImportSheet.kt:1390 ImportPreviewDialog(parserWarning)
+   * 与 JwImportActivity.kt:821-822 的传值 (清华协议有跳过的安排时显示 jw_thu_skipped_courses)。
+   * 渲染位置同 Android: 滚动列首个子项, errorContainer 底 + onErrorContainer 字 + 12dp padding。
+   */
+  @Prop parserWarning: string = '';
+  /** Android ImportPreviewDialog(isApplying) — 导出钮 enabled=!isApplying (kt:1641); 父页防重入态 */
+  @Prop isApplying: boolean = false;
   onImported?: () => void;
   onJwImport?: () => void;
   onDismiss?: () => void;
   onExportDiagnostics?: () => void;
+
+  /** 弹窗壳双分支 — kt:145 nativeActions = uiStyle==LiquidGlass && GlassHost 恒在场 */
+  private glass(): boolean {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS;
+  }
 
   private resetState(): void {
     this.inputText = '';
@@ -199,23 +398,8 @@ export struct ImportSheet {
   }
 
   private async onErrorChanged(): Promise<void> {
-    const message: string = this.errorMsg;
-    if (message.length === 0) {
-      return;
-    }
-    try {
-      await promptAction.showDialog({
-        title: getContext(this).resourceManager.getStringSync($r('app.string.jw_error_dialog_title')),
-        message: message,
-        buttons: [{ text: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_dismiss')),
-          color: colors(this.isDark).primary }]
-      });
-    } catch (error) {
-      console.error('[ImportSheet] error dialog dismissed: ' + String(error));
-    }
-    if (this.errorMsg === message) {
-      this.errorMsg = '';
-    }
+    // kt:286-307 — 报错统一 AlertDialog (状态驱动双分支壳, 见 ErrorDialog builder):
+    // 文件导入场景无 WebView/dump 可导, 单确定按钮; 这里不再弹 promptAction 系统框。
   }
 
   private async onExternalResultChanged(): Promise<void> {
@@ -249,7 +433,7 @@ export struct ImportSheet {
       await this.acceptPreview(result);
     } catch (e) {
       console.error('ImportSheet: buildPreview failed', e);
-      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed', e instanceof Error ? e.message : String(e)));
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
       this.preview = null;
     } finally { this.loading = false; }
   }
@@ -430,7 +614,7 @@ export struct ImportSheet {
       }
     } catch (e) {
       console.error('ImportSheet: commitPreview failed', e);
-      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed', e instanceof Error ? e.message : String(e)));
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
       this.preview = null;
     }
   }
@@ -459,7 +643,7 @@ export struct ImportSheet {
         if (room.length > 0 && rooms.indexOf(room) < 0) rooms.push(room);
       }
       if (rooms.length >= 2) {
-        warnings.push(getContext(this).resourceManager.getStringSync($r('app.string.import_multi_location_warning_detail', list[0].courseName, rooms.length)));
+        warnings.push(getContext(this).resourceManager.getStringSync($r('app.string.import_multi_location_warning_detail').id, list[0].courseName, rooms.length));
       }
     }
     return warnings;
@@ -476,8 +660,8 @@ export struct ImportSheet {
       if (uris.length === 0) return;
       const text: string = fileIo.readTextSync(uris[0]);
       if (text.length === 0) {
-        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.read_failed',
-          getContext(this).resourceManager.getStringSync($r('app.string.cannot_read_file'))));
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.read_failed').id,
+          getContext(this).resourceManager.getStringSync($r('app.string.cannot_read_file')));
         return;
       }
       this.inputText = text;
@@ -595,7 +779,7 @@ export struct ImportSheet {
     const accepted = selectIncoming(p.courses, freshExisting, decision.appendConflicts, timeJson);
     const missingNode = firstMissingCourseNode(accepted, parseTimeSlotRows(timeJson));
     if (missingNode !== null) {
-      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.slot_time_required', missingNode));
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.slot_time_required').id, missingNode);
       return;
     }
     const added: number = await repo.appendImportedCourses(
@@ -651,7 +835,7 @@ export struct ImportSheet {
       await this.acceptPreview(result);
     } catch (e) {
       console.error('ImportSheet: importFromExisting failed', e);
-      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed', e instanceof Error ? e.message : String(e)));
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
     } finally {
       this.loading = false;
     }
@@ -692,7 +876,7 @@ export struct ImportSheet {
       await this.applyCourseImport(p, { backupOriginal: this.backupOriginalToggle, appendConflicts: this.appendConflictsToggle });
     } catch (e) {
       console.error('ImportSheet: applyCourseImport failed', e);
-      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed', e instanceof Error ? e.message : String(e)));
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
     } finally { this.loading = false; }
   }
 
@@ -707,6 +891,7 @@ export struct ImportSheet {
           Scroll() {
             this.SheetBody();
           }
+          .align(Alignment.TopStart)
           .width('100%').height('100%')
           .scrollBar(BarState.Off)
           .backgroundColor(colors(this.isDark).background);
@@ -726,6 +911,8 @@ export struct ImportSheet {
         if (this.showExistingTables) { this.ExistingTablesDialog(); }
         // 格式详情弹窗 — 对齐 Android detailFormat 非空时挂载 FormatDetailDialog
         if (this.detailFormat !== null) { this.FormatDetailDialog(); }
+        // 顶层错误弹窗 — kt:286-307 errorMsg != null → AlertDialog(jw_error_dialog_title + 单确定键)
+        if (this.errorMsg !== '') { this.ErrorDialog(); }
         // 逐组勾选弹窗 — 对齐 Android ImportSheet.kt 663-681 的 pendingSelection 分支
         if (this.showCourseSelection) {
           CourseSelectionSheet({
@@ -741,65 +928,288 @@ export struct ImportSheet {
     .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
   }
 
+  // ════════════════ 顶层错误弹窗 (kt:286-307) ════════════════
+  @Builder
+  ErrorDialog() {
+    Column() {
+      if (this.glass()) {
+        // glass 壳 — kt:287 GlassAlertDialog: 标题默认 17/21 SemiBold, 正文 16/19 max320 滚动;
+        // confirm 槽 = TextButton(jw_err_dismiss) → NativeGlassAlertActionButton 单键 inset16
+        Column() {
+          Column() {
+            Text($r('app.string.jw_error_dialog_title'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Scroll() {
+              Text(this.errorMsg)
+                .fontSize(dialogBodyFontSize(true))
+                .lineHeight(dialogBodyLineHeight(true))
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%')
+            }
+            .width('100%')
+            .constraintSize({ maxHeight: 320 })
+            .scrollBar(BarState.Auto)
+            .align(Alignment.TopStart);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          ImportGlassAction({
+            label: this.str('jw_err_dismiss'),
+            actionColor: colors(this.isDark).primary,
+            onTap: (): void => { this.errorMsg = ''; }
+          })
+            .width('100%')
+            .padding(16);
+        }
+        .width('100%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .borderRadius(dialogShellRadius(true))
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          Text($r('app.string.jw_error_dialog_title'))
+            .fontSize(24)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ left: 24, right: 24, top: 24, bottom: 16 });
+          Scroll() {
+            Text(this.errorMsg)
+              .fontSize(SleepyTypography.bodyMedium.fontSize)
+              .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%')
+          }
+          .width('100%')
+          .constraintSize({ maxHeight: 320 })
+          .scrollBar(BarState.Auto)
+          .align(Alignment.TopStart)
+          .padding({ left: 24, right: 24 });
+          // M3 TextButton 单确定键 (kt:299-306): min40 胶囊 h24v8, 14 Medium primary, 尾对齐
+          Row() {
+            Button() {
+              Text(this.str('jw_err_dismiss'))
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(colors(this.isDark).primary)
+            }
+            .constraintSize({ minHeight: 40 })
+            .borderRadius(20)
+            .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+            .backgroundColor(Color.Transparent)
+            .onClick((): void => { this.errorMsg = ''; });
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.End)
+          .padding({ left: 24, right: 24, top: 16, bottom: 24 });
+        }
+        .alignItems(HorizontalAlign.Start)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(28)
+        .width('84%')
+        .hitTestBehavior(HitTestMode.Transparent);
+      }
+    }
+    .width('100%').height('100%')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
+    .onClick(() => { this.errorMsg = ''; });
+  }
+
   // ════════════════ Sheet 主体 ════════════════
   @Builder
   SheetBody() {
     Column() {
-      SettingsGroupedList() {
-        if (this.addingCourses) {
-          this.ImportMethodRow($r('app.media.ic_content_copy'), $r('app.string.add_course_from_existing'),
-            '', false, (): void => { this.openExistingTables(); });
-        }
-        this.ImportMethodRow($r('app.media.ic_qr_code_2'), $r('app.string.import_jw'),
-          '', this.addingCourses, (): void => { if (this.onJwImport) this.onJwImport(); });
-        this.ImportMethodRow($r('app.media.ic_description'), $r('app.string.import_paste'),
-          '', true, (): void => { this.textExpanded = !this.textExpanded; }, true);
-        if (this.textExpanded) {
-          SettingsGroupedContent() {
-            TextArea({ text: this.inputText, placeholder: $r('app.string.import_paste_hint') })
-              .height(160).fontSize(14)
-              .enabled(!this.loading)
-              .onChange((v: string) => { this.inputText = v; });
-            Button(this.loading ? $r('app.string.import_parsing') : $r('app.string.import_preview'))
-              .width('100%').height(48).borderRadius(16).margin({ top: 12 })
-              .enabled(this.canImport() && this.inputText.trim().length > 0)
-              .backgroundColor(colors(this.isDark).primary)
-              .fontColor(colors(this.isDark).onPrimary)
-              .onClick((): void => { this.buildPreview(this.inputText); });
+      if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+        // ── Glasmio 方法组 ImportMethodsGrouped (kt:830-960) ──
+        Column({ space: SettingsLayout.cardGap }) {
+          SettingsGroupedList() {
+            if (this.addingCourses) {
+              this.GlassMethodRow($r('app.media.ic_content_copy'), $r('app.string.add_course_from_existing'),
+                '', false, (): void => { this.openExistingTables(); });
+            }
+            this.GlassMethodRow($r('app.media.ic_qr_code_2'), $r('app.string.import_jw'),
+              '', this.addingCourses, (): void => { if (this.onJwImport) this.onJwImport(); });
+            // 粘贴行: trailing = GlasmioPlainDisclosureButton(48盒 chevron20), showDisclosure=false (kt:876-894)
+            SettingsListRow({
+              title: $r('app.string.import_paste'),
+              showTopSeparator: true,
+              onActivated: (): void => { this.textExpanded = !this.textExpanded; },
+              hasOnClick: true,
+              isInteractive: this.canImport(),
+              showDisclosure: 0,
+              trailing: (): void => { this.PasteGlassDisclosure(); },
+              hasTrailing: true,
+              leading: (): void => { this.ImportMethodLeading($r('app.media.ic_description')); },
+              hasLeading: true
+            });
+            if (this.textExpanded) {
+              // kt:896-925 SettingsGroupedContent(h20 v16) { TextField160 + Spacer12 + 解析按钮 }
+              SettingsGroupedContent({ horizontalInset: 20, verticalInset: 16 }) {
+                TextArea({ text: this.inputText, placeholder: $r('app.string.import_paste_hint') })
+                  .height(160).fontSize(16)
+                  .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+                  .borderRadius(SleepyShapes.medium)
+                  .enabled(!this.loading)
+                  .onChange((v: string) => { this.inputText = v; });
+                // 解析按钮 — kt:907-921 SleepyGlassActionButton: glass 分支无固定 48 高
+                // (glasmioChromeEnabled → GlasmioProminentActionButton Large=min50,
+                //  GlasmioChromeBridge.kt:404-455 + GlasmioButtonDefaults.LargeHeight=50 字节码),
+                // 文字 LocalTextStyle 16 Normal; classic = height48 + labelLarge14 Medium。
+                if (this.glass()) {
+                  Button(this.loading ? $r('app.string.import_parsing') : $r('app.string.import_preview'))
+                    .width('100%')
+                    .constraintSize({ minHeight: 50 })
+                    .borderRadius(25)
+                    .fontSize(16).fontWeight(FontWeight.Normal)
+                    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                    .enabled(this.canImport() && this.inputText.trim().length > 0)
+                    .backgroundColor(colors(this.isDark).primary)
+                    .fontColor(colors(this.isDark).onPrimary)
+                    .onClick((): void => { this.buildPreview(this.inputText); });
+                } else {
+                  Button(this.loading ? $r('app.string.import_parsing') : $r('app.string.import_preview'))
+                    .width('100%').height(48).borderRadius(16)
+                    .fontSize(14).fontWeight(FontWeight.Medium)
+                    .enabled(this.canImport() && this.inputText.trim().length > 0)
+                    .backgroundColor(colors(this.isDark).primary)
+                    .fontColor(colors(this.isDark).onPrimary)
+                    .onClick((): void => { this.buildPreview(this.inputText); });
+                }
+              }
+            }
+            this.GlassMethodRow($r('app.media.ic_auto_awesome'), $r('app.string.import_ai_title'),
+              $r('app.string.import_ai_subtitle'), true, (): void => { this.onAiRowTap(); });
+            this.GlassMethodRow($r('app.media.ic_add'), this.addingCourses ? $r('app.string.add_course_manual') : $r('app.string.manage_create_blank_table'),
+              '', true, (): void => { if (this.onCreateNewTable) this.onCreateNewTable(); });
+            this.GlassMethodRow($r('app.media.ic_file_upload'), $r('app.string.import_file'),
+              '', true, (): void => { this.importFile(); });
+          }
+          if (this.addingCourses && !this.hasTargetTable) {
+            // kt:948-955 — h16 + descriptionStyle + onSurfaceVariant (父列 space cardGap 已供上间距)
+            Text($r('app.string.manage_no_table_hint'))
+              .fontSize(SettingsLayout.descriptionStyle.fontSize)
+              .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+              .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+              .width('100%').padding({ left: 16, right: 16 });
           }
         }
-        this.ImportMethodRow($r('app.media.ic_auto_awesome'), $r('app.string.import_ai_title'),
-          $r('app.string.import_ai_subtitle'), true, (): void => { this.onAiRowTap(); });
-        this.ImportMethodRow($r('app.media.ic_add'), this.addingCourses ? $r('app.string.add_course_manual') : $r('app.string.manage_create_blank_table'),
-          '', true, (): void => { if (this.onCreateNewTable) this.onCreateNewTable(); });
-        this.ImportMethodRow($r('app.media.ic_file_upload'), $r('app.string.import_file'),
-          '', true, (): void => { this.importFile(); });
-      }
-      if (this.addingCourses && !this.hasTargetTable) {
-        Text($r('app.string.manage_no_table_hint')).fontSize(12)
-          .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16, top: 12 });
-      }
+        .width('100%')
 
-      Text($r('app.string.import_supported_formats'))
-        .fontSize(14).fontWeight(600)
-        .fontColor(colors(this.isDark).onSurfaceVariant)
-        .width('100%').textAlign(TextAlign.Start)
-        .padding({ left: 16, right: 16 })
-        .margin({ top: 20, bottom: 8 });
-      SettingsGroupedList() {
-        this.FormatRow($r('app.string.format_plain'), $r('app.string.format_plain_desc'), ImportFormat.PLAIN, false);
-        this.FormatRow($r('app.string.format_wakeup_share'), $r('app.string.format_wakeup_desc'), ImportFormat.WAKEUP_SHARE, true);
-        this.FormatRow($r('app.string.format_wakeup_json'), $r('app.string.format_json_desc'), ImportFormat.WAKEUP_JSON, true);
-        this.FormatRow($r('app.string.format_ics'), $r('app.string.format_ics_desc'), ImportFormat.ICS, true);
-        this.FormatRow($r('app.string.format_csv'), $r('app.string.format_csv_desc'), ImportFormat.CSV, true);
-        this.FormatRow($r('app.string.format_html'), $r('app.string.format_html_desc'), ImportFormat.HTML, true);
+        // kt:525 Spacer(20) — 两分支共用
+        Blank().height(20)
+
+        // ── Glasmio 格式组 SupportedFormatsGrouped (kt:962-995): 标题在组外 h16 bottom8 ──
+        Column() {
+          Text($r('app.string.import_supported_formats'))
+            .fontSize(SleepyTypography.labelLarge.fontSize)
+            .lineHeight(SleepyTypography.labelLarge.lineHeight)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+            .width('100%').textAlign(TextAlign.Start)
+            .padding({ left: 16, right: 16, bottom: 8 });
+          SettingsGroupedList() {
+            this.GlassFormatRow($r('app.string.format_plain'), $r('app.string.format_plain_desc'), ImportFormat.PLAIN, false);
+            this.GlassFormatRow($r('app.string.format_wakeup_share'), $r('app.string.format_wakeup_desc'), ImportFormat.WAKEUP_SHARE, true);
+            this.GlassFormatRow($r('app.string.format_wakeup_json'), $r('app.string.format_json_desc'), ImportFormat.WAKEUP_JSON, true);
+            this.GlassFormatRow($r('app.string.format_ics'), $r('app.string.format_ics_desc'), ImportFormat.ICS, true);
+            this.GlassFormatRow($r('app.string.format_csv'), $r('app.string.format_csv_desc'), ImportFormat.CSV, true);
+            this.GlassFormatRow($r('app.string.format_html'), $r('app.string.format_html_desc'), ImportFormat.HTML, true);
+          }
+        }
+        .width('100%')
+      } else {
+        // ── Material 方法列 (kt:389-521): classic 无卡壳裸列 ──
+        Column() {
+          if (this.addingCourses) {
+            this.ImportMethodRow($r('app.media.ic_content_copy'), $r('app.string.add_course_from_existing'),
+              '', (): void => { this.openExistingTables(); });
+            if (!this.hasTargetTable) {
+              Text($r('app.string.manage_no_table_hint'))
+                .fontColor(colors(this.isDark).onSurfaceVariant);
+            }
+          }
+          this.ImportMethodRow($r('app.media.ic_qr_code_2'), $r('app.string.import_jw'),
+            '', (): void => { if (this.onJwImport) this.onJwImport(); });
+          // 粘贴行 = AccordionHeader(contentPadding h4 v8) { ImportMethodIcon + label } (kt:1011-1030)
+          AccordionHeaderRow({
+            expanded: this.textExpanded,
+            onToggle: (): void => { this.textExpanded = !this.textExpanded; },
+            isInteractive: this.canImport(),
+            horizontalPadding: 4,
+            verticalPadding: 8,
+            content: (): void => { this.PasteHeaderLabel(); }
+          })
+          // AccordionContent — kt:436-473 padding(start56, top4, bottom8, end4) spacedBy8
+          if (this.textExpanded) {
+            Column({ space: 8 }) {
+              TextArea({ text: this.inputText, placeholder: $r('app.string.import_paste_hint') })
+                .height(160).fontSize(16)
+                .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+                .borderRadius(SleepyShapes.medium)
+                .enabled(!this.loading)
+                .onChange((v: string) => { this.inputText = v; });
+              Button(this.loading ? $r('app.string.import_parsing') : $r('app.string.import_preview'))
+                .width('100%').height(48).borderRadius(16)
+                .fontSize(14).fontWeight(FontWeight.Medium)
+                .enabled(this.canImport() && this.inputText.trim().length > 0)
+                .backgroundColor(colors(this.isDark).primary)
+                .fontColor(colors(this.isDark).onPrimary)
+                .onClick((): void => { this.buildPreview(this.inputText); });
+            }
+            .width('100%')
+            .padding({ left: 56, top: 4, bottom: 8, right: 4 })
+          }
+          this.ImportMethodRow($r('app.media.ic_auto_awesome'), $r('app.string.import_ai_title'),
+            $r('app.string.import_ai_subtitle'), (): void => { this.onAiRowTap(); });
+          this.ImportMethodRow($r('app.media.ic_add'), this.addingCourses ? $r('app.string.add_course_manual') : $r('app.string.manage_create_blank_table'),
+            '', (): void => { if (this.onCreateNewTable) this.onCreateNewTable(); });
+          this.ImportMethodRow($r('app.media.ic_file_upload'), $r('app.string.import_file'),
+            '', (): void => { this.importFile(); });
+        }
+        .width('100%')
+
+        // kt:525 Spacer(20)
+        Blank().height(20)
+
+        // ── Material 格式卡 (kt:527-576): clip large16 + surfaceContainer + padding14, 标题在卡内 bottom8 ──
+        Column() {
+          Text($r('app.string.import_supported_formats'))
+            .fontSize(SettingsLayout.headingStyle.fontSize)
+            .lineHeight(SettingsLayout.headingStyle.lineHeight)
+            .fontWeight(SettingsLayout.headingStyle.fontWeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%').textAlign(TextAlign.Start)
+            .padding({ bottom: 8 });
+          this.MaterialFormatRow(ImportFormat.PLAIN);
+          this.MaterialFormatRow(ImportFormat.WAKEUP_SHARE);
+          this.MaterialFormatRow(ImportFormat.WAKEUP_JSON);
+          this.MaterialFormatRow(ImportFormat.ICS);
+          this.MaterialFormatRow(ImportFormat.CSV);
+          this.MaterialFormatRow(ImportFormat.HTML);
+        }
+        .width('100%')
+        .padding(14)
+        .borderRadius(SleepyShapes.large)
+        .backgroundColor(colors(this.isDark).surfaceContainer)
+        .clip(true)
       }
     }.width('100%').padding({ left: 20, right: 20, top: 8, bottom: 24 });
   }
 
+  /** Glasmio 方法行 — kt ImportMethodsGrouped: SettingsListRow(leading Icon24 primary, sep 按序, enabled) */
   @Builder
-  ImportMethodRow(icon: Resource, label: ResourceStr, subtitle: ResourceStr,
-    showTopSeparator: boolean, onClick: () => void, expandable: boolean = false) {
+  GlassMethodRow(icon: Resource, label: ResourceStr, subtitle: ResourceStr,
+    showTopSeparator: boolean, onClick: () => void) {
     SettingsListRow({
       title: label,
       subtitle: subtitle,
@@ -807,48 +1217,132 @@ export struct ImportSheet {
       onActivated: onClick,
       hasOnClick: true,
       isInteractive: this.canImport(),
-      showDisclosure: expandable ? 0 : -1,
-      trailing: (): void => { this.ImportMethodDisclosure(); },
-      hasTrailing: expandable,
       leading: (): void => { this.ImportMethodLeading(icon); },
       hasLeading: true
     });
   }
 
+  /** 粘贴行行尾 — GlasmioPlainDisclosureButton, contentDescription collapse/expand, tint onSurfaceVariant */
   @Builder
-  ImportMethodDisclosure() {
-    Image(this.textExpanded ? $r('app.media.ic_chevron_up') : $r('app.media.ic_chevron_down'))
-      .width(20).height(20).fillColor(colors(this.isDark).onSurfaceVariant);
+  PasteGlassDisclosure() {
+    GlasmioPlainDisclosureButton({
+      expanded: this.textExpanded,
+      contentDesc: this.textExpanded ? $r('app.string.collapse') : $r('app.string.expand'),
+      isInteractive: this.canImport(),
+      onToggle: (): void => { this.textExpanded = !this.textExpanded; }
+    })
   }
 
   /**
-   * 格式行 — 对齐 Android FormatRow: 名称+描述+行尾信息图标,
-   * 点击图标打开 FormatDetailDialog (Android L667-704)。
+   * Material 方法行 — kt:1032-1063: Row clip medium12 clickable padding v14 h4,
+   * ImportMethodIcon(40盒 primaryContainer medium12 + Icon20 onPrimaryContainer) +
+   * label bodyLarge Medium(16) start14 + subtitle bodySmall。classic 分支无行尾箭头。
    */
   @Builder
-  FormatRow(name: ResourceStr, desc: ResourceStr, format: ImportFormat, showTopSeparator: boolean) {
+  ImportMethodRow(icon: Resource, label: ResourceStr, subtitle: ResourceStr, onClick: () => void) {
+    Row() {
+      Row() {
+        Image(icon).width(20).height(20).fillColor(colors(this.isDark).onPrimaryContainer);
+      }
+      .width(40).height(40)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(SleepyShapes.medium)
+      .backgroundColor(colors(this.isDark).primaryContainer)
+      Column() {
+        Text(label)
+          .fontSize(SleepyTypography.bodyLarge.fontSize)
+          .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).onSurface)
+        if (subtitle !== '') {
+          Text(subtitle)
+            .fontSize(SleepyTypography.bodySmall.fontSize)
+            .lineHeight(SleepyTypography.bodySmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+        }
+      }
+      .layoutWeight(1)
+      .padding({ left: 14 })
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .padding({ left: 4, right: 4, top: 14, bottom: 14 })
+    .borderRadius(SleepyShapes.medium)
+    .alignItems(VerticalAlign.Center)
+    .opacity(this.canImport() ? 1 : 0.38)
+    .onClick(() => {
+      if (!this.canImport()) { return; }
+      onClick();
+    })
+  }
+
+  /** 粘贴行 AccordionHeader 内容 — ImportMethodIcon + label bodyLarge Medium start14 (kt:1021-1029) */
+  @Builder
+  PasteHeaderLabel() {
+    Row() {
+      Row() {
+        Image($r('app.media.ic_description')).width(20).height(20)
+          .fillColor(colors(this.isDark).onPrimaryContainer);
+      }
+      .width(40).height(40)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(SleepyShapes.medium)
+      .backgroundColor(colors(this.isDark).primaryContainer)
+      Text($r('app.string.import_paste'))
+        .fontSize(SleepyTypography.bodyLarge.fontSize)
+        .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(colors(this.isDark).onSurface)
+        .padding({ left: 14 })
+    }
+    .alignItems(VerticalAlign.Center)
+  }
+
+  /** Glasmio 格式行 — kt SupportedFormatsGrouped: SettingsListRow(name, subtitle, trailing PlainInfo44, sep, 无 onClick) */
+  @Builder
+  GlassFormatRow(name: ResourceStr, desc: ResourceStr, format: ImportFormat, showTopSeparator: boolean) {
     SettingsListRow({
       title: name,
       subtitle: desc,
       showTopSeparator: showTopSeparator,
       showDisclosure: 0,
-      onActivated: (): void => { this.detailFormat = format; },
-      hasOnClick: true,
-      trailing: (): void => { this.FormatTrailing(); },
+      trailing: (): void => { this.GlassFormatTrailing(format); },
       hasTrailing: true
     });
   }
 
   @Builder
-  ImportMethodLeading(icon: Resource) {
-    Image(icon).width(24).height(24).fillColor(colors(this.isDark).primary);
+  GlassFormatTrailing(format: ImportFormat) {
+    GlasmioPlainInfoButton({
+      contentDesc: $r('app.string.format_detail_content_desc'),
+      onActivated: (): void => { this.detailFormat = format; }
+    })
+  }
+
+  /** Material 格式行 — ImportFormatRow 组件 (真实字体度量三档排布, kt:1096-1180) */
+  @Builder
+  MaterialFormatRow(format: ImportFormat) {
+    ImportFormatRow({
+      name: getContext(this).resourceManager.getStringSync(this.formatNameRes(format)),
+      desc: getContext(this).resourceManager.getStringSync(this.formatDescRes(format)),
+      isDark: this.isDark,
+      onDetail: (): void => { this.detailFormat = format; }
+    })
+  }
+
+  /** 格式描述资源 — kt SupportedFormatsGrouped rows Triple 第二项 */
+  private formatDescRes(f: ImportFormat): Resource {
+    if (f === ImportFormat.WAKEUP_SHARE) { return $r('app.string.format_wakeup_desc'); }
+    if (f === ImportFormat.WAKEUP_JSON) { return $r('app.string.format_json_desc'); }
+    if (f === ImportFormat.ICS) { return $r('app.string.format_ics_desc'); }
+    if (f === ImportFormat.CSV) { return $r('app.string.format_csv_desc'); }
+    if (f === ImportFormat.HTML) { return $r('app.string.format_html_desc'); }
+    return $r('app.string.format_plain_desc');
   }
 
   @Builder
-  FormatTrailing() {
-    Image($r('app.media.ic_info')).width(20).height(20)
-      .fillColor(colors(this.isDark).onSurfaceVariant)
-      .accessibilityText($r('app.string.format_detail_content_desc'));
+  ImportMethodLeading(icon: Resource) {
+    Image(icon).width(24).height(24).fillColor(colors(this.isDark).primary);
   }
 
   // ──────────── 格式详情弹窗 — 对齐 Android FormatDetailDialog (L721-890) ────────────
@@ -921,21 +1415,92 @@ export struct ImportSheet {
   @Builder
   FormatDetailDialog() {
     Column() {
+      if (this.glass()) {
+        // glass 壳 — kt:1234-1356 FormatDetailDialog AlertDialog(GlassAlertDialog):
+        // 标题 caller titleLarge22 覆盖保留, 壳几何换 NativeGlassAlertContent (320/34/h30v22-4);
+        // confirm 槽 = GlassTextButton(format_help_close) → NativeGlassAlertActionButton,
+        // 单键槽 inset16 (NativeGlassAlertActionGroup kt:264-325)。
+        Column() {
+          Column() {
+            if (this.detailFormat !== null) {
+              Text(this.formatNameRes(this.detailFormat))
+                .fontSize(SleepyTypography.titleLarge.fontSize)
+                .lineHeight(SleepyTypography.titleLarge.lineHeight)
+                .fontColor(colors(this.isDark).onSurface)
+                .width('100%')
+                .margin({ bottom: dialogTitleGap(true) });
+            }
+            Scroll() {
+              Column({ space: 12 }) {
+                this.FormatDetailContent();
+              }
+              .width('100%').alignItems(HorizontalAlign.Start)
+            }
+            .width('100%').constraintSize({ maxHeight: 440 }).scrollBar(BarState.Auto)
+            .align(Alignment.Start);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          ImportGlassAction({
+            label: getContext(this).resourceManager.getStringSync($r('app.string.format_help_close')),
+            actionColor: colors(this.isDark).primary,
+            onTap: (): void => { this.detailFormat = null; }
+          })
+            .width('100%')
+            .padding(16);
+        }
+        .width('100%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .borderRadius(dialogShellRadius(true))
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
       Column() {
         // 标题 — 格式名
         if (this.detailFormat !== null) {
-          Text(this.formatNameRes(this.detailFormat)).fontSize(18).fontWeight(FontWeight.Bold).padding(16);
+          Text(this.formatNameRes(this.detailFormat)).fontSize(22).padding(16);
         }
         Scroll() {
-          Column() {
-            // 什么时候用
+          Column({ space: 12 }) {
+            this.FormatDetailContent();
+          }
+          .width('100%').alignItems(HorizontalAlign.Start)
+        }
+        .width('100%').constraintSize({ maxHeight: 440 }).scrollBar(BarState.Auto)
+        .align(Alignment.Start);
+        // 关闭按钮 — Android confirmButton = TextButton(format_help_close), primary 文字无底
+        Button($r('app.string.format_help_close'))
+          .fontSize(14).fontWeight(FontWeight.Medium)
+          .constraintSize({ minHeight: 40 })
+          .padding({ left: 12, right: 12 })
+          .margin(16)
+          .backgroundColor(Color.Transparent)
+          .fontColor(colors(this.isDark).primary)
+          .onClick(() => { this.detailFormat = null; });
+      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+       .hitTestBehavior(HitTestMode.Transparent);
+      }
+    }
+    .width('100%').height('100%')
+    .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => { this.detailFormat = null; });
+  }
+
+  /** 格式详情 text 内容 — kt:1239-1345 滚动列 (两分支共用) */
+  @Builder
+  FormatDetailContent() {
+            // 什么时候用 — bodyMedium14
             if (this.detailFormat !== null) {
-              Text(this.formatWhenRes(this.detailFormat)).fontSize(13)
+              Text(this.formatWhenRes(this.detailFormat)).fontSize(14)
                 .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16 });
             }
-            // 识别要求 — 标题 + 逐条
-            Text($r('app.string.format_help_spec')).fontSize(13).fontWeight(FontWeight.Medium)
-              .fontColor(colors(this.isDark).onSurface).margin({ top: 12, bottom: 4, left: 16 });
+            // 识别要求 — titleSmall14 SemiBold
+            Text($r('app.string.format_help_spec')).fontSize(14).fontWeight(600)
+              .fontColor(colors(this.isDark).onSurface).padding({ left: 16 });
             if (this.detailFormat !== null) {
               ForEach(this.formatSpecItems(this.detailFormat), (item: string, idx: number) => {
                 Row() {
@@ -944,64 +1509,206 @@ export struct ImportSheet {
                 }.alignItems(VerticalAlign.Top).width('100%').padding({ left: 16, right: 16, top: 2 });
               }, (item: string, idx: number) => `spec-${idx}`)
             }
-            // 示例 — 标题 + monospace 块
-            Text($r('app.string.format_help_example')).fontSize(13).fontWeight(FontWeight.Medium)
-              .fontColor(colors(this.isDark).onSurface).margin({ top: 12, bottom: 4, left: 16 });
+            // 示例 — titleSmall14 SemiBold + monospace 块 medium12 surfaceContainer padding12
+            Text($r('app.string.format_help_example')).fontSize(14).fontWeight(600)
+              .fontColor(colors(this.isDark).onSurface).padding({ left: 16 });
             if (this.detailFormat !== null) {
-              Text(this.formatExampleRes(this.detailFormat)).fontSize(11)
+              Text(this.formatExampleRes(this.detailFormat)).fontSize(12)
+                .fontFamily('monospace')
                 .fontColor(colors(this.isDark).onSurface)
-                .padding(12).margin({ left: 16, right: 16 }).borderRadius(10)
+                .width('92%')
+                .padding(12).borderRadius(12)
                 .backgroundColor(colors(this.isDark).surfaceContainer);
             }
             // 纯文本独有: AI 截图转换 Prompt (可复制) — 对齐 Android PLAIN 分支
             if (this.detailFormat !== null && this.detailFormat === ImportFormat.PLAIN) {
-              Column() {
-                Text($r('app.string.ai_prompt_title')).fontSize(13).fontWeight(FontWeight.Medium)
+              Column({ space: 10 }) {
+                Text($r('app.string.ai_prompt_title')).fontSize(14).fontWeight(600)
                   .fontColor(colors(this.isDark).onPrimaryContainer);
-                Text($r('app.string.ai_prompt_hint')).fontSize(11)
-                  .fontColor(colors(this.isDark).onPrimaryContainer).margin({ top: 6 });
-                Text($r('app.string.ai_prompt_text')).fontSize(10).lineHeight(14)
+                Text($r('app.string.ai_prompt_hint')).fontSize(12)
+                  .fontColor(colors(this.isDark).onPrimaryContainer);
+                Text($r('app.string.ai_prompt_text')).fontSize(11).lineHeight(16)
+                  .fontFamily('monospace')
                   .fontColor(colors(this.isDark).onPrimaryContainer)
-                  .padding(10).margin({ top: 8 }).borderRadius(10)
+                  .width('100%')
+                  .padding(10).borderRadius(12)
                   .backgroundColor(colors(this.isDark).surfaceContainer);
-                Button($r('app.string.copy_prompt'))
-                  .width('100%').height(40).borderRadius(14).margin({ top: 10 })
-                  .backgroundColor(colors(this.isDark).primaryContainer)
-                  .fontColor(colors(this.isDark).onPrimaryContainer)
-                  .onClick(() => { this.copyAiPrompt(); })
+                // copy_prompt — kt:1321-1343 GlassAlertActionScope { Button }:
+                // glass = heightIn(min48) + shape null 胶囊 + actionColor@0.12 底/字 17/21 Medium
+                // (NativeGlassAlertActionButton); classic = height48 + Buttons.large16 +
+                // primary/onPrimary + labelLarge14。Icon16 + Spacer6 两分支同构。
+                if (this.glass()) {
+                  Row({ space: 6 }) {
+                    Image($r('app.media.ic_content_copy'))
+                      .width(16).height(16)
+                      .fillColor(colors(this.isDark).primary);
+                    Text($r('app.string.copy_prompt'))
+                      .fontSize(17).lineHeight(21).fontWeight(FontWeight.Medium)
+                      .fontColor(colors(this.isDark).primary);
+                  }
+                  .width('100%')
+                  .constraintSize({ minHeight: 48 })
+                  .justifyContent(FlexAlign.Center)
+                  .borderRadius(24)
+                  .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                  .backgroundColor(withAlpha(colors(this.isDark).primary, 0.12))
+                  .onClick(() => { this.copyAiPrompt(); });
+                } else {
+                  Row({ space: 6 }) {
+                    Image($r('app.media.ic_content_copy'))
+                      .width(16).height(16)
+                      .fillColor(colors(this.isDark).onPrimary);
+                    Text($r('app.string.copy_prompt'))
+                      .fontSize(14).fontWeight(FontWeight.Medium)
+                      .fontColor(colors(this.isDark).onPrimary);
+                  }
+                  .width('100%').height(48)
+                  .justifyContent(FlexAlign.Center)
+                  .borderRadius(16)
+                  .backgroundColor(colors(this.isDark).primary)
+                  .onClick(() => { this.copyAiPrompt(); });
+                }
               }
               .alignItems(HorizontalAlign.Start)
-              .width('90%').padding(14).margin({ top: 12 }).borderRadius(16)
+              .width('92%').padding(14).borderRadius(16)
               .backgroundColor(colors(this.isDark).primaryContainer);
             }
-          }
-          .width('100%').alignItems(HorizontalAlign.Start)
-        }
-        .width('100%').constraintSize({ maxHeight: 420 }).scrollBar(BarState.Auto)
-        .align(Alignment.Start);
-        // 关闭按钮 — format_help_close
-        Button($r('app.string.format_help_close'))
-          .width('90%').height(40).borderRadius(14).margin(16)
-          .backgroundColor(colors(this.isDark).secondaryContainer)
-          .fontColor(colors(this.isDark).onSecondaryContainer)
-          .onClick(() => { this.detailFormat = null; });
-      }.backgroundColor(colors(this.isDark).surface).borderRadius(16).width('92%')
-       .hitTestBehavior(HitTestMode.Block);
-    }
-    .width('100%').height('100%').backgroundColor('#66000000').justifyContent(FlexAlign.Center)
-    .onClick(() => { this.detailFormat = null; });
   }
   // ════════════════ 预览对话框(含指标卡+冲突列表) ════════════════
   @Builder
   PreviewDialog() {
     Column() {
+      if (this.glass()) {
+        // glass 壳 — kt:1388-1745 ImportPreviewDialog: 标题 caller titleLarge22 + 副标题 bodySmall
+        // (Column spacedBy6) 覆盖保留, 壳几何换 NativeGlassAlertContent;
+        // confirm 槽 (kt:1657-1706) = nativeGlassAlertActionGroupLayout 整组:
+        // 两开关区 padding inset16 (start/end/top) + spacedBy12, 下接 DialogActionButtons
+        // (自带 inset16); text 区不渲染开关与动作。
+        Column() {
+          Column() {
+            Column({ space: 6 }) {
+              Text($r('app.string.import_preview_title'))
+                .fontSize(SleepyTypography.titleLarge.fontSize)
+                .lineHeight(SleepyTypography.titleLarge.lineHeight)
+                .fontColor(colors(this.isDark).onSurface)
+                .width('100%');
+              if (this.preview!.targetTableId === 0) {
+                Text($r('app.string.import_new_table_hint')).fontSize(12)
+                  .fontColor(colors(this.isDark).primary).width('100%');
+              } else {
+                Text(getContext(this).resourceManager.getStringSync($r('app.string.import_target_table').id, this.preview!.targetTableName)).fontSize(12)
+                  .fontColor(colors(this.isDark).onSurfaceVariant).width('100%');
+              }
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start)
+            .margin({ bottom: dialogTitleGap(true) });
+            Scroll() {
+              // kt:1430 text 滚动列 spacedBy14 (glass 分支; classic 沿用既有 8)
+              Column({ space: 14 }) {
+                this.PreviewTextContent();
+              }
+              .width('100%')
+              .alignItems(HorizontalAlign.Start);
+            }
+            .align(Alignment.TopStart)
+            .constraintSize({ maxHeight: 420 })
+            .width('100%')
+            .scrollBar(BarState.Off);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          // confirm 槽整组 — 开关区 inset16 + space12 (kt:1661-1687)
+          Column() {
+            if (this.preview!.targetTableId > 0) {
+              Column({ space: 12 }) {
+                this.PreviewOptionSwitches();
+              }
+              .width('100%')
+              // 行自带 h16 (classic 不变量), 容器只补 top16 → glass 总 inset16 (kt:1663-1668)
+              .padding({ top: 16 });
+            }
+            DialogActionButtons({
+              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
+              onConfirm: (): void => { this.onPreviewConfirm(); },
+              confirmEnabled: !this.loading,
+              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              onDismiss: (): void => { this.dismissPreview(); },
+              dismissEnabled: !this.loading,
+              isDark: this.isDark
+            })
+              .width('100%');
+          }
+          .width('100%');
+        }
+        .width('100%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .borderRadius(dialogShellRadius(true))
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
       Column() {
-        Text($r('app.string.import_preview_title')).fontSize(18).fontWeight(FontWeight.Bold).padding(16);
+        Text($r('app.string.import_preview_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         if (this.preview!.targetTableId === 0) {
           Text($r('app.string.import_new_table_hint')).fontSize(12).fontColor(colors(this.isDark).primary).padding({ left: 16, bottom: 8 });
         } else {
-          Text($r('app.string.import_target_table', this.preview!.targetTableName)).fontSize(12)
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.import_target_table').id, this.preview!.targetTableName)).fontSize(12)
             .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, bottom: 8 });
+        }
+
+        this.PreviewTextContent();
+
+        // 操作区 — 对齐 main: 目标表存在时两开关 + 取消/确认各半宽
+        Column({ space: 12 }) {
+          if (this.preview!.targetTableId > 0) {
+            this.PreviewOptionSwitches();
+          }
+          // Android 非 glass 动作行: TextButton cancel(onSurfaceVariant) weight1 +
+          // 裸 M3 Button confirm weight1 (min40 + large16)
+          Row({ space: 8 }) {
+            Button($r('app.string.cancel'))
+              .layoutWeight(1).constraintSize({ minHeight: 40 })
+              .fontSize(14).fontWeight(FontWeight.Medium)
+              .borderRadius(16)
+              .backgroundColor(Color.Transparent)
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .enabled(!this.loading)
+              .onClick((): void => { this.dismissPreview(); });
+            Button($r('app.string.import_confirm'))
+              .layoutWeight(1).constraintSize({ minHeight: 40 })
+              .fontSize(14).fontWeight(FontWeight.Medium)
+              .borderRadius(16)
+              .backgroundColor(colors(this.isDark).primary)
+              .fontColor(colors(this.isDark).onPrimary)
+              .enabled(!this.loading)
+              .onClick((): void => { this.onPreviewConfirm(); });
+          }.width('100%');
+        }.padding(16);
+      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+       .hitTestBehavior(HitTestMode.Transparent);
+      }
+    }
+    .width('100%').height('100%')
+    .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => { this.dismissPreview(); });
+  }
+
+  /** 预览 text 滚动列 — kt:1428-1655 (两分支共用: 警示条/指标卡/信息卡/多地点/冲突/丢弃/提示/诊断) */
+  @Builder
+  PreviewTextContent() {
+        // Android ImportPreviewDialog 滚动列首项: parserWarning 非空即出红底警示条
+        if (this.parserWarning.length > 0) {
+          Text(this.parserWarning)
+            .fontSize(13)
+            .fontColor(colors(this.isDark).onErrorContainer)
+            .backgroundColor(colors(this.isDark).errorContainer)
+            .width('100%')
+            .padding(12)
+            .margin({ left: 16, right: 16, bottom: 8 });
         }
 
         // 指标卡行 — import_courses / import_conflicts / import_appendable
@@ -1010,8 +1717,8 @@ export struct ImportSheet {
             colors(this.isDark).primaryContainer, colors(this.isDark).onPrimaryContainer);
           if (this.preview!.targetTableId > 0) {
             this.MetricCard($r('app.string.import_conflicts'), `${this.preview!.conflicts.length}`,
-              this.preview!.conflicts.length > 0 ? '#FFE1DE' : colors(this.isDark).secondaryContainer,
-              this.preview!.conflicts.length > 0 ? '#8C1D18' : colors(this.isDark).onSecondaryContainer);
+              this.preview!.conflicts.length > 0 ? colors(this.isDark).errorContainer : colors(this.isDark).secondaryContainer,
+              this.preview!.conflicts.length > 0 ? colors(this.isDark).onErrorContainer : colors(this.isDark).onSecondaryContainer);
             this.MetricCard($r('app.string.import_appendable'), `${this.preview!.courses.length - this.preview!.conflicts.length}`,
               colors(this.isDark).tertiaryContainer, colors(this.isDark).onTertiaryContainer);
           }
@@ -1024,7 +1731,7 @@ export struct ImportSheet {
           if (this.preview!.targetTableId > 0) {
             this.InfoRow($r('app.string.import_suggestion'), this.preview!.conflicts.length === 0
               ? getContext(this).resourceManager.getStringSync($r('app.string.import_no_conflict'))
-              : getContext(this).resourceManager.getStringSync($r('app.string.import_conflict_count', this.preview!.conflicts.length)));
+              : getContext(this).resourceManager.getStringSync($r('app.string.import_conflict_count').id, this.preview!.conflicts.length));
           }
         }.width('100%').padding(14).margin({ left: 16, right: 16, top: 8 }).borderRadius(16)
          .backgroundColor(colors(this.isDark).surfaceContainer);
@@ -1055,7 +1762,7 @@ export struct ImportSheet {
                 .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
             }, (cf: CourseConflict, idx: number) => `cf-${idx}-${cf.incoming.id}`);
             if (this.preview!.conflicts.length > 3) {
-              Text(getContext(this).resourceManager.getStringSync($r('app.string.import_conflict_more', this.preview!.conflicts.length - 3))).fontSize(11)
+              Text(getContext(this).resourceManager.getStringSync($r('app.string.import_conflict_more').id, this.preview!.conflicts.length - 3)).fontSize(11)
                 .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
             }
           }.width('100%').padding(14).margin({ left: 16, right: 16, top: 8 }).borderRadius(16)
@@ -1109,55 +1816,36 @@ export struct ImportSheet {
                 .fontColor(colors(this.isDark).primary)
                 .width('100%')
                 .padding({ top: 4, bottom: 4 })
-                .enabled(!this.loading)
+                .enabled(!this.loading && !this.isApplying)
                 .onClick((): void => { if (this.onExportDiagnostics) { this.onExportDiagnostics(); } });
             }
           }.width('100%');
         }
+  }
 
-        // 操作区 — 对齐 main: 目标表存在时两开关 + 取消/确认各半宽
-        Column({ space: 8 }) {
-          if (this.preview!.targetTableId > 0) {
-            Row() {
+  /** 导入决策两开关 — kt:1665-1686 ImportOptionSwitch (title bodyLarge16 / sub bodySmall12 / Switch) */
+  @Builder
+  PreviewOptionSwitches() {
+            Row({ space: 10 }) {
               Column() {
-                Text($r('app.string.import_backup_original')).fontSize(13).fontColor(colors(this.isDark).onSurface);
-                Text($r('app.string.import_backup_original_sub')).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+                Text($r('app.string.import_backup_original')).fontSize(16).fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.import_backup_original_sub')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.alignItems(HorizontalAlign.Start).layoutWeight(1);
               Toggle({ type: ToggleType.Switch, isOn: this.backupOriginalToggle })
                 .selectedColor(colors(this.isDark).primary)
                 .enabled(!this.loading)
                 .onChange((on: boolean) => { this.backupOriginalToggle = on; });
-            }.width('100%').padding({ left: 16, right: 16 });
-            Row() {
+            }.width('100%').padding({ left: 16, right: 16 }).alignItems(VerticalAlign.Center);
+            Row({ space: 10 }) {
               Column() {
-                Text($r('app.string.import_append_conflicts_option')).fontSize(13).fontColor(colors(this.isDark).onSurface);
-                Text($r('app.string.import_append_conflicts_option_sub')).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+                Text($r('app.string.import_append_conflicts_option')).fontSize(16).fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.import_append_conflicts_option_sub')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               }.alignItems(HorizontalAlign.Start).layoutWeight(1);
               Toggle({ type: ToggleType.Switch, isOn: this.appendConflictsToggle })
                 .selectedColor(colors(this.isDark).primary)
                 .enabled(!this.loading)
                 .onChange((on: boolean) => { this.appendConflictsToggle = on; });
-            }.width('100%').padding({ left: 16, right: 16 });
-          }
-          Row({ space: 8 }) {
-            Button($r('app.string.cancel'))
-              .layoutWeight(1).height(42).borderRadius(14)
-              .backgroundColor(colors(this.isDark).secondaryContainer)
-              .fontColor(colors(this.isDark).onSecondaryContainer)
-              .enabled(!this.loading)
-              .onClick((): void => { this.dismissPreview(); });
-            Button($r('app.string.import_confirm'))
-              .layoutWeight(1).height(42).borderRadius(14)
-              .backgroundColor(colors(this.isDark).primary).fontColor('#FFF')
-              .enabled(!this.loading)
-              .onClick((): void => { this.onPreviewConfirm(); });
-          }.width('100%');
-        }.padding(16);
-      }.backgroundColor(colors(this.isDark).surface).borderRadius(16).width('92%')
-       .hitTestBehavior(HitTestMode.Block);
-    }
-    .width('100%').height('100%').backgroundColor('#66000000').justifyContent(FlexAlign.Center)
-    .onClick(() => { this.dismissPreview(); });
+            }.width('100%').padding({ left: 16, right: 16 }).alignItems(VerticalAlign.Center);
   }
 
   private dismissPreview(): void {
@@ -1169,11 +1857,13 @@ export struct ImportSheet {
     }
   }
 
+  /** Android PreviewMetricCard: large16 + padding(h10,v12) + spacedBy4,
+   *  label labelSmall11 @highContent0.8, value titleLarge22 Bold */
   @Builder
   MetricCard(label: ResourceStr, value: string, bg: string, fg: string) {
-    Column() {
-      Text(label).fontSize(10).fontColor(fg);
-      Text(value).fontSize(22).fontWeight(FontWeight.Bold).fontColor(fg).margin({ top: 2 });
+    Column({ space: 4 }) {
+      Text(label).fontSize(11).fontColor(withAlpha(fg, 0.8));
+      Text(value).fontSize(22).fontWeight(FontWeight.Bold).fontColor(fg);
     }.layoutWeight(1).padding({ top: 12, bottom: 12, left: 10, right: 10 })
      .borderRadius(16).backgroundColor(bg).alignItems(HorizontalAlign.Start);
   }
@@ -1192,7 +1882,7 @@ export struct ImportSheet {
     if (c.ownTime && (c.startTime ?? '') !== '' && (c.endTime ?? '') !== '') {
       return `${c.startTime}-${c.endTime}`;
     }
-    return getContext(this).resourceManager.getStringSync($r('app.string.course_period_range', c.startNode, c.startNode + c.step - 1));
+    return getContext(this).resourceManager.getStringSync($r('app.string.course_period_range').id, c.startNode, c.startNode + c.step - 1);
   }
 
   /** 本地化星期名 — day_names 数组资源, 对齐 Android DateUtils.localizedDay */
@@ -1208,128 +1898,193 @@ export struct ImportSheet {
   @Builder
   ConfirmDialog() {
     Column() {
-      Column() {
-        Text($r('app.string.import_confirm_title')).fontSize(18).fontWeight(FontWeight.Bold).padding(16);
-        Scroll() {
-          Column() {
-            // 课程数 — export_course_count
-            Text(getContext(this).resourceManager.getStringSync($r('app.string.export_course_count', this.preview!.courses.length))).fontSize(13)
-              .fontColor(colors(this.isDark).onSurface).padding({ left: 16, right: 16 });
-            // 丢弃行 — error 色 + 前 3 条原文
-            if (this.preview!.droppedLines.length > 0) {
-              Column() {
-                Text(getContext(this).resourceManager.getStringByNameSync('import_dropped_title', this.preview!.droppedLines.length)).fontSize(13)
-                  .fontColor(colors(this.isDark).error);
-                ForEach(this.preview!.droppedLines.slice(0, 3), (line: string, idx: number) => {
-                  Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-                }, (line: string, idx: number) => `cfd-${idx}`);
-              }.alignItems(HorizontalAlign.Start).width('100%').padding({ left: 16, right: 16, top: 4 });
-            }
-            // 解析警告 — 全量 bodySmall
-            ForEach(this.preview!.warnings, (line: string, idx: number) => {
-              Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16, top: 2 });
-            }, (line: string, idx: number) => `cfw-${idx}`);
-            // sg_asset 来源建议 — Android JwSourceSuggestions: 提示保留原始配置, 不直接覆盖确认值。
-            if (this.sourceMetadata() !== null) {
-              Column() {
-                if (this.sourceAdapterName(this.sourceMetadata() as Record<string, Object>).length > 0) {
-                  Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_entry',
-                    this.sourceAdapterName(this.sourceMetadata() as Record<string, Object>))))
-                    .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
-                    .padding({ left: 16, right: 16, top: 4 });
-                }
-                if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultClassDuration') ||
-                  this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultBreakDuration') ||
-                  this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'firstDayOfWeek')) {
-                  Text($r('app.string.jw_source_suggestions')).fontSize(11)
-                    .fontColor(colors(this.isDark).onSurfaceVariant)
-                    .padding({ left: 16, right: 16, top: 4 });
-                  if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultClassDuration')) {
-                    Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_class_minutes',
-                      String(this.sourceConfigNumber(this.sourceMetadata() as Record<string, Object>, 'defaultClassDuration')))))
-                      .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
-                      .padding({ left: 16, right: 16, top: 2 });
-                  }
-                  if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultBreakDuration')) {
-                    Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_break_minutes',
-                      String(this.sourceConfigNumber(this.sourceMetadata() as Record<string, Object>, 'defaultBreakDuration')))))
-                      .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
-                      .padding({ left: 16, right: 16, top: 2 });
-                  }
-                  if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'firstDayOfWeek')) {
-                    Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_first_weekday', this.localDay(
-                      this.sourceConfigNumber(this.sourceMetadata() as Record<string, Object>, 'firstDayOfWeek')))))
-                      .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
-                      .padding({ left: 16, right: 16, top: 2 });
-                  }
-                }
-              }.alignItems(HorizontalAlign.Start).width('100%');
-            }
-            // body hint — import_confirm_body
-            Text($r('app.string.import_confirm_body')).fontSize(12)
-              .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16, top: 8 });
-            // 表名 — import_table_name (showTableName=true 常开)
-            Text($r('app.string.import_table_name')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-              .padding({ left: 16, top: 8 });
-            TextInput({ text: this.confirmedTableName, placeholder: $r('app.string.edit_table_name') })
-              .width('88%').fontSize(13).margin({ top: 4 })
-              .backgroundColor(colors(this.isDark).surfaceContainerLow).borderRadius(10)
-              .onChange((v: string) => { this.confirmedTableName = v; });
-            // 日期 — DatePickerField (isError: confirmError 非空且空值/格式不合)
-            Column() {
-              DatePickerField({
-                value: $confirmedStartDate,
-                label: getContext(this).resourceManager.getStringSync($r('app.string.import_week_start')),
-                isError: this.dateIsError(),
-                isDark: this.isDark
-              })
-            }.width('100%').padding({ left: 16, right: 16, top: 8 });
-            // 错误行 — confirmError(校验链) 与 errorMsg(落库失败) 都要可见
-            if (this.confirmError !== '') {
-              Text(this.confirmError).fontSize(12).fontColor(colors(this.isDark).error).padding({ left: 16, right: 16, top: 8 });
-            }
-            if (this.errorMsg !== '') {
-              Text(this.errorMsg).fontSize(12).fontColor(colors(this.isDark).error).padding({ left: 16, right: 16, top: 4 });
-            }
-            // 节次时间 — TimeSlotEditor (手动/自动/绑定, 写回 confirmedTimeJson)
-            Scroll() {
-              Column() {
-                TimeSlotEditor({
-                  rows: $confirmRows,
-                  smartConfig: this.confirmSmartConfig,
-                  isDark: this.isDark,
-                  onRowsChange: (rows: TimeSlotRow[]) => {
-                    this.confirmRows = rows;
-                    this.confirmedTimeJson = buildTimeJsonFromRows(rows);
-                  },
-                  onSmartConfigChange: (cfg: SmartPeriodConfig) => {
-                    this.confirmSmartConfig = cfg;
-                    this.confirmedSmartConfigJson = cfg.toJson();
-                  },
-                  periodTableOptions: this.periodTableOptions,
-                  selectedPeriodTableId: this.confirmedBindPeriodTableId,
-                  onSelectPeriodTable: (id: number | null) => { this.confirmedBindPeriodTableId = id; }
-                });
-              }.width('100%')
-            }.constraintSize({ maxHeight: 320 }).width('100%').scrollBar(BarState.Off)
-              .padding({ left: 16, right: 16 });
-          }.width('100%');
-        }.width('100%').constraintSize({ maxHeight: 420 });
+      if (this.glass()) {
+        // glass 壳 — kt:1884-1958 ImportConfirmDialog: 标题默认样式 → glass 17/21 SemiBold;
+        // text = 滚动列 (maxHeight 沿用既有视口), confirm 槽 = DialogActionButtons
+        // (自带 glass 分支与 inset16, kt:1957), text 区不渲染 actions。
         Column() {
-          DialogActionButtons({
-            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
-            confirmEnabled: !this.loading,
-            onConfirm: (): void => { this.confirmOnConfirm(); },
-            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
-            onDismiss: (): void => { if (!this.loading) { this.preview = null; } },
-            isDark: this.isDark
-          })
-        }.width('100%').padding(16);
-      }.backgroundColor(colors(this.isDark).surface).borderRadius(16).width('92%')
-       .hitTestBehavior(HitTestMode.Block);
+          Column() {
+            Text($r('app.string.import_confirm_title'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Scroll() {
+              this.ConfirmTextContent();
+            }
+            .align(Alignment.TopStart).width('100%').constraintSize({ maxHeight: 420 })
+            .scrollBar(BarState.Off);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          this.ConfirmActions();
+        }
+        .width('100%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .borderRadius(dialogShellRadius(true))
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+      Column() {
+        Text($r('app.string.import_confirm_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Scroll() {
+          this.ConfirmTextContent();
+        }
+        .align(Alignment.TopStart).width('100%').constraintSize({ maxHeight: 420 });
+        this.ConfirmActions();
+      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+       .hitTestBehavior(HitTestMode.Transparent);
+      }
     }
-    .width('100%').height('100%').backgroundColor('#66000000').justifyContent(FlexAlign.Center)
+    .width('100%').height('100%')
+    .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
+    .justifyContent(FlexAlign.Center)
     .onClick(() => { if (!this.loading) { this.preview = null; } });
+  }
+
+  /** 确认弹窗 text 滚动列 — kt:1887-1955 (两分支共用) */
+  @Builder
+  ConfirmTextContent() {
+        Column() {
+          // 课程数 — export_course_count
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.export_course_count').id, this.preview!.courses.length)).fontSize(13)
+            .fontColor(colors(this.isDark).onSurface).padding({ left: 16, right: 16 });
+          // 丢弃行 — error 色 + 前 3 条原文
+          if (this.preview!.droppedLines.length > 0) {
+            Column() {
+              Text(getContext(this).resourceManager.getStringByNameSync('import_dropped_title', this.preview!.droppedLines.length)).fontSize(13)
+                .fontColor(colors(this.isDark).error);
+              ForEach(this.preview!.droppedLines.slice(0, 3), (line: string, idx: number) => {
+                Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+              }, (line: string, idx: number) => `cfd-${idx}`);
+            }.alignItems(HorizontalAlign.Start).width('100%').padding({ left: 16, right: 16, top: 4 });
+          }
+          // 解析警告 — 全量 bodySmall
+          ForEach(this.preview!.warnings, (line: string, idx: number) => {
+            Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16, top: 2 });
+          }, (line: string, idx: number) => `cfw-${idx}`);
+          // sg_asset 来源建议 — Android JwSourceSuggestions: 提示保留原始配置, 不直接覆盖确认值。
+          if (this.sourceMetadata() !== null) {
+            Column() {
+              if (this.sourceAdapterName(this.sourceMetadata() as Record<string, Object>).length > 0) {
+                Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_entry').id,
+                  this.sourceAdapterName(this.sourceMetadata() as Record<string, Object>)))
+                  .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
+                  .padding({ left: 16, right: 16, top: 4 });
+              }
+              if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultClassDuration') ||
+                this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultBreakDuration') ||
+                this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'firstDayOfWeek')) {
+                Text($r('app.string.jw_source_suggestions')).fontSize(11)
+                  .fontColor(colors(this.isDark).onSurfaceVariant)
+                  .padding({ left: 16, right: 16, top: 4 });
+                if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultClassDuration')) {
+                  Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_class_minutes').id,
+                    String(this.sourceConfigNumber(this.sourceMetadata() as Record<string, Object>, 'defaultClassDuration'))))
+                    .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
+                    .padding({ left: 16, right: 16, top: 2 });
+                }
+                if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultBreakDuration')) {
+                  Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_break_minutes').id,
+                    String(this.sourceConfigNumber(this.sourceMetadata() as Record<string, Object>, 'defaultBreakDuration'))))
+                    .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
+                    .padding({ left: 16, right: 16, top: 2 });
+                }
+                if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'firstDayOfWeek')) {
+                  Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_first_weekday').id, this.localDay(
+                    this.sourceConfigNumber(this.sourceMetadata() as Record<string, Object>, 'firstDayOfWeek'))))
+                    .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
+                    .padding({ left: 16, right: 16, top: 2 });
+                }
+              }
+            }.alignItems(HorizontalAlign.Start).width('100%');
+          }
+          // body hint — import_confirm_body
+          Text($r('app.string.import_confirm_body')).fontSize(12)
+            .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16, top: 8 });
+          // 表名 — import_table_name (showTableName=true 常开)
+          Text($r('app.string.import_table_name')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+            .padding({ left: 16, top: 8 });
+          TextInput({ text: this.confirmedTableName, placeholder: $r('app.string.edit_table_name') })
+            .width('88%').fontSize(13).margin({ top: 4 })
+            .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
+            .onChange((v: string) => { this.confirmedTableName = v; });
+          // 日期 — DatePickerField (isError: confirmError 非空且空值/格式不合)
+          Column() {
+            DatePickerField({
+              value: this.confirmedStartDate,
+              label: getContext(this).resourceManager.getStringSync($r('app.string.import_week_start')),
+              isError: this.dateIsError(),
+              isDark: this.isDark,
+              onValueChange: (value: string): void => {
+                this.confirmedStartDate = value;
+              }
+            })
+          }.width('100%').padding({ left: 16, right: 16, top: 8 });
+          // 错误行 — confirmError(校验链) 与 errorMsg(落库失败) 都要可见
+          if (this.confirmError !== '') {
+            Text(this.confirmError).fontSize(12).fontColor(colors(this.isDark).error).padding({ left: 16, right: 16, top: 8 });
+          }
+          if (this.errorMsg !== '') {
+            Text(this.errorMsg).fontSize(12).fontColor(colors(this.isDark).error).padding({ left: 16, right: 16, top: 4 });
+          }
+          // 节次时间 — TimeSlotEditor (手动/自动/绑定, 写回 confirmedTimeJson)
+          Scroll() {
+            Column() {
+              TimeSlotEditor({
+                rows: $confirmRows,
+                smartConfig: this.confirmSmartConfig,
+                isDark: this.isDark,
+                onRowsChange: (rows: TimeSlotRow[]) => {
+                  this.confirmRows = rows;
+                  this.confirmedTimeJson = buildTimeJsonFromRows(rows);
+                },
+                onSmartConfigChange: (cfg: SmartPeriodConfig) => {
+                  this.confirmSmartConfig = cfg;
+                  this.confirmedSmartConfigJson = cfg.toJson();
+                },
+                periodTableOptions: this.periodTableOptions,
+                selectedPeriodTableId: this.confirmedBindPeriodTableId,
+                onSelectPeriodTable: (id: number | null) => { this.confirmedBindPeriodTableId = id; }
+              });
+            }.width('100%')
+          }
+            .align(Alignment.TopStart).constraintSize({ maxHeight: 320 }).width('100%').scrollBar(BarState.Off)
+            .padding({ left: 16, right: 16 });
+        }.width('100%');
+  }
+
+  /** 确认弹窗动作组 — kt:1848-1882 actions(); glass=confirm 槽 / classic=text 尾 padding16 */
+  @Builder
+  ConfirmActions() {
+    if (this.glass()) {
+      // confirm 槽 — DialogActionButtons 自带 glass 分支与 inset16, 外面不再包 padding
+      DialogActionButtons({
+        confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
+        confirmEnabled: !this.loading,
+        onConfirm: (): void => { this.confirmOnConfirm(); },
+        dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+        onDismiss: (): void => { if (!this.loading) { this.preview = null; } },
+        isDark: this.isDark
+      })
+        .width('100%');
+    } else {
+      Column() {
+        DialogActionButtons({
+          confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
+          confirmEnabled: !this.loading,
+          onConfirm: (): void => { this.confirmOnConfirm(); },
+          dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+          onDismiss: (): void => { if (!this.loading) { this.preview = null; } },
+          isDark: this.isDark
+        })
+      }.width('100%').padding(16);
+    }
   }
   /** 确认校验链 — 对齐 Android ImportConfirmDialog onConfirm (isApplying→必填→格式→绑表真源→缺行→空行→validate→写回→apply) */
   private async confirmOnConfirm(): Promise<void> {
@@ -1361,12 +2116,12 @@ export struct ImportSheet {
     }
     const missing = firstMissingCourseNode(p.courses, effective);
     if (missing !== null) {
-      this.confirmError = getContext(this).resourceManager.getStringSync($r('app.string.slot_time_required', missing));
+      this.confirmError = getContext(this).resourceManager.getStringSync($r('app.string.slot_time_required').id, missing);
       return;
     }
     for (const r of effective) {
       if (r.start.trim().length === 0 || r.end.trim().length === 0) {
-        this.confirmError = getContext(this).resourceManager.getStringSync($r('app.string.slot_time_required', r.node));
+        this.confirmError = getContext(this).resourceManager.getStringSync($r('app.string.slot_time_required').id, r.node);
         return;
       }
     }
@@ -1382,7 +2137,7 @@ export struct ImportSheet {
       await applyNewTableImport(getContext(this), p, this.confirmedStartDate, this.confirmedTableName, this.confirmedTimeJson, this.confirmedSmartConfigJson, this.confirmedBindPeriodTableId);
     } catch (e) {
       console.error('ImportSheet: applyNewTableImport failed', e);
-      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed', e instanceof Error ? e.message : String(e)));
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
     } finally { this.loading = false; }
   }
 
@@ -1390,74 +2145,194 @@ export struct ImportSheet {
   @Builder
   PurePeriodDialog() {
     Column() {
+      if (this.glass()) {
+        // glass 壳 — kt:642-673 pure-period AlertDialog: 标题默认 → glass 17/21 SemiBold;
+        // text = spacedBy12 列 (body 提示 + 命名框 + 占用提示),
+        // confirm 槽 = purePeriodActions (DialogActionButtons, kt:672), text 区不渲染 actions。
+        Column() {
+          Column() {
+            Text($r('app.string.period_table_import_title'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            this.PurePeriodTextContent();
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          this.PurePeriodActions();
+        }
+        .width('100%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .borderRadius(dialogShellRadius(true))
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
       Column() {
-        Text($r('app.string.period_table_import_title')).fontSize(18).fontWeight(FontWeight.Bold).padding(16);
+        Text($r('app.string.period_table_import_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        this.PurePeriodTextContent();
+        Column() {
+          this.PurePeriodActions();
+        }.width('100%').padding(16);
+      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+       .hitTestBehavior(HitTestMode.Transparent);
+      }
+    }
+    .width('100%').height('100%')
+    .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => { if (!this.loading) { this.preview = null; } });
+  }
+
+  /** 纯作息命名框 text — kt:646-670 (两分支共用: 提示 + TextField + 占用提示) */
+  @Builder
+  PurePeriodTextContent() {
         Text($r('app.string.period_table_import_body')).fontSize(12)
           .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16 });
         TextInput({ text: this.purePeriodName, placeholder: $r('app.string.period_table_name_label') })
           .width('88%').fontSize(13).margin({ top: 12 })
-          .backgroundColor(colors(this.isDark).surfaceContainerLow).borderRadius(10)
+          .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
           .onChange((v: string) => { this.purePeriodName = v; });
         if (this.pureNameTaken()) {
           Text($r('app.string.period_table_name_taken')).fontSize(11).fontColor(colors(this.isDark).error)
             .padding({ left: 16, top: 4 });
         }
-        Column() {
-          DialogActionButtons({
-            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.period_table_import_confirm')),
-            confirmEnabled: !this.loading && this.purePeriodName.trim().length > 0 && !this.pureNameTaken(),
-            onConfirm: (): void => {
-              if (this.loading) { return; }
-              this.loading = true;
-              this.applyPurePeriodImport()
-                .catch((e: Object) => {
-                  console.error('ImportSheet: applyPurePeriodImport failed', e);
-                  this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed', e instanceof Error ? e.message : String(e)));
-                })
-                .then(() => { this.loading = false; });
-            },
-            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
-            onDismiss: (): void => { if (!this.loading) { this.preview = null; } },
-            isDark: this.isDark
+  }
+
+  /** 纯作息动作组 — kt:618-641 purePeriodActions; glass=confirm 槽(自带 inset16) / classic=text 尾 */
+  @Builder
+  PurePeriodActions() {
+    DialogActionButtons({
+      confirmText: getContext(this).resourceManager.getStringSync($r('app.string.period_table_import_confirm')),
+      confirmEnabled: !this.loading && this.purePeriodName.trim().length > 0 && !this.pureNameTaken(),
+      onConfirm: (): void => {
+        if (this.loading) { return; }
+        this.loading = true;
+        this.applyPurePeriodImport()
+          .catch((e: Object) => {
+            console.error('ImportSheet: applyPurePeriodImport failed', e);
+            this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
           })
-        }.width('100%').padding(16);
-      }.backgroundColor(colors(this.isDark).surface).borderRadius(16).width('92%')
-       .hitTestBehavior(HitTestMode.Block);
-    }
-    .width('100%').height('100%').backgroundColor('#66000000').justifyContent(FlexAlign.Center)
-    .onClick(() => { if (!this.loading) { this.preview = null; } });
+          .then(() => { this.loading = false; });
+      },
+      dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+      onDismiss: (): void => { if (!this.loading) { this.preview = null; } },
+      isDark: this.isDark
+    })
+      .width('100%');
   }
 
   // ════ 从现有课表加课源表选择框(对齐 Android showExistingTables) ════
   @Builder
   ExistingTablesDialog() {
     Column() {
+      if (this.glass()) {
+        // glass 壳 — kt:770-822 showExistingTables AlertDialog:
+        // 标题默认 → glass 17/21 SemiBold; text 源表行 = GlassTextButton(text 区,
+        // LocalGlassAlertAction=false) → StandaloneGlassButton Regular
+        // (minBody33.5 / 16 Normal primary / 透明底胶囊 / h12v6, GlassButtons.kt:71-84);
+        // dismiss 槽 = GlassTextButton(cancel) → NativeGlassAlertActionButton,
+        // 单键槽 inset16 (NativeGlassAlertActionGroup kt:264-325); confirmButton = {} 空。
+        Column() {
+          Column() {
+            Text($r('app.string.add_course_from_existing'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Scroll() {
+              Column() {
+                if (this.existingSources.length === 0) {
+                  Text($r('app.string.add_course_no_source'))
+                    .fontSize(dialogBodyFontSize(true))
+                    .lineHeight(dialogBodyLineHeight(true))
+                    .fontColor(colors(this.isDark).onSurfaceVariant).padding(16);
+                }
+                ForEach(this.existingSources, (t: TimeTableEntity, idx: number) => {
+                  // 外层命中盒 48 (GlassControlLayout.touchTarget, GlassButtons.kt:62/161-192),
+                  // 内层光学体 minBody33.5 胶囊 (StandaloneGlassButtonDefaults kt:71-84)
+                  Row() {
+                    Text(t.name).fontSize(16).fontWeight(FontWeight.Normal)
+                      .fontColor(colors(this.isDark).primary)
+                      .width('100%').textAlign(TextAlign.Center)
+                      .constraintSize({ minHeight: 33.5 })
+                      .borderRadius(24)
+                      .backgroundColor(Color.Transparent)
+                      .padding({ left: 12, right: 12, top: 6, bottom: 6 });
+                  }
+                  .width('100%')
+                  .constraintSize({ minHeight: 48 })
+                  .justifyContent(FlexAlign.Center)
+                  .enabled(!this.loading)
+                  .onClick((): void => { this.importFromExisting(t.id); });
+                }, (t: TimeTableEntity) => `src-${t.id}`);
+              }.width('100%')
+            }
+            .align(Alignment.TopStart).constraintSize({ maxHeight: 380 }).width('100%').scrollBar(BarState.Off);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          ImportGlassAction({
+            label: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            actionColor: colors(this.isDark).primary,
+            onTap: (): void => { this.showExistingTables = false; }
+          })
+            .width('100%')
+            .padding(16);
+        }
+        .width('100%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .borderRadius(dialogShellRadius(true))
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
       Column() {
-        Text($r('app.string.add_course_from_existing')).fontSize(18).fontWeight(FontWeight.Bold).padding(16);
+        Text($r('app.string.add_course_from_existing')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         Scroll() {
           Column() {
             if (this.existingSources.length === 0) {
               Text($r('app.string.add_course_no_source')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant).padding(16);
             }
             ForEach(this.existingSources, (t: TimeTableEntity, idx: number) => {
-              Text(t.name).fontSize(14).fontColor(colors(this.isDark).primary)
-                .width('100%').textAlign(TextAlign.Start)
-                .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+              // Android TextButton fillMaxWidth: min40 + h12 padding, primary 文字无底
+              Text(t.name).fontSize(14).fontWeight(FontWeight.Medium)
+                .fontColor(colors(this.isDark).primary)
+                .width('100%').textAlign(TextAlign.Center)
+                .constraintSize({ minHeight: 40 })
+                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
                 .enabled(!this.loading)
                 .onClick((): void => { this.importFromExisting(t.id); });
             }, (t: TimeTableEntity) => `src-${t.id}`);
           }.width('100%')
-        }.constraintSize({ maxHeight: 380 }).width('100%').scrollBar(BarState.Off);
+        }
+            .align(Alignment.TopStart).constraintSize({ maxHeight: 380 }).width('100%').scrollBar(BarState.Off);
         Column() {
+          // Android dismissButton = TextButton(cancel)
           Button(getContext(this).resourceManager.getStringSync($r('app.string.cancel')))
-            .width('100%').height(42).borderRadius(14)
-            .backgroundColor(colors(this.isDark).secondaryContainer)
-            .fontColor(colors(this.isDark).onSecondaryContainer)
+            .fontSize(14).fontWeight(FontWeight.Medium)
+            .constraintSize({ minHeight: 40 })
+            .padding({ left: 12, right: 12 })
+            .borderRadius(16)
+            .backgroundColor(Color.Transparent)
+            .fontColor(colors(this.isDark).primary)
             .onClick((): void => { this.showExistingTables = false; });
-        }.width('100%').padding(16);
-      }.backgroundColor(colors(this.isDark).surface).borderRadius(16).width('92%')
-       .hitTestBehavior(HitTestMode.Block);
+        }.width('100%').padding(16).alignItems(HorizontalAlign.End);
+      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+       .hitTestBehavior(HitTestMode.Transparent);
+      }
     }
-    .width('100%').height('100%').backgroundColor('#66000000').justifyContent(FlexAlign.Center);
+    .width('100%').height('100%')
+    .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
+    .justifyContent(FlexAlign.Center);
   }
 }

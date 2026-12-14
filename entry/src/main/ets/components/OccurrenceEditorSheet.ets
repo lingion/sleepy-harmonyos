@@ -10,15 +10,21 @@
  * 保存管线 (对齐 OccurrenceEditor.save + Android ScheduleRepository.saveOccurrence):
  *   快照 → 校验 (日期/节次/自定义时间) → atDate 生成替换单周行 → without 拆原行
  *   → 冲突明细确认 → 删原行 + 写 remaining/replacement → 组内 mergeMatchingRows。
- * 鸿蒙端 ScheduleRepository 无 saveOccurrence 事务, 由本文件用既有
- * updateCourse/insertCourse/deleteCourse 原语组合 (差异见任务报告)。
+ * 最终写入由 ScheduleRepository.saveOccurrence 单事务完成。
  *
- * 平台差异 (Android 有、鸿蒙端没有):
- *   - 原生 RangeSlider: ArkUI SDK 无双头滑杆 (grep SDK 仅 slider.d.ts 单头),
- *     节次区间退化为 NumberStepper 对 (起始节次/连续节数)。
+ * UI 口径 (对齐 kt + M3 字节码):
+ *   - 壳 = M3 ModalBottomSheet: scrim #52000000(0.32) / surfaceContainerLow /
+ *     顶角 28 / DragHandle 32×4@0.4 上下 22; 内容 padding 16 + spacedBy(12)。
+ *   - 字段 = SleepyFilledTextField (kt TextField(fieldShape, fieldColors))。
+ *   - 菜单/保存按钮双分支: liquid_glass → DialogActionButtons;
+ *     classic → SleepyGlassActionButton Material 档 (min40/large16/h24v8/14Medium)。
+ *   - 决策弹窗 = M3 AlertDialog (kt OccurrenceSaveDialogHost): 24 padding /
+ *     headlineSmall 标题 / bodyMedium 正文 max300 滚动 / DialogActionButtons。
+ *   - 节次标准域 = 共享 IntRangeSlider 双头整数区间 + 幽灵基线。
  */
 import { BusinessError } from '@kit.BasicServicesKit';
 import { CourseEntity, TimeTableEntity, TimeSlotRow } from '../model/ScheduleData';
+import { PeriodTableEntity } from '../model/PeriodTableData';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import {
   CourseOccurrence, CourseOccurrences, copyCourse, entitiesEqual, maxStandardNode
@@ -29,8 +35,18 @@ import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { getHolidayTransfers } from '../utils/AppPrefs';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
-import { colors, SleepyTypography } from '../theme/Theme';
+import { colors, SleepyTypography, SleepyShapes } from '../theme/Theme';
 import { DialogActionButtons } from './DialogActionButtons';
+import { IntRangeSlider } from './IntRangeSlider';
+import { withAlpha } from '../utils/HolidayGrey';
+import { SleepyFilledTextField } from './SleepyFilledTextField';
+import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
+import {
+  dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+  dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
+  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
+} from './GlassDialogShell';
 
 /** 无效 HH:mm 判定 (手工解析, 禁 regex)。 */
 function isValidHm(value: string): boolean {
@@ -79,8 +95,13 @@ export struct OccurrenceEditorSheet {
   /** 是否显示 */
   @Prop visible: boolean = false;
   @Prop isDark: boolean = false;
+  /** 底座主题 — kt glass = LocalUiStyle.LiquidGlass && LocalGlassHost != null,
+   *  菜单/保存按钮双形态分支 (OccurrenceEditor.kt:150-170 / :232-243) */
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   /** 打开即表单态 (入口已表达调整意图) — 对齐 Android startInEdit */
   @Prop startInEdit: boolean = false;
+  /** 浮卡“删除本次”直达确认弹窗。 */
+  @Prop startDeleteConfirm: boolean = false;
   /** 数据仓 (调用方注入, 不响应式) */
   repo: ScheduleRepository | null = null;
   onDismiss?: () => void;
@@ -108,6 +129,9 @@ export struct OccurrenceEditorSheet {
   private maxStandard: number = 1;
   /** 冲突确认挂起期间暂存的替换单周行 */
   private stagedReplacement: CourseEntity | null = null;
+  private stagedSnapshot: CourseEntity[] = [];
+  private stagedTransfers: HolidayTransferEntry[] = [];
+  private stagedPeriod: PeriodTableEntity | null = null;
 
   aboutToAppear(): void {
     this.resetForm();
@@ -134,7 +158,7 @@ export struct OccurrenceEditorSheet {
       this.custom, course.startTime, course.endTime, course.startNode, course.step, table.timeJson);
     this.start = range !== null ? range[0] : '08:00';
     this.end = range !== null ? range[1] : '09:40';
-    this.showDeleteConfirm = false;
+    this.showDeleteConfirm = this.startDeleteConfirm;
     this.showConflictConfirm = false;
     this.conflictLines = [];
     const maxStandard: number = maxStandardNode(table.timeJson);
@@ -220,7 +244,9 @@ export struct OccurrenceEditorSheet {
         this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_transfer_changed'));
         return;
       }
-      const saved: boolean = await this.writeOccurrence(occ, null, table);
+      const snapshot: CourseEntity[] = await this.repo.getCourses(table.id);
+      const period: PeriodTableEntity | null = await this.repo.effectivePeriodTable(table.id);
+      const saved: boolean = await this.writeOccurrence(occ, null, table, snapshot, transfers, period);
       if (saved) {
         this.close();
       } else {
@@ -250,6 +276,7 @@ export struct OccurrenceEditorSheet {
     try {
       const course: CourseEntity = occ.course;
       const snapshot: CourseEntity[] = await repo.getCourses(table.id);
+      const period: PeriodTableEntity | null = await repo.effectivePeriodTable(table.id);
       // 调休映射读取 + 未变守卫 — 对齐 Android OccurrenceEditor.save (:81-83):
       // 打开期间映射被改 → 原单次课已不在该日期, 拒绝保存 (occurrence_transfer_changed)。
       const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), table.id);
@@ -263,7 +290,7 @@ export struct OccurrenceEditorSheet {
       const targetIn: boolean = semesterStatus(table.startDate, table.maxWeek,
         new Date(Number(target.substring(0, 4)), Number(target.substring(5, 7)) - 1, Number(target.substring(8, 10)))) === SemesterStatus.IN_RANGE;
       if (target !== occ.displayDate && !targetIn) {
-        this.error = getContext(this).resourceManager.getStringSync($r('app.string.cmp_date_out_of_semester'));
+        this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_invalid_date'));
         return;
       }
       const n: number = Number(this.node);
@@ -326,11 +353,16 @@ export struct OccurrenceEditorSheet {
       const details: string[] = CourseOccurrences.conflictDetails([replacement], withRemaining, table, transfers);
       if (details.length > 0) {
         this.stagedReplacement = replacement;
-        this.conflictLines = details.slice(0, 6);
+        this.stagedSnapshot = snapshot;
+        this.stagedTransfers = transfers;
+        this.stagedPeriod = period;
+        // kt confirmConflicts: details.joinToString("\n") 不截断, 弹窗正文 max300 滚动
+        this.conflictLines = details;
         this.showConflictConfirm = true;
         return;
       }
-      const saved: boolean = await this.writeOccurrence(occ, replacement, table);
+      const saved: boolean = await this.writeOccurrence(occ, replacement, table,
+        snapshot, transfers, period);
       if (saved) {
         this.close();
       } else {
@@ -361,7 +393,8 @@ export struct OccurrenceEditorSheet {
         this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_save_failed'));
         return;
       }
-      const saved: boolean = await this.writeOccurrence(occ, replacement, table);
+      const saved: boolean = await this.writeOccurrence(occ, replacement, table,
+        this.stagedSnapshot, this.stagedTransfers, this.stagedPeriod);
       if (saved) {
         this.close();
       } else {
@@ -381,68 +414,15 @@ export struct OccurrenceEditorSheet {
     this.stagedReplacement = null;
   }
 
-  /**
-   * 落库 — 用仓库既有原语组合 Android saveOccurrence 的写路径
-   * (期望快照校验 → without 拆行 → 写 remaining/replacement → 组内合并)。
-   * 返回 false = 期望校验失败 (stale)。
-   */
+  /** 返回 false 表示期望快照已变化，保存被并发守卫拦截。 */
   private async writeOccurrence(occ: CourseOccurrence, replacement: CourseEntity | null,
-    table: TimeTableEntity): Promise<boolean> {
+    table: TimeTableEntity, snapshot: CourseEntity[], transfers: HolidayTransferEntry[],
+    period: PeriodTableEntity | null): Promise<boolean> {
     const repo: ScheduleRepository | null = this.repo;
     if (repo === null) {
       return false;
     }
-    const course: CourseEntity = occ.course;
-    // 乐观并发校验: 库里该行必须与打开弹层时的实体逐字相同。
-    const current: CourseEntity | null = await repo.getCourse(course.id);
-    if (current === null || !entitiesEqual(current, course)) {
-      return false;
-    }
-    const remaining: CourseEntity[] = CourseOccurrences.without(course, occ.sourceDate, table.startDate);
-    if (remaining.length === 0) {
-      if (replacement === null) {
-        await repo.deleteCourse(course.id);
-      } else {
-        const rep: CourseEntity = copyCourse(replacement);
-        rep.id = course.id;
-        rep.tableId = table.id;
-        rep.groupId = course.groupId;
-        await repo.updateCourse(rep);
-      }
-    } else {
-      // 第一段保留原行 id → updateCourse 原位覆盖; 其余段/替换单周行 id=0 → 插入。
-      await repo.updateCourse(remaining[0]);
-      for (let i: number = 1; i < remaining.length; i++) {
-        await repo.insertCourse(copyCourse(remaining[i]));
-      }
-      if (replacement !== null) {
-        await repo.insertCourse(copyCourse(replacement));
-      }
-    }
-    if (replacement !== null && course.groupId.trim().length > 0) {
-      await this.mergeGroupRows(repo, table.id, course.groupId);
-    }
-    return true;
-  }
-
-  /** 组内同形行合并落库 (对齐 Android mergeMatchingCourseRows)。 */
-  private async mergeGroupRows(repo: ScheduleRepository, tableId: number, groupId: string): Promise<void> {
-    const original: CourseEntity[] = await repo.getGroupCourses(tableId, groupId);
-    const merged: CourseEntity[] = CourseOccurrences.mergeMatchingRows(original);
-    for (const row of original) {
-      let found: CourseEntity | null = null;
-      for (const m of merged) {
-        if (m.id === row.id) {
-          found = m;
-          break;
-        }
-      }
-      if (found === null) {
-        await repo.deleteCourse(row.id);
-      } else if (!entitiesEqual(row, found)) {
-        await repo.updateCourse(found);
-      }
-    }
+    return await repo.saveOccurrence(occ, replacement, snapshot, table, transfers, period);
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -458,16 +438,28 @@ export struct OccurrenceEditorSheet {
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor('#40000000')
+          .backgroundColor('#52000000')
           .onClick(() => {
             if (!this.busy) {
               this.hide();
             }
           });
-        // 底部卡片 — Stack+Column 惯例 (对齐 ShareScheduleSheet/CourseDetailSheet)
+        // 底部卡片 — M3 ModalBottomSheet: surfaceContainerLow + 顶角 28 + DragHandle
+        // (BottomSheetDefaults, 同 CourseDetailSheet/ScheduleConflictBottomSheet 三件套)
         Column() {
+          // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22
+          Column() {
+            Row()
+              .width(32).height(4)
+              .borderRadius(28)
+              .backgroundColor(withAlpha(colors(this.isDark).onSurfaceVariant, 0.4));
+          }
+          .width('100%')
+          .padding({ top: 22, bottom: 22 })
+          .alignItems(HorizontalAlign.Center);
           Scroll() {
-            Column() {
+            // kt Column padding(Spacing.md=16) + Arrangement.spacedBy(12)
+            Column({ space: 12 }) {
               Text(this.occurrence !== null ? this.occurrence.course.courseName : '')
                 .fontSize(SleepyTypography.titleLarge.fontSize)
                 .lineHeight(SleepyTypography.titleLarge.lineHeight)
@@ -476,26 +468,58 @@ export struct OccurrenceEditorSheet {
                 .textOverflow({ overflow: TextOverflow.Ellipsis });
               Text(this.occurrence !== null
                 ? `${this.occurrence.displayDate} · ${this.occurrence.course.nodeString()}` : '')
-                .fontSize(13)
-                .fontColor(colors(this.isDark).onSurfaceVariant)
-                .margin({ top: 4 });
+                .fontSize(SleepyTypography.bodyMedium.fontSize)
+                .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+                .fontColor(colors(this.isDark).onSurfaceVariant);
               if (!this.editing) {
-                DialogActionButtons({
-                  dismissText: getContext(this).resourceManager.getStringSync($r('app.string.occurrence_adjust')),
-                  onDismiss: (): void => {
-                    this.editing = true;
-                  },
-                  confirmText: getContext(this).resourceManager.getStringSync($r('app.string.occurrence_delete')),
-                  onConfirm: (): void => {
-                    this.requestDelete();
-                  },
-                  destructive: true,
-                  confirmEnabled: !this.busy,
-                  dismissEnabled: !this.busy,
-                  isDark: this.isDark
-                })
-                  .width('100%')
-                  .margin({ top: 16 });
+                if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+                  // kt glass 分支: DialogActionButtons (OccurrenceEditor.kt:151-160)
+                  DialogActionButtons({
+                    dismissText: getContext(this).resourceManager.getStringSync($r('app.string.occurrence_adjust')),
+                    onDismiss: (): void => {
+                      this.editing = true;
+                    },
+                    confirmText: getContext(this).resourceManager.getStringSync($r('app.string.occurrence_delete')),
+                    onConfirm: (): void => {
+                      this.requestDelete();
+                    },
+                    destructive: true,
+                    confirmEnabled: !this.busy,
+                    dismissEnabled: !this.busy,
+                    isDark: this.isDark
+                  })
+                    .width('100%');
+                } else {
+                  // kt 非玻璃分支: 两个全宽 SleepyGlassActionButton(tonal) 纵排
+                  // (kt:162-169, Material 分支 = min40 + large16 + h24v8 + labelLarge14 Medium,
+                  //  GlasmioChromeBridge.kt:458-499); 间距由外层 spacedBy(12) 提供
+                  Button($r('app.string.occurrence_adjust'))
+                    .width('100%')
+                    .constraintSize({ minHeight: 40 })
+                    .fontSize(SleepyTypography.labelLarge.fontSize)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(colors(this.isDark).onSecondaryContainer)
+                    .backgroundColor(colors(this.isDark).secondaryContainer)
+                    .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+                    .borderRadius(SleepyShapes.large)
+                    .enabled(!this.busy)
+                    .onClick(() => {
+                      this.editing = true;
+                    });
+                  Button($r('app.string.occurrence_delete'))
+                    .width('100%')
+                    .constraintSize({ minHeight: 40 })
+                    .fontSize(SleepyTypography.labelLarge.fontSize)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(colors(this.isDark).onErrorContainer)
+                    .backgroundColor(colors(this.isDark).errorContainer)
+                    .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+                    .borderRadius(SleepyShapes.large)
+                    .enabled(!this.busy)
+                    .onClick(() => {
+                      this.requestDelete();
+                    });
+                }
               } else {
                 // ── 上课日期 ──
                 this.DateRow();
@@ -524,92 +548,105 @@ export struct OccurrenceEditorSheet {
                     })
                     .width(24).height(24);
                   Text($r('app.string.occurrence_custom_time'))
-                    .fontSize(14)
-                    .fontColor(colors(this.isDark).onSurface)
-                    .margin({ left: 8 });
+                    .fontSize(SleepyTypography.bodyLarge.fontSize)
+                    .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+                    .fontColor(colors(this.isDark).onSurface);
                 }
-                .width('100%')
-                .margin({ top: 12 });
+                .width('100%');
                 if (this.custom) {
                   Row({ space: 12 }) {
-                    Column() {
-                      Text($r('app.string.occurrence_start')).fontSize(11)
-                        .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
-                      TextInput({ text: this.start, placeholder: 'HH:mm' })
-                        .height(40).borderRadius(14)
-                        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-                        .onChange((v: string): void => {
-                          this.start = v;
-                        });
-                    }
-                    .layoutWeight(1)
-                    Column() {
-                      Text($r('app.string.occurrence_end')).fontSize(11)
-                        .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
-                      TextInput({ text: this.end, placeholder: 'HH:mm' })
-                        .height(40).borderRadius(14)
-                        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-                        .onChange((v: string): void => {
-                          this.end = v;
-                        });
-                    }
-                    .layoutWeight(1)
+                    // kt TextField(label, fieldShape, fieldColors) — 共享填充字段
+                    SleepyFilledTextField({
+                      value: this.start,
+                      label: $r('app.string.occurrence_start'),
+                      isDark: this.isDark,
+                      fieldEnabled: !this.busy,
+                      onValueChange: (v: string): void => {
+                        this.start = v;
+                      }
+                    })
+                      .layoutWeight(1)
+                    SleepyFilledTextField({
+                      value: this.end,
+                      label: $r('app.string.occurrence_end'),
+                      isDark: this.isDark,
+                      fieldEnabled: !this.busy,
+                      onValueChange: (v: string): void => {
+                        this.end = v;
+                      }
+                    })
+                      .layoutWeight(1)
                   }
-                  .width('100%')
-                  .margin({ top: 8 });
+                  .width('100%');
                 }
                 // ── 地点/教室 ──
-                Column() {
-                  Text($r('app.string.course_room')).fontSize(11)
-                    .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
-                  TextInput({ text: this.room, placeholder: $r('app.string.course_room') })
-                    .height(40).borderRadius(14)
-                    .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-                    .onChange((v: string): void => {
-                      this.room = v;
+                // 标签复用整组编辑器同一字段键 course_room (kt:225-227)
+                SleepyFilledTextField({
+                  value: this.room,
+                  label: $r('app.string.course_room'),
+                  isDark: this.isDark,
+                  fieldEnabled: !this.busy,
+                  onValueChange: (v: string): void => {
+                    this.room = v;
+                  }
+                })
+                  .width('100%');
+                if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+                  // kt glass 分支: DialogActionButtons (kt:232-237)
+                  DialogActionButtons({
+                    confirmText: getContext(this).resourceManager.getStringSync(
+                      this.busy ? $r('app.string.occurrence_busy') : $r('app.string.occurrence_save')),
+                    onConfirm: (): void => {
+                      this.requestSave();
+                    },
+                    confirmEnabled: !this.busy,
+                    isDark: this.isDark
+                  })
+                    .width('100%');
+                } else {
+                  // kt 非玻璃分支: SleepyGlassActionButton Material = min40/large16/h24v8/14Medium
+                  Button(this.busy ? $r('app.string.occurrence_busy') : $r('app.string.occurrence_save'))
+                    .width('100%')
+                    .constraintSize({ minHeight: 40 })
+                    .fontSize(SleepyTypography.labelLarge.fontSize)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(colors(this.isDark).onPrimary)
+                    .backgroundColor(colors(this.isDark).primary)
+                    .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+                    .borderRadius(SleepyShapes.large)
+                    .enabled(!this.busy)
+                    .onClick(() => {
+                      this.requestSave();
                     });
                 }
-                .width('100%')
-                .margin({ top: 12 });
-                Button(this.busy ? $r('app.string.occurrence_busy') : $r('app.string.occurrence_save'))
-                  .width('100%')
-                  .height(44)
-                  .fontSize(15)
-                  .fontColor(colors(this.isDark).onPrimary)
-                  .backgroundColor(colors(this.isDark).primary)
-                  .borderRadius(18)
-                  .margin({ top: 16 })
-                  .enabled(!this.busy)
-                  .onClick(() => {
-                    this.requestSave();
-                  });
               }
               if (this.error.length > 0) {
+                // kt error?.let { Text(it, color=error) } — 无 style = M3 默认 bodyLarge
                 Text(this.error)
-                  .fontSize(13)
-                  .fontColor(colors(this.isDark).error)
-                  .margin({ top: 10 });
+                  .fontSize(SleepyTypography.bodyLarge.fontSize)
+                  .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+                  .fontColor(colors(this.isDark).error);
               }
               Blank().height(16);
             }
             .width('100%')
+            .padding(16)
           }
           .width('100%')
           .constraintSize({ maxHeight: '70%' })
           .scrollBar(BarState.Off)
-          .align(Alignment.Top);
+          .align(Alignment.TopStart);
         }
         .width('100%')
-        .padding(20)
-        .backgroundColor(colors(this.isDark).surface)
-        .borderRadius({ topLeft: 24, topRight: 24 })
-        .hitTestBehavior(HitTestMode.Block);
+        .backgroundColor(colors(this.isDark).surfaceContainerLow)
+        .borderRadius({ topLeft: 28, topRight: 28 })
+        .hitTestBehavior(HitTestMode.Transparent);
       }
       // ── 删除确认弹层 (对齐 dialogs.ask destructive) ──
       if (this.showDeleteConfirm && this.occurrence !== null) {
         this.QuestionDialog($r('app.string.occurrence_delete_title'),
           `${this.occurrence.course.courseName}\n${this.occurrence.displayDate} · ${this.occurrence.course.nodeString()}`,
-          $r('app.string.occurrence_delete'), true);
+          getContext(this).resourceManager.getStringSync($r('app.string.occurrence_delete')), true);
       }
       // ── 冲突确认弹层 (对齐 confirmConflicts) ──
       if (this.showConflictConfirm) {
@@ -624,12 +661,22 @@ export struct OccurrenceEditorSheet {
   /** 上课日期行 — 点击弹原生日期选择器, 只收展示日原样或学期范围内日期。 */
   @Builder
   DateRow() {
+    // kt Surface(shape=groupShape()=large16, color=surfaceContainer)
+    // + Row padding(16) spacedBy(12) + 左列 labelMedium 标签 + bodyLarge 值
     Column() {
-      Text($r('app.string.occurrence_date')).fontSize(11)
-        .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
-      Row() {
-        Text(this.date).fontSize(16).fontColor(colors(this.isDark).onSurface);
-        Blank();
+      Row({ space: 12 }) {
+        Column() {
+          Text($r('app.string.occurrence_date'))
+            .fontSize(SleepyTypography.labelMedium.fontSize)
+            .lineHeight(SleepyTypography.labelMedium.lineHeight)
+            .fontColor(colors(this.isDark).onSurfaceVariant);
+          Text(this.date)
+            .fontSize(SleepyTypography.bodyLarge.fontSize)
+            .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+            .fontColor(colors(this.isDark).onSurface);
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start);
         // Android: Icons.Outlined.CalendarMonth, 默认 24dp, tint=primary
         Image($r('app.media.ic_calendar_month'))
           .width(24).height(24)
@@ -641,11 +688,10 @@ export struct OccurrenceEditorSheet {
       }
       .width('100%')
       .padding(16)
-      .borderRadius(14)
+      .borderRadius(SleepyShapes.large)
       .backgroundColor(colors(this.isDark).surfaceContainer);
     }
     .width('100%')
-    .margin({ top: 4 })
     .onClick(() => {
       this.openDatePicker();
     });
@@ -679,7 +725,7 @@ export struct OccurrenceEditorSheet {
         if (semesterStatus(table.startDate, table.maxWeek, candidate) === SemesterStatus.IN_RANGE) {
           this.date = picked;
         } else {
-          this.error = getContext(this).resourceManager.getStringSync($r('app.string.cmp_date_out_of_semester'));
+          this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_invalid_date'));
         }
       }
     });
@@ -695,230 +741,261 @@ export struct OccurrenceEditorSheet {
         this.NodeRowInner(this.occurrence.course, maxStandardNode(this.table.timeJson));
       }
     }
-    .width('100%')
-    .margin({ top: 12 });
+    .width('100%');
   }
 
   @Builder
   NodeRowInner(course: CourseEntity, maxStd: number) {
     if (this.standardRange(course, maxStd) && maxStd >= 1) {
-      Column() {
-        Text(this.nodeSliderSummary())
-          .fontSize(SleepyTypography.bodyMedium.fontSize)
-          .fontColor(colors(this.isDark).onSurface)
-          .width('100%')
-          .padding({ top: 4, bottom: 4 });
-        Slider({
-          value: this.nodeSliderStart,
-          min: 1,
-          max: maxStd,
-          step: 1,
-          style: SliderStyle.OutSet
-        })
-          .width('100%')
-          .selectedColor(colors(this.isDark).primary)
-          .blockColor(colors(this.isDark).primary)
-          .trackColor(colors(this.isDark).surfaceContainerHighest)
-          .onChange((value: number, mode: SliderChangeMode): void => {
-            const start: number = this.nodeSliderStart;
-            const end: number = this.nodeSliderEnd;
-            const next: number = Math.max(1, Math.min(Math.round(value), maxStd));
-            if (next >= end) {
-              this.applyNodeSlider(start, Math.max(next, end));
-            } else {
-              this.applyNodeSlider(next, end);
-            }
-            if (mode === SliderChangeMode.End) {
-              this.applyNodeSlider(this.nodeSliderStart, this.nodeSliderEnd);
-            }
-          });
-      }
-      .width('100%');
+      // Android OccurrenceEditor.kt:192-205 — IntRangeSlider 双头整数区间 +
+      // 幽灵基线 (initialStart/initialEnd = 打开弹层时的原始区间)。
+      IntRangeSlider({
+        summary: this.nodeSliderSummary(),
+        minValue: 1,
+        maxValue: maxStd,
+        startValue: this.nodeSliderStart,
+        endValue: this.nodeSliderEnd,
+        initialStart: this.ghostBaseline[0],
+        initialEnd: this.ghostBaseline[0] + this.ghostBaseline[1] - 1,
+        isDark: this.isDark,
+        onValueChange: (start: number, end: number): void => {
+          this.applyNodeSlider(start, end);
+        }
+      })
+        .width('100%');
     } else {
       Row({ space: 12 }) {
-        Column() {
-          Text($r('app.string.occurrence_node')).fontSize(11)
-            .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
-          TextInput({ text: this.node, placeholder: $r('app.string.settings_display_node') })
-            .height(40).borderRadius(14)
-            .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-            .type(InputType.Number)
-            .onChange((v: string): void => {
-              this.node = v;
-            });
-        }
-        .layoutWeight(1)
-        Column() {
-          Text($r('app.string.occurrence_step')).fontSize(11)
-            .fontColor(colors(this.isDark).onSurfaceVariant).margin({ bottom: 4 });
-          TextInput({ text: this.step, placeholder: $r('app.string.cmp_count_placeholder') })
-            .height(40).borderRadius(14)
-            .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-            .type(InputType.Number)
-            .onChange((v: string): void => {
-              this.step = v;
-            });
-        }
-        .layoutWeight(1)
+        // kt TextField(node/step, label, fieldShape, fieldColors) — 共享填充字段
+        SleepyFilledTextField({
+          value: this.node,
+          label: $r('app.string.occurrence_node'),
+          isDark: this.isDark,
+          numeric: true,
+          fieldEnabled: !this.busy,
+          onValueChange: (v: string): void => {
+            this.node = v;
+          }
+        })
+          .layoutWeight(1)
+        SleepyFilledTextField({
+          value: this.step,
+          label: $r('app.string.occurrence_step'),
+          isDark: this.isDark,
+          numeric: true,
+          fieldEnabled: !this.busy,
+          onValueChange: (v: string): void => {
+            this.step = v;
+          }
+        })
+          .layoutWeight(1)
       }
       .width('100%');
     }
   }
 
-  /** 删除/冲突通用确认弹层 (遮罩 + 居中卡片, 对齐本仓 AlertDialog 惯例)。 */
+  /** 删除确认弹层 — kt OccurrenceSaveDialogHost (kt:99-121):
+   *  glass = GlassAlertDialog 原生壳 (320/34/h30v22-4/17-21 标题/16-19 正文/scrim0.2|0.48),
+   *          DialogActionButtons 在 confirm 槽;
+   *  classic = M3 AlertDialog (surfaceContainerHigh/28/84% + headlineSmall 标题底16
+   *          + bodyMedium 正文 max300 滚动 + Spacer16 + DialogActionButtons 在 text 尾)。 */
   @Builder
-  QuestionDialog(title: ResourceStr, message: string, confirmText: ResourceStr, destructive: boolean) {
+  QuestionDialog(title: ResourceStr, message: string, confirmText: string, destructive: boolean) {
     Column() {
-      Column() {
-        Text(title)
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 20, right: 20, top: 20, bottom: 8 });
-        Text(message)
-          .fontSize(14)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .padding({ left: 20, right: 20, bottom: 16 });
-        Row() {
-          Button($r('app.string.back'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .backgroundColor('transparent')
-            .onClick(() => {
-              this.showDeleteConfirm = false;
-            });
-          Button(confirmText)
-            .fontSize(14)
-            .fontColor(destructive ? colors(this.isDark).error : colors(this.isDark).onPrimary)
-            .backgroundColor(destructive ? 'transparent' : colors(this.isDark).primary)
-            .margin({ left: 16 })
-            .onClick(() => {
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        Column() {
+          Column() {
+            Text(title)
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Scroll() {
+              Text(message)
+                .fontSize(dialogBodyFontSize(true))
+                .lineHeight(dialogBodyLineHeight(true))
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%');
+            }
+            .width('100%')
+            .constraintSize({ maxHeight: 300 })
+            .scrollBar(BarState.Off)
+            .align(Alignment.TopStart);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: confirmText,
+            onConfirm: (): void => {
               this.confirmDelete();
-            });
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_go_back')),
+            onDismiss: (): void => {
+              this.showDeleteConfirm = false;
+            },
+            destructive: destructive,
+            isDark: this.isDark
+          })
+            .width('100%');
         }
         .width('100%')
-        .justifyContent(FlexAlign.End)
-        .padding({ left: 20, right: 20, bottom: 20 });
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          Text(title)
+            .fontSize(SleepyTypography.headlineSmall.fontSize)
+            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .margin({ bottom: 16 });
+          Scroll() {
+            Text(message)
+              .fontSize(SleepyTypography.bodyMedium.fontSize)
+              .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%');
+          }
+          .width('100%')
+          .constraintSize({ maxHeight: 300 })
+          .scrollBar(BarState.Off)
+          .align(Alignment.TopStart);
+          Blank().height(16);
+          DialogActionButtons({
+            confirmText: confirmText,
+            onConfirm: (): void => {
+              this.confirmDelete();
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_go_back')),
+            onDismiss: (): void => {
+              this.showDeleteConfirm = false;
+            },
+            destructive: destructive,
+            isDark: this.isDark
+          })
+            .width('100%');
+        }
+        .padding(24)
+        .alignItems(HorizontalAlign.Start)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(28)
+        .width(dialogShellWidth(false))
+        .hitTestBehavior(HitTestMode.Transparent);
       }
-      .backgroundColor(colors(this.isDark).surface)
-      .borderRadius(20)
-      .width('84%')
-      .hitTestBehavior(HitTestMode.Block);
     }
     .width('100%').height('100%')
-    .backgroundColor('#66000000')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .justifyContent(FlexAlign.Center)
     .onClick(() => {
       this.showDeleteConfirm = false;
     });
   }
 
+  /** 冲突确认弹层 — 同 OccurrenceSaveDialogHost: details.joinToString("\n")
+   *  不截断, 正文 heightIn(max=300).verticalScroll; 按钮 confirm=save_anyway (destructive);
+   *  glass/classic 双分支同 QuestionDialog (kt:99-121)。 */
   @Builder
   ConflictDialog() {
     Column() {
-      Column() {
-        Text($r('app.string.conflict_detail_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 20, right: 20, top: 20, bottom: 8 });
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
         Column() {
-          ForEach(this.conflictLines, (line: string): void => {
-            Text(line)
-              .fontSize(13)
-              .fontColor(colors(this.isDark).onSurfaceVariant)
-              .margin({ top: 4 });
-          }, (line: string) => line);
-        }
-        .padding({ left: 20, right: 20, bottom: 16 })
-        .alignItems(HorizontalAlign.Start);
-        Row() {
-          Button($r('app.string.conflict_detail_go_back'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .backgroundColor('transparent')
-            .onClick(() => {
-              this.cancelConflict();
-            });
-          Button($r('app.string.conflict_detail_save_anyway'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).error)
-            .backgroundColor('transparent')
-            .margin({ left: 16 })
-            .onClick(() => {
+          Column() {
+            Text($r('app.string.conflict_detail_title'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Scroll() {
+              Text(this.conflictLines.join('\n'))
+                .fontSize(dialogBodyFontSize(true))
+                .lineHeight(dialogBodyLineHeight(true))
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%');
+            }
+            .width('100%')
+            .constraintSize({ maxHeight: 300 })
+            .scrollBar(BarState.Off)
+            .align(Alignment.TopStart);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway')),
+            onConfirm: (): void => {
               this.confirmConflictSave();
-            });
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_go_back')),
+            onDismiss: (): void => {
+              this.cancelConflict();
+            },
+            destructive: true,
+            isDark: this.isDark
+          })
+            .width('100%');
         }
         .width('100%')
-        .justifyContent(FlexAlign.End)
-        .padding({ left: 20, right: 20, bottom: 20 });
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          Text($r('app.string.conflict_detail_title'))
+            .fontSize(SleepyTypography.headlineSmall.fontSize)
+            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .margin({ bottom: 16 });
+          Scroll() {
+            Text(this.conflictLines.join('\n'))
+              .fontSize(SleepyTypography.bodyMedium.fontSize)
+              .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%');
+          }
+          .width('100%')
+          .constraintSize({ maxHeight: 300 })
+          .scrollBar(BarState.Off)
+          .align(Alignment.TopStart);
+          Blank().height(16);
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway')),
+            onConfirm: (): void => {
+              this.confirmConflictSave();
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_go_back')),
+            onDismiss: (): void => {
+              this.cancelConflict();
+            },
+            destructive: true,
+            isDark: this.isDark
+          })
+            .width('100%');
+        }
+        .padding(24)
+        .alignItems(HorizontalAlign.Start)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(28)
+        .width(dialogShellWidth(false))
+        .hitTestBehavior(HitTestMode.Transparent);
       }
-      .backgroundColor(colors(this.isDark).surface)
-      .borderRadius(20)
-      .width('84%')
-      .hitTestBehavior(HitTestMode.Block);
     }
     .width('100%').height('100%')
-    .backgroundColor('#66000000')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .justifyContent(FlexAlign.Center)
     .onClick(() => {
       this.cancelConflict();
-    });
-  }
-}
-
-// ═══════════════════════════════════════════════════════════
-//  OccurrenceStepper — 弹层内数字步进器 (SDK 无 RangeSlider 的整数档退化;
-//  形制对齐 AddCoursePage.NumberStepper, 独立定义避免跨页耦合)
-// ═══════════════════════════════════════════════════════════
-
-@Component
-struct OccurrenceStepper {
-  @Prop min: number = 1;
-  @Prop max: number = 12;
-  @Prop value: number = 1;
-  @Prop isDark: boolean = false;
-  onValueChange?: (v: number) => void;
-
-  build() {
-    Row() {
-      Text(`${this.value}`)
-        .fontSize(15)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(colors(this.isDark).onSurface);
-      Column() {
-        Image($r('app.media.ic_chevron_up'))
-          .width(14)
-          .height(14)
-          .fillColor(colors(this.isDark).onSurfaceVariant)
-          .onClick(() => {
-            if (this.value < this.max) {
-              if (this.onValueChange) {
-                this.onValueChange(this.value + 1);
-              }
-            }
-          });
-        Image($r('app.media.ic_chevron_down'))
-          .width(14)
-          .height(14)
-          .fillColor(colors(this.isDark).onSurfaceVariant)
-          .margin({ top: 2 })
-          .onClick(() => {
-            if (this.value > this.min) {
-              if (this.onValueChange) {
-                this.onValueChange(this.value - 1);
-              }
-            }
-          });
-      }
-      .margin({ left: 10 });
-    }
-    .height(44)
-    .padding({ left: 14, right: 14 })
-    .borderRadius(18)
-    .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-    .border({
-      width: 1,
-      color: colors(this.isDark).outlineVariant,
-      style: BorderStyle.Solid
     });
   }
 }

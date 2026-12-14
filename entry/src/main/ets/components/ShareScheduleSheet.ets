@@ -1,6 +1,12 @@
 /**
  * ShareScheduleSheet — 顶栏分享按钮的格式选择底部弹窗
- * 对齐 Android ui/component/ShareScheduleSheet.kt (157L)
+ * 对齐 Android ui/component/ShareScheduleSheet.kt (187L)
+ * 壳 = M3 ModalBottomSheet 三件套: scrim 0.32 (#52000000) + surfaceContainerLow
+ * + 顶部 28 圆角 + DragHandle 32×4@0.4 v22 (M3 rc01 字节码, 同 CourseDetailSheet)。
+ * 条目视觉复用 ExportScreen.ExportItem (kt:583-629):
+ *   Box 44×44 medium12 primaryContainer + Icon 24 onPrimaryContainer
+ *   + controlGap 12 + Column spacedBy(descriptionGap 4)
+ *   + 标题 SettingsLayout.headingStyle(14/600) + 副标题 bodySmall(12)。
  *
  * 五个条目（对齐 Android ui/component/ShareScheduleSheet.kt, #520 之后顺序）：
  *   1. 分享网页预览链接 —— SleepyShareLinkCodec 加密链接(复制到剪贴板, #520)
@@ -14,7 +20,10 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
-import { colors } from '../theme/Theme';
+import { colors, SleepyTypography } from '../theme/Theme';
+import { withAlpha } from '../utils/HolidayGrey';
+import { SettingsLayout, SettingsPreferenceEntry } from './SettingsLayout';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 import { exportWakeUpJson, exportIcs } from '../parser/ScheduleExporter';
 import { getHolidayTransfers } from '../utils/AppPrefs';
 import { exportNativeShareTextFromTable } from '../parser/SleepyNativeExporter';
@@ -30,6 +39,9 @@ export struct ShareScheduleSheet {
   @Prop visible: boolean = false;
   /** 深色模式 */
   @Prop isDark: boolean = false;
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
+  /** Android LocalSettingsRowsAlreadyInset — ExportItem(Glasmio) 委托 SettingsPreferenceEntry 消费 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
   /** 关闭回调 */
   onDismiss?: () => void;
 
@@ -78,7 +90,7 @@ export struct ShareScheduleSheet {
       const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
       fileIo.writeSync(file.fd, content);
       fileIo.closeSync(file.fd);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.cmp_saved_file', fileName)) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.cmp_saved_file').id, fileName) });
     } catch (e) {
       console.error('[ShareScheduleSheet] saveFile failed', e);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.table_reminder_save_failed')) });
@@ -149,14 +161,28 @@ export struct ShareScheduleSheet {
   }
 
   build() {
-    Stack() {
+    Stack({ alignContent: Alignment.Bottom }) {
       if (!this.visible) {
         Blank();
       } else {
+        // 遮罩在底层 (点击关闭); 内容层 Block 吞掉点击, 不再被全屏透明层盖住条目
+        Column()
+          .width('100%').height('100%')
+          .onClick(() => { this.hide(); });
         Column() {
+          // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22
+          Column() {
+            Row()
+              .width(32).height(4)
+              .borderRadius(28)
+              .backgroundColor(withAlpha(colors(this.isDark).onSurfaceVariant, 0.4));
+          }
+          .width('100%')
+          .padding({ top: 22, bottom: 22 })
+          .alignItems(HorizontalAlign.Center);
           Row() {
             Text($r('app.string.share_sheet_title'))
-              .fontSize(16).fontWeight(FontWeight.Bold)
+              .fontSize(16).fontWeight(600)
               .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
           }.padding({ left: 16, right: 16, top: 12, bottom: 12 });
 
@@ -176,19 +202,14 @@ export struct ShareScheduleSheet {
             getContext(this).resourceManager.getStringSync($r('app.string.export_ics_subtitle')), () => { this.exportIcsFile(); });
         }
         .width('100%')
-        .backgroundColor(colors(this.isDark).surface)
-        .borderRadius({ topLeft: 24, topRight: 24 })
-        .padding({ bottom: 24 });
-
-        // 点击空白关闭
-        Column()
-          .width('100%').height('100%')
-          .onClick(() => { this.hide(); });
+        .backgroundColor(colors(this.isDark).surfaceContainerLow)
+        .borderRadius({ topLeft: 28, topRight: 28 })
+        .padding({ bottom: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
       }
     }
     .width('100%').height('100%')
-    .backgroundColor('#40000000')
-    .alignContent(Alignment.Bottom);
+    .backgroundColor('#52000000');
   }
 
   @Builder
@@ -201,24 +222,48 @@ export struct ShareScheduleSheet {
   }
 
   @Builder
-  ExportItem(icon: Resource, title: string, subtitle: string, onClick: () => void) {
-    Row() {
-      Row() {
-        Image(icon).width(23).height(23).fillColor(colors(this.isDark).onPrimaryContainer);
-      }
-      .width(44).height(44).borderRadius(12)
-      .backgroundColor(colors(this.isDark).primaryContainer)
-      .justifyContent(FlexAlign.Center);
+  ExportGlassLeading(icon: Resource) {
+    Image(icon).width(23).height(23).fillColor(colors(this.isDark).primary);
+  }
 
-      Column() {
-          Text(title).fontSize(15).fontWeight(FontWeight.Medium)
-          .fontColor(colors(this.isDark).onSurface);
-        Text(subtitle).fontSize(12)
-          .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+  @Builder
+  ExportItem(icon: Resource, title: string, subtitle: string, onClick: () => void) {
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      // ExportScreen.kt:590-601 Glasmio — SettingsPreferenceEntry(裸 Icon 23 accent=primary, 无 44 底板)
+      SettingsPreferenceEntry({
+        title: title,
+        description: subtitle,
+        leading: (): void => { this.ExportGlassLeading(icon); },
+        hasLeading: true,
+        onActivated: onClick,
+        hasOnClick: true,
+        showTopSeparator: false
+      });
+    } else {
+      Row() {
+        Row() {
+          Image(icon).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        }
+        .width(44).height(44).borderRadius(12)
+        .backgroundColor(colors(this.isDark).primaryContainer)
+        .justifyContent(FlexAlign.Center);
+
+        // kt:622-627 — spacedBy(descriptionGap=4) + headingStyle(14/600) + bodySmall(12)
+        Column({ space: 4 }) {
+          Text(title)
+            .fontSize(SettingsLayout.headingStyle.fontSize)
+            .lineHeight(SettingsLayout.headingStyle.lineHeight)
+            .fontWeight(SettingsLayout.headingStyle.fontWeight)
+            .fontColor(colors(this.isDark).onSurface);
+          Text(subtitle)
+            .fontSize(SleepyTypography.bodySmall.fontSize)
+            .lineHeight(SleepyTypography.bodySmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurfaceVariant);
+        }
+        .layoutWeight(1).margin({ left: 12 }).alignItems(HorizontalAlign.Start);
       }
-      .layoutWeight(1).margin({ left: 12 }).alignItems(HorizontalAlign.Start);
+      .width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
+      .onClick(onClick);
     }
-    .width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
-    .onClick(onClick);
   }
 }

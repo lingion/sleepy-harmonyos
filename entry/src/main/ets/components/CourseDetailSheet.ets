@@ -4,10 +4,13 @@
  *   标题(课程名/课程详情) → 时间胶囊 → 课程/老师/地点/时间/备注 行 → 编辑课程按钮
  * 「改这一次」为鸿蒙既有单次课入口(Android 侧由网格浮窗「调整本次」承接), 保留。
  */
+import { withAlpha } from '../utils/HolidayGrey';
 import { CourseEntity, courseTimeString } from '../model/ScheduleData';
 import { colors } from '../theme/Theme';
 import { chainGroups, conflictClusterKeyOfCluster, ConflictCluster, findClusters } from './ConflictLayout';
 import { AppPrefs } from '../utils/AppPrefs';
+import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
+import { sheetGlassOuterInset, sheetTopRadius, sheetBottomRadius, sheetScrim, sheetBackground } from './GlassDialogShell';
 
 @Component
 export struct CourseDetailSheet {
@@ -16,10 +19,15 @@ export struct CourseDetailSheet {
   @Prop timeJson: string = '';
   @Prop isDark: boolean = false;
   @Prop allCourses: CourseEntity[] = [];
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @State savedTopVersion: number = 0;
   onDismiss?: () => void;
   onEdit?: (course: CourseEntity) => void;
   hide(): void { if (this.onDismiss) { this.onDismiss(); } }
+
+  private glass(): boolean {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS;
+  }
 
   private str(r: Resource): string {
     return getContext(this).resourceManager.getStringSync(r);
@@ -41,7 +49,12 @@ export struct CourseDetailSheet {
 
   /** 课程详情冲突簇 — 与 Android CourseDetailSheet 相同的当天 + 时间域聚簇口径 */
   private conflictCluster(course: CourseEntity): ConflictCluster | null {
-    const sameDay: CourseEntity[] = this.allCourses.filter((item: CourseEntity): boolean => item.day === course.day);
+    // kt:96-99 — sameDay 先逐课 normalizeNode(timeJson) 再 findClusters:
+    // ownTime 课落库的 startNode/step 是表单占位值, 不先归一化会把时间零交集的
+    // 两门 ownTime 课(节点区间恰好相同)误判成冲突簇 (用户报障 2026-09-10)。
+    const sameDay: CourseEntity[] = this.allCourses
+      .filter((item: CourseEntity): boolean => item.day === course.day)
+      .map((item: CourseEntity): CourseEntity => this.timeJson !== '' ? item.normalizeNode(this.timeJson) : item);
     const clusters: ConflictCluster[] = findClusters(sameDay, this.timeJson);
     for (const cluster of clusters) {
       let contains = false;
@@ -75,6 +88,9 @@ export struct CourseDetailSheet {
       return;
     }
     const rep: number | null = selected ? null : layer[0].id;
+    // kt ScheduleScreen:565-572 onDefaultTopChanged: 同帧换层 + 轮换让位 + 持久化。
+    // 鸿蒙同帧通道 = putConflictDefaultTop 写入即广播 STORAGE_KEY_CONFLICT_TOP_VERSION/LAST,
+    // CourseTableView.onConflictTopBroadcast 清同簇 rotationSteps + 置顶缓存失效重读。
     AppPrefs.putConflictDefaultTop(conflictClusterKeyOfCluster(cluster), rep);
     this.savedTopVersion++;
   }
@@ -100,7 +116,14 @@ export struct CourseDetailSheet {
         Row({ space: 8 }) {
           Radio({ value: String(layer[0].id), group: `detail_default_top_${course.id}` })
             .checked(this.savedTopFor(course) === layer[0].id)
-            .onChange((checked: boolean): void => { this.changeDefaultTop(course, layer, checked); })
+            // kt:236-241 RadioButtonDefaults.colors(selected=primary, unselected=onSurfaceVariant)
+            .radioStyle({
+              checkedBackgroundColor: colors(this.isDark).primary,
+              uncheckedBorderColor: colors(this.isDark).onSurfaceVariant,
+              indicatorColor: colors(this.isDark).primary
+            })
+            // kt:225 onClick=null — 整行 selectable 处理, Radio 自身不吃点击
+            .hitTestBehavior(HitTestMode.None)
             .width(20)
             .height(20);
           Text(this.layerLabel(layer))
@@ -108,12 +131,14 @@ export struct CourseDetailSheet {
             .fontColor(colors(this.isDark).onSurface)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-            .onClick((): void => { this.changeDefaultTop(course, layer, this.savedTopFor(course) === layer[0].id); });
+            .layoutWeight(1);
         }
         .width('100%')
-        .height(48)
-        .alignItems(VerticalAlign.Center);
+        // kt:214-227 heightIn(min=48) + padding(vertical=8) + 整行 selectable
+        .constraintSize({ minHeight: 48 })
+        .padding({ top: 8, bottom: 8 })
+        .alignItems(VerticalAlign.Center)
+        .onClick((): void => { this.changeDefaultTop(course, layer, this.savedTopFor(course) === layer[0].id); });
       }, (layer: CourseEntity[]): string => String(layer[0].id));
     }
     .width('100%')
@@ -146,10 +171,20 @@ export struct CourseDetailSheet {
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#66000000')
+        .backgroundColor(sheetScrim(this.glass(), this.isDark))
         .onClick(() => { this.hide(); });
       if (this.course) {
         Column() {
+          // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22
+          Column() {
+            Row()
+              .width(32).height(4)
+              .borderRadius(28)
+              .backgroundColor(withAlpha(colors(this.isDark).onSurfaceVariant, 0.4));
+          }
+          .width('100%')
+          .padding({ top: 22, bottom: 22 })
+          .alignItems(HorizontalAlign.Center);
           Text(this.course.courseName.length > 0 ? this.course.courseName : this.str($r('app.string.course_detail_title')))
             .fontSize(22)
             .fontWeight(FontWeight.Normal)
@@ -157,7 +192,9 @@ export struct CourseDetailSheet {
             .maxLines(3)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
-            .padding({ left: 16, right: 16, top: 16, bottom: 8 });
+            // kt SheetHeader:254-262 — glass 背景透明 / classic surfaceContainer
+            .backgroundColor(this.glass() ? Color.Transparent : colors(this.isDark).surfaceContainer)
+            .padding({ left: 16, right: 16, top: 16, bottom: 12 });
 
           Column({ space: 12 }) {
             if (this.chipText(this.course) !== '') {
@@ -187,25 +224,53 @@ export struct CourseDetailSheet {
             }
 
             // 编辑课程 — 对齐 Android 全宽 regularHeight(48) 主色按钮
-            Button(this.str($r('app.string.course_detail_edit_course')))
-              .width('100%')
-              .height(48)
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(colors(this.isDark).onPrimary)
-              .backgroundColor(colors(this.isDark).primary)
-              .borderRadius(16)
-              .margin({ top: 4 })
-              .onClick(() => { if (this.course && this.onEdit) { this.onEdit(this.course); } });
+            // kt:143-152 glass shape=null → GlassButton standalone 胶囊
+            // (minBody 33.5 / 文字16 Normal / h12v6, GlassButtons.kt:73-84);
+            // classic = heightIn(min48) + Buttons.shape large16 + labelLarge14 Medium
+            if (this.glass()) {
+              Button(this.str($r('app.string.course_detail_edit_course')))
+                .width('100%')
+                .constraintSize({ minHeight: 48 })
+                .fontSize(16)
+                .fontWeight(FontWeight.Normal)
+                .fontColor(colors(this.isDark).onPrimary)
+                .backgroundColor(colors(this.isDark).primary)
+                .borderRadius(24)
+                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                .onClick(() => { if (this.course && this.onEdit) { this.onEdit(this.course); } });
+            } else {
+              Button(this.str($r('app.string.course_detail_edit_course')))
+                .width('100%')
+                // kt:150 heightIn(min=regularHeight) — 最小高而非固定高
+                .constraintSize({ minHeight: 48 })
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(colors(this.isDark).onPrimary)
+                .backgroundColor(colors(this.isDark).primary)
+                .borderRadius(16)
+                .onClick(() => { if (this.course && this.onEdit) { this.onEdit(this.course); } });
+            }
 
           }
           .width('100%')
-          .padding({ left: 20, right: 20, top: 12, bottom: 24 });
+          .padding({ left: 20, right: 20, top: 12, bottom: 12 });
         }
         .width('100%')
-        .backgroundColor(colors(this.isDark).surface)
-        .borderRadius({ topLeft: 28, topRight: 28 })
-        .hitTestBehavior(HitTestMode.Block);
+        .padding({ bottom: 24 })
+        // GlassModalBottomSheet glass: 透明载体 (kt:398) / classic surfaceContainerLow
+        .backgroundColor(sheetBackground(this.glass(), this.isDark))
+        .backgroundBlurStyle(this.glass() ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
+        // glass NativeGlassSheetShape 顶36底20 (kt:412-415) / classic 顶28底0
+        .borderRadius({
+          topLeft: sheetTopRadius(this.glass()), topRight: sheetTopRadius(this.glass()),
+          bottomLeft: sheetBottomRadius(this.glass()), bottomRight: sheetBottomRadius(this.glass())
+        })
+        // glass 外 padding start/end/bottom 8 (kt:390)
+        .margin({
+          left: sheetGlassOuterInset(this.glass()), right: sheetGlassOuterInset(this.glass()),
+          bottom: sheetGlassOuterInset(this.glass())
+        })
+        .hitTestBehavior(HitTestMode.Transparent);
       }
     }
     .width('100%')

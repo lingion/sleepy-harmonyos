@@ -25,7 +25,8 @@
  *   course_list_arrangements = %1$d个上课安排
  */
 import { CourseEntity } from '../model/ScheduleData';
-import { colors } from '../theme/Theme';
+import { colors, SleepyShapes, SleepyTypography } from '../theme/Theme';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 import {
   ImportCourseGroup,
   groupCoursesForImportSelection,
@@ -60,6 +61,8 @@ export struct CourseSelectionSheet {
   @State groups: ImportCourseGroup[] = [];
   /** 勾选中的分组键 — Android selected 的等价物(默认全选) */
   @State selectedKeys: string[] = [];
+  /** Dock 主题 — kt:190 玻璃分支 FlClashGlassShape(26) / Material 分支 shapes.large(16) */
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = 'classic';
 
   aboutToAppear(): void {
     this.rebuildGroups();
@@ -144,6 +147,11 @@ export struct CourseSelectionSheet {
     }
   }
 
+  /** 卡片圆角 — kt:190 LiquidGlass=26, 否则 SleepyTheme.shapes.large=16 */
+  private cardRadius(): number {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.large;
+  }
+
   build() {
     Stack() {
       if (!this.visible) {
@@ -168,48 +176,68 @@ export struct CourseSelectionSheet {
     Row() {
       Stack() {
         Image($r('app.media.ic_arrow_back')).width(24).height(24)
-          .fillColor(colors(this.isDark).onBackground);
+          .fillColor(colors(this.isDark).onSurfaceVariant);
       }
       .width(48).height(48)
       .accessibilityText($r('app.string.back'))
       .onClick((): void => { this.dismiss(); });
       Column() {
         Text($r('app.string.select_courses_title'))
-          .fontSize(22).fontWeight(FontWeight.Normal)
+          .fontSize(SleepyTypography.titleLarge.fontSize)
+          .lineHeight(SleepyTypography.titleLarge.lineHeight)
+          .fontWeight(FontWeight.Normal)
           .fontColor(colors(this.isDark).onBackground);
-        Text($r('app.string.select_courses_count', this.selectedKeys.length, this.groups.length))
-          .fontSize(11)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .margin({ top: 2 });
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.select_courses_count').id, this.selectedKeys.length, this.groups.length))
+          .fontSize(SleepyTypography.labelSmall.fontSize)
+          .lineHeight(SleepyTypography.labelSmall.lineHeight)
+          .fontColor(colors(this.isDark).onSurfaceVariant);
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
-      .margin({ left: 8 });
+      // M3 SingleRowTopAppBar: title 列 padding horizontal 4 (AppBarKt 字节码
+      // getTopAppBarHorizontalPadding=4), 非 8
+      .margin({ left: 4 });
 
-      // 全选/取消全选开关 — Android TextButton
-      Text(this.isAllSelected() ? $r('app.string.select_courses_none') : $r('app.string.select_courses_all'))
-        .fontSize(14).fontWeight(FontWeight.Medium)
-        .fontColor(colors(this.isDark).primary)
-        .constraintSize({ minHeight: 48, minWidth: 48 })
-        .padding({ left: 12, right: 12 })
-        .onClick(() => { this.toggleAll(); });
+      // 全选/取消全选开关 — kt:148-155 GlassTextButton → Material TextButton:
+      // min 58×40 (ButtonDefaults.MinWidth=58/MinHeight=40 字节码), 内容 padding h12v8,
+      // 触达区 minimumInteractiveComponentSize 扩到 48 (外包 48 高触达盒)
+      Stack() {
+        Text(this.isAllSelected() ? $r('app.string.select_courses_none') : $r('app.string.select_courses_all'))
+          .fontSize(SleepyTypography.labelLarge.fontSize)
+          .lineHeight(SleepyTypography.labelLarge.lineHeight)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).primary)
+          .constraintSize({ minHeight: 40, minWidth: 58 })
+          .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+          .textAlign(TextAlign.Center);
+      }
+      .constraintSize({ minHeight: 48 })
+      .onClick(() => { this.toggleAll(); });
 
-      // 确认 — Android GlassTextButton 形态；未选中任何课程时禁用
-      Text($r('app.string.import_confirm'))
-        .fontSize(14).fontWeight(FontWeight.Medium)
-        .fontColor(colors(this.isDark).primary)
-        .opacity(this.selectedKeys.length > 0 ? 1 : 0.38)
-        .constraintSize({ minHeight: 48, minWidth: 48 })
-        .padding({ left: 12, right: 12 })
-        .onClick(() => {
-          if (this.selectedKeys.length > 0) {
-            this.confirm();
-          }
-        });
+      // 确认 — kt:156-165 GlassAlertActionScope 内 TextButton, enabled=selectedSet.isNotEmpty()
+      // M3 disabled content alpha = 0.38
+      Stack() {
+        Text($r('app.string.import_confirm'))
+          .fontSize(SleepyTypography.labelLarge.fontSize)
+          .lineHeight(SleepyTypography.labelLarge.lineHeight)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).primary)
+          .opacity(this.selectedKeys.length > 0 ? 1 : 0.38)
+          .constraintSize({ minHeight: 40, minWidth: 58 })
+          .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+          .textAlign(TextAlign.Center);
+      }
+      .constraintSize({ minHeight: 48 })
+      .onClick(() => {
+        if (this.selectedKeys.length > 0) {
+          this.confirm();
+        }
+      });
     }
     .width('100%')
     .height(64)
     .padding({ left: 4, right: 4 })
+    .alignItems(VerticalAlign.Center)
     .backgroundColor(colors(this.isDark).background);
   }
 
@@ -233,17 +261,30 @@ export struct CourseSelectionSheet {
   @Builder
   GroupCard(group: ImportCourseGroup) {
     Row() {
-      Checkbox({ name: group.id })
-        .width(24).height(24)
-        .margin({ left: 12, right: 12 })
-        .select(this.isChecked(group.id))
-        .selectedColor(colors(this.isDark).primary)
-        .unselectedColor(colors(this.isDark).outline)
-        .onChange((checked: boolean) => { this.toggleGroup(group.id, checked); });
+      // kt:195-201 Checkbox 无额外 margin; M3 字节码 CheckboxKt:
+      // CheckboxSize=20 + CheckboxDefaultPadding=2 → 24 视觉盒,
+      // minimumInteractiveComponentSize 触达 48; uncheckedBorderColor=onSurfaceVariant
+      Stack() {
+        Checkbox({ name: group.id })
+          .width(24).height(24)
+          .padding(2)
+          .mark({ size: 20 })
+          .select(this.isChecked(group.id))
+          .selectedColor(colors(this.isDark).primary)
+          .unselectedColor(colors(this.isDark).onSurfaceVariant)
+          .hitTestBehavior(HitTestMode.None);
+      }
+      .width(48).height(48)
+      .accessibilityText(group.courseName.trim().length > 0 ? group.courseName
+        : getContext(this).resourceManager.getStringSync($r('app.string.course_detail_title')))
+      .onClick(() => { this.toggleGroup(group.id, !this.isChecked(group.id)); });
 
       Column({ space: 4 }) {
-        Text(group.courseName.length > 0 ? group.courseName : $r('app.string.course_detail_title'))
-          .fontSize(16).fontWeight(600)
+        // kt:206-210 titleMedium + SemiBold(600), ifBlank 兜底
+        Text(group.courseName.trim().length > 0 ? group.courseName : $r('app.string.course_detail_title'))
+          .fontSize(SleepyTypography.titleMedium.fontSize)
+          .lineHeight(SleepyTypography.titleMedium.lineHeight)
+          .fontWeight(600)
           .fontColor(colors(this.isDark).onSurface);
 
         if (group.teacher.trim().length > 0) {
@@ -254,8 +295,10 @@ export struct CourseSelectionSheet {
           this.MetaLine($r('app.media.ic_location_on'), room);
         }, (room: string) => room);
 
-        Text($r('app.string.course_list_arrangements', group.rows.length))
-          .fontSize(11)
+        // kt:215-219 labelSmall(11/16)
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.course_list_arrangements').id, group.rows.length))
+          .fontSize(SleepyTypography.labelSmall.fontSize)
+          .lineHeight(SleepyTypography.labelSmall.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant);
       }
       .alignItems(HorizontalAlign.Start)
@@ -263,7 +306,8 @@ export struct CourseSelectionSheet {
     }
     .width('100%')
     .padding({ left: 4, right: 16, top: 12, bottom: 12 })
-    .borderRadius(16)
+    .borderRadius(this.cardRadius())
+    .alignItems(VerticalAlign.Center)
     .backgroundColor(colors(this.isDark).surfaceContainer);
   }
 
@@ -274,11 +318,14 @@ export struct CourseSelectionSheet {
       Image(icon)
         .width(14).height(14)
         .fillColor(colors(this.isDark).onSurfaceVariant);
+      // kt:238-243 bodySmall(12/16) + start6
       Text(text)
-        .fontSize(12)
+        .fontSize(SleepyTypography.bodySmall.fontSize)
+        .lineHeight(SleepyTypography.bodySmall.lineHeight)
         .fontColor(colors(this.isDark).onSurfaceVariant)
         .margin({ left: 6 });
     }
-    .width('100%');
+    .width('100%')
+    .alignItems(VerticalAlign.Center);
   }
 }

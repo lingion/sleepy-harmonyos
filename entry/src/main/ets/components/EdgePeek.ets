@@ -7,9 +7,9 @@
  *   - ui/component/CourseTableView.kt:894-895    FLOAT_EDGE_DWELL_MS 驻留计时
  *   - ui/component/FloatDragGeometry.kt:32/35/36 FLOAT_EDGE_SLOP_DP / FLOAT_EDGE_ZONE_DP 判区
  *   - ui/screen/schedule/ScheduleScreen.kt:509-510 FLOAT_PAGE_ANIM_MS + FLOAT_PAGE_EASING 翻页动画
- * 鸿蒙端对应消费方为 components/CourseTableView.ets / components/FloatDragLayer.ets /
- * pages/SchedulePage.ets — 均不在本任务属地 (禁触/排他), 死代码闸让步记档:
- * 组件与常量先行交付, 接线由属地代理后续按上面的 Android 行号对齐。
+ * 鸿蒙端接线已完成 (grep 实测): components/FloatDragLayer.ets:35-37 导入本组件与
+ * FLOAT_EDGE_ZONE_DP / FLOAT_EDGE_DWELL_MS 等常量, :222/264-266 消费判区/驻留计时,
+ * :813-831 渲染左右 FloatEdgePeek 预览条; pages/SchedulePage.ets 提供翻页动画接线。
  */
 import { curves } from '@kit.ArkUI';
 import { colors } from '../theme/Theme';
@@ -95,7 +95,8 @@ export struct FloatEdgePeek {
     Column({ space: 6 * this.peekScale }) {
       Text(this.weekLabel)
         .fontSize(11 * this.peekScale)
-        .fontWeight(FontWeight.Medium)
+        // kt:119 labelMedium.copy(fontWeight = SemiBold) — SemiBold 用数值 600
+        .fontWeight(600)
         .fontColor(this.blocked
           ? colors(this.isDark).onSurfaceVariant
           : colors(this.isDark).primary)

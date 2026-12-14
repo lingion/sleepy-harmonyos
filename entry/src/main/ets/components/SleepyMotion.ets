@@ -86,3 +86,37 @@ export function sleepyPopupTransition(): TransitionEffect {
     .combine(TransitionEffect.scale({ x: SLEEPY_POPUP_SCALE_START, y: SLEEPY_POPUP_SCALE_START }))
     .animation({ curve: sleepyThumbSpring() });
 }
+
+/**
+ * glassMenuEnter (GlassPopupMenu.kt:61-63):
+ * scaleIn spring(dampingRatio .75, stiffness 323) initialScale 0.1 origin(.5,1) + fadeIn 同弹簧。
+ * 阻尼 = .75 × 2 × sqrt(323) ≈ 26.96 → curves.springCurve(0, 1, 323, 26.96)。
+ */
+export function glassMenuEnterTransition(): TransitionEffect {
+  return TransitionEffect.OPACITY
+    .combine(TransitionEffect.scale({ x: 0.1, y: 0.1, centerX: '50%', centerY: '100%' }))
+    .animation({ curve: curves.springCurve(0, 1, 323, 26.96) });
+}
+
+/**
+ * glassMenuExit (GlassPopupMenu.kt:65-67):
+ * scaleOut spring(.8, 164) targetScale 0.1 同 origin + fadeOut。
+ * 阻尼 = .8 × 2 × sqrt(164) ≈ 20.49。
+ */
+export function glassMenuExitTransition(): TransitionEffect {
+  return TransitionEffect.OPACITY
+    .combine(TransitionEffect.scale({ x: 0.1, y: 0.1, centerX: '50%', centerY: '100%' }))
+    .animation({ curve: curves.springCurve(0, 1, 164, 20.49) });
+}
+
+/**
+ * 课程浮层菜单过渡 (CourseTableView.kt:1493-1496):
+ * glass = glassMenuEnter/Exit 成对; classic = sleepyPopupEnter + ExitTransition.None (无退场)。
+ * ArkUI 不对称过渡: 出现用 glass enter / classic popup, 消失 glass exit / classic IDENTITY。
+ */
+export function courseMenuTransition(glass: boolean): TransitionEffect {
+  if (glass) {
+    return TransitionEffect.asymmetric(glassMenuEnterTransition(), glassMenuExitTransition());
+  }
+  return TransitionEffect.asymmetric(sleepyPopupTransition(), TransitionEffect.IDENTITY);
+}

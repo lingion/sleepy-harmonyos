@@ -17,9 +17,17 @@
  */
 import { Context } from '@kit.AbilityKit';
 import { CourseEntity } from '../model/ScheduleData';
-import { colors } from '../theme/Theme';
+import { colors, SleepyShapes } from '../theme/Theme';
 import { DEFAULT_TIME_JSON } from '../utils/TimeTableUtils';
 import { realIntervalOf, minutesToClock, ConflictInterval } from './ConflictLayout';
+import { DialogActionButtons } from './DialogActionButtons';
+import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
+import {
+  dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+  dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
+  dialogShellBackground, dialogShellBlur
+} from './GlassDialogShell';
 
 /** 一条冲突明细 — 哪两门课、星期几、节次交集、周次交集、分钟级重叠区间与时长 */
 export class ConflictDetailItem {
@@ -297,13 +305,22 @@ export function draftConflictDetails(
   return out;
 }
 
-/** 保存时冲突报告底部弹层 — 逐行列出冲突明细, 仍然保存 / 返回修改
- *  (对齐 Android AddCourseScreen 保存时冲突 AlertDialog; 宿主在保存动作处调用) */
+/** 保存时冲突报告弹窗 — 1:1 对齐 Android ui/screen/edit/OccurrenceSaveDialogs.kt:100-124
+ *  OccurrenceSaveDialogHost 双分支 (kt:101 nativeActions):
+ *  glass = GlassAlertDialog 原生壳 (max320/r34/h30v22-4/标题17-21SemiBold/正文16-19/
+ *          scrim Black@0.2|0.48), DialogActionButtons 放壳底部 confirm 槽;
+ *  classic = M3 AlertDialog: surfaceContainerHigh / extraLarge28 / 84% 宽 / padding24 /
+ *          scrim '#99000000', 标题 headlineSmall24/32 底16,
+ *          正文 = details.joinToString("\n") bodyMedium14/20 heightIn(max 300) 滚动,
+ *          Spacer16 (kt:118) → DialogActionButtons 在 text 尾;
+ *  confirm = conflict_detail_save_anyway destructive=true → errorContainer (kt:95),
+ *  dismiss = conflict_detail_go_back; Android 无副标题行。 */
 @Component
 export struct ConflictReportSheet {
   @Prop visible: boolean = false;
   @Prop details: ConflictDetailItem[] = [];
   @Prop isDark: boolean = false;
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   /** true = 用全量模板 (含草稿课名 + 重叠区间 + 时长); false = Android 同源 4 占位模板 */
   @Prop useFullTemplate: boolean = false;
   onSaveAnyway?: () => void;
@@ -314,6 +331,15 @@ export struct ConflictReportSheet {
     return formatDetail(item, this.useFullTemplate
       ? getContext(this).resourceManager.getStringSync($r('app.string.cmp_conflict_line_full'))
       : getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_line')));
+  }
+
+  /** 正文单段 — kt:95 details.joinToString("\n"): 逐行明细拼一个 Text, 行距由 lineHeight 承担 */
+  private messageText(): string {
+    const lines: string[] = [];
+    for (const item of this.details) {
+      lines.push(this.lineOf(item));
+    }
+    return lines.join('\n');
   }
 
   private fireSaveAnyway(): void {
@@ -337,66 +363,97 @@ export struct ConflictReportSheet {
     }
   }
 
+  private glass(): boolean {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS;
+  }
+
+  @Builder
+  Actions() {
+    // kt:104-109 DialogActionButtons: confirm=仍然保存(destructive), dismiss=返回修改
+    DialogActionButtons({
+      confirmText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway')),
+      onConfirm: (): void => { this.fireSaveAnyway(); },
+      dismissText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_go_back')),
+      onDismiss: (): void => { this.fireGoBack(); },
+      destructive: true,
+      isDark: this.isDark
+    })
+      .width('100%')
+  }
+
   build() {
-    Stack({ alignContent: Alignment.Bottom }) {
+    Stack({ alignContent: Alignment.Center }) {
       if (!this.visible) {
         Blank()
       } else {
-        // 全屏遮罩, 点击 = 取消 (同 返回修改 语义通道, 由宿主决定)
+        // 全屏遮罩 — glass Black@0.2|0.48 / classic M3 scrim 0.6;
+        // 点击 = onDismissRequest → answer(null) (kt:112)
         Column()
           .width('100%')
           .height('100%')
+          .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
           .onClick((): void => { this.fireDismiss(); })
-        Column() {
-          Text($r('app.string.conflict_detail_title'))
-            .fontSize(16)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).onSurface)
-          Text($r('app.string.cmp_conflict_sheet_sub'))
-            .fontSize(12)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ top: 4 })
-          Scroll() {
+        if (this.glass()) {
+          Column() {
             Column() {
-              ForEach(this.details, (item: ConflictDetailItem, idx: number) => {
-                Text(this.lineOf(item))
-                  .fontSize(13)
-                  .fontColor(colors(this.isDark).onSurface)
+              Text($r('app.string.conflict_detail_title'))
+                .fontSize(dialogTitleFontSize(true))
+                .lineHeight(dialogTitleLineHeight(true))
+                .fontWeight(dialogTitleWeight(true))
+                .fontColor(colors(this.isDark).onSurface)
+                .width('100%')
+                .margin({ bottom: dialogTitleGap(true) })
+              Scroll() {
+                Text(this.messageText())
+                  .fontSize(dialogBodyFontSize(true))
+                  .lineHeight(dialogBodyLineHeight(true))
+                  .fontColor(colors(this.isDark).onSurfaceVariant)
                   .width('100%')
-                  .padding({ top: 6, bottom: 6 })
-              }, (item: ConflictDetailItem, idx: number) => `rpt-${idx}`)
+              }
+                .align(Alignment.TopStart)
+                .constraintSize({ maxHeight: 300 })
             }
               .width('100%')
-          }
-            .height(280)
-            .margin({ top: 12 })
-          Row({ space: 12 }) {
-            Button($r('app.string.conflict_detail_go_back'))
-              .layoutWeight(1)
-              .height(40)
-              .backgroundColor(colors(this.isDark).surfaceContainer)
-              .fontColor(colors(this.isDark).onSurface)
-              .fontSize(14)
-              .onClick((): void => { this.fireGoBack(); })
-            Button($r('app.string.conflict_detail_save_anyway'))
-              .layoutWeight(1)
-              .height(40)
-              .backgroundColor(colors(this.isDark).primary)
-              .fontColor(colors(this.isDark).onPrimary)
-              .fontSize(14)
-              .onClick((): void => { this.fireSaveAnyway(); })
+              .alignItems(HorizontalAlign.Start)
+              .padding(dialogContentPadding(true))
+            this.Actions()
           }
             .width('100%')
-            .margin({ top: 16 })
+            .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+            .borderRadius(dialogShellRadius(true))
+            .backgroundColor(dialogShellBackground(true, this.isDark))
+            .backgroundBlurStyle(dialogShellBlur(true))
+            .margin({ left: 24, right: 24 })
+            .hitTestBehavior(HitTestMode.Transparent)
+        } else {
+          Column() {
+            Text($r('app.string.conflict_detail_title'))
+              .fontSize(24)
+              .lineHeight(32)
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: 16 })
+            Scroll() {
+              Text(this.messageText())
+                .fontSize(14)
+                .lineHeight(20)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%')
+            }
+              .align(Alignment.TopStart)
+              .constraintSize({ maxHeight: 300 })
+            Blank().height(16)
+            this.Actions()
+          }
+            .width('84%')
+            .borderRadius(SleepyShapes.extraLarge)
+            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+            .padding(24)
+            .hitTestBehavior(HitTestMode.Transparent)
         }
-          .width('100%')
-          .borderRadius({ topLeft: 24, topRight: 24 })
-          .backgroundColor(colors(this.isDark).surface)
-          .padding({ left: 16, right: 16, top: 16, bottom: 32 })
       }
     }
       .width('100%')
       .height('100%')
-      .backgroundColor('#40000000')
   }
 }
