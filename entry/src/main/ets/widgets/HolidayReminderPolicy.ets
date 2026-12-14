@@ -35,6 +35,7 @@ import {
   TYPE_PUBLIC_HOLIDAY, TYPE_TRANSFER_WORKDAY,
   peekYearEntries, yearDataAvailable
 } from '../utils/HolidayManager';
+import { PrefsMirror } from '../utils/PrefsMirror';
 
 const PREF_FILE: string = 'sleepy_prefs';
 
@@ -299,7 +300,8 @@ export class HolidayReminderPolicy {
       const prefs: preferences.Preferences | undefined =
         preferences.getPreferencesSync(context, { name: PREF_FILE });
       if (!prefs) return fallback;
-      const value: preferences.ValueType = prefs.getSync(key, fallback);
+      const value: preferences.ValueType = PrefsMirror.resolve<boolean>(PREF_FILE, key,
+        prefs.getSync(key, fallback) as boolean, fallback);
       return value === null || value === undefined ? fallback : (value as boolean);
     } catch (e) {
       console.error('HolidayReminderPolicy: readBool failed', e);
@@ -328,6 +330,7 @@ export class HolidayReminderPolicy {
   }
 
   private static writeBool(context: Context, key: string, value: boolean): void {
+    PrefsMirror.set(PREF_FILE, key, value);
     const prefs: preferences.Preferences | undefined =
       preferences.getPreferencesSync(context, { name: PREF_FILE });
     if (!prefs) return;
@@ -360,7 +363,8 @@ export class HolidayReminderPolicy {
       const prefs: preferences.Preferences | undefined =
         preferences.getPreferencesSync(context, { name: PREF_FILE });
       if (!prefs) return fallback;
-      const value: preferences.ValueType = prefs.getSync(key, fallback);
+      const value: preferences.ValueType = PrefsMirror.resolve<string>(PREF_FILE, key,
+        prefs.getSync(key, fallback) as string, fallback);
       if (value === null || value === undefined) return fallback;
       return (value as string) || fallback;
     } catch (e) {

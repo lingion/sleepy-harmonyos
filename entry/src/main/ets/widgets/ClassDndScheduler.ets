@@ -36,6 +36,7 @@ import { KEY_CLASS_DND_ENABLED, getHolidayTransfers } from '../utils/AppPrefs';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { CourseReminderWindow, REMINDER_WINDOW_DAYS } from './CourseReminderWindow';
+import { PrefsMirror } from '../utils/PrefsMirror';
 
 const PREF_FILE: string = 'sleepy_prefs';
 
@@ -180,7 +181,8 @@ export class ClassDndScheduler {
       const prefs: preferences.Preferences | undefined =
         preferences.getPreferencesSync(context, { name: PREF_FILE });
       if (!prefs) return false;
-      const value: preferences.ValueType = prefs.getSync(KEY_CLASS_DND_ENABLED, false);
+      const value: preferences.ValueType = PrefsMirror.resolve<boolean>(PREF_FILE, KEY_CLASS_DND_ENABLED,
+        prefs.getSync(KEY_CLASS_DND_ENABLED, false) as boolean, false);
       if (value === null || value === undefined) return false;
       return value as boolean;
     } catch (e) {
@@ -190,6 +192,7 @@ export class ClassDndScheduler {
   }
 
   static setEnabled(context: Context, enabled: boolean): void {
+    PrefsMirror.set(PREF_FILE, KEY_CLASS_DND_ENABLED, enabled);
     const prefs: preferences.Preferences | undefined =
       preferences.getPreferencesSync(context, { name: PREF_FILE });
     if (!prefs) return;

@@ -26,6 +26,7 @@
 
 import reminderAgentManager from '@ohos.reminderAgentManager';
 import { preferences } from '@kit.ArkData';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { Context } from '@kit.AbilityKit';
 import { CourseEntity, NodeTime, TimeTableEntity, parseNodes } from '../model/ScheduleData';
 import { PeriodTableEntity } from '../model/PeriodTableData';
@@ -34,11 +35,13 @@ import { STR, initStr } from './WidgetData';
 import {
   isBeforeClassFluidEnabled, isBeforeClassBannerEnabled, getBeforeClassFluidFields,
   isBeforeClassEnabled, getBeforeClassMinutes, isDailyReminderEnabled,
-  getDailyReminderTime, isReminderEnabled
+  getDailyReminderTime, isReminderEnabled, getHolidayTransfers
 } from '../utils/AppPrefs';
 import { isTomorrowReminderEnabled, getTomorrowReminderTime, isTodayReminderEnabled } from '../utils/ReminderPrefs';
 import { WidgetTableResolver } from './WidgetTableResolver';
 import { coursesForDate, courseStartTime } from './ReminderPreview';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
+import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { CourseReminderWindow, ReminderSlot, REMINDER_WINDOW_DAYS } from './CourseReminderWindow';
 import { HolidayReminderPolicy } from './HolidayReminderPolicy';
 import { ensureYearLoaded } from '../utils/HolidayManager';
@@ -52,6 +55,7 @@ import {
 import {
   DEEP_LINK_TARGET_AGENDA, AGENDA_PARAM_DATE, AGENDA_URI_PREFIX
 } from '../entryability/CardDeepLink';
+import { PrefsMirror } from '../utils/PrefsMirror';
 
 const TAG = 'CourseNotificationScheduler';
 
@@ -67,6 +71,24 @@ const NOTIFY_TOMORROW_DAILY = 1002;
 const NOTIFY_BEFORE_CLASS_BASE = 2000;
 /** 课前提醒 id 的哈希空间大小(2000 + [0, 900000) 之内) */
 const BEFORE_CLASS_ID_SPACE = 900000;
+/**
+ * 单个应用可发布的后台代理提醒条数上限 — HarmonyOS reminderAgentManager 硬限制。
+ * SDK 只在 publishReminder 上声明 1700002「The number of reminders exceeds the limit」,
+ * 数值见官方错误码文档 (errorcode-reminderagentmanager):
+ *   API 版本 26.0.0 及以上 → 单个普通应用最多 64 个提醒;
+ *   API 25 及以下 → 最多 30 个。
+ * 超限时 publish 直接抛错, 因此排程前必须按剩余配额截断, 且截断要保「最早触发」的那批
+ * (对齐 Android collectTableSlots 的先到先得 = 最早一次语义; 升序截断天然优先保今明两天)。
+ */
+const AGENT_REMINDER_LIMIT_LEGACY = 30;
+const AGENT_REMINDER_LIMIT_API26 = 64;
+
+/** 按设备 API 版本取配额上限 — deviceInfo.sdkApiVersion >= 26 用 64, 否则 30 */
+export function agentReminderLimit(): number {
+  return deviceInfo.sdkApiVersion >= 26 ? AGENT_REMINDER_LIMIT_API26 : AGENT_REMINDER_LIMIT_LEGACY;
+}
+/** 1700002 — 提醒条数超限 */
+const ERR_REMINDER_LIMIT = 1700002;
 
 const LEDGER_FILE = 'sleepy_reminder_ledger';
 const LEDGER_KEY = 'before_class_reminder_ids';
@@ -396,7 +418,7 @@ export class CourseNotificationScheduler {
       request.daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
       request.ringDuration = 30;
       // 标题对齐 Android: notif_daily_title(条数) / notif_daily_title_no_course;
-      // STR.notif_channel_daily 语义是渠道名(wc_notif_channel_daily), 不再当通知标题用
+      // 通知标题/正文一律取摘要结果；渠道名键(notif_channel_daily)只用于通知渠道注册
       request.title = summary.title;
       request.content = summary.content;
       request.notificationId = NOTIFY_DAILY;
@@ -567,6 +589,11 @@ export class CourseNotificationScheduler {
     let suppressed: number = 0;
     const dndEnabled: boolean = ClassDndScheduler.isEnabled(this.context);
 
+    // 候选槽位先收集后发布 — 鸿蒙 reminderAgent 有每应用条数硬上限(见 agentReminderLimit),
+    // Android 走 AlarmManager 无此限制, 所以截断必须显式做, 且按 notifyEpochMs 升序保最早。
+    const candidates: ReminderSlot[] = [];
+    const dndKept: Map<number, boolean> = new Map<number, boolean>();
+
     for (const table of tables) {
       const allCourses: CourseEntity[] = await db.courseDao.getByTable(table.id);
       const coursesByDow: Map<number, CourseEntity[]> = new Map<number, CourseEntity[]>();
@@ -598,8 +625,15 @@ export class CourseNotificationScheduler {
         }
       };
 
+      // 取课口径 — 对齐 Android BeforeClassEnv.coursesOn(table, date):
+      // HolidayTransferOps.coursesForDate (补班日取源日课 / 放假日无课 / fixedDate 单次课),
+      // 与提醒页预览、每日摘要正文同一个函数, 保证「预览里写的」和「闹钟排的」是同一批课。
+      const tableTransfers: HolidayTransferEntry[] = getHolidayTransfers(this.context, table.id);
+      const coursesOn = (date: Date): CourseEntity[] => HolidayTransferOps.coursesForDate(
+        CourseReminderWindow.formatDate(date), table.startDate, table.maxWeek, allCourses, tableTransfers);
+
       const slots: ReminderSlot[] = CourseReminderWindow.buildSlots(
-        table, coursesByDow, minutes, nowMs, allowDate, nodesForDate);
+        table, coursesByDow, minutes, nowMs, allowDate, nodesForDate, coursesOn);
 
       // 上课勿扰: 落在上课区间内的提醒不排(平台差异, 见 ClassDndScheduler 头注释)
       let intervals: ClassInterval[] = [];
@@ -613,16 +647,64 @@ export class CourseNotificationScheduler {
           suppressed++;
           continue;
         }
-        const reminderId: number = await this.publishBeforeClass(
-          slot, labels.get(slot.tableId) ?? '', currentTableId);
-        if (reminderId > 0) published.push(reminderId);
+        candidates.push(slot);
+      }
+    }
+
+    // 触发时刻升序 — 与 Android「天按时间顺序遍历, 先到先得 = 最早一次」同口径
+    candidates.sort((a: ReminderSlot, b: ReminderSlot): number => a.notifyEpochMs - b.notifyEpochMs);
+
+    // 剩余配额 = 上限(API<=25 30 / API>=26 64) - 本应用已占用的代理提醒条数。
+    // 占用含共享同一配额池的全部条目: 今日摘要/明日预告 ALARM + 日历闹钟
+    // (CalendarAlarmScheduler) — 只统计本模块会低估占用、导致 publish 连续抛 1700002。
+    const occupied: number = await this.countOwnValidReminders();
+    let budget: number = Math.max(0, agentReminderLimit() - occupied);
+    let quotaHit: number = 0;
+
+    for (const slot of candidates) {
+      if (budget <= 0) {
+        quotaHit++;
+        continue;
+      }
+      const reminderId: number = await this.publishBeforeClass(
+        slot, labels.get(slot.tableId) ?? '', currentTableId);
+      if (reminderId > 0) {
+        published.push(reminderId);
+        budget--;
+        continue;
+      }
+      // publishBeforeClass 内部已区分失败原因: 返回 -2 = 命中 1700002 配额上限,
+      // 后续一律不再尝试(保最早已排下的那批); 返回 -1 = 单条被跳过/普通失败, 继续下一条。
+      if (reminderId === -2) {
+        quotaHit += 1 + budget;
+        budget = 0;
       }
     }
 
     await this.saveLedger(published);
     console.info(`${TAG}: before-class window scheduled: tables=${tables.length}, ` +
-      `published=${published.length}, dndSuppressed=${suppressed}, ` +
-      `windowDays=${REMINDER_WINDOW_DAYS}`);
+      `published=${published.length}, dndSuppressed=${suppressed}, quotaSkipped=${quotaHit}, ` +
+      `occupied=${occupied}, windowDays=${REMINDER_WINDOW_DAYS}`);
+  }
+
+  /**
+   * 本应用当前占用的代理提醒条数 — 用于课前提醒的配额截断。
+   * getValidReminders 只返回本应用发布的提醒 (API 9 起可用, 无 201 权限门槛),
+   * 故直接取全长即为配额占用: 系统日历闹钟(CalendarAlarmScheduler)与课前提醒
+   * 共用同一个配额池 (API<=25 30 条 / API>=26 64 条),
+   * 只统计本模块会低估占用、导致 publish 连续抛 1700002。
+   * 取不到(权限/接口异常)时按保守值 0 处理: 宁可让 publish 抛 1700002 后停止,
+   * 也不要因为统计失败把提醒整段排空。
+   */
+  private async countOwnValidReminders(): Promise<number> {
+    try {
+      const reminders: reminderAgentManager.ReminderRequest[] =
+        await reminderAgentManager.getValidReminders();
+      return reminders.length;
+    } catch (e) {
+      console.error(`${TAG}: countOwnValidReminders failed`, e);
+      return 0;
+    }
   }
 
   /**
@@ -683,6 +765,11 @@ export class CourseNotificationScheduler {
       const reminderId: number = await reminderAgentManager.publishReminder(request);
       return reminderId;
     } catch (e) {
+      const code: number = (e as BusinessError).code ?? 0;
+      if (code === ERR_REMINDER_LIMIT) {
+        console.warn(`${TAG}: reminder quota exhausted at ${slot.courseName}, stop scheduling`);
+        return -2;
+      }
       console.warn(`${TAG}: failed to schedule before-class reminder for ${slot.courseName}`, e);
       return -1;
     }
@@ -727,7 +814,8 @@ export class CourseNotificationScheduler {
   private async loadLedger(): Promise<number[]> {
     try {
       const prefs = preferences.getPreferencesSync(this.context, { name: LEDGER_FILE });
-      const raw = prefs.getSync(LEDGER_KEY, '[]') as string;
+      const raw = PrefsMirror.resolve<string>(LEDGER_FILE, LEDGER_KEY,
+        prefs.getSync(LEDGER_KEY, '[]') as string, '[]');
       const arr: number[] = [];
       const parsed: number[] = JSON.parse(raw) as number[];
       for (const id of parsed) {
@@ -741,6 +829,7 @@ export class CourseNotificationScheduler {
   }
 
   private async saveLedger(ids: number[]): Promise<void> {
+    PrefsMirror.set(LEDGER_FILE, LEDGER_KEY, JSON.stringify(ids));
     try {
       const prefs = preferences.getPreferencesSync(this.context, { name: LEDGER_FILE });
       prefs.putSync(LEDGER_KEY, JSON.stringify(ids));

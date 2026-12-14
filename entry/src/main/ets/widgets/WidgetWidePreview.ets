@@ -37,6 +37,11 @@ import { shouldGreyDate } from '../utils/HolidayRules';
 import { isGridShowSeparators } from '../utils/ScheduleDisplayPrefs';
 import { semesterStatus, SemesterStatus } from '../utils/DateUtils';
 import { WIDE_MODE_VERTICAL } from './WidgetCards';
+import { formProvider, formInfo } from '@kit.FormKit';
+import { getWidgetTableBinding, isWideGridLabelRightFor } from './WidgetBindingPrefs';
+import {
+  TodayWidgetAppearance, TodayWidgetAppearanceStore, resolveTodayScheme, AppearanceSchemeResult
+} from './TodayWidgetAppearance';
 
 /** Android WideGridPreviewStatus (loader 语义: 无表/空窗/就绪/失败; 装载中由页面态表达) */
 export const WIDE_PREVIEW_NO_TABLE: number = 1;
@@ -81,6 +86,11 @@ export class WidePreviewSnapshot {
 }
 
 export class WidgetWidePreview {
+  private static isPlacedWideForm(forms: formInfo.RunningFormInfo[], formId: string, wideMode: number): boolean {
+    const expectedName: string = wideMode === WIDE_MODE_VERTICAL ? 'WeekGridWideWidgetCard' : 'WeekGridWideHWidgetCard';
+    return forms.some((form: formInfo.RunningFormInfo): boolean => form.formId === formId && form.formName === expectedName);
+  }
+
   /** 节次表 — Android WeekGridWideRenderer.periods (start/end 解析失败保留节次, hasTime=0) */
   private static periodsOf(timeJson: string): WidePreviewPeriod[] {
     const out: WidePreviewPeriod[] = [];
@@ -113,14 +123,33 @@ export class WidgetWidePreview {
   /**
    * 装载一帧预览。失败不抛出 (Android loader ERROR 态), 由 status 表达。
    * labelSideRight 仅横排消费 (Android WideGridPreviewContent 仅 HORIZONTAL 显示左右选项)。
+   * liveAppearance — Android WeekGridWidePreviewLoader.load(liveAppearance) v110 增量:
+   * 编辑页拖动中的外观直接进帧; null 时回落 Store.read (Android liveAppearance ?: Store.read)。
    */
-  static async load(context: Context, formId: string, wideMode: number, labelSideRight: boolean): Promise<WidePreviewSnapshot> {
+  static async load(context: Context, formId: string, wideMode: number, labelSideRight: boolean,
+    liveAppearance: TodayWidgetAppearance | null = null): Promise<WidePreviewSnapshot> {
     const snapshot: WidePreviewSnapshot = new WidePreviewSnapshot();
     try {
+      const initialFormsRaw = await formProvider.getPublishedRunningFormInfos();
+      const initialForms: formInfo.RunningFormInfo[] = Array.isArray(initialFormsRaw) ? initialFormsRaw : [];
+      if (!WidgetWidePreview.isPlacedWideForm(initialForms, formId, wideMode)) {
+        snapshot.status = WIDE_PREVIEW_UNAVAILABLE;
+        return snapshot;
+      }
       const isDark: boolean = AppPrefs.isDarkMode(context);
       const themeKey: string = AppPrefs.getThemeKey(context);
+      const binding: number | null = getWidgetTableBinding(context, formId);
+      const storedLabelRight: boolean = isWideGridLabelRightFor(context, formId);
+      const alias: boolean = AppPrefs.isWidgetUseAlias(context);
       snapshot.isDark = isDark ? 1 : 0;
-      snapshot.schemeJson = JSON.stringify(resolveSchemePublic(themeKey, isDark));
+      // 外观 v110 — Android WeekGridWideRenderer: appearanceScheme.bg / onSurfaceVariant
+      const appearance: TodayWidgetAppearance = liveAppearance !== null
+        ? liveAppearance : TodayWidgetAppearanceStore.read(context, formId);
+      const appearanceResolved: AppearanceSchemeResult = resolveTodayScheme(
+        resolveSchemePublic(themeKey, isDark), appearance);
+      snapshot.schemeJson = JSON.stringify(appearanceResolved.scheme);
+      // Android WeekGridWideRenderer:197 取色用 data.isDark (原始主题深浅), 不随自定义底色翻转
+      snapshot.isDark = isDark ? 1 : 0;
       snapshot.wideMode = wideMode;
       snapshot.labelSide = (wideMode !== WIDE_MODE_VERTICAL && labelSideRight) ? 2 : 1;
       snapshot.showSeparators = isGridShowSeparators(context) ? 1 : 0;
@@ -226,6 +255,18 @@ export class WidgetWidePreview {
       }
       snapshot.daysJson = JSON.stringify(days);
       snapshot.periodsJson = JSON.stringify(periods);
+      const currentFormsRaw = await formProvider.getPublishedRunningFormInfos();
+      const currentForms: formInfo.RunningFormInfo[] = Array.isArray(currentFormsRaw) ? currentFormsRaw : [];
+      if (!WidgetWidePreview.isPlacedWideForm(currentForms, formId, wideMode)) {
+        snapshot.status = WIDE_PREVIEW_UNAVAILABLE;
+        return snapshot;
+      }
+      if (binding !== getWidgetTableBinding(context, formId)
+        || storedLabelRight !== isWideGridLabelRightFor(context, formId)
+        || themeKey !== AppPrefs.getThemeKey(context) || alias !== AppPrefs.isWidgetUseAlias(context)) {
+        snapshot.status = WIDE_PREVIEW_ERROR;
+        return snapshot;
+      }
       snapshot.status = total === 0 ? WIDE_PREVIEW_EMPTY : WIDE_PREVIEW_READY;
       return snapshot;
     } catch (error) {

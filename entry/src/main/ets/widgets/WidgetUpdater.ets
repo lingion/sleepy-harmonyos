@@ -71,6 +71,7 @@ export class WidgetUpdater {
     }
     if (pendingIds.length > 0) {
       hilog.error(DOMAIN, TAG, `form refresh incomplete after ${MAX_RETRIES} attempts: ${pendingIds.join(',')}`);
+      throw new Error(`Widget refresh failed after ${MAX_RETRIES} attempts: ${pendingIds.join(',')}`);
     }
   }
 
@@ -81,13 +82,9 @@ export class WidgetUpdater {
    * @returns formId 数组
    */
   static async getFormIds(): Promise<string[]> {
-    try {
-      const forms = await formProvider.getPublishedRunningFormInfos();
-      return forms.map((f: formInfo.RunningFormInfo): string => f.formId);
-    } catch (e) {
-      hilog.error(DOMAIN, TAG, `getFormsInfo failed: ${e}`);
-      return [];
-    }
+    const formsRaw = await formProvider.getPublishedRunningFormInfos();
+    const forms: formInfo.RunningFormInfo[] = Array.isArray(formsRaw) ? formsRaw : [];
+    return forms.map((f: formInfo.RunningFormInfo): string => f.formId);
   }
 
   /**
@@ -95,11 +92,7 @@ export class WidgetUpdater {
    * 等同于 Kotlin WidgetUpdater.notifyDataChanged()。
    */
   static async refreshAll(): Promise<void> {
-    try {
-      const formIds = await WidgetUpdater.getFormIds();
-      await WidgetUpdater.notifyDataChanged(formIds);
-    } catch (e) {
-      hilog.error(DOMAIN, TAG, `refreshAll failed: ${e}`);
-    }
+    const formIds = await WidgetUpdater.getFormIds();
+    await WidgetUpdater.notifyDataChanged(formIds);
   }
 }

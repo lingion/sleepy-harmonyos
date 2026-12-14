@@ -30,7 +30,10 @@ import { Context } from '@kit.AbilityKit';
 import { KEY_WIDGET_SCROLL_ENABLED } from '../utils/AppPrefs';
 
 /** 与 utils/AppPrefs.ets 的私有 FILE 常量同值 — 两个键共用同一 preferences 文件 */
+import { PrefsMirror } from '../utils/PrefsMirror';
+
 const PREFS_FILE = 'sleepy_prefs';
+const INSTANCE_FILE = 'widget_instance_prefs';
 
 /**
  * 紧凑窗口方向键 — 键名字符串沿用 Android AppPrefs.kt:98
@@ -69,8 +72,9 @@ export function isWidgetScrollEnabled(context: Context): boolean {
   const prefs = getPrefs(context);
   if (prefs === null) return false;
   try {
-    const value = prefs.getSync(KEY_WIDGET_SCROLL_ENABLED, false);
-    return (value as boolean) === true;
+    const value = PrefsMirror.resolve<boolean>(PREFS_FILE, KEY_WIDGET_SCROLL_ENABLED,
+      prefs.getSync(KEY_WIDGET_SCROLL_ENABLED, false) as boolean, false);
+    return value === true;
   } catch (e) {
     console.error('WidgetBindingPrefs: read scrollEnabled failed', e);
     return false;
@@ -80,6 +84,7 @@ export function isWidgetScrollEnabled(context: Context): boolean {
 export function setWidgetScrollEnabled(context: Context, v: boolean): void {
   const prefs = getPrefs(context);
   if (prefs === null) return;
+  PrefsMirror.set(PREFS_FILE, KEY_WIDGET_SCROLL_ENABLED, v);
   try {
     prefs.putSync(KEY_WIDGET_SCROLL_ENABLED, v);
     prefs.flush();
@@ -96,8 +101,9 @@ export function isCompactTodayFirst(context: Context): boolean {
   const prefs = getPrefs(context);
   if (prefs === null) return true;
   try {
-    const value = prefs.getSync(KEY_COMPACT_TODAY_FIRST, true);
-    return (value as boolean) !== false;
+    const value = PrefsMirror.resolve<boolean>(PREFS_FILE, KEY_COMPACT_TODAY_FIRST,
+      prefs.getSync(KEY_COMPACT_TODAY_FIRST, true) as boolean, true);
+    return value !== false;
   } catch (e) {
     console.error('WidgetBindingPrefs: read compactTodayFirst failed', e);
     return true;
@@ -107,6 +113,7 @@ export function isCompactTodayFirst(context: Context): boolean {
 export function setCompactTodayFirst(context: Context, v: boolean): void {
   const prefs = getPrefs(context);
   if (prefs === null) return;
+  PrefsMirror.set(PREFS_FILE, KEY_COMPACT_TODAY_FIRST, v);
   try {
     prefs.putSync(KEY_COMPACT_TODAY_FIRST, v);
     prefs.flush();
@@ -132,8 +139,9 @@ export function isWideGridLabelRight(context: Context): boolean {
   const prefs = getPrefs(context);
   if (prefs === null) return false;
   try {
-    const value = prefs.getSync(KEY_WIDE_GRID_LABEL_SIDE, 'LEFT');
-    return (value as string) === 'RIGHT';
+    const value = PrefsMirror.resolve<string>(PREFS_FILE, KEY_WIDE_GRID_LABEL_SIDE,
+      prefs.getSync(KEY_WIDE_GRID_LABEL_SIDE, 'LEFT') as string, 'LEFT');
+    return value === 'RIGHT';
   } catch (e) {
     console.error('WidgetBindingPrefs: read wide label side failed', e);
     return false;
@@ -143,6 +151,7 @@ export function isWideGridLabelRight(context: Context): boolean {
 export function setWideGridLabelRight(context: Context, v: boolean): void {
   const prefs = getPrefs(context);
   if (prefs === null) return;
+  PrefsMirror.set(PREFS_FILE, KEY_WIDE_GRID_LABEL_SIDE, v ? 'RIGHT' : 'LEFT');
   try {
     prefs.putSync(KEY_WIDE_GRID_LABEL_SIDE, v ? 'RIGHT' : 'LEFT');
     prefs.flush();
@@ -171,18 +180,21 @@ function getWidgetPrefs(context: Context): preferences.Preferences | null {
 
 function readNumber(context: Context, key: string): number | null {
   const prefs = getWidgetPrefs(context);
-  if (prefs === null) return null;
-  try {
-    const raw = prefs.getSync(key, -1);
-    const value = Number(raw);
-    return Number.isFinite(value) && value > 0 ? value : null;
-  } catch (e) {
-    console.error(`WidgetBindingPrefs: read ${key} failed`, e);
-    return null;
+  let raw: preferences.ValueType = -1;
+  if (prefs !== null) {
+    try {
+      raw = prefs.getSync(key, -1);
+    } catch (e) {
+      console.error(`WidgetBindingPrefs: read ${key} failed`, e);
+    }
   }
+  raw = PrefsMirror.resolve<preferences.ValueType>(INSTANCE_FILE, key, raw, -1);
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 function writeNumber(context: Context, key: string, value: number): void {
+  PrefsMirror.set(INSTANCE_FILE, key, value);
   const prefs = getWidgetPrefs(context);
   if (prefs === null) return;
   try {
@@ -195,18 +207,22 @@ function writeNumber(context: Context, key: string, value: number): void {
 
 function readBoolean(context: Context, key: string): boolean | null {
   const prefs = getWidgetPrefs(context);
-  if (prefs === null) return null;
-  try {
-    if (!prefs.hasSync(key)) return null;
-    const value = prefs.getSync(key, false);
-    return (value as boolean) === true;
-  } catch (e) {
-    console.error(`WidgetBindingPrefs: read ${key} failed`, e);
-    return null;
+  if (prefs !== null) {
+    try {
+      if (prefs.hasSync(key)) {
+        const value = prefs.getSync(key, false);
+        return (value as boolean) === true;
+      }
+    } catch (e) {
+      console.error(`WidgetBindingPrefs: read ${key} failed`, e);
+    }
   }
+  const mirrored: preferences.ValueType | undefined = PrefsMirror.get(INSTANCE_FILE, key);
+  return mirrored !== undefined ? mirrored === true : null;
 }
 
 function writeBoolean(context: Context, key: string, value: boolean): void {
+  PrefsMirror.set(INSTANCE_FILE, key, value);
   const prefs = getWidgetPrefs(context);
   if (prefs === null) return;
   try {
@@ -219,18 +235,22 @@ function writeBoolean(context: Context, key: string, value: boolean): void {
 
 function readLabelSide(context: Context, key: string): boolean | null {
   const prefs = getWidgetPrefs(context);
-  if (prefs === null) return null;
-  try {
-    if (!prefs.hasSync(key)) return null;
-    const value = prefs.getSync(key, 'LEFT');
-    return (value as string) === 'RIGHT';
-  } catch (e) {
-    console.error(`WidgetBindingPrefs: read ${key} failed`, e);
-    return null;
+  if (prefs !== null) {
+    try {
+      if (prefs.hasSync(key)) {
+        const value = prefs.getSync(key, 'LEFT');
+        return (value as string) === 'RIGHT';
+      }
+    } catch (e) {
+      console.error(`WidgetBindingPrefs: read ${key} failed`, e);
+    }
   }
+  const mirrored: preferences.ValueType | undefined = PrefsMirror.get(INSTANCE_FILE, key);
+  return mirrored !== undefined ? mirrored === 'RIGHT' : null;
 }
 
 function writeLabelSide(context: Context, key: string, right: boolean): void {
+  PrefsMirror.set(INSTANCE_FILE, key, right ? 'RIGHT' : 'LEFT');
   const prefs = getWidgetPrefs(context);
   if (prefs === null) return;
   try {
@@ -248,6 +268,7 @@ export function getWidgetTableBinding(context: Context, formId: string): number 
 export function setWidgetTableBinding(context: Context, formId: string, tableId: number | null): void {
   const key = KEY_WIDGET_TABLE_BINDING_PREFIX + formId;
   if (tableId === null) {
+    PrefsMirror.delete(INSTANCE_FILE, key);
     const prefs = getWidgetPrefs(context);
     if (prefs !== null) {
       try {

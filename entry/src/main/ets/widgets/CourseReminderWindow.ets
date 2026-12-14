@@ -123,6 +123,8 @@ export class CourseReminderWindow {
    * @param allowDate 该日期是否允许提醒(节假日策略闸门; null = 不限制)
    * @param nodesForDate 每天解析作息节点(组合作息按日期水合, 对齐 Android
    *   hydratedWith(periodTable, date)); null = 用 table.timeJson 解析一次。
+   * @param coursesForDate 该日的取课函数(调休映射 + fixedDate 口径, 对齐 Android
+   *   BeforeClassEnv.coursesOn); 传入时优先于 coursesByDow + 自然星期几路径。
    */
   static buildSlots(
     table: TimeTableEntity,
@@ -130,24 +132,37 @@ export class CourseReminderWindow {
     minutes: number,
     nowMs: number,
     allowDate: ((date: Date) => boolean) | null,
-    nodesForDate: ((date: Date) => NodeTime[]) | null = null
+    nodesForDate: ((date: Date) => NodeTime[]) | null = null,
+    coursesForDate: ((date: Date) => CourseEntity[]) | null = null,
+    today: Date | null = null
   ): ReminderSlot[] {
     const result: ReminderSlot[] = [];
     const fallbackNodes: NodeTime[] = parseNodes(table.timeJson);
-    const dates: Date[] = CourseReminderWindow.windowDates(new Date());
+    // 窗口锚 = 调用方时钟 (nowMs 同源); today 仅供测试注入, 生产路径不传。
+    // 此前混用 new Date() 与 nowMs 两个时钟, 跨日测试必漂移。
+    const dates: Date[] = CourseReminderWindow.windowDates(today !== null ? today : new Date(nowMs));
 
     for (let i = 0; i < dates.length; i++) {
       const date = dates[i];
       if (allowDate !== null && !allowDate(date)) continue;
-      if (!CourseReminderWindow.isInSemester(table.startDate, table.maxWeek, date)) continue;
 
-      const week: number = CourseReminderWindow.currentWeek(table.startDate, date);
-      const dow: number = CourseReminderWindow.dayOfWeek(date);
       const nodes: NodeTime[] = nodesForDate !== null ? nodesForDate(date) : fallbackNodes;
-      const list: CourseEntity[] = coursesByDow.has(dow) ? (coursesByDow.get(dow) as CourseEntity[]) : [];
+      let list: CourseEntity[];
+      if (coursesForDate !== null) {
+        // 调休映射口径 — Android coursesOn(table, date) = HolidayTransferOps.coursesForDate
+        // (补班日取源日课、放假日无课、fixedDate 单次课独立成行; 学期判定按映射源日在
+        // coursesForDate 内部做, 故此处不再对目标日整段套 isInSemester)。
+        list = coursesForDate(date);
+      } else {
+        if (!CourseReminderWindow.isInSemester(table.startDate, table.maxWeek, date)) continue;
+        const week: number = CourseReminderWindow.currentWeek(table.startDate, date);
+        const dow: number = CourseReminderWindow.dayOfWeek(date);
+        const natural: CourseEntity[] = coursesByDow.has(dow)
+          ? (coursesByDow.get(dow) as CourseEntity[]) : [];
+        list = natural.filter((c: CourseEntity): boolean => c.inWeek(week));
+      }
 
       for (const course of list) {
-        if (!course.inWeek(week)) continue;
         const slot = CourseReminderWindow.buildSlot(table, course, date, nodes, minutes);
         if (slot === null) continue;
         if (slot.notifyEpochMs <= nowMs) continue;
