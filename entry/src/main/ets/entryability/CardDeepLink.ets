@@ -36,6 +36,12 @@ export const DEEP_LINK_TARGET_TODAY: string = 'today';
 export const DEEP_LINK_TARGET_SCHEDULE: string = 'schedule';
 /** 深链目标：每日议程 — 对齐 Android DailyAgendaActivity */
 export const DEEP_LINK_TARGET_AGENDA: string = 'agenda';
+/**
+ * 深链目标：小组件实例配置 — 对齐 Android WidgetConfigureActivity。
+ * 字面量与 widgets/WidgetCards.ets 的 WIDGET_CONFIGURE 相同；
+ * 这里独立声明避免 entryability 反向依赖 widgets 模块。
+ */
+export const DEEP_LINK_TARGET_WIDGET_CONFIGURE: string = 'widgetConfigure';
 
 /**
  * 议程日期参数名 — 与 Android DailyAgendaRoute.EXTRA_DATE 同名,
@@ -65,13 +71,17 @@ export class DeepLinkPayload {
   startNode: number = 0;
   /** 议程日期 "yyyy-MM-dd" — 仅 target === DEEP_LINK_TARGET_AGENDA 时有值 */
   agendaDate: string = '';
+  /** 小组件实例 formId — 仅 target === DEEP_LINK_TARGET_WIDGET_CONFIGURE 时有值 */
+  widgetFormId: string = '';
 
-  constructor(target: string, courseId: number, day: number, startNode: number, agendaDate: string = '') {
+  constructor(target: string, courseId: number, day: number, startNode: number, agendaDate: string = '',
+    widgetFormId: string = '') {
     this.target = target;
     this.courseId = courseId;
     this.day = day;
     this.startNode = startNode;
     this.agendaDate = agendaDate;
+    this.widgetFormId = widgetFormId;
   }
 }
 
@@ -104,6 +114,7 @@ export function readDeepLink(want: Object): DeepLinkPayload | null {
   const courseId: number = Number(map['courseId'] ?? -1);
   const day: number = Number(map['day'] ?? 0);
   const startNode: number = Number(map['startNode'] ?? 0);
+  const widgetFormId: string = String(map['widgetFormId'] ?? '');
   const hasTarget: boolean = target.length > 0;
   const hasCourse: boolean = !isNaN(courseId) && courseId > 0;
 
@@ -121,7 +132,8 @@ export function readDeepLink(want: Object): DeepLinkPayload | null {
     hasCourse ? courseId : -1,
     isNaN(day) ? 0 : day,
     isNaN(startNode) ? 0 : startNode,
-    agendaDate);
+    agendaDate,
+    widgetFormId);
 }
 
 /**
