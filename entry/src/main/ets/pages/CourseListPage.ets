@@ -7,10 +7,13 @@
  *   - 每条安排显示: 「星期 · 节次 (起-止周)」
  *   - Android 课程卡只读, 不提供点击编辑和删除入口
  *
- * 与 Android 的差异:
- *   - Android 只列当前选中课表的课程, 鸿蒙端同样只列当前选中课表(默认表优先)
+ * 选表口径: Android state.selectedTableId 由 ScheduleViewModel.kt:373-383 决定
+ * (偏好表优先 → 默认表 → 首表), 本页 reload 同口径。
+ * 排序: Android compareBy(String.CASE_INSENSITIVE_ORDER) 是 Java 逐字符
+ * 先 toUpperCase 再 toLowerCase 的双向比较(locale 无关); 本页逐字符同算法实现。
  *
- * 文案口径沿用 Android strings.xml:
+ * 文案口径沿用 Android strings.xml (kt:87-90 用户定令: course_list_subtitle 键保留
+ * 六 locale 契约锁, 仅 UI 不再渲染副标题行):
  *   course_list_title = 课程清单
  *   course_list_subtitle = 当前课表的全部课程
  *   course_list_empty = 当前课表还没有课程
@@ -26,6 +29,7 @@ import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
 
 /** 一门课(按课程名聚合) */
 class CourseGroup {
@@ -55,6 +59,7 @@ struct CourseListPage {
   @State errorMessage: string = '';
   @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
 
   private repo: ScheduleRepository | null = null;
@@ -114,15 +119,33 @@ struct CourseListPage {
       groups.push(new CourseGroup(name, rows));
     }
 
-    // 按课程名排序(Android: compareBy(String.CASE_INSENSITIVE_ORDER))
-    groups.sort((a: CourseGroup, b: CourseGroup): number => {
-      const x: string = a.name.toLowerCase();
-      const y: string = b.name.toLowerCase();
-      if (x < y) return -1;
-      if (x > y) return 1;
-      return 0;
-    });
+    // 按课程名排序 — Java String.CASE_INSENSITIVE_ORDER 等价(逐字符双向折叠)
+    groups.sort((a: CourseGroup, b: CourseGroup): number =>
+      CourseListPage.caseInsensitiveCompare(a.name, b.name));
     return groups;
+  }
+
+  /**
+   * Java String.CASE_INSENSITIVE_ORDER 逐字符算法:
+   * 先 toUpperCase 比较, 相等再 toLowerCase 比较; 长度差兜底。
+   */
+  private static caseInsensitiveCompare(a: string, b: string): number {
+    const len: number = Math.min(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+      const ua: string = a.charAt(i).toUpperCase();
+      const ub: string = b.charAt(i).toUpperCase();
+      if (ua !== ub) {
+        const la: string = ua.toLowerCase();
+        const lb: string = ub.toLowerCase();
+        if (la !== lb) {
+          return la < lb ? -1 : 1;
+        }
+      }
+    }
+    if (a.length === b.length) {
+      return 0;
+    }
+    return a.length < b.length ? -1 : 1;
   }
 
   // ── 展示辅助 ────────────────────────────────────────────────────────
@@ -132,7 +155,7 @@ struct CourseListPage {
     if (course.ownTime && course.startTime.length > 0 && course.endTime.length > 0) {
       return `${course.startTime}-${course.endTime}`;
     }
-    return getContext(this).resourceManager.getStringSync($r('app.string.course_period_range', course.startNode, course.startNode + course.step - 1));
+    return getContext(this).resourceManager.getStringSync($r('app.string.course_period_range').id, course.startNode, course.startNode + course.step - 1);
   }
 
   private dayLabel(day: number): string {
@@ -144,7 +167,7 @@ struct CourseListPage {
   }
 
   private weekLabel(course: CourseEntity): string {
-    return getContext(this).resourceManager.getStringSync($r('app.string.course_week_range', this.nodeLabel(course), course.startWeek, course.endWeek));
+    return getContext(this).resourceManager.getStringSync($r('app.string.course_week_range').id, this.nodeLabel(course), course.startWeek, course.endWeek);
   }
 
   build() {
@@ -193,6 +216,7 @@ struct CourseListPage {
           }
           .width('100%').padding({ left: 16, right: 16, top: 8, bottom: 24 });
         }
+        .align(Alignment.TopStart)
         .layoutWeight(1).width('100%').scrollBar(BarState.Off)
           .onDidScroll((): void => {
             this.scrollY = this.scroller.currentOffset().yOffset;
@@ -213,12 +237,12 @@ struct CourseListPage {
         this.TeacherAndRoom(group.rows[0]);
       }
 
-      Text($r('app.string.course_list_arrangements', group.rows.length))
+      Text(getContext(this).resourceManager.getStringSync($r('app.string.course_list_arrangements').id, group.rows.length))
         .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
         .width('100%');
 
       Column({ space: group.sharedTeacherAndRoom ? 2 : 8 }) {
-        ForEach(group.rows, (row: CourseEntity) => {
+            ForEach(group.rows, (row: CourseEntity, index: number) => {
           Column({ space: 2 }) {
             this.ArrangementRow(row);
             if (!group.sharedTeacherAndRoom) {
@@ -227,10 +251,12 @@ struct CourseListPage {
               }.padding({ left: 16 });
             }
           }
-        }, (row: CourseEntity) => `row-${row.id}`);
+        }, (row: CourseEntity, index: number) => `row-${row.id}-${index}`);
       }
     }
-    .width('100%').padding(16).borderRadius(16)
+    .width('100%').padding(16)
+    // kt CourseListScreen.kt:101 — glass FlClashGlassShape(26) / classic shapes.large 16
+    .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 16)
     .backgroundColor(colors(this.isDark).surfaceContainer)
     .alignItems(HorizontalAlign.Start);
   }

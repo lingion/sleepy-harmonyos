@@ -17,13 +17,54 @@ import { ScheduleRepository } from '../model/ScheduleRepository';
 import { UndoManager } from '../model/UndoManager';
 import { TimeTableUtils, validatePeriodRows } from '../utils/TimeTableUtils';
 import { DateUtils } from '../utils/DateUtils';
-import { AppPrefs } from "../utils/AppPrefs";
+import { AppPrefs, clearCurrentTableId, setCurrentTableId } from "../utils/AppPrefs";
 import { WakeUpColorScheme, SleepyThemeContext, SleepyShapes, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { ScheduleConflictBottomSheet, SchedulePolicy } from '../components/ScheduleConflictBottomSheet';
 import { DatePickerField } from '../components/DateTimePickers';
 import { TimeSlotEditor, PeriodTableOption, resolveAutoPeriodConfig } from '../components/TimeSlotEditor';
+import { DialogActionButtons } from '../components/DialogActionButtons';
+import { DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
+import {
+  dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+  dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
+  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
+} from '../components/GlassDialogShell';
+import { withAlpha } from '../utils/HolidayGrey';
 import { suggestUniqueName } from './PeriodTablesPage';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+
+// ── Glasmio Large 动作键图标/配色 (glass 分支专用, classic 分支仍用 Outlined svg 资源) ──
+// EditTableScreen.kt:513/:533 glasmioChromeEnabled → Icons.Rounded.Check / Rounded.Delete;
+// resources 属主代理属地, glass 用矢量 Path 承载 Rounded 几何 (先例 AppearancePage.ets:517)。
+const GLASMIO_ROUNDED_CHECK_PATH: string =
+  'M9 16.17 L5.53 12.7 c-0.39,-0.39 -1.02,-0.39 -1.41,0 c-0.39,0.39 -0.39,1.02 0,1.41 l4.18,4.18 c0.39,0.39 1.02,0.39 1.41,0 L20.29 7.71 c0.39,-0.39 0.39,-1.02 0,-1.41 c-0.39,-0.39 -1.02,-0.39 -1.41,0 L9 16.17 Z';
+const GLASMIO_ROUNDED_DELETE_PATH: string =
+  'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v10zM18 4h-2.5l-.71-.71c-.18-.18-.44-.29-.7-.29H9.91c-.26 0-.52.11-.7.29l-.71.71H6c-.55 0-1 .45-1 1s.45 1 1 1h12c.55 0 1-.45 1-1s-.45-1-1-1z';
+
+/**
+ * prominent 容器 tint 档 — GlasmioChromeBridge.kt:433-441 tintColor≠Unspecified →
+ * defaultGlassColors(isDark, tint) 覆盖 LocalGlassColors; GlassTokensKt.defaultGlassColors
+ * 字节码 prominentContainer = accent.copy(alpha = isDark ? 0.76 : 0.84)。
+ */
+function glasmioProminentContainer(tintHex: string, isDark: boolean): string {
+  return withAlpha(tintHex, isDark ? 0.76 : 0.84);
+}
+
+/**
+ * prominent 内容色 — NavigationMaterialRendererKt.navigationGlassProminentContentColor
+ * 字节码: sRGB 线性亮度 0.2126R + 0.7152G + 0.0722B, ×255 ≤ 195 → White else Black。
+ * (对 prominentContainer 的 accent 取亮度, 玻璃实时折射为已知平台差异。)
+ */
+function glasmioProminentContent(tintHex: string): string {
+  const raw: string = tintHex.replace('#', '');
+  const body: string = raw.length === 8 ? raw.substring(2) : raw;
+  const r: number = parseInt(body.substring(0, 2), 16) / 255;
+  const g: number = parseInt(body.substring(2, 4), 16) / 255;
+  const b: number = parseInt(body.substring(4, 6), 16) / 255;
+  const lum: number = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum * 255 <= 195 ? '#FFFFFF' : '#000000';
+}
 
 @Entry
 @Component
@@ -37,6 +78,7 @@ struct EditTablePage {
   @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = 'classic';
   private currentThemeKey: string = 'default';
   private scroller: Scroller = new Scroller();
 
@@ -60,17 +102,20 @@ struct EditTablePage {
   /** 本次进入编辑页时的实际生效作息 — 智慧节次配置 */
   private originalSmartConfigJson: string = '';
   /** 本表绑定的共享作息表 (null = 未绑定共享表) */
-  private boundPeriodTable: PeriodTableEntity | null = null;
+  @State boundPeriodTable: PeriodTableEntity | null = null;
   /** 作息草稿的 timeJson — 对齐 Android ScheduleEditPolicyState.draftEffectiveSchedule */
   private draftTimeJson: string = '';
   /** 作息草稿的智慧节次配置 */
   private draftSmartConfigJson: string = '';
   /** 是否正在保存 (防止重复提交) */
   private saving: boolean = false;
-  private rebindTargetId: number | null = null;
+  @State rebindTargetId: number | null = null;
 
-  private tableId: number = 0;
-  private isNew: boolean = true;
+  @State tableId: number = 0;
+  @State isNew: boolean = true;
+  private pendingNewTable: boolean = false;
+  private previousDefaultId: number = 0;
+  private handlingBack: boolean = false;
   private repo: ScheduleRepository | null = null;
   private table: TimeTableEntity | null = null;
 
@@ -78,6 +123,8 @@ struct EditTablePage {
     try {
       const params = router.getParams() as Record<string, Object>;
       this.tableId = (params?.['tableId'] as number) ?? 0;
+      this.pendingNewTable = (params?.['pendingNewTable'] as boolean) ?? false;
+      this.previousDefaultId = (params?.['previousDefaultId'] as number) ?? 0;
 
       await AppPrefs.init(getContext(this));
 
@@ -154,10 +201,46 @@ struct EditTablePage {
   }
 
   // ── 保存 ──
+  private handleBack(): void {
+    if (this.saving || this.handlingBack) return;
+    if (this.pendingNewTable) {
+      this.discardPendingNewTable();
+      return;
+    }
+    router.back();
+  }
+
+  private async discardPendingNewTable(): Promise<void> {
+    if (!this.repo || this.handlingBack || this.saving) return;
+    this.handlingBack = true;
+    try {
+      const fallbackId: number | null = await this.repo.discardNewTable(this.tableId, this.previousDefaultId);
+      if (fallbackId !== null) {
+        setCurrentTableId(getContext(this), fallbackId);
+      } else {
+        clearCurrentTableId(getContext(this));
+      }
+      this.pendingNewTable = false;
+      router.back();
+    } catch (e) {
+      this.handlingBack = false;
+      this.error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  onBackPress(): boolean {
+    if (this.saving || this.handlingBack) return true;
+    if (!this.pendingNewTable) return false;
+    this.handleBack();
+    return true;
+  }
+
   async save(): Promise<void> {
     if (this.saving) {
       return;
     }
+    this.saving = true;
+    let saved: boolean = false;
     try {
       if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
 
@@ -191,6 +274,8 @@ struct EditTablePage {
           isDefault: await this.repo.tableCount() === 0
         });
         await this.repo.insertTable(newTable);
+        this.pendingNewTable = false;
+        saved = true;
         router.back();
         return;
       }
@@ -231,15 +316,14 @@ struct EditTablePage {
         }
         if (this.pendingPolicy !== SchedulePolicy.NONE) {
           // invariant ④: 已登记策略 → 执行策略并保存
-          this.saving = true;
           await this.executePolicyAndSave(newTimeJson, newSmartConfigJson, newNodesPerDay, maxWeek);
-          this.saving = false;
+          this.pendingNewTable = false;
+          saved = true;
           router.back();
           return;
         }
       }
 
-      this.saving = true;
       if (bindChanged) {
         this.rebindTargetId = this.pendingBind;
         this.showRebindConfirm = true;
@@ -260,12 +344,14 @@ struct EditTablePage {
       } else {
         await this.repo.updateTableRemappingCourses(updated);
       }
-      this.saving = false;
+      this.pendingNewTable = false;
+      saved = true;
       router.back();
     } catch (e) {
-      this.saving = false;
       console.error('EditTablePage: error', e);
       this.error = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.saving = saved;
     }
   }
 
@@ -357,6 +443,7 @@ struct EditTablePage {
       const metadata = this.buildEdited(target, newTimeJson, newSmartConfigJson,
         newNodesPerDay, parseInt(this.maxWeekText));
       await this.repo.updateTableMetadataAndBind(metadata, target, periodContent);
+      this.pendingNewTable = false;
       this.showRebindConfirm = false;
       this.rebindTargetId = null;
       this.hasChanges = false;
@@ -483,7 +570,7 @@ struct EditTablePage {
         await repo.bindPeriodTable(current.id, null);
         const detached = this.buildEdited(null, newTimeJson, newSmartConfigJson, newNodesPerDay, maxWeek);
         detached.preBindSnapshotJson = '';
-        await repo.updateTable(detached);
+        await repo.updateTableRemappingCourses(detached, this.originalRowsJson);
       } else if (this.pendingPolicy === SchedulePolicy.CREATE_NEW) {
         // ② 按课表名新建独立作息表(全局唯一名顺延) + 改绑; 共享表零改动
         const tables = await repo.getAllTables();
@@ -499,7 +586,8 @@ struct EditTablePage {
         });
         const newId = await repo.insertPeriodTable(created);
         await repo.bindPeriodTable(current.id, newId);
-        await repo.updateTable(this.buildEdited(newId, newTimeJson, newSmartConfigJson, newNodesPerDay, maxWeek));
+        await repo.updateTableRemappingCourses(
+          this.buildEdited(newId, newTimeJson, newSmartConfigJson, newNodesPerDay, maxWeek), this.originalRowsJson);
       } else if (this.pendingPolicy === SchedulePolicy.SYNC) {
         // ③ 写回共享作息表, 保持绑定; 全部绑定课表读到新作息
         const shared = new PeriodTableEntity({
@@ -511,8 +599,8 @@ struct EditTablePage {
           comboScheduleJson: this.boundPeriodTable.comboScheduleJson,
           createdAt: this.boundPeriodTable.createdAt
         });
-        await repo.updatePeriodTable(shared);
-        await repo.updateTable(this.buildEdited(boundId, newTimeJson, newSmartConfigJson, newNodesPerDay, maxWeek));
+        await repo.updateTableMetadataWithPeriodTable(
+          this.buildEdited(boundId, newTimeJson, newSmartConfigJson, newNodesPerDay, maxWeek), shared);
       }
 
       // 策略执行完清 pendingSchedulePolicy — 下次保存不再弹窗(invariant ④)
@@ -540,7 +628,7 @@ struct EditTablePage {
       Column() {
         SleepySubpageScaffold({
           title: $r('app.string.edit_table_title'),
-          onBack: (): void => { router.back(); },
+          onBack: (): void => { this.handleBack(); },
           contentOffsetY: this.scrollY,
           content: (): void => { this.PageBody(); }
         })
@@ -585,13 +673,10 @@ struct EditTablePage {
               .fontSize(14).fontWeight(600)
               .fontColor(colors(this.isDark).onSurface);
             Column({ space: 12 }) {
-              // 名称
-              Text($r('app.string.edit_table_name'))
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               TextInput({ text: this.name, placeholder: $r('app.string.edit_table_name') })
                 .fontSize(15).fontColor(colors(this.isDark).onSurface)
                 .placeholderColor(colors(this.isDark).onSurfaceVariant)
-                .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+                .backgroundColor(colors(this.isDark).surfaceContainerHighest)
                 .borderRadius(SleepyShapes.medium)
                 .padding(16)
                 .onChange((v: string) => { this.name = v; this.hasChanges = true; });
@@ -606,13 +691,10 @@ struct EditTablePage {
                 }
               })
 
-              // 总周数
-              Text($r('app.string.edit_table_max_week'))
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               TextInput({ text: this.maxWeekText, placeholder: '20' })
                 .fontSize(15).fontColor(colors(this.isDark).onSurface)
                 .placeholderColor(colors(this.isDark).onSurfaceVariant)
-                .backgroundColor(colors(this.isDark).surfaceContainerLowest)
+                .backgroundColor(colors(this.isDark).surfaceContainerHighest)
                 .borderRadius(SleepyShapes.medium)
                 .padding(16)
                 .type(InputType.Number)
@@ -625,7 +707,8 @@ struct EditTablePage {
           }
           .width('100%')
           .padding(16)
-          .borderRadius(22)
+          // CardSection: shapes.extraLarge=28, LiquidGlass 分支 FlClashGlassShape(26f)
+          .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 28)
           .backgroundColor(colors(this.isDark).surfaceContainer);
 
           // ── 节次时间表（可折叠）─
@@ -636,7 +719,7 @@ struct EditTablePage {
                 Text($r('app.string.edit_table_time_slots'))
                   .fontSize(14).fontWeight(600)
                   .fontColor(colors(this.isDark).onSurface);
-                Text(getContext(this).resourceManager.getStringSync($r('app.string.n_periods', this.timeRows.length)) + ' · ' +
+                Text(getContext(this).resourceManager.getStringSync($r('app.string.n_periods').id, this.timeRows.length) + ' · ' +
                   (this.timeSlotsExpanded
                     ? getContext(this).resourceManager.getStringSync($r('app.string.collapse'))
                     : getContext(this).resourceManager.getStringSync($r('app.string.expand'))))
@@ -679,7 +762,7 @@ struct EditTablePage {
             }
           }
           .width('100%')
-          .borderRadius(SleepyShapes.extraLarge)
+          .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.extraLarge)
           .backgroundColor(colors(this.isDark).surfaceContainer);
 
           // ── 节假日规则入口 — 对齐 Android AppearanceNavigationRow(settings_holiday_title_rules) ──
@@ -711,33 +794,92 @@ struct EditTablePage {
             this.PendingPolicyBannerView();
           }
 
-          // ── 保存按钮 ──
-          Row() {
-            Path().width(18).height(18).commands('M6.75 12.13 L3.62 9.0 L2.56 10.06 L6.75 14.25 L15.75 5.25 L14.69 4.19 Z').fill('#FFF');
-            Text($r('app.string.edit_table_save')).fontSize(15).fontColor('#FFF').fontWeight(FontWeight.Medium);
+          // ── 保存按钮 — Android SleepyGlassActionButton(非glass): Button min40 + large16 +
+          // ContentPadding h24v8 + Icon(Check 默认18) + Spacer8 + labelLarge14 ──
+          // glass 分支 (EditTableScreen.kt:507-517 SleepyGlassActionButton → GlasmioProminentActionButton
+          // Large=50, GlasmioChromeBridge.kt:458-499 + GlasmioButtonDefaults.LargeHeight=50 字节码):
+          // Capsule + hPad20 + Row spacedBy4 + Icon20(Rounded.Check kt:513) + labelLarge.copy(17/18 W510);
+          // tintColor 未传 → 主题默认玻璃 accent=primary, 内容按 prominent 亮度白/黑
+          if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+            Button() {
+              Row({ space: 4 }) {
+                Path()
+                  .width(20).height(20)
+                  .commands(GLASMIO_ROUNDED_CHECK_PATH)
+                  .fill(glasmioProminentContent(colors(this.isDark).primary));
+                Text($r('app.string.edit_table_save'))
+                  .fontSize(17)
+                  .lineHeight(18)
+                  .fontWeight(510)
+                  .fontColor(glasmioProminentContent(colors(this.isDark).primary));
+              }
+              .alignItems(VerticalAlign.Center)
+            }
+            .type(ButtonType.Capsule)
+            .width('100%')
+            .constraintSize({ minHeight: 50 })
+            .padding({ left: 20, right: 20 })
+            .backgroundColor(glasmioProminentContainer(colors(this.isDark).primary, this.isDark))
+            .onClick(() => this.save());
+          } else {
+            Row({ space: 8 }) {
+              Image($r('app.media.ic_check'))
+                .width(18).height(18)
+                .fillColor(colors(this.isDark).onPrimary);
+              Text($r('app.string.edit_table_save'))
+                .fontSize(14).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Medium);
+            }
+            .width('100%').constraintSize({ minHeight: 40 })
+            .justifyContent(FlexAlign.Center)
+            .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+            .borderRadius(16)
+            .backgroundColor(colors(this.isDark).primary)
+            .onClick(() => this.save());
           }
-          .width('100%').height(54)
-          .justifyContent(FlexAlign.Center)
-          .borderRadius(18)
-          .backgroundColor(colors(this.isDark).primary)
-          .onClick(() => this.save());
 
           // ── 删除按钮（非新建时显示） ──
-          if (!this.isNew) {
-            Row() {
-              Image($r('app.media.ic_delete')).width(20).height(20).fillColor(colors(this.isDark).onErrorContainer);
-              Text($r('app.string.edit_table_delete')).fontSize(15).fontColor(colors(this.isDark).onErrorContainer).fontWeight(FontWeight.Medium);
+          if (!this.isNew && !this.pendingNewTable) {
+            // glass 分支 (kt:521-537): tintColor=colors.error → defaultGlassColors(isDark,error);
+            // deleteTint=Unspecified(kt:532-533) → 图标/文字继承 prominent 内容色
+            if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+              Button() {
+                Row({ space: 4 }) {
+                  Path()
+                    .width(20).height(20)
+                    .commands(GLASMIO_ROUNDED_DELETE_PATH)
+                    .fill(glasmioProminentContent(colors(this.isDark).error));
+                  Text($r('app.string.edit_table_delete'))
+                    .fontSize(17)
+                    .lineHeight(18)
+                    .fontWeight(510)
+                    .fontColor(glasmioProminentContent(colors(this.isDark).error));
+                }
+                .alignItems(VerticalAlign.Center)
+              }
+              .type(ButtonType.Capsule)
+              .width('100%')
+              .constraintSize({ minHeight: 50 })
+              .padding({ left: 20, right: 20 })
+              .backgroundColor(glasmioProminentContainer(colors(this.isDark).error, this.isDark))
+              .onClick(() => { this.openDeleteConfirm(); });
+            } else {
+              Row({ space: 8 }) {
+                Image($r('app.media.ic_delete')).width(18).height(18).fillColor(colors(this.isDark).onErrorContainer);
+                Text($r('app.string.edit_table_delete')).fontSize(14).fontColor(colors(this.isDark).onErrorContainer).fontWeight(FontWeight.Medium);
+              }
+              .width('100%').constraintSize({ minHeight: 40 })
+              .justifyContent(FlexAlign.Center)
+              .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+              .borderRadius(16)
+              .backgroundColor(colors(this.isDark).errorContainer)
+              .onClick(() => { this.openDeleteConfirm(); });
             }
-            .width('100%').height(48)
-            .justifyContent(FlexAlign.Center)
-            .borderRadius(18)
-            .backgroundColor(colors(this.isDark).errorContainer)
-            .onClick(() => { this.openDeleteConfirm(); });
           }
 
-          Row().height(28);
+          Row().height(16);
         }.width('100%').padding({ left: 16, right: 16 });
       }
+    .align(Alignment.TopStart)
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)
@@ -763,30 +905,33 @@ struct EditTablePage {
 
   @Builder
   PendingPolicyBannerView() {
-    Row() {
+    // Android PendingPolicyBanner: clip(large16) + secondaryContainer + padding(h16,v12) +
+    // Info icon height18 + controlGap8 + bodyMedium14 weight1 + GlassTextButton
+    // minHeight48 + contentPadding(h12,v6) + labelLarge14 SemiBold primary
+    Row({ space: 8 }) {
       Image($r('app.media.ic_info'))
-        .width(18).height(18)
-        .fillColor(colors(this.isDark).onSecondaryContainer)
-        .margin({ right: 2 });
+        .height(18)
+        .fillColor(colors(this.isDark).onSecondaryContainer);
 
-      Text($r('app.string.schedule_conflict_banner_format', this.policyLabel()))
-        .fontSize(13)
+      Text(getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_banner_format').id, this.policyLabel()))
+        .fontSize(14)
         .fontColor(colors(this.isDark).onSecondaryContainer)
-        .layoutWeight(1)
-        .maxLines(2);
+        .layoutWeight(1);
 
       Text($r('app.string.schedule_conflict_banner_modify'))
-        .fontSize(13).fontWeight(FontWeight.Medium)
+        .fontSize(14).fontWeight(600)
         .fontColor(colors(this.isDark).primary)
-        .padding({ left: 12, right: 4, top: 6, bottom: 6 })
+        .constraintSize({ minHeight: 48 })
+        .padding({ left: 12, right: 12, top: 6, bottom: 6 })
         .onClick(() => {
           this.reopenConflictSheet();
         });
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)
-    .padding({ left: 16, right: 12, top: 12, bottom: 12 })
-    .borderRadius(18)
+    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+    // PendingPolicyBanner.kt:58: clip(glass FlClashGlassShape(26f) / classic shapes.large16)
+    .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 16)
     .backgroundColor(colors(this.isDark).secondaryContainer);
   }
 
@@ -800,46 +945,85 @@ struct EditTablePage {
   @Builder
   RebindConfirmDialog() {
     Column() {
-      Column() {
-        Text($r('app.string.period_table_bind_preview_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ top: 24, left: 24, right: 24 });
-
-        Text($r('app.string.period_table_bind_preview_body'))
-          .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
-          .padding({ top: 12, left: 24, right: 24 })
-          .maxLines(3);
-
-        Row({ space: 12 }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14).fontColor(colors(this.isDark).onSurface)
-            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-            .borderRadius(12)
-            .layoutWeight(1)
-            .onClick(() => {
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 (EditTableScreen.kt:589-630): actions 在 confirm 槽 (kt:628),
+        // text 尾 Spacer12+actions 仅 classic (kt:622)
+        Column() {
+          Column() {
+            Text($r('app.string.period_table_bind_preview_title'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Column({ space: 8 }) {
+              Text($r('app.string.period_table_bind_preview_body'))
+                .fontSize(dialogBodyFontSize(true))
+                .lineHeight(dialogBodyLineHeight(true))
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%');
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.period_table_preview_confirm')),
+            onConfirm: (): void => { this.confirmRebind(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => {
               this.showRebindConfirm = false;
               this.rebindTargetId = null;
-            });
-
-          Button($r('app.string.period_table_preview_confirm'))
-            .fontSize(14).fontColor('#FFF')
-            .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(12)
-            .layoutWeight(1)
-            .onClick(() => this.confirmRebind());
+            },
+            isDark: this.isDark
+          })
+            .width('100%');
         }
-        .width('100%')
-        .padding({ left: 24, right: 24, top: 20, bottom: 24 });
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          Text($r('app.string.period_table_bind_preview_title'))
+            .fontSize(24)
+            .fontColor(colors(this.isDark).onSurface)
+            .padding({ top: 24, left: 24, right: 24 });
+
+          Text($r('app.string.period_table_bind_preview_body'))
+            .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
+            .padding({ top: 12, left: 24, right: 24 });
+
+          Column() {
+            DialogActionButtons({
+              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.period_table_preview_confirm')),
+              onConfirm: (): void => { this.confirmRebind(); },
+              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              onDismiss: (): void => {
+                this.showRebindConfirm = false;
+                this.rebindTargetId = null;
+              },
+              isDark: this.isDark
+            })
+          }
+          .width('100%')
+          .padding({ left: 24, right: 24, top: 12, bottom: 24 });
+        }
+        .width('80%')
+        .borderRadius(28)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .shadow({ radius: 16, color: '#00000020' });
       }
-      .width('80%')
-      .borderRadius(24)
-      .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-      .shadow({ radius: 16, color: '#00000020' });
     }
     .width('100%').height('100%')
     .justifyContent(FlexAlign.Center)
-    .backgroundColor('#00000040')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .onClick(() => {
       this.showRebindConfirm = false;
       this.rebindTargetId = null;
@@ -856,45 +1040,85 @@ struct EditTablePage {
   @Builder DeleteConfirmDialog() {
     // 全屏遮罩
     Column() {
-      Column() {
-        Text($r('app.string.edit_table_delete_confirm'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ top: 24, left: 24, right: 24 });
-
-        Text(this.courseCount > 0
-          ? getContext(this).resourceManager.getStringSync($r('app.string.edit_table_delete_msg_count', this.name, this.courseCount))
-          : getContext(this).resourceManager.getStringSync($r('app.string.edit_table_delete_msg', this.name)))
-          .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
-          .padding({ top: 12, left: 24, right: 24 })
-          .maxLines(3);
-
-        Row({ space: 12 }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14).fontColor(colors(this.isDark).onSurface)
-            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-            .borderRadius(12)
-            .layoutWeight(1)
-            .onClick(() => { this.showDeleteConfirm = false; });
-
-          Button($r('app.string.delete'))
-            .fontSize(14).fontColor('#FFF')
-            .backgroundColor(colors(this.isDark).error)
-            .borderRadius(12)
-            .layoutWeight(1)
-            .onClick(() => this.deleteTable());
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 (EditTableScreen.kt:544-585): actions 在 confirm 槽 (kt:562),
+        // text 尾 Spacer12+actions 仅 classic (kt:577)
+        Column() {
+          Column() {
+            Text($r('app.string.edit_table_delete_confirm'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Column({ space: 8 }) {
+              Text(this.courseCount > 0
+                ? getContext(this).resourceManager.getStringSync($r('app.string.edit_table_delete_msg_count').id, this.name, this.courseCount)
+                : getContext(this).resourceManager.getStringSync($r('app.string.edit_table_delete_msg').id, this.name))
+                .fontSize(dialogBodyFontSize(true))
+                .lineHeight(dialogBodyLineHeight(true))
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%');
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.delete')),
+            onConfirm: (): void => { this.deleteTable(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.showDeleteConfirm = false; },
+            destructive: true,
+            isDark: this.isDark
+          })
+            .width('100%');
         }
-        .width('100%')
-        .padding({ left: 24, right: 24, top: 20, bottom: 24 });
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          Text($r('app.string.edit_table_delete_confirm'))
+            .fontSize(24)
+            .fontColor(colors(this.isDark).onSurface)
+            .padding({ top: 24, left: 24, right: 24 });
+
+          Text(this.courseCount > 0
+            ? getContext(this).resourceManager.getStringSync($r('app.string.edit_table_delete_msg_count').id, this.name, this.courseCount)
+            : getContext(this).resourceManager.getStringSync($r('app.string.edit_table_delete_msg').id, this.name))
+            .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
+            .padding({ top: 12, left: 24, right: 24 });
+
+          Column() {
+            DialogActionButtons({
+              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.delete')),
+              onConfirm: (): void => { this.deleteTable(); },
+              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              onDismiss: (): void => { this.showDeleteConfirm = false; },
+              destructive: true,
+              isDark: this.isDark
+            })
+          }
+          .width('100%')
+          .padding({ left: 24, right: 24, top: 12, bottom: 24 });
+        }
+        .width('80%')
+        .borderRadius(28)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .shadow({ radius: 16, color: '#00000020' });
       }
-      .width('80%')
-      .borderRadius(24)
-      .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-      .shadow({ radius: 16, color: '#00000020' });
     }
     .width('100%').height('100%')
     .justifyContent(FlexAlign.Center)
-    .backgroundColor('#00000040')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .onClick(() => { this.showDeleteConfirm = false; });
   }
 }

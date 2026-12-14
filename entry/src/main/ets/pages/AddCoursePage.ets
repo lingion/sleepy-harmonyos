@@ -6,7 +6,7 @@
  *   MultiDayPicker / NumberField / TimeField / AutoColorDot / CustomColorDot /
  *   ColorPickerDialog / SVPanel / HueSlider
  */
-import { router, promptAction } from '@kit.ArkUI';
+import { router, promptAction, window } from '@kit.ArkUI';
 import { CourseEntity, TimeTableEntity, encodeSelectedWeeks } from '../model/ScheduleData';
 import { PeriodTableEntity } from '../model/PeriodTableData';
 import { hasCustomColorHex, COURSE_COLOR_MODE_GROUP, COURSE_COLOR_MODE_AUTO,
@@ -19,11 +19,23 @@ import { AppPrefs, getHolidayTransfers } from "../utils/AppPrefs";
 import { DateUtils } from '../utils/DateUtils';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
-import { WakeUpColorScheme, SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { WakeUpColorScheme, SleepyThemeContext, SleepyShapes, SleepyTypography, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { DialogActionButtons } from '../components/DialogActionButtons';
+import { TimePickerField } from '../components/DateTimePickers';
+import { SleepyFilledTextField } from '../components/SleepyFilledTextField';
 import { TimeTableUtils, parseTimeSlotRows, maxStandardNode, insertEdgeNode, updateEdgeNodeTimes,
   edgeCandidates, EdgeCandidate, effectiveCourseTime, timeToNode } from '../utils/TimeTableUtils';
 import { TimeSlotRow } from '../model/ScheduleData';
 import { SegmentedSwitcher } from '../components/SegmentedSwitcher';
+import { IntRangeSlider } from '../components/IntRangeSlider';
+import { DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
+import {
+  dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+  dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
+  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
+} from '../components/GlassDialogShell';
+import { withAlpha } from '../utils/HolidayGrey';
 
 interface ImportTimeSlotRow { node: number; start: string; end: string; }
 
@@ -656,6 +668,85 @@ function hexToHsv(hex: string): [number, number, number] {
   return [h, s, v];
 }
 
+/**
+ * glass 动作槽单键 — NativeGlassAlertActionButton (GlassOverlayContent.kt:331-377):
+ * min48 胶囊 CircleShape(r24) + actionColor@0.12 底 + actionColor 字 17/21 Medium + h12v8。
+ * issue#23 候选/新建/槽位编辑弹窗的裸 GlassButton 在 confirm/dismiss 槽
+ * (LocalGlassAlertAction=true, GlassButtons.kt:249-256) 收敛到此形态;
+ * 组几何 NativeGlassAlertActionGroup: inset16 / gap8 / 两键等宽横排 (kt:264-325)。
+ * colors=Unspecified 的取消键 actionColor 也取 primary (kt:344)。
+ */
+/** 时段卡编辑器参数 — ArkTS 显式 interface */
+interface MeetingBlockEditorParams {
+  block: MeetingBlockDraft;
+  index: number;
+  issues: string[];
+  canRemove: boolean;
+}
+
+interface IrregularOptionsParams {
+  block: MeetingBlockDraft;
+}
+
+interface MultiDayPickerParams {
+  block: MeetingBlockDraft;
+}
+
+interface MultiWeekPickerParams {
+  block: MeetingBlockDraft;
+}
+
+interface ColorDotParams {
+  selected: boolean;
+  onClick: () => void;
+}
+
+interface CustomColorDotParams {
+  hex: string | null;
+  onClick: () => void;
+}
+
+/** 颜色行参数 — @Observed MeetingBlockDraft 引用传参, clone 替换后随源刷新 */
+interface ColorRowParams {
+  block: MeetingBlockDraft;
+}
+
+/** 开关行参数 — ArkTS 显式 interface */
+interface AddCourseSwitchRowParams {
+  label: Resource;
+  sub: Resource;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}
+
+@Component
+struct EdgeGlassAction {
+  @Prop label: string = '';
+  @Prop actionColor: string = '';
+  @Prop btnEnabled: boolean = true;
+  onTap?: () => void;
+
+  build() {
+    Button() {
+      Text(this.label)
+        .fontSize(17)
+        .lineHeight(21)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.actionColor)
+    }
+    .constraintSize({ minHeight: 48 })
+      .backgroundColor(withAlpha(this.actionColor, 0.12))
+      .borderRadius(24)
+      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+      .enabled(this.btnEnabled)
+      .onClick((): void => {
+        if (this.onTap) {
+          this.onTap();
+        }
+      })
+  }
+}
+
 // ═══════════════════════════════════════════════════════════
 //  ADD COURSE PAGE — 主界面 (Kotlin AddCourseScreen line 104)
 // ═══════════════════════════════════════════════════════════
@@ -691,13 +782,18 @@ struct AddCoursePage {
   @State hue: number = 267;
   @State saturation: number = 0.5;
   @State valueLevel: number = 0.65;
+  /** Android hueBaseline = 打开取色弹窗时刻的色相 (initialHSV remember) — 幽灵基线 */
+  @State hueBaseline: number = 267;
   @State errorMessage: string = '';
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) private dockTheme: string = 'classic';
   private currentThemeKey: string = 'default';
 
 
-  private editingCourse: CourseEntity | null = null;
+  /** @State — 标题/保存按钮/全量编辑器开关都读它; private 字段在 aboutToAppear 异步赋值后
+   *  不触发重渲染, 编辑态会停留在首帧的「手动创建课程」(Android editingCourse 是 remember 态)。 */
+  @State editingCourse: CourseEntity | null = null;
   private repo: ScheduleRepository | null = null;
   private tableId: number = 0;
   /** Android initialSlot.tableId, supplied by quick-add callers when available. */
@@ -707,7 +803,8 @@ struct AddCoursePage {
   /** 单次课紧凑表单 (对齐 Android: 无初始槽位 → 完整编辑器, 有初始槽位 → 紧凑态) */
   @State showFullEditor: boolean = true;
   /** 所属课表 (摘要行取 startDate 用) */
-  private table: TimeTableEntity | null = null;
+  /** @State — 保存按钮 enabled/底色在 build 读它, 异步装载后必须触发重渲染 */
+  @State table: TimeTableEntity | null = null;
   /** 落地守卫: 已落到过的卡 id — Android autoExpandedBlock 对象身份的等价代理
    *  (ArkTS 克隆式更新换对象, id 在克隆间稳定; 回填重编后清守卫重新落) */
   private autoExpandedBlockId: number = -1;
@@ -736,8 +833,21 @@ struct AddCoursePage {
 
   // ── Kotlin LaunchedEffect (line 149) → aboutToAppear ──
   async aboutToAppear(): Promise<void> {
+    // 路由参数与组件 context 必须在首个 await 之前同步捕获:
+    // router.getParams() 依赖当前路由栈顶 UI context, await 之后再调用会抛
+    // 100001 "UI execution context not found" (Previewer 与真机同口径)。
+    const pageContext: Context = getContext(this);
+    const params: Record<string, Object> = router.getParams() as Record<string, Object>;
     try {
-      const params: Record<string, Object> = router.getParams() as Record<string, Object>;
+      // Android bottomBar navigationBarsPadding — 导航条避让 (与 PeriodTablesPage 同口径)
+      // Previewer 二次 push 页面时 getWindowAvoidArea 可能抛 UI execution context not found,
+      // 真机正常; 失败回落 0 (Android 无手势条时 navigationBars inset=0 同语义)。
+      try {
+        const currentWindow = await window.getLastWindow(pageContext);
+        this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
+      } catch (e) {
+        this.bottomInset = 0;
+      }
       this.tableId = (params?.['tableId'] as number) ?? 0;
       this.initialSlotTableId = (params?.['initialSlotTableId'] as number) ?? 0;
       this.timeJson = (params?.['timeJson'] as string) || DEFAULT_TIME_JSON;
@@ -746,11 +856,11 @@ struct AddCoursePage {
       const quickAddStep: number = (params?.['quickAddStep'] as number) ?? 0;
       const quickAddWeek: number = (params?.['quickAddWeek'] as number) ?? 0;
 
-      await AppPrefs.init(getContext(this));
+      await AppPrefs.init(pageContext);
 
       this.currentThemeKey = AppPrefs.getThemeKey();
       SleepyThemeContext.fromPrefs(this.isDark, this.currentThemeKey);
-      const db: SleepyDatabase = await SleepyDatabase.init(getContext(this));
+      const db: SleepyDatabase = await SleepyDatabase.init(pageContext);
       this.repo = new ScheduleRepository(db);
       this.nextBlockId = 1;
       if (this.tableId > 0) {
@@ -963,7 +1073,9 @@ struct AddCoursePage {
 
   /** 点「改名」光标回课名框 (Android nameFocus.requestFocus) */
   private focusCourseName(): void {
-    this.getUIContext().getFocusController().requestFocus('addCourseNameInput');
+    // 紧凑表单与完整编辑器各有课名框 (Android 同一 nameFocus); 按当前形态回焦
+    this.getUIContext().getFocusController().requestFocus(
+      this.showFullEditor ? 'addCourseNameInput' : 'addCourseNameInputEditor');
   }
 
   /** issue#23/9: 生效时间表 = 课表 timeJson + 本次会话暂存的新建槽位 + 槽位时间编辑。
@@ -1315,32 +1427,34 @@ struct AddCoursePage {
       if (this.errorMessage) {
         Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
       }
-      // ── Kotlin TopAppBar (lines 183-197) ──
+      // ── Kotlin TopAppBar (kt:701-719) — M3 默认: h64 + 返回48盒/24图标 +
+      // 标题 titleLarge22/28 Normal; 删除入口在列表底部按钮 (kt:940-957), 顶栏无动作 ──
       Row() {
-        Image($r('app.media.ic_arrow_back'))
-          .width(24).height(24)
-          .fillColor(colors(this.isDark).onBackground)
-          .onClick(() => { router.back(); });
+        Stack() {
+          Image($r('app.media.ic_arrow_back'))
+            .width(24).height(24)
+            .fillColor(colors(this.isDark).onBackground)
+            .accessibilityText($r('app.string.back'))
+        }
+        .width(48).height(48)
+        .onClick(() => { router.back(); });
 
         Text(this.editingCourse ? $r('app.string.edit_course') : $r('app.string.create_course'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
+          .fontSize(SleepyTypography.titleLarge.fontSize)
+          .lineHeight(SleepyTypography.titleLarge.lineHeight)
+          .fontWeight(FontWeight.Normal)
           .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 })
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1);
-
-        if (this.editingCourse) {
-          Image($r('app.media.ic_delete'))
-            .width(22).height(22)
-            .fillColor(colors(this.isDark).error)
-            .onClick(() => { this.deleteCourseConfirm(); });
-        }
       }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+      .height(64)
+      .padding({ left: 4, right: 4 })
       .backgroundColor(colors(this.isDark).background);
 
       // ── Kotlin LazyColumn (lines 200-492) — ArkUI List 等价 (落地跳转 scrollToIndex) ──
-      List({ scroller: this.listScroller }) {
+      List({ scroller: this.listScroller, space: 14 }) {
         // Kotlin line 207: spacer
         ListItem() {
           Row() {}.height(2);
@@ -1365,25 +1479,29 @@ struct AddCoursePage {
 
         // Kotlin lines 323-339: 上课时段标题
         ListItem() {
-          Column() {
+          // Android kt:840-856: Column h4 padding + spacedBy4;
+          // 标题 titleMedium16 SemiBold + 副标题 bodySmall12 (无额外 top margin)
+          Column({ space: 4 }) {
             Text($r('app.string.meeting_slots'))
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
+              .fontSize(SleepyTypography.titleMedium.fontSize)
+              .lineHeight(SleepyTypography.titleMedium.lineHeight)
+              .fontWeight(600)
               .fontColor(colors(this.isDark).onSurface);
             Text($r('app.string.meeting_slots_sub'))
-              .fontSize(12)
-              .fontColor(colors(this.isDark).onSurfaceVariant)
-              .margin({ top: 2 });
+              .fontSize(SleepyTypography.bodySmall.fontSize)
+              .lineHeight(SleepyTypography.bodySmall.lineHeight)
+              .fontColor(colors(this.isDark).onSurfaceVariant);
           }
           .width('100%')
-          .padding({ left: 4, right: 4, top: 8, bottom: 4 });
+          .padding({ left: 4, right: 4 })
+          .alignItems(HorizontalAlign.Start);
         }
 
         // Kotlin lines 342-353: MeetingBlockEditor per block
         ForEach(this.meetingBlocks, (block: MeetingBlockDraft, index: number) => {
           ListItem() {
-            this.MeetingBlockEditor(block, index, this.getBlockIssues(block),
-              this.meetingBlocks.length > 1);
+            this.MeetingBlockEditor({ block: block, index: index, issues: this.getBlockIssues(block),
+              canRemove: this.meetingBlocks.length > 1 });
           }
           .onAppear((): void => {
             // 首个 block 项出现 = List 完成首轮布局 (Android 首帧组合后即滚)
@@ -1394,15 +1512,23 @@ struct AddCoursePage {
 
         // Kotlin lines 356-379: 新增时段按钮
         ListItem() {
-          Button($r('app.string.add_slot'))
-            .width('100%')
-            .height(46)
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onSecondaryContainer)
-            .backgroundColor(colors(this.isDark).secondaryContainer)
-            .borderRadius(16)
-            .margin({ top: 8 })
-            .onClick(() => {
+          // Android SleepyGlassActionButton(tonal): FilledTonalButton min40 + large16 +
+          // Icon(Add) + Spacer8 + labelLarge14
+          Row({ space: 8 }) {
+            Image($r('app.media.ic_add'))
+              .width(24).height(24)
+              .fillColor(colors(this.isDark).onSecondaryContainer);
+            Text($r('app.string.add_slot'))
+              .fontSize(14).fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSecondaryContainer);
+          }
+          .width('100%')
+          .constraintSize({ minHeight: 40 })
+          .justifyContent(FlexAlign.Center)
+          .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+          .borderRadius(16)
+          .backgroundColor(colors(this.isDark).secondaryContainer)
+          .onClick(() => {
               this.hasChanges = true;
               // Android: 新时段沿用上一张卡的老师/地点, 减少重复输入;
               // 时间、星期、周次仍采用新卡默认值, 避免误复制上一卡的时段。
@@ -1442,31 +1568,46 @@ struct AddCoursePage {
 
         // Kotlin lines 381-450: 保存按钮
         ListItem() {
-          Button(this.editingCourse ? $r('app.string.save_course') : $r('app.string.create_course_btn'))
-            .width('100%')
-            .height(54)
-            .fontSize(16)
-            .fontColor('#FFFFFF')
-            .backgroundColor('#FF6750A4')
-            .borderRadius(18)
-            .margin({ top: 20 })
-            .enabled(this.canSave() && !this.saving)
-            .opacity(this.canSave() && !this.saving ? 1 : 0.5)
-            .onClick(() => { this.save(); });
+          // Android SleepyGlassActionButton: Icon(Check) + Spacer8 + labelLarge
+          Row({ space: 8 }) {
+            Image($r('app.media.ic_check'))
+              .width(24).height(24)
+              .fillColor(colors(this.isDark).onPrimary);
+            Text(this.editingCourse ? $r('app.string.save_course') : $r('app.string.create_course_btn'))
+              .fontSize(SleepyTypography.labelLarge.fontSize)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onPrimary);
+          }
+          .width('100%')
+          .constraintSize({ minHeight: 40 })
+          .justifyContent(FlexAlign.Center)
+          .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+          .borderRadius(SleepyShapes.large)
+          .backgroundColor(colors(this.isDark).primary)
+          .enabled(this.canSave() && !this.saving)
+          .opacity(this.canSave() && !this.saving ? 1 : 0.5)
+          .onClick(() => { this.save(); });
         }
 
         // Kotlin lines 452-489: 删除按钮（编辑模式）
         if (this.editingCourse) {
           ListItem() {
-            Button($r('app.string.delete_course'))
-              .width('100%')
-              .height(48)
-              .fontSize(15)
-              .fontColor(colors(this.isDark).onErrorContainer)
-              .backgroundColor(colors(this.isDark).errorContainer)
-              .borderRadius(18)
-              .margin({ top: 12 })
-              .onClick(() => { this.showDeleteDialog = true; });
+            Row({ space: 8 }) {
+              Image($r('app.media.ic_delete'))
+                .width(24).height(24)
+                .fillColor(colors(this.isDark).onErrorContainer);
+              Text($r('app.string.delete_course'))
+                .fontSize(SleepyTypography.labelLarge.fontSize)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(colors(this.isDark).onErrorContainer);
+            }
+            .width('100%')
+            .constraintSize({ minHeight: 40 })
+            .justifyContent(FlexAlign.Center)
+            .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+            .borderRadius(SleepyShapes.large)
+            .backgroundColor(colors(this.isDark).errorContainer)
+            .onClick(() => { this.showDeleteDialog = true; });
           }
         }
 
@@ -1522,6 +1663,8 @@ struct AddCoursePage {
 
   // ── 删除确认状态 ──
   @State showDeleteDialog: boolean = false;
+  /** 导航条避让高度 (Android navigationBarsPadding) */
+  @State bottomInset: number = 0;
 
   /**
    * 单次课紧凑表单 — 对齐 Android SingleOccurrenceCourseForm (128L):
@@ -1531,134 +1674,150 @@ struct AddCoursePage {
   @Builder
   SingleOccurrenceLayout() {
     Column() {
-      // TopAppBar — 标题对齐 Android occurrence_add_title「添加单次课」
+      // TopAppBar — Android SingleOccurrenceCourseForm.kt:60-74: M3 默认 h64 +
+      // 返回48盒/24图标 + 标题 titleLarge22/28 Normal (saving 时返回禁用)
       Row() {
-        Image($r('app.media.ic_arrow_back'))
-          .width(24).height(24)
-          .fillColor(colors(this.isDark).onBackground)
-          .onClick(() => { router.back(); });
+        Stack() {
+          Image($r('app.media.ic_arrow_back'))
+            .width(24).height(24)
+            .fillColor(colors(this.isDark).onBackground)
+            .accessibilityText($r('app.string.back'))
+        }
+        .width(48).height(48)
+        .enabled(!this.saving)
+        .opacity(this.saving ? 0.38 : 1)
+        .onClick(() => { router.back(); });
         Text($r('app.string.occurrence_add_title'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
+          .fontSize(SleepyTypography.titleLarge.fontSize)
+          .lineHeight(SleepyTypography.titleLarge.lineHeight)
+          .fontWeight(FontWeight.Normal)
           .fontColor(colors(this.isDark).onBackground)
-          .margin({ left: 8 })
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1);
       }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+      .height(64)
+      .padding({ left: 4, right: 4 })
       .backgroundColor(colors(this.isDark).background);
 
       Scroll() {
         Column() {
-          Blank().height(2);
-          if (this.validationIssues.length > 0) {
-            this.ValidationCard(this.validationIssues);
-          }
-          Column() {
+          // Android SingleOccurrenceCourseForm.kt:104-135: 外层 padding16 +
+          // 单卡 extraLarge28 surfaceContainer padding16 + spacedBy12;
+          // 摘要 bodyMedium14 + 校验红字 (joinToString 换行, 默认 bodyMedium),
+          // 无独立 ValidationCard (那是完整编辑器的形态)
+          Column({ space: 12 }) {
             Text(this.compactSummary())
-              .fontSize(13)
+              .fontSize(SleepyTypography.bodyMedium.fontSize)
+              .lineHeight(SleepyTypography.bodyMedium.lineHeight)
               .fontColor(colors(this.isDark).onSurfaceVariant);
-            if (this.errorMessage.length > 0) {
-              Text(this.errorMessage)
-                .fontSize(13)
+            if (this.validationIssues.length > 0) {
+              Text(this.validationIssues.map((i: ValidationIssue): string => i.message).join('\n'))
                 .fontColor(colors(this.isDark).error)
-                .margin({ top: 6 });
+                .width('100%');
             }
-            TextInput({ text: this.courseName, placeholder: $r('app.string.course_name_required') })
-              .id('addCourseNameInputEditor')
-              .width('100%')
-              .height(48)
-              .borderRadius(18)
-              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-              .margin({ top: 12 })
-              .onChange((value: string): void => { this.courseName = value; this.hasChanges = true; });
+            SleepyFilledTextField({
+              value: this.courseName,
+              label: $r('app.string.course_name_required'),
+              isDark: this.isDark,
+              fieldEnabled: !this.saving,
+              fieldId: 'addCourseNameInputEditor',
+              onValueChange: (value: string): void => { this.courseName = value; this.hasChanges = true; }
+            })
             // 同名课程提示: 紧跟课名输入框下方 (Android SingleOccurrenceCourseForm 同款)
             if (this.sameNameCourse() !== null) {
               this.SameNameCoursePrompt();
             }
-            TextInput({ text: this.courseAlias, placeholder: $r('app.string.course_alias') })
-              .width('100%')
-              .height(48)
-              .borderRadius(18)
-              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-              .margin({ top: 10 })
-              .onChange((value: string): void => { this.courseAlias = value; this.hasChanges = true; });
-            TextInput({ text: this.compactTeacher(), placeholder: $r('app.string.course_teacher') })
-              .width('100%')
-              .height(48)
-              .borderRadius(18)
-              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-              .margin({ top: 10 })
-              .onChange((value: string): void => {
+            SleepyFilledTextField({
+              value: this.courseAlias,
+              label: $r('app.string.course_alias'),
+              isDark: this.isDark,
+              fieldEnabled: !this.saving,
+              onValueChange: (value: string): void => { this.courseAlias = value; this.hasChanges = true; }
+            })
+            SleepyFilledTextField({
+              value: this.compactTeacher(),
+              label: $r('app.string.course_teacher'),
+              isDark: this.isDark,
+              fieldEnabled: !this.saving,
+              onValueChange: (value: string): void => {
                 this.updateCompactBlock((next: MeetingBlockDraft): void => { next.teacher = value; });
-              });
-            TextInput({ text: this.compactRoom(), placeholder: $r('app.string.course_room') })
-              .width('100%')
-              .height(48)
-              .borderRadius(18)
-              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-              .margin({ top: 10 })
-              .onChange((value: string): void => {
+              }
+            })
+            SleepyFilledTextField({
+              value: this.compactRoom(),
+              label: $r('app.string.course_room'),
+              isDark: this.isDark,
+              fieldEnabled: !this.saving,
+              onValueChange: (value: string): void => {
                 this.updateCompactBlock((next: MeetingBlockDraft): void => { next.room = value; });
-              });
-            TextInput({ text: this.compactNote(), placeholder: $r('app.string.course_note') })
-              .width('100%')
-              .height(80)
-              .borderRadius(18)
-              .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-              .margin({ top: 10 })
-              .maxLines(4)
-              .onChange((value: string): void => {
+              }
+            })
+            SleepyFilledTextField({
+              value: this.compactNote(),
+              label: $r('app.string.course_note'),
+              isDark: this.isDark,
+              multiline: true,
+              fieldEnabled: !this.saving,
+              onValueChange: (value: string): void => {
                 this.updateCompactBlock((next: MeetingBlockDraft): void => { next.note = value; });
-              });
+              }
+            })
             // 颜色行 — 绑定首卡 (Android #22: 紧凑表单共用逐卡颜色); 卡未就绪时不渲染
             if (this.meetingBlocks.length > 0) {
-              this.ColorRow(this.meetingBlocks[0]);
+              this.ColorRow({ block: this.meetingBlocks[0] });
             }
           }
           .width('100%')
           .padding(16)
-          .borderRadius(24)
+          .borderRadius(28)
           .backgroundColor(colors(this.isDark).surfaceContainer);
-          Blank().height(16);
         }
         .width('100%')
-        .padding({ left: 16, right: 16 });
+        .padding(16);
       }
+      .align(Alignment.TopStart)
       .layoutWeight(1)
       .scrollBar(BarState.Off);
 
-      // 底部动作区 — 对齐 SingleOccurrenceCourseForm bottomBar
-      Column() {
-        Button($r('app.string.save_course'))
+      // 底部动作区 — Android SingleOccurrenceCourseForm.kt:76-90 bottomBar:
+      // navigationBarsPadding + h16v8 + spacedBy8; saving 时文案 occurrence_busy,
+      // 「更多」saving 禁用; disabled M3 0.12/0.38
+      Column({ space: 8 }) {
+        Button(this.saving ? $r('app.string.occurrence_busy') : $r('app.string.save_course'))
           .width('100%')
-          .height(50)
-          .fontSize(16)
-          .fontColor('#FFFFFF')
-          .backgroundColor('#FF6750A4')
-          .borderRadius(18)
+          .constraintSize({ minHeight: 40 })
+          .fontSize(SleepyTypography.labelLarge.fontSize)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.canSave() && this.table !== null && !this.saving
+            ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
+          .backgroundColor(this.canSave() && this.table !== null && !this.saving
+            ? colors(this.isDark).primary : colors(this.isDark).onSurface)
+          .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+          .borderRadius(SleepyShapes.large)
           .enabled(this.canSave() && this.table !== null && !this.saving)
-          .opacity(this.canSave() && this.table !== null && !this.saving ? 1 : 0.5)
+          .opacity(this.canSave() && this.table !== null && !this.saving ? 1 : 0.38)
           .onClick(() => { this.save(); });
         Button($r('app.string.occurrence_add_more'))
           .width('100%')
-          .height(46)
-          .fontSize(14)
-          .fontColor(colors(this.isDark).onSecondaryContainer)
-          .backgroundColor(colors(this.isDark).secondaryContainer)
-          .borderRadius(18)
-          .margin({ top: 8 })
+          .constraintSize({ minHeight: 40 })
+          .fontSize(SleepyTypography.labelLarge.fontSize)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.saving ? colors(this.isDark).onSurface : colors(this.isDark).onSecondaryContainer)
+          .backgroundColor(this.saving ? colors(this.isDark).onSurface : colors(this.isDark).secondaryContainer)
+          .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+          .borderRadius(SleepyShapes.large)
+          .enabled(!this.saving)
+          .opacity(this.saving ? 0.38 : 1)
           .onClick(() => { this.showFullEditor = true; });
       }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 8, bottom: 12 });
+      .padding({ left: 16, right: 16, top: 8, bottom: 8 + this.bottomInset });
     }
     .width('100%')
     .height('100%')
     .backgroundColor(colors(this.isDark).background);
-  }
-
-  deleteCourseConfirm(): void {
-    this.showDeleteDialog = true;
   }
 
   // ═══════════════════════════════════════════════════════
@@ -1668,32 +1827,34 @@ struct AddCoursePage {
   // ── Kotlin ValidationCard (line 659) ──
   @Builder
   ValidationCard(issues: ValidationIssue[]) {
-    Column() {
+    // Android ValidationCard (kt:659-690): large16/LG26 + errorContainer + padding14 +
+    // spacedBy6; 标题 titleSmall14 SemiBold; 条目 bodySmall12; more labelSmall11
+    Column({ space: 6 }) {
       Text($r('app.string.fix_issues_first'))
-        .fontSize(14)
-        .fontWeight(FontWeight.Bold)
+        .fontSize(SleepyTypography.titleSmall.fontSize)
+        .lineHeight(SleepyTypography.titleSmall.lineHeight)
+        .fontWeight(600)
         .fontColor(colors(this.isDark).onErrorContainer);
 
       ForEach(issues.slice(0, 4), (issue: ValidationIssue): void => {
         Text(`• ${issue.message}`)
-          .fontSize(12)
-          .fontColor(colors(this.isDark).onErrorContainer)
-          .margin({ top: 4 });
+          .fontSize(SleepyTypography.bodySmall.fontSize)
+          .lineHeight(SleepyTypography.bodySmall.lineHeight)
+          .fontColor(colors(this.isDark).onErrorContainer);
       }, (_: ValidationIssue, idx: number) => `vi-${idx}`);
 
       // Kotlin line 682: more indicator
       if (issues.length > 4) {
-        Text($r('app.string.more_unexpanded', issues.length - 4))
-          .fontSize(11)
-          .fontColor(colors(this.isDark).onErrorContainer)
-          .margin({ top: 2 });
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.more_unexpanded').id, issues.length - 4))
+          .fontSize(SleepyTypography.labelSmall.fontSize)
+          .lineHeight(SleepyTypography.labelSmall.lineHeight)
+          .fontColor(colors(this.isDark).onErrorContainer);
       }
     }
     .width('100%')
-    .padding(16)
-    .borderRadius(20)
-    .backgroundColor(colors(this.isDark).errorContainer)
-    .margin({ bottom: 16 });
+    .padding(14)
+    .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.large)
+    .backgroundColor(colors(this.isDark).errorContainer);
   }
 
   private getBlockIssues(block: MeetingBlockDraft): string[] {
@@ -1709,17 +1870,20 @@ struct AddCoursePage {
   // ── Kotlin CardSection (line 692) ──
   @Builder
   CardSection(kind: number, title: Resource, subtitle: Resource) {
-    Column() {
-      Column() {
+    // Android CardSection (kt:1375-1402): extraLarge28 + surfaceContainer + padding16 +
+    // spacedBy12; 标题 titleMedium16 SemiBold, 副标题 bodySmall12, 标题组 spacedBy4
+    Column({ space: 12 }) {
+      Column({ space: 4 }) {
         Text(title)
-          .fontSize(15)
-          .fontWeight(FontWeight.Bold)
+          .fontSize(SleepyTypography.titleMedium.fontSize)
+          .lineHeight(SleepyTypography.titleMedium.lineHeight)
+          .fontWeight(600)
           .fontColor(colors(this.isDark).onSurface);
         Text(subtitle)
-          .fontSize(12)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .margin({ top: 2 });
-      }.margin({ bottom: 8 });
+          .fontSize(SleepyTypography.bodySmall.fontSize)
+          .lineHeight(SleepyTypography.bodySmall.lineHeight)
+          .fontColor(colors(this.isDark).onSurfaceVariant);
+      }.alignItems(HorizontalAlign.Start);
 
       if (kind === 0) {
         this.BasicInfoFields();
@@ -1729,23 +1893,23 @@ struct AddCoursePage {
     }
     .width('100%')
     .padding(16)
-    .borderRadius(24)
-    .backgroundColor(colors(this.isDark).surfaceContainer)
-    .margin({ bottom: 16 });
+    .borderRadius(SleepyShapes.extraLarge)
+    .backgroundColor(colors(this.isDark).surfaceContainer);
   }
 
   // ── Kotlin 基本信息内容 (lines 220-287) ──
   @Builder
   BasicInfoFields() {
-    Column() {
-      // Kotlin lines 221-229: 课程名称
-      TextInput({ text: this.courseName, placeholder: $r('app.string.course_name_required') })
-        .id('addCourseNameInput')
-        .width('100%')
-        .height(48)
-        .borderRadius(18)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .onChange((value: string): void => { this.courseName = value; this.hasChanges = true; });
+    // Android kt:756-793: Column spacedBy12 + TextField(label 浮动) ×2 + 组色节
+    Column({ space: 12 }) {
+      // Kotlin lines 221-229: 课程名称 — TextField label 浮动 (非 placeholder)
+      SleepyFilledTextField({
+        value: this.courseName,
+        label: $r('app.string.course_name_required'),
+        isDark: this.isDark,
+        fieldId: 'addCourseNameInput',
+        onValueChange: (value: string): void => { this.courseName = value; this.hasChanges = true; }
+      })
 
       // Android AddCourseScreen.kt:760-790 — same-name prompt is between
       // course name and alias.
@@ -1755,46 +1919,50 @@ struct AddCoursePage {
 
       // issue#26: 别名输入(可选) — 空 = 原名; 语义是"展示名", 不参与身份/匹配。
       // 位置对齐 Android: 紧跟课程名称输入框之后。
-      TextInput({ text: this.courseAlias, placeholder: $r('app.string.course_alias') })
-        .width('100%')
-        .height(48)
-        .borderRadius(18)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .margin({ top: 10 })
-        .onChange((value: string): void => { this.courseAlias = value; this.hasChanges = true; });
+      SleepyFilledTextField({
+        value: this.courseAlias,
+        label: $r('app.string.course_alias'),
+        isDark: this.isDark,
+        onValueChange: (value: string): void => { this.courseAlias = value; this.hasChanges = true; }
+      })
 
       // Android AddCourseScreen.kt:2049-2094 GroupColorSection: 课程级「组色」卡 — 显示组色源色样,
       // 点按打开取色器 (sentinel -1 = 组色目标), 确认后进 pending 确认弹窗。
       this.GroupColorSection();
 
       // issue#22: teacher/room/note/color 已下沉到每张时段卡 (见 MeetingBlockEditor)
-    };
+    }
+    .width('100%');
   }
 
   /** Kotlin SameNameCoursePrompt (line 1026): 单段红字 + 两按钮; 「改名」永远在前,
    *  「在同名课程基础上修改」永远在后。点「改名」光标回课名框。 */
   @Builder
   SameNameCoursePrompt() {
-    Column() {
+    // Android kt:1068-1103: Column spacedBy8 { bodySmall error 文案;
+    // FlowRow spacedBy8 { FilledTonalButton h48 large16 labelLarge ×2 } }
+    Column({ space: 8 }) {
       Text($r('app.string.course_name_exists'))
-        .fontSize(12)
+        .fontSize(SleepyTypography.bodySmall.fontSize)
+        .lineHeight(SleepyTypography.bodySmall.lineHeight)
         .fontColor(colors(this.isDark).error)
         .width('100%');
-      Row() {
+      Row({ space: 8 }) {
         Button($r('app.string.course_name_rename'))
-          .height(40)
-          .fontSize(13)
+          .height(48)
+          .fontSize(SleepyTypography.labelLarge.fontSize)
+          .fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSecondaryContainer)
           .backgroundColor(colors(this.isDark).secondaryContainer)
-          .borderRadius(16)
+          .borderRadius(SleepyShapes.large)
           .onClick(() => { this.focusCourseName(); });
         Button($r('app.string.course_name_modify_existing'))
-          .height(40)
-          .fontSize(13)
+          .height(48)
+          .fontSize(SleepyTypography.labelLarge.fontSize)
+          .fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSecondaryContainer)
           .backgroundColor(colors(this.isDark).secondaryContainer)
-          .borderRadius(16)
-          .margin({ left: 8 })
+          .borderRadius(SleepyShapes.large)
           .onClick(() => {
             const existing: CourseEntity | null = this.sameNameCourse();
             if (existing !== null) {
@@ -1802,11 +1970,9 @@ struct AddCoursePage {
             }
           });
       }
-      .width('100%')
-      .margin({ top: 8 });
+      .width('100%');
     }
-    .width('100%')
-    .margin({ top: 8 });
+    .width('100%');
   }
 
   // ── Kotlin 周范围行 (lines 296-319) ──
@@ -1831,16 +1997,20 @@ struct AddCoursePage {
         this.hasChanges = true;
       }
     })
-      .width('100%');
+      .width('100%')
+      // Android kt:821: Modifier.padding(top = 8.dp)
+      .margin({ top: 8 });
     // issue#22: 显式应用 — 周次随卡走后, 页面级周次一键覆盖所有时段
+    // Android kt:824-835: FilledTonalButton fillMaxWidth + height(regularHeight 48) +
+    // shape large16; 无外置 margin (间距由 CardSection spacedBy12 提供)
     Button($r('app.string.apply_to_all_slots'))
       .width('100%')
-      .height(46)
+      .height(48)
       .fontSize(14)
+      .fontWeight(FontWeight.Medium)
       .fontColor(colors(this.isDark).onSecondaryContainer)
       .backgroundColor(colors(this.isDark).secondaryContainer)
       .borderRadius(16)
-      .margin({ top: 10 })
       .onClick(() => { this.applyWeeksToAllBlocks(); });
   }
 
@@ -1859,127 +2029,148 @@ struct AddCoursePage {
 
   // ── Kotlin MeetingBlockEditor (line 724) ──
   @Builder
-  MeetingBlockEditor(block: MeetingBlockDraft, index: number,
-                     issues: string[], canRemove: boolean) {
-    Column() {
+  MeetingBlockEditor($$: MeetingBlockEditorParams) {
+    // Android kt:1459-1509: 卡 large16 + padding14 + spacedBy12;
+    // 卡头 AccordionHeader(contentPadding=0, min48, spacedBy8) +
+    // 标题组 spacedBy3 (titleSmall14 SemiBold + labelSmall/bodySmall 摘要);
+    // 动作簇 48dp IconButton 包 24dp 图标 (kt:1475-1494 + AccordionControls)
+    Column({ space: 12 }) {
       // Kotlin lines 748-770: Title row with close button
-      Row() {
-        Column() {
-          Text($r('app.string.slot_n', index + 1))
-            .fontSize(14)
-            .fontWeight(FontWeight.Bold)
+      Row({ space: 8 }) {
+        Column({ space: 3 }) {
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.slot_n').id, $$.index + 1))
+            .fontSize(SleepyTypography.titleSmall.fontSize)
+            .lineHeight(SleepyTypography.titleSmall.lineHeight)
+            .fontWeight(600)
             .fontColor(colors(this.isDark).onSurface);
           // Android MeetingBlockSummary 两行可扫读摘要
-          Text(this.blockCalendarSummary(block))
-            .fontSize(11)
+          Text(this.blockCalendarSummary($$.block))
+            .fontSize(SleepyTypography.labelSmall.fontSize)
+            .lineHeight(SleepyTypography.labelSmall.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
-          Text(this.blockDetailSummary(block))
-            .fontSize(12)
+          Text(this.blockDetailSummary($$.block))
+            .fontSize(SleepyTypography.bodySmall.fontSize)
+            .lineHeight(SleepyTypography.bodySmall.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ top: 2 })
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
         }
+        .alignItems(HorizontalAlign.Start)
         .layoutWeight(1);
 
-        if (canRemove) {
-          Image($r('app.media.ic_close'))
-            .width(20).height(20)
-            .fillColor(colors(this.isDark).onSurfaceVariant)
-            .accessibilityDescription($r('app.string.delete_slot'))
-            .onClick(() => {
-              this.hasChanges = true;
-              this.meetingBlocks = this.meetingBlocks.filter(
-                (b: MeetingBlockDraft): boolean => b.id !== block.id
-              );
-            });
+        if ($$.canRemove) {
+          Stack() {
+            Image($r('app.media.ic_close'))
+              .width(24).height(24)
+              .fillColor(colors(this.isDark).onSurfaceVariant)
+              .accessibilityText($r('app.string.delete_slot'))
+          }
+          .width(48).height(48)
+          .onClick(() => {
+            this.hasChanges = true;
+            this.meetingBlocks = this.meetingBlocks.filter(
+              (b: MeetingBlockDraft): boolean => b.id !== $$.block.id
+            );
+          });
         }
 
-        // 折叠箭头 — AccordionHeader 开关 (用户定令 2026-11-09)
-        Image($r('app.media.ic_chevron_down'))
-          .width(20).height(20)
-          .fillColor(colors(this.isDark).onSurfaceVariant)
-          .rotate({ x: 0, y: 0, z: 1, angle: block.expanded ? 180 : 0 })
-          .margin({ left: canRemove ? 10 : 0 });
+        // 折叠箭头 — AccordionIconButton 48 盒包 24 图标 (用户定令 2026-11-09)
+        Stack() {
+          Image($r('app.media.ic_chevron_down'))
+            .width(24).height(24)
+            .fillColor(colors(this.isDark).onSurfaceVariant)
+            .rotate({ x: 0, y: 0, z: 1, angle: $$.block.expanded ? 180 : 0 })
+            .accessibilityText($$.block.expanded ? $r('app.string.collapse') : $r('app.string.expand'))
+        }
+        .width(48).height(48);
       }
       .width('100%')
-      .onClick(() => { this.toggleBlockExpanded(block.id); });
+      .constraintSize({ minHeight: 48 })
+      .alignItems(VerticalAlign.Center)
+      .onClick(() => { this.toggleBlockExpanded($$.block.id); });
 
       // AccordionContent: 展开才渲染 (收起态只留 标题+摘要+删除叉+箭头)
-      if (block.expanded) {
+      // Android kt:1508-1509: AccordionContent{Column spacedBy12} — 展开区显式 12 间距
+      if ($$.block.expanded) {
+      Column({ space: 12 }) {
       // Kotlin line 773: MultiDayPicker
-      this.MultiDayPicker(block);
+      this.MultiDayPicker({ block: $$.block });
 
       // 标准卡: 第 startNode..startNode+step-1 节 (1..maxStd 与课表网格同源);
-      // 非常规节次卡走槽位选择, 不渲染节次输入 (Android if (!block.isIrregularNode))
-      if (!block.isIrregularNode) {
+      // 非常规节次卡走槽位选择, 不渲染节次输入 (Android if (!$$.block.isIrregularNode))
+      if (!$$.block.isIrregularNode) {
         if (this.maxStd() >= 1) {
           IntRangeSlider({
-            summary: this.blockPeriodRangeStart(block) === this.blockPeriodRangeEnd(block)
+            summary: this.blockPeriodRangeStart($$.block) === this.blockPeriodRangeEnd($$.block)
               ? getContext(this).resourceManager.getStringByNameSync(
-                'slot_summary_period_single', this.blockPeriodRangeStart(block))
+                'slot_summary_period_single', this.blockPeriodRangeStart($$.block))
               : getContext(this).resourceManager.getStringByNameSync(
-                'slot_summary_period_range', this.blockPeriodRangeStart(block),
-                this.blockPeriodRangeEnd(block),
-                this.blockPeriodRangeEnd(block) - this.blockPeriodRangeStart(block) + 1),
+                'slot_summary_period_range', this.blockPeriodRangeStart($$.block),
+                this.blockPeriodRangeEnd($$.block),
+                this.blockPeriodRangeEnd($$.block) - this.blockPeriodRangeStart($$.block) + 1),
             minValue: 1,
             maxValue: this.maxStd(),
-            startValue: this.blockPeriodRangeStart(block),
-            endValue: this.blockPeriodRangeEnd(block),
-            initialStart: block.initialStartNode,
-            initialEnd: block.initialStartNode > 0 && block.initialStep > 0
-              ? block.initialStartNode + block.initialStep - 1 : 0,
+            startValue: this.blockPeriodRangeStart($$.block),
+            endValue: this.blockPeriodRangeEnd($$.block),
+            initialStart: $$.block.initialStartNode,
+            initialEnd: $$.block.initialStartNode > 0 && $$.block.initialStep > 0
+              ? $$.block.initialStartNode + $$.block.initialStep - 1 : 0,
             isDark: this.isDark,
             onValueChange: (start: number, end: number): void => {
-              this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+              this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
                 next.startNode = start;
                 next.step = end - start + 1;
               });
             }
           })
-            .width('100%');
+            .width('100%')
+            // Android kt:1547: Modifier.padding(top = 4.dp)
+            .margin({ top: 4 });
         }
       }
 
       // issue#23: 非常规选项折叠栏 — 节次开关→候选弹层 / 时间开关→覆盖时间三输入
-      this.IrregularOptionsSection(block);
+      this.IrregularOptionsSection({ block: $$.block });
 
       // issue#22: 周次 — 每时段独立; 按周次模式由 MultiWeekPicker 提供权威数据。
-      if (block.weekType !== 3) {
+      if ($$.block.weekType !== 3) {
         IntRangeSlider({
-          summary: this.blockWeekRangeStart(block) === this.blockWeekRangeEnd(block)
+          summary: this.blockWeekRangeStart($$.block) === this.blockWeekRangeEnd($$.block)
             ? getContext(this).resourceManager.getStringByNameSync(
-              'slot_summary_week_single', this.blockWeekRangeStart(block))
+              'slot_summary_week_single', this.blockWeekRangeStart($$.block))
             : getContext(this).resourceManager.getStringByNameSync(
-              'slot_summary_week_range', this.blockWeekRangeStart(block), this.blockWeekRangeEnd(block)),
+              'slot_summary_week_range', this.blockWeekRangeStart($$.block), this.blockWeekRangeEnd($$.block)),
           minValue: 1,
           maxValue: this.maxWeekClamped(),
-          startValue: this.blockWeekRangeStart(block),
-          endValue: this.blockWeekRangeEnd(block),
-          initialStart: block.initialStartWeek,
-          initialEnd: block.initialEndWeek,
+          startValue: this.blockWeekRangeStart($$.block),
+          endValue: this.blockWeekRangeEnd($$.block),
+          initialStart: $$.block.initialStartWeek,
+          initialEnd: $$.block.initialEndWeek,
           isDark: this.isDark,
           onValueChange: (start: number, end: number): void => {
-            this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+            this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
               next.startWeek = start;
               next.endWeek = end;
             });
           }
         })
           .width('100%')
-          .margin({ top: 10 });
+          // Android kt:1583: Modifier.padding(top = 4.dp)
+          .margin({ top: 4 });
       }
 
       // 单双周/按周次 — 4 态 SegmentedSwitcher (Android #491):
-      // 0=每周 1=单周 2=双周 3=按周次列实际指定的周。落库 type = block.weekType。
+      // 0=每周 1=单周 2=双周 3=按周次列实际指定的周。落库 type = $$.block.weekType。
       SegmentedSwitcher({
         labels: this.weekTypeLabels(),
-        selectedIndex: block.weekType >= 0 && block.weekType <= 3 ? block.weekType : 0,
+        selectedIndex: $$.block.weekType >= 0 && $$.block.weekType <= 3 ? $$.block.weekType : 0,
         isDark: this.isDark,
+        // Android kt:1604: containerColor = surfaceContainerHighest (嵌 High 卡内降一级)
+        containerHighest: true,
         onSelect: (idx: number): void => {
-          this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+          this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
             if (idx === 3 && next.selectedWeeks.size === 0) {
               next.selectedWeeks = weeksFromRange(next.startWeek, next.endWeek, this.maxWeekClamped());
             }
@@ -1987,69 +2178,71 @@ struct AddCoursePage {
           });
         }
       })
-        .margin({ top: 10 });
+        .width('100%');
 
-      if (block.weekType === 3) {
-        this.MultiWeekPicker(block);
+      if ($$.block.weekType === 3) {
+        this.MultiWeekPicker({ block: $$.block });
       }
 
       // issue#22: 老师/地点/备注下沉到每时段独立编辑 — 同名同周次不同地点时不再相互覆盖
-      TextInput({ text: block.teacher, placeholder: $r('app.string.course_teacher') })
-        .width('100%')
-        .height(48)
-        .borderRadius(18)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .margin({ top: 10 })
-        .onChange((value: string): void => {
-          this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.teacher = value; });
-        });
-      TextInput({ text: block.room, placeholder: $r('app.string.course_room') })
-        .width('100%')
-        .height(48)
-        .borderRadius(18)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .margin({ top: 10 })
-        .onChange((value: string): void => {
-          this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.room = value; });
-        });
-      TextInput({ text: block.note, placeholder: $r('app.string.course_note') })
-        .width('100%')
-        .height(80)
-        .borderRadius(18)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .margin({ top: 10 })
-        .maxLines(4)
-        .onChange((value: string): void => {
-          this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => { next.note = value; });
-        });
+      // Android kt:1616-1646: TextField label 浮动 ×3 (note minLines2 maxLines4)
+      SleepyFilledTextField({
+        value: $$.block.teacher,
+        label: $r('app.string.course_teacher'),
+        isDark: this.isDark,
+        onValueChange: (value: string): void => {
+          this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => { next.teacher = value; });
+        }
+      })
+      SleepyFilledTextField({
+        value: $$.block.room,
+        label: $r('app.string.course_room'),
+        isDark: this.isDark,
+        onValueChange: (value: string): void => {
+          this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => { next.room = value; });
+        }
+      })
+      SleepyFilledTextField({
+        value: $$.block.note,
+        label: $r('app.string.course_note'),
+        isDark: this.isDark,
+        multiline: true,
+        onValueChange: (value: string): void => {
+          this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => { next.note = value; });
+        }
+      })
 
       // 颜色 — 每时段独立 (Android #22 ColorSection): 自动(默认紫) / 自定义色
-      this.ColorRow(block);
+      this.ColorRow({ block: $$.block });
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start);
+      } // ── if ($$.block.expanded) — AccordionContent ──
 
-      // Kotlin lines 820-830: per-block issues
-      if (issues.length > 0) {
-        Column() {
-          ForEach(issues, (msg: string): void => {
+      // 校验错误永远可见 — 卡收起也要看得见 (kt:1655-1666):
+      // Column spacedBy4 + labelSmall error, 在 AccordionContent 之外
+      if ($$.issues.length > 0) {
+        Column({ space: 4 }) {
+          ForEach($$.issues, (msg: string): void => {
             Text(msg)
-              .fontSize(11)
+              .fontSize(SleepyTypography.labelSmall.fontSize)
+              .lineHeight(SleepyTypography.labelSmall.lineHeight)
               .fontColor(colors(this.isDark).error)
-              .margin({ top: 2 });
+              .width('100%');
           }, (_: string, idx: number) => `msg-${idx}`);
         }
-        .margin({ top: 6 });
+        .width('100%');
       }
-      } // ── if (block.expanded) — AccordionContent ──
     }
     .width('100%')
-    .padding(16)
-    .borderRadius(20)
-    .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-    .border({
-      width: issues.length > 0 ? 1.5 : 0,
-      color: colors(this.isDark).error,
-      style: BorderStyle.Solid
-    })
-    .margin({ bottom: 16 });
+    .padding(14)
+    // Android kt:1462: LiquidGlass FlClashGlassShape(26f) / 其余 SleepyTheme.shapes.large
+    .borderRadius(this.meetingCardRadius())
+    .backgroundColor($$.issues.length > 0 ? colors(this.isDark).errorContainer : colors(this.isDark).surfaceContainerHigh);
+  }
+
+  private meetingCardRadius(): number {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.large;
   }
 
   private formatSelectedDays(block: MeetingBlockDraft): string {
@@ -2169,130 +2362,150 @@ struct AddCoursePage {
   //  issue#23 非常规选项折叠栏 (Android IrregularOptionsSection)
   // ═══════════════════════════════════════════════════════
   @Builder
-  IrregularOptionsSection(block: MeetingBlockDraft) {
+  IrregularOptionsSection($$: IrregularOptionsParams) {
+    // Android kt:1774-1815: 卡 medium12 + Highest 底; 栏头 AccordionHeader
+    // h12v8 min48 + 标题组 spacedBy2 (bodyMedium14 SemiBold + labelSmall11);
+    // chevron 48 盒 24 图标; 展开区 padding(12,12,0,12) spacedBy12
     Column() {
       // 栏头: 标题 + 摘要 + 箭头, 整行可点 (AccordionHeader 等价)
-      Row() {
-        Column() {
+      Row({ space: 8 }) {
+        Column({ space: 2 }) {
           Text($r('app.string.irregular_options_section'))
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
+            .fontSize(SleepyTypography.bodyMedium.fontSize)
+            .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+            .fontWeight(600)
             .fontColor(colors(this.isDark).onSurface);
-          Text(this.irregularHeaderSummary(block))
-            .fontSize(11)
+          Text(this.irregularHeaderSummary($$.block))
+            .fontSize(SleepyTypography.labelSmall.fontSize)
+            .lineHeight(SleepyTypography.labelSmall.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ top: 2 })
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start);
 
-        Image($r('app.media.ic_chevron_down'))
-          .width(18).height(18)
-          .fillColor(colors(this.isDark).onSurfaceVariant)
-          .rotate({ x: 0, y: 0, z: 1, angle: block.irregularOptionsExpanded ? 180 : 0 });
+        Stack() {
+          Image($r('app.media.ic_chevron_down'))
+            .width(24).height(24)
+            .fillColor(colors(this.isDark).onSurfaceVariant)
+            .rotate({ x: 0, y: 0, z: 1, angle: $$.block.irregularOptionsExpanded ? 180 : 0 })
+            .accessibilityText($$.block.irregularOptionsExpanded ? $r('app.string.collapse') : $r('app.string.expand'))
+        }
+        .width(48).height(48);
       }
       .width('100%')
-      .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-      .onClick(() => { this.toggleIrregularExpanded(block); });
+      .constraintSize({ minHeight: 48 })
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+      .onClick(() => { this.toggleIrregularExpanded($$.block); });
 
       // AccordionContent: 展开才渲染
-      if (block.irregularOptionsExpanded) {
-        Column() {
+      if ($$.block.irregularOptionsExpanded) {
+        Column({ space: 12 }) {
           // 开关一 — 非常规节次 (§4 逐卡开关, 行为原样保留)
-          this.SwitchRow($r('app.string.irregular_node_switch'), $r('app.string.irregular_node_switch_sub'),
-            block.isIrregularNode, (on: boolean): void => { this.onIrregularNodeToggle(block, on); });
+          this.SwitchRow({ label: $r('app.string.irregular_node_switch'), sub: $r('app.string.irregular_node_switch_sub'),
+            checked: $$.block.isIrregularNode, onChange: (on: boolean): void => { this.onIrregularNodeToggle($$.block, on); } });
 
-          if (block.isIrregularNode) {
-            // 非常规节次卡: 槽位摘要 + 默认时间编辑入口
-            Row() {
-              Text(this.edgeSlotSummary(block))
-                .fontSize(13)
+          if ($$.block.isIrregularNode) {
+            // 非常规节次卡: 槽位摘要 bodyMedium + 编辑 IconButton48/24 (kt:1836-1882)
+            Row({ space: 10 }) {
+              Text(this.edgeSlotSummary($$.block))
+                .fontSize(SleepyTypography.bodyMedium.fontSize)
+                .lineHeight(SleepyTypography.bodyMedium.lineHeight)
                 .fontColor(colors(this.isDark).onSurface)
                 .layoutWeight(1);
-              if (this.edgeSlotIsExisting(block)) {
-                Text($r('app.string.irregular_slot_edit_title'))
-                  .fontSize(13)
-                  .fontColor(colors(this.isDark).primary)
-                  .onClick(() => {
-                    const cand: EdgeCandidate | null = this.edgeSlotCandidate(block);
-                    if (cand !== null) {
-                      this.slotEditNode = cand.node;
-                      this.slotEditStart = cand.start;
-                      this.slotEditEnd = cand.end;
-                    }
-                  });
+              if (this.edgeSlotIsExisting($$.block)) {
+                Stack() {
+                  Image($r('app.media.ic_edit'))
+                    .width(24).height(24)
+                    .fillColor(colors(this.isDark).onSurfaceVariant)
+                    .accessibilityText($r('app.string.irregular_slot_edit_title'))
+                }
+                .width(48).height(48)
+                .onClick(() => {
+                  const cand: EdgeCandidate | null = this.edgeSlotCandidate($$.block);
+                  if (cand !== null) {
+                    this.slotEditNode = cand.node;
+                    this.slotEditStart = cand.start;
+                    this.slotEditEnd = cand.end;
+                  }
+                });
               }
             }
             .width('100%')
-            .margin({ top: 10 });
+            .alignItems(VerticalAlign.Center);
           }
 
           // 开关二 — 非常规时间
-          this.SwitchRow($r('app.string.irregular_time_switch'), $r('app.string.irregular_time_switch_sub'),
-            block.isIrregularTime, (on: boolean): void => { this.onIrregularTimeToggle(block, on); });
+          this.SwitchRow({ label: $r('app.string.irregular_time_switch'), sub: $r('app.string.irregular_time_switch_sub'),
+            checked: $$.block.isIrregularTime, onChange: (on: boolean): void => { this.onIrregularTimeToggle($$.block, on); } });
 
-          if (block.isIrregularTime) {
+          if ($$.block.isIrregularTime) {
             // §2.4 B 规则: 起止/时长三输入, 最后编辑的输入对为权威
-            Row() {
-              this.TimeField($r('app.string.start_time'), block.startTime, (v: string): void => {
-                this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
-                  next.startTime = v;
-                  next.durationText = minutesBetween(v, block.endTime);
+            // Android kt:1918-1940: Row spacedBy12 + TimePickerField(weight1) ×2,
+            // 非 compact 禁手输字段, 无「～」分隔符 (Android 无此元素)
+            Row({ space: 12 }) {
+              Column() {
+                TimePickerField({
+                  value: $$.block.startTime,
+                  label: getContext(this).resourceManager.getStringSync($r('app.string.start_time')),
+                  isDark: this.isDark,
+                  onValueChange: (v: string): void => {
+                    this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
+                      next.startTime = v;
+                      next.durationText = minutesBetween(v, $$.block.endTime);
+                    });
+                  }
                 });
-              });
-              Text('～')
-                .fontSize(14)
-                .fontColor(colors(this.isDark).onSurfaceVariant)
-                .margin({ left: 6, right: 6 });
-              this.TimeField($r('app.string.end_time'), block.endTime, (v: string): void => {
-                this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
-                  next.endTime = v;
-                  next.durationText = minutesBetween(block.startTime, v);
+              }.layoutWeight(1);
+              Column() {
+                TimePickerField({
+                  value: $$.block.endTime,
+                  label: getContext(this).resourceManager.getStringSync($r('app.string.end_time')),
+                  isDark: this.isDark,
+                  onValueChange: (v: string): void => {
+                    this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
+                      next.endTime = v;
+                      next.durationText = minutesBetween($$.block.startTime, v);
+                    });
+                  }
                 });
-              });
+              }.layoutWeight(1);
             }
             .width('100%')
-            .margin({ top: 10 });
-            // 时长(分钟) — 改时长反推结束时间; 跨午夜翻日回退清空交由校验报错
-            Row() {
-              Text($r('app.string.irregular_duration_label'))
-                .fontSize(13)
-                .fontColor(colors(this.isDark).onSurfaceVariant)
-                .width(96);
-              TextInput({ text: block.durationText, placeholder: '' })
-                .layoutWeight(1)
-                .height(40)
-                .borderRadius(14)
-                .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-                .type(InputType.Number)
-                .onChange((value: string): void => {
-                  this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
-                    const mins: number = parseInt(value, 10);
-                    if (isNaN(mins) || mins <= 0 || mins > 24 * 60) {
-                      return;
-                    }
-                    next.durationText = String(mins);
-                    const sParsed: [number, number] | null = parseHm(block.startTime);
-                    if (sParsed === null) {
-                      return;
-                    }
-                    const total: number = sParsed[0] * 60 + sParsed[1] + mins;
-                    if (total >= 24 * 60) {
-                      // 跨午夜回退清空交由校验报错 (Android plusMinutes 跨日回退)
-                      next.endTime = '';
-                      next.durationText = '';
-                      return;
-                    }
-                    const hh: string = String(Math.floor(total / 60)).padStart(2, '0');
-                    const mm: string = String(total % 60).padStart(2, '0');
-                    next.endTime = `${hh}:${mm}`;
-                  });
+            .alignItems(VerticalAlign.Center);
+            // 时长(分钟) — Android NumberField(fillMaxWidth, label 浮动, Number 键盘,
+            // min1 max1440); 改时长反推结束时间, 跨午夜翻日回退清空交由校验报错
+            SleepyFilledTextField({
+              value: $$.block.durationText,
+              label: $r('app.string.irregular_duration_label'),
+              isDark: this.isDark,
+              numeric: true,
+              onValueChange: (value: string): void => {
+                this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
+                  const mins: number = parseInt(value, 10);
+                  if (isNaN(mins) || mins <= 0 || mins > 24 * 60) {
+                    return;
+                  }
+                  next.durationText = String(mins);
+                  const sParsed: [number, number] | null = parseHm($$.block.startTime);
+                  if (sParsed === null) {
+                    return;
+                  }
+                  const total: number = sParsed[0] * 60 + sParsed[1] + mins;
+                  if (total >= 24 * 60) {
+                    // 跨午夜回退清空交由校验报错 (Android plusMinutes 跨日回退)
+                    next.endTime = '';
+                    next.durationText = '';
+                    return;
+                  }
+                  const hh: string = String(Math.floor(total / 60)).padStart(2, '0');
+                  const mm: string = String(total % 60).padStart(2, '0');
+                  next.endTime = `${hh}:${mm}`;
                 });
-            }
-            .width('100%')
-            .margin({ top: 10 });
+              }
+            })
           }
         }
         .width('100%')
@@ -2300,9 +2513,9 @@ struct AddCoursePage {
       }
     }
     .width('100%')
-    .borderRadius(16)
-    .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-    .margin({ top: 10 });
+    // Android kt:1776: LiquidGlass FlClashGlassShape(12f) / 其余 SleepyTheme.shapes.medium
+    .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 12 : SleepyShapes.medium)
+    .backgroundColor(colors(this.isDark).surfaceContainerHighest);
   }
 
   /** 折叠栏头摘要 — 收起但已启用选项时露出启用了什么 (Android irregularOptionsSummary) */
@@ -2353,25 +2566,30 @@ struct AddCoursePage {
 
   /** 开关行 — Android SwitchRow 等价 (label + sub + Toggle) */
   @Builder
-  SwitchRow(label: Resource, sub: Resource, checked: boolean, onChange: (on: boolean) => void) {
+  SwitchRow($$: AddCourseSwitchRowParams) {
+    // Android kt:1407-1438: Row SpaceBetween 垂直居中; 文本列 weight1 + end12 + spacedBy2;
+    // label bodyMedium14 / sub labelSmall11; 无外置 margin (间距由父 Column spacedBy12 提供)
     Row() {
-      Column() {
-        Text(label)
-          .fontSize(14)
+      Column({ space: 2 }) {
+        Text($$.label)
+          .fontSize(SleepyTypography.bodyMedium.fontSize)
+          .lineHeight(SleepyTypography.bodyMedium.lineHeight)
           .fontColor(colors(this.isDark).onSurface);
-        Text(sub)
-          .fontSize(11)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .margin({ top: 2 });
+        Text($$.sub)
+          .fontSize(SleepyTypography.labelSmall.fontSize)
+          .lineHeight(SleepyTypography.labelSmall.lineHeight)
+          .fontColor(colors(this.isDark).onSurfaceVariant);
       }
       .layoutWeight(1)
+      .padding({ right: 12 })
       .alignItems(HorizontalAlign.Start);
 
-      Toggle({ type: ToggleType.Switch, isOn: checked })
-        .onChange((on: boolean): void => { onChange(on); });
+      Blank();
+      Toggle({ type: ToggleType.Switch, isOn: $$.checked })
+        .onChange((on: boolean): void => { $$.onChange(on); });
     }
     .width('100%')
-    .margin({ top: 12 });
+    .alignItems(VerticalAlign.Center);
   }
 
   /** 非常规节次开关 — 开: 弹候选; 关: 回收本卡无他卡引用的 owned 暂存槽位 (§2.3) */
@@ -2441,62 +2659,155 @@ struct AddCoursePage {
   @Builder
   EdgeCandidatePickerDialog() {
     Column() {
-      Column() {
-        Text($r('app.string.irregular_node_pick'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 20, right: 20, top: 20, bottom: 12 });
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 (kt:1981-2032): confirmButton=裸 GlassButton(cancel, colors=null→primary)
+        // → NativeGlassAlertActionButton 单键组自持 inset16 (kt:257-262);
+        // 行圆角 glass FlClashGlassShape(12) (kt:1994); 行文字保留 caller bodyMedium
         Column() {
-          ForEach(edgeCandidates(this.effectiveTimeJson()), (c: EdgeCandidate): void => {
-            Row() {
-              Text(c.exists
-                ? getContext(this).resourceManager.getStringByNameSync('edge_node_range', c.node, c.start, c.end)
-                : getContext(this).resourceManager.getStringByNameSync('irregular_node_new', c.node))
-                .fontSize(14)
-                .fontColor(c.exists ? colors(this.isDark).onSecondaryContainer : colors(this.isDark).onSurface);
-            }
-            .width('100%')
-            .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-            .borderRadius(12)
-            .backgroundColor(c.exists ? colors(this.isDark).secondaryContainer : colors(this.isDark).surfaceContainerHighest)
-            .margin({ bottom: 4 })
-            .onClick(() => {
-              if (c.exists) {
-                this.updateMeetingBlock(this.edgePickTargetBlockId, (next: MeetingBlockDraft): void => {
-                  next.isIrregularNode = true;
-                  next.selectedEdgeNode = c.node;
-                });
-                this.edgePickTargetBlockId = -1;
-              } else {
-                this.newSlotBlockId = this.edgePickTargetBlockId;
-                this.newSlotNode = c.node;
-                this.newSlotEdgeClass = c.edgeClass;
-                this.edgePickTargetBlockId = -1;
+          Column() {
+            Text($r('app.string.irregular_node_pick'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Scroll() {
+              Column({ space: 8 }) {
+                ForEach(edgeCandidates(this.effectiveTimeJson()), (c: EdgeCandidate): void => {
+                  Row() {
+                    Text(c.exists
+                      ? getContext(this).resourceManager.getStringByNameSync('edge_node_range', c.node, c.start, c.end)
+                      : getContext(this).resourceManager.getStringByNameSync('irregular_node_new', c.node))
+                      .fontSize(SleepyTypography.bodyMedium.fontSize)
+                      .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+                      .fontColor(c.exists ? colors(this.isDark).onSecondaryContainer : colors(this.isDark).onSurface);
+                  }
+                  .width('100%')
+                  .constraintSize({ minHeight: 48 })
+                  .alignItems(VerticalAlign.Center)
+                  .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+                  .borderRadius(12)
+                  .backgroundColor(c.exists ? colors(this.isDark).secondaryContainer : colors(this.isDark).surfaceContainerHighest)
+                  .onClick(() => {
+                    if (c.exists) {
+                      this.updateMeetingBlock(this.edgePickTargetBlockId, (next: MeetingBlockDraft): void => {
+                        next.isIrregularNode = true;
+                        next.selectedEdgeNode = c.node;
+                      });
+                      this.edgePickTargetBlockId = -1;
+                    } else {
+                      this.newSlotBlockId = this.edgePickTargetBlockId;
+                      this.newSlotNode = c.node;
+                      this.newSlotEdgeClass = c.edgeClass;
+                      this.edgePickTargetBlockId = -1;
+                    }
+                  });
+                }, (c: EdgeCandidate) => `${c.node}-${c.exists ? 1 : 0}`);
               }
-            });
-          }, (c: EdgeCandidate) => `${c.node}-${c.exists ? 1 : 0}`);
-        }
-        .width('100%');
-
-        Button($r('app.string.cancel'))
+              .width('100%');
+            }
+            .constraintSize({ maxHeight: 360 })
+            .scrollBar(BarState.Off)
+            .align(Alignment.TopStart);
+          }
           .width('100%')
-          .height(42)
-          .fontSize(14)
-          .fontColor(colors(this.isDark).onSecondaryContainer)
-          .backgroundColor(colors(this.isDark).secondaryContainer)
-          .borderRadius(16)
-          .margin({ top: 8 })
-          .onClick(() => { this.edgePickTargetBlockId = -1; });
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          // 单键原生组: 组补 inset16 (NativeGlassAlertActionGroup kt:264-325)
+          Column() {
+            EdgeGlassAction({
+              label: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              actionColor: colors(this.isDark).primary,
+              onTap: (): void => { this.edgePickTargetBlockId = -1; }
+            })
+              .width('100%');
+          }
+          .width('100%')
+          .padding(16);
+        }
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          // M3 AlertDialog: 标题 headlineSmall24/32 + TitlePadding 底16;
+          // 壳 DialogPadding24 + TextPadding 水平24 (kt:1981-2032)
+          Text($r('app.string.irregular_node_pick'))
+            .fontSize(SleepyTypography.headlineSmall.fontSize)
+            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: 16 });
+          // Android text = Column heightIn(max360) + verticalScroll + spacedBy8
+          Scroll() {
+          Column({ space: 8 }) {
+            ForEach(edgeCandidates(this.effectiveTimeJson()), (c: EdgeCandidate): void => {
+              Row() {
+                Text(c.exists
+                  ? getContext(this).resourceManager.getStringByNameSync('edge_node_range', c.node, c.start, c.end)
+                  : getContext(this).resourceManager.getStringByNameSync('irregular_node_new', c.node))
+                  .fontSize(SleepyTypography.bodyMedium.fontSize)
+                  .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+                  .fontColor(c.exists ? colors(this.isDark).onSecondaryContainer : colors(this.isDark).onSurface);
+              }
+              .width('100%')
+              .constraintSize({ minHeight: 48 })
+              .alignItems(VerticalAlign.Center)
+              .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+              .borderRadius(SleepyShapes.medium)
+              .backgroundColor(c.exists ? colors(this.isDark).secondaryContainer : colors(this.isDark).surfaceContainerHighest)
+              .onClick(() => {
+                if (c.exists) {
+                  this.updateMeetingBlock(this.edgePickTargetBlockId, (next: MeetingBlockDraft): void => {
+                    next.isIrregularNode = true;
+                    next.selectedEdgeNode = c.node;
+                  });
+                  this.edgePickTargetBlockId = -1;
+                } else {
+                  this.newSlotBlockId = this.edgePickTargetBlockId;
+                  this.newSlotNode = c.node;
+                  this.newSlotEdgeClass = c.edgeClass;
+                  this.edgePickTargetBlockId = -1;
+                }
+              });
+            }, (c: EdgeCandidate) => `${c.node}-${c.exists ? 1 : 0}`);
+          }
+          .width('100%');
+          }
+          .constraintSize({ maxHeight: 360 })
+          .scrollBar(BarState.Off)
+          .align(Alignment.TopStart);
+
+          // Android confirmButton = Button(secondaryContainer/onSecondaryContainer,
+          // Buttons.shape16, min40, h24v8) — 按钮槽 FlowRow 尾对齐;
+          // rc01 字节码: 正文 TextPadding 仅水平24, 标题 TitlePadding 底16,
+          // 正文与按钮槽之间无额外 spacer → 取消键紧贴列表
+          Button($r('app.string.cancel'))
+            .constraintSize({ minHeight: 40 })
+            .fontSize(SleepyTypography.labelLarge.fontSize)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(colors(this.isDark).onSecondaryContainer)
+            .backgroundColor(colors(this.isDark).secondaryContainer)
+            .borderRadius(SleepyShapes.large)
+            .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+            .onClick(() => { this.edgePickTargetBlockId = -1; });
+        }
+        .padding(24)
+        .alignItems(HorizontalAlign.End)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(SleepyShapes.extraLarge)
+        .width('84%')
+        .hitTestBehavior(HitTestMode.Transparent);
       }
-      .backgroundColor(colors(this.isDark).surface)
-      .borderRadius(20)
-      .width('92%')
-      .hitTestBehavior(HitTestMode.Block);
     }
     .width('100%').height('100%')
     .justifyContent(FlexAlign.Center)
-    .backgroundColor('#00000040')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .onClick(() => { this.edgePickTargetBlockId = -1; });
   }
 
@@ -2504,62 +2815,149 @@ struct AddCoursePage {
   @Builder
   NewEdgeSlotDialog() {
     Column() {
-      Column() {
-        Text(getContext(this).resourceManager.getStringByNameSync('irregular_node_new_title', this.newSlotNode))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 20, right: 20, top: 20, bottom: 12 });
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 (kt:2046-2085): dismiss/confirm 双裸 GlassButton 均收敛
+        // NativeGlassAlertActionButton (primary@0.12), equalCells inset16 gap8 等宽横排,
+        // 槽序 dismiss→confirm (kt:246-254); confirm enabled=parseHm 双非null (kt:2066)
         Column() {
-          this.TimeField($r('app.string.edge_insert_start_label'), this.newSlotStart, (v: string): void => {
-            this.newSlotStart = v;
-          });
-          this.TimeField($r('app.string.edge_insert_end_label'), this.newSlotEnd, (v: string): void => {
-            this.newSlotEnd = v;
-          });
-        }
-        .width('100%')
-        .padding({ left: 20, right: 20 });
-
-        Row() {
-          Button($r('app.string.cancel'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .backgroundColor('transparent')
-            .onClick(() => { this.newSlotBlockId = -1; });
-
-          Button($r('app.string.edge_insert_ok'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onPrimary)
-            .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(16)
-            .margin({ left: 16 })
-            .enabled(parseHm(this.newSlotStart) !== null && parseHm(this.newSlotEnd) !== null)
-            .onClick(() => {
-              this.pendingEdgeInserts = [...this.pendingEdgeInserts,
-                new PendingEdgeInsert(this.newSlotEdgeClass, this.newSlotNode, this.newSlotStart, this.newSlotEnd, this.newSlotBlockId)];
-              this.updateMeetingBlock(this.newSlotBlockId, (next: MeetingBlockDraft): void => {
-                next.isIrregularNode = true;
-                next.selectedEdgeNode = this.newSlotNode;
-                next.durationText = minutesBetween(this.newSlotStart, this.newSlotEnd);
+          Column() {
+            Text(getContext(this).resourceManager.getStringByNameSync('irregular_node_new_title', this.newSlotNode))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Column({ space: 12 }) {
+              TimePickerField({
+                value: this.newSlotStart,
+                label: getContext(this).resourceManager.getStringSync($r('app.string.edge_insert_start_label')),
+                isDark: this.isDark,
+                onValueChange: (v: string): void => { this.newSlotStart = v; }
               });
-              this.newSlotBlockId = -1;
-              this.newSlotStart = '';
-              this.newSlotEnd = '';
-            });
+              TimePickerField({
+                value: this.newSlotEnd,
+                label: getContext(this).resourceManager.getStringSync($r('app.string.edge_insert_end_label')),
+                isDark: this.isDark,
+                onValueChange: (v: string): void => { this.newSlotEnd = v; }
+              });
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          Row({ space: 8 }) {
+            EdgeGlassAction({
+              label: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              actionColor: colors(this.isDark).primary,
+              onTap: (): void => { this.newSlotBlockId = -1; }
+            })
+              .layoutWeight(1)
+            EdgeGlassAction({
+              label: getContext(this).resourceManager.getStringSync($r('app.string.edge_insert_ok')),
+              actionColor: colors(this.isDark).primary,
+              btnEnabled: parseHm(this.newSlotStart) !== null && parseHm(this.newSlotEnd) !== null,
+              onTap: (): void => {
+                this.pendingEdgeInserts = [...this.pendingEdgeInserts,
+                  new PendingEdgeInsert(this.newSlotEdgeClass, this.newSlotNode, this.newSlotStart, this.newSlotEnd, this.newSlotBlockId)];
+                this.updateMeetingBlock(this.newSlotBlockId, (next: MeetingBlockDraft): void => {
+                  next.isIrregularNode = true;
+                  next.selectedEdgeNode = this.newSlotNode;
+                  next.durationText = minutesBetween(this.newSlotStart, this.newSlotEnd);
+                });
+                this.newSlotBlockId = -1;
+                this.newSlotStart = '';
+                this.newSlotEnd = '';
+              }
+            })
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .padding(16);
         }
-        .width('100%')
-        .justifyContent(FlexAlign.End)
-        .padding({ left: 20, right: 20, bottom: 20, top: 12 });
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24 (kt:2043-2085)
+          Text(getContext(this).resourceManager.getStringByNameSync('irregular_node_new_title', this.newSlotNode))
+            .fontSize(SleepyTypography.headlineSmall.fontSize)
+            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: 16 });
+          // Android text = Column spacedBy12 + TimePickerField(fillMaxWidth) ×2 禁手输
+          Column({ space: 12 }) {
+            TimePickerField({
+              value: this.newSlotStart,
+              label: getContext(this).resourceManager.getStringSync($r('app.string.edge_insert_start_label')),
+              isDark: this.isDark,
+              onValueChange: (v: string): void => { this.newSlotStart = v; }
+            });
+            TimePickerField({
+              value: this.newSlotEnd,
+              label: getContext(this).resourceManager.getStringSync($r('app.string.edge_insert_end_label')),
+              isDark: this.isDark,
+              onValueChange: (v: string): void => { this.newSlotEnd = v; }
+            });
+          }
+          .width('100%');
+
+          // Android: 两键都是裸 M3 Button(min40 + Buttons.shape16 + h24v8);
+          // cancel secondaryContainer; 按钮槽 FlowRow mainAxisSpacing8 尾对齐
+          Row({ space: 8 }) {
+            Button($r('app.string.cancel'))
+              .constraintSize({ minHeight: 40 })
+              .fontSize(SleepyTypography.labelLarge.fontSize)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSecondaryContainer)
+              .backgroundColor(colors(this.isDark).secondaryContainer)
+              .borderRadius(SleepyShapes.large)
+              .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+              .onClick(() => { this.newSlotBlockId = -1; });
+
+            Button($r('app.string.edge_insert_ok'))
+              .constraintSize({ minHeight: 40 })
+              .fontSize(SleepyTypography.labelLarge.fontSize)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onPrimary)
+              .backgroundColor(colors(this.isDark).primary)
+              .borderRadius(SleepyShapes.large)
+              .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+              .enabled(parseHm(this.newSlotStart) !== null && parseHm(this.newSlotEnd) !== null)
+              .onClick(() => {
+                this.pendingEdgeInserts = [...this.pendingEdgeInserts,
+                  new PendingEdgeInsert(this.newSlotEdgeClass, this.newSlotNode, this.newSlotStart, this.newSlotEnd, this.newSlotBlockId)];
+                this.updateMeetingBlock(this.newSlotBlockId, (next: MeetingBlockDraft): void => {
+                  next.isIrregularNode = true;
+                  next.selectedEdgeNode = this.newSlotNode;
+                  next.durationText = minutesBetween(this.newSlotStart, this.newSlotEnd);
+                });
+                this.newSlotBlockId = -1;
+                this.newSlotStart = '';
+                this.newSlotEnd = '';
+              });
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.End);
+        }
+        .padding(24)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(SleepyShapes.extraLarge)
+        .width('84%')
+        .hitTestBehavior(HitTestMode.Transparent);
       }
-      .backgroundColor(colors(this.isDark).surface)
-      .borderRadius(20)
-      .width('92%')
-      .hitTestBehavior(HitTestMode.Block);
     }
     .width('100%').height('100%')
     .justifyContent(FlexAlign.Center)
-    .backgroundColor('#00000040')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .onClick(() => { this.newSlotBlockId = -1; });
   }
 
@@ -2567,154 +2965,239 @@ struct AddCoursePage {
   @Builder
   SlotEditDialog() {
     Column() {
-      Column() {
-        Text(getContext(this).resourceManager.getStringByNameSync('irregular_slot_edit_title', this.slotEditNode))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 20, right: 20, top: 20, bottom: 12 });
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 (kt:2097-2133): 同 NewEdgeSlotDialog — 双键 NativeGlassAlertActionButton,
+        // equalCells inset16 gap8; confirm enabled=parseHm 双非null (kt:2118)
         Column() {
-          this.TimeField($r('app.string.edge_insert_start_label'), this.slotEditStart, (v: string): void => {
-            this.slotEditStart = v;
-          });
-          this.TimeField($r('app.string.edge_insert_end_label'), this.slotEditEnd, (v: string): void => {
-            this.slotEditEnd = v;
-          });
+          Column() {
+            Text(getContext(this).resourceManager.getStringByNameSync('irregular_slot_edit_title', this.slotEditNode))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Column({ space: 12 }) {
+              TimePickerField({
+                value: this.slotEditStart,
+                label: getContext(this).resourceManager.getStringSync($r('app.string.edge_insert_start_label')),
+                isDark: this.isDark,
+                onValueChange: (v: string): void => { this.slotEditStart = v; }
+              });
+              TimePickerField({
+                value: this.slotEditEnd,
+                label: getContext(this).resourceManager.getStringSync($r('app.string.edge_insert_end_label')),
+                isDark: this.isDark,
+                onValueChange: (v: string): void => { this.slotEditEnd = v; }
+              });
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          Row({ space: 8 }) {
+            EdgeGlassAction({
+              label: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              actionColor: colors(this.isDark).primary,
+              onTap: (): void => { this.slotEditNode = -1; }
+            })
+              .layoutWeight(1)
+            EdgeGlassAction({
+              label: getContext(this).resourceManager.getStringSync($r('app.string.edge_insert_ok')),
+              actionColor: colors(this.isDark).primary,
+              btnEnabled: parseHm(this.slotEditStart) !== null && parseHm(this.slotEditEnd) !== null,
+              onTap: (): void => {
+                // 同节点旧编辑项覆盖 (最新一次编辑为准)
+                this.pendingEdgeEdits = this.pendingEdgeEdits.filter(
+                  (e: EdgeSlotEdit): boolean => e.node !== this.slotEditNode);
+                this.pendingEdgeEdits = [...this.pendingEdgeEdits,
+                  new EdgeSlotEdit(this.slotEditNode, this.slotEditStart, this.slotEditEnd)];
+                this.slotEditNode = -1;
+              }
+            })
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .padding(16);
         }
-        .width('100%')
-        .padding({ left: 20, right: 20 });
-
-        Row() {
-          Button($r('app.string.cancel'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .backgroundColor('transparent')
-            .onClick(() => { this.slotEditNode = -1; });
-
-          Button($r('app.string.edge_insert_ok'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onPrimary)
-            .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(16)
-            .margin({ left: 16 })
-            .enabled(parseHm(this.slotEditStart) !== null && parseHm(this.slotEditEnd) !== null)
-            .onClick(() => {
-              // 同节点旧编辑项覆盖 (最新一次编辑为准)
-              this.pendingEdgeEdits = this.pendingEdgeEdits.filter(
-                (e: EdgeSlotEdit): boolean => e.node !== this.slotEditNode);
-              this.pendingEdgeEdits = [...this.pendingEdgeEdits,
-                new EdgeSlotEdit(this.slotEditNode, this.slotEditStart, this.slotEditEnd)];
-              this.slotEditNode = -1;
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24 (kt:2087-2133)
+          Text(getContext(this).resourceManager.getStringByNameSync('irregular_slot_edit_title', this.slotEditNode))
+            .fontSize(SleepyTypography.headlineSmall.fontSize)
+            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: 16 });
+          // Android text = Column spacedBy12 + TimePickerField(fillMaxWidth) ×2 禁手输
+          Column({ space: 12 }) {
+            TimePickerField({
+              value: this.slotEditStart,
+              label: getContext(this).resourceManager.getStringSync($r('app.string.edge_insert_start_label')),
+              isDark: this.isDark,
+              onValueChange: (v: string): void => { this.slotEditStart = v; }
             });
+            TimePickerField({
+              value: this.slotEditEnd,
+              label: getContext(this).resourceManager.getStringSync($r('app.string.edge_insert_end_label')),
+              isDark: this.isDark,
+              onValueChange: (v: string): void => { this.slotEditEnd = v; }
+            });
+          }
+          .width('100%');
+
+          // Android: 两键都是裸 M3 Button(min40 + Buttons.shape16 + h24v8);
+          // cancel secondaryContainer; 按钮槽 FlowRow mainAxisSpacing8 尾对齐
+          Row({ space: 8 }) {
+            Button($r('app.string.cancel'))
+              .constraintSize({ minHeight: 40 })
+              .fontSize(SleepyTypography.labelLarge.fontSize)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSecondaryContainer)
+              .backgroundColor(colors(this.isDark).secondaryContainer)
+              .borderRadius(SleepyShapes.large)
+              .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+              .onClick(() => { this.slotEditNode = -1; });
+
+            Button($r('app.string.edge_insert_ok'))
+              .constraintSize({ minHeight: 40 })
+              .fontSize(SleepyTypography.labelLarge.fontSize)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onPrimary)
+              .backgroundColor(colors(this.isDark).primary)
+              .borderRadius(SleepyShapes.large)
+              .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+              .enabled(parseHm(this.slotEditStart) !== null && parseHm(this.slotEditEnd) !== null)
+              .onClick(() => {
+                // 同节点旧编辑项覆盖 (最新一次编辑为准)
+                this.pendingEdgeEdits = this.pendingEdgeEdits.filter(
+                  (e: EdgeSlotEdit): boolean => e.node !== this.slotEditNode);
+                this.pendingEdgeEdits = [...this.pendingEdgeEdits,
+                  new EdgeSlotEdit(this.slotEditNode, this.slotEditStart, this.slotEditEnd)];
+                this.slotEditNode = -1;
+              });
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.End);
         }
-        .width('100%')
-        .justifyContent(FlexAlign.End)
-        .padding({ left: 20, right: 20, bottom: 20, top: 12 });
+        .padding(24)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(SleepyShapes.extraLarge)
+        .width('84%')
+        .hitTestBehavior(HitTestMode.Transparent);
       }
-      .backgroundColor(colors(this.isDark).surface)
-      .borderRadius(20)
-      .width('92%')
-      .hitTestBehavior(HitTestMode.Block);
     }
     .width('100%').height('100%')
     .justifyContent(FlexAlign.Center)
-    .backgroundColor('#00000040')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .onClick(() => { this.slotEditNode = -1; });
   }
-  // ── Kotlin MultiDayPicker (line 887) ──
+  // ── Kotlin MultiDayPicker (line 2404-2442): h40 + medium12 无 border +
+  // labelLarge14 Medium, 行/列 spacedBy8, 第二行补 Spacer weight1 ──
   @Builder
-  MultiDayPicker(block: MeetingBlockDraft) {
-    Column() {
-      // Kotlin line 894: row 1: days 1-4
-      Row() {
+  MultiDayPicker($$: MultiDayPickerParams) {
+    // kt:2404-2442: Column spacedBy8; Box weight1 h40 clip(medium12/LG12) +
+    // labelLarge14 Medium 居中; 行 spacedBy8; 第二行补 1 个 Spacer weight1
+    Column({ space: 8 }) {
+      // row 1: days 1-4
+      Row({ space: 8 }) {
         ForEach(this.multiDayLabels().slice(0, 4), (dayLabel: string, di: number) => {
           Text(dayLabel)
-            .fontSize(12)
+            .fontSize(SleepyTypography.labelLarge.fontSize)
+            .lineHeight(SleepyTypography.labelLarge.lineHeight)
             .fontWeight(FontWeight.Medium)
-            .fontColor(block.days.includes(di + 1) ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
-            .height(42)
-            .borderRadius(14)
-            .backgroundColor(block.days.includes(di + 1) ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHighest)
-            .border({
-              width: block.days.includes(di + 1) ? 0 : 1,
-              color: colors(this.isDark).outlineVariant,
-              style: BorderStyle.Solid
-            })
+            .fontColor($$.block.days.includes(di + 1) ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
+            .height(40)
+            .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 12 : SleepyShapes.medium)
+            .backgroundColor($$.block.days.includes(di + 1) ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHighest)
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
-            .margin({ right: di < 3 ? 8 : 0 })
-            .onClick(() => { this.toggleMeetingDay(block, di + 1); });
+            .onClick(() => { this.toggleMeetingDay($$.block, di + 1); });
         }, (dayLabel: string, di: number) => `d1-${di}`);
       }
       .width('100%');
 
-      // Kotlin line 894: row 2: days 5-7
-      Row() {
+      // row 2: days 5-7 + 4th slot spacer
+      Row({ space: 8 }) {
         ForEach(this.multiDayLabels().slice(4, 7), (dayLabel: string, di: number) => {
           Text(dayLabel)
-            .fontSize(12)
+            .fontSize(SleepyTypography.labelLarge.fontSize)
+            .lineHeight(SleepyTypography.labelLarge.lineHeight)
             .fontWeight(FontWeight.Medium)
-            .fontColor(block.days.includes(di + 5) ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
-            .height(42)
-            .borderRadius(14)
-            .backgroundColor(block.days.includes(di + 5) ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHighest)
-            .border({
-              width: block.days.includes(di + 5) ? 0 : 1,
-              color: colors(this.isDark).outlineVariant,
-              style: BorderStyle.Solid
-            })
+            .fontColor($$.block.days.includes(di + 5) ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
+            .height(40)
+            .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 12 : SleepyShapes.medium)
+            .backgroundColor($$.block.days.includes(di + 5) ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHighest)
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
-            .margin({ right: di < 2 ? 8 : 0 })
-            .onClick(() => { this.toggleMeetingDay(block, di + 5); });
+            .onClick(() => { this.toggleMeetingDay($$.block, di + 5); });
         }, (dayLabel: string, di: number) => `d2-${di}`);
 
-        // Kotlin line 922: spacer for the missing 4th slot
+        // Kotlin line 2440: repeat(4 - row.size) Spacer weight1
         Row().layoutWeight(1);
       }
-      .width('100%')
-      .margin({ top: 8 });
+      .width('100%');
     }
-    .margin({ top: 10 });
+    .width('100%');
   }
 
   @Builder
-  MultiWeekPicker(block: MeetingBlockDraft) {
-    Column() {
+  MultiWeekPicker($$: MultiWeekPickerParams) {
+    // kt:2357-2400: Column spacedBy8; 摘要 labelMedium12; 每行 7 个 spacedBy6;
+    // Box weight1 h40 clip(medium12/LG12) + labelLarge14 Medium; 尾行补 Spacer
+    Column({ space: 8 }) {
       Text(getContext(this).resourceManager.getStringByNameSync(
-        'week_pick_summary', this.selectedWeekCount(block)))
-        .fontSize(12)
-        .fontColor(colors(this.isDark).onSurfaceVariant)
-        .margin({ bottom: 8 });
+        'week_pick_summary', this.selectedWeekCount($$.block)))
+        .fontSize(SleepyTypography.labelMedium.fontSize)
+        .lineHeight(SleepyTypography.labelMedium.lineHeight)
+        .fontColor(colors(this.isDark).onSurfaceVariant);
       ForEach(this.weekRows(), (row: number[], rowIndex: number) => {
-        Row() {
-          ForEach(row, (week: number, weekIndex: number) => {
+        Row({ space: 6 }) {
+          ForEach(row, (week: number) => {
             Text(week.toString())
-              .fontSize(12)
+              .fontSize(SleepyTypography.labelLarge.fontSize)
+              .lineHeight(SleepyTypography.labelLarge.lineHeight)
               .fontWeight(FontWeight.Medium)
-              .fontColor(block.selectedWeeks.has(week)
+              .fontColor($$.block.selectedWeeks.has(week)
                 ? colors(this.isDark).onPrimary
                 : colors(this.isDark).onSurface)
               .height(40)
-              .borderRadius(12)
-              .backgroundColor(block.selectedWeeks.has(week)
+              .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 12 : SleepyShapes.medium)
+              .backgroundColor($$.block.selectedWeeks.has(week)
                 ? colors(this.isDark).primary
                 : colors(this.isDark).surfaceContainerHighest)
               .layoutWeight(1)
               .textAlign(TextAlign.Center)
-              .margin({ right: weekIndex < row.length - 1 ? 6 : 0 })
-              .onClick(() => { this.toggleMeetingWeek(block, week); });
-          }, (week: number) => `w-${block.id}-${week}`);
+              .onClick(() => { this.toggleMeetingWeek($$.block, week); });
+          }, (week: number) => `w-${$$.block.id}-${week}`);
           if (row.length < 7) {
-            Row().layoutWeight(7 - row.length);
+            // kt:2396: repeat(7 - row.size) Spacer(weight 1f) — 6 间距与实格同构
+            ForEach(this.spacerSlots(7 - row.length), (_: number, si: number): void => {
+              Row().layoutWeight(1);
+            }, (_: number, si: number) => `sp-${rowIndex}-${si}`);
           }
         }
-        .width('100%')
-        .margin({ top: rowIndex > 0 ? 6 : 0 });
+        .width('100%');
       }, (row: number[]) => row.join('-'));
     }
-    .width('100%')
-    .margin({ top: 10 });
+    .width('100%');
+  }
+
+  private spacerSlots(count: number): number[] {
+    const slots: number[] = [];
+    for (let i = 0; i < count; i++) {
+      slots.push(i);
+    }
+    return slots;
   }
 
   private selectedWeekCount(block: MeetingBlockDraft): number {
@@ -2741,34 +3224,8 @@ struct AddCoursePage {
     return rows;
   }
 
-  // ── Kotlin NumberField as TextInput (line 930) ──
-  // Note: Kotlin uses LaunchedEffect to sync. In ArkTS we use
-  // a separate @Component with @Link for full control.
-  // The NumberStepper (buttons) is used for UX simplicity.
-  // For a pure text-input match, see NumberTextField below.
-
-  // ── Kotlin TimeField (line 974) ──
-  @Builder
-  TimeField(label: Resource, value: string, onChange: (v: string) => void) {
-    Column() {
-      Text(label)
-        .fontSize(11)
-        .fontColor(colors(this.isDark).onSurfaceVariant)
-        .margin({ bottom: 4 });
-      TextInput({ text: value, placeholder: 'HH:mm' })
-        .height(40)
-        .borderRadius(14)
-        .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-        .type(InputType.Number)
-        .maxLength(5)
-        .layoutWeight(1)
-        .onChange((v: string): void => {
-          // Kotlin: filtered = txt.take(5)
-          const filtered: string = v.replace(/[^0-9:]/g, '').substring(0, 5);
-          onChange(filtered);
-        });
-    };
-  }
+  // 时间字段统一走共享 TimePickerField (DateTimePickers.ets, 禁手输点击弹选择器,
+  // 对齐 Android TimePickerField); 旧页内手输 TimeField 已删 (Android 无手输形态)。
 
   /** 颜色行三态 (Android ColorSection kt:2097-2207):
    *  GROUP(默认): 开关关, 色值留空, 渲染按组色源统一色; 显示组色色样+hex/自动(黄金角)。
@@ -2776,22 +3233,28 @@ struct AddCoursePage {
    *  CUSTOM: 开关开, 取色器固定 hex; 自定义圆点显示色值。
    *  开关左侧文案固定「自定义颜色」(只描述开=什么, 不随开关态变)。 */
   @Builder
-  ColorRow(block: MeetingBlockDraft) {
+  ColorRow($$: ColorRowParams) {
+    // Android ColorSection kt:2201-2296: Column spacedBy8 { SpaceBetween 行
+    // (labelLarge 标题 weight1 + labelSmall 开关文案 + Switch); OFF 组色行 /
+    // ON 圆点行 spacedBy10 }; 标题键 = course_color (与 Android 同键)
+    Column({ space: 8 }) {
     Row() {
-      Text($r('app.string.course_field_color'))
-        .fontSize(13)
+      Text($r('app.string.course_color'))
+        .fontSize(SleepyTypography.labelLarge.fontSize)
+        .lineHeight(SleepyTypography.labelLarge.lineHeight)
         .fontColor(colors(this.isDark).onSurfaceVariant)
         .layoutWeight(1)
         .padding({ right: 8 });
-      Row() {
+      Row({ space: 8 }) {
         Text($r('app.string.color_custom_switch'))
-          .fontSize(11)
+          .fontSize(SleepyTypography.labelSmall.fontSize)
+          .lineHeight(SleepyTypography.labelSmall.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant)
-          .margin({ right: 8 });
-        Toggle({ type: ToggleType.Switch, isOn: block.colorMode !== COURSE_COLOR_MODE_GROUP })
+          .maxLines(1);
+        Toggle({ type: ToggleType.Switch, isOn: $$.block.colorMode !== COURSE_COLOR_MODE_GROUP })
           .selectedColor(colors(this.isDark).primary)
           .onChange((on: boolean): void => {
-            this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+            this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
               next.colorMode = on ? COURSE_COLOR_MODE_AUTO : COURSE_COLOR_MODE_GROUP;
             });
           });
@@ -2799,57 +3262,56 @@ struct AddCoursePage {
       .alignItems(VerticalAlign.Center);
     }
     .width('100%')
-    .margin({ top: 12 })
     .alignItems(VerticalAlign.Center);
 
-    if (block.colorMode === COURSE_COLOR_MODE_GROUP) {
+    if ($$.block.colorMode === COURSE_COLOR_MODE_GROUP) {
       // OFF = 跟随组色: 仅显示组色 (改组色入口在基础信息卡组色节)
       Row() {
         this.GroupColorSwatch(this.groupSourceHex());
         Text(hasCustomColorHex(this.groupSourceHex())
           ? this.groupSourceHex()
           : $r('app.string.color_group_auto'))
-          .fontSize(11)
+          .fontSize(SleepyTypography.labelSmall.fontSize)
+          .lineHeight(SleepyTypography.labelSmall.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant)
           .margin({ left: 8 });
       }
       .width('100%')
-      .margin({ top: 8 })
       .alignItems(VerticalAlign.Center);
     }
-    if (block.colorMode !== COURSE_COLOR_MODE_GROUP) {
-      Row() {
-        this.AutoColorDot(block.colorMode === COURSE_COLOR_MODE_AUTO, (): void => {
-          this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+    if ($$.block.colorMode !== COURSE_COLOR_MODE_GROUP) {
+      Row({ space: 10 }) {
+        this.AutoColorDot({ selected: $$.block.colorMode === COURSE_COLOR_MODE_AUTO, onClick: (): void => {
+          this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
             next.colorMode = COURSE_COLOR_MODE_AUTO;
             next.color = '';
           });
-        });
-        this.CustomColorDot(
-          block.color.length > 0 && block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM ? block.color : null,
-          (): void => {
-            // Android AddCourseScreen.kt:2199 initialHex = block.colorState.ifBlank { "#FF6750A4" }:
+        } });
+        this.CustomColorDot({ hex: $$.block.color.length > 0 && $$.block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM ? $$.block.color : null, onClick: (): void => {
+            // Android AddCourseScreen.kt:2199 initialHex = $$.block.colorState.ifBlank { "#FF6750A4" }:
             // 每次打开都从当前卡色值出发, 无自定义色时从哨兵紫出发 (Android 弹层关闭即销毁 HSV 状态, 不遗留)
             const seedHex: string =
-              block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && block.color.length > 0 ? block.color : '#FF6750A4';
+              $$.block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && $$.block.color.length > 0 ? $$.block.color : '#FF6750A4';
             const hsv: [number, number, number] = hexToHsv(seedHex);
             this.hue = hsv[0];
             this.saturation = hsv[1];
             this.valueLevel = hsv[2];
-            this.colorPickerTargetBlockId = block.id;
+            this.hueBaseline = hsv[0];
+            this.colorPickerTargetBlockId = $$.block.id;
             this.showColorPicker = true;
-          });
-        if (block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && block.color.length > 0) {
-          Text(block.color)
-            .fontSize(11)
+          } });
+        if ($$.block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && $$.block.color.length > 0) {
+          Text($$.block.color)
+            .fontSize(SleepyTypography.labelSmall.fontSize)
+            .lineHeight(SleepyTypography.labelSmall.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ left: 6 });
         }
       }
       .width('100%')
-      .margin({ top: 8 })
       .alignItems(VerticalAlign.Center);
     }
+    }
+    .width('100%');
   }
 
   /** GROUP 模式组色色样 (Android GroupColorSwatch kt:2212-2226): 20dp 圆,
@@ -2870,44 +3332,54 @@ struct AddCoursePage {
    *  组色色样 + 当前组色描述 + 「改组色」按钮 (取色器 sentinel -1 = 组色目标)。 */
   @Builder
   GroupColorSection() {
+    // Android kt:2141-2191: Column spacedBy8 { labelLarge 标题;
+    // FlowRow SpaceBetween { 色样+8+labelSmall hex/自动; 按钮组 spacedBy8 } }
     Column({ space: 8 }) {
+      Text($r('app.string.course_group_color'))
+        .fontSize(SleepyTypography.labelLarge.fontSize)
+        .lineHeight(SleepyTypography.labelLarge.lineHeight)
+        .fontColor(colors(this.isDark).onSurfaceVariant)
+        .width('100%');
+
       Row() {
-        this.GroupColorSwatch(this.groupSourceHex());
-        Column() {
-          Text($r('app.string.course_group_color'))
-            .fontSize(13)
-            .fontColor(colors(this.isDark).onSurface);
+        Row() {
+          this.GroupColorSwatch(this.groupSourceHex());
           Text(hasCustomColorHex(this.groupSourceHex())
             ? this.groupSourceHex()
             : $r('app.string.color_group_auto'))
-            .fontSize(11)
+            .fontSize(SleepyTypography.labelSmall.fontSize)
+            .lineHeight(SleepyTypography.labelSmall.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant)
-            .margin({ top: 2 });
+            .margin({ left: 8 });
         }
-        .alignItems(HorizontalAlign.Start)
-        .layoutWeight(1)
-        .margin({ left: 10 });
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center);
+        .alignItems(VerticalAlign.Center)
+        .padding({ right: 8 });
 
-      Row({ space: 8 }) {
+        Blank().layoutWeight(1);
+
+        Row({ space: 8 }) {
         if (hasCustomColorHex(this.groupSourceHex())) {
+          // Android OutlinedButton(shape=medium12, M3 默认 min40 h24v8, labelMedium)
           Button($r('app.string.reset_group_color'))
-            .height(32)
-            .fontSize(12)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .constraintSize({ minHeight: 40 })
+            .fontSize(SleepyTypography.labelMedium.fontSize)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(colors(this.isDark).primary)
             .backgroundColor('transparent')
-            .borderRadius(16)
-            .border({ width: 0.5, color: colors(this.isDark).outlineVariant, style: BorderStyle.Solid })
+            .borderRadius(SleepyShapes.medium)
+            .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+            .border({ width: 1, color: colors(this.isDark).outline, style: BorderStyle.Solid })
             .onClick((): void => { this.pendingGroupColorHex = ''; });
         }
+        // Android Button(secondaryContainer, shape=medium12, min40 h24v8, labelMedium)
         Button($r('app.string.change_group_color'))
-          .height(32)
-          .fontSize(12)
+          .constraintSize({ minHeight: 40 })
+          .fontSize(SleepyTypography.labelMedium.fontSize)
+          .fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).onSecondaryContainer)
           .backgroundColor(colors(this.isDark).secondaryContainer)
-          .borderRadius(16)
+          .borderRadius(SleepyShapes.medium)
+          .padding({ left: 24, right: 24, top: 8, bottom: 8 })
           .onClick((): void => {
             const cur: string = this.groupSourceHex();
             const seedHex: string = cur.length > 0 ? cur : '#FF6750A4';
@@ -2915,61 +3387,63 @@ struct AddCoursePage {
             this.hue = hsv[0];
             this.saturation = hsv[1];
             this.valueLevel = hsv[2];
+            this.hueBaseline = hsv[0];
             this.colorPickerTargetBlockId = -1;
             this.showColorPicker = true;
           });
+        }
+        .alignItems(VerticalAlign.Center);
       }
       .width('100%')
-      .justifyContent(FlexAlign.End)
       .alignItems(VerticalAlign.Center);
     }
-    .width('100%')
-    .margin({ top: 12 });
+    .width('100%');
   }
 
   // ── Kotlin AutoColorDot (line 1005) ──
   @Builder
-  AutoColorDot(selected: boolean, onClick: () => void) {
-    Row() {
-      Text($r('app.string.pg_auto_short'))
-        .fontSize(11)
-        .fontColor(colors(this.isDark).onSurfaceVariant);
+  AutoColorDot($$: ColorDotParams) {
+    // Android kt:2493-2514: IconButton(48 触达) 包 32dp 圆;
+    // $$.selected = primaryContainer 底 + onPrimaryContainer「自」, 无描边
+    Stack() {
+      Row() {
+        Text($r('app.string.pg_auto_short'))
+          .fontSize(11)
+          .fontColor($$.selected ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant);
+      }
+      .width(32)
+      .height(32)
+      .borderRadius(16)
+      .backgroundColor($$.selected ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceVariant)
+      .justifyContent(FlexAlign.Center);
     }
-    .width(32)
-    .height(32)
-    .borderRadius(16)
-    .backgroundColor(colors(this.isDark).surfaceVariant)
-    .justifyContent(FlexAlign.Center)
-    .border({
-      width: selected ? 2.5 : 0.5,
-      color: selected ? colors(this.isDark).primary : colors(this.isDark).outlineVariant,
-      style: BorderStyle.Solid
-    })
-    .onClick(onClick);
+    .width(48)
+    .height(48)
+    .onClick($$.onClick);
   }
 
   // ── Kotlin CustomColorDot (line 1027) ──
   @Builder
-  CustomColorDot(hex: string | null, onClick: () => void) {
-    Row() {
-      if (hex === null) {
-        Image($r('app.media.ic_add'))
-          .width(16).height(16)
-          .fillColor(colors(this.isDark).onSurfaceVariant);
+  CustomColorDot($$: CustomColorDotParams) {
+    // Android kt:2516-2543: IconButton(48 触达) 包 32dp 圆; 未选色显示「＋」16sp
+    // 文本 (非图标), 无描边; 行间距由 ColorRow space10 提供
+    Stack() {
+      Row() {
+        if ($$.hex === null) {
+          Text('＋')
+            .fontSize(16)
+            .fontColor(colors(this.isDark).onSurfaceVariant);
+        }
       }
+      .width(32)
+      .height(32)
+      .borderRadius(16)
+      .backgroundColor($$.hex || colors(this.isDark).surfaceVariant)
+      .justifyContent(FlexAlign.Center);
     }
-    .width(32)
-    .height(32)
-    .borderRadius(16)
-    .backgroundColor(hex || colors(this.isDark).surfaceVariant)
-    .justifyContent(FlexAlign.Center)
-    .border({
-      width: 0.5,
-      color: colors(this.isDark).outlineVariant,
-      style: BorderStyle.Solid
-    })
-    .margin({ left: 8 })
-    .onClick(onClick);
+    .width(48)
+    .height(48)
+    .onClick($$.onClick);
   }
 
   // ═══════════════════════════════════════════════════════
@@ -2979,57 +3453,111 @@ struct AddCoursePage {
   @Builder
   ColorPickerDialog() {
     Column() {
-      Column() {
-        // Kotlin line 1082-1084: title
-        Text($r('app.string.pg_select_color'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 20, right: 20, top: 20, bottom: 12 });
-
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 (ColorPickerDialog.kt:80-150): NativeGlassAlertContent 几何,
+        // actions 在 confirm 槽 (kt:148), text 尾不再渲染 (kt:145 if(!nativeActions))
         Column() {
-          // Kotlin lines 1091-1103: SV面板
-          this.SVPanel();
-
-          // Kotlin lines 1106-1113: 色相滑条
-          this.HueSlider();
-
-          // Kotlin lines 1116-1133: 预览 + Hex
-          Row() {
-            Row()
-              .width(40)
-              .height(40)
-              .borderRadius(20)
-              .backgroundColor(hsvToHex(this.hue, this.saturation, this.valueLevel))
-              .border({
-                width: 1,
-                color: colors(this.isDark).outlineVariant,
-                style: BorderStyle.Solid
-              });
-
-            Text(hsvToHex(this.hue, this.saturation, this.valueLevel))
-              .fontSize(14)
-              .fontColor(colors(this.isDark).onSurfaceVariant)
-              .margin({ left: 12 });
+          Column() {
+            Text($r('app.string.course_color'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Column({ space: 12 }) {
+              this.SVPanel();
+              this.HueSlider();
+              Row() {
+                Row()
+                  .width(40)
+                  .height(40)
+                  .borderRadius(20)
+                  .backgroundColor(hsvToHex(this.hue, this.saturation, this.valueLevel));
+                Text(hsvToHex(this.hue, this.saturation, this.valueLevel))
+                  .fontSize(SleepyTypography.labelLarge.fontSize)
+                  .lineHeight(SleepyTypography.labelLarge.lineHeight)
+                  .fontColor(colors(this.isDark).onSurfaceVariant)
+                  .margin({ left: 12 });
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center);
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start);
           }
           .width('100%')
-          .margin({ top: 12 });
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+            onConfirm: (): void => {
+              this.hasChanges = true;
+              if (this.colorPickerTargetBlockId === -1) {
+                this.pendingGroupColorHex = hsvToHex(this.hue, this.saturation, this.valueLevel);
+                this.showColorPicker = false;
+                return;
+              }
+              this.updateMeetingBlock(this.colorPickerTargetBlockId,
+                (next: MeetingBlockDraft): void => {
+                next.color = hsvToHex(this.hue, this.saturation, this.valueLevel);
+                next.colorMode = COURSE_COLOR_MODE_COURSE_CUSTOM;
+              });
+              this.showColorPicker = false;
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.showColorPicker = false; },
+            isDark: this.isDark
+          })
+            .width('100%');
+        }
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          // Android ColorPickerDialog title = course_color, M3 AlertDialog 标题
+          // headlineSmall24/32 (AlertDialogKt 字节码实证) + TitlePadding 底16;
+          // 壳 DialogPadding 24 四边 + TextPadding 水平24 (非 precision-pointer)
+          Text($r('app.string.course_color'))
+            .fontSize(SleepyTypography.headlineSmall.fontSize)
+            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: 16 });
 
-          // Kotlin lines 1136-1145: buttons
-          Row() {
-            Button($r('app.string.cancel'))
-              .fontSize(14)
-              .fontColor(colors(this.isDark).onSurfaceVariant)
-              .backgroundColor('transparent')
-              .onClick(() => { this.showColorPicker = false; });
+          Column({ space: 12 }) {
+            // Kotlin lines 1091-1103: SV面板
+            this.SVPanel();
 
-            Button($r('app.string.ok'))
-              .fontSize(14)
-              .fontColor(colors(this.isDark).onPrimary)
-              .backgroundColor(colors(this.isDark).primary)
-              .borderRadius(16)
-              .margin({ left: 16 })
-              .onClick(() => {
+            // Kotlin lines 1106-1113: 色相滑条
+            this.HueSlider();
+
+            // Kotlin lines 1116-1133: 预览 + Hex
+            Row() {
+              Row()
+                .width(40)
+                .height(40)
+                .borderRadius(20)
+                .backgroundColor(hsvToHex(this.hue, this.saturation, this.valueLevel));
+
+              Text(hsvToHex(this.hue, this.saturation, this.valueLevel))
+                .fontSize(SleepyTypography.labelLarge.fontSize)
+                .lineHeight(SleepyTypography.labelLarge.lineHeight)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .margin({ left: 12 });
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center);
+
+            // Android actions = DialogActionButtons(ok/cancel)
+            DialogActionButtons({
+              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+              onConfirm: (): void => {
                 this.hasChanges = true;
                 // Android AddCourseScreen.kt:2197-2206: 取色器确认 — sentinel -1 = 组色目标, 进 pending 确认弹窗
                 if (this.colorPickerTargetBlockId === -1) {
@@ -3044,22 +3572,23 @@ struct AddCoursePage {
                   next.colorMode = COURSE_COLOR_MODE_COURSE_CUSTOM;
                 });
                 this.showColorPicker = false;
-              });
+              },
+              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              onDismiss: (): void => { this.showColorPicker = false; },
+              isDark: this.isDark
+            })
           }
-          .width('100%')
-          .justifyContent(FlexAlign.End)
-          .margin({ top: 16 });
         }
-        .padding({ left: 20, right: 20, bottom: 20 });
+        .padding(24)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(SleepyShapes.extraLarge)
+        .width('84%')
+        .hitTestBehavior(HitTestMode.Transparent);
       }
-      .backgroundColor(colors(this.isDark).surface)
-      .borderRadius(20)
-      .width('92%')
-      .hitTestBehavior(HitTestMode.Block);
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#66000000')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .justifyContent(FlexAlign.Center)
     .onClick(() => { this.showColorPicker = false; });
   }
@@ -3074,6 +3603,7 @@ struct AddCoursePage {
       Canvas(this.svCanvasContext)
         .width('100%')
         .height(200)
+        .borderRadius(SleepyShapes.large)
         .onReady(() => { this.createSVCanvas(this.svCanvasContext); })
         .onTouch((event: TouchEvent) => {
           const touch = event.touches[0];
@@ -3089,7 +3619,8 @@ struct AddCoursePage {
     }
     .width('100%')
     .height(200)
-    .borderRadius(16);
+    .borderRadius(SleepyShapes.large)
+    .clip(true);
   }
 
   private createSVCanvas(context: CanvasRenderingContext2D): void {
@@ -3139,7 +3670,7 @@ struct AddCoursePage {
     Column() {
       Canvas(this.hueCanvasContext)
         .width('100%')
-        .borderRadius(18)
+        .height(48)
         .onReady(() => { this.createHueCanvas(this.hueCanvasContext); })
         .onTouch((event: TouchEvent) => {
           const touch = event.touches[0];
@@ -3153,8 +3684,7 @@ struct AddCoursePage {
         });
     }
     .width('100%')
-    .height(36)
-    .borderRadius(18);
+    .height(48);
   }
 
   private createHueCanvas(context: CanvasRenderingContext2D): void {
@@ -3193,91 +3723,189 @@ struct AddCoursePage {
     context.arc(cx, cy, 8, 0, Math.PI * 2);
     context.fillStyle = currentHueHex;
     context.fill();
+
+    // Android HueSlider ghost: singleSliderGhostVisible(hue, initialHue, 0.5) →
+    // 基线刻度双描条: 黑@0.85 宽(2vp+2×1vp) + 白@0.95 宽2vp 满高
+    if (Number.isFinite(this.hue) && Number.isFinite(this.hueBaseline) &&
+      Math.abs(this.hue - this.hueBaseline) > 0.5) {
+      const bx: number = (Math.max(0, Math.min(360, this.hueBaseline)) / 360) * w;
+      const coreW: number = 2;
+      const strokeW: number = 1;
+      context.fillStyle = 'rgba(0, 0, 0, 0.85)';
+      context.fillRect(bx - coreW / 2 - strokeW, 0, coreW + 2 * strokeW, h);
+      context.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      context.fillRect(bx - coreW / 2, 0, coreW, h);
+    }
   }
 
-  // ── Kotlin delete confirm AlertDialog (line 467) ──
+  // ── Kotlin delete confirm AlertDialog (kt:979-993) ──
   @Builder
   DeleteConfirmDialog() {
     Column() {
-      Column() {
-        Text($r('app.string.confirm_delete'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 20, right: 20, top: 20, bottom: 8 });
-
-        Text($r('app.string.delete_course_confirm', this.courseName))
-          .fontSize(14)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .padding({ left: 20, right: 20, bottom: 16 });
-
-        Row() {
-          Button($r('app.string.cancel'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .backgroundColor('transparent')
-            .onClick(() => { this.showDeleteDialog = false; });
-
-          Button($r('app.string.delete'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).error)
-            .backgroundColor('transparent')
-            .margin({ left: 16 })
-            .onClick(() => {
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 (kt:979-993): actions 在 confirm 槽 (kt:991),
+        // text 尾 Spacer12+actions 仅 classic (kt:985 if(!nativeActions))
+        Column() {
+          Column() {
+            Text($r('app.string.confirm_delete'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Column({ space: 8 }) {
+              Text(getContext(this).resourceManager.getStringSync($r('app.string.delete_course_confirm').id, this.courseName))
+                .fontSize(dialogBodyFontSize(true))
+                .lineHeight(dialogBodyLineHeight(true))
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%');
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.delete')),
+            onConfirm: (): void => {
               this.showDeleteDialog = false;
               this.deleteCourse();
-            });
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.showDeleteDialog = false; },
+            destructive: true,
+            isDark: this.isDark
+          })
+            .width('100%');
         }
-        .width('100%')
-        .justifyContent(FlexAlign.End)
-        .padding({ left: 20, right: 20, bottom: 20 });
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24
+          Text($r('app.string.confirm_delete'))
+            .fontSize(SleepyTypography.headlineSmall.fontSize)
+            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: 16 });
+
+          // Android text = Column spacedBy8 { body; Spacer12; deleteActions }
+          Column({ space: 8 }) {
+            Text(getContext(this).resourceManager.getStringSync($r('app.string.delete_course_confirm').id, this.courseName))
+              .fontSize(SleepyTypography.bodyMedium.fontSize)
+              .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%');
+
+            Blank().height(12);
+            // Android deleteActions = DialogActionButtons(destructive)
+            DialogActionButtons({
+              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.delete')),
+              onConfirm: (): void => {
+                this.showDeleteDialog = false;
+                this.deleteCourse();
+              },
+              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              onDismiss: (): void => { this.showDeleteDialog = false; },
+              destructive: true,
+              isDark: this.isDark
+            })
+          }
+          .width('100%');
+        }
+        .padding(24)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(SleepyShapes.extraLarge)
+        .width('84%')
+        .hitTestBehavior(HitTestMode.Transparent);
       }
-      .backgroundColor(colors(this.isDark).surface)
-      .borderRadius(20)
-      .width('84%')
-      .hitTestBehavior(HitTestMode.Block);
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#66000000')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .justifyContent(FlexAlign.Center)
     .onClick(() => { this.showDeleteDialog = false; });
   }
 
-  /** Android saveError AlertDialog (AddCourseScreen.kt:548-555). */
+  /** Android saveError AlertDialog (AddCourseScreen.kt:569-576). */
   @Builder
   SaveErrorDialog() {
     Column() {
-      Column() {
-        Text($r('app.string.occurrence_save_error_title'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 20, right: 20, top: 20, bottom: 8 });
-        Text(this.saveErrorMessage)
-          .fontSize(14)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .padding({ left: 20, right: 20, bottom: 16 });
-        Row() {
-          Button($r('app.string.ok'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onPrimary)
-            .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(16)
-            .onClick((): void => { this.saveErrorMessage = ''; });
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 (kt:570-576): confirm=DialogActionButtons(ok, 无 dismiss) 独占
+        // confirm 槽 → NativeGlassAlertActionGroup 单组自持 inset16 (kt:257-262)
+        Column() {
+          Column() {
+            Text($r('app.string.occurrence_save_error_title'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Text(this.saveErrorMessage)
+              .fontSize(dialogBodyFontSize(true))
+              .lineHeight(dialogBodyLineHeight(true))
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%');
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+            onConfirm: (): void => { this.saveErrorMessage = ''; },
+            isDark: this.isDark
+          })
+            .width('100%');
         }
-        .width('100%')
-        .justifyContent(FlexAlign.End)
-        .padding({ left: 20, right: 20, bottom: 20 });
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24
+          Text($r('app.string.occurrence_save_error_title'))
+            .fontSize(SleepyTypography.headlineSmall.fontSize)
+            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: 16 });
+          // Android text = Text(message) 默认 bodyMedium/onSurfaceVariant
+          Text(this.saveErrorMessage)
+            .fontSize(SleepyTypography.bodyMedium.fontSize)
+            .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .width('100%');
+          // Android confirmButton = DialogActionButtons(ok, 无 dismiss)
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+            onConfirm: (): void => { this.saveErrorMessage = ''; },
+            isDark: this.isDark
+          })
+        }
+        .padding(24)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(SleepyShapes.extraLarge)
+        .width('84%')
+        .hitTestBehavior(HitTestMode.Transparent);
       }
-      .backgroundColor(colors(this.isDark).surface)
-      .borderRadius(20)
-      .width('84%')
-      .hitTestBehavior(HitTestMode.Block);
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#66000000')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .justifyContent(FlexAlign.Center)
     .onClick(() => { this.saveErrorMessage = ''; });
   }
@@ -3287,347 +3915,120 @@ struct AddCoursePage {
   @Builder
   GroupColorConfirmDialog() {
     Column() {
-      Column() {
-        Text($r('app.string.group_color_confirm_title'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 20, right: 20, top: 20, bottom: 8 });
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 (kt:605-629): actions 在 confirm 槽 (kt:608),
+        // text 尾 Spacer12+actions 仅 classic (kt:622); 色样行/msg 保留 caller bodySmall
+        Column() {
+          Column() {
+            Text($r('app.string.group_color_confirm_title'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Column({ space: 8 }) {
+              Row() {
+                this.GroupColorSwatch(this.pendingGroupColorHex ?? '');
+                Text(hasCustomColorHex(this.pendingGroupColorHex ?? '')
+                  ? this.pendingGroupColorHex ?? ''
+                  : $r('app.string.color_group_auto'))
+                  .fontSize(SleepyTypography.bodySmall.fontSize)
+                  .lineHeight(SleepyTypography.bodySmall.lineHeight)
+                  .fontColor(colors(this.isDark).onSurfaceVariant)
+                  .margin({ left: 8 });
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center);
 
-        Row() {
-          this.GroupColorSwatch(this.pendingGroupColorHex ?? '');
-          Text((this.pendingGroupColorHex ?? '').length > 0
-            ? this.pendingGroupColorHex ?? ''
-            : $r('app.string.color_group_auto'))
-            .fontSize(13)
-            .fontColor(colors(this.isDark).onSurface)
-            .margin({ left: 8 });
-        }
-        .width('100%')
-        .padding({ left: 20, right: 20, bottom: 8 })
-        .alignItems(VerticalAlign.Center);
-
-        Text($r('app.string.group_color_confirm_msg'))
-          .fontSize(13)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .padding({ left: 20, right: 20, bottom: 16 });
-
-        Row() {
-          Button($r('app.string.cancel'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .backgroundColor('transparent')
-            .onClick((): void => { this.pendingGroupColorHex = null; });
-
-          Button($r('app.string.action_confirm'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onPrimary)
-            .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(16)
-            .margin({ left: 16 })
-            .onClick((): void => {
+              Text($r('app.string.group_color_confirm_msg'))
+                .fontSize(SleepyTypography.bodySmall.fontSize)
+                .lineHeight(SleepyTypography.bodySmall.lineHeight)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%');
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.action_confirm')),
+            onConfirm: (): void => {
               this.draftGroupColorHex = this.pendingGroupColorHex;
               this.pendingGroupColorHex = null;
-            });
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.pendingGroupColorHex = null; },
+            isDark: this.isDark
+          })
+            .width('100%');
         }
-        .width('100%')
-        .justifyContent(FlexAlign.End)
-        .padding({ left: 20, right: 20, bottom: 20 });
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24 (kt:605-629)
+          Text($r('app.string.group_color_confirm_title'))
+            .fontSize(SleepyTypography.headlineSmall.fontSize)
+            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: 16 });
+
+          // Android text = Column spacedBy8 { 色样行(bodySmall); msg(bodySmall);
+          // Spacer12; DialogActionButtons(action_confirm/cancel) }
+          Column({ space: 8 }) {
+            Row() {
+              this.GroupColorSwatch(this.pendingGroupColorHex ?? '');
+              Text(hasCustomColorHex(this.pendingGroupColorHex ?? '')
+                ? this.pendingGroupColorHex ?? ''
+                : $r('app.string.color_group_auto'))
+                .fontSize(SleepyTypography.bodySmall.fontSize)
+                .lineHeight(SleepyTypography.bodySmall.lineHeight)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .margin({ left: 8 });
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center);
+
+            Text($r('app.string.group_color_confirm_msg'))
+              .fontSize(SleepyTypography.bodySmall.fontSize)
+              .lineHeight(SleepyTypography.bodySmall.lineHeight)
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%');
+
+            Blank().height(12);
+            DialogActionButtons({
+              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.action_confirm')),
+              onConfirm: (): void => {
+                this.draftGroupColorHex = this.pendingGroupColorHex;
+                this.pendingGroupColorHex = null;
+              },
+              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              onDismiss: (): void => { this.pendingGroupColorHex = null; },
+              isDark: this.isDark
+            })
+          }
+          .width('100%');
+        }
+        .padding(24)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(SleepyShapes.extraLarge)
+        .width('84%')
+        .hitTestBehavior(HitTestMode.Transparent);
       }
-      .backgroundColor(colors(this.isDark).surface)
-      .borderRadius(20)
-      .width('84%')
-      .hitTestBehavior(HitTestMode.Block);
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#66000000')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .justifyContent(FlexAlign.Center)
     .onClick(() => { this.pendingGroupColorHex = null; });
-  }
-}
-
-// ═══════════════════════════════════════════════════════
-//  INT RANGE SLIDER — ArkUI currently exposes a single-thumb Slider.
-//  This Canvas implementation keeps two integer thumbs on one track, matching
-//  Android IntRangeSlider's non-crossing start/end behavior.
-// ═══════════════════════════════════════════════════════
-function sliderGhostColor(color: string, alpha: string): string {
-  const normalized: string = color.toUpperCase();
-  if (normalized.length === 9 && normalized.startsWith('#')) {
-    return '#' + alpha + normalized.slice(3);
-  }
-  if (normalized.length === 7 && normalized.startsWith('#')) {
-    return '#' + alpha + normalized.slice(1);
-  }
-  return color;
-}
-
-@Component
-struct IntRangeSlider {
-  @Prop summary: string = '';
-  @Prop @Watch('syncValues') minValue: number = 1;
-  @Prop @Watch('syncValues') maxValue: number = 30;
-  @Prop @Watch('syncValues') startValue: number = 1;
-  @Prop @Watch('syncValues') endValue: number = 1;
-  /** Android initialStart/initialEnd; zero means a new card with no baseline. */
-  @Prop @Watch('syncValues') initialStart: number = 0;
-  @Prop @Watch('syncValues') initialEnd: number = 0;
-  @Prop isDark: boolean = false;
-  @State internalStart: number = 1;
-  @State internalEnd: number = 1;
-  @State trackWidth: number = 0;
-  @State draggingThumb: number = 0;
-  private canvasContext: CanvasRenderingContext2D = new CanvasRenderingContext2D();
-  onValueChange?: (start: number, end: number) => void;
-
-  aboutToAppear(): void {
-    this.syncValues();
-  }
-
-  private syncValues(): void {
-    const min: number = Math.min(this.minValue, this.maxValue);
-    const max: number = Math.max(this.minValue, this.maxValue);
-    const shownStart: number = Math.max(min, Math.min(this.startValue, max));
-    const shownEnd: number = Math.max(shownStart, Math.min(this.endValue, max));
-    this.internalStart = shownStart;
-    this.internalEnd = shownEnd;
-    this.draw();
-  }
-
-  private trackLeft(): number {
-    return 18;
-  }
-
-  private trackRight(): number {
-    return Math.max(this.trackLeft(), this.trackWidth - 18);
-  }
-
-  private valueToX(value: number): number {
-    const min: number = this.minValue;
-    const max: number = this.maxValue;
-    if (max <= min) {
-      return this.trackLeft();
-    }
-    const fraction: number = (value - min) / (max - min);
-    return this.trackLeft() + Math.max(0, Math.min(1, fraction))
-      * (this.trackRight() - this.trackLeft());
-  }
-
-  private xToValue(x: number): number {
-    const left: number = this.trackLeft();
-    const right: number = this.trackRight();
-    if (right <= left || this.maxValue <= this.minValue) {
-      return this.minValue;
-    }
-    const fraction: number = Math.max(0, Math.min(1, (x - left) / (right - left)));
-    return Math.round(this.minValue + fraction * (this.maxValue - this.minValue));
-  }
-
-  private emitValues(start: number, end: number): void {
-    const boundedStart: number = Math.max(this.minValue, Math.min(Math.round(start), this.maxValue));
-    const boundedEnd: number = Math.max(
-      boundedStart,
-      Math.min(Math.round(end), this.maxValue)
-    );
-    this.internalStart = boundedStart;
-    this.internalEnd = boundedEnd;
-    if (this.onValueChange !== undefined) {
-      this.onValueChange(boundedStart, boundedEnd);
-    }
-    this.draw();
-  }
-
-  private handleTouch(event: TouchEvent): void {
-    if (event.touches.length === 0) {
-      return;
-    }
-    const touch = event.touches[0];
-    const touchValue: number = this.xToValue(touch.x);
-    if (event.type === TouchType.Down) {
-      const startDistance: number = Math.abs(touch.x - this.valueToX(this.internalStart));
-      const endDistance: number = Math.abs(touch.x - this.valueToX(this.internalEnd));
-      this.draggingThumb = startDistance <= endDistance ? 1 : 2;
-      this.updateFromTouch(touchValue);
-    } else if (event.type === TouchType.Move) {
-      this.updateFromTouch(touchValue);
-    } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-      this.updateFromTouch(touchValue);
-      this.draggingThumb = 0;
-    }
-  }
-
-  private updateFromTouch(value: number): void {
-    if (this.draggingThumb === 1) {
-      this.emitValues(Math.min(value, this.internalEnd), this.internalEnd);
-    } else if (this.draggingThumb === 2) {
-      this.emitValues(this.internalStart, Math.max(value, this.internalStart));
-    }
-  }
-
-  private draw(): void {
-    const width: number = this.canvasContext.width;
-    const height: number = this.canvasContext.height;
-    if (width <= 0 || height <= 0) {
-      return;
-    }
-    const min: number = Math.min(this.minValue, this.maxValue);
-    const max: number = Math.max(this.minValue, this.maxValue);
-    const y: number = height / 2;
-    const startX: number = this.valueToX(this.internalStart);
-    const endX: number = this.valueToX(this.internalEnd);
-    const palette: WakeUpColorScheme = colors(this.isDark);
-    this.canvasContext.clearRect(0, 0, width, height);
-    this.canvasContext.lineCap = 'round';
-    this.canvasContext.lineWidth = 6;
-    this.canvasContext.strokeStyle = palette.surfaceContainerHighest;
-    this.canvasContext.beginPath();
-    this.canvasContext.moveTo(this.trackLeft(), y);
-    this.canvasContext.lineTo(this.trackRight(), y);
-    this.canvasContext.stroke();
-    this.canvasContext.strokeStyle = palette.primary;
-    this.canvasContext.beginPath();
-    this.canvasContext.moveTo(startX, y);
-    this.canvasContext.lineTo(endX, y);
-    this.canvasContext.stroke();
-    this.canvasContext.fillStyle = palette.primary;
-    this.canvasContext.beginPath();
-    this.canvasContext.arc(startX, y, 9, 0, Math.PI * 2);
-    this.canvasContext.fill();
-    this.canvasContext.beginPath();
-    this.canvasContext.arc(endX, y, 9, 0, Math.PI * 2);
-    this.canvasContext.fill();
-
-    // Android IntRangeSlider's original-value ghost: clamp with the same
-    // display rules, then hide it when the current range returns to baseline.
-    if (this.initialStart > 0 && this.initialEnd > 0) {
-      const ghostStart: number = Math.max(min, Math.min(this.initialStart, max));
-      const ghostEnd: number = Math.max(ghostStart, Math.min(this.initialEnd, max));
-      if (ghostStart !== this.internalStart || ghostEnd !== this.internalEnd) {
-        const ghostStartX: number = this.valueToX(ghostStart);
-        const ghostEndX: number = this.valueToX(ghostEnd);
-        this.canvasContext.strokeStyle = sliderGhostColor(palette.primary, '40');
-        this.canvasContext.lineWidth = 6;
-        if (Math.abs(ghostEndX - ghostStartX) >= 1) {
-          this.canvasContext.beginPath();
-          this.canvasContext.moveTo(ghostStartX, y);
-          this.canvasContext.lineTo(ghostEndX, y);
-          this.canvasContext.stroke();
-        }
-        this.canvasContext.fillStyle = sliderGhostColor(palette.primary, '66');
-        this.canvasContext.beginPath();
-        this.canvasContext.arc(ghostStartX, y, 9, 0, Math.PI * 2);
-        this.canvasContext.fill();
-        this.canvasContext.beginPath();
-        this.canvasContext.arc(ghostEndX, y, 9, 0, Math.PI * 2);
-        this.canvasContext.fill();
-      }
-    }
-  }
-
-  build() {
-    Column() {
-      Text(this.summary)
-        .fontSize(13)
-        .fontColor(colors(this.isDark).onSurface)
-        .width('100%')
-        .margin({ bottom: 2 });
-      Row() {
-        Text(String(this.internalStart))
-          .fontSize(11)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .width(28);
-        Canvas(this.canvasContext)
-          .layoutWeight(1)
-          .height(44)
-          .accessibilityDescription(this.summary)
-          .onAreaChange((_oldArea: Area, newArea: Area): void => {
-            this.trackWidth = Number(newArea.width);
-            this.draw();
-          })
-          .onReady((): void => {
-            this.trackWidth = Number(this.canvasContext.width);
-            this.draw();
-          })
-          .onTouch((event: TouchEvent): void => {
-            this.handleTouch(event);
-          });
-        Text(String(this.internalEnd))
-          .fontSize(11)
-          .fontColor(colors(this.isDark).onSurfaceVariant)
-          .width(28)
-          .textAlign(TextAlign.End);
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center);
-    }
-    .width('100%');
-  }
-}
-
-// ═══════════════════════════════════════════════════════
-//  NUMBER STEPPER — 可复用数字步进器
-//  等价 Kotlin NumberField 中的 ↑↓ 操作 (line 930)
-// ═══════════════════════════════════════════════════════
-@Component
-struct NumberStepper {
-  @Prop label: string = '';
-  @Prop min: number = 1;
-  @Prop max: number = 30;
-  @Prop value: number = 1;
-  @Prop isDark: boolean = false;
-  onValueChange?: (v: number) => void;
-
-  build() {
-    Row() {
-      Text(this.label)
-        .fontSize(12)
-        .fontColor(colors(this.isDark).onSurfaceVariant)
-        .margin({ right: 6 });
-
-      Text(`${this.value}`)
-        .fontSize(15)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(colors(this.isDark).onSurface);
-
-      Column() {
-        Image($r('app.media.ic_chevron_up'))
-          .width(14)
-          .height(14)
-          .fillColor(colors(this.isDark).onSurfaceVariant)
-          .onClick(() => {
-            if (this.value < this.max) {
-              const nextValue: number = this.value + 1;
-              if (this.onValueChange) {
-                this.onValueChange(nextValue);
-              }
-            }
-          });
-
-        Image($r('app.media.ic_chevron_down'))
-          .width(14)
-          .height(14)
-          .fillColor(colors(this.isDark).onSurfaceVariant)
-          .margin({ top: 2 })
-          .onClick(() => {
-            if (this.value > this.min) {
-              const nextValue: number = this.value - 1;
-              if (this.onValueChange) {
-                this.onValueChange(nextValue);
-              }
-            }
-          });
-      }
-      .margin({ left: 6 });
-    }
-    .height(44)
-    .padding({ left: 12, right: 12 })
-    .borderRadius(18)
-    .backgroundColor(colors(this.isDark).surfaceContainerLowest)
-    .border({
-      width: 1,
-      color: colors(this.isDark).outlineVariant,
-      style: BorderStyle.Solid
-    });
   }
 }

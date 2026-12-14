@@ -107,6 +107,26 @@ export class AgendaSource {
   endTime: string | null = null;
 }
 
+/**
+ * "H:mm"/"HH:mm" 严格归一 — 对齐 Java LocalTime.parse(ISO_LOCAL_TIME):
+ * 时 0-23、分 0-59, 秒位不接受(本课表域无秒), 非法返回 null。
+ * Android buildDailyScheduleSummary/buildDailyAgenda 的 runCatching{LocalTime.parse}
+ * 失败即 null, 不是"原样透传字符串"。
+ */
+export function normalizeAgendaClock(raw: string): string | null {
+  const text: string = raw.trim();
+  const m: RegExpExecArray | null = new RegExp('^(\\d{1,2}):(\\d{2})$').exec(text);
+  if (m === null) {
+    return null;
+  }
+  const h: number = Number(m[1]);
+  const min: number = Number(m[2]);
+  if (h > 23 || min > 59) {
+    return null;
+  }
+  return `${String(h).padStart(2, '0')}:${m[2]}`;
+}
+
 /** 一条议程项 — 对齐 Android DailyAgendaItem */
 export class AgendaItem {
   sources: AgendaSource[] = [];
@@ -266,15 +286,20 @@ struct DailyAgendaPage {
   @State invalidDate: boolean = false;
 
   private repo: ScheduleRepository | null = null;
+  /** Android repeatOnLifecycle(STARTED) { reload.collectLatest { refresh() } } —
+   * 每次回前台(STARTED)都重新拉一遍; 首拉在 aboutToAppear, 回前台走 onPageShow */
+  private firstShowConsumed: boolean = false;
 
   async aboutToAppear(): Promise<void> {
+    // 路由参数/context 必须在首个 await 前同步捕获 (await 后 UI context 可能失效, 100001)
+    const pageContext: Context = getContext(this);
+    const params: Record<string, Object> = router.getParams() as Record<string, Object>;
     try {
-      await AppPrefs.init(getContext(this));
+      await AppPrefs.init(pageContext);
       this.isDark = AppPrefs.isDarkMode();
       SleepyThemeContext.fromPrefs(this.isDark, AppPrefs.getThemeKey());
 
       // 解析路由参数; 非法 → 退出页面(Android 是 finish())
-      const params: Record<string, Object> = router.getParams() as Record<string, Object>;
       const raw: string = params ? (params[AGENDA_EXTRA_DATE] as string) : '';
       const parsed: Date | null = parseAgendaDate(raw);
       if (parsed === null) {
@@ -285,13 +310,22 @@ struct DailyAgendaPage {
       }
       this.agendaDate = parsed;
 
-      const db: SleepyDatabase = await SleepyDatabase.init(getContext(this));
+      const db: SleepyDatabase = await SleepyDatabase.init(pageContext);
       this.repo = new ScheduleRepository(db);
       await this.refresh();
+      this.firstShowConsumed = true;
     } catch (e) {
       console.error('DailyAgendaPage: load failed', e);
       this.failed = true;
     }
+  }
+
+  /** 回前台重读 — Android STARTED 生命周期每次进入都 collectLatest 触发 refresh */
+  onPageShow(): void {
+    if (!this.firstShowConsumed || this.invalidDate || this.repo === null) {
+      return;
+    }
+    this.refresh();
   }
 
   /** 重新加载 — 对齐 Android reload counter 触发的 refresh() */
@@ -371,19 +405,23 @@ struct DailyAgendaPage {
         source.course = course;
         let start: string | null = null;
         let end: string | null = null;
-        if (course.ownTime) {
-          if (course.startTime.trim() !== '') {
-            start = course.startTime.trim();
-          }
-          if (course.endTime.trim() !== '') {
-            end = course.endTime.trim();
-          }
+        // Android buildDailyScheduleSummary: customTime = startTime.takeIf { ownTime && isNotBlank };
+        // customTime 非空但解析失败 → start=null(不回退节次表); 仅 customTime 为空才查节次
+        const customTime: string = course.ownTime ? course.startTime.trim() : '';
+        if (customTime !== '') {
+          start = normalizeAgendaClock(customTime);
         } else {
           const startNode: NodeTime | undefined = nodeTimes.get(course.startNode);
-          start = startNode ? startNode.start : null;
+          start = startNode ? normalizeAgendaClock(startNode.start) : null;
+        }
+        // Android buildDailyAgenda end: ownTime → LocalTime.parse(endTime) 可失败;
+        // 否则按 endNode 查节次表(注意 Android 不要求 ownTime, 只看 endTime 解析)
+        if (course.ownTime) {
+          end = normalizeAgendaClock(course.endTime);
+        } else {
           const endNode: number = course.startNode + course.step - 1;
           const endHit: NodeTime | undefined = nodes.find((n: NodeTime): boolean => n.node === endNode);
-          end = endHit ? endHit.end : null;
+          end = endHit ? normalizeAgendaClock(endHit.end) : null;
         }
         source.startTime = start;
         source.endTime = end;
@@ -465,7 +503,7 @@ struct DailyAgendaPage {
               .fontSize(16)
               .fontColor(colors(this.isDark).onSurface)
               .width('100%');
-            Text($r('app.string.pg_retry'))
+            Text($r('app.string.holiday_data_retry'))
               .fontSize(14)
               .fontWeight(FontWeight.Medium)
               .fontColor(colors(this.isDark).primary)
@@ -482,7 +520,7 @@ struct DailyAgendaPage {
               .fontColor(colors(this.isDark).onSurface)
               .width('100%');
           } else {
-            Text($r('app.string.agenda_count', this.agenda.items.length, this.agenda.tableCount))
+            Text(getContext(this).resourceManager.getStringSync($r('app.string.agenda_count').id, this.agenda.items.length, this.agenda.tableCount))
               .fontSize(16)
               .fontColor(colors(this.isDark).onSurface)
               .width('100%');
@@ -496,6 +534,7 @@ struct DailyAgendaPage {
         .width('100%')
         .padding({ left: 16, right: 16 });
       }
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
       .width('100%')
       .layoutWeight(1)

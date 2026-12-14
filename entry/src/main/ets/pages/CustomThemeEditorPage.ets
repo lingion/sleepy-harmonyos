@@ -23,11 +23,20 @@
 import { router, promptAction } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
 import { AppPrefs, KEY_THEME } from '../utils/AppPrefs';
-import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes, SleepyTypography } from '../theme/Theme';
 import { WakeUpColorScheme } from '../theme/ColorScheme';
 import { KEY_DEFAULT } from '../theme/ThemePresets';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+import { DialogActionButtons } from '../components/DialogActionButtons';
+import { SettingsSectionTitle, SettingsGroupedList, SettingsListRow, SettingsLayout } from '../components/SettingsLayout';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
+import {
+  dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+  dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
+  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
+} from '../components/GlassDialogShell';
 import {
   CustomTheme,
   CUSTOM_KEY_PREFIX,
@@ -64,14 +73,18 @@ const HEADER_GAP: number = 8;
 const DESCRIPTION_GAP: number = 4;
 const PAGE_INSET: number = 16;
 const CARD_INSET: number = 16;
-const BUTTON_CTA_HEIGHT: number = 56;
-const BUTTON_REGULAR_HEIGHT: number = 48;
 
 @Entry
 @Component
 struct CustomThemeEditorPage {
+  /** Android LocalSettingsRowsAlreadyInset 根默认 false (SettingsLayout.kt:59),
+   * SettingsGroupedContent @Provide true — SettingsFooter/SettingsPreferenceEntry 消费 */
+  @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
+  /** Android LocalMaterialOptionRowInset 根默认 0.dp (SettingsLayout.kt:61) */
+  @Provide({allowOverride: 'settingsMaterialOptionRowInset'}) materialOptionRowInset: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageLink(STORAGE_KEY_THEME) currentThemeKey: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   // ── 草稿: 所有改动只动这里, 保存才落盘 ──
   @State draftId: string = '';
@@ -81,6 +94,10 @@ struct CustomThemeEditorPage {
   @State draftTertiary: string = DEFAULT_TERTIARY;
   @State draftSurfaceHue: number = DEFAULT_SURFACE_HUE;
   @State draftSurfaceChroma: number = DEFAULT_SURFACE_CHROMA;
+  /** Android draft.createdAt = remember(editing) 时刻固定 (kt:106-118), 保存不得重置既有创建时间 */
+  @State draftCreatedAt: number = 0;
+  /** 命名字段聚焦 — Material 浮动标签 + fieldColors focusedLabelColor=primary */
+  @State private nameFocused: boolean = false;
 
   // ── 是否编辑既有主题(决定是否显示删除区)──
   @State isEditing: boolean = false;
@@ -91,6 +108,8 @@ struct CustomThemeEditorPage {
   @State pickerHue: number = 0;
   @State pickerSaturation: number = 0;
   @State pickerValue: number = 0;
+  /** Android hueBaseline = 打开取色弹窗时刻的色相 — 幽灵基线 */
+  @State pickerHueBaseline: number = 0;
 
   @State showDeleteConfirm: boolean = false;
   @State manualExpanded: boolean = false;
@@ -123,6 +142,7 @@ struct CustomThemeEditorPage {
           this.draftTertiary = editing.tertiary;
           this.draftSurfaceHue = editing.surfaceHue;
           this.draftSurfaceChroma = editing.surfaceChroma;
+          this.draftCreatedAt = editing.createdAt;
           return;
         }
       }
@@ -131,12 +151,13 @@ struct CustomThemeEditorPage {
       const count: number = loadCustomThemes(getContext(this)).length;
       this.isEditing = false;
       this.draftId = '';
-      this.draftName = getContext(this).resourceManager.getStringSync($r('app.string.theme_custom_default_name', nextNumber > 0 ? nextNumber : count + 1));
+      this.draftName = getContext(this).resourceManager.getStringSync($r('app.string.theme_custom_default_name').id, nextNumber > 0 ? nextNumber : count + 1);
       this.draftPrimary = DEFAULT_PRIMARY;
       this.draftSecondary = DEFAULT_SECONDARY;
       this.draftTertiary = DEFAULT_TERTIARY;
       this.draftSurfaceHue = DEFAULT_SURFACE_HUE;
       this.draftSurfaceChroma = DEFAULT_SURFACE_CHROMA;
+      this.draftCreatedAt = Math.floor(Date.now() / 1000);
     } catch (e) {
       console.error('CustomThemeEditorPage: aboutToAppear failed', e);
     }
@@ -165,7 +186,7 @@ struct CustomThemeEditorPage {
       tertiary: this.draftTertiary,
       surfaceHue: this.draftSurfaceHue,
       surfaceChroma: this.draftSurfaceChroma,
-      createdAt: Math.floor(Date.now() / 1000)
+      createdAt: this.draftCreatedAt
     };
   }
 
@@ -184,6 +205,7 @@ struct CustomThemeEditorPage {
     this.pickerHue = hsv[0];
     this.pickerSaturation = hsv[1];
     this.pickerValue = hsv[2];
+    this.pickerHueBaseline = hsv[0];
     this.pickingRole = role;
   }
 
@@ -245,7 +267,13 @@ struct CustomThemeEditorPage {
   private async saveTheme(): Promise<void> {
     try {
       const draft: CustomTheme = this.currentDraft();
-      const id: string = draft.id.length > 0 ? draft.id : util.generateRandomUUID();
+      // Android kt:283 draft.id.ifBlank { UUID.randomUUID() } — Previewer 的
+      // generateRandomUUID 是 mock 返回空串, 空 id 会被 parseCustomThemes 丢弃,
+      // 故空串时回落时间戳+随机数 id (真机 UUID 正常, 语义不变)。
+      let id: string = draft.id.length > 0 ? draft.id : util.generateRandomUUID();
+      if (id.trim().length === 0) {
+        id = `t${Date.now()}_${Math.floor(Math.random() * 1000000)}`;
+      }
       const saved: CustomTheme = {
         id: id,
         name: draft.name,
@@ -261,7 +289,7 @@ struct CustomThemeEditorPage {
       AppPrefs.setThemeKey(`${CUSTOM_KEY_PREFIX}${id}`);
       SleepyThemeContext.fromPrefs(this.isDark, `${CUSTOM_KEY_PREFIX}${id}`);
       await WidgetUpdater.refreshAll();
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_saved')) });
+      // Android onSaved (AppearanceScreen.kt:385-396): 落盘+应用+刷组件+关编辑器, 无 toast
       router.back();
     } catch (e) {
       console.error('CustomThemeEditorPage: save failed', e);
@@ -279,13 +307,14 @@ struct CustomThemeEditorPage {
       }
       deleteCustomTheme(getContext(this), id);
       // 删除的正是当前应用主题 → 写回 default(与 unknown-key 回落语义一致)
-      if (this.appThemeKey === `${CUSTOM_KEY_PREFIX}${id}`) {
+      // Android onDeleted (AppearanceScreen.kt:397-407): refreshWidgets 只在命中当前主题时调用
+      const hitCurrent: boolean = this.appThemeKey === `${CUSTOM_KEY_PREFIX}${id}`;
+      if (hitCurrent) {
         AppPrefs.setThemeKey(KEY_DEFAULT);
         SleepyThemeContext.fromPrefs(this.isDark, KEY_DEFAULT);
+        await WidgetUpdater.refreshAll();
       }
-      await WidgetUpdater.refreshAll();
       this.showDeleteConfirm = false;
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_deleted')) });
       router.back();
     } catch (e) {
       console.error('CustomThemeEditorPage: delete failed', e);
@@ -323,21 +352,71 @@ struct CustomThemeEditorPage {
   PageBody() {
     Scroll(this.scroller) {
           Column({ space: CARD_GAP }) {
-            // ── 命名 ──
-            TextInput({ text: this.draftName, placeholder: $r('app.string.theme_custom_name_label') })
-              .width('100%')
-              .fontSize(15)
-              .fontColor(colors(this.isDark).onSurface)
-              .placeholderColor(colors(this.isDark).onSurfaceVariant)
-              .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-              .borderRadius(12)
-              .padding(16)
-              .onChange((value: string) => { this.draftName = value; });
+            // ── 命名 (kt:158-167: 裸 TextField + fieldColors, 浮动标签在字段内, 无外层卡) ──
+            Column() {
+              if (this.nameFocused || this.draftName !== '') {
+                Text($r('app.string.theme_custom_name_label'))
+                  .fontSize(12)
+                  .fontColor(this.nameFocused ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
+                  .width('100%');
+              }
+              TextInput({
+                text: this.draftName,
+                placeholder: (this.nameFocused || this.draftName !== '') ? '' : $r('app.string.theme_custom_name_label')
+              })
+                .width('100%')
+                .fontSize(SleepyTypography.bodyLarge.fontSize)
+                .fontColor(colors(this.isDark).onSurface)
+                .placeholderColor(colors(this.isDark).onSurfaceVariant)
+                .backgroundColor(Color.Transparent)
+                .padding({ left: 0, right: 0, top: (this.nameFocused || this.draftName !== '') ? 0 : 8, bottom: (this.nameFocused || this.draftName !== '') ? 0 : 8 })
+                .onEditChanged((isEditing: boolean) => { this.nameFocused = isEditing; })
+                .onChange((value: string) => { this.draftName = value; });
+            }
+            .width('100%')
+            .constraintSize({ minHeight: 56 })
+            .justifyContent(FlexAlign.Center)
+            .alignItems(HorizontalAlign.Start)
+            .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+            .borderRadius(SleepyShapes.medium)
+            .backgroundColor(colors(this.isDark).surfaceContainerHighest);
 
-            // ── 实时预览: 迷你课表样例(顶栏条 + 胶囊 + 卡片)用草稿派生 scheme 渲染 ──
-            this.DraftPreview();
+            // ── 实时预览分区 (kt:170-172 settingsSection(theme_editor_preview)):
+            //    SettingsSection top = sectionGap - cardGap = 12 (父列已供 cardGap),
+            //    标题 SettingsSectionTitle(h16 + bottom8) + DraftPreview ──
+            Column() {
+              SettingsSectionTitle({ title: $r('app.string.theme_editor_preview') })
+              this.DraftPreview();
+            }
+            .width('100%')
+            .margin({ top: SECTION_GAP - CARD_GAP });
 
             // ── 三动作区 ──
+            if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+              // ── Glasmio (kt:172-232): Column(cardGap){ GroupedList{3 ActionEntry} + AccordionContent{ GroupedList{4 RoleRow} } } ──
+              Column({ space: CARD_GAP }) {
+                SettingsGroupedList() {
+                  this.GlassActionEntry($r('app.media.ic_palette'), $r('app.string.theme_editor_from_seed'),
+                    $r('app.string.theme_editor_from_seed_desc'), false, false, (): void => { this.openPicker(ROLE_SEED_PRIMARY); });
+                  this.GlassActionEntry($r('app.media.ic_auto_awesome'), $r('app.string.theme_editor_random'),
+                    $r('app.string.theme_editor_random_desc'), false, true, (): void => { this.randomizeDraft(); });
+                  this.GlassActionEntry($r('app.media.ic_tune'), $r('app.string.theme_editor_manual'),
+                    $r('app.string.theme_editor_manual_desc'), true, true, (): void => { this.manualExpanded = !this.manualExpanded; });
+                }
+                if (this.manualExpanded) {
+                  SettingsGroupedList() {
+                    this.GlassRoleRow($r('app.string.theme_role_primary'), $r('app.string.theme_role_primary_desc'),
+                      this.draftPrimary, false, (): void => { this.openPicker(ROLE_PRIMARY); });
+                    this.GlassRoleRow($r('app.string.theme_role_secondary'), $r('app.string.theme_role_secondary_desc'),
+                      this.draftSecondary, true, (): void => { this.openPicker(ROLE_SECONDARY); });
+                    this.GlassRoleRow($r('app.string.theme_role_tertiary'), $r('app.string.theme_role_tertiary_desc'),
+                      this.draftTertiary, true, (): void => { this.openPicker(ROLE_TERTIARY); });
+                    this.GlassRoleRow($r('app.string.theme_role_surface'), $r('app.string.theme_role_surface_desc'),
+                      surfacePreviewHex(this.draftSurfaceHue, this.draftSurfaceChroma), true, (): void => { this.openPicker(ROLE_SURFACE); });
+                  }
+                }
+              }
+            } else {
             Column({ space: CARD_GAP }) {
               this.ActionEntry($r('app.media.ic_palette'), $r('app.string.theme_editor_from_seed'),
                 $r('app.string.theme_editor_from_seed_desc'), false, () => { this.openPicker(ROLE_SEED_PRIMARY); });
@@ -346,9 +425,35 @@ struct CustomThemeEditorPage {
                 $r('app.string.theme_editor_random_desc'), false, () => { this.randomizeDraft(); });
 
               Column() {
-                this.ActionEntry($r('app.media.ic_tune'), $r('app.string.theme_editor_manual'),
-                  $r('app.string.theme_editor_manual_desc'), this.manualExpanded,
-                  () => { this.manualExpanded = !this.manualExpanded; });
+                // 手选入口 = AccordionHeader (kt:249-256 expanded 非 null → Surface 不整卡可点,
+                // 标题行 h16 v8 min48 + ExpandMore 24 旋转; 图标 24 盒 40 + gap12 同 ActionEntry)
+                Column() {
+                  Row({ space: 8 }) {
+                    Row() {
+                      Row() {
+                        Image($r('app.media.ic_tune')).width(24).height(24).fillColor(colors(this.isDark).primary);
+                      }.width(40).height(40).justifyContent(FlexAlign.Center);
+                      Column({ space: DESCRIPTION_GAP }) {
+                        Text($r('app.string.theme_editor_manual')).fontSize(14).lineHeight(20).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+                        Text($r('app.string.theme_editor_manual_desc')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                      }.layoutWeight(1).margin({ left: 12 }).alignItems(HorizontalAlign.Start);
+                    }.layoutWeight(1)
+                    Stack() {
+                      Image($r('app.media.ic_expand_more'))
+                        .width(24).height(24)
+                        .fillColor(colors(this.isDark).onSurfaceVariant)
+                        .rotate({ angle: this.manualExpanded ? 180 : 0 });
+                    }.width(48).height(48)
+                  }
+                  .width('100%')
+                  .constraintSize({ minHeight: 48 })
+                  .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+                  .alignItems(VerticalAlign.Center)
+                  .onClick(() => { this.manualExpanded = !this.manualExpanded; });
+                }
+                .width('100%')
+                .borderRadius(SleepyShapes.large)
+                .backgroundColor(colors(this.isDark).surfaceContainer);
 
                 // AccordionContent(expanded = manualExpanded)
                 if (this.manualExpanded) {
@@ -366,40 +471,46 @@ struct CustomThemeEditorPage {
                 }
               }
             }
+            }
 
-            // ── 底部动作: 保存 ──
+            // ── 底部动作: 保存 (kt:283-297 SleepyGlassActionButton → Material Button 默认
+            //    MinHeight 40 + ContentPadding h24 v8; Text titleMedium 16 Normal; large 16) ──
             Button($r('app.string.save'))
               .width('100%')
-              .height(BUTTON_CTA_HEIGHT)
-              .fontSize(16)
-              .fontWeight(FontWeight.Medium)
+              .constraintSize({ minHeight: 40 })
+              .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+              .fontSize(SleepyTypography.titleMedium.fontSize)
               .fontColor(colors(this.isDark).onPrimary)
               .backgroundColor(colors(this.isDark).primary)
-              .borderRadius(16)
+              .borderRadius(SleepyShapes.large)
               .onClick(() => { this.saveTheme(); });
 
-            // ── 删除区(仅微调既有主题时; errorContainer 整宽色块, 禁描边) ──
+            // ── 删除区(仅微调既有主题时; kt:300-318 SleepyGlassActionButton errorContainer/
+            //    onErrorContainer, Icon 18 + gap8 + labelLarge 14, MinHeight 40, large 16) ──
             if (this.isEditing) {
               Button() {
                 Row({ space: 8 }) {
                   Image($r('app.media.ic_delete'))
                     .width(18).height(18).fillColor(colors(this.isDark).onErrorContainer);
                   Text($r('app.string.delete'))
-                    .fontSize(14).fontColor(colors(this.isDark).onErrorContainer);
+                    .fontSize(SleepyTypography.labelLarge.fontSize)
+                    .lineHeight(SleepyTypography.labelLarge.lineHeight)
+                    .fontColor(colors(this.isDark).onErrorContainer);
                 }
                 .justifyContent(FlexAlign.Center);
               }
               .width('100%')
-              .height(BUTTON_REGULAR_HEIGHT)
+              .constraintSize({ minHeight: 40 })
+              .padding({ left: 24, right: 24, top: 8, bottom: 8 })
               .backgroundColor(colors(this.isDark).errorContainer)
-              .borderRadius(16)
-              .margin({ top: CARD_GAP })
+              .borderRadius(SleepyShapes.large)
               .onClick(() => { this.showDeleteConfirm = true; });
             }
           }
           .width('100%')
-          .padding({ left: PAGE_INSET, right: PAGE_INSET, bottom: 32 });
+          .padding({ left: PAGE_INSET, right: PAGE_INSET, top: PAGE_INSET, bottom: PAGE_INSET });
         }
+    .align(Alignment.TopStart)
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)
@@ -420,20 +531,77 @@ struct CustomThemeEditorPage {
 
       Column({ space: DESCRIPTION_GAP }) {
         Text(title).fontSize(14).lineHeight(20).fontWeight(600).fontColor(colors(this.isDark).onSurface);
-        Text(desc).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+        Text(desc).fontSize(12).lineHeight(16).fontColor(colors(this.isDark).onSurfaceVariant);
       }.layoutWeight(1).margin({ left: 12 }).alignItems(HorizontalAlign.Start);
-
-      if (expanded) {
-        Image($r('app.media.ic_chevron_up')).width(16).height(16).fillColor(colors(this.isDark).outlineVariant);
-      } else {
-        Image($r('app.media.ic_chevron_down')).width(16).height(16).fillColor(colors(this.isDark).outlineVariant);
-      }
     }
     .width('100%')
     .padding(CARD_INSET)
-    .borderRadius(16)
+    .borderRadius(SleepyShapes.large)
     .backgroundColor(colors(this.isDark).surfaceContainer)
     .onClick(onClick);
+  }
+
+  /**
+   * Glasmio 动作行 — kt:412-440 ActionEntry Glasmio 分支:
+   * SettingsListRow(title, subtitle=desc, leading=Icon22 primary,
+   *   trailing = expanded!=null ? SfIcon chevron.up/down 17 tertiaryContent : null,
+   *   onClick, showDisclosure = expanded==null, showTopSeparator)
+   * hasExpanded: manual 行传 true → chevron 行尾 + 无箭头; seed/random false → 默认箭头。
+   */
+  @Builder
+  GlassActionEntry(icon: Resource, title: Resource, desc: Resource,
+    hasExpanded: boolean, showTopSeparator: boolean, onClick: () => void) {
+    SettingsListRow({
+      title: title,
+      subtitle: desc,
+      showTopSeparator: showTopSeparator,
+      hasOnClick: true,
+      onActivated: onClick,
+      showDisclosure: hasExpanded ? 0 : -1,
+      trailing: (): void => { this.ManualGlassChevron(); },
+      hasTrailing: hasExpanded,
+      leading: (): void => { this.GlassActionLeading(icon); },
+      hasLeading: true
+    });
+  }
+
+  @Builder
+  GlassActionLeading(icon: Resource) {
+    Image(icon).width(22).height(22).fillColor(colors(this.isDark).primary);
+  }
+
+  @Builder
+  ManualGlassChevron() {
+    Image(this.manualExpanded ? $r('app.media.ic_chevron_up') : $r('app.media.ic_chevron_down'))
+      .width(17).height(17)
+      .fillColor(SettingsLayout.tertiaryContentColor(this.isDark));
+  }
+
+  /**
+   * Glasmio 角色行 — kt:470-485 RoleRow Glasmio 分支:
+   * SettingsListRow(title, subtitle=desc, trailing=Box32 CircleShape swatch,
+   *   onClick, showTopSeparator, showDisclosure=false)
+   */
+  @Builder
+  GlassRoleRow(title: ResourceStr, desc: ResourceStr, swatchHex: string,
+    showTopSeparator: boolean, onClick: () => void) {
+    SettingsListRow({
+      title: title,
+      subtitle: desc,
+      showTopSeparator: showTopSeparator,
+      showDisclosure: 0,
+      hasOnClick: true,
+      onActivated: onClick,
+      trailing: (): void => { this.GlassRoleSwatch(swatchHex); },
+      hasTrailing: true
+    });
+  }
+
+  @Builder
+  GlassRoleSwatch(swatchHex: string) {
+    Row()
+      .width(32).height(32).borderRadius(16)
+      .backgroundColor(safeColor(swatchHex, colors(this.isDark).surfaceVariant));
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -444,7 +612,7 @@ struct CustomThemeEditorPage {
     Row() {
       Column({ space: DESCRIPTION_GAP }) {
         Text(title).fontSize(14).lineHeight(20).fontWeight(600).fontColor(colors(this.isDark).onSurface);
-        Text(desc).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+        Text(desc).fontSize(12).lineHeight(16).fontColor(colors(this.isDark).onSurfaceVariant);
       }.layoutWeight(1).alignItems(HorizontalAlign.Start);
 
       Row()
@@ -454,7 +622,7 @@ struct CustomThemeEditorPage {
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-    .borderRadius(12)
+    .borderRadius(SleepyShapes.medium)
     .backgroundColor(colors(this.isDark).surfaceContainer)
     .onClick(onClick);
   }
@@ -469,7 +637,7 @@ struct CustomThemeEditorPage {
       this.PreviewContent();
     }
     .width('100%')
-    .borderRadius(16)
+    .borderRadius(SleepyShapes.large)
     .clip(true)
     .backgroundColor(this.previewScheme().surface);
   }
@@ -488,18 +656,21 @@ struct CustomThemeEditorPage {
           .width(10).height(10).borderRadius(5)
           .backgroundColor(this.previewScheme().primary);
         Text($r('app.string.theme_editor_preview'))
-          .fontSize(14).fontWeight(FontWeight.Medium)
+          .fontSize(SleepyTypography.labelLarge.fontSize)
+          .lineHeight(SleepyTypography.labelLarge.lineHeight)
           .fontColor(this.previewScheme().onSurface)
           .margin({ left: 8 });
       }
       .width('100%')
       .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+      .alignItems(VerticalAlign.Center)
       .backgroundColor(this.previewScheme().surfaceContainer);
 
       Column({ space: 8 }) {
         // 当前周胶囊(primary 族)
-        Text($r('app.string.schedule_week_prefix', 8))
-          .fontSize(12)
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.schedule_week_prefix').id, 8))
+          .fontSize(SleepyTypography.labelMedium.fontSize)
+          .lineHeight(SleepyTypography.labelMedium.lineHeight)
           .fontColor(this.previewScheme().onPrimary)
           .padding({ left: 12, right: 12, top: 4, bottom: 4 })
           .borderRadius(50)
@@ -508,23 +679,26 @@ struct CustomThemeEditorPage {
         // 课程卡样例(secondaryContainer 底 + tertiary 节次 chip)
         Column() {
           Text($r('app.string.theme_editor_preview_card_title'))
-            .fontSize(14)
+            .fontSize(SleepyTypography.titleSmall.fontSize)
+            .lineHeight(SleepyTypography.titleSmall.lineHeight)
             .fontColor(this.previewScheme().onSecondaryContainer);
           Row({ space: 6 }) {
             Text('1-2')
-              .fontSize(11)
+              .fontSize(SleepyTypography.labelSmall.fontSize)
+              .lineHeight(SleepyTypography.labelSmall.lineHeight)
               .fontColor(this.previewScheme().onTertiary)
               .padding({ left: 8, right: 8, top: 1, bottom: 1 })
               .borderRadius(50)
               .backgroundColor(this.previewScheme().tertiary);
             Text($r('app.string.theme_editor_preview_card_room'))
-              .fontSize(12)
+              .fontSize(SleepyTypography.bodySmall.fontSize)
+              .lineHeight(SleepyTypography.bodySmall.lineHeight)
               .fontColor(this.previewScheme().onSecondaryContainer);
           }.margin({ top: 2 });
         }
         .width('100%')
         .padding(10)
-        .borderRadius(12)
+        .borderRadius(SleepyShapes.medium)
         .backgroundColor(this.previewScheme().secondaryContainer);
       }
       .padding(12);
@@ -538,64 +712,105 @@ struct CustomThemeEditorPage {
   @Builder
   ColorPickerDialog() {
     Column() {
-      Column() {
-        Text($r('app.string.course_field_color'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 20, right: 20, top: 20, bottom: 12 });
-
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 (ColorPickerDialog.kt:80-150): actions 在 confirm 槽 (kt:148),
+        // text 尾不再渲染 (kt:145 if(!nativeActions))
         Column() {
-          this.SVPanel();
-          this.HueSlider();
-
-          // 预览 + Hex
-          Row() {
-            Row()
-              .width(40).height(40).borderRadius(20)
-              .backgroundColor(hsvToHex(this.pickerHue, this.pickerSaturation, this.pickerValue))
-              .border({
-                width: 1,
-                color: colors(this.isDark).outlineVariant,
-                style: BorderStyle.Solid
-              });
-            Text(hsvToArgbHex(this.pickerHue, this.pickerSaturation, this.pickerValue))
-              .fontSize(14)
-              .fontColor(colors(this.isDark).onSurfaceVariant)
-              .margin({ left: 12 });
+          Column() {
+            Text($r('app.string.course_color'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Column({ space: 12 }) {
+              this.SVPanel();
+              this.HueSlider();
+              Row() {
+                Row()
+                  .width(40).height(40).borderRadius(20)
+                  .backgroundColor(hsvToHex(this.pickerHue, this.pickerSaturation, this.pickerValue));
+                Text(hsvToArgbHex(this.pickerHue, this.pickerSaturation, this.pickerValue))
+                  .fontSize(SleepyTypography.labelLarge.fontSize)
+                  .lineHeight(SleepyTypography.labelLarge.lineHeight)
+                  .fontColor(colors(this.isDark).onSurfaceVariant)
+                  .margin({ left: 12 });
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center);
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start);
           }
           .width('100%')
-          .margin({ top: 12 });
-
-          Row() {
-            Button($r('app.string.cancel'))
-              .fontSize(14)
-              .fontColor(colors(this.isDark).onSurfaceVariant)
-              .backgroundColor('transparent')
-              .onClick(() => { this.pickingRole = ''; });
-
-            Button($r('app.string.ok'))
-              .fontSize(14)
-              .fontColor(colors(this.isDark).onPrimary)
-              .backgroundColor(colors(this.isDark).primary)
-              .borderRadius(16)
-              .margin({ left: 16 })
-              .onClick(() => { this.confirmPicker(); });
-          }
-          .width('100%')
-          .justifyContent(FlexAlign.End)
-          .margin({ top: 16 });
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+            onConfirm: (): void => { this.confirmPicker(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.pickingRole = ''; },
+            isDark: this.isDark
+          })
+            .width('100%');
         }
-        .padding({ left: 20, right: 20, bottom: 20 });
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          // M3 AlertDialog 标题 headlineSmall24/32 + TitlePadding 底16;
+          // 壳 DialogPadding 24 四边 + TextPadding 水平24 (非 precision-pointer)
+          Text($r('app.string.course_color'))
+            .fontSize(SleepyTypography.headlineSmall.fontSize)
+            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: 16 });
+
+          Column({ space: 12 }) {
+            this.SVPanel();
+            this.HueSlider();
+
+            // 预览 + Hex
+            Row() {
+              Row()
+                .width(40).height(40).borderRadius(20)
+                .backgroundColor(hsvToHex(this.pickerHue, this.pickerSaturation, this.pickerValue));
+              Text(hsvToArgbHex(this.pickerHue, this.pickerSaturation, this.pickerValue))
+                .fontSize(SleepyTypography.labelLarge.fontSize)
+                .lineHeight(SleepyTypography.labelLarge.lineHeight)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .margin({ left: 12 });
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center);
+
+            // Android ColorPickerDialog actions = DialogActionButtons(ok/cancel)
+            DialogActionButtons({
+              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+              onConfirm: (): void => { this.confirmPicker(); },
+              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              onDismiss: (): void => { this.pickingRole = ''; },
+              isDark: this.isDark
+            })
+          }
+        }
+        .padding(24)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(SleepyShapes.extraLarge)
+        .width('84%')
+        .hitTestBehavior(HitTestMode.Transparent);
       }
-      .backgroundColor(colors(this.isDark).surface)
-      .borderRadius(20)
-      .width('92%')
-      .hitTestBehavior(HitTestMode.Block);
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#66000000')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .justifyContent(FlexAlign.Center)
     .onClick(() => { this.pickingRole = ''; });
   }
@@ -622,7 +837,8 @@ struct CustomThemeEditorPage {
     }
     .width('100%')
     .height(200)
-    .borderRadius(16);
+    .borderRadius(SleepyShapes.large)
+    .clip(true);
   }
 
   private createSVCanvas(context: CanvasRenderingContext2D): void {
@@ -664,13 +880,12 @@ struct CustomThemeEditorPage {
     context.stroke();
   }
 
-  /** 色相滑条 — 360° 彩虹水平条 */
+  /** 色相滑条 — Android HueSlider: height48 无 clip 无圆角 + 幽灵双描条 */
   @Builder
   HueSlider() {
     Column() {
       Canvas(this.hueCanvasContext)
         .width('100%')
-        .borderRadius(18)
         .onReady(() => { this.createHueCanvas(this.hueCanvasContext); })
         .onTouch((event: TouchEvent) => {
           const touch = event.touches[0];
@@ -684,9 +899,7 @@ struct CustomThemeEditorPage {
         });
     }
     .width('100%')
-    .height(36)
-    .borderRadius(18)
-    .margin({ top: 12 });
+    .height(48)
   }
 
   private createHueCanvas(context: CanvasRenderingContext2D): void {
@@ -722,6 +935,19 @@ struct CustomThemeEditorPage {
     context.arc(cx, cy, 8, 0, Math.PI * 2);
     context.fillStyle = hsvToHex(this.pickerHue, 1, 1);
     context.fill();
+
+    // Android HueSlider ghost: singleSliderGhostVisible(hue, initialHue, 0.5) →
+    // 黑@0.85 宽(2vp+2×1vp) + 白@0.95 宽2vp 满高
+    if (Number.isFinite(this.pickerHue) && Number.isFinite(this.pickerHueBaseline) &&
+      Math.abs(this.pickerHue - this.pickerHueBaseline) > 0.5) {
+      const bx: number = (Math.max(0, Math.min(360, this.pickerHueBaseline)) / 360) * w;
+      const coreW: number = 2;
+      const strokeW: number = 1;
+      context.fillStyle = 'rgba(0, 0, 0, 0.85)';
+      context.fillRect(bx - coreW / 2 - strokeW, 0, coreW + 2 * strokeW, h);
+      context.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      context.fillRect(bx - coreW / 2, 0, coreW, h);
+    }
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -730,45 +956,80 @@ struct CustomThemeEditorPage {
   @Builder
   DeleteConfirmDialog() {
     Column() {
-      Column() {
-        Text($r('app.string.theme_editor_delete_confirm'))
-          .fontSize(18).fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .padding({ left: 24, right: 24, top: 24 });
-
-        Text($r('app.string.theme_editor_delete_confirm_body'))
-          .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
-          .padding({ left: 24, right: 24, top: 12 })
-          .maxLines(3);
-
-        Row({ space: 12 }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onSurface)
-            .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-            .borderRadius(12)
-            .layoutWeight(1)
-            .onClick(() => { this.showDeleteConfirm = false; });
-
-          Button($r('app.string.delete'))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onErrorContainer)
-            .backgroundColor(colors(this.isDark).errorContainer)
-            .borderRadius(12)
-            .layoutWeight(1)
-            .onClick(() => { this.deleteTheme(); });
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 (CustomThemeEditorScreen.kt:364-394): actions 在 confirm 槽 (kt:387),
+        // text 尾 Spacer12+actions 仅 classic (kt:380)
+        Column() {
+          Column() {
+            Text($r('app.string.theme_editor_delete_confirm'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Column({ space: 8 }) {
+              Text($r('app.string.theme_editor_delete_confirm_body'))
+                .fontSize(dialogBodyFontSize(true))
+                .lineHeight(dialogBodyLineHeight(true))
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%');
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.delete')),
+            onConfirm: (): void => { this.deleteTheme(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.showDeleteConfirm = false; },
+            destructive: true,
+            isDark: this.isDark
+          })
+            .width('100%');
         }
-        .width('100%')
-        .padding({ left: 24, right: 24, top: 20, bottom: 24 });
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .hitTestBehavior(HitTestMode.Transparent);
+      } else {
+        Column() {
+          Text($r('app.string.theme_editor_delete_confirm'))
+            .fontSize(24)
+            .fontColor(colors(this.isDark).onSurface)
+            .padding({ left: 24, right: 24, top: 24 });
+
+          Text($r('app.string.theme_editor_delete_confirm_body'))
+            .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
+            .padding({ left: 24, right: 24, top: 14 });
+
+          Blank().height(12);
+          // Android actions = DialogActionButtons(destructive)
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.delete')),
+            onConfirm: (): void => { this.deleteTheme(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.showDeleteConfirm = false; },
+            destructive: true,
+            isDark: this.isDark
+          })
+          .padding({ left: 24, right: 24, top: 8, bottom: 24 });
+        }
+        .width('84%')
+        .borderRadius(28)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .shadow({ radius: 16, color: '#00000020' });
       }
-      .width('80%')
-      .borderRadius(24)
-      .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-      .shadow({ radius: 16, color: '#00000020' });
     }
     .width('100%').height('100%')
     .justifyContent(FlexAlign.Center)
-    .backgroundColor('#00000040')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .onClick(() => { this.showDeleteConfirm = false; });
   }
 }

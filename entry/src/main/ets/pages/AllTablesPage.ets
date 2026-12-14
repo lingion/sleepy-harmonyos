@@ -11,6 +11,7 @@ import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { AppPrefs, setCurrentTableId } from "../utils/AppPrefs";
 import { WakeUpColorScheme, SleepyThemeContext, SleepyShapes, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
 import { currentWeek, fullDate, fullTimestamp, lastMondayDate } from '../utils/DateUtils';
 import { isTableNameTaken, suggestUniqueName } from '../utils/TimeTableUtils';
 import { JwImportDraftCodec } from '../jw/JwImportDraft';
@@ -31,6 +32,7 @@ struct AllTablesPage {
   @State cardWidth: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) private dockTheme: string = 'classic';
   private currentThemeKey: string = 'default';
 
   private repo: ScheduleRepository | null = null;
@@ -40,9 +42,11 @@ struct AllTablesPage {
   @State copyName: string = '';
   @State copying: boolean = false;
 
-  private editParams(id: number): Record<string, Object> {
+  private editParams(id: number, previousDefaultId: number = 0, pendingNew: boolean = false): Record<string, Object> {
     const params: Record<string, Object> = {};
     params['tableId'] = id;
+    params['previousDefaultId'] = previousDefaultId;
+    params['pendingNewTable'] = pendingNew;
     return params;
   }
 
@@ -129,9 +133,10 @@ struct AllTablesPage {
       // 避免名称冲突 — 等同 Android createEmptyTable 中的 while 循环
       const existingNames = this.tables.map(t => t.name);
       let idx = this.tables.length + 1;
-      let name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num', idx));
-      while (existingNames.includes(name)) { idx++; name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num', idx)); }
+      let name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num').id, idx);
+      while (existingNames.includes(name)) { idx++; name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num').id, idx); }
       const lastMonday = lastMondayDate();
+      const previousDefaultId = this.tables.find(t => t.isDefault)?.id ?? 0;
       const newTable = new TimeTableEntity({
         name: name,
         startDate: fullDate(lastMonday),
@@ -141,7 +146,7 @@ struct AllTablesPage {
       const id = await this.repo.insertTable(newTable);
       await this.loadTables();
       // 跳转编辑新表
-      router.pushUrl({ url: 'pages/EditTablePage', params: this.editParams(id) });
+      router.pushUrl({ url: 'pages/EditTablePage', params: this.editParams(id, previousDefaultId, true) });
     } catch (e) {
       console.error('AllTablesPage: error', e);
       this.showError(e);
@@ -232,13 +237,16 @@ struct AllTablesPage {
         // 新建按钮
         ListItem() {
           Row() {
+            // Android: Icon(Icons.Outlined.Add) 无 size 覆盖 → IconDefaults.Size = 24dp
             Image($r('app.media.ic_add'))
-              .width(20).height(20)
+              .width(24).height(24)
               .fillColor(colors(this.isDark).onSecondaryContainer)
               .margin({ right: 8 });
             Text($r('app.string.all_tables_new')).fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSecondaryContainer).fontWeight(FontWeight.Medium);
           }
-          .width('100%').height(48)
+          // FilledTonalButton 默认: ButtonDefaults.MinHeight = ButtonSmallTokens 40dp
+          // (非 precision-pointer 分支, javap 实测), contentPadding 垂直 8dp → 高恒 40
+          .width('100%').height(40)
           .justifyContent(FlexAlign.Center)
           .borderRadius(SleepyShapes.large)
           .backgroundColor(colors(this.isDark).secondaryContainer)
@@ -287,15 +295,17 @@ struct AllTablesPage {
       }
       if (table.createdAt > 0) {
         Text(getContext(this).resourceManager.getStringSync(
-          $r('app.string.table_created_at', fullTimestamp(new Date(table.createdAt)))))
+          $r('app.string.table_created_at').id, fullTimestamp(new Date(table.createdAt))))
           .fontSize(12)
+          .lineHeight(16)
+          .opacity(table.id === this.selectedTableId ? 0.8 : 1)
           .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
           .margin({ left: this.markerSize(table) + (this.markerSize(table) === 24 ? 12 : 8), top: 4 });
       }
     }
     .width('100%')
     .padding(14)
-    .borderRadius(SleepyShapes.large)
+    .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.large)
     .backgroundColor(table.id === this.selectedTableId ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
     .onAreaChange((_oldArea: Area, newArea: Area): void => { this.cardWidth = Number(newArea.width); })
     .onClick(() => {
@@ -312,24 +322,27 @@ struct AllTablesPage {
         } else {
           Row()
             .width(this.markerSize(table)).height(this.markerSize(table))
+            // AllTablesScreen.kt:172-177 — clip(shapes.medium)=12dp, LiquidGlass 分支 FlClashGlassShape(12f)
+            // 两种主题恒 12, 不是 markerSize/2
             .borderRadius(12)
             .backgroundColor(colors(this.isDark).outlineVariant);
         }
 
         Column() {
           Text(table.name)
-            .fontSize(14).fontWeight(600)
+            .fontSize(14).lineHeight(20).fontWeight(600)
             .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
           Text(
             table.id === this.selectedTableId
-              ? getContext(this).resourceManager.getStringSync($r('app.string.current_table_week', this.activeWeek))
-              : getContext(this).resourceManager.getStringSync($r('app.string.table_start_date', table.startDate))
+              ? getContext(this).resourceManager.getStringSync($r('app.string.current_table_week').id, this.activeWeek)
+              : getContext(this).resourceManager.getStringSync($r('app.string.table_start_date').id, table.startDate)
           )
             .fontSize(12)
+            .lineHeight(16)
+            .opacity(table.id === this.selectedTableId ? 0.8 : 1)
             .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
-            .margin({ top: 2 });
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -343,6 +356,7 @@ struct AllTablesPage {
             .width(48).height(48)
             .fillColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant)
             .padding(14)
+            .accessibilityText($r('app.string.all_tables_duplicate'))
             .onClick(() => { this.suggestCopyName(table); });
 
           if (this.sourceVerified(table)) {
