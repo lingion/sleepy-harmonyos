@@ -34,6 +34,7 @@ import {
   DEFAULT_TODAY_REMINDER_ENABLED,
   prefsContextOrNull
 } from './AppPrefs';
+import { PrefsMirror } from './PrefsMirror';
 
 /** 偏好文件名 — 必须与 AppPrefs.ets 的 FILE 一致, 否则两端写不到同一份数据 */
 const PREFS_FILE: string = 'sleepy_prefs';
@@ -49,17 +50,20 @@ function getPrefs(context: Context): preferences.Preferences | undefined {
 
 function readPref<T>(context: Context, key: string, fallback: T): T {
   const prefs = getPrefs(context);
-  if (!prefs) return fallback;
-  try {
-    const value = prefs.getSync(key, fallback as preferences.ValueType);
-    return (value as T) ?? fallback;
-  } catch (e) {
-    console.error('ReminderPrefs: readPref failed', key);
-    return fallback;
+  if (prefs) {
+    try {
+      const value = prefs.getSync(key, fallback as preferences.ValueType);
+      return PrefsMirror.resolve<T>(PREFS_FILE, key, (value as T) ?? fallback, fallback);
+    } catch (e) {
+      console.error('ReminderPrefs: readPref failed', key);
+    }
   }
+  const mirrored: preferences.ValueType | undefined = PrefsMirror.get(PREFS_FILE, key);
+  return mirrored !== undefined ? (mirrored as T) : fallback;
 }
 
 function writePref(context: Context, key: string, value: preferences.ValueType): void {
+  PrefsMirror.set(PREFS_FILE, key, value);
   const prefs = getPrefs(context);
   if (!prefs) return;
   try {

@@ -24,6 +24,124 @@ const NOTICE_KEY: string = 'sleepy_update_notice_visible';
 /** 强制更新标记 — Android util/UpdateInfo.kt FORCE_FLAG 同值 (release body 含此串即提示) */
 const FORCE_FLAG: string = 'SLEEPY_FORCE_UPDATE=true';
 
+// ── 镜像 release 页 changelog 提取 (Android util/UpdateInfo.kt:80-140 1:1 移植) ──
+// Android UpdateManager.kt:67 镜像回退用 parseMirrorPage(page, tag) 从页面
+// markdown-body 块提取 changelog; 鸿蒙镜像回退此前恒用内嵌文案, 这里补齐纯函数。
+// 消费端: AboutPage.fetchFromMirrorPage (空串回退 EMBEDDED_CHANGELOG 保持既有兜底)。
+
+/**
+ * 从镜像 release 页 HTML 提取 changelog, 转成 Markdown。
+ * GitHub release 页把正文放在 <div class="markdown-body ..."> 里 (渲染后的 HTML)。
+ * 取第一个 markdown-body 块做块级/行内两级转换; 找不到块 (404/结构变化) 返回空串,
+ * 调用方回退到内嵌文案而不是崩。
+ * 已知局限 (与 Android 相同): markdown-body 内嵌套 <div> (如 <details>) 会在第一个
+ * </div> 被截断; 纯文本+列表的 release notes (本项目情况) 不受影响。
+ * [tag] 参数保留 Android 签名形态 (kt 实现未消费), 不参与提取。
+ */
+export function parseMirrorPage(pageHtml: string, tag: string): string {
+  // 只认含 markdown-body 的 div 开标签 (GitHub 固定写法, 前面可能带 data-* 属性)
+  const open: RegExpMatchArray | null =
+    pageHtml.match(new RegExp('<div\\b[^>]*class="[^"]*markdown-body[^"]*"[^>]*>'));
+  if (open === null || open.index === undefined) {
+    return '';
+  }
+  const rest: string = pageHtml.substring(open.index + open[0].length);
+  const close: number = rest.indexOf('</div>');
+  if (close < 0) {
+    return '';
+  }
+  return htmlToMarkdown(rest.substring(0, close)).trim();
+}
+
+/** 块级 + 行内两级 HTML→Markdown。只覆盖 GitHub release notes 用到的标签。 */
+export function htmlToMarkdown(html: string): string {
+  let s: string = html;
+  // 块级: 标题、列表项、段落 → 前缀 + 换行
+  s = replaceAllRegex(s, new RegExp('<h([1-6])[^>]*>([\\s\\S]*?)</h\\1>', 'g'),
+    (m: RegExpExecArray): string => {
+      const hashes: string = '#'.repeat(parseInt(m[1]));
+      return '\n\n' + hashes + ' ' + m[2].trim() + '\n\n';
+    });
+  s = replaceAllRegex(s, new RegExp('<li[^>]*>([\\s\\S]*?)</li>', 'g'),
+    (m: RegExpExecArray): string => {
+      // Astro/marked wraps list-item contents in <p> when a list follows
+      // other block content. Unwrap those paragraphs before emitting the
+      // Markdown bullet; otherwise the result becomes a bare "-" paragraph
+      // followed by a separate paragraph, breaking the mirror fallback.
+      const content: string = m[1].replace(new RegExp('</?p\\b[^>]*>', 'g'), '').trim();
+      return '\n- ' + content;
+    });
+  s = s.replace(new RegExp('</?[uo]l[^>]*>', 'g'), '\n');
+  s = replaceAllRegex(s, new RegExp('<p[^>]*>([\\s\\S]*?)</p>', 'g'),
+    (m: RegExpExecArray): string => {
+      return '\n\n' + m[1].trim() + '\n\n';
+    });
+  // 行内: 加粗、斜体、代码、链接 (链接必须在其它行内标签之后, 避免 href 里的 ** 被误转)
+  s = replaceAllRegex(s, new RegExp('<(strong|b)[^>]*>([\\s\\S]*?)</\\1>', 'g'),
+    (m: RegExpExecArray): string => {
+      return '**' + m[2].trim() + '**';
+    });
+  s = replaceAllRegex(s, new RegExp('<(em|i)[^>]*>([\\s\\S]*?)</\\1>', 'g'),
+    (m: RegExpExecArray): string => {
+      return '*' + m[2].trim() + '*';
+    });
+  s = replaceAllRegex(s, new RegExp('<code[^>]*>([\\s\\S]*?)</code>', 'g'),
+    (m: RegExpExecArray): string => {
+      return '`' + m[1].trim() + '`';
+    });
+  s = replaceAllRegex(s, new RegExp('<a\\b[^>]*href="([^"]*)"[^>]*>([\\s\\S]*?)</a>', 'g'),
+    (m: RegExpExecArray): string => {
+      return '[' + m[2].trim() + '](' + m[1] + ')';
+    });
+  // 剥掉剩余任何标签 (div/span/hr/br/img/svg...), 保留文本
+  s = s.replace(new RegExp('<[^>]+>', 'g'), '');
+  s = decodeEntities(s);
+  // 压掉多余空行 (转换产生的 \n\n\n... 收敛到最多两个)
+  return s.replace(new RegExp('\\n{3,}', 'g'), '\n\n');
+}
+
+/** Regex.replace(RegexOption.DOT_MATCHES_ALL) 的回调替换等价 — exec 循环拼接 */
+function replaceAllRegex(input: string, pattern: RegExp,
+  transform: (m: RegExpExecArray) => string): string {
+  let out: string = '';
+  let last: number = 0;
+  let m: RegExpExecArray | null = pattern.exec(input);
+  while (m !== null) {
+    out += input.substring(last, m.index) + transform(m);
+    last = m.index + m[0].length;
+    if (m[0].length === 0) {
+      // 空匹配防死循环: 原样带过一个字符再续扫 (Kotlin replace 同语义)
+      if (last < input.length) {
+        out += input.charAt(last);
+        last++;
+        pattern.lastIndex = last;
+      } else {
+        break;
+      }
+    }
+    m = pattern.exec(input);
+  }
+  out += input.substring(last);
+  return out;
+}
+
+/** HTML 实体解码 — Android UpdateInfo.kt:132-139 decodeEntities 逐项同序 */
+function decodeEntities(s: string): string {
+  return s
+    .replace(new RegExp('&amp;', 'g'), '&')
+    .replace(new RegExp('&lt;', 'g'), '<')
+    .replace(new RegExp('&gt;', 'g'), '>')
+    .replace(new RegExp('&quot;', 'g'), '"')
+    .replace(new RegExp('&#39;', 'g'), "'")
+    .replace(new RegExp('&apos;', 'g'), "'")
+    .replace(new RegExp('&nbsp;', 'g'), ' ');
+}
+
+/** 镜像页强制更新判定 — 页面 HTML 含 FORCE_FLAG 即强制 (与 fetchTagAndForceFromPage 同口径) */
+export function mirrorPageForceFlag(pageHtml: string): boolean {
+  return pageHtml.indexOf(FORCE_FLAG) >= 0;
+}
+
 /** 横幅可见性 — MainPage 订阅此键渲染/隐藏横幅 */
 export function publishUpdateNotice(context: Context): void {
   const available: string = AppStorage.get<string>(TAG_KEY) ?? '';

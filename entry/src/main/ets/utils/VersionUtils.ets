@@ -5,14 +5,19 @@
  */
 import { bundleManager } from '@kit.AbilityKit';
 
-/** 当前应用版本名 (如 "1.0.68", 编码规则与 Android 一致: major*10000 + minor*100 + patch) */
+/** 当前应用版本名 (如 "1.1.0", 编码规则与 Android 一致: major*10000 + minor*100 + patch) */
 export function getVersionName(): string {
   try {
     const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
-    return info.versionName;
+    // Previewer/无 bundleInfo 场景 versionName 可能是空串, 空串会让版本行只剩一个字符宽度
+    if (info.versionName !== undefined && info.versionName !== null && info.versionName.length > 0) {
+      return info.versionName;
+    }
+    return '1.1.0';
   } catch (e) {
     console.error(`[VersionUtils] getVersionName failed: ${e instanceof Error ? e.message : String(e)}`);
-    return '1.0.0';
+    // 回落值必须与 AppScope/app.json5 的 versionName 同值, 否则关于页会显示不存在的版本
+    return '1.1.0';
   }
 }
 
@@ -20,10 +25,15 @@ export function getVersionName(): string {
 export function getVersionCode(): number {
   try {
     const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
-    return info.versionCode;
+    // Previewer 里 versionCode 会返回 0, 关于页会显示「构建 0」; 0 视为无效值回落 app.json5 真值
+    if (info.versionCode > 0) {
+      return info.versionCode;
+    }
+    return 10100;
   } catch (e) {
     console.error(`[VersionUtils] getVersionCode failed: ${e instanceof Error ? e.message : String(e)}`);
-    return 1;
+    // 回落值与 AppScope/app.json5 的 versionCode 同值 (1.1.0 → 10100)
+    return 10100;
   }
 }
 

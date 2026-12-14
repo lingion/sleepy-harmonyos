@@ -38,6 +38,7 @@ import { Context } from '@kit.AbilityKit';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { effectiveCourseTime } from './TimeTableUtils';
 import { calendarStableHash, formatCalendarDate } from './SystemCalendarManager';
+import { PrefsMirror } from './PrefsMirror';
 
 const TAG: string = 'CalendarAlarmScheduler';
 
@@ -260,7 +261,8 @@ export class CalendarAlarmScheduler {
     try {
       const prefs: preferences.Preferences = preferences.getPreferencesSync(
         this.context, { name: LEDGER_FILE });
-      const raw: string = prefs.getSync(LEDGER_KEY, '[]') as string;
+      const raw: string = PrefsMirror.resolve<string>(LEDGER_FILE, LEDGER_KEY,
+        prefs.getSync(LEDGER_KEY, '[]') as string, '[]');
       const parsed: number[] = JSON.parse(raw) as number[];
       return parsed;
     } catch (e) {
@@ -270,6 +272,7 @@ export class CalendarAlarmScheduler {
   }
 
   private async saveLedger(ids: number[]): Promise<void> {
+    PrefsMirror.set(LEDGER_FILE, LEDGER_KEY, JSON.stringify(ids));
     try {
       const prefs: preferences.Preferences = preferences.getPreferencesSync(
         this.context, { name: LEDGER_FILE });

@@ -225,6 +225,64 @@ export function buildTimeJsonFromRows(rows: TimeSlotRow[]): string {
   return JSON.stringify(objs);
 }
 
+// ─── 显示净化 (Android TimeTableUtils.sanitizeTimeJsonForDisplay, kt:755-781) ───
+
+/** 显示净化缓存 — kt displayCache 同位; 简单容量上限防膨胀 */
+const displaySanitizeCache: Map<string, string> = new Map<string, string>();
+const DISPLAY_SANITIZE_CACHE_MAX: number = 64;
+
+/**
+ * 格式级展示归一化 — 1:1 翻译 kt sanitizeTimeJsonForDisplayUncached (kt:766-781):
+ * 只 trim「合法钟点」的 start/end 首尾空白; 非法值原样保留 (可诊断),
+ * 绝不修复重叠/猜 AM-PM/编造时长/写存储。无改动 → 返回原串。
+ */
+export function sanitizeTimeJsonForDisplay(timeJson: string): string {
+  const cached: string | undefined = displaySanitizeCache.get(timeJson);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const result: string = sanitizeTimeJsonForDisplayUncached(timeJson);
+  if (displaySanitizeCache.size >= DISPLAY_SANITIZE_CACHE_MAX) {
+    displaySanitizeCache.clear();
+  }
+  displaySanitizeCache.set(timeJson, result);
+  return result;
+}
+
+function sanitizeTimeJsonForDisplayUncached(timeJson: string): string {
+  let parsed: object;
+  try {
+    parsed = JSON.parse(timeJson) as object;
+  } catch (e) {
+    return timeJson;
+  }
+  // kt JSONArray(timeJson) 对非数组抛错 → runCatching 回落原串
+  if (!Array.isArray(parsed)) {
+    return timeJson;
+  }
+  const arr: object[] = parsed as object[];
+  let changed: boolean = false;
+  for (const item of arr) {
+    // kt optJSONObject: 非对象项 (数字/字符串/数组/null) 跳过
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      continue;
+    }
+    const rec = item as Record<string, Object>;
+    for (const key of ['start', 'end']) {
+      const raw: Object = rec[key];
+      if (typeof raw !== 'string') {
+        continue;
+      }
+      const value: string = raw as string;
+      if (parsePeriodClock(value) >= 0 && value !== value.trim()) {
+        rec[key] = value.trim();
+        changed = true;
+      }
+    }
+  }
+  return changed ? JSON.stringify(arr) : timeJson;
+}
+
 // ─── 课表外节次 (issue#23 / Android TimeTableUtils 边缘节次机制) ───
 
 /** edge 字段解析: 'before'/'after' 之外的值 = 标准行 (Android parseEdgeClass) */
@@ -1103,6 +1161,12 @@ export class TimeTableUtils {
   // Android TimeSlotEditor.kt:101/:110 调用形态对齐: TimeTableUtils.inferSmartPeriodConfig(...)
   static inferSmartPeriodConfig(rows: TimeSlotRow[],
     previous: SmartPeriodConfig | null): SmartPeriodConfig | null { return inferSmartPeriodConfig(rows, previous); }
+  // Android TimeTableUtils.kt:785 findConflictForSlot — 单行编辑实时冲突检测
+  static findConflictForSlot(rows: TimeSlotRow[], targetNode: number): PeriodValidationResult | null {
+    return findConflictForSlot(rows, targetNode);
+  }
+  // Android TimeTableUtils.kt:763 sanitizeTimeJsonForDisplay — 显示净化 (类包装层)
+  static sanitizeTimeJsonForDisplay(timeJson: string): string { return sanitizeTimeJsonForDisplay(timeJson); }
 }
 
 // ─── Smart defaults for 12-slot schedule ──────────────────
@@ -1291,6 +1355,87 @@ export function validatePeriodRows(rows: TimeSlotRow[]): PeriodValidationResult 
     }
   }
   return new PeriodValidationResult('valid');
+}
+
+/**
+ * 检测指定行与相邻行的节次时间冲突 — 对齐 Android TimeTableUtils.kt:785-812 findConflictForSlot。
+ * 空白行 null → 重复节次 DuplicateNode → 格式 InvalidFormat → end<=start → prev/next overlap。
+ * 返回 null 表示无冲突。
+ */
+export function findConflictForSlot(rows: TimeSlotRow[], targetNode: number): PeriodValidationResult | null {
+  let target: TimeSlotRow | null = null;
+  let sameNodeCount: number = 0;
+  for (const r of rows) {
+    if (r.node === targetNode) {
+      sameNodeCount++;
+      if (target === null) {
+        target = r;
+      }
+    }
+  }
+  if (target === null) {
+    return null;
+  }
+  if (target.start.trim().length === 0 && target.end.trim().length === 0) {
+    return null;
+  }
+  if (sameNodeCount > 1) {
+    const dup = new PeriodValidationResult('duplicateNode');
+    dup.node = targetNode;
+    return dup;
+  }
+  const start: number = parsePeriodClock(target.start);
+  const end: number = parsePeriodClock(target.end);
+  if (start < 0 || end < 0) {
+    const bad = new PeriodValidationResult('invalidFormat');
+    bad.node = target.node;
+    bad.rawStart = target.start;
+    bad.rawEnd = target.end;
+    return bad;
+  }
+  if (end <= start) {
+    const bad = new PeriodValidationResult('endBeforeStart');
+    bad.node = target.node;
+    bad.rawStart = target.start;
+    bad.rawEnd = target.end;
+    return bad;
+  }
+  let prev: TimeSlotRow | null = null;
+  let next: TimeSlotRow | null = null;
+  for (const r of rows) {
+    if (r.node === targetNode || r.start.trim().length === 0 || r.end.trim().length === 0) {
+      continue;
+    }
+    if (r.node < targetNode && (prev === null || r.node > prev.node)) {
+      prev = r;
+    }
+    if (r.node > targetNode && (next === null || r.node < next.node)) {
+      next = r;
+    }
+  }
+  if (prev !== null) {
+    const pEnd: number = parsePeriodClock(prev.end);
+    if (pEnd >= 0 && start < pEnd) {
+      const conflict = new PeriodValidationResult('overlap');
+      conflict.prevNode = prev.node;
+      conflict.prevEnd = prev.end;
+      conflict.nextNode = target.node;
+      conflict.nextStart = target.start;
+      return conflict;
+    }
+  }
+  if (next !== null) {
+    const nStart: number = parsePeriodClock(next.start);
+    if (nStart >= 0 && nStart < end) {
+      const conflict = new PeriodValidationResult('overlap');
+      conflict.prevNode = target.node;
+      conflict.prevEnd = target.end;
+      conflict.nextNode = next.node;
+      conflict.nextStart = next.start;
+      return conflict;
+    }
+  }
+  return null;
 }
 
 /** JSON node 字段 → 整数; 非整数返回 NaN (对齐 Android toIntOrNull 失败分支) */

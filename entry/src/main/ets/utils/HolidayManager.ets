@@ -27,6 +27,7 @@ import {
   HOLIDAY_OVERRIDE_REMOVED,
   holidayRuleEntriesForYear
 } from './HolidayRules';
+import { PrefsMirror } from './PrefsMirror';
 
 /** API 条目类型: 法定节假日 / 补班日(周末但要上课) — 与 Android HolidayManager 常量一致 */
 export const TYPE_PUBLIC_HOLIDAY: string = 'public_holiday';
@@ -100,9 +101,12 @@ function diskCache(context: Context, year: number): HolidayEntry[] | null {
   if (!prefs) return null;
   try {
     // loaded 标记与数据同写: 空年份(该年确实无数据)也视为已缓存, 否则每次启动都会重复请求
-    const loaded: preferences.ValueType = prefs.getSync(cacheKey(year) + CACHE_LOADED_SUFFIX, false);
+    const loaded: preferences.ValueType = PrefsMirror.resolve<boolean>(PREFS_NAME,
+      cacheKey(year) + CACHE_LOADED_SUFFIX,
+      prefs.getSync(cacheKey(year) + CACHE_LOADED_SUFFIX, false) as boolean, false);
     if (loaded !== true) return null;
-    const json: preferences.ValueType = prefs.getSync(cacheKey(year), '');
+    const json: preferences.ValueType = PrefsMirror.resolve<string>(PREFS_NAME, cacheKey(year),
+      prefs.getSync(cacheKey(year), '') as string, '');
     if (typeof json !== 'string' || (json as string).length === 0) return null;
     return parseEntries(json as string);
   } catch (e) {
@@ -111,6 +115,12 @@ function diskCache(context: Context, year: number): HolidayEntry[] | null {
 }
 
 function writeDiskCache(context: Context, year: number, entries: HolidayEntry[]): void {
+  const items: string[] = [];
+  for (const e of entries) {
+    items.push(`{"date":${jsonStr(e.date)},"name":${jsonStr(e.name)},"type":${jsonStr(e.type)}}`);
+  }
+  PrefsMirror.set(PREFS_NAME, cacheKey(year), `[${items.join(',')}]`);
+  PrefsMirror.set(PREFS_NAME, cacheKey(year) + CACHE_LOADED_SUFFIX, true);
   let prefs: preferences.Preferences | undefined;
   try {
     prefs = preferences.getPreferencesSync(context, { name: PREFS_NAME });
@@ -119,10 +129,6 @@ function writeDiskCache(context: Context, year: number, entries: HolidayEntry[])
   }
   if (!prefs) return;
   try {
-    const items: string[] = [];
-    for (const e of entries) {
-      items.push(`{"date":${jsonStr(e.date)},"name":${jsonStr(e.name)},"type":${jsonStr(e.type)}}`);
-    }
     prefs.putSync(cacheKey(year), `[${items.join(',')}]`);
     prefs.putSync(cacheKey(year) + CACHE_LOADED_SUFFIX, true);
     prefs.flush();

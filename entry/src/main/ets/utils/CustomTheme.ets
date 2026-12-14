@@ -16,6 +16,7 @@ import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { WakeUpColorScheme } from '../theme/ColorScheme';
 import { LightScheme, DarkScheme } from '../theme/DefaultScheme';
+import { PrefsMirror } from './PrefsMirror';
 
 // ═══════════════════════════════════════════════════════════════
 //  模型
@@ -317,12 +318,16 @@ function getCustomPrefs(context: Context): preferences.Preferences | undefined {
 export function loadCustomThemes(context: Context): CustomTheme[] {
   try {
     const prefs: preferences.Preferences | undefined = getCustomPrefs(context);
-    if (!prefs) return [];
-    const raw: string = (prefs.getSync(CUSTOM_PREFS_KEY, '[]') as string) || '[]';
+    let raw: string = '[]';
+    if (prefs) {
+      raw = (prefs.getSync(CUSTOM_PREFS_KEY, '[]') as string) || '[]';
+    }
+    raw = PrefsMirror.resolve<string>(CUSTOM_PREFS_FILE, CUSTOM_PREFS_KEY, raw, '[]');
     return parseCustomThemes(raw);
   } catch (e) {
     console.error('CustomTheme: load failed', e);
-    return [];
+    const mirrored: preferences.ValueType | undefined = PrefsMirror.get(CUSTOM_PREFS_FILE, CUSTOM_PREFS_KEY);
+    return typeof mirrored === 'string' ? parseCustomThemes(mirrored) : [];
   }
 }
 
@@ -366,10 +371,15 @@ export function deleteCustomTheme(context: Context, id: string): boolean {
 }
 
 function writeCustomThemes(context: Context, themes: CustomTheme[]): void {
+  PrefsMirror.set(CUSTOM_PREFS_FILE, CUSTOM_PREFS_KEY, serializeCustomThemes(themes));
   const prefs: preferences.Preferences | undefined = getCustomPrefs(context);
   if (!prefs) return;
-  prefs.putSync(CUSTOM_PREFS_KEY, serializeCustomThemes(themes));
-  prefs.flush();
+  try {
+    prefs.putSync(CUSTOM_PREFS_KEY, serializeCustomThemes(themes));
+    prefs.flush();
+  } catch (e) {
+    console.error('CustomTheme: native write failed (mirror kept)', e);
+  }
 }
 
 /** 序列化成 JSON 数组(字段名与 Android 完全一致) */

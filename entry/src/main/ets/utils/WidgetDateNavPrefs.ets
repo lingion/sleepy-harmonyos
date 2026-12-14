@@ -11,6 +11,7 @@
  */
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
+import { PrefsMirror } from './PrefsMirror';
 
 const PREFS_NAME: string = 'widget_today_nav';
 const KEY_SEL_PREFIX: string = 'today_nav_sel_';
@@ -37,13 +38,24 @@ function dateOfEpochDay(epoch: number): Date {
 /** 读 preferences 全量 → Map<key, number> */
 function loadAll(prefs: preferences.Preferences): Map<string, number> {
   const out: Map<string, number> = new Map<string, number>();
-  const all: Record<string, preferences.ValueType> = prefs.getAllSync() as Record<string, preferences.ValueType>;
-  for (const k of Object.keys(all)) {
-    const v: preferences.ValueType = all[k];
-    if (typeof v === 'number') {
+  try {
+    const all: Record<string, preferences.ValueType> = prefs.getAllSync() as Record<string, preferences.ValueType>;
+    for (const k of Object.keys(all)) {
+      const v: preferences.ValueType = all[k];
+      if (typeof v === 'number') {
+        out.set(k, v);
+      }
+    }
+  } catch (e) {
+    console.error('WidgetDateNavPrefs: getAllSync failed', e);
+  }
+  // Previewer 原生缺键时补镜像 (真机原生值优先)
+  const mirrored: Map<string, preferences.ValueType> = PrefsMirror.entries(PREFS_NAME);
+  mirrored.forEach((v: preferences.ValueType, k: string): void => {
+    if (typeof v === 'number' && !out.has(k)) {
       out.set(k, v);
     }
-  }
+  });
   return out;
 }
 
@@ -83,10 +95,27 @@ export function todayNavTarget(context: Context, formId: string, today: Date): D
   return dateOfEpochDay(resolveTargetEpochDay(entry, todayEpoch));
 }
 
-/** true = 用户曾手动翻过日期 (导航态抑制「最近有课日跳转」) */
-export function hasTodayNavigation(context: Context, formId: string): boolean {
+/**
+ * true = 手动导航态仍有效 — Android TodayDateNavStore.hasNavigation (v110 增量):
+ * 仅锚点仍属于今天时，手动导航才覆盖自动最近有课日; 跨天后锚点失效不再抑制跳转。
+ */
+export function hasTodayNavigation(context: Context, formId: string, today: Date): boolean {
   const prefs: preferences.Preferences = openPrefs(context);
-  return readEntry(prefs, formId) !== null;
+  const entry: NavEntry | null = readEntry(prefs, formId);
+  return entry !== null && entry.anchorEpochDay === epochDayOf(today);
+}
+
+/**
+ * 事件端写: 选择显式日期 (含最近有课日/今天往返钮) — Android TodayDateNavStore.select 1:1。
+ * selected = target, anchor 刷新为 today。
+ */
+export function selectTodayNav(context: Context, formId: string, today: Date, target: Date): void {
+  const prefs: preferences.Preferences = openPrefs(context);
+  PrefsMirror.set(PREFS_NAME, KEY_SEL_PREFIX + formId, epochDayOf(target));
+  PrefsMirror.set(PREFS_NAME, KEY_ANCHOR_PREFIX + formId, epochDayOf(today));
+  prefs.putSync(KEY_SEL_PREFIX + formId, epochDayOf(target));
+  prefs.putSync(KEY_ANCHOR_PREFIX + formId, epochDayOf(today));
+  prefs.flush();
 }
 
 /** 事件端写: 推进 ±deltaDays (锚点刷新为 today), 钳制 ±92 天 */
@@ -102,6 +131,8 @@ export function shiftTodayNav(context: Context, formId: string, today: Date, del
   if (offset < -MAX_ABS_OFFSET_DAYS) {
     offset = -MAX_ABS_OFFSET_DAYS;
   }
+  PrefsMirror.set(PREFS_NAME, KEY_SEL_PREFIX + formId, todayEpoch + offset);
+  PrefsMirror.set(PREFS_NAME, KEY_ANCHOR_PREFIX + formId, todayEpoch);
   prefs.putSync(KEY_SEL_PREFIX + formId, todayEpoch + offset);
   prefs.putSync(KEY_ANCHOR_PREFIX + formId, todayEpoch);
   prefs.flush();
@@ -110,6 +141,8 @@ export function shiftTodayNav(context: Context, formId: string, today: Date, del
 /** 事件端写: 重置为「今天」(删两条键 = 无导航态) */
 export function removeTodayNav(context: Context, formId: string): void {
   const prefs: preferences.Preferences = openPrefs(context);
+  PrefsMirror.delete(PREFS_NAME, KEY_SEL_PREFIX + formId);
+  PrefsMirror.delete(PREFS_NAME, KEY_ANCHOR_PREFIX + formId);
   prefs.deleteSync(KEY_SEL_PREFIX + formId);
   prefs.deleteSync(KEY_ANCHOR_PREFIX + formId);
   prefs.flush();

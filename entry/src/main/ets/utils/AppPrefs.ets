@@ -10,6 +10,7 @@ import abilityDelegatorRegistry from '@ohos.app.ability.abilityDelegatorRegistry
 import { KEY_DEFAULT } from '../theme/ThemePresets';
 import { HolidayTransferEntry } from './WeekDisplayResolver';
 import { HolidayTransferOps } from './HolidayTransferOps';
+import { PrefsMirror } from './PrefsMirror';
 
 const FILE = 'sleepy_prefs';
 
@@ -75,6 +76,10 @@ export const KEY_CONFLICT_RAIL_INSET = 'conflict_rail_inset';
 export const KEY_CONFLICT_FOLD_SIZE = 'conflict_fold_size';
 export const CONFLICT_FOLD_SIZE_DEFAULT = 16;
 export const KEY_CONFLICT_DEFAULT_TOP = 'conflict_default_top';
+/** AppStorage 广播键 — 详情弹层改默认置顶后, 网格同帧换层 (Android conflictDefaultTopFlow 同义) */
+export const STORAGE_KEY_CONFLICT_TOP_VERSION = 'sleepy_conflict_top_version';
+/** AppStorage 广播键 — 最近一次显式改置顶的簇键 (Android rotationSteps - clusterKey 的让位通道) */
+export const STORAGE_KEY_CONFLICT_TOP_LAST = 'sleepy_conflict_top_last';
 export const KEY_GRID_SCALE = 'grid_scale';
 export const KEY_GRID_AUTO_HIDE_EMPTY_EVENING = 'grid_auto_hide_empty_evening';
 export const KEY_GRID_ADAPTIVE_HEIGHT = 'grid_adaptive_height';
@@ -140,19 +145,27 @@ function getPrefs(context: Context): preferences.Preferences | undefined {
   }
 }
 
+// ─── 内存回写缓存 — 统一走 PrefsMirror (按 FILE 分桶, 与 CustomTheme 等共享语义) ───
+
 export function readPref<T>(context: Context, key: string, fallback: T): T {
   const prefs = getPrefs(context);
-  if (!prefs) return fallback;
-  try {
-    const value = prefs.getSync(key, fallback as preferences.ValueType);
-    return (value as T) ?? fallback;
-  } catch (_) {
-    console.error('AppPrefs: readPref failed', _, key);
-    return fallback;
+  if (prefs) {
+    try {
+      const value = prefs.getSync(key, fallback as preferences.ValueType);
+      return PrefsMirror.resolve<T>(FILE, key, (value as T) ?? fallback, fallback);
+    } catch (_) {
+      console.error('AppPrefs: readPref failed', _, key);
+    }
   }
+  const mirrored: preferences.ValueType | undefined = PrefsMirror.get(FILE, key);
+  if (mirrored !== undefined) {
+    return mirrored as T;
+  }
+  return fallback;
 }
 
 export function writePref(context: Context, key: string, value: preferences.ValueType): void {
+  PrefsMirror.set(FILE, key, value);
   const prefs = getPrefs(context);
   if (!prefs) return;
   try {
@@ -165,6 +178,7 @@ export function writePref(context: Context, key: string, value: preferences.Valu
 }
 
 export function containsPref(context: Context, key: string): boolean {
+  if (PrefsMirror.has(FILE, key)) return true;
   const prefs = getPrefs(context);
   if (!prefs) return false;
   try {
@@ -270,6 +284,10 @@ export function getBeforeClassMode(context: Context): string {
   } catch (_) {
     console.error('AppPrefs: getBeforeClassMode read failed', _);
   }
+  const mirrored: preferences.ValueType | undefined = PrefsMirror.get(FILE, KEY_BEFORE_CLASS_MODE);
+  if (typeof mirrored === 'string' && mirrored !== '') {
+    return mirrored;
+  }
   const legacyFluid: boolean = readPref(context, KEY_BEFORE_CLASS_FLUID, false);
   return legacyFluid ? BEFORE_CLASS_MODE_FLUID : BEFORE_CLASS_MODE_BANNER;
 }
@@ -325,6 +343,7 @@ export function setCurrentTableId(context: Context, tableId: number): void {
   writePref(context, KEY_CURRENT_TABLE_ID, tableId);
 }
 export function clearCurrentTableId(context: Context): void {
+  PrefsMirror.delete(FILE, KEY_CURRENT_TABLE_ID);
   const prefs = getPrefs(context);
   if (!prefs) return;
   try {
@@ -772,6 +791,7 @@ export function updateHolidayTransfer(context: Context, tableId: number,
 /** 删表时清掉该表映射 — 对齐 Android clearHolidayTransfers (AppPrefs.kt:1103-1106) */
 export function clearHolidayTransfers(context: Context, tableId: number): void {
   holidayTransfersCache.delete(tableId);
+  PrefsMirror.delete(FILE, transferKey(tableId));
   const prefs: preferences.Preferences | undefined = getPrefs(context);
   if (!prefs) {
     return;
@@ -1033,6 +1053,8 @@ export function setConflictDefaultTop(context: Context, map: Map<string, number>
   });
   raw += '}';
   writePref(context, KEY_CONFLICT_DEFAULT_TOP, raw);
+  // 写入即广播 — Android AppPrefs.conflictDefaultTopFlow.collectAsState 的同帧刷新通道
+  AppStorage.setOrCreate<number>(STORAGE_KEY_CONFLICT_TOP_VERSION, Date.now());
 }
 
 export function putConflictDefaultTop(context: Context, clusterKey: string, layerRepId: number | null): void {
@@ -1043,4 +1065,6 @@ export function putConflictDefaultTop(context: Context, clusterKey: string, laye
     current.set(clusterKey, layerRepId);
   }
   setConflictDefaultTop(context, current);
+  // 显式选默认置顶 → 广播簇键, 网格侧同簇轮换态让位 (kt ScheduleScreen:565-572)
+  AppStorage.setOrCreate<string>(STORAGE_KEY_CONFLICT_TOP_LAST, clusterKey);
 }

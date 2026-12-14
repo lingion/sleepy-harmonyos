@@ -19,6 +19,7 @@ import { CourseEntity } from '../model/ScheduleData';
 import { TimeSlot, courseTimeParts } from './TimeTableUtils';
 import { parseHHmm } from './MealBreakDetector';
 import { KEY_GRID_EVENING_START, KEY_GRID_AUTO_HIDE_EMPTY_EVENING } from './AppPrefs';
+import { PrefsMirror } from './PrefsMirror';
 
 // ─── 常量 — Android TimetableViewportPolicy.kt:16-25 ─────
 
@@ -140,19 +141,20 @@ function getPrefs(context: Context): preferences.Preferences | undefined {
 
 function readPref<T>(context: Context, key: string, fallback: T): T {
   const prefs: preferences.Preferences | undefined = getPrefs(context);
-  if (!prefs) {
-    return fallback;
+  if (prefs) {
+    try {
+      const value: preferences.ValueType = prefs.getSync(key, fallback as preferences.ValueType);
+      return PrefsMirror.resolve<T>(PREFS_FILE, key, (value as T) ?? fallback, fallback);
+    } catch (e) {
+      console.error('TimetableViewportPolicy: readPref failed', e, key);
+    }
   }
-  try {
-    const value: preferences.ValueType = prefs.getSync(key, fallback as preferences.ValueType);
-    return (value as T) ?? fallback;
-  } catch (e) {
-    console.error('TimetableViewportPolicy: readPref failed', e, key);
-    return fallback;
-  }
+  const mirrored: preferences.ValueType | undefined = PrefsMirror.get(PREFS_FILE, key);
+  return mirrored !== undefined ? (mirrored as T) : fallback;
 }
 
 function writePref(context: Context, key: string, value: preferences.ValueType): void {
+  PrefsMirror.set(PREFS_FILE, key, value);
   const prefs: preferences.Preferences | undefined = getPrefs(context);
   if (!prefs) {
     return;

@@ -25,6 +25,7 @@ import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { AppPrefs } from './AppPrefs';
 import { HolidayTransferEntry } from './WeekDisplayResolver';
+import { PrefsMirror } from './PrefsMirror';
 
 /**
  * 资源化取串兜底 — Context 未就绪或读取失败时返回空串, 不内置中文兜底字面量。
@@ -291,7 +292,8 @@ export function readHolidayOverrides(context: Context): HolidayOverrideEntry[] {
     const prefs: preferences.Preferences | undefined =
       preferences.getPreferencesSync(context, { name: PREF_FILE });
     if (!prefs) return [];
-    const raw: string = (prefs.getSync(KEY_HOLIDAY_OVERRIDES, '[]') as string) || '[]';
+    const raw: string = PrefsMirror.resolve<string>(PREF_FILE, KEY_HOLIDAY_OVERRIDES,
+      (prefs.getSync(KEY_HOLIDAY_OVERRIDES, '[]') as string) || '[]', '[]');
     return decodeHolidayOverrides(raw);
   } catch (e) {
     console.error('HolidayRules: readHolidayOverrides failed', e);
@@ -301,6 +303,7 @@ export function readHolidayOverrides(context: Context): HolidayOverrideEntry[] {
 
 /** 写偏好里的覆盖段 */
 export function writeHolidayOverrides(context: Context, entries: HolidayOverrideEntry[]): void {
+  PrefsMirror.set(PREF_FILE, KEY_HOLIDAY_OVERRIDES, encodeHolidayOverrides(entries));
   try {
     const prefs: preferences.Preferences | undefined =
       preferences.getPreferencesSync(context, { name: PREF_FILE });

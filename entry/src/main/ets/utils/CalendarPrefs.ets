@@ -19,6 +19,7 @@
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { CalendarImportRange, calendarRangeFromName, calendarRangeToName } from './SystemCalendarManager';
+import { PrefsMirror } from './PrefsMirror';
 
 const FILE: string = 'sleepy_prefs';
 
@@ -43,17 +44,21 @@ function getPrefs(context: Context): preferences.Preferences | undefined {
 
 function readPref(context: Context, key: string, fallback: preferences.ValueType): preferences.ValueType {
   const prefs: preferences.Preferences | undefined = getPrefs(context);
-  if (!prefs) return fallback;
-  try {
-    const value: preferences.ValueType = prefs.getSync(key, fallback);
-    return value === null || value === undefined ? fallback : value;
-  } catch (e) {
-    console.error('CalendarPrefs: readPref failed', e, key);
-    return fallback;
+  if (prefs) {
+    try {
+      const value: preferences.ValueType = prefs.getSync(key, fallback);
+      const resolved: preferences.ValueType = value === null || value === undefined ? fallback : value;
+      return PrefsMirror.resolve<preferences.ValueType>(FILE, key, resolved, fallback);
+    } catch (e) {
+      console.error('CalendarPrefs: readPref failed', e, key);
+    }
   }
+  const mirrored: preferences.ValueType | undefined = PrefsMirror.get(FILE, key);
+  return mirrored !== undefined ? mirrored : fallback;
 }
 
 function writePref(context: Context, key: string, value: preferences.ValueType): void {
+  PrefsMirror.set(FILE, key, value);
   const prefs: preferences.Preferences | undefined = getPrefs(context);
   if (!prefs) return;
   try {

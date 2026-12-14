@@ -16,6 +16,7 @@ import { Context } from '@kit.AbilityKit';
 import { KEY_PERIOD_HEADER_LAYOUT, KEY_PERIOD_HEADER_STYLE, KEY_PERIOD_HEADER_HANGING,
   KEY_PERIOD_HEADER_SHOW_X, KEY_PERIOD_HEADER_HIDE_TIME, KEY_PERIOD_HEADER_TIME_ALIGNMENT
 } from './AppPrefs';
+import { PrefsMirror } from './PrefsMirror';
 
 // ─── 纯格式化 (Android PeriodHeaderFormatter.kt:5-38) ─────
 
@@ -100,19 +101,20 @@ function getPrefs(context: Context): preferences.Preferences | undefined {
 
 function readPref<T>(context: Context, key: string, fallback: T): T {
   const prefs: preferences.Preferences | undefined = getPrefs(context);
-  if (!prefs) {
-    return fallback;
+  if (prefs) {
+    try {
+      const value: preferences.ValueType = prefs.getSync(key, fallback as preferences.ValueType);
+      return PrefsMirror.resolve<T>(PREFS_FILE, key, (value as T) ?? fallback, fallback);
+    } catch (e) {
+      console.error('PeriodHeaderFormatter: readPref failed', e, key);
+    }
   }
-  try {
-    const value: preferences.ValueType = prefs.getSync(key, fallback as preferences.ValueType);
-    return (value as T) ?? fallback;
-  } catch (e) {
-    console.error('PeriodHeaderFormatter: readPref failed', e, key);
-    return fallback;
-  }
+  const mirrored: preferences.ValueType | undefined = PrefsMirror.get(PREFS_FILE, key);
+  return mirrored !== undefined ? (mirrored as T) : fallback;
 }
 
 function writePref(context: Context, key: string, value: preferences.ValueType): void {
+  PrefsMirror.set(PREFS_FILE, key, value);
   const prefs: preferences.Preferences | undefined = getPrefs(context);
   if (!prefs) {
     return;

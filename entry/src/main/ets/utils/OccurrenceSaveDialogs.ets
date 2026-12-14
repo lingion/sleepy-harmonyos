@@ -80,8 +80,8 @@ export class OccurrenceSaveDialogs {
         if (incoming !== null) {
           const pick: number | null = await OccurrenceSaveDialogs.ask(context,
             context.resourceManager.getStringSync($r('app.string.occurrence_destination_title')),
-            context.resourceManager.getStringSync($r('app.string.occurrence_destination_message',
-              draft.courseName, date, incoming.sourceDate)),
+            context.resourceManager.getStringSync($r('app.string.occurrence_destination_message').id,
+              draft.courseName, date, incoming.sourceDate),
             [
               context.resourceManager.getStringSync($r('app.string.occurrence_follow_transfer')),
               context.resourceManager.getStringSync($r('app.string.occurrence_direct'))
@@ -97,8 +97,8 @@ export class OccurrenceSaveDialogs {
           } else if (pick === 1) {
             if (await OccurrenceSaveDialogs.ask(context,
               context.resourceManager.getStringSync($r('app.string.occurrence_overwritten_title')),
-              context.resourceManager.getStringSync($r('app.string.occurrence_overwritten_message',
-                draft.courseName, date, incoming.sourceDate)),
+              context.resourceManager.getStringSync($r('app.string.occurrence_overwritten_message').id,
+                draft.courseName, date, incoming.sourceDate),
               [context.resourceManager.getStringSync($r('app.string.occurrence_direct_anyway'))]) === null) {
               return null;
             }
@@ -114,8 +114,8 @@ export class OccurrenceSaveDialogs {
           }
           const notice: number | null = await OccurrenceSaveDialogs.ask(context,
             context.resourceManager.getStringSync($r('app.string.occurrence_transfer_title')),
-            context.resourceManager.getStringSync($r('app.string.occurrence_transfer_message',
-              draft.courseName, date, src.targetDate)),
+            context.resourceManager.getStringSync($r('app.string.occurrence_transfer_message').id,
+              draft.courseName, date, src.targetDate),
             [context.resourceManager.getStringSync($r('app.string.occurrence_continue'))]);
           if (notice === null) {
             return null;

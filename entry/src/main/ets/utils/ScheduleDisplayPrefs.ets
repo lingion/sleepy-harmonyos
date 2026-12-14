@@ -58,6 +58,7 @@ import {
   CONFLICT_TOP_INSET_DEFAULT,
   CONFLICT_FOLD_SIZE_DEFAULT
 } from './AppPrefs';
+import { PrefsMirror } from './PrefsMirror';
 
 // ─── 键名常量 (与 Android AppPrefs.kt 逐字一致) ──────────────
 export const GRID_SCALE_KEY: string = 'grid_scale';
@@ -140,17 +141,20 @@ function getPrefs(context: Context): preferences.Preferences | undefined {
 
 function readPref<T>(context: Context, key: string, fallback: T): T {
   const prefs = getPrefs(context);
-  if (!prefs) return fallback;
-  try {
-    const value = prefs.getSync(key, fallback as preferences.ValueType);
-    return (value as T) ?? fallback;
-  } catch (_) {
-    console.error('ScheduleDisplayPrefs: readPref failed', _, key);
-    return fallback;
+  if (prefs) {
+    try {
+      const value = prefs.getSync(key, fallback as preferences.ValueType);
+      return PrefsMirror.resolve<T>(FILE, key, (value as T) ?? fallback, fallback);
+    } catch (_) {
+      console.error('ScheduleDisplayPrefs: readPref failed', key);
+    }
   }
+  const mirrored: preferences.ValueType | undefined = PrefsMirror.get(FILE, key);
+  return mirrored !== undefined ? (mirrored as T) : fallback;
 }
 
 function writePref(context: Context, key: string, value: preferences.ValueType): void {
+  PrefsMirror.set(FILE, key, value);
   const prefs = getPrefs(context);
   if (!prefs) return;
   try {
