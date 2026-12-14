@@ -3,6 +3,7 @@ import { Context } from '@kit.AbilityKit';
 import { KEY_RECENT_JW_SCHOOLS, prefsContextOrNull } from '../utils/AppPrefs';
 import { JwSchoolInfo, schoolStableKey } from './JwSchoolInfo';
 import { RecentJwSchools } from './RecentJwSchools';
+import { PrefsMirror } from '../utils/PrefsMirror';
 
 /**
  * RecentJwSchools 的持久化消费层 — 对应 Android AppPrefs.kt 的
@@ -22,10 +23,13 @@ export function recentJwSchoolKeys(context: Context): string[] {
     const prefs: preferences.Preferences = preferences.getPreferencesSync(context,
       { name: PREFS_FILE_NAME });
     const raw: preferences.ValueType = prefs.getSync(KEY_RECENT_JW_SCHOOLS, '[]');
-    const text: string = typeof raw === 'string' ? raw : '[]';
+    const text: string = PrefsMirror.resolve<string>(PREFS_FILE_NAME, KEY_RECENT_JW_SCHOOLS,
+      typeof raw === 'string' ? raw : '[]', '[]');
     return RecentJwSchools.sanitize(decodeRecentJwSchoolKeys(text));
   } catch (e) {
-    return [];
+    const mirrored: preferences.ValueType | undefined = PrefsMirror.get(PREFS_FILE_NAME, KEY_RECENT_JW_SCHOOLS);
+    return typeof mirrored === 'string'
+      ? RecentJwSchools.sanitize(decodeRecentJwSchoolKeys(mirrored)) : [];
   }
 }
 
@@ -43,6 +47,7 @@ export function recordRecentJwSchool(stableKey: string): string[] {
   }
   const next: string[] = RecentJwSchools.merge(recentJwSchoolKeys(context), stableKey);
   try {
+    PrefsMirror.set(PREFS_FILE_NAME, KEY_RECENT_JW_SCHOOLS, encodeRecentJwSchoolKeys(next));
     const prefs: preferences.Preferences = preferences.getPreferencesSync(context,
       { name: PREFS_FILE_NAME });
     prefs.putSync(KEY_RECENT_JW_SCHOOLS, encodeRecentJwSchoolKeys(next));

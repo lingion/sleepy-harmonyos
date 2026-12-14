@@ -937,8 +937,6 @@ export const EAMS5_FETCH_JS: string =
   "      //   F. studentId=2024210001&...        ← 在查询串里\n" +
   "      // 用一条宽松正则覆盖 A–F: 键名后 [=:] 可有引号, 值允许 \\w (数字/字母/下划线)。\n" +
   "      // 命中后取第一个纯数字/字母数字串; 不依赖引号, 不依赖分号终止。\n" +
-  "      // 与 JVM 端 EAMS5_STUDENT_ID_REGEX (data/jw/Eams5PathPrefix.kt) 同形 —\n" +
-  "      // 单测锁契约, JS 端保持字符串字面量 (WebView JS context 无 JVM 调用通道)。\n" +
   "      var m = html.match(/studentId\\s*[=:]\\s*['\"]?([A-Za-z0-9]+)['\"]?/);\n" +
   "      var sid = m ? m[1] : null;\n" +
   "      if (!sid) {\n" +
@@ -948,15 +946,15 @@ export const EAMS5_FETCH_JS: string =
   "        m = /for-std\\/course-table\\/info\\/(\\d+)/.exec(ctx.finalUrl);\n" +
   "        if (m) sid = m[1];\n" +
   "      }\n" +
-  "      if (!sid) return null;\n" +
+  "      if (!sid) {\n" +
+  "        window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false, err:'未取到 studentId,请在 course-table 页面停留后再试'}));\n" +
+  "        return null;\n" +
+  "      }\n" +
   "      var sem = extractedSemester;\n" +
   "      return {studentId: sid, semesterId: sem || ''};\n" +
   "    })\n" +
   "    .then(function(ctx){\n" +
-  "      if (!ctx) {\n" +
-  "        window.__sleepyBridge.onWiseduResult(JSON.stringify({ok:false, err:'未取到 studentId,请在 course-table 页面停留后再试'}));\n" +
-  "        return null;\n" +
-  "      }\n" +
+  "      if (!ctx) return null;\n" +
   "      var sid = ctx.studentId;\n" +
   "      var sem = ctx.semesterId;\n" +
   "      // 2) info 页拿 bizTypeId (参考仓 parseBizTypeId: /bizTypeId\\s*:\\s*(\\d+)/ 同形)\n" +
