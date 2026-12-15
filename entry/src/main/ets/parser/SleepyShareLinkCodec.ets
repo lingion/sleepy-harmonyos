@@ -203,7 +203,8 @@ export async function encodeToken(
     algName: 'GCM',
     iv: { data: nonce },
     aad: { data: SHARE_AAD_BYTES },
-    authTag: { data: new Uint8Array(0) }
+    // 鸿蒙 cryptoFramework GCM 加密也要求 16 字节 authTag 占位 (传空数组 init 报 401 → 「复制失败」)
+    authTag: { data: new Uint8Array(GCM_TAG_BYTES) }
   };
   await cipher.init(cryptoFramework.CryptoMode.ENCRYPT_MODE, key, params);
 
