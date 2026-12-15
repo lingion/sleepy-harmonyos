@@ -53,6 +53,26 @@
       "value": "Política de privacidad"
     },
     {
+      "name": "privacy_consent_title",
+      "value": "Política de privacidad"
+    },
+    {
+      "name": "privacy_consent_body",
+      "value": "Bienvenido a Sleepy. Para ofrecer recordatorios de clases, widgets, datos de festivos y comprobación de actualizaciones, tratamos la información necesaria según nuestra Política de privacidad. Léela con atención antes de usar la app. Toca «Aceptar» para confirmar que la has leído y aceptas; si no aceptas, no podrás seguir usando la app."
+    },
+    {
+      "name": "privacy_consent_link",
+      "value": "Leer la Política de privacidad"
+    },
+    {
+      "name": "privacy_consent_agree",
+      "value": "Aceptar"
+    },
+    {
+      "name": "privacy_consent_decline",
+      "value": "No aceptar y salir"
+    },
+    {
       "name": "about_privacy_url",
       "value": "sleepy.qdp.qzz.io/privacy"
     },

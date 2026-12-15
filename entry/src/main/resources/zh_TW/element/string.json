@@ -53,6 +53,26 @@
       "value": "隱私政策"
     },
     {
+      "name": "privacy_consent_title",
+      "value": "隱私政策提示"
+    },
+    {
+      "name": "privacy_consent_body",
+      "value": "歡迎使用 Sleepy 課程表。為了向你提供課程提醒、桌面卡片、節假日資料與檢查更新等服務，我們會依照《隱私政策》處理必要的資訊。請你在使用前仔細閱讀並充分理解《隱私政策》。點擊「同意」即表示你已閱讀並同意上述內容；如不同意，將無法繼續使用本應用。"
+    },
+    {
+      "name": "privacy_consent_link",
+      "value": "閱讀《隱私政策》"
+    },
+    {
+      "name": "privacy_consent_agree",
+      "value": "同意"
+    },
+    {
+      "name": "privacy_consent_decline",
+      "value": "不同意並退出"
+    },
+    {
       "name": "about_privacy_url",
       "value": "sleepy.qdp.qzz.io/privacy"
     },

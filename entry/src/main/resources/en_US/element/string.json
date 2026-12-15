@@ -53,6 +53,26 @@
       "value": "Privacy Policy"
     },
     {
+      "name": "privacy_consent_title",
+      "value": "Privacy Policy"
+    },
+    {
+      "name": "privacy_consent_body",
+      "value": "Welcome to Sleepy. To provide course reminders, home-screen widgets, holiday data and update checks, we process necessary information as described in our Privacy Policy. Please read it carefully before using the app. Tap \"Agree\" to confirm you have read and accept it; if you do not agree, you cannot continue using the app."
+    },
+    {
+      "name": "privacy_consent_link",
+      "value": "Read the Privacy Policy"
+    },
+    {
+      "name": "privacy_consent_agree",
+      "value": "Agree"
+    },
+    {
+      "name": "privacy_consent_decline",
+      "value": "Disagree and exit"
+    },
+    {
       "name": "about_privacy_url",
       "value": "sleepy.qdp.qzz.io/privacy"
     },

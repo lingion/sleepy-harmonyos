@@ -15,6 +15,7 @@
  *     - 已是最新 → toast「当前已是最新版本 vX」(对齐 Android NoUpdate 提示)
  *     - 网络失败 → 弹 UpdateChangelogDialog(FAILED), 失败文案 + 「重试」再查
  */
+import { PRIVACY_POLICY_URL } from '../utils/PrivacyConsent';
 import { router, promptAction, display } from '@kit.ArkUI';
 import { common, Want } from '@kit.AbilityKit';
 import { http } from '@kit.NetworkKit';
@@ -781,10 +782,10 @@ struct AboutPage {
                   .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_privacy_url'))
                   .fontSize(12).fontColor(colors(this.isDark).primary).decoration({ type: TextDecorationType.Underline })
-                  .onClick(() => { this.openLink('https://sleepy.qdp.qzz.io/privacy'); });
+                  .onClick(() => { this.openLink(PRIVACY_POLICY_URL); });
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
               this.AboutTrailingButton($r('app.media.ic_open_in_new'), $r('app.string.about_privacy'), 48,
-                (): void => { this.openLink('https://sleepy.qdp.qzz.io/privacy'); });
+                (): void => { this.openLink(PRIVACY_POLICY_URL); });
             }
 
           };

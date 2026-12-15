@@ -53,6 +53,26 @@
       "value": "プライバシーポリシー"
     },
     {
+      "name": "privacy_consent_title",
+      "value": "プライバシーポリシー"
+    },
+    {
+      "name": "privacy_consent_body",
+      "value": "Sleepy へようこそ。授業リマインダー、ウィジェット、祝日データ、アップデート確認を提供するため、プライバシーポリシーに従って必要な情報を取り扱います。ご利用前に必ずお読みください。「同意する」をタップすると、内容を読んで同意したものとみなされます。同意しない場合、本アプリは引き続きご利用いただけません。"
+    },
+    {
+      "name": "privacy_consent_link",
+      "value": "プライバシーポリシーを読む"
+    },
+    {
+      "name": "privacy_consent_agree",
+      "value": "同意する"
+    },
+    {
+      "name": "privacy_consent_decline",
+      "value": "同意せず終了"
+    },
+    {
       "name": "about_privacy_url",
       "value": "sleepy.qdp.qzz.io/privacy"
     },

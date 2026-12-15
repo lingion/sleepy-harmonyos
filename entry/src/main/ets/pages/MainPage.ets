@@ -20,6 +20,10 @@ import {
 } from '../entryability/CardDeepLink';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { withAlpha } from '../utils/HolidayGrey';
+import { PrivacyConsentDialog } from '../components/PrivacyConsentDialog';
+import {
+  STORAGE_KEY_PRIVACY_CONSENT_PENDING, recordPrivacyConsent, runPostConsentStartup, openPrivacyPolicy
+} from '../utils/PrivacyConsent';
 
 @Entry
 @Component
@@ -50,6 +54,8 @@ struct MainPage {
   @StorageProp(STORAGE_KEY_NAV_DOCK) navDock: boolean = false;
   /** 更新提醒可见状态 — Android updateNoticeVisible 只点亮 Mine 相关导航项 */
   @StorageProp('sleepy_update_notice_visible') updateNoticeVisible: boolean = false;
+  /** 隐私政策待同意 — EntryAbility.onCreate 发布, true 时首帧即挂模态同意弹窗 */
+  @StorageProp(STORAGE_KEY_PRIVACY_CONSENT_PENDING) privacyConsentPending: boolean = false;
   /** 手势导航条高度 — dock 悬浮间距需叠加系统安全区 */
   @State bottomInset: number = 0;
 
@@ -237,6 +243,10 @@ struct MainPage {
   onPageShow(): void {
     this.pageShown = true;
     this.refreshMineReminderSummary();
+    // 隐私同意前不执行卡片深链跳转 (留在待推槽, 同意后再推)
+    if (this.privacyConsentPending) {
+      return;
+    }
     if (this.pendingAgendaDate.length > 0) {
       const date: string = this.pendingAgendaDate;
       this.pendingAgendaDate = '';
@@ -633,6 +643,7 @@ struct MainPage {
   }
 
   build() {
+    Stack() {
     Column() {
       if (this.isWideScreen) {
         // 宽屏双栏 (Android SleepyNavHost 非 Compact 分支): Rail + 左课表右副页, 无底栏
@@ -693,5 +704,29 @@ struct MainPage {
         this.isWideScreen = wide;
       }
     });
+
+      // 首次启动隐私政策同意弹窗 (AGC 审核 1.1.0 / 《审核指南》7.5) — 模态, 盖住全部界面
+      if (this.privacyConsentPending) {
+        PrivacyConsentDialog({
+          isDark: this.isDark,
+          onAgree: (): void => {
+            const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+            recordPrivacyConsent(ctx);
+            runPostConsentStartup(ctx);
+            // 补推冷启动积压的卡片深链
+            this.onPageShow();
+          },
+          onDecline: (): void => {
+            const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+            ctx.terminateSelf();
+          },
+          onOpenPolicy: (): void => {
+            openPrivacyPolicy(getContext(this) as common.UIAbilityContext);
+          }
+        });
+      }
+    }
+    .width('100%')
+    .height('100%');
   }
 }

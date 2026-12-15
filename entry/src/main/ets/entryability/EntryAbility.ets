@@ -14,10 +14,8 @@ import { readDeepLink, publishDeepLink } from './CardDeepLink';
 import { ensureNotificationPermission, reconcileLiveCard as reconcileCourseLiveCard } from '../utils/LiveCard';
 import { publishPeriodHeaderPrefs } from '../utils/PeriodHeaderFormatter';
 import { publishViewportPolicyPrefs } from '../utils/TimetableViewportPolicy';
-import { maybeCheckOnStart } from '../utils/UpdateNotifier';
+import { hasPrivacyConsent, publishPrivacyConsentState, runConsentGatedStartup } from '../utils/PrivacyConsent';
 import { handleExternalImportWant, openExternalImportPage } from './ExternalImport';
-import { initialize } from '@hw-agconnect/hmcore';
-import { AGConnectConfig } from '../AGConnectConfig';
 
 const TAG = 'EntryAbility';
 const DOMAIN = 0x0001;
@@ -29,11 +27,12 @@ interface FormInfoInternal extends formInfo.FormInfo {
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, TAG, 'onCreate');
-    // AGConnect 冷启动初始化 — 配置文件字节与 AGC 下载文件一致, 初始化失败只降级日志。
-    try {
-      initialize(this.context, AGConnectConfig.load(this.context));
-    } catch (e) {
-      hilog.warn(DOMAIN, TAG, `AGConnect initialize failed: ${e}`);
+    // 隐私政策同意闸门 (AGC 审核 1.1.0 用户隐私-问题1 / 《审核指南》7.5):
+    // 未同意当前版本政策前不初始化 AGConnect、不联网检查更新、不申请通知权限;
+    // 同意后由 MainPage 调 runConsentGatedStartup 补跑。
+    const privacyConsented: boolean = publishPrivacyConsentState(this.context);
+    if (privacyConsented) {
+      runConsentGatedStartup(this.context);
     }
     // 语言偏好冷启动施加 — 对齐 Android LocaleHelper.wrapDefault 恒包装(存储码, 默认 zh-CN)。
     // AppPrefs 是唯一真源, 系统侧持久化只作兜底, 每次 onCreate 都施加;
@@ -106,27 +105,26 @@ export default class EntryAbility extends UIAbility {
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `handleExternalImportWant failed: ${e}`);
     }
-    // 更新静默检查 — 关闭开关则不拉远端, 失败静默 (Android MainActivity.onCreate 同款)
-    try {
-      maybeCheckOnStart(this.context);
-    } catch (e) {
-      hilog.warn(DOMAIN, TAG, `maybeCheckOnStart failed: ${e}`);
-    }
-    this.rescheduleNotifications();
-    // 通知权限真实申请 — 对齐 Android POST_NOTIFICATIONS"首次开启提醒时"的申请时机。
-    // 内部有 isReminderEnabled 闸门(未开提醒不打扰)与 isNotificationEnabled 预检(已授权不弹窗),
-    // 用户拒绝仅记日志, 不崩、不打断启动。
-    try {
-      this.requestNotificationPermission();
-    } catch (e) {
-      hilog.warn(DOMAIN, TAG, `requestNotificationPermission failed: ${e}`);
-    }
-    // 课前实况卡片对账 — 对齐 Android reconcileActiveFluidCloud(启动/回前台对账):
-    // now 在任一节课 [notifyEpoch, classEpoch] 窗口内 → 拉起实况窗或降级持续通知, 否则停止。
-    try {
-      this.reconcileLiveCard();
-    } catch (e) {
-      hilog.warn(DOMAIN, TAG, `reconcileLiveCard failed: ${e}`);
+    // 更新静默检查已并入 runConsentGatedStartup (同意后才联网)。
+    // 隐私同意前不排程提醒/不申请通知权限/不对账实况卡片 (排程链路可能联网拉节假日数据);
+    // 同意后由 MainPage 调 runPostConsentStartup 补跑。
+    if (privacyConsented) {
+      this.rescheduleNotifications();
+      // 通知权限真实申请 — 对齐 Android POST_NOTIFICATIONS"首次开启提醒时"的申请时机。
+      // 内部有 isReminderEnabled 闸门(未开提醒不打扰)与 isNotificationEnabled 预检(已授权不弹窗),
+      // 用户拒绝仅记日志, 不崩、不打断启动。
+      try {
+        this.requestNotificationPermission();
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, `requestNotificationPermission failed: ${e}`);
+      }
+      // 课前实况卡片对账 — 对齐 Android reconcileActiveFluidCloud(启动/回前台对账):
+      // now 在任一节课 [notifyEpoch, classEpoch] 窗口内 → 拉起实况窗或降级持续通知, 否则停止。
+      try {
+        this.reconcileLiveCard();
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, `reconcileLiveCard failed: ${e}`);
+      }
     }
     // 撤回子系统: 冷启动读撤回深度偏好并立即施加(0 清两栈 / 正数裁剪 / 负数无限),
     // 同时把两栈状态广播到 AppStorage, 让课表页的 @StorageProp 订阅者在首帧拿到初值。
@@ -161,7 +159,10 @@ export default class EntryAbility extends UIAbility {
     // 外部导入热启动: 提取在途内容并推导入页 (Android onNewIntent → ImportReceiverActivity 同款)
     try {
       handleExternalImportWant(want);
-      openExternalImportPage(this.context);
+      // 隐私同意前不推导入页 (在途内容留在待消费槽, 同意后由 MainPage 补推)
+      if (hasPrivacyConsent(this.context)) {
+        openExternalImportPage(this.context);
+      }
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `external import onNewWant failed: ${e}`);
     }
@@ -192,7 +193,10 @@ export default class EntryAbility extends UIAbility {
         return;
       }
       // 外部导入: 首页挂载后若在途提取有内容则推导入页 (extimport 代理接线说明)
-      openExternalImportPage(this.context);
+      // 隐私同意前不推 (同意后由 MainPage 补推)
+      if (hasPrivacyConsent(this.context)) {
+        openExternalImportPage(this.context);
+      }
     });
   }
 
@@ -203,6 +207,10 @@ export default class EntryAbility extends UIAbility {
     // ── Refresh all widgets when app comes to foreground ──
     // Equivalent to Android: onResume → AppWidgetManager.updateAppWidget()
     this.refreshAllWidgets();
+    // 隐私同意前不排程提醒/不对账实况卡片/不申请权限 (排程链路可能联网拉节假日数据)
+    if (!hasPrivacyConsent(this.context)) {
+      return;
+    }
     // ── Reschedule notifications (catches days where reminderAgent fired without code) ──
     this.rescheduleNotifications();
     // ── 通知权限申请 + 实况卡片对账(同 onCreate 的两个钩子, 回前台再次对账) ──
