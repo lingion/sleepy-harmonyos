@@ -29,11 +29,11 @@ export function getVersionCode(): number {
     if (info.versionCode > 0) {
       return info.versionCode;
     }
-    return 10100;
+    return 10101;
   } catch (e) {
     console.error(`[VersionUtils] getVersionCode failed: ${e instanceof Error ? e.message : String(e)}`);
-    // 回落值与 AppScope/app.json5 的 versionCode 同值 (1.1.0 → 10100)
-    return 10100;
+    // 回落值与 AppScope/app.json5 的 versionCode 同值 (1.1.0 → 10101)
+    return 10101;
   }
 }
 
