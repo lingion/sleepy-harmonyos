@@ -632,12 +632,16 @@ struct PeriodTableEditPage {
       }
 
       // ── 分享格式选择弹窗 (原生格式 / JSON 二选一) ──
-      PeriodTableShareSheet({
-        periodTable: this.shareExportModel(),
-        visible: this.showShareSheet,
-        isDark: this.isDark,
-        onDismiss: () => { this.showShareSheet = false; }
-      });
+      // 条件挂载: Sheet 根节点的全屏宽高与 32% 遮罩不随 visible 变化, 常挂会压暗并拦截整页触摸
+      // (AGC 审核 1.1.0「新增作息表: 界面无法操作」); 同 SchedulePage ShareScheduleSheet 的挂载方式。
+      if (this.showShareSheet) {
+        PeriodTableShareSheet({
+          periodTable: this.shareExportModel(),
+          visible: this.showShareSheet,
+          isDark: this.isDark,
+          onDismiss: () => { this.showShareSheet = false; }
+        });
+      }
     }
   }
 

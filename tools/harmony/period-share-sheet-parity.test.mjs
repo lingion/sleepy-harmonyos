@@ -41,6 +41,15 @@ test('PS3 层序: 遮罩先渲染, 内容 Transparent — 关闭层不得盖住�
   assert.ok(blockIdx > scrimIdx, '内容 Transparent 必须在遮罩之后渲染');
 });
 
+// AGC 审核 1.1.0 问题5(1)「新增作息表: 界面无法操作」: Sheet 根 Stack 的全屏宽高与 #52000000 遮罩
+// 不随 visible 变化, 宿主页常挂即压暗并按 HitTestMode.Default 拦截整页触摸, 必须条件挂载。
+test('PS9 宿主条件挂载: PeriodTableEditPage 只在 showShareSheet 为真时挂 Sheet', () => {
+  const host = read('entry/src/main/ets/pages/PeriodTableEditPage.ets');
+  const mounts = host.match(/PeriodTableShareSheet\(\{/g) ?? [];
+  assert.equal(mounts.length, 1, '宿主里应只有一个挂载点');
+  assert.match(host, /if \(this\.showShareSheet\) \{\s*PeriodTableShareSheet\(\{/);
+});
+
 test('PS4 标题 titleMedium16/24 SemiBold(600) padding h16v12 (kt:60-65)', () => {
   assert.match(sheet, /fontSize\(SleepyTypography\.titleMedium\.fontSize\)/);
   assert.match(sheet, /lineHeight\(SleepyTypography\.titleMedium\.lineHeight\)/);
