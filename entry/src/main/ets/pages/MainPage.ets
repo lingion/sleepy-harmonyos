@@ -461,7 +461,10 @@ struct MainPage {
         onOpenAllTables: (): void => { router.pushUrl({ url: 'pages/AllTablesPage' }); }
       });
     } else if (this.effectiveRightTab() === 3) {
-      MinePage();
+      // 宽屏同样用版本号 key 重建, 否则计数只在首次挂载读一次 (AGC 审核: 我的页计数恒为 0)
+      ForEach([this.mineRefreshVersion], (_v: number) => {
+        MinePage();
+      }, (v: number) => 'mine-wide-' + v);
     } else {
       TodayPage({ compactPane: true });
     }
@@ -542,7 +545,8 @@ struct MainPage {
       .alignItems(HorizontalAlign.Center)
     }
     .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-    .onClick((): void => { this.selectedIndex = slot; })
+    // 侧栏切页签同样刷新「我的」计数 (宽屏原先不走 selectTab, 计数不重读)
+    .onClick((): void => { this.selectedIndex = slot; this.refreshMineReminderSummary(); })
   }
 
   /**
@@ -574,7 +578,8 @@ struct MainPage {
     }
     .alignItems(HorizontalAlign.Center)
     .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-    .onClick((): void => { this.selectedIndex = slot; })
+    // 侧栏切页签同样刷新「我的」计数 (宽屏原先不走 selectTab, 计数不重读)
+    .onClick((): void => { this.selectedIndex = slot; this.refreshMineReminderSummary(); })
   }
 
   /**
