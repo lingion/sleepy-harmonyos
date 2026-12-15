@@ -146,18 +146,19 @@ export struct SmartPeriodEditor {
   /** 分组色(isBreak/索引寻址): 长课时或长课间 → primary, 否则 tertiary */
   private groupColorAt(isBreak: boolean, idx: number): string {
     const p: WakeUpColorScheme = this.palette();
-    const opt: BreakOption | DurationOption = isBreak
+    // 越界兜底: 分组被删后旧子项可能仍持有删除前的索引 (AGC 审核 1.1.0「小课间 关 → 闪退」)
+    const opt: BreakOption | DurationOption | undefined = isBreak
       ? this.config.breaks[idx]
       : this.config.durations[idx];
-    return opt.isLong ? p.primary : p.tertiary;
+    return opt !== undefined && opt.isLong ? p.primary : p.tertiary;
   }
 
   /** 分组标题 (Kotlin displayLabel) */
   private headerTextAt(isBreak: boolean, idx: number): string {
-    const opt: BreakOption | DurationOption = isBreak
+    const opt: BreakOption | DurationOption | undefined = isBreak
       ? this.config.breaks[idx]
       : this.config.durations[idx];
-    return opt.displayLabel(idx);
+    return opt !== undefined ? opt.displayLabel(idx) : '';
   }
 
   /** 卡片标签: break = N.5 / duration = N (kt:336/:364) */
@@ -197,7 +198,10 @@ export struct SmartPeriodEditor {
 
   /** 分组头数字字段 value: 该分组当前分钟数 */
   private groupMinutesAt(isBreak: boolean, groupIdx: number): number {
-    return isBreak ? this.config.breaks[groupIdx].minutes : this.config.durations[groupIdx].minutes;
+    const opt: BreakOption | DurationOption | undefined = isBreak
+      ? this.config.breaks[groupIdx]
+      : this.config.durations[groupIdx];
+    return opt !== undefined ? opt.minutes : 0;
   }
 
   /** 删除某个 duration 组 — 课时分配索引顺延 (remapDurationAssignmentsAfterDeletion) */
@@ -370,7 +374,7 @@ export struct SmartPeriodEditor {
 
         ForEach(this.config.breaks, (br: BreakOption, groupIdx: number) => {
           this.AssignmentGroupSectionBuilder(true, groupIdx);
-        }, (br: BreakOption, _idx: number) => `brk-${br.minutes}-${br.isLong}-${br.label ?? 'none'}`);
+        }, (br: BreakOption, idx: number) => `brk-${idx}-${br.minutes}-${br.isLong}-${br.label ?? 'none'}`);
       }
 
       // ── 预览 ──
