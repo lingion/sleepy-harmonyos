@@ -6,7 +6,7 @@
     },
     {
       "name": "EntryAbility_label",
-      "value": "Sleepy"
+      "value": "Sleepy 课程表"
     },
     {
       "name": "about_author",
@@ -59,6 +59,26 @@
     {
       "name": "about_privacy",
       "value": "隐私政策"
+    },
+    {
+      "name": "privacy_consent_title",
+      "value": "隐私政策提示"
+    },
+    {
+      "name": "privacy_consent_body",
+      "value": "欢迎使用 Sleepy 课程表。为了向你提供课程提醒、桌面卡片、节假日数据与检查更新等服务，我们会按照《隐私政策》处理必要的信息。请你在使用前仔细阅读并充分理解《隐私政策》。点击「同意」即表示你已阅读并同意上述内容；如不同意，将无法继续使用本应用。"
+    },
+    {
+      "name": "privacy_consent_link",
+      "value": "阅读《隐私政策》"
+    },
+    {
+      "name": "privacy_consent_agree",
+      "value": "同意"
+    },
+    {
+      "name": "privacy_consent_decline",
+      "value": "不同意并退出"
     },
     {
       "name": "about_privacy_url",
