@@ -173,6 +173,10 @@
       "value": "确定"
     },
     {
+      "name": "action_cancel",
+      "value": "取消"
+    },
+    {
       "name": "action_settings",
       "value": "设置"
     },

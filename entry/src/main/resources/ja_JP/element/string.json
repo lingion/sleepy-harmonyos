@@ -165,6 +165,10 @@
       "value": "OK"
     },
     {
+      "name": "action_cancel",
+      "value": "キャンセル"
+    },
+    {
       "name": "action_settings",
       "value": "設定"
     },

@@ -165,6 +165,10 @@
       "value": "Aceptar"
     },
     {
+      "name": "action_cancel",
+      "value": "Cancelar"
+    },
+    {
       "name": "action_settings",
       "value": "Ajustes"
     },
