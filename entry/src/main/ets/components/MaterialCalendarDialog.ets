@@ -91,8 +91,10 @@ function parseYmd(value: string): number[] | null {
   return null;
 }
 
-@Component
+@CustomDialog
 export struct MaterialCalendarDialog {
+  /** CustomDialogController 注入位 — ets-loader 要求 @CustomDialog 声明该成员; 关闭由调用方持有的控制器完成 */
+  controller?: CustomDialogController;
   /** 当前字段值 yyyy-MM-dd; 空/无效 = 无选中 (headline 回退 select_date) */
   @Prop value: string = '';
   @Prop isDark: boolean = false;

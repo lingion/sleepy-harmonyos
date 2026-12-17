@@ -123,7 +123,10 @@ test('MCK5 kt:275/:300/:374/:376/:399-401/:419/:421 GlassDate* 几何真值 (导
 test('MC1 DatePickerField.openPicker 移除系统 DatePickerDialog.show, 改 CustomDialogController + MaterialCalendarDialog', () => {
   assert.ok(!dpField.includes('DatePickerDialog.show'), '系统 DatePickerDialog.show 必须从 DatePickerField 移除');
   assert.match(dpField, /new CustomDialogController\(\{/);
-  assert.match(dpField, /builder: this\.CalendarBuilder\(\)/);
+  // 2026-12-17 AGC 复审: builder 必须直接是 @CustomDialog 组件调用 (agc-runtime-contract C1) —
+  // this.CalendarBuilder() 会在构造控制器时当场执行并得到 undefined, 点日期字段毫无反应
+  assert.match(dpField, /builder: MaterialCalendarDialog\(\{/);
+  assert.doesNotMatch(dpField, /builder: this\./);
   assert.match(dpField, /customStyle: true/);
   assert.match(dpField, /alignment: DialogAlignment\.Center/);
   assert.match(dpField, /autoCancel: true/);

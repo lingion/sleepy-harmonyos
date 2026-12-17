@@ -131,8 +131,26 @@ export struct DatePickerField {
     if (this.calendarController) {
       this.calendarController.close();
     }
+    // builder 必须直接是 @CustomDialog 组件调用: ets-loader 只在这种写法下把它改写成函数, 每次 open() 才求值入参。
+    // 写成 this.CalendarBuilder() 会在构造控制器时当场执行 Builder 并得到 undefined,
+    // JsOpenDialog 见 builder 为空直接返回 — 点日期字段毫无反应 (AGC 1.1.0)
     this.calendarController = new CustomDialogController({
-      builder: this.CalendarBuilder(),
+      builder: MaterialCalendarDialog({
+        value: this.value,
+        isDark: this.isDark,
+        // kt:487-494 确认写回 yyyy-MM-dd — 沿用系统弹窗 onAccept 语义 (DatePickerResult.month 0-based)
+        onConfirm: (result: DatePickerResult) => {
+          const now = new Date();
+          // ?? 而非 ||: month=0(一月)/day 边界值不得被 falsy 吞掉
+          const y = result.year ?? now.getFullYear();
+          const m = (result.month ?? now.getMonth()) + 1; // month 0-based
+          const d = result.day ?? now.getDate();
+          this.value = `${y}-${pad2(m)}-${pad2(d)}`;
+          if (this.onValueChange) this.onValueChange(this.value);
+          this.closeCalendar();
+        },
+        onDismiss: () => { this.closeCalendar(); }
+      }),
       customStyle: true,
       alignment: DialogAlignment.Center,
       autoCancel: true
@@ -145,26 +163,6 @@ export struct DatePickerField {
       this.calendarController.close();
       this.calendarController = null;
     }
-  }
-
-  @Builder
-  CalendarBuilder() {
-    MaterialCalendarDialog({
-      value: this.value,
-      isDark: this.isDark,
-      // kt:487-494 确认写回 yyyy-MM-dd — 沿用系统弹窗 onAccept 语义 (DatePickerResult.month 0-based)
-      onConfirm: (result: DatePickerResult) => {
-        const now = new Date();
-        // ?? 而非 ||: month=0(一月)/day 边界值不得被 falsy 吞掉
-        const y = result.year ?? now.getFullYear();
-        const m = (result.month ?? now.getMonth()) + 1; // month 0-based
-        const d = result.day ?? now.getDate();
-        this.value = `${y}-${pad2(m)}-${pad2(d)}`;
-        if (this.onValueChange) this.onValueChange(this.value);
-        this.closeCalendar();
-      },
-      onDismiss: () => { this.closeCalendar(); }
-    });
   }
 }
 
