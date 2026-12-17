@@ -30,6 +30,7 @@ import { validateSchedule } from '../../model/EffectivePeriodResolver';
 import { TimeSlotEditor, PeriodTableOption } from '../../components/TimeSlotEditor';
 import { DatePickerField } from '../../components/DateTimePickers';
 import { DialogActionButtons } from '../../components/DialogActionButtons';
+import { BuilderDialogHost } from '../../components/BuilderDialogHost';
 import { CourseSelectionSheet, CourseSelectionResult } from '../../components/CourseSelectionSheet';
 import { ImportSheet } from '../../components/ImportSheet';
 import { ParseResult } from '../../parser/ScheduleParser';
@@ -1158,7 +1159,9 @@ struct JwImportPage {
       console.error(`[JwImport] period table options failed: ${e.message}`);
     });
     this.dialogController = new CustomDialogController({
-      builder: this.ConfigDialogBuilder(),
+      // builder 必须直接是 @CustomDialog 组件调用: 页面内 @Builder 经 BuilderDialogHost 承载。
+      // 写成 this.ConfigDialogBuilder() 会在构造时当场执行并得到 undefined, 配置确认弹窗永远打不开
+      builder: BuilderDialogHost({ content: (): void => { this.ConfigDialogBuilder(); } }),
       autoCancel: true,
       alignment: DialogAlignment.Center,
       customStyle: true
