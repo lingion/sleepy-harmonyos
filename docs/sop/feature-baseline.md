@@ -1,6 +1,6 @@
-# Sleepy HarmonyOS 功能基线 — v1.1.0 (2026-12-14)
+# Sleepy HarmonyOS 功能基线 — v1.1.0.1 (2026-12-18)
 
-> 本文件用户私有,不入库 (对齐 Android 仓 release-sop §1.7a 惯例)。基线真源 = 线上 GitHub Releases (上一版 v1.0.68, 2026-12-01)。
+> 本文件用户私有,不入库 (对齐 Android 仓 release-sop §1.7a 惯例)。基线真源 = 线上 GitHub Releases (上一版 v1.1.0, 2026-12-14; 再上一版 v1.0.68, 2026-12-01)。
 
 ## v1.1.0 增量 (对照 Android v1.1.0, 2026-12-12 线上版)
 
@@ -38,6 +38,15 @@
 - **构建**: assembleApp release BUILD SUCCESSFUL; signed .app 8,125,470 B, SHA-256 574720fec6a13163770c1f337c854591cb46f7412d6aff86841540495dc1ae29。
 - **待用户**: APP 备案需在开发者中心完成; 真机验证 (分享复制、我的页计数、同意弹窗、作息表手动模式时间字段、日期字段、教务导入配置弹窗) 未做 (本机无 hdc)。
 
+## 1.1.0.1 AGC 复审整改 (versionName 1.1.0.1 / versionCode 10102, 2026-12-18, 分支 fix/agc-review-runtime)
+
+- **版本号**: AppScope/app.json5 = 1.1.0.1 / 10102; VersionUtils 四处回落值同步; compareVersion 本就按四段数字比较 (不改代码); EMBEDDED_CHANGELOG 仍钉 Android v1.1.0 说明 (UC9), UpdateChangelogDialog 不动; UC10 版本真值断言改为 1.1.0.1 / 10102。
+- **复审三问题**: 分享网页链接复制失败 / 「我的」页计数恒为 0 / 作息表手动模式无法填写时间, 修复已在上节 2026-12-17 条目 (ba1a6d1 bdd4dac 15099a8 81e49d8 e90c657 6fdb970 4bd50bb 229944c), 本节只递增版本号; 契约测试 tools/harmony/agc-runtime-contract.test.mjs 10 条 + smart-period-foreach-key.test.mjs。
+- **发布说明**: docs/release-notes-v1.1.0.1.md (英前中后, 恰好两个 H1, 10 条改进与修复), 覆盖 v1.1.0..HEAD 全部用户可感知提交, 含 10101 包期间从未发过 GitHub Release 的隐私同意弹窗 / 应用名 / 作者 / 图标 / 闪退 / 整页无法点击。
+- **构建 (HEAD 34e1b12)**: assembleApp release BUILD SUCCESSFUL in 1 min 50 s, SignHap / SignApp 成功; signed .app 8,126,906 B, SHA-256 4462b45b2e6317a1baab2f667bbf88249ecc792152b03baab3bf06a381d73ef9; signed HAP 21,617,936 B, SHA-256 89a49697d7811cf4aa1644e17a4d699a67de24940ee5ee52f177b4685d1a7a17, module.json debug:false。旧输出备份在 material/release/artifacts (gitignored)。
+- **门禁**: 596/596 契约测试, ArkTS EXIT 0, 162 键六语言, 27 路由→26 页, 27 JS 模板逐字一致, 15 变体全 PASS。
+- **待用户**: 同意发布前不 push / tag / GitHub Release / 上传资产 / AGC 提交; 真机验证 (分享复制、我的页计数、同意弹窗、手动模式时间字段、日期字段、教务导入配置弹窗) 仍未做 (hdc 在 DevEco SDK toolchains 里, 但没有设备接入), 发布说明「已知限制」已如实写明。
+
 ## 本版本功能面 (逐条)
 
 - **教务协议**: Android 端已适配教务协议族的鸿蒙移植 (parser 层对齐线上 Android v1.0.68 基线; 6 协议仍在追赶,见 ledger)。
@@ -57,11 +66,11 @@
 
 ## §12 核对表
 
-- [x] 本版本功能面逐条同步 (v1.1.0 增量节 + 原功能面节)
-- [x] 已知缺口明示 (真机小组件矩阵未验收; 网页预览需浏览器+网络)
-- [x] 基线真源 = 线上 Releases (gh release list: v1.0.68 Latest; 远端无 v1.1.0 tag/release, 双查重通过)
-- [x] 门禁: 582/582 契约测试, ArkTS EXIT 0, 162 键六语言, 27 路由/27 JS/15 变体全 PASS
-- [x] 构建: assembleHap BUILD SUCCESSFUL, 签名成功 (Sign Hap success)
-- [x] 外部贡献者盘点: 本仓 PR 仅 #1 (lingion 本人), 外部贡献者 0; 上游移植致谢 @PE884818/@jim139129 已写入 Release Notes
+- [x] 本版本功能面逐条同步 (v1.1.0 增量节 + 1.1.0 AGC 整改节 + 1.1.0.1 复审整改节 + 原功能面节)
+- [x] 已知缺口明示 (真机验证未做, 没有设备接入; 真机小组件矩阵未验收; 网页预览需浏览器+网络)
+- [x] 基线真源 = 线上 Releases (gh release list: v1.1.0 Latest 2026-12-14; 远端无 v1.1.0.1 tag/release, 双查重通过; Android 上游线上最新仍是 v1.1.0)
+- [x] 门禁: 596/596 契约测试, ArkTS EXIT 0, 162 键六语言, 27 路由/27 JS/15 变体全 PASS
+- [x] 构建: assembleApp release BUILD SUCCESSFUL, 签名成功 (SignHap / SignApp success), HAP debug:false
+- [x] 外部贡献者盘点: 本仓 PR 仅 #1 (lingion 本人), 外部贡献者 0; 本版本未移植上游新功能, Release Notes 无致谢条目
 
 baseline synced
