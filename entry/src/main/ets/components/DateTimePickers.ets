@@ -281,8 +281,21 @@ export struct TimePickerField {
     if (this.timeController) {
       this.timeController.close();
     }
+    // 同 DatePickerField.openPicker: builder 必须直接是 @CustomDialog 组件调用, 入参在每次 open() 时现取
     this.timeController = new CustomDialogController({
-      builder: this.TimeBuilder(),
+      builder: MaterialTimePickerDialog({
+        // kt:536-538 substringBefore/After(":").toIntOrNull() ?: 8/0, is24Hour=true
+        initialHour: tpFieldInitialHour(this.value),
+        initialMinute: tpFieldInitialMinute(this.value),
+        isDark: this.isDark,
+        // kt:587-590 确认 pad2 后 onValueChange
+        onConfirm: (hour: number, minute: number) => {
+          this.value = `${tpPad2(hour)}:${tpPad2(minute)}`;
+          if (this.onValueChange) this.onValueChange(this.value);
+          this.closeTimePicker();
+        },
+        onDismiss: () => { this.closeTimePicker(); }
+      }),
       customStyle: true,
       alignment: DialogAlignment.Center,
       autoCancel: true
@@ -295,22 +308,5 @@ export struct TimePickerField {
       this.timeController.close();
       this.timeController = null;
     }
-  }
-
-  @Builder
-  TimeBuilder() {
-    MaterialTimePickerDialog({
-      // kt:536-538 substringBefore/After(":").toIntOrNull() ?: 8/0, is24Hour=true
-      initialHour: tpFieldInitialHour(this.value),
-      initialMinute: tpFieldInitialMinute(this.value),
-      isDark: this.isDark,
-      // kt:587-590 确认 pad2 后 onValueChange
-      onConfirm: (hour: number, minute: number) => {
-        this.value = `${tpPad2(hour)}:${tpPad2(minute)}`;
-        if (this.onValueChange) this.onValueChange(this.value);
-        this.closeTimePicker();
-      },
-      onDismiss: () => { this.closeTimePicker(); }
-    });
   }
 }

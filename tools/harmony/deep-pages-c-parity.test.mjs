@@ -101,8 +101,11 @@ test('RC6 单选择器双目标: openDailyTimePicker(target), 今日兜底7 明�
   // 2026-12-13 弹窗换自绘 MaterialTimePickerDialog (24h 恒真由表盘移植承载)
   assert.ok(!fn.includes('TimePickerDialog.show'), '系统时间弹窗必须移除');
   assert.match(fn, /new CustomDialogController\(\{/);
-  assert.match(fn, /builder: this\.DailyTimeBuilder\(\)/);
-  const builder = reminder.slice(reminder.indexOf('DailyTimeBuilder()'));
+  // 2026-12-17 AGC 复审: builder 必须直接是 @CustomDialog 组件调用 (agc-runtime-contract C1) —
+  // this.DailyTimeBuilder() 会在构造控制器时当场执行并得到 undefined, 弹窗永远打不开
+  assert.match(fn, /builder: MaterialTimePickerDialog\(\{/);
+  assert.doesNotMatch(fn, /builder: this\./);
+  const builder = fn;
   assert.match(builder, /MaterialTimePickerDialog\(\{/);
   assert.match(builder, /titleKey: 'reminder_pick_time'/);
   assert.match(builder, /confirmKey: 'action_confirm'/);

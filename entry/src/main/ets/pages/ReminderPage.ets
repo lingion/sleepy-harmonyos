@@ -156,7 +156,7 @@ struct ReminderPage {
   @State masterEnabled: boolean = false;
   @State dailyEnabled: boolean = false;
   @State dailyTime: string = '07:00';
-  /** 时间弹窗控制器与参数快照 (openDailyTimePicker → DailyTimeBuilder) */
+  /** 时间弹窗控制器与参数快照 (openDailyTimePicker 写入, 弹窗每次 open() 时现取) */
   private dailyTimeController: CustomDialogController | null = null;
   private dailyPickerHour: number = 7;
   private dailyPickerMinute: number = 0;
@@ -559,8 +559,31 @@ struct ReminderPage {
     if (this.dailyTimeController) {
       this.dailyTimeController.close();
     }
+    // builder 必须直接是 @CustomDialog 组件调用 (见 tools/harmony/agc-runtime-contract.test.mjs C1):
+    // 写成 this.XxxBuilder() 会在构造时当场执行并得到 undefined, 弹窗永远打不开
     this.dailyTimeController = new CustomDialogController({
-      builder: this.DailyTimeBuilder(),
+      builder: MaterialTimePickerDialog({
+        initialHour: this.dailyPickerHour,
+        initialMinute: this.dailyPickerMinute,
+        titleKey: 'reminder_pick_time',
+        confirmKey: 'action_confirm',
+        dismissKey: 'action_cancel',
+        isDark: this.isDark,
+        // kt:1305-1322 确认 %02d → 写对应偏好 + ReminderRescheduler.request()
+        onConfirm: (hour: number, minute: number) => {
+          const newTime: string = `${tpPad2(hour)}:${tpPad2(minute)}`;
+          if (this.dailyPickerTarget === DailyReminderTimeTarget.Today) {
+            this.dailyTime = newTime;
+            AppPrefs.setDailyReminderTime(newTime);
+          } else {
+            this.tomorrowTime = newTime;
+            ReminderPrefs.setTomorrowReminderTime(newTime);
+          }
+          this.applyNotifications();
+          this.closeDailyTimePicker();
+        },
+        onDismiss: () => { this.closeDailyTimePicker(); }
+      }),
       customStyle: true,
       alignment: DialogAlignment.Center,
       autoCancel: true
@@ -573,32 +596,6 @@ struct ReminderPage {
       this.dailyTimeController.close();
       this.dailyTimeController = null;
     }
-  }
-
-  @Builder
-  DailyTimeBuilder() {
-    MaterialTimePickerDialog({
-      initialHour: this.dailyPickerHour,
-      initialMinute: this.dailyPickerMinute,
-      titleKey: 'reminder_pick_time',
-      confirmKey: 'action_confirm',
-      dismissKey: 'action_cancel',
-      isDark: this.isDark,
-      // kt:1305-1322 确认 %02d → 写对应偏好 + ReminderRescheduler.request()
-      onConfirm: (hour: number, minute: number) => {
-        const newTime: string = `${tpPad2(hour)}:${tpPad2(minute)}`;
-        if (this.dailyPickerTarget === DailyReminderTimeTarget.Today) {
-          this.dailyTime = newTime;
-          AppPrefs.setDailyReminderTime(newTime);
-        } else {
-          this.tomorrowTime = newTime;
-          ReminderPrefs.setTomorrowReminderTime(newTime);
-        }
-        this.applyNotifications();
-        this.closeDailyTimePicker();
-      },
-      onDismiss: () => { this.closeDailyTimePicker(); }
-    });
   }
 
   /**

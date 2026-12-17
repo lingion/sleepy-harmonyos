@@ -453,7 +453,8 @@ test('TPC2 ReminderScreen: kt:1289-1343 reminder_pick_time / action_confirm / ac
   assert.match(k, /R\.string\.action_confirm/);
   assert.match(k, /R\.string\.action_cancel/);
   assert.match(k, /if \(target == DailyReminderTimeTarget\.Today\) 7 else 22/);
-  const builder = reminder.slice(reminder.indexOf('DailyTimeBuilder()'));
+  // 2026-12-17: 弹窗入参直接写在 openDailyTimePicker 的 builder: MaterialTimePickerDialog({...}) 里 (agc-runtime-contract C1)
+  const builder = reminder.slice(reminder.indexOf('private openDailyTimePicker('));
   assert.match(builder, /titleKey: 'reminder_pick_time'/);
   assert.match(builder, /confirmKey: 'action_confirm'/);
   assert.match(builder, /dismissKey: 'action_cancel'/);

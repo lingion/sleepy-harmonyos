@@ -129,8 +129,10 @@ class AnimatorDriver implements TpAnimDriver {
   }
 }
 
-@Component
+@CustomDialog
 export struct MaterialTimePickerDialog {
+  /** CustomDialogController 注入位 — ets-loader 要求 @CustomDialog 声明该成员; 关闭由调用方持有的控制器完成 */
+  controller?: CustomDialogController;
   /** 初值小时 (调用方已按 kt toIntOrNull?:fallback 解析) */
   @Prop initialHour: number = 8;
   @Prop initialMinute: number = 0;

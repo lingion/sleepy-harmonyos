@@ -112,7 +112,10 @@ test('TP3 时间弹窗 = MaterialTimePickerDialog, 确认 pad2 + onValueChange �
   const tp = dp.slice(dp.indexOf('export struct TimePickerField'));
   assert.ok(!tp.includes('TimePickerDialog.show'), '系统 TimePickerDialog.show 必须移除');
   assert.match(tp, /new CustomDialogController\(\{/);
-  assert.match(tp, /builder: this\.TimeBuilder\(\)/);
+  // 2026-12-17 AGC 复审: builder 必须直接是 @CustomDialog 组件调用 (agc-runtime-contract C1) —
+  // this.TimeBuilder() 会在构造控制器时当场执行并得到 undefined, 点时间字段毫无反应
+  assert.match(tp, /builder: MaterialTimePickerDialog\(\{/);
+  assert.doesNotMatch(tp, /builder: this\./);
   assert.match(tp, /MaterialTimePickerDialog\(\{/);
   assert.match(tp, /initialHour: tpFieldInitialHour\(this\.value\)/);
   assert.match(tp, /initialMinute: tpFieldInitialMinute\(this\.value\)/);
