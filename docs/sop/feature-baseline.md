@@ -30,7 +30,7 @@
 - **首次启动隐私同意弹窗**: 版本化同意 (privacy_consent_version=1); 同意前不初始化 AGConnect、不排通知、不申请权限、不刷新实况卡、不处理外部导入; 拒绝即退出。
 - **智能作息**: 自动模式关闭小课间后分组越界读取导致的闪退已修复。
 - **作息表编辑页**: 分享弹窗按需挂载, 修复新增作息表后整页无法点击。
-- **分享网页链接**: GCM 加密传 16 字节 authTag 占位, 修复「复制失败」。
+- **分享网页链接 (2026-12-17 复审)**: ParamsSpec.algName 用 'GcmParamsSpec' (OpenHarmony cryptoFramework 只认 Iv/Gcm/CcmParamsSpec, 原写 'GCM' 必抛 401, 推定为「复制失败」根因; 源码推得, 真机未验证), authTag 传 16 字节占位, 线缆格式不变。
 - **宽屏「我的」页**: 切回时重读课表/课程/作息表计数, 修复恒为 0。
 - **图标**: 1024×1024 分层图标 (layered_image: 白底 + 前景)。
 - **构建**: assembleApp release BUILD SUCCESSFUL; signed .app 8,125,470 B, SHA-256 574720fec6a13163770c1f337c854591cb46f7412d6aff86841540495dc1ae29。

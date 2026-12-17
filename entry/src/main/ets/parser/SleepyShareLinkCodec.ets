@@ -200,10 +200,13 @@ export async function encodeToken(
     await keyGen.convertKey({ data: SHARE_KEY_BYTES });
   const cipher: cryptoFramework.Cipher = cryptoFramework.createCipher('AES128|GCM|PKCS7');
   const params: cryptoFramework.GcmParamsSpec = {
-    algName: 'GCM',
+    // algName 是 ParamsSpec 的「类型名」: OpenHarmony napi_utils.cpp GetParamsSpecFromNapiValue 只认
+    // IvParamsSpec / GcmParamsSpec / CcmParamsSpec, 写成 'GCM' 会让 cipher.init 抛 401
+    // "get napi paramsSpec failed" — 即分享网页预览链接的「复制失败」
+    algName: 'GcmParamsSpec',
     iv: { data: nonce },
     aad: { data: SHARE_AAD_BYTES },
-    // 鸿蒙 cryptoFramework GCM 加密也要求 16 字节 authTag 占位 (传空数组 init 报 401 → 「复制失败」)
+    // 加密态 authTag 由 doFinal 产出, 此处按官方示例传 16 字节空缓冲占位
     authTag: { data: new Uint8Array(GCM_TAG_BYTES) }
   };
   await cipher.init(cryptoFramework.CryptoMode.ENCRYPT_MODE, key, params);
@@ -281,7 +284,7 @@ export async function decodeToken(token: string): Promise<string> {
     await keyGen.convertKey({ data: SHARE_KEY_BYTES });
   const cipher: cryptoFramework.Cipher = cryptoFramework.createCipher('AES128|GCM|PKCS7');
   const params: cryptoFramework.GcmParamsSpec = {
-    algName: 'GCM',
+    algName: 'GcmParamsSpec',
     iv: { data: nonce },
     aad: { data: SHARE_AAD_BYTES },
     authTag: { data: tagBytes }
