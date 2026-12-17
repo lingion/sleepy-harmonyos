@@ -13,6 +13,17 @@ import { DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { withAlpha } from '../utils/HolidayGrey';
 
 /**
+ * 数据速览单格参数 — 对象字面量按引用传给 @Builder StatItem。
+ * @Builder 位置参数是按值传递: 调用点的 `${this.tableCount}` 只在首帧求值一次,
+ * 之后 aboutToAppear 异步读库回填的 @State 计数不会再刷进 Text (AGC 1.1.0「数据一直显示 0」)。
+ */
+interface MineStatItemParams {
+  value: string;
+  label: ResourceStr;
+  url: string;
+}
+
+/**
  * 我的 — 对齐 Android ui/screen/mine/MineScreen.kt (github/main 7eacabfde)。
  * 结构: 页头 → 数据速览卡 → 外观与显示 → 提醒与日程 → 通用与数据 → 独立关于。
  */
@@ -183,15 +194,15 @@ export struct MinePage {
   @Builder
   StatsCard() {
     Row() {
-      this.StatItem(`${this.tableCount}`, $r('app.string.mine_stat_tables'), 'pages/AllTablesPage');
+      this.StatItem({ value: `${this.tableCount}`, label: $r('app.string.mine_stat_tables'), url: 'pages/AllTablesPage' });
       Row()
         .width(1).height(36)
         .backgroundColor(SettingsLayout.separatorColor(this.darkMode));
-      this.StatItem(`${this.courseCount}`, $r('app.string.mine_stat_courses'), 'pages/CourseListPage');
+      this.StatItem({ value: `${this.courseCount}`, label: $r('app.string.mine_stat_courses'), url: 'pages/CourseListPage' });
       Row()
         .width(1).height(36)
         .backgroundColor(SettingsLayout.separatorColor(this.darkMode));
-      this.StatItem(`${this.periodTableCount}`, $r('app.string.mine_stat_period_tables'), 'pages/PeriodTablesPage');
+      this.StatItem({ value: `${this.periodTableCount}`, label: $r('app.string.mine_stat_period_tables'), url: 'pages/PeriodTablesPage' });
     }
     .width('100%')
     .justifyContent(FlexAlign.SpaceEvenly)
@@ -202,15 +213,16 @@ export struct MinePage {
     .clip(true);
   }
 
+  /** 单个统计格: 参数走对象字面量 (按引用), @State 计数变化才会重新渲染 Text */
   @Builder
-  StatItem(value: string, label: ResourceStr, url: string) {
+  StatItem($$: MineStatItemParams) {
     Column({ space: SleepySpacing.xxs }) {
-      Text(value)
+      Text($$.value)
         .fontSize(SleepyTypography.headlineSmall.fontSize)
         .lineHeight(SleepyTypography.headlineSmall.lineHeight)
         .fontWeight(FontWeight.Bold)
         .fontColor(colors(this.darkMode).primary);
-      Text(label)
+      Text($$.label)
         .fontSize(SleepyTypography.labelMedium.fontSize)
         .lineHeight(SleepyTypography.labelMedium.lineHeight)
         .fontColor(colors(this.darkMode).onSurfaceVariant);
@@ -219,7 +231,7 @@ export struct MinePage {
     .padding({ left: SleepySpacing.sm, right: SleepySpacing.sm, top: SleepySpacing.xxs, bottom: SleepySpacing.xxs })
     .borderRadius(SleepyShapes.medium)
     .onClick((): void => {
-      router.pushUrl({ url: url });
+      router.pushUrl({ url: $$.url });
     });
   }
 
