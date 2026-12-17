@@ -45,11 +45,12 @@ export struct MinePage {
   private repo: ScheduleRepository | null = null;
 
   async aboutToAppear(): Promise<void> {
+    // 版本号同步先写: 「关于」行按值渲染, 首帧就要带上版本号, 放在首个 await 之后会恒显示 "v"
+    this.versionName = getVersionName();
     try {
       await AppPrefs.init(getContext(this));
       const db = await SleepyDatabase.init(getContext(this));
       this.repo = new ScheduleRepository(db);
-      this.versionName = getVersionName();
       const tables = await this.repo.getAllTables();
       this.tableCount = tables.length;
       const periodTables = await this.repo.getAllPeriodTables();

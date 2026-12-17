@@ -31,7 +31,7 @@
 - **智能作息**: 自动模式关闭小课间后分组越界读取导致的闪退已修复。
 - **作息表编辑页**: 分享弹窗按需挂载, 修复新增作息表后整页无法点击。
 - **分享网页链接 (2026-12-17 复审)**: ParamsSpec.algName 用 'GcmParamsSpec' (OpenHarmony cryptoFramework 只认 Iv/Gcm/CcmParamsSpec, 原写 'GCM' 必抛 401, 推定为「复制失败」根因; 源码推得, 真机未验证), authTag 传 16 字节占位, 线缆格式不变。
-- **「我的」页计数 (2026-12-17 复审)**: 数据速览 StatItem 改 `$$: MineStatItemParams` 对象字面量按引用传参 (位置参数按值传递, 异步回填的计数不再刷进 Text, 推定为「数据一直显示 0」根因; 真机未验证); 宽屏切回时重读计数 (MainPage) 保留。
+- **「我的」页计数 (2026-12-17 复审)**: 数据速览 StatItem 改 `$$: MineStatItemParams` 对象字面量按引用传参 (位置参数按值传递, 异步回填的计数不再刷进 Text, 推定为「数据一直显示 0」根因; 真机未验证); 宽屏切回时重读计数 (MainPage) 保留; 「关于」行版本号在首个 await 前同步写入。
 - **图标**: 1024×1024 分层图标 (layered_image: 白底 + 前景)。
 - **构建**: assembleApp release BUILD SUCCESSFUL; signed .app 8,125,470 B, SHA-256 574720fec6a13163770c1f337c854591cb46f7412d6aff86841540495dc1ae29。
 - **待用户**: APP 备案需在开发者中心完成; 真机验证 (分享复制、我的页计数、同意弹窗) 未做 (本机无 hdc)。
