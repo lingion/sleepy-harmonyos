@@ -193,6 +193,30 @@ class MeetingBlockDraft {
     return copy;
   }
 
+  /**
+   * 内容指纹 — 作 ForEach 键用。
+   *
+   * updateMeetingBlock 以 clone() 整体替换数组元素, id 保持不变; 而 ArkUI 的 ForEach
+   * 「键值存在则复用旧组件、不重建」, 且子项闭包捕获的是旧实例。键只写 id 时, 任何
+   * 字段更新都不会重建时段卡 —— 星期多选按钮的选中态与配色恒为旧值 (AGC 驳回项)。
+   *
+   * 覆盖 clone() 会带上的全部可见字段, 任一字段变化即重建该卡。隐藏状态
+   * (initialXxx / sourceIds / blankRows) 不参与, 避免无谓重建。
+   */
+  contentKey(): string {
+    return [
+      this.id, this.days.join(','), this.startNode, this.step, this.startTime, this.endTime,
+      // ArkTS 不允许展开 Set (arkts-no-spread), 用 Array.from 转数组后排序
+      this.weekType, this.startWeek, this.endWeek,
+      Array.from(this.selectedWeeks).sort((a: number, b: number) => a - b).join(','),
+      this.teacher, this.room, this.note, this.color, this.colorMode,
+      this.isIrregularNode === true ? 1 : 0, this.selectedEdgeNode,
+      this.isIrregularTime === true ? 1 : 0,
+      this.fixedDate === null || this.fixedDate === undefined ? '' : this.fixedDate,
+      this.expanded === true ? 1 : 0
+    ].join('|');
+  }
+
   /** §3.3 契约: 本卡生效起止 = 覆盖值 / 槽位默认 / 标准节次时间, 单一出口 (Android effectiveRange) */
   effectiveRange(timeJson: string): [string, string] | null {
     return effectiveCourseTime(
@@ -1508,7 +1532,11 @@ struct AddCoursePage {
             this.listReady = true;
             this.performLandingJumpIfReady();
           })
-        }, (block: MeetingBlockDraft) => block.id.toString());
+          // 键必须带内容指纹, 不能只用 id。updateMeetingBlock 用 clone() 替换数组元素,
+          // id 不变; ArkUI 的 ForEach 键值存在即复用旧组件、不重建, 而子项闭包捕获的是
+          // 旧实例, 于是星期多选 (MultiDayPicker) 的选中态与配色永远停在旧值 ——
+          // 即 AGC 驳回的「选择周二周三等时段时, 未更改按钮选择状态」。
+        }, (block: MeetingBlockDraft) => block.contentKey());
 
         // Kotlin lines 356-379: 新增时段按钮
         ListItem() {
