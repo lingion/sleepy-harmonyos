@@ -46,6 +46,7 @@ import {
   isNearestBusyDayWidgetWeekGrid, isNearestBusyDayWidgetWeekList,
   getNearestBusyDayTrigger
 } from '../utils/AppPrefs';
+import { AppPrefs as GlobalAppPrefs } from '../utils/AppPrefs';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import {
@@ -242,11 +243,17 @@ class WideSerialPeriod { node: number = 0; startMinute: number = 0; endMinute: n
 export default class ScheduleWidget extends FormExtensionAbility {
   onAddForm(want: Want): formBindingData.FormBindingData {
     hilog.info(DOMAIN, TAG, 'onAddForm');
+    // 扩展进程冷启动即落定 AppPrefs.context, 避免 WithoutContext 系列退化到
+    // 仅测试环境可用的 AbilityDelegator 兜底(生产环境必抛 TypeError, 见 hilog)。
+    GlobalAppPrefs.init(this.context);
     return formBindingData.createFormBindingData(new FormLoadingData());
   }
 
   async onUpdateForm(formId: string): Promise<void> {
     hilog.info(DOMAIN, TAG, `onUpdateForm: ${formId}`);
+    // 同一扩展进程可能先收到 onUpdateForm(进程被系统复用时 onAddForm 不会重入),
+    // 这里再落一次保证 context 就绪, 幂等。
+    GlobalAppPrefs.init(this.context);
     try {
       // 字符串资源按当前语言载入 (六语言支持: 卡片 payload 与星期名都从这里来)
       initStr(this.context);

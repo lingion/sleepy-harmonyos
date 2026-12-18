@@ -2,7 +2,7 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { i18n } from '@kit.LocalizationKit';
 import { window } from '@kit.ArkUI';
-import { formBindingData, formProvider, formInfo } from '@kit.FormKit';
+import { formBindingData, formProvider } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { UndoManager } from '../model/UndoManager';
@@ -19,10 +19,6 @@ import { handleExternalImportWant, openExternalImportPage } from './ExternalImpo
 
 const TAG = 'EntryAbility';
 const DOMAIN = 0x0001;
-
-interface FormInfoInternal extends formInfo.FormInfo {
-  formId?: string;
-}
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
@@ -239,9 +235,13 @@ export default class EntryAbility extends UIAbility {
    */
   private async refreshAllWidgets(): Promise<void> {
     try {
-      const forms = await formProvider.getFormsInfo();
+      // getFormsInfo() only returns this app's declared form *definitions* (no real formId,
+      // matches form_config.json) — that is why fid was always '' and every updateForm() call
+      // failed with "the formId is invalid". getPublishedRunningFormInfos() returns the actual
+      // instances currently added to a home screen / Assistant, each with a real formId.
+      const forms = await formProvider.getPublishedRunningFormInfos();
       for (const form of forms) {
-        const fid = (form as FormInfoInternal).formId || '';
+        const fid = form.formId;
         try {
           await formProvider.updateForm(fid, formBindingData.createFormBindingData({}));
         } catch (e) {
