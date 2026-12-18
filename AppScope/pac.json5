@@ -1,0 +1,82 @@
+{
+  "dataProcess": [
+    {
+      "dataType": "Location information",
+      "dataLabels": [
+        {
+          "label": "Other approximate location information",
+          "purposes": ["App functionality"]
+        },
+        {
+          "label": "Other precise location information",
+          "purposes": ["App functionality"]
+        }
+      ]
+    },
+    {
+      "dataType": "Basic information",
+      "dataLabels": [
+        {
+          "label": "Calendar and schedule",
+          "purposes": ["App functionality"]
+        },
+        {
+          "label": "Education information",
+          "purposes": ["App functionality"]
+        },
+        {
+          "label": "Account information",
+          "purposes": ["App functionality"]
+        }
+      ]
+    },
+    {
+      "dataType": "Identifiers",
+      "dataLabels": [
+        {
+          "label": "User identifiers",
+          "purposes": ["App functionality"]
+        }
+      ]
+    },
+    {
+      "dataType": "User content",
+      "dataLabels": [
+        {
+          "label": "Text information",
+          "purposes": ["App functionality"]
+        },
+        {
+          "label": "Pasteboard",
+          "purposes": ["App functionality"]
+        }
+      ]
+    },
+    {
+      "dataType": "App information",
+      "dataLabels": [
+        {
+          "label": "Basic app information",
+          "purposes": ["App functionality"]
+        },
+        {
+          "label": "App settings",
+          "purposes": ["App functionality"]
+        }
+      ]
+    },
+    {
+      "dataType": "Device information",
+      "dataLabels": [
+        {
+          "label": "Network type",
+          "purposes": ["App functionality"]
+        },
+        {
+          "label": "Other device information",
+          "purposes": ["App functionality"]
+        }
+      ]
+    }
+  ]
+}
