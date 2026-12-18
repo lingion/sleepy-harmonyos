@@ -54,11 +54,11 @@ export class WidgetBindingData {
 // String resources (mapping original R.string values)
 // ═══════════════════════════════════════════════════════
 export class StringResources {
-  today_today: string = ''; today_no_course: string = ''; today_rest: string = ''; today_text: string = ''; tomorrow: string = ''; no_course: string = ''; widget_create_schedule: string = ''; widget_open_sleepy: string = ''; widget_twoday_label: string = ''; section_single: string = ''; n_courses: string = ''; course_node_format: string = ''; day_short_1: string = ''; day_short_2: string = ''; day_short_3: string = ''; day_short_4: string = ''; day_short_5: string = ''; day_short_6: string = ''; day_short_7: string = ''; notif_channel_daily: string = ''; notif_channel_daily_desc: string = ''; notif_channel_before_class: string = ''; notif_channel_before_class_desc: string = ''; notif_daily_title_no_course: string = ''; notif_daily_text_no_course: string = ''; notif_daily_title: string = ''; notif_daily_text_first: string = ''; notif_before_class_title: string = ''; notif_before_class_text: string = ''; notif_room_unknown: string = '';
+  today_today: string = ''; today_no_course: string = ''; today_rest: string = ''; today_text: string = ''; tomorrow: string = ''; no_course: string = ''; widget_create_schedule: string = ''; widget_open_sleepy: string = ''; widget_twoday_label: string = ''; section_single: string = ''; n_courses: string = ''; course_node_format: string = ''; wc_today_day_title: string = ''; course_count_format: string = ''; day_short_1: string = ''; day_short_2: string = ''; day_short_3: string = ''; day_short_4: string = ''; day_short_5: string = ''; day_short_6: string = ''; day_short_7: string = ''; notif_channel_daily: string = ''; notif_channel_daily_desc: string = ''; notif_channel_before_class: string = ''; notif_channel_before_class_desc: string = ''; notif_daily_title_no_course: string = ''; notif_daily_text_no_course: string = ''; notif_daily_title: string = ''; notif_daily_text_first: string = ''; notif_before_class_title: string = ''; notif_before_class_text: string = ''; notif_room_unknown: string = '';
   constructor() {
     // 全部字段默认空串 — 运行时值由 initStr(context) 从资源按当前语言载入
     // (base 已有 course_node_format / day_names 由整合波次落库)。
-    this.today_today=''; this.today_no_course=''; this.today_rest=''; this.today_text=''; this.tomorrow=''; this.no_course=''; this.widget_create_schedule=''; this.widget_open_sleepy=''; this.widget_twoday_label=''; this.section_single=''; this.n_courses=''; this.course_node_format=''; this.day_short_1=''; this.day_short_2=''; this.day_short_3=''; this.day_short_4=''; this.day_short_5=''; this.day_short_6=''; this.day_short_7=''; this.notif_channel_daily=''; this.notif_channel_daily_desc=''; this.notif_channel_before_class=''; this.notif_channel_before_class_desc=''; this.notif_daily_title_no_course=''; this.notif_daily_text_no_course=''; this.notif_daily_title=''; this.notif_daily_text_first=''; this.notif_before_class_title=''; this.notif_before_class_text=''; this.notif_room_unknown='';
+    this.today_today=''; this.today_no_course=''; this.today_rest=''; this.today_text=''; this.tomorrow=''; this.no_course=''; this.widget_create_schedule=''; this.widget_open_sleepy=''; this.widget_twoday_label=''; this.section_single=''; this.n_courses=''; this.course_node_format=''; this.wc_today_day_title=''; this.course_count_format=''; this.day_short_1=''; this.day_short_2=''; this.day_short_3=''; this.day_short_4=''; this.day_short_5=''; this.day_short_6=''; this.day_short_7=''; this.notif_channel_daily=''; this.notif_channel_daily_desc=''; this.notif_channel_before_class=''; this.notif_channel_before_class_desc=''; this.notif_daily_title_no_course=''; this.notif_daily_text_no_course=''; this.notif_daily_title=''; this.notif_daily_text_first=''; this.notif_before_class_title=''; this.notif_before_class_text=''; this.notif_room_unknown='';
   }
 }
 
@@ -90,6 +90,10 @@ export function initStr(context?: Context): void {
     STR.section_single = rm.getStringByNameSync('section_single');
     STR.n_courses = rm.getStringByNameSync('n_courses');
     STR.course_node_format = rm.getStringByNameSync('course_node_format');
+    // 今日卡标题 / 课程数文案 — 渲染进程 (com.ohos.formrenderservice) 里 getContext(this) 为
+    // undefined, 卡片侧取资源必抛 TypeError 并白屏; 一律在此由扩展进程载入后经 STR 下发。
+    STR.wc_today_day_title = rm.getStringByNameSync('wc_today_day_title');
+    STR.course_count_format = rm.getStringByNameSync('course_count_format');
     // 星期短名走 day_short_1..7 字符串资源 (一..日/M..S), 对齐 Android R.string.day_short_N;
     // 不再用 day_names 全名数组冒充短名
     STR.day_short_1 = rm.getStringByNameSync('day_short_1');
@@ -147,6 +151,31 @@ export function widgetCourseTimeText(c: CourseEntity, timeJson: string): string 
 }
 
 export const STR: StringResources = new StringResources();
+
+/**
+ * 「今天 · 周X」标题 — 渲染进程可用版本。
+ *
+ * com.ohos.formrenderservice 里 getContext(this) 返回 undefined, 卡片 build() 直接
+ * getContext(this).resourceManager 必抛 TypeError (旧包 hilog: @Component 'TodayWidgetCard'
+ * has error in update func: Cannot read property resourceManager of undefined, 3 份日志
+ * 共 3774 次), 卡片因此整块白屏。资源模板由扩展进程 initStr(context) 落到 STR, 这里只做
+ * 纯字符串替换, 不碰任何 context。STR 未载入时回落 dayName, 保证不抛异常。
+ */
+export function todayDayTitle(dayName: string): string {
+  const tpl: string = STR.wc_today_day_title;
+  if (tpl === '') return dayName;
+  return tpl.replace('%s', dayName);
+}
+
+/**
+ * 「N 门」课程数文案 — 渲染进程可用版本, 同上不依赖 context。
+ * 模板形如 '%1$d 门' / '%1$d courses'; 用位置占位替换, 兼容 %1$d 与 %d。
+ */
+export function courseCountText(count: number): string {
+  const tpl: string = STR.course_count_format;
+  if (tpl === '') return String(count);
+  return tpl.replace(/%1\$d|%d/g, String(count));
+}
 
 // ═══════════════════════════════════════════════════════
 // Date utilities — 1:1 from Kotlin DateUtils

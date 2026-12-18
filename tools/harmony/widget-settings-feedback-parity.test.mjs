@@ -125,9 +125,14 @@ test('Today serializes conflict lanes and shares their geometry between windowin
 });
 
 test('TwoDay configure footer sends the instance id and the edit page consumes it', () => {
-  assert.match(widgetCards, /postWidgetConfigureRoute\(this\.getUIContext\(\)\)/);
-  assert.match(scheduleWidget, /AppStorage\.setOrCreate<string>\('widgetConfigureFormId', formId\)/);
-  assert.match(scheduleWidget, /want\.parameters = \{ target: parsed\.target, widgetFormId: formId \}/);
+  // 配置按钮走 router 事件, formId 由扩展进程随 payload 下发到卡片 (@LocalStorageProp('formId')),
+  // 再经 postCardAction 的 params 进 want.parameters, 由 CardDeepLink.readDeepLink 解析。
+  // 不能用 AppStorage 中转 (跨进程不可见), 也不能在扩展进程调 delegator.startAbility。
+  assert.match(widgetCards, /postWidgetConfigureRouter\(this\.getUIContext\(\), this\.formId\)/);
+  assert.match(widgetCards, /@LocalStorageProp\('formId'\) formId: string = '';/);
+  assert.match(scheduleWidget, /formId: string = '';/);
+  assert.match(scheduleWidget, /\.formId=formId;/);
+  assert.match(widgetCards, /params\.widgetFormId = formId;/);
   assert.match(widgetEdit, /AppStorage\.get<string>\('widgetConfigureFormId'\)/);
   assert.match(widgetEdit, /this\.formId = configureFormId/);
   assert.match(widgetEdit, /AppStorage\.delete\('widgetConfigureFormId'\)/);

@@ -29,8 +29,22 @@ test('configure deep-link target literal matches the card-side constant', () => 
   assert.match(widgetCards, /export const WIDGET_CONFIGURE: string = 'widgetConfigure';/);
 });
 
-test('card process forwards the formId through want.parameters on configure taps', () => {
-  assert.match(scheduleWidget, /if \(parsed\.target === WIDGET_CONFIGURE\)[\s\S]*?want\.parameters = \{ target: parsed\.target, widgetFormId: formId \};/);
+// 配置跳转必须走跨进程通道。AppStorage 只在同一进程内共享, FormExtensionAbility 与主进程
+// 是两个进程 (SDK 文档 arkt-appstorage: 「UIAbility和UIExtensionAbility是两个进程, 所以在
+// UIExtensionAbility中不共享主进程的AppStorage」), 所以 formId 只能经 want.parameters 传递,
+// 由 CardDeepLink.readDeepLink 解析。扩展进程里也没有 startAbility —— FormExtensionContext
+// 只继承 ExtensionContext (仅 currentHapModuleInfo / config / extensionAbilityInfo),
+// 旧实现用 abilityDelegatorRegistry.getAbilityDelegator().startAbility 拉起页面,
+// 而 getAbilityDelegator() 仅在测试工具托管下非空, 生产环境必抛 TypeError。
+test('configure taps carry the formId over want.parameters, never over AppStorage or a delegator', () => {
+  assert.match(cardDeepLink, /const widgetFormId: string = String\(map\['widgetFormId'\] \?\? ''\);/);
+  // formId 由扩展进程下发到卡片, 卡片再放进 router params。
+  assert.match(widgetCards, /@LocalStorageProp\('formId'\) formId: string = '';/);
+  assert.match(widgetCards, /params\.widgetFormId = formId;/);
+  assert.match(scheduleWidget, /formId: string = '';/);
+  assert.match(scheduleWidget, /payload\.formId=formId;|bindingPayload\.formId=formId;/);
+  assert.doesNotMatch(scheduleWidget, /abilityDelegatorRegistry\.getAbilityDelegator\(\)\.startAbility/);
+  assert.doesNotMatch(scheduleWidget, /AppStorage\.setOrCreate<string>\('widgetConfigureFormId'/);
 });
 
 test('deep-link channel carries widgetFormId end to end', () => {

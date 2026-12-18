@@ -21,7 +21,6 @@ import { formBindingData, FormExtensionAbility, formProvider, formInfo } from '@
 import { Want, Context } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import abilityDelegatorRegistry from '@ohos.app.ability.abilityDelegatorRegistry';
 import { CourseEntity, TimeTableEntity, DEFAULT_TIME_JSON, courseTimeString, parseNodes } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { GLOBAL_TABLE_KEY } from '../model/CourseColorData';
@@ -80,6 +79,15 @@ const DOMAIN = 0x0001;
 
 export class FormBindingPayload {
   loading: number = 0; date: string = ''; dayName: string = ''; dateLabel: string = '';
+  /**
+   * 本卡片实例的 formId — 下发到卡片侧, 让配置按钮能走 postCardAction('router')
+   * 直接把 formId 放进 want.parameters 拉起编辑页。
+   *
+   * 这是配置跳转唯一可行的通道: FormExtensionAbility 与主进程是两个进程, AppStorage
+   * 不跨进程 (SDK 文档 arkt-appstorage), 而扩展进程的 FormExtensionContext 没有
+   * startAbility, 无法自己拉起页面。卡片侧订阅 @LocalStorageProp('formId')。
+   */
+  formId: string = '';
   hasTable: number = 0; isDark: number = 0; maxNode: number = 0; dayCount: number = 0; wDp: number = 0; hDp: number = 0; dayW: number = 0; slotH: number = 0; perNodeHeight: number = 0; headerH: number = 0; timeW: number = 0; outerPad: number = 0;
   coursesJson: string = ''; schemeJson: string = ''; daysJson: string = ''; slotsJson: string = '';
   // Individual scheme fields for TodayWidgetCard @LocalStorageProp bindings
@@ -340,6 +348,10 @@ export default class ScheduleWidget extends FormExtensionAbility {
    */
   onFormEvent(formId: string, message: string): void {
     hilog.info(DOMAIN, TAG, `onFormEvent: ${formId}, ${message}`);
+    // 导航分支会经 handleTodayNav 读偏好与字符串资源, 同 onUpdateForm 一样先落定 context
+    // (扩展进程被复用时 onAddForm 不会重入, 不能假定已初始化)。
+    GlobalAppPrefs.init(this.context);
+    initStr(this.context);
     try {
       const parsed: CardLinkParams | null = parseCardEvent(message);
       if (parsed === null) return;
@@ -349,26 +361,15 @@ export default class ScheduleWidget extends FormExtensionAbility {
         this.handleTodayNav(formId, parsed.target);
         return;
       }
-      const want: Want = {
-        bundleName: FORM_BUNDLE_NAME,
-        moduleName: FORM_MODULE_NAME,
-        abilityName: FORM_ABILITY_NAME,
-        parameters: {
-          target: parsed.target,
-          courseId: parsed.courseId,
-          day: parsed.day,
-          startNode: parsed.startNode
-        }
-      };
-      if (parsed.target === WIDGET_CONFIGURE) {
-        AppStorage.setOrCreate<string>('widgetConfigureFormId', formId);
-        want.parameters = { target: parsed.target, widgetFormId: formId };
-      }
-      abilityDelegatorRegistry.getAbilityDelegator().startAbility(want).then(() => {
-        hilog.info(DOMAIN, TAG, `card routed: target=${parsed.target}, courseId=${parsed.courseId}`);
-      }).catch((err: BusinessError) => {
-        hilog.warn(DOMAIN, TAG, `startAbility failed: ${err.code} ${err.message}`);
-      });
+      // 其余 target 由卡片侧 postCardAction 'router' 事件直接拉起 UIAbility, 由系统完成,
+      // 不经过本回调 (SDK 文档: message 事件用于「传递消息给应用」, router 才用于跳转)。
+      //
+      // 旧实现曾在这里借 AbilityDelegator 拉起 want: 该委托器仅在测试工具托管下非空,
+      // 生产扩展进程里取到 null, 与 prefsContextOrNull 同一反模式, 必抛 TypeError;
+      // 且它写入的 AppStorage 不跨进程, 配置跳转本就无效。现在 formId 由本进程随
+      // FormBindingPayload 下发到卡片, 卡片直接用 router 事件带 want.parameters 拉起,
+      // 见 CardDeepLink.readDeepLink。这里只记录, 不再尝试拉起, 避免崩溃。
+      hilog.info(DOMAIN, TAG, `onFormEvent pass-through target=${parsed.target} (routed by card router event)`);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `onFormEvent handling failed: ${e}`);
     }
@@ -709,7 +710,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
       }
       todayRows.push(row);
     }
-    const payload = new FormBindingPayload(); payload.loading=0; payload.date=data.date; payload.dayName=data.dayName; payload.dateLabel=data.dateLabel; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.coursesJson=JSON.stringify(coursesJson); payload.schemeJson=JSON.stringify(scheme);
+    const payload = new FormBindingPayload(); payload.loading=0; payload.date=data.date; payload.dayName=data.dayName; payload.dateLabel=data.dateLabel; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.coursesJson=JSON.stringify(coursesJson); payload.schemeJson=JSON.stringify(scheme); payload.formId=formId;
     payload.todayRowsJson = JSON.stringify(todayRows);
     // 今日卡标题 — 对齐 Android TodayWidget.kt:495 statusForSelectedDate + WidgetBitmapRenderers.kt:268-274
     // (statusText 顶掉默认「今天 · 周X」); 日期行 dateLabel 已随内容日 (targetDate) 换。
@@ -931,7 +932,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
       }
     }
 
-    const payload = new FormBindingPayload(); payload.loading=0; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.daysJson=JSON.stringify(daysJson); payload.schemeJson=JSON.stringify(scheme);
+    const payload = new FormBindingPayload(); payload.loading=0; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.daysJson=JSON.stringify(daysJson); payload.schemeJson=JSON.stringify(scheme); payload.formId=formId;
     payload.compactDaysJson = compactDaysJson;
     payload.smallVariant = isSmall ? 1 : 0;
     // 「显示星期」列集下发 — Android renderWeekListRegular:777 读 AppPrefs.getVisibleDays;
@@ -1002,7 +1003,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
       }
     }
 
-    const payload = new FormBindingPayload(); payload.loading=0; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.daysJson=JSON.stringify(daysJson); payload.schemeJson=JSON.stringify(scheme);
+    const payload = new FormBindingPayload(); payload.loading=0; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.daysJson=JSON.stringify(daysJson); payload.schemeJson=JSON.stringify(scheme); payload.formId=formId;
     payload.compactDaysJson = compactDaysJson;
     payload.smallVariant = isSmall ? 1 : 0;
     // 「显示星期」列集下发 — Android renderWeekViewRegular:1120 读 AppPrefs.getVisibleDays;
@@ -1197,7 +1198,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
     const slotsJson: FormSlotData[] = [];
     for (let i = 0; i < slots.length; i++) { const item = new FormSlotData(); item.node=slots[i].node; item.start=slots[i].start; item.period=i+1; slotsJson.push(item); }
 
-    const bindingPayload = new FormBindingPayload();
+    const bindingPayload = new FormBindingPayload(); bindingPayload.formId=formId;
     bindingPayload.loading=0; bindingPayload.hasTable=data.hasTable ? 1 : 0; bindingPayload.isDark=data.isDark ? 1 : 0; bindingPayload.schemeJson=JSON.stringify(scheme); bindingPayload.daysJson=JSON.stringify(sortedDayData);
     bindingPayload.maxNode=maxNode; bindingPayload.dayCount=dayCount; bindingPayload.wDp=wDp; bindingPayload.hDp=hDp; bindingPayload.dayW=dayW; bindingPayload.slotH=slotH; bindingPayload.perNodeHeight=perNodeHeight; bindingPayload.headerH=headerH; bindingPayload.timeW=timeW; bindingPayload.outerPad=outerPad; bindingPayload.slotsJson=JSON.stringify(slotsJson);
     bindingPayload.hideTime = hideTime ? 1 : 0;
@@ -1298,7 +1299,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
       sp.node = p.node; sp.startMinute = p.startMinute; sp.endMinute = p.endMinute; sp.hasTime = p.hasTime;
       periodsArr.push(sp);
     }
-    const payload = new FormBindingPayload();
+    const payload = new FormBindingPayload(); payload.formId=formId;
     payload.loading = 0;
     payload.hasTable = wd.hasTable ? 1 : 0;
     payload.isDark = wd.isDark ? 1 : 0;
@@ -1469,7 +1470,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
       daysJsonArr.push(day);
     }
 
-    const payload = new FormBindingPayload(); payload.loading=0; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.daysJson=JSON.stringify(daysJsonArr); payload.schemeJson=JSON.stringify(scheme);
+    const payload = new FormBindingPayload(); payload.loading=0; payload.hasTable=data.hasTable ? 1 : 0; payload.isDark=data.isDark ? 1 : 0; payload.daysJson=JSON.stringify(daysJsonArr); payload.schemeJson=JSON.stringify(scheme); payload.formId=formId;
     // 别名开关 — 对齐 Android: 渲染时读全局 widget_use_alias (AppPrefs.isWidgetUseAlias)
     payload.useAlias = AppPrefs.isWidgetUseAlias(context) ? 1 : 0;
     // 滚动开关 + 紧凑窗口方向 — 卡片侧订阅 payload.scrollEnabled / payload.compactTodayFirst

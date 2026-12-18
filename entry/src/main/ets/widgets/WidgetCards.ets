@@ -32,6 +32,7 @@ import {
   separatorHex, columnSeparatorHex, bottomBarWideFits,
   MINIMAL_SHADOW_RADIUS, MINIMAL_SHADOW_COLOR
 } from './TodayWidgetAppearance';
+import { todayDayTitle, courseCountText } from './WidgetData';
 
 /** 今日卡课程行模板高 (vp) — 对齐 Android TodayRowGeometry.ROW_H_DP 30dp; FIXED 窗口行高 */
 const TODAY_ROW_H_VP: number = 30;
@@ -199,6 +200,8 @@ export class CardActionParams {
   courseId: number = -1;
   day: number = 0;
   startNode: number = 0;
+  /** 卡片实例 id — 仅 target === WIDGET_CONFIGURE 时有值, 由 CardDeepLink 读成 widgetFormId */
+  widgetFormId: string = '';
 }
 
 /** postCardAction 的 action 对象 */
@@ -249,6 +252,36 @@ export function postCardRoute(
 
 export function postWidgetConfigureRoute(component: Object): void {
   postCardMessage(component, WIDGET_CONFIGURE);
+}
+
+/**
+ * 配置按钮跳转 — 直接把实例 formId 放进 want.parameters 拉起编辑页。
+ *
+ * 必须用 'router' 而不是 'message': 官方文档写明 router 用于「跳转到提供方应用的指定
+ * UIAbility」, message 只用于触发 FormExtensionAbility.onFormEvent 刷新卡片内容。
+ * 旧实现走 message, 期望在 onFormEvent 里拉起页面, 但扩展进程的 FormExtensionContext
+ * 没有 startAbility, 只能借 abilityDelegatorRegistry.getAbilityDelegator() —— 该 API 仅
+ * 在测试工具托管下非空, 生产环境必抛 TypeError; 且它写入的 AppStorage 不跨进程,
+ * 编辑页读不到 formId。formId 由扩展进程随 FormBindingPayload 下发到卡片。
+ *
+ * @param formId 本卡片实例 id (来自 @LocalStorageProp('formId'))
+ */
+export function postWidgetConfigureRouter(component: Object, formId: string): void {
+  if (formId === '') {
+    // 尚未收到 payload: 退回 message 事件让扩展进程至少刷一次, 不崩。
+    postCardMessage(component, WIDGET_CONFIGURE);
+    return;
+  }
+  try {
+    const params = new CardActionParams();
+    params.target = WIDGET_CONFIGURE;
+    params.widgetFormId = formId;
+    const action = new CardAction();
+    action.params = params;
+    postCardAction(component, action);
+  } catch (e) {
+    console.error('WidgetCards: postWidgetConfigureRouter failed', e);
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -359,6 +392,8 @@ interface NavRefreshParams {
 @Component
 export struct TodayWidgetCard {
   @LocalStorageProp('loading') loading: number = 1;
+  /** 本实例 formId — 由扩展进程随 FormBindingPayload 下发, 配置按钮经 router 拉起编辑页 */
+  @LocalStorageProp('formId') formId: string = '';
   @LocalStorageProp('date') date: string = '';
   @LocalStorageProp('dayName') dayName: string = '';
   @LocalStorageProp('dateLabel') dateLabel: string = '1/1';
@@ -422,7 +457,7 @@ export struct TodayWidgetCard {
       Column() {
         // Title row: 今天 · 周X    M/d — 跳转态标题换成「最近有课的一天 · 周X」, 日期行随 targetDate
         Row() {
-          Text(this.todayTitle !== '' ? this.todayTitle : getContext(this).resourceManager.getStringSync($r('app.string.wc_today_day_title').id, this.dayName))
+          Text(this.todayTitle !== '' ? this.todayTitle : todayDayTitle(this.dayName))
             .fontSize('15fp')
             .fontWeight(FontWeight.Bold)
             .fontColor(this.schemePrimary)
@@ -937,6 +972,8 @@ export struct TodayWidgetCard {
 @Component
 export struct WeekListWidgetCard {
   @LocalStorageProp('loading') loading: number = 1;
+  /** 本实例 formId — 由扩展进程随 FormBindingPayload 下发, 配置按钮经 router 拉起编辑页 */
+  @LocalStorageProp('formId') formId: string = '';
   @LocalStorageProp('hasTable') hasTable: number = 0;
   @LocalStorageProp('isDark') isDark: number = 0;
   @LocalStorageProp('daysJson') daysJson: string = '[]';
@@ -1040,7 +1077,7 @@ export struct WeekListWidgetCard {
 
           if (day.courseCount > 0) {
             // Count chip
-            Text(getContext(this).resourceManager.getStringSync($r('app.string.course_count_format').id, day.courseCount))
+            Text(courseCountText(day.courseCount))
               .fontSize('9fp')
               .fontWeight(FontWeight.Bold)
               .fontColor(this.schemeOnSurfaceVariant())
@@ -1258,6 +1295,8 @@ const WEEKVIEW_FOOTER_VP: number = 14;
 @Component
 export struct WeekViewWidgetCard {
   @LocalStorageProp('loading') loading: number = 1;
+  /** 本实例 formId — 由扩展进程随 FormBindingPayload 下发, 配置按钮经 router 拉起编辑页 */
+  @LocalStorageProp('formId') formId: string = '';
   @LocalStorageProp('hasTable') hasTable: number = 0;
   @LocalStorageProp('isDark') isDark: number = 0;
   @LocalStorageProp('daysJson') daysJson: string = '[]';
@@ -1361,7 +1400,7 @@ export struct WeekViewWidgetCard {
 
           if (day.courseCount > 0) {
             // Count chip
-            Text(getContext(this).resourceManager.getStringSync($r('app.string.course_count_format').id, day.courseCount))
+            Text(courseCountText(day.courseCount))
               .fontSize('9fp')
               .fontWeight(FontWeight.Bold)
               .fontColor(this.schemeOnSurfaceVariant())
@@ -1590,6 +1629,8 @@ export struct WeekViewWidgetCard {
 @Component
 export struct WeekGridWidgetCard {
   @LocalStorageProp('loading') loading: number = 1;
+  /** 本实例 formId — 由扩展进程随 FormBindingPayload 下发, 配置按钮经 router 拉起编辑页 */
+  @LocalStorageProp('formId') formId: string = '';
   @LocalStorageProp('hasTable') hasTable: number = 0;
   @LocalStorageProp('maxNode') maxNode: number = 12;
   @LocalStorageProp('dayCount') dayCount: number = 7;
@@ -2285,6 +2326,8 @@ export struct WeekGridWidgetCard {
 @Component
 export struct TwoDayWidgetCard {
   @LocalStorageProp('loading') loading: number = 1;
+  /** 本实例 formId — 由扩展进程随 FormBindingPayload 下发, 配置按钮经 router 拉起编辑页 */
+  @LocalStorageProp('formId') formId: string = '';
   @LocalStorageProp('hasTable') hasTable: number = 0;
   @LocalStorageProp('isDark') isDark: number = 0;
   @LocalStorageProp('daysJson') daysJson: string = '[]';
@@ -2690,7 +2733,7 @@ export struct TwoDayWidgetCard {
     Column()
       .width('100%')
       .height(`${FOOTER_H_DP}vp`)
-      .onClick((): void => { postWidgetConfigureRoute(this.getUIContext()); });
+      .onClick((): void => { postWidgetConfigureRouter(this.getUIContext(), this.formId); });
   }
 
   /** ALL_DONE 列 (Android statusByCol) — 仅今天列可能出现 */
@@ -2888,6 +2931,8 @@ interface WideLineItem { x: number; y: number; w: number; h: number; }
 @Component
 export struct WeekGridWideWidgetCard {
   @LocalStorageProp('loading') loading: number = 1;
+  /** 本实例 formId — 由扩展进程随 FormBindingPayload 下发, 配置按钮经 router 拉起编辑页 */
+  @LocalStorageProp('formId') formId: string = '';
   @LocalStorageProp('hasTable') hasTable: number = 0;
   @LocalStorageProp('isDark') isDark: number = 0;
   @LocalStorageProp('schemeJson') schemeJson: string = '{}';
