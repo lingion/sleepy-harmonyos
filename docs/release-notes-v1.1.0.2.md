@@ -12,10 +12,12 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 
 ## Improvements and Fixes
 
-- Fixed home-screen widgets staying on the loading spinner or showing an empty card. The widget process never received the app context it reads its preferences from, so every refresh fell back to a code path that only works under test tooling and threw. Widgets now pick up the current timetable, week, theme and course colours and redraw when the app comes to the foreground or background.
+- Fixed home-screen widgets showing a blank card after upgrading. The card itself read its text through the rendering service's context, which is empty there, so every draw threw and the card stayed blank. The text is now prepared by the widget process and handed to the card, so cards show the timetable, week, theme and course colours again.
+- Fixed the widget edit button not opening the editor for the card you tapped. The card now carries its own instance id, so the editor opens for that card.
 - Fixed web-preview link copying: creating a link from the share sheet or the export page showed a copy-failed message. The link is now created and copied.
 - Fixed the Schedules, Courses and Bell schedules counts on the Mine page, which stayed at 0. They now show the real numbers, and on wide screens they refresh when you switch to the Mine tab from the side bar. The About row shows the version number instead of a bare "v".
 - Fixed the time fields in the bell schedule editor's Manual mode, which did nothing when tapped, so period times could not be filled in. They now open the time picker.
+- Fixed the weekday buttons in Add Course not showing as selected after you tap them. The buttons now update as soon as you tap one.
 - Applied the same fix to the time fields in Add Course, Schedule Display and Auto mode; the date fields in timetable editing, import, academic import and Holiday settings; the Today summary time and Tomorrow preview time in Reminders; and the configuration confirmation dialog in academic import.
 - Fixed the bell schedule edit page not responding to taps after you added a bell schedule.
 - Fixed a crash when turning off the short break in the bell schedule editor's Auto mode.
@@ -33,10 +35,10 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 
 ## Verification
 
-- Contract tests: 596 pass / 0 fail (`node --test tools/harmony/*.test.mjs`). ArkTS static check clean; 162 literal resource keys resolve in all 6 locales; 27 Android routes map to 26 registered pages; 27 academic fetch JS templates are byte-identical to Android.
+- Contract tests: 601 pass / 0 fail (`node --test tools/harmony/*.test.mjs`). ArkTS static check clean; 162 literal resource keys resolve in all 6 locales; 27 Android routes map to 26 registered pages; 27 academic fetch JS templates are byte-identical to Android.
 - Build: release build, versionName 1.1.0.2, versionCode 10103. The HAP is signed with the AGC release certificate and release profile.
 - Asset: `entry-default-signed.hap`, 21,617,836 bytes, SHA-256 `13c38c7917c0faeb5135f437596391d0770302339dcdc8cbd2864b5979857b16`.
-- Asset: `Sleepy-default-signed.app`, 8,128,002 bytes, SHA-256 `68b19c2b733bfd5bb850723803fda82791b29b4fc5848619897b1dbf6b30c0e4`; the bundled `pac.json` is 1,265 bytes and lists 6 data types with 12 data items.
+- Asset: `Sleepy-default-signed.app`, 8,130,808 bytes, SHA-256 `416b9701e4a9f223f0f9298494b45707a87e41ece2a5dc3cb2c850552ceef607`; the bundled `pac.json` is 1,265 bytes and lists 6 data types with 12 data items.
 - Ported baseline: Android v1.1.0, unchanged. No external PRs were merged in this repository for this release.
 
 ---
@@ -55,10 +57,12 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 
 ## 改进与修复
 
-- 修复桌面小组件一直停在加载转圈或显示空白卡片：小组件进程拿不到读取偏好所需的上下文，每次刷新都退回到一条只在测试工具下可用的代码路径并抛异常。现在小组件能读到当前课表、周次、主题和课程配色，并在应用切到前台或后台时重绘。
+- 修复升级后桌面小组件显示空白卡片：卡片自己通过渲染服务的上下文读取文案，而那里没有上下文，每次绘制都抛异常，卡片因此一直空白。现在文案由小组件进程准备好再交给卡片，课表、周次、主题和课程配色都能正常显示。
+- 修复点卡片上的编辑按钮打不开对应那张卡片的编辑页：卡片现在带上自己的实例编号，编辑页会打开你点的那一张。
 - 修复网页预览链接无法复制：在分享弹窗或导出页生成链接时会提示复制失败，现在可以生成并复制。
 - 修复「我的」页「课表数」「课程数」「作息表数」一直显示 0：现在显示真实数字，宽屏下从侧栏切到「我的」时也会刷新。「关于」行不再只显示一个「v」，会带上版本号。
 - 修复作息表编辑页手动模式下时间字段点了没反应、无法填写节次时间的问题，现在会弹出时间选择器。
+- 修复添加课表时点星期按钮（周二、周三等）后按钮不显示为选中：现在点一下立刻更新。
 - 同一处修复还用在这些位置：添加课程、课表显示和自动模式里的时间字段；编辑课表、导入、教务导入和假期设置里的日期字段；提醒页的「今日摘要时间」和「明日预告时间」；教务导入的配置确认弹窗。
 - 修复新增作息表后，作息表编辑页整页点不动的问题。
 - 修复作息表自动模式下关闭小课间会闪退的问题。
@@ -76,8 +80,8 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 
 ## 验证
 
-- 契约测试：596 通过 / 0 失败（`node --test tools/harmony/*.test.mjs`）。ArkTS 静态检查通过；162 个字面量资源键在 6 种语言全部解析；27 条 Android 路由映射到 26 个注册页面；27 个教务抓取 JS 模板与 Android 逐字一致。
+- 契约测试：601 通过 / 0 失败（`node --test tools/harmony/*.test.mjs`）。ArkTS 静态检查通过；162 个字面量资源键在 6 种语言全部解析；27 条 Android 路由映射到 26 个注册页面；27 个教务抓取 JS 模板与 Android 逐字一致。
 - 构建：release 构建，versionName 1.1.0.2，versionCode 10103。HAP 使用 AGC 发布证书与发布 Profile 签名。
 - 资产：`entry-default-signed.hap`，21,617,836 字节，SHA-256 `13c38c7917c0faeb5135f437596391d0770302339dcdc8cbd2864b5979857b16`。
-- 资产：`Sleepy-default-signed.app`，8,128,002 字节，SHA-256 `68b19c2b733bfd5bb850723803fda82791b29b4fc5848619897b1dbf6b30c0e4`；包内 `pac.json` 1,265 字节，声明 6 类数据类型共 12 个数据项。
+- 资产：`Sleepy-default-signed.app`，8,130,808 字节，SHA-256 `416b9701e4a9f223f0f9298494b45707a87e41ece2a5dc3cb2c850552ceef607`；包内 `pac.json` 1,265 字节，声明 6 类数据类型共 12 个数据项。
 - 移植基线：Android v1.1.0，未变。本仓库本版本没有合入外部 PR。
