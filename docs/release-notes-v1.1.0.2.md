@@ -36,7 +36,7 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 - Contract tests: 596 pass / 0 fail (`node --test tools/harmony/*.test.mjs`). ArkTS static check clean; 162 literal resource keys resolve in all 6 locales; 27 Android routes map to 26 registered pages; 27 academic fetch JS templates are byte-identical to Android.
 - Build: release build, versionName 1.1.0.2, versionCode 10103. The HAP is signed with the AGC release certificate and release profile.
 - Asset: `entry-default-signed.hap`, 21,617,836 bytes, SHA-256 `13c38c7917c0faeb5135f437596391d0770302339dcdc8cbd2864b5979857b16`.
-- Asset: `Sleepy-default-signed.app`, 8,128,002 bytes, SHA-256 `68b19c2b733bfd5bb850723803fda82791b29b4fc5848619897b1dbf6b30c0e4`; the bundled `pac.json` is 1,265 bytes and lists 6 data types with 10 data items.
+- Asset: `Sleepy-default-signed.app`, 8,128,002 bytes, SHA-256 `68b19c2b733bfd5bb850723803fda82791b29b4fc5848619897b1dbf6b30c0e4`; the bundled `pac.json` is 1,265 bytes and lists 6 data types with 12 data items.
 - Ported baseline: Android v1.1.0, unchanged. No external PRs were merged in this repository for this release.
 
 ---
@@ -79,5 +79,5 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 - 契约测试：596 通过 / 0 失败（`node --test tools/harmony/*.test.mjs`）。ArkTS 静态检查通过；162 个字面量资源键在 6 种语言全部解析；27 条 Android 路由映射到 26 个注册页面；27 个教务抓取 JS 模板与 Android 逐字一致。
 - 构建：release 构建，versionName 1.1.0.2，versionCode 10103。HAP 使用 AGC 发布证书与发布 Profile 签名。
 - 资产：`entry-default-signed.hap`，21,617,836 字节，SHA-256 `13c38c7917c0faeb5135f437596391d0770302339dcdc8cbd2864b5979857b16`。
-- 资产：`Sleepy-default-signed.app`，8,128,002 字节，SHA-256 `68b19c2b733bfd5bb850723803fda82791b29b4fc5848619897b1dbf6b30c0e4`；包内 `pac.json` 1,265 字节，声明 6 类数据类型共 10 个数据项。
+- 资产：`Sleepy-default-signed.app`，8,128,002 字节，SHA-256 `68b19c2b733bfd5bb850723803fda82791b29b4fc5848619897b1dbf6b30c0e4`；包内 `pac.json` 1,265 字节，声明 6 类数据类型共 12 个数据项。
 - 移植基线：Android v1.1.0，未变。本仓库本版本没有合入外部 PR。
