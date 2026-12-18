@@ -5,7 +5,7 @@
  */
 import { bundleManager } from '@kit.AbilityKit';
 
-/** 当前应用版本名 (如 "1.1.0.1"; 前三段编码规则与 Android 一致: major*10000 + minor*100 + patch, 第四段为鸿蒙端热修订序号, versionCode 顺延: 1.1.0 对应 10101, 1.1.0.1 对应 10102) */
+/** 当前应用版本名 (如 "1.1.0.2"; 前三段编码规则与 Android 一致: major*10000 + minor*100 + patch, 第四段为鸿蒙端热修订序号, versionCode 顺延: 1.1.0 对应 10101, 1.1.0.2 对应 10103) */
 export function getVersionName(): string {
   try {
     const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
@@ -13,11 +13,11 @@ export function getVersionName(): string {
     if (info.versionName !== undefined && info.versionName !== null && info.versionName.length > 0) {
       return info.versionName;
     }
-    return '1.1.0.1';
+    return '1.1.0.2';
   } catch (e) {
     console.error(`[VersionUtils] getVersionName failed: ${e instanceof Error ? e.message : String(e)}`);
     // 回落值必须与 AppScope/app.json5 的 versionName 同值, 否则关于页会显示不存在的版本
-    return '1.1.0.1';
+    return '1.1.0.2';
   }
 }
 
@@ -29,11 +29,11 @@ export function getVersionCode(): number {
     if (info.versionCode > 0) {
       return info.versionCode;
     }
-    return 10102;
+    return 10103;
   } catch (e) {
     console.error(`[VersionUtils] getVersionCode failed: ${e instanceof Error ? e.message : String(e)}`);
-    // 回落值与 AppScope/app.json5 的 versionCode 同值 (1.1.0.1 对应 10102)
-    return 10102;
+    // 回落值与 AppScope/app.json5 的 versionCode 同值 (1.1.0.2 对应 10103)
+    return 10103;
   }
 }
 
