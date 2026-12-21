@@ -430,12 +430,25 @@ struct ExportPage {
       console.error('ExportPage: system share failed, falling back to clipboard', e);
       try {
         const data: pasteboard.PasteData = pasteboard.createPlainTextData(content);
-        pasteboard.getSystemPasteboard().setData(data);
+        await pasteboard.getSystemPasteboard().setData(data);
         promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_copied_to_clipboard')) });
       } catch (inner) {
         console.error('ExportPage: copyExportText failed', inner);
         promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_copy_failed')) });
       }
+    }
+  }
+
+  /** 直接写剪贴板, 不走系统分享面板 — 分享网页预览链接专用(#520), 对齐
+   * ShareScheduleSheet.shareWebLink/copyText 同款直接复制语义, 不是"先弹分享面板失败才兜底"。 */
+  private async copyLinkText(content: string): Promise<void> {
+    try {
+      const data: pasteboard.PasteData = pasteboard.createPlainTextData(content);
+      await pasteboard.getSystemPasteboard().setData(data);
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_copied_to_clipboard')) });
+    } catch (e) {
+      console.error('ExportPage: copyLinkText failed', e);
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_copy_failed')) });
     }
   }
 
@@ -472,7 +485,7 @@ struct ExportPage {
         table.name, table.startDate, table.maxWeek, table.nodesPerDay,
         table.timeJson, this.courses, boundPeriod
       );
-      this.copyExportText(link);
+      await this.copyLinkText(link);
     } catch (e) {
       console.error('ExportPage: shareWebLink failed', e);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_copy_failed')) });
