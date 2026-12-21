@@ -96,7 +96,7 @@ async function previewCtx(context: Context, isDark: boolean, themeKey: string): 
   let hueMap: Map<string, number> = new Map<string, number>();
   const mode: number = getCourseColorModeWithoutContext();
   try {
-    const db = SleepyDatabase.getInstance();
+    const db = await WidgetTableResolver.ensureDatabase(context);
     if (db !== null && mode !== 0) {
       hueMap = await db.courseColorDao.getHueMap(GLOBAL_TABLE_KEY);
     }

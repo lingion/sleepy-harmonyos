@@ -16,7 +16,7 @@ import { widgetVariantByKey } from '../widgets/WidgetVariants';
  */
 @Entry
 @Component
-export struct WidgetSettingsPage {
+struct WidgetSettingsPage {
   /** Android LocalSettingsRowsAlreadyInset 根默认 false (SettingsLayout.kt:59),
    * SettingsGroupedContent @Provide true — SettingsFooter/SettingsPreferenceEntry 消费 */
   @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;

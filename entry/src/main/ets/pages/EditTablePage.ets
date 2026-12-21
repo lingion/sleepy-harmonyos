@@ -939,6 +939,8 @@ struct EditTablePage {
   private reopenConflictSheet(): void {
     this.refreshBoundCount().then(() => {
       this.showConflictSheet = true;
+    }).catch((e: Error): void => {
+      console.error(`[EditTable] reopenConflictSheet failed: ${e.message}`);
     });
   }
 

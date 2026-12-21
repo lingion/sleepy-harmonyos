@@ -613,7 +613,9 @@ struct JwImportPage {
     if (school === null) { return; }
     try {
       const data: pasteboard.PasteData = pasteboard.createPlainTextData(this.reportText(school));
-      pasteboard.getSystemPasteboard().setData(data);
+      pasteboard.getSystemPasteboard().setData(data).catch((e: Error): void => {
+        console.error(`[JwImport] copy report failed: ${e.message}`);
+      });
     } catch (e) {
       console.error(`[JwImport] copy report failed: ${e}`);
     }
