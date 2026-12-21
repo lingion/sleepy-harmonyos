@@ -321,7 +321,7 @@ export class CourseNotificationScheduler {
    * Android getCurrentTableId 缺省时的回退链(默认表 → 第一张)。
    */
   private async resolveReminderTables(): Promise<TimeTableEntity[]> {
-    const db: SleepyDatabase | null = SleepyDatabase.getInstance();
+    const db: SleepyDatabase | null = await WidgetTableResolver.ensureDatabase(this.context);
     if (db === null) return [];
     const tables: TimeTableEntity[] = await db.timeTableDao.getAll();
     const current: TimeTableEntity | null = await WidgetTableResolver.resolveCurrentTable();
@@ -340,7 +340,7 @@ export class CourseNotificationScheduler {
    */
   private async effectiveTimeJson(table: TimeTableEntity, date: Date): Promise<string> {
     try {
-      const db: SleepyDatabase | null = SleepyDatabase.getInstance();
+      const db: SleepyDatabase | null = await WidgetTableResolver.ensureDatabase(this.context);
       if (db === null) return table.timeJson;
       const boundId: number | null = table.periodTableId;
       if (boundId === null) return table.timeJson;
@@ -570,7 +570,7 @@ export class CourseNotificationScheduler {
       return;
     }
 
-    const db = SleepyDatabase.getInstance();
+    const db = await WidgetTableResolver.ensureDatabase(this.context);
     if (!db) return;
 
     // 来源标注 — 对齐 Android notificationSourceLabels(enabledTables): 仅多表时有标注

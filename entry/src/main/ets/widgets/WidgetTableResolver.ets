@@ -102,7 +102,7 @@ export class WidgetTableResolver {
    * 显式传入 context 优先(App 内调用方已有 context); 否则兜底 AppPrefs.prefsContextOrNull()
    * (小组件扩展进程走这条路)。两条路都拿不到 context → 返回 null, 调用方按原语义回退。
    */
-  private static async ensureDatabase(context?: Context): Promise<SleepyDatabase | null> {
+  static async ensureDatabase(context?: Context): Promise<SleepyDatabase | null> {
     const existing = SleepyDatabase.getInstance();
     if (existing) return existing;
     const ctx: Context | null = context ?? prefsContextOrNull();
