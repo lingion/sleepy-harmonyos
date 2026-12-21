@@ -11,7 +11,7 @@ import { Context } from '@kit.AbilityKit';
 import { TimeTableEntity } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { PeriodTableEntity } from '../model/PeriodTableData';
-import { getCurrentTableIdWithoutContext } from '../utils/AppPrefs';
+import { getCurrentTableIdWithoutContext, prefsContextOrNull } from '../utils/AppPrefs';
 import { getWidgetTableBinding } from './WidgetBindingPrefs';
 
 const TAG = 'WidgetTableResolver';
@@ -25,7 +25,7 @@ export class WidgetTableResolver {
    */
   static async resolveCurrentTable(date: Date = new Date()): Promise<TimeTableEntity | null> {
     try {
-      const db = SleepyDatabase.getInstance();
+      const db = await WidgetTableResolver.ensureDatabase();
       if (!db) return null;
 
       const dao = db.timeTableDao;
@@ -77,7 +77,7 @@ export class WidgetTableResolver {
     try {
       const boundId = getWidgetTableBinding(context, formId);
       if (boundId === null) return null;
-      const db = SleepyDatabase.getInstance();
+      const db = await WidgetTableResolver.ensureDatabase(context);
       if (!db) return null;
       const table = await db.timeTableDao.getById(boundId);
       // issue#40: 绑定实例同样按其绑定的独立时间节次表水合 (Android resolveBoundTable 同口径)
@@ -96,6 +96,26 @@ export class WidgetTableResolver {
   }
 
   /**
+   * 懒初始化数据库单例 — 小组件扩展进程(FormExtensionAbility)与主 App 不是同一进程,
+   * 从未有人在这个进程里调用过 SleepyDatabase.init(), 导致 getInstance() 永远拿 null,
+   * 不管用户实际有没有课表, 一律回退成"请先创建课表"(issue: 小组件卡片不显示课表)。
+   * 显式传入 context 优先(App 内调用方已有 context); 否则兜底 AppPrefs.prefsContextOrNull()
+   * (小组件扩展进程走这条路)。两条路都拿不到 context → 返回 null, 调用方按原语义回退。
+   */
+  private static async ensureDatabase(context?: Context): Promise<SleepyDatabase | null> {
+    const existing = SleepyDatabase.getInstance();
+    if (existing) return existing;
+    const ctx: Context | null = context ?? prefsContextOrNull();
+    if (ctx === null) return null;
+    try {
+      return await SleepyDatabase.init(ctx);
+    } catch (error) {
+      console.error(`${TAG}: ensureDatabase failed`, error);
+      return null;
+    }
+  }
+
+  /**
    * issue#40 出口水合 — Android TimeTableEntity.hydratedWith(periodTable, date) 同构:
    * nodesPerDay / timeJson(按日期取组合作息生效表) / smartConfigJson 三字段替换。
    * DAO 每次查询产出新实体, 但仍按 Android copy 语义新建对象, 不改入参。
@@ -106,7 +126,7 @@ export class WidgetTableResolver {
     try {
       const boundId: number | null = table.periodTableId;
       if (boundId === null) return table;
-      const db = SleepyDatabase.getInstance();
+      const db = await WidgetTableResolver.ensureDatabase();
       if (!db) return table;
       const period: PeriodTableEntity | null = await db.periodTableDao.getById(boundId);
       if (period === null) return table;
