@@ -19,6 +19,8 @@ struct AddTablePage {
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @State addingCourses: boolean = false;
   @State targetTableId: number = 0;
+  /** 导入面板登记的返回键处理: 先关面板里的弹窗, 没有弹窗才退页 */
+  private sheetBackHandler: (() => boolean) | null = null;
   private jwImportLaunched: boolean = false;
   private initialTableCount: number = 0;
   private initialCourseCount: number = 0;
@@ -54,6 +56,10 @@ struct AddTablePage {
       this.initialTableCount = tables.length;
       this.initialCourseCount = courses.length;
     }
+  }
+
+  onBackPress(): boolean {
+    return this.sheetBackHandler !== null && this.sheetBackHandler();
   }
 
   private goBack(): void {
@@ -110,6 +116,7 @@ struct AddTablePage {
           isDark: this.isDark,
           addingCourses: this.addingCourses,
           targetTableId: this.targetTableId,
+          registerBackHandler: (handler: () => boolean): void => { this.sheetBackHandler = handler; },
           onDismiss: (): void => { this.goBack(); },
           onCreateNewTable: (): void => {
             if (this.addingCourses) {

@@ -39,6 +39,8 @@ struct ExternalImportPage {
   @State errorMsg: string = '';
   /** 是否还在读文件 */
   @State reading: boolean = true;
+  /** 导入面板登记的返回键处理: 先关面板里的弹窗, 没有弹窗才退页 */
+  private sheetBackHandler: (() => boolean) | null = null;
 
   async aboutToAppear(): Promise<void> {
     try {
@@ -66,6 +68,10 @@ struct ExternalImportPage {
     } finally {
       this.reading = false;
     }
+  }
+
+  onBackPress(): boolean {
+    return this.sheetBackHandler !== null && this.sheetBackHandler();
   }
 
   /** 返回上一页 — 回到课表首页 */
@@ -127,6 +133,7 @@ struct ExternalImportPage {
           externalText: this.externalText,
           // 新建课表语义 — 对齐 Android AddTableScreen 的 addingCourses = false
           addingCourses: false,
+          registerBackHandler: (handler: () => boolean): void => { this.sheetBackHandler = handler; },
           onDismiss: () => { this.goBack(); },
           onCreateNewTable: () => { router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: 0 } }); },
           onJwImport: () => { this.onJwImport(); },

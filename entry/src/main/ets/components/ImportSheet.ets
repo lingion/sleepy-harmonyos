@@ -345,6 +345,8 @@ export struct ImportSheet {
   onJwImport?: () => void;
   onDismiss?: () => void;
   onExportDiagnostics?: () => void;
+  /** 宿主页把系统返回键转进来: 返回 true 表示这里已经关掉了一层弹窗 */
+  registerBackHandler?: (handler: () => boolean) => void;
 
   /** 弹窗壳双分支 — kt:145 nativeActions = uiStyle==LiquidGlass && GlassHost 恒在场 */
   private glass(): boolean {
@@ -373,7 +375,34 @@ export struct ImportSheet {
     this.showCourseSelection = false;
   }
 
+  /** 按叠放顺序从上往下关一层; 导入进行中吞掉返回键 */
+  private handleBack(): boolean {
+    if (!this.visible) return false;
+    if (this.errorMsg !== '') {
+      this.errorMsg = '';
+      return true;
+    }
+    if (this.showCourseSelection) {
+      if (!this.loading) this.onCourseSelectionDismissed();
+      return true;
+    }
+    if (this.detailFormat !== null) {
+      this.detailFormat = null;
+      return true;
+    }
+    if (this.showExistingTables) {
+      this.showExistingTables = false;
+      return true;
+    }
+    if (this.preview !== null) {
+      this.dismissPreview();
+      return true;
+    }
+    return false;
+  }
+
   aboutToAppear(): void {
+    if (this.registerBackHandler) this.registerBackHandler((): boolean => this.handleBack());
     try { this.resetState(); } catch (e) { console.error(`[ImportSheet] aboutToAppear failed: ${e}`); }
     this.checkTargetTable();
     if (this.externalResult !== null) {

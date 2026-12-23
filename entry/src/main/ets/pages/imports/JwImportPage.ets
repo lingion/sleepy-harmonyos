@@ -318,6 +318,9 @@ struct JwImportPage {
   }
 
   /** 系统返回键: 从最上层弹窗开始逐层处理, 与各自的取消按钮同一收口 */
+  /** 导入预览面板登记的返回键处理 */
+  private sheetBackHandler: (() => boolean) | null = null;
+
   onBackPress(): boolean {
     if (this.leaving || this.isApplying) { return true; }
     if (this.errorMsg.length > 0) { this.dismissError(); return true; }
@@ -327,7 +330,10 @@ struct JwImportPage {
     if (this.catalogNoticeSchool !== null) { this.catalogNoticeSchool = null; return true; }
     if (this.shsmuStartDialog) { this.replyShsmuStart(false); return true; }
     if (this.showUpdateConfirm) { this.dismissUpdateConfirm(); return true; }
-    if (this.jwImportPreview !== null) { this.requestExit(); return true; }
+    if (this.jwImportPreview !== null) {
+      if (this.sheetBackHandler === null || !this.sheetBackHandler()) { this.requestExit(); }
+      return true;
+    }
     if (this.showCourseSelection) { this.onCourseSelectionDismissed(); return true; }
     if (this.stage === Stage.WebViewLogin) {
       if (this.webBackHandler === null || !this.webBackHandler()) {
@@ -2613,6 +2619,7 @@ struct JwImportPage {
           onExportDiagnostics: (): void => {
             this.exportDiagnosticDump(this.parsedSchool ?? this.selectedSchool);
           },
+          registerBackHandler: (handler: () => boolean): void => { this.sheetBackHandler = handler; },
           onImported: (): void => { this.finishTargetTableImport(); },
           // kt:823 — 关闭预览等同请求退出; 选「继续导入」时预览仍在原处
           onDismiss: (): void => { this.requestExit(); }

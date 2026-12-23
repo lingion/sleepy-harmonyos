@@ -599,7 +599,7 @@ test('教务导入: 系统返回键逐层处理弹窗、网页与选校', () => 
     const log = [];
     const self = { leaving: false, isApplying: false, importFinished: false, errorMsg: '', reportDialogSchool: null,
       catalogNoticeSchool: null, shsmuStartDialog: false, showExitConfirm: false, showCourseSelection: false,
-      jwImportPreview: null, showUpdateConfirm: false, stage: 0, webBackHandler: null };
+      jwImportPreview: null, showUpdateConfirm: false, stage: 0, webBackHandler: null, sheetBackHandler: null };
     for (const m of ['dismissError', 'closeReportDialog', 'replyShsmuStart', 'continueImport', 'onCourseSelectionDismissed',
       'requestExit', 'dismissUpdateConfirm', 'leavePage']) self[m] = () => log.push(m);
     Object.assign(self, patch);
@@ -868,4 +868,53 @@ const EDIT_UI = ['pages/AddCoursePage.ets', 'pages/EditTablePage.ets', 'pages/Pe
 
 test('SH1 阴影颜色串是透明度在前, 不能写成全透明', () => {
   for (const p of EDIT_UI) assert.doesNotMatch(src(p), /'#00[0-9A-Fa-f]{6}'/, p);
+});
+
+// ── 返回键与自绘弹层 ──
+const ACP = 'pages/AddCoursePage.ets';
+
+test('BK1 加课页按返回键先关最上层弹窗, 保存中不退页', () => {
+  const back = runnable(body(src(ACP), '  onBackPress()'), '', {});
+  const self = { saving: true, leaving: false, saveErrorMessage: 'x', showDeleteDialog: true, slotEditNode: 0,
+    newSlotBlockId: 1, edgePickTargetBlockId: 1, pendingGroupColorHex: '', showColorPicker: true };
+  assert.equal(back.call(self), true);
+  assert.equal(self.saveErrorMessage, 'x', '保存中只吞掉返回键');
+  self.saving = false;
+  const closed = [['saveErrorMessage', ''], ['showDeleteDialog', false], ['slotEditNode', -1], ['newSlotBlockId', -1],
+    ['edgePickTargetBlockId', -1], ['pendingGroupColorHex', null], ['showColorPicker', false]];
+  for (const [field, value] of closed) {
+    assert.equal(back.call(self), true, field);
+    assert.equal(self[field], value, field);
+  }
+  assert.equal(back.call(self), false);
+});
+
+test('BK2 加课页顶栏返回与保存成功共用一次性离开, 删除期间置忙', () => {
+  const s = src(ACP);
+  let backs = 0;
+  const leave = runnable(body(s, '  private leavePage()'), '', { router: { back: () => { backs++; } } });
+  const self = { leaving: false };
+  leave.call(self);
+  leave.call(self);
+  assert.equal(backs, 1);
+  assert.equal(s.match(/router\.back\(\)/g).length, 1);
+  assert.match(body(s, '  async deleteCourse()'), /if \(this\.saving \|\| this\.leaving\)[\s\S]*this\.saving = true;[\s\S]*finally \{\s*this\.saving = false;/);
+});
+
+test('BK3 导入面板按返回键逐层关闭, 三个宿主页都接上', () => {
+  const back = runnable(body(src(ISP), '  private handleBack()'), '', { ImportFormat: {} });
+  const calls = [];
+  const self = { visible: true, errorMsg: 'e', loading: false, showCourseSelection: true, detailFormat: 1, showExistingTables: true, preview: {},
+    onCourseSelectionDismissed() { calls.push('sel'); this.showCourseSelection = false; },
+    dismissPreview() { calls.push('pre'); this.preview = null; } };
+  for (let i = 0; i < 5; i++) assert.equal(back.call(self), true, String(i));
+  assert.deepEqual(calls, ['sel', 'pre']);
+  assert.equal(self.errorMsg, '');
+  assert.equal(self.detailFormat, null);
+  assert.equal(self.showExistingTables, false);
+  assert.equal(back.call(self), false);
+  for (const p of ['pages/imports/AddTablePage.ets', 'pages/imports/ExternalImportPage.ets', JWP]) {
+    assert.match(src(p), /registerBackHandler: \(handler: \(\) => boolean\): void => \{ this\.sheetBackHandler = handler; \}/, p);
+    assert.match(body(src(p), '  onBackPress()'), /this\.sheetBackHandler/, p);
+  }
 });

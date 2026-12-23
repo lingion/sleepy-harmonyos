@@ -797,6 +797,8 @@ struct AddCoursePage {
   @State hasChanges: boolean = false;
   /** Android saving (AddCourseScreen.kt:495/:546): 保存防重入闸, 两个保存按钮共同禁用 */
   @State saving: boolean = false;
+  /** 已经开始退出本页 */
+  private leaving: boolean = false;
   /** Android saveError AlertDialog (AddCourseScreen.kt:548-555). */
   @State saveErrorMessage: string = '';
   @State meetingBlocks: MeetingBlockDraft[] = [];
@@ -1213,7 +1215,7 @@ struct AddCoursePage {
   // ── Kotlin save logic (lines 384-438) ──
   async save(): Promise<void> {
     // Android performSave 入口 (AddCourseScreen.kt:495): if (saving) return
-    if (this.saving) {
+    if (this.saving || this.leaving) {
       return;
     }
     this.saving = true;
@@ -1335,7 +1337,7 @@ struct AddCoursePage {
       return;
     }
     this.hasChanges = false;
-    router.back();
+    this.leavePage();
     } catch (e) {
       console.error('AddCoursePage: error', e);
       const message: string = e instanceof Error ? e.message : '';
@@ -1350,16 +1352,67 @@ struct AddCoursePage {
 
   // ── Kotlin delete logic (lines 452-489) ──
   async deleteCourse(): Promise<void> {
+    if (this.saving || this.leaving) {
+      return;
+    }
+    this.saving = true;
     try {
       if (!this.editingCourse || !this.repo) {
         throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_course_not_deletable')));
       }
       await this.repo.deleteCourseGroup(this.tableId, this.editingCourse.groupId);
-      router.back();
+      this.leavePage();
     } catch (e) {
       console.error('AddCoursePage: error', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.saving = false;
     }
+  }
+
+  /** 只离开一次: 退场动画期间再点保存或返回, 不能重复写库或多退一页 */
+  private leavePage(): void {
+    if (this.leaving) {
+      return;
+    }
+    this.leaving = true;
+    router.back();
+  }
+
+  /** 系统返回键: 保存中不退页; 有弹窗时只关最上层那个 (顺序与 build 里的叠放相反) */
+  onBackPress(): boolean {
+    if (this.saving || this.leaving) {
+      return true;
+    }
+    if (this.saveErrorMessage.length > 0) {
+      this.saveErrorMessage = '';
+      return true;
+    }
+    if (this.showDeleteDialog) {
+      this.showDeleteDialog = false;
+      return true;
+    }
+    if (this.slotEditNode >= 0) {
+      this.slotEditNode = -1;
+      return true;
+    }
+    if (this.newSlotBlockId >= 0) {
+      this.newSlotBlockId = -1;
+      return true;
+    }
+    if (this.edgePickTargetBlockId >= 0) {
+      this.edgePickTargetBlockId = -1;
+      return true;
+    }
+    if (this.pendingGroupColorHex !== null) {
+      this.pendingGroupColorHex = null;
+      return true;
+    }
+    if (this.showColorPicker) {
+      this.showColorPicker = false;
+      return true;
+    }
+    return false;
   }
 
   /** 生效时间表副本 — Android base.copy(timeJson = draftTimeJson) 等价 (浅拷贝换 timeJson) */
@@ -1461,7 +1514,7 @@ struct AddCoursePage {
             .accessibilityText($r('app.string.back'))
         }
         .width(48).height(48)
-        .onClick(() => { router.back(); });
+        .onClick(() => { if (!this.saving) { this.leavePage(); } });
 
         Text(this.editingCourse ? $r('app.string.edit_course') : $r('app.string.create_course'))
           .fontSize(SleepyTypography.titleLarge.fontSize)
@@ -1712,7 +1765,7 @@ struct AddCoursePage {
         .width(48).height(48)
         .enabled(!this.saving)
         .opacity(this.saving ? 0.38 : 1)
-        .onClick(() => { router.back(); });
+        .onClick(() => { if (!this.saving) { this.leavePage(); } });
         Text($r('app.string.occurrence_add_title'))
           .fontSize(SleepyTypography.titleLarge.fontSize)
           .lineHeight(SleepyTypography.titleLarge.lineHeight)
