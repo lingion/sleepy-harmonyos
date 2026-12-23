@@ -252,7 +252,8 @@ struct WidgetEditPage {
   private async resolveFormName(): Promise<void> {
     try {
       const info = await formProvider.getPublishedRunningFormInfoById(this.formId);
-      this.formName = info.formName;
+      // 系统没有给出卡片名时保留入口页传来的名字, 否则外观与预览分区整段消失
+      if (info.formName) { this.formName = info.formName; }
       this.labelSideRight = isWideGridLabelRightFor(getContext(this), this.formId);
     } catch (error) {
       console.error('WidgetEditPage: form lookup failed', error);
