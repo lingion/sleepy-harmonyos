@@ -399,3 +399,78 @@ test('面向用户的在用文案不写安卓专有能力', () => {
     assert.match(s.get('webdav_privacy_notice'), /HUKS/, l);
   }
 });
+
+const OWNED = () => [
+  ...fs.readdirSync(path.join(ROOT, ETS, 'pages')).filter((x) => /^(Reminder|TableReminder|Holiday|Appearance|CustomTheme|ScheduleDisplay|PeriodHeader|General|About|Mine|Widget|Backup)\w*\.ets$/.test(x)).map((x) => `pages/${x}`),
+  ...['SettingsCards', 'SettingsLayout', 'PrivacyConsentDialog', 'UpdateChangelogDialog', 'GlassDialogShell', 'SleepySubpageScaffold', 'SegmentedSwitcher', 'IntRangeSlider'].map((x) => `components/${x}.ets`),
+];
+
+test('弹窗阴影颜色按 ARGB 写, 不是全透明', () => {
+  for (const f of OWNED()) {
+    for (const m of code(f).matchAll(/\.shadow\(\{[^}]*color: '#([0-9A-Fa-f]{8})'/g)) {
+      assert.notEqual(m[1].slice(0, 2), '00', `${f} ${m[0]}`);
+    }
+  }
+});
+
+test('小组件刷新失败要留日志, 且不冒充设置保存失败', () => {
+  let calls = 0;
+  for (const f of OWNED()) {
+    const s = code(f);
+    for (const m of s.matchAll(/WidgetUpdater\.refreshAll\(\)/g)) {
+      calls += 1;
+      // 每处自带 catch, 错误不外抛给保存流程
+      const tail = s.slice(m.index, m.index + 700);
+      assert.match(tail, /^WidgetUpdater\.refreshAll\(\)(\.then\([\s\S]*?\}\))?(\.catch\(\(e: Error\): void => \{|;\s*\} catch \(e\) \{)\s*console\.error\(/, `${f} 第 ${calls} 处`);
+    }
+  }
+  assert.ok(calls >= 7);
+});
+
+test('弹窗面板接住点击, 不穿到遮罩', () => {
+  for (const f of OWNED()) assert.doesNotMatch(code(f), /HitTestMode\.Transparent/, f);
+});
+
+/** 更新弹窗的真实状态枚举 */
+const PHASE = Object.fromEntries([...read('components/UpdateChangelogDialog.ets')
+  .match(/export enum UpdateDialogPhase \{[\s\S]*?\n\}/)[0].matchAll(/^  (\w+) = (\d+)/gm)].map((m) => [m[1], Number(m[2])]));
+
+/** 取出页面的 onBackPress 真正执行 */
+function back(file, self) {
+  const m = read(file).match(/^  onBackPress\(\): boolean(?: \| void)? \{\n[\s\S]*?^  \}/m);
+  assert.ok(m, `${file} 缺少 onBackPress`);
+  const js = ts.transpileModule(`class P {\n${m[0]}\n}\nP;`, { compilerOptions: { target: 'ES2022' } }).outputText;
+  const P = vm.runInNewContext(js, { UpdateDialogPhase: PHASE });
+  return P.prototype.onBackPress.call(self);
+}
+
+test('页内弹窗打开时返回键先关弹窗, 关完才退页', () => {
+  const holiday = { editTarget: { id: 'x' } };
+  assert.equal(back('pages/HolidaySettingsPage.ets', holiday), true);
+  assert.equal(holiday.editTarget, null);
+  assert.equal(back('pages/HolidaySettingsPage.ets', holiday), false);
+
+  const about = { showDebugUnlock: true, updatePhase: PHASE.UPDATE_AVAILABLE, dismissDebugUnlock() { this.showDebugUnlock = false; } };
+  assert.equal(back('pages/AboutPage.ets', about), true);
+  assert.deepEqual([about.showDebugUnlock, about.updatePhase], [false, PHASE.UPDATE_AVAILABLE]);
+  assert.equal(back('pages/AboutPage.ets', about), true);
+  assert.equal(about.updatePhase, 0);
+  assert.equal(back('pages/AboutPage.ets', about), false);
+  // 这两个状态不画弹窗, 返回键必须照常退页
+  for (const p of [PHASE.CHECKING, PHASE.NO_UPDATE]) {
+    assert.equal(back('pages/AboutPage.ets', { showDebugUnlock: false, updatePhase: p }), false, `状态 ${p}`);
+  }
+  const downloading = { showDebugUnlock: false, updatePhase: PHASE.DOWNLOADING };
+  assert.equal(back('pages/AboutPage.ets', downloading), true);
+  assert.equal(downloading.updatePhase, PHASE.DOWNLOADING);
+
+  const backup = { showWebDavForgetConfirm: true, showWebDavSettings: true, busy: false };
+  assert.equal(back('pages/BackupPage.ets', backup), true);
+  assert.deepEqual([backup.showWebDavForgetConfirm, backup.showWebDavSettings], [false, true]);
+  const theme = { pickingRole: 'primary', showDeleteConfirm: false };
+  assert.equal(back('pages/CustomThemeEditorPage.ets', theme), true);
+  assert.equal(theme.pickingRole, '');
+  const widget = { showColorPicker: true, showConfirmDialog: false };
+  assert.equal(back('pages/WidgetEditPage.ets', widget), true);
+  assert.equal(back('pages/WidgetEditPage.ets', widget), false);
+});
