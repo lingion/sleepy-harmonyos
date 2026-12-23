@@ -110,7 +110,7 @@ test('S3 SettingToggleRow 组件契约: 默认 true + if 门控画线 (kt Settin
 
 test('S4 BackupPage dockTheme 走 @StorageProp + DockThemeSelector 常量 (同仓组件写法)', () => {
   const src = read('entry/src/main/ets/pages/BackupPage.ets');
-  assert.match(src, /import \{ DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME \} from '\.\.\/components\/DockThemeSelector';/);
+  assert.match(src, /import \{\s*DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME(?:, \w+)*\s*\} from '\.\.\/components\/DockThemeSelector';/);
   assert.match(src, /@StorageProp\(STORAGE_KEY_DOCK_THEME\) dockTheme: string = DOCK_THEME_CLASSIC;/);
 });
 
