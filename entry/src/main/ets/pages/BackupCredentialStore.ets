@@ -17,19 +17,16 @@
  *
  * 核对过的 SDK 文件:
  *   .../sdk/default/openharmony/ets/api/@ohos.security.huks.d.ts
- *     generateKeyItem:229 / initSession:1230 / updateSession:1430 / finishSession:1718
- *     HuksKeyAlg.HUKS_ALG_AES=20 / HuksCipherMode.HUKS_MODE_GCM=32 / HuksKeySize.HUKS_AES_KEY_SIZE_256=256
- *     HuksKeyPurpose.HUKS_KEY_PURPOSE_ENCRYPT=1 / HUKS_KEY_PURPOSE_DECRYPT=2
- *     HuksKeyPadding.HUKS_PADDING_NONE=0
- *     HuksKeyStorageType.HUKS_STORAGE_ONLY_USED_IN_HUKS=2
- *     HuksTag.HUKS_TAG_NONCE / HUKS_TAG_IV / HUKS_TAG_AE_TAG
+ *     hasKeyItem:1100 / generateKeyItem:229 / initSession:1230 / finishSession:1718 / abortSession:1822
  */
 import { preferences } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
 import { huks } from '@kit.UniversalKeystoreKit';
+import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { Context } from '@kit.AbilityKit';
 import { WebDavConfig } from './BackupWebDavClient';
 import { PrefsMirror } from '../utils/PrefsMirror';
+import { utf8Decode, utf8Encode } from '../utils/MigrationZip';
 
 const PREFERENCES: string = 'sleepy_webdav';
 const KEY_ALIAS: string = 'sleepy.webdav.password.v1';
@@ -38,6 +35,8 @@ const DIRECTORY: string = 'directory';
 const USERNAME: string = 'username';
 const PASSWORD_CIPHER_TEXT: string = 'password_cipher_text';
 const PASSWORD_IV: string = 'password_iv';
+const NONCE_BYTES: number = 12;
+const TAG_BYTES: number = 16;
 
 /** 已保存的 WebDAV 设置 */
 export class SavedWebDavSettings {
@@ -76,96 +75,49 @@ function base64Decode(text: string): Uint8Array {
   return helper.decodeSync(text);
 }
 
-function utf8Encode(s: string): Uint8Array {
-  const out: number[] = [];
-  for (let i = 0; i < s.length; i++) {
-    let code: number = s.charCodeAt(i);
-    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < s.length) {
-      const next: number = s.charCodeAt(i + 1);
-      if (next >= 0xDC00 && next <= 0xDFFF) {
-        code = ((code - 0xD800) << 10) + (next - 0xDC00) + 0x10000;
-        i++;
-      }
-    }
-    if (code < 0x80) {
-      out.push(code);
-    } else if (code < 0x800) {
-      out.push(0xC0 | (code >> 6));
-      out.push(0x80 | (code & 0x3F));
-    } else if (code < 0x10000) {
-      out.push(0xE0 | (code >> 12));
-      out.push(0x80 | ((code >> 6) & 0x3F));
-      out.push(0x80 | (code & 0x3F));
-    } else {
-      out.push(0xF0 | (code >> 18));
-      out.push(0x80 | ((code >> 12) & 0x3F));
-      out.push(0x80 | ((code >> 6) & 0x3F));
-      out.push(0x80 | (code & 0x3F));
-    }
+/** 密钥属性: 生成与每次会话都必须给全 */
+function keyProperties(purpose: number): Array<huks.HuksParam> {
+  return [
+    { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },
+    { tag: huks.HuksTag.HUKS_TAG_KEY_SIZE, value: huks.HuksKeySize.HUKS_AES_KEY_SIZE_256 },
+    { tag: huks.HuksTag.HUKS_TAG_PURPOSE, value: purpose },
+    { tag: huks.HuksTag.HUKS_TAG_PADDING, value: huks.HuksKeyPadding.HUKS_PADDING_NONE },
+    { tag: huks.HuksTag.HUKS_TAG_BLOCK_MODE, value: huks.HuksCipherMode.HUKS_MODE_GCM }
+  ];
+}
+
+/** 一次加密或解密会话的属性; authTag 只在解密时提供 */
+function sessionProperties(purpose: number, nonce: Uint8Array, authTag?: Uint8Array): Array<huks.HuksParam> {
+  const properties: Array<huks.HuksParam> = keyProperties(purpose);
+  properties.push({ tag: huks.HuksTag.HUKS_TAG_NONCE, value: nonce });
+  properties.push({ tag: huks.HuksTag.HUKS_TAG_ASSOCIATED_DATA, value: utf8Encode(KEY_ALIAS) });
+  if (authTag !== undefined) {
+    properties.push({ tag: huks.HuksTag.HUKS_TAG_AE_TAG, value: authTag });
   }
-  return new Uint8Array(out);
+  return properties;
 }
 
-function utf8Decode(bytes: Uint8Array): string {
-  let out: string = '';
-  let i: number = 0;
-  while (i < bytes.length) {
-    const b0: number = bytes[i];
-    let codePoint: number = 0;
-    let size: number = 1;
-    if (b0 < 0x80) {
-      codePoint = b0;
-    } else if ((b0 & 0xE0) === 0xC0) {
-      codePoint = b0 & 0x1F;
-      size = 2;
-    } else if ((b0 & 0xF0) === 0xE0) {
-      codePoint = b0 & 0x0F;
-      size = 3;
-    } else if ((b0 & 0xF8) === 0xF0) {
-      codePoint = b0 & 0x07;
-      size = 4;
+/**
+ * 初始化会话后一次性结束: 口令很短, 不需要分段。
+ * 结束会话的 outData 才是结果, 加密时末尾 16 字节是认证标签。
+ */
+async function runSession(properties: Array<huks.HuksParam>, input: Uint8Array): Promise<Uint8Array> {
+  const session: huks.HuksSessionHandle = await huks.initSession(KEY_ALIAS, { properties: properties });
+  try {
+    const result: huks.HuksReturnResult =
+      await huks.finishSession(session.handle, { properties: properties, inData: input });
+    if (result.outData === undefined) {
+      throw new Error('密钥服务没有返回数据');
     }
-    for (let k = 1; k < size; k++) {
-      if (i + k >= bytes.length) break;
-      codePoint = (codePoint << 6) | (bytes[i + k] & 0x3F);
+    return result.outData;
+  } catch (e) {
+    try {
+      await huks.abortSession(session.handle, { properties: properties });
+    } catch (abortError) {
+      console.warn('BackupCredentialStore: abortSession failed', abortError);
     }
-    i += size;
-    if (codePoint > 0xFFFF) {
-      const v: number = codePoint - 0x10000;
-      out += String.fromCharCode(0xD800 + (v >> 10), 0xDC00 + (v & 0x3FF));
-    } else {
-      out += String.fromCharCode(codePoint);
-    }
+    throw e as Error;
   }
-  return out;
-}
-
-/** 生成 HUKS 会话用的参数 */
-function buildSessionOptions(iv: Uint8Array): huks.HuksOptions {
-  const ivParam: huks.HuksParam = {
-    tag: huks.HuksTag.HUKS_TAG_IV,
-    value: iv
-  };
-  const options: huks.HuksOptions = { properties: [ivParam] };
-  return options;
-}
-
-/** 生成密钥用的参数 */
-function buildKeyOptions(): huks.HuksOptions {
-  const alg: huks.HuksParam = { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES };
-  const purpose: huks.HuksParam = {
-    tag: huks.HuksTag.HUKS_TAG_PURPOSE,
-    value: huks.HuksKeyPurpose.HUKS_KEY_PURPOSE_ENCRYPT | huks.HuksKeyPurpose.HUKS_KEY_PURPOSE_DECRYPT
-  };
-  const size: huks.HuksParam = { tag: huks.HuksTag.HUKS_TAG_KEY_SIZE, value: huks.HuksKeySize.HUKS_AES_KEY_SIZE_256 };
-  const mode: huks.HuksParam = { tag: huks.HuksTag.HUKS_TAG_BLOCK_MODE, value: huks.HuksCipherMode.HUKS_MODE_GCM };
-  const padding: huks.HuksParam = { tag: huks.HuksTag.HUKS_TAG_PADDING, value: huks.HuksKeyPadding.HUKS_PADDING_NONE };
-  const storage: huks.HuksParam = {
-    tag: huks.HuksTag.HUKS_TAG_KEY_STORAGE_FLAG,
-    value: huks.HuksKeyStorageType.HUKS_STORAGE_ONLY_USED_IN_HUKS
-  };
-  const options: huks.HuksOptions = { properties: [alg, purpose, size, mode, padding, storage] };
-  return options;
 }
 
 export class BackupCredentialStore {
@@ -194,7 +146,7 @@ export class BackupCredentialStore {
           PrefsMirror.delete(PREFERENCES, PASSWORD_IV);
           prefs.deleteSync(PASSWORD_CIPHER_TEXT);
           prefs.deleteSync(PASSWORD_IV);
-          prefs.flush();
+          await prefs.flush();
           passwordNeedsReentry = true;
           password = '';
         }
@@ -224,6 +176,9 @@ export class BackupCredentialStore {
     if (!prefs) {
       throw new Error('无法打开 WebDAV 配置存储');
     }
+    // 先加密再写入: 加密失败时原有地址和口令都保持不变
+    const encrypted: string[] = password !== null && password.length > 0
+      ? await BackupCredentialStore.encrypt(password) : [];
     PrefsMirror.set(PREFERENCES, SERVER_URL, config.serverUrl.trim());
     PrefsMirror.set(PREFERENCES, DIRECTORY, config.directory.trim());
     PrefsMirror.set(PREFERENCES, USERNAME, config.username.trim());
@@ -237,14 +192,13 @@ export class BackupCredentialStore {
         prefs.deleteSync(PASSWORD_CIPHER_TEXT);
         prefs.deleteSync(PASSWORD_IV);
       } else {
-        const encrypted: string[] = await BackupCredentialStore.encrypt(password);
         PrefsMirror.set(PREFERENCES, PASSWORD_CIPHER_TEXT, encrypted[0]);
         PrefsMirror.set(PREFERENCES, PASSWORD_IV, encrypted[1]);
         prefs.putSync(PASSWORD_CIPHER_TEXT, encrypted[0]);
         prefs.putSync(PASSWORD_IV, encrypted[1]);
       }
     }
-    prefs.flush();
+    await prefs.flush();
     const loaded: SavedWebDavSettings | null = await BackupCredentialStore.load(context);
     if (loaded === null) {
       throw new Error('WebDAV 配置保存失败');
@@ -258,7 +212,7 @@ export class BackupCredentialStore {
     const prefs: preferences.Preferences | undefined = getPrefs(context);
     if (prefs) {
       prefs.clearSync();
-      prefs.flush();
+      await prefs.flush();
     }
     try {
       await huks.deleteKeyItem(KEY_ALIAS, { properties: [] });
@@ -270,71 +224,32 @@ export class BackupCredentialStore {
 
   // ── 加密实现 ────────────────────────────────────────────────────────
 
-  /** 返回 [cipherTextBase64, ivBase64] */
+  /** 返回 [cipherTextBase64, ivBase64]; 密文末尾带 16 字节认证标签 */
   private static async encrypt(value: string): Promise<string[]> {
-    const iv: Uint8Array = BackupCredentialStore.randomBytes(12);
-    const handle: number = await BackupCredentialStore.getOrCreateKey();
+    const purpose: number =
+      huks.HuksKeyPurpose.HUKS_KEY_PURPOSE_ENCRYPT | huks.HuksKeyPurpose.HUKS_KEY_PURPOSE_DECRYPT;
+    if (!await huks.hasKeyItem(KEY_ALIAS, { properties: [] })) {
+      await huks.generateKeyItem(KEY_ALIAS, { properties: keyProperties(purpose) });
+    }
+    const nonce: Uint8Array = new Uint8Array(
+      cryptoFramework.createRandom().generateRandomSync(NONCE_BYTES).data);
     const plain: Uint8Array = utf8Encode(value);
-    const result: huks.HuksReturnResult = await huks.updateSession(handle, buildSessionOptions(iv), plain);
-    const outData: Uint8Array | undefined = result.outData;
-    if (outData === undefined || outData.length === 0) {
-      throw new Error('加密失败');
+    const sealed: Uint8Array = await runSession(
+      sessionProperties(huks.HuksKeyPurpose.HUKS_KEY_PURPOSE_ENCRYPT, nonce), plain);
+    if (sealed.length !== plain.length + TAG_BYTES) {
+      throw new Error('加密结果长度异常');
     }
-    // GCM 密文尾部带 16 字节 AE_TAG, 一起存进 password_cipher_text
-    if (outData.length <= 16) {
-      throw new Error('加密结果异常');
-    }
-    const finishOptions: huks.HuksOptions = { properties: [] };
-    await huks.finishSession(handle, finishOptions);
-    return [base64Encode(outData), base64Encode(iv)];
+    return [base64Encode(sealed), base64Encode(nonce)];
   }
 
   private static async decrypt(cipherText: string, ivBase64: string): Promise<string> {
-    const iv: Uint8Array = base64Decode(ivBase64);
-    const full: Uint8Array = base64Decode(cipherText);
-    if (full.length <= 16) {
+    const sealed: Uint8Array = base64Decode(cipherText);
+    if (sealed.length <= TAG_BYTES) {
       throw new Error('密文长度异常');
     }
-    const cipher: Uint8Array = full.slice(0, full.length - 16);
-    const tag: Uint8Array = full.slice(full.length - 16);
-    const handle: number = await BackupCredentialStore.getExistingKey();
-    const options: huks.HuksOptions = buildSessionOptions(iv);
-    const result: huks.HuksReturnResult = await huks.updateSession(handle, options, cipher);
-    const outData: Uint8Array | undefined = result.outData;
-    if (outData === undefined || outData.length === 0) {
-      throw new Error('解密失败');
-    }
-    const finishOptions: huks.HuksOptions = { properties: [] };
-    const tagParam: huks.HuksParam = { tag: huks.HuksTag.HUKS_TAG_AE_TAG, value: tag };
-    finishOptions.properties!.push(tagParam);
-    await huks.finishSession(handle, finishOptions);
-    return utf8Decode(outData);
-  }
-
-  /** 取已有密钥的句柄; 不存在则抛错 */
-  private static async getExistingKey(): Promise<number> {
-    const options: huks.HuksOptions = { properties: [] };
-    const session: huks.HuksSessionHandle = await huks.initSession(KEY_ALIAS, options);
-    return session.handle;
-  }
-
-  /** 取密钥句柄, 没有就生成一把 */
-  private static async getOrCreateKey(): Promise<number> {
-    try {
-      return await BackupCredentialStore.getExistingKey();
-    } catch (e) {
-      console.info('BackupCredentialStore: generating new HUKS key');
-    }
-    await huks.generateKeyItem(KEY_ALIAS, buildKeyOptions());
-    return BackupCredentialStore.getExistingKey();
-  }
-
-  /** 随机 IV (GCM 推荐 12 字节) */
-  private static randomBytes(len: number): Uint8Array {
-    const out: Uint8Array = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      out[i] = Math.floor(Math.random() * 256);
-    }
-    return out;
+    const split: number = sealed.length - TAG_BYTES;
+    return utf8Decode(await runSession(
+      sessionProperties(huks.HuksKeyPurpose.HUKS_KEY_PURPOSE_DECRYPT, base64Decode(ivBase64), sealed.slice(split)),
+      sealed.slice(0, split)));
   }
 }

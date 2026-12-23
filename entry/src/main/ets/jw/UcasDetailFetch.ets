@@ -1,5 +1,6 @@
 import { http } from '@kit.NetworkKit';
 import { util } from '@kit.ArkTS';
+import { jwErrorText } from './JwErrorText';
 import { JwUcasParser, DETAIL_MARKER_OPEN, DETAIL_MARKER_CLOSE } from './JwUcasParser';
 
 /** Android `suspend (String) -> String` fetch 回调等价(函数类型别名)。 */
@@ -54,14 +55,14 @@ export class UcasDetailFetch {
       return gridHtml;
     }
     if (urls.length > UcasDetailFetch.MAX_DETAILS) {
-      throw new Error('课程详情数量超过单次导入上限，无法完整导入');
+      throw new Error(jwErrorText('课程详情数量超过单次导入上限，无法完整导入'));
     }
 
     const details: DetailPageSource[] = [];
     for (const url of urls) {
       const html: string = await fetch(url);
       if (JwUcasParser.parseDetailPages(html).length === 0) {
-        throw new Error('课程详情未提供完整上课安排，请重新进入课表页后重试');
+        throw new Error(jwErrorText('课程详情未提供完整上课安排，请重新进入课表页后重试'));
       }
       const row: DetailPageSource = { url: url, html: html };
       details.push(row);

@@ -1,17 +1,17 @@
-﻿/**
- * WidgetUpdater — 完整翻译 WidgetUpdater.kt
- * Widget 主动更新调度器：
- * — 数据变更时调用 notifyDataChanged
- * — 同时刷新所有 Form Kit 小组件
- * — 带重试机制（3次，每次间隔500ms）
- * — 定期刷新通过 form_config.json 的 updateDuration 配置
+/**
+ * WidgetUpdater — 课表或设置变更后刷新所有已放置的小组件 (Android WidgetUpdater.kt 对应物)。
  *
- * 原 Kotlin: WidgetUpdater object
- * 对应 HarmonyOS: formProvider API
+ * formProvider.updateForm 只把数据交给卡面, 不会触发扩展进程的 onUpdateForm,
+ * 所以这里由主 App 进程自己算出每张卡片的整包数据再推。
+ * 定期刷新由 form_config.json 的 updateDuration 与 setFormNextRefreshTime 负责。
  */
 
-import { formProvider, formBindingData, formInfo } from '@kit.FormKit';
+import { Context } from '@kit.AbilityKit';
+import { formProvider, formInfo } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { prefsContextOrNull } from '../utils/AppPrefs';
+import { reloadTodayNav } from '../utils/WidgetDateNavPrefs';
+import { WidgetPublisher } from './WidgetPublisher';
 
 const TAG = 'WidgetUpdater';
 const DOMAIN = 0x0001;
@@ -19,80 +19,62 @@ const MAX_RETRIES = 3;
 const RETRY_DELAY_MS = 500;
 
 export class WidgetUpdater {
+  /** 正在进行的一轮刷新; 期间的新请求合并成紧接着的一轮 */
+  private static running: Promise<void> | null = null;
+  private static dirty: boolean = false;
+
   /**
-   * 注册定期刷新（幂等）。
-   * 原 Kotlin: WidgetUpdater.schedule(context)
+   * 用当前数据刷新全部已放置的小组件。
    *
-   * HarmonyOS: 定期刷新在 form_config.json 中配置 updateDuration,
-   * 或在 FormExtensionAbility 中通过 formProvider.updateForm 手动触发。
-   * 此处仅记录日志，实际定时机制由系统管理。
+   * 刷新期间再次调用不会并发重复推送, 而是在本轮结束后补跑一轮, 保证最后一次
+   * 数据变更一定落到卡面。3 次重试后仍有卡片失败则抛错, 由调用方决定是否提示。
    */
-  static schedule(): void {
-    hilog.info(DOMAIN, TAG, 'schedule: periodic refresh configured via form_config.json updateDuration');
+  static async refreshAll(context: Context | null = null): Promise<void> {
+    const ctx: Context | null = context ?? prefsContextOrNull();
+    if (ctx === null) {
+      throw new Error('Widget refresh failed: no context');
+    }
+    WidgetUpdater.dirty = true;
+    if (WidgetUpdater.running === null) {
+      WidgetUpdater.running = WidgetUpdater.drain(ctx);
+    }
+    await WidgetUpdater.running;
   }
 
-  /**
-   * 立即刷新所有已放置的小组件。
-   * 带重试：确保最终生效。
-   *
-   * 原 Kotlin: WidgetUpdater.notifyDataChanged(context)
-   *   — 遍历 TodayWidget / WeekListWidget / WeekGridWidget / TwoDayWidget
-   *   — 每个调 .update(context, id)
-   *   — 失败重试最多 3 次
-   *
-   * HarmonyOS: formProvider.updateForm 触发 FormExtensionAbility.onUpdateForm
-   * ScheduleWidget.onUpdateForm 内部分发到正确的卡类型。
-   *
-   * @param formIds 所有已放置小组件的 formId 列表
-   */
-  static async notifyDataChanged(formIds: string[]): Promise<void> {
-    if (!formIds || formIds.length === 0) {
-      hilog.info(DOMAIN, TAG, 'notifyDataChanged: no forms to update');
-      return;
+  private static async drain(context: Context): Promise<void> {
+    try {
+      while (WidgetUpdater.dirty) {
+        WidgetUpdater.dirty = false;
+        await WidgetUpdater.publishAll(context);
+      }
+    } finally {
+      WidgetUpdater.running = null;
     }
+  }
 
-    hilog.info(DOMAIN, TAG, `notifyDataChanged: updating ${formIds.length} forms`);
-    let pendingIds: string[] = formIds.slice();
-    for (let attempt = 1; attempt <= MAX_RETRIES && pendingIds.length > 0; attempt++) {
-      const failedIds: string[] = [];
-      for (const formId of pendingIds) {
+  private static async publishAll(context: Context): Promise<void> {
+    const raw = await formProvider.getPublishedRunningFormInfos();
+    let pending: formInfo.RunningFormInfo[] = Array.isArray(raw) ? raw : [];
+    reloadTodayNav(context);
+    const publisher = new WidgetPublisher(context);
+    for (let attempt = 1; attempt <= MAX_RETRIES && pending.length > 0; attempt++) {
+      const failed: formInfo.RunningFormInfo[] = [];
+      for (const form of pending) {
         try {
-          await formProvider.updateForm(formId, formBindingData.createFormBindingData({}));
+          await publisher.publish(form.formId, form.formName, String(form.dimension || ''));
         } catch (e) {
-          failedIds.push(formId);
-          hilog.warn(DOMAIN, TAG, `updateForm failed for ${formId}: ${e}`);
+          failed.push(form);
+          hilog.warn(DOMAIN, TAG, `publish failed for ${form.formId}: ${e}`);
         }
       }
-      hilog.info(DOMAIN, TAG, `forms updated: ${pendingIds.length - failedIds.length}/${pendingIds.length} (attempt ${attempt})`);
-      pendingIds = failedIds;
-      if (pendingIds.length > 0 && attempt < MAX_RETRIES) {
+      hilog.info(DOMAIN, TAG, `forms updated: ${pending.length - failed.length}/${pending.length} (attempt ${attempt})`);
+      pending = failed;
+      if (pending.length > 0 && attempt < MAX_RETRIES) {
         await new Promise<void>((resolve: () => void) => setTimeout(resolve, RETRY_DELAY_MS));
       }
     }
-    if (pendingIds.length > 0) {
-      hilog.error(DOMAIN, TAG, `form refresh incomplete after ${MAX_RETRIES} attempts: ${pendingIds.join(',')}`);
-      throw new Error(`Widget refresh failed after ${MAX_RETRIES} attempts: ${pendingIds.join(',')}`);
+    if (pending.length > 0) {
+      throw new Error(`Widget refresh failed after ${MAX_RETRIES} attempts: ${pending.length} form(s)`);
     }
-  }
-
-  /**
-   * 获取当前所有已放置小组件的 formId。
-   * 调用方先获取 formIds，再传入 notifyDataChanged。
-   *
-   * @returns formId 数组
-   */
-  static async getFormIds(): Promise<string[]> {
-    const formsRaw = await formProvider.getPublishedRunningFormInfos();
-    const forms: formInfo.RunningFormInfo[] = Array.isArray(formsRaw) ? formsRaw : [];
-    return forms.map((f: formInfo.RunningFormInfo): string => f.formId);
-  }
-
-  /**
-   * 便捷方法：自动获取 formIds 并刷新所有小组件。
-   * 等同于 Kotlin WidgetUpdater.notifyDataChanged()。
-   */
-  static async refreshAll(): Promise<void> {
-    const formIds = await WidgetUpdater.getFormIds();
-    await WidgetUpdater.notifyDataChanged(formIds);
   }
 }

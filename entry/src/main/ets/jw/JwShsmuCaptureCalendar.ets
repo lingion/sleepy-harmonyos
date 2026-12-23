@@ -3,6 +3,7 @@ import { JwSgSourceMetadata } from './JwSgSourceMetadata';
 import {
   parseSourceDate, mondayOf, daysBetween, dayOfWeekOf, CalendarDate,
 } from './JwParserSupport';
+import { jwErrorText } from './JwErrorText';
 import { SHSMU_REFERENCE_DATE } from './JwUndergradClockParser';
 
 /** Android enum Basis 的 ArkTS 形态: const 常量 + 联合类型。 */
@@ -92,31 +93,31 @@ export class JwShsmuCaptureCalendar {
   static bind(source: string, firstWeekDate: string, basis: ShsmuBasis): string {
     const root: Record<string, Object> | null = JwShsmuCaptureCalendar.parseObjectStrict(source);
     if (root === null) {
-      throw new Error('不是上海交通大学医学院日期课表');
+      throw new Error(jwErrorText('不是上海交通大学医学院日期课表'));
     }
     if (root['sleepyShsmuCapture'] !== true) {
-      throw new Error('不是上海交通大学医学院日期课表');
+      throw new Error(jwErrorText('不是上海交通大学医学院日期课表'));
     }
     const start: CalendarDate | null = JwShsmuCaptureCalendar.monday(firstWeekDate);
     if (start === null) {
-      throw new Error('请确认第一周的日期');
+      throw new Error(jwErrorText('请确认第一周的日期'));
     }
     const rangeStart: CalendarDate | null = JwShsmuCaptureCalendar.date(
       JwShsmuCaptureCalendar.optText(root, 'rangeStart'));
     if (rangeStart === null) {
-      throw new Error('缺少采集起始日期');
+      throw new Error(jwErrorText('缺少采集起始日期'));
     }
     const rangeEnd: CalendarDate | null = JwShsmuCaptureCalendar.date(
       JwShsmuCaptureCalendar.optText(root, 'rangeEnd'));
     if (rangeEnd === null) {
-      throw new Error('缺少采集结束日期');
+      throw new Error(jwErrorText('缺少采集结束日期'));
     }
     if (daysBetween(rangeStart, rangeEnd) < 0) {
-      throw new Error('采集日期范围无效');
+      throw new Error(jwErrorText('采集日期范围无效'));
     }
     const listValue: Object | undefined = root['list'];
     if (listValue === undefined || !Array.isArray(listValue)) {
-      throw new Error('缺少日期课程');
+      throw new Error(jwErrorText('缺少日期课程'));
     }
     const list: Object[] = listValue;
     for (const entry of list) {
@@ -137,7 +138,7 @@ export class JwShsmuCaptureCalendar {
       }
       const week: number = Math.floor(daysBetween(start, lessonDate) / 7) + 1;
       if (daysBetween(start, lessonDate) < 0 || week > 366) {
-        throw new Error('第一周日期必须覆盖全部已采集课程，请核对开学日期');
+        throw new Error(jwErrorText('第一周日期必须覆盖全部已采集课程，请核对开学日期'));
       }
     }
     root['semesterStartDate'] = JwSgSourceMetadata.formatDate(start);
@@ -149,11 +150,11 @@ export class JwShsmuCaptureCalendar {
   static rebase(courses: JwCourse[], oldOrigin: string, firstWeekDate: string): JwCourse[] {
     const old: CalendarDate | null = JwShsmuCaptureCalendar.date(oldOrigin);
     if (old === null || dayOfWeekOf(old) !== 1) {
-      throw new Error('日期课程缺少原始学期起点');
+      throw new Error(jwErrorText('日期课程缺少原始学期起点'));
     }
     const next: CalendarDate | null = JwShsmuCaptureCalendar.monday(firstWeekDate);
     if (next === null) {
-      throw new Error('请确认第一周的日期');
+      throw new Error(jwErrorText('请确认第一周的日期'));
     }
     // Android ChronoUnit.WEEKS.between(next, old): 旧起点相对新第一周的整周数。
     const shift: number = Math.floor(daysBetween(next, old) / 7);
@@ -161,11 +162,11 @@ export class JwShsmuCaptureCalendar {
     for (const course of courses) {
       if (course.type !== 0 || course.startWeek !== course.endWeek ||
         course.day < 1 || course.day > 7) {
-        throw new Error('日期课程格式无效，请重新采集');
+        throw new Error(jwErrorText('日期课程格式无效，请重新采集'));
       }
       const week: number = course.startWeek + shift;
       if (week < 1 || week > 366) {
-        throw new Error('第一周日期必须覆盖全部已采集课程，请核对开学日期');
+        throw new Error(jwErrorText('第一周日期必须覆盖全部已采集课程，请核对开学日期'));
       }
       const moved: JwCourse = {
         name: course.name,

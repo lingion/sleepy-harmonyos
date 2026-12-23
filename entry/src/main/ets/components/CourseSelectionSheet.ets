@@ -186,8 +186,12 @@ export struct CourseSelectionSheet {
           .fontSize(SleepyTypography.titleLarge.fontSize)
           .lineHeight(SleepyTypography.titleLarge.lineHeight)
           .fontWeight(FontWeight.Normal)
-          .fontColor(colors(this.isDark).onBackground);
-        Text(getContext(this).resourceManager.getStringSync($r('app.string.select_courses_count').id, this.selectedKeys.length, this.groups.length))
+          .fontColor(colors(this.isDark).onBackground)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis });
+        Text(this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.select_courses_count').id, this.selectedKeys.length, this.groups.length))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .fontSize(SleepyTypography.labelSmall.fontSize)
           .lineHeight(SleepyTypography.labelSmall.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant);
@@ -249,7 +253,7 @@ export struct CourseSelectionSheet {
         ListItem() {
           this.GroupCard(group);
         }
-      }, (group: ImportCourseGroup) => group.id);
+      }, (group: ImportCourseGroup) => `${group.id}-${group.courseName}-${group.teacher}-${group.rooms.join(',')}-${group.rows.length}`);
     }
     .layoutWeight(1)
     .width('100%')
@@ -276,7 +280,7 @@ export struct CourseSelectionSheet {
       }
       .width(48).height(48)
       .accessibilityText(group.courseName.trim().length > 0 ? group.courseName
-        : getContext(this).resourceManager.getStringSync($r('app.string.course_detail_title')))
+        : this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.course_detail_title')))
       .onClick(() => { this.toggleGroup(group.id, !this.isChecked(group.id)); });
 
       Column({ space: 4 }) {
@@ -296,7 +300,7 @@ export struct CourseSelectionSheet {
         }, (room: string) => room);
 
         // kt:215-219 labelSmall(11/16)
-        Text(getContext(this).resourceManager.getStringSync($r('app.string.course_list_arrangements').id, group.rows.length))
+        Text(this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.course_list_arrangements').id, group.rows.length))
           .fontSize(SleepyTypography.labelSmall.fontSize)
           .lineHeight(SleepyTypography.labelSmall.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant);
@@ -323,7 +327,8 @@ export struct CourseSelectionSheet {
         .fontSize(SleepyTypography.bodySmall.fontSize)
         .lineHeight(SleepyTypography.bodySmall.lineHeight)
         .fontColor(colors(this.isDark).onSurfaceVariant)
-        .margin({ left: 6 });
+        .margin({ left: 6 })
+        .layoutWeight(1);
     }
     .width('100%')
     .alignItems(VerticalAlign.Center);

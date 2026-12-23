@@ -15,7 +15,7 @@ test('compact bottom navigation stays out of wide and dock layouts', () => {
   assert.match(main, /const wide: boolean = width >= 600 && width >= height;/);
   assert.match(main, /if \(!this\.isWideScreen && !this\.navDock\)\s*\{\s*PillNavigationBar/);
   assert.match(main, /if \(this\.navDock\)\s*\{\s*PillNavigationBar/);
-  assert.match(main, /private navExtra\(\): number[\s\S]*?return this\.navDock \? NavDockSpec\.capsuleHeight \+ NavDockSpec\.bottomFloat \+ this\.bottomInset : 0;/);
+  assert.match(main, /private navExtra\(\): number[\s\S]*?return this\.navDock \? NavDockSpec\.capsuleHeight \+ NavDockSpec\.bottomFloat : 0;/);
 });
 
 test('dock capsule 70dp with 56x56 thumb at y=7 (Android fe93a0060 NavDockSpec.kt:108 / kt:437-450)', () => {

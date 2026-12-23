@@ -183,7 +183,9 @@ struct WidgetManagementPage {
                 showTopSeparator: index > 0,
                 showDisclosure: 1
               });
-            }, (item: PlacedWidgetItem): string => `${item.formId}_${item.formName}`)
+            }, (item: PlacedWidgetItem, index: number): string =>
+            // 改绑课表后返回, 副标题随课表名变化; 首行没有分隔线, 顺序也要计入
+            `${index}_${item.formId}_${item.formName}_${item.tableName}`)
           }
         }
         .width('100%')

@@ -8,7 +8,6 @@
 //   GlassGestureOwnership.kt:44-49 tickOf; :65-71 downValue/mapping(24dp); :92-99 亚步累积;
 //   GlassSlider.kt:48-71 GlassSliderDragMapping; :228-229 pointerEchoTolerance;
 //   GlassControlMotion.kt:296-313 synchronize preserveActivePointer 提前返回;
-//   util/UpdateInfo.kt:80-140 parseMirrorPage/htmlToMarkdown (v1.1.0: li 内 <p> 解包, :98-107);
 //   Android 测试语义参照: FloatMenuEdgeColumnTest / GlassSliderInteractionTest /
 //   GlassGestureOwnershipTest (classicRailPressThenFineDragStartsAtThePressedPosition,
 //   classicSliderSubStepDeltasAccumulate 50 次亚步 = 1/4 值域)。
@@ -50,21 +49,6 @@ function makeLoader(nativeStubs) {
   return (relative) => load(path.resolve(ROOT, relative));
 }
 
-const updateStubs = {
-  '@kit.NetworkKit': {
-    http: {
-      RequestMethod: { GET: 0 }, HttpDataType: { STRING: 0 },
-      createHttp: () => ({ request: async () => { throw new Error('offline test env'); }, destroy: () => {} }),
-    },
-  },
-  '@kit.AbilityKit': { common: {} },
-  '@kit.ArkData': { preferences: { getPreferencesSync: () => ({ getSync: (_k, f) => f, putSync: () => {}, flush: async () => {} }) } },
-  '@ohos.app.ability.abilityDelegatorRegistry': {
-    __esModule: true,
-    default: { getAbilityDelegator: () => ({ getAppContext: () => ({}) }), getArguments: () => ({}) },
-  },
-};
-
 const geom = makeLoader({})('entry/src/main/ets/components/FloatDragGeometry.ets');
 // v1.1.0 前无此模块 (红态): 缺失时置 null, 各用例先断言模块存在再验行为。
 let gesture = null;
@@ -73,7 +57,6 @@ try {
 } catch (e) {
   gesture = null;
 }
-const update = makeLoader(updateStubs)('entry/src/main/ets/utils/UpdateNotifier.ets');
 const floatLayer = harmony('entry/src/main/ets/components/FloatDragLayer.ets');
 const requireGesture = () => {
   assert.ok(gesture !== null, 'utils/SliderGestureOwnership.ets 缺失 (v1.1.0 手势判定等价物未移植)');
@@ -170,8 +153,8 @@ test('FloatDragLayer 接线: 末列竖排两枚独立胶囊+横排保持, 命中
   assert.ok(stacked.length > 0);
   assert.match(stacked, /app\.string\.occurrence_adjust/);
   assert.match(stacked, /app\.string\.occurrence_delete/);
-  assert.equal((stacked.match(/this\.onOccurrenceEdit\(course, this\.week\)/g) ?? []).length, 1);
-  assert.equal((stacked.match(/this\.onOccurrenceDelete\(course, this\.week\)/g) ?? []).length, 1);
+  assert.equal((stacked.match(/this\.onOccurrenceEdit\(course, this\.originWeek\)/g) ?? []).length, 1);
+  assert.equal((stacked.match(/this\.onOccurrenceDelete\(course, this\.originWeek\)/g) ?? []).length, 1);
   // 命中槽: 布局回调直写 (onAreaChange), 横排写 row 槽前清竖排两槽 (kt:594-599)
   assert.match(floatLayer, /private registerRowRect[\s\S]*?this\.popupEditRect = null;\s*this\.popupDeleteRect = null;/);
   assert.match(floatLayer, /private registerCapsuleRect[\s\S]*?this\.popupRowRect = null;/);
@@ -305,67 +288,6 @@ test('synchronize 判定: revision 过期忽略 / 容差回声保指针 / 真实
   // enabled 翻转不受容差保护
   const disabled = base(); disabled.target = 0.52; disabled.enabled = false;
   assert.equal(gesture.motionSyncDecision(disabled), 'accept');
-});
-
-// ═══════════ 3. UpdateInfo: 镜像页 changelog 提取 + li 内 <p> 解包 ═══════════
-
-test('htmlToMarkdown: li 内 <p> 解包 (v1.1.0 增量, UpdateInfo.kt:98-107)', () => {
-  // Astro/marked 在列表跟随其他块内容时把 li 内容包进 <p>;
-  // 旧实现输出裸 "-" 段落 + 独立段落, 打断镜像回退。
-  const html = '<p>Intro</p><ul><li><p>First item</p></li><li><p>Second <b>bold</b> item</p></li></ul>';
-  const md = update.htmlToMarkdown(html);
-  assert.ok(md.includes('- First item'), `列表项必须带内容, 实际: ${JSON.stringify(md)}`);
-  assert.ok(md.includes('- Second **bold** item'));
-  assert.ok(!/^-\s*$/m.test(md), '不得出现裸 "-" 行');
-  assert.ok(!md.includes('<p>'), 'li 内 <p> 必须解包');
-  // 带属性的 <p> 同样解包
-  const attrs = update.htmlToMarkdown('<ul><li><p dir="auto">Attributed</p></li></ul>');
-  assert.ok(attrs.includes('- Attributed'));
-  // 无 <p> 的 li 行为不变
-  assert.ok(update.htmlToMarkdown('<ul><li>Plain</li></ul>').includes('- Plain'));
-});
-
-test('htmlToMarkdown: 块级/行内/实体/空行收敛全链 (UpdateInfo.kt:91-140)', () => {
-  const html = '<h2>Title</h2><p>Some <em>italic</em> and <code>code</code>.</p>'
-    + '<ol><li>One</li><li>Two</li></ol>'
-    + '<p><a href="https://example.com/a**b">link</a> &amp; &lt;tag&gt; &quot;q&quot; &#39;s&#39; &apos;a&apos; &nbsp;x</p>'
-    + '<div><span>leftover</span></div>';
-  const md = update.htmlToMarkdown(html);
-  assert.ok(md.includes('## Title'));
-  assert.ok(md.includes('*italic*'));
-  assert.ok(md.includes('`code`'));
-  assert.ok(md.includes('- One'));
-  assert.ok(md.includes('- Two'));
-  assert.ok(md.includes('[link](https://example.com/a**b)'), 'href 里的 ** 不得被误转');
-  assert.ok(md.includes('& <tag> "q" \'s\' \'a\'  x'));
-  assert.ok(md.includes('leftover'));
-  assert.ok(!/\n{3,}/.test(md), '空行收敛到最多两个');
-  // 剩余 HTML 标签剥净 (实体解码出的字面 <tag> 是正文, 不算标签)
-  assert.ok(!/<\/?(span|div|p|ul|ol|li|h2|a|em|code|strong|b|i)\b/i.test(md), '剩余标签必须剥净');
-});
-
-test('parseMirrorPage: 取第一个 markdown-body 块; 无块/未闭合回退空串 (UpdateInfo.kt:80-89)', () => {
-  const page = '<html><body><div data-view-component="true" class="markdown-body my-3">'
-    + '<p>Release intro</p><ul><li><p>Fix A</p></li><li><p>Fix B</p></li></ul>'
-    + '</div><div class="other">ignore me</div></body></html>';
-  const md = update.parseMirrorPage(page, 'v1.1.0');
-  assert.ok(md.includes('Release intro'));
-  assert.ok(md.includes('- Fix A'));
-  assert.ok(md.includes('- Fix B'));
-  assert.ok(!md.includes('ignore me'));
-  assert.equal(md, md.trim(), '返回值必须 trim');
-  // 404/结构变化 → 空串 (调用方回退内嵌文案)
-  assert.equal(update.parseMirrorPage('<html>404</html>', 'v1.1.0'), '');
-  // 开标签存在但未闭合 → 空串
-  assert.equal(update.parseMirrorPage('<div class="markdown-body"><p>unclosed', 'v1.1.0'), '');
-  // class 里 markdown-body 前后可有其他类名
-  const mixed = update.parseMirrorPage('<div class="Box-body markdown-body p-3"><p>x</p></div>', 'v1');
-  assert.equal(mixed, 'x');
-});
-
-test('mirrorPageForceFlag: 页面含 SLEEPY_FORCE_UPDATE=true 即强制 (UpdateNotifier 既有口径)', () => {
-  assert.equal(update.mirrorPageForceFlag('<div class="markdown-body"><p>SLEEPY_FORCE_UPDATE=true</p></div>'), true);
-  assert.equal(update.mirrorPageForceFlag('<div class="markdown-body"><p>normal</p></div>'), false);
 });
 
 // ═══════════ 4. ColorPickerDialog titleRes / CourseTableView 消费点 ═══════════

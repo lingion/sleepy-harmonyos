@@ -275,7 +275,7 @@ test('MC9 动作按钮: 复用 DialogActionButtons ok/cancel 资源键, glass �
   assert.ok(glass > 0 && classic > glass);
   const glassBlock = cal.slice(glass, classic);
   assert.match(glassBlock, /DialogActionButtons\(\{/);
-  assert.match(glassBlock, /hitTestBehavior\(HitTestMode\.Transparent\)/);
+  assert.match(glassBlock, /\.onClick\(\(\): void => \{\}\)/);
 });
 
 test('MC10 确认经 onConfirm(DatePickerResult) → DatePickerField ?? 写回 yyyy-MM-dd → onValueChange; 取消/遮罩=关闭 (kt:487-494 语义)', () => {
@@ -294,9 +294,9 @@ test('MC10 确认经 onConfirm(DatePickerResult) → DatePickerField ?? 写回 y
   assert.match(ocBlock, /const d = result\.day \?\? now\.getDate\(\);/);
   assert.match(ocBlock, /this\.value = `\$\{y\}-\$\{pad2\(m\)\}-\$\{pad2\(d\)\}`;/);
   assert.match(ocBlock, /this\.onValueChange\(this\.value\)/);
-  // 遮罩点击 = 取消 (autoCancel 语义), 内容 Transparent 防穿透
+  // 遮罩点击 = 取消 (autoCancel 语义), 内容接住点击防穿透
   assert.match(cal, /backgroundColor\(dialogShellScrim\(this\.glass\(\), this\.isDark\)\)/);
-  assert.match(cal, /hitTestBehavior\(HitTestMode\.Transparent\)/);
+  assert.match(cal, /\.onClick\(\(\): void => \{\}\)/);
 });
 
 test('MC11 DP4 契约保持: DatePickerField onConfirm 内 ?? 而非 || (month=0 边界); TimePickerField 确认回调 pad2 写回', () => {

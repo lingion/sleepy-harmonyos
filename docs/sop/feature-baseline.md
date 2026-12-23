@@ -1,5 +1,31 @@
 # Sleepy HarmonyOS 功能基线 — v1.1.0.1 (2026-12-18)
 
+## 1.1.0.2 复审反馈修复 (分支 fix/appgallery-review, 2026-12-23)
+
+- **小组件**: 15 张卡片全部为动态卡, 点击可打开应用; 数据库读取失败保留原内容并重试, 不再显示「请先创建课表」; 应用内课表或设置变化后向每张卡片推送完整数据; 卡片进程取数前重读磁盘设置; 翻页和回今天按钮用 SVG 图标。
+- **分享与复制**: 网页预览链接改用纯 ArkTS 压缩, 不再恒定失败; 导出页、分享弹窗、关于页、教务报告的复制都区分成功和失败提示。
+- **周视图与首页**: 同时段课程并排显示, 去掉撑开的空白和乱折行; 网格表头与列对齐; 顶栏三个控件按实测宽度定位, 不重叠; 切换当前课表后首页立即跟随。
+- **课程与作息编辑**: 拖拽只改所选周; 绑定作息的课表可改单次课; 自选周可单独修改; 弹窗点内容区不误关; 返回键先关浮层。
+- **设置**: 液态玻璃和节假日灰显冷启动后保持; 选中对勾、分段文字、提醒页行距与外观页标题排版修正。
+- **提醒**: 实时课程卡片在界面上统一称为实况窗, 文案不出现其他手机品牌。撤回删除课表后已排的闹钟不会自动恢复, 属已知限制。
+- **多语言**: 导入、教务、冲突、节次表头、节日名等提示跟随应用语言。
+- **教务导入**: 只导入勾选的课程; 登录抓课桥在浏览器控制器绑定后注册。
+- **自动检查**: tools/harmony/forbidden-patterns.test.mjs 全仓拦截已造成故障的写法。
+- **验证范围**: 契约测试和预览器画面在本机完成; 桌面添加、点击、刷新小组件, 系统剪贴板, 通知和闹钟只能在真机确认, 步骤见 docs/appgallery-device-checklist.md。
+- **检查更新**: 启动检查与「获取更新」改走应用市场 updateManager (checkAppUpdate / showUpdateDialog), 不再查 Android 仓库 Releases; 自动检查开关、关于页横幅、按版本忽略、同意隐私政策后才查, 均不变。
+
+## 1.1.0.2 AGC 升级审核不通过后重提 (versionName 1.1.0.2 / versionCode 10103, 2026-12-18)
+
+- **背景**: AGC 侧 1.1.0.1 (versionId 2107961107426637952) releaseState=8「升级审核不通过」, updateTime 2026-12-18 11:51; 线上仍在架版本为 1.1.0 / 10101 (onShelfVersionId 2098860646018874432)。本轮递增版本号重提, 由华为测试员实际运行验证。
+- **小组件偏好上下文 (本轮修复)**: 唯一注册的 FormExtensionAbility ScheduleWidget 的 onAddForm / onUpdateForm 从未落定 AppPrefs.context, 导致扩展进程内所有 *WithoutContext 偏好读取退化到 AbilityDelegator 兜底 — 该 API 仅在测试工具托管下非空, 生产环境必抛 TypeError (旧包 hilog 采样 56 次 AppPrefs: prefsContextOrNull failed)。两个方法开头各落一次 GlobalAppPrefs.init(this.context) (ScheduleWidget 同时从 WidgetData 导入同名本地包装类 AppPrefs, 故用别名导入), context 就绪后不再触碰该分支。
+- **主题解析孪生缺陷 (本轮修复)**: theme/ThemeResolver.appContext() 同款反模式, resolveSchemePublic 以 context=null 调用它, 自定义主题 (custom:<id>) 下同样抛 TypeError; 改为优先取 AppPrefs.context, 取不到才退 AbilityDelegator。
+- **EntryAbility 小组件刷新 (本轮修复)**: refreshAllWidgets 原用 formProvider.getFormsInfo(), 该接口只返回 form_config.json 声明的表单定义、不含真实 formId, fid 恒为空串, 每次 updateForm 报 "the formId is invalid"; 改用 getPublishedRunningFormInfos() 取已放置实例的真实 formId。
+- **版本号**: AppScope/app.json5 = 1.1.0.2 / 10103; VersionUtils 四处回落值同步; 契约测试 UC10 断言改为 1.1.0.2 / 10103。
+- **发布说明**: docs/release-notes-v1.1.0.2.md (英前中后, 恰好两个 H1), 在 1.1.0.1 全量条目上新增小组件修复一条。
+- **构建 (HEAD, 未提交)**: assembleApp product=default BUILD SUCCESSFUL in 3 min 20 s, SignHap / SignApp 成功; signed .app 8,126,932 B, SHA-256 7b4fc7d2a7bbd39825926694b340a5b13926230cf80b561e116dfe0c55c7a0bf; signed HAP 21,617,836 B, SHA-256 13c38c7917c0faeb5135f437596391d0770302339dcdc8cbd2864b5979857b16, 包内 module.json versionName 1.1.0.2 / versionCode 10103 已回读确认。
+- **门禁**: 596/596 契约测试; ArkTS 静态检查 EXIT 0 (352 文件); key-closure 1622 string + 8 strarray + 2 plural; resource-keys 162 键六语言; route 26 页 / 7 form 页覆盖 33 @Entry; icon 71 媒体 / 62 SVG; theme 19 令牌; struct-getter 352 文件无访问器; jw-widget 15 变体; fetchjs 27 模板逐字一致。
+- **待用户**: 发布说明「已知限制」保留真机未验证表述; AGC 提交需用户批准; 本机 hdc 无设备, 模拟器 (SleepyDev AVD) 镜像签名校验失败无法启动, 云测试无公开 API, 运行时验证由华为测试员承担。
+
 > 本文件用户私有,不入库 (对齐 Android 仓 release-sop §1.7a 惯例)。基线真源 = 线上 GitHub Releases (上一版 v1.1.0, 2026-12-14; 再上一版 v1.0.68, 2026-12-01)。
 
 ## v1.1.0 增量 (对照 Android v1.1.0, 2026-12-12 线上版)

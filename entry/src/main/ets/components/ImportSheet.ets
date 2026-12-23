@@ -16,7 +16,7 @@ import { withAlpha } from '../utils/HolidayGrey';
 import { parseSchedule, ParseResult } from '../parser/ScheduleParser';
 import { ParsedPeriodTable } from '../parser/SleepyNativeParser';
 import { CourseSelectionSheet, CourseSelectionResult } from './CourseSelectionSheet';
-import { picker, fileIo } from '@kit.CoreFileKit';
+import { picker } from '@kit.CoreFileKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { promptAction, router } from '@kit.ArkUI';
 import { TimeSlotEditor, PeriodTableOption } from './TimeSlotEditor';
@@ -33,8 +33,11 @@ import {
 } from './GlassDialogShell';
 import { applyNewTableImport, usableComboScheduleJson, NewTableImportSource } from '../utils/ImportApplier';
 import { validatePeriodRows } from '../utils/TimeTableUtils';
+import { utf8Decode } from '../utils/MigrationZip';
+import { FILE_TOO_LARGE_MESSAGE, readBytesFromUri } from '../parser/TransferFile';
 import { JwSgSourceMetadata } from '../jw/JwSgSourceMetadata';
 import { WakeUpShareClient } from '../jw/WakeUpShareClient';
+import { jwErrorText } from '../jw/JwErrorText';
 
 /** 导入决策 — 对齐 Android ImportDecision(backupOriginal=true, appendConflicts=false) */
 interface ImportDecision {
@@ -78,7 +81,7 @@ struct ImportFormatRow {
       fontSize: SleepyTypography.bodySmall.fontSize,
       fontWeight: weight
     });
-    return px2vp(Number(measured.width));
+    return this.getUIContext().px2vp(Number(measured.width));
   }
 
   private nameWidth(): number {
@@ -228,6 +231,9 @@ struct ImportGlassAction {
 }
 
 
+/** 导入文件大小上限, 与外部导入一致 */
+const MAX_IMPORT_FILE_BYTES: number = 5 * 1024 * 1024;
+
 /** 课程冲突 */
 interface CourseConflict { incoming: CourseEntity; existing: CourseEntity; }
 
@@ -263,6 +269,8 @@ export struct ImportSheet {
   /** 格式详情弹窗当前展示的格式 — 对齐 Android detailFormat (null = 关闭) */
   @State detailFormat: ImportFormat | null = null;
   @State loading: boolean = false;
+  /** 本组件实测高度, 用于弹窗限高 */
+  @State private hostHeight: number = 0;
   @State @Watch('onErrorChanged') errorMsg: string = '';
   @State hasTargetTable: boolean = false;
   @Prop showMethods: boolean = true;
@@ -338,6 +346,8 @@ export struct ImportSheet {
   onJwImport?: () => void;
   onDismiss?: () => void;
   onExportDiagnostics?: () => void;
+  /** 宿主页把系统返回键转进来: 返回 true 表示这里已经关掉了一层弹窗 */
+  registerBackHandler?: (handler: () => boolean) => void;
 
   /** 弹窗壳双分支 — kt:145 nativeActions = uiStyle==LiquidGlass && GlassHost 恒在场 */
   private glass(): boolean {
@@ -366,7 +376,34 @@ export struct ImportSheet {
     this.showCourseSelection = false;
   }
 
+  /** 按叠放顺序从上往下关一层; 导入进行中吞掉返回键 */
+  private handleBack(): boolean {
+    if (!this.visible) return false;
+    if (this.errorMsg !== '') {
+      this.errorMsg = '';
+      return true;
+    }
+    if (this.showCourseSelection) {
+      if (!this.loading) this.onCourseSelectionDismissed();
+      return true;
+    }
+    if (this.detailFormat !== null) {
+      this.detailFormat = null;
+      return true;
+    }
+    if (this.showExistingTables) {
+      this.showExistingTables = false;
+      return true;
+    }
+    if (this.preview !== null) {
+      this.dismissPreview();
+      return true;
+    }
+    return false;
+  }
+
   aboutToAppear(): void {
+    if (this.registerBackHandler) this.registerBackHandler((): boolean => this.handleBack());
     try { this.resetState(); } catch (e) { console.error(`[ImportSheet] aboutToAppear failed: ${e}`); }
     this.checkTargetTable();
     if (this.externalResult !== null) {
@@ -393,6 +430,11 @@ export struct ImportSheet {
     }
   }
 
+  /** 弹窗滚动区高度: 屏幕矮时给标题和按钮留出 reserve, 避免按钮被挤出屏幕 */
+  private scrollMax(limit: number, reserve: number): number {
+    return this.hostHeight > 0 ? Math.max(96, Math.min(limit, this.hostHeight - reserve)) : limit;
+  }
+
   private canImport(): boolean {
     return !this.loading && (!this.addingCourses || this.hasTargetTable);
   }
@@ -404,7 +446,8 @@ export struct ImportSheet {
 
   private async onExternalResultChanged(): Promise<void> {
     if (this.externalResult !== null) {
-      await this.acceptPreview(this.externalResult);
+      // 外部结果来自教务导入页, 课程已在那边逐组勾选过, 直接进预览
+      await this.commitPreview(this.externalResult);
     }
   }
 
@@ -428,7 +471,7 @@ export struct ImportSheet {
     try {
       if (!text.trim()) { this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_content_empty')); return; }
       const payload: string = WakeUpShareClient.looksLikeShareCode(text)
-        ? await WakeUpShareClient.fetchScheduleJson(text) : text;
+        ? await this.fetchShareCode(text) : text;
       const result = parseSchedule(payload, this.targetTableId, '#FF6750A4');
       await this.acceptPreview(result);
     } catch (e) {
@@ -436,6 +479,15 @@ export struct ImportSheet {
       this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
       this.preview = null;
     } finally { this.loading = false; }
+  }
+
+  /** 取 WakeUP 分享内容; 失败原因换成当前语言再交给外层提示 */
+  private async fetchShareCode(text: string): Promise<string> {
+    try {
+      return await WakeUpShareClient.fetchScheduleJson(text);
+    } catch (e) {
+      throw new Error(jwErrorText(e instanceof Error ? e.message : String(e)));
+    }
   }
 
   /**
@@ -658,7 +710,8 @@ export struct ImportSheet {
       options.maxSelectNumber = 1;
       const uris: string[] = await new picker.DocumentViewPicker(getContext(this)).select(options);
       if (uris.length === 0) return;
-      const text: string = fileIo.readTextSync(uris[0]);
+      const decoded: string = utf8Decode(readBytesFromUri(uris[0], MAX_IMPORT_FILE_BYTES));
+      const text: string = decoded.charCodeAt(0) === 0xFEFF ? decoded.substring(1) : decoded;
       if (text.length === 0) {
         this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.read_failed').id,
           getContext(this).resourceManager.getStringSync($r('app.string.cannot_read_file')));
@@ -669,7 +722,9 @@ export struct ImportSheet {
       await this.buildPreview(text);
     } catch (e) {
       console.error('ImportSheet: importFile failed', e);
-      this.errorMsg = e instanceof Error ? e.message : String(e);
+      const tooLarge: boolean = e instanceof Error && e.message === FILE_TOO_LARGE_MESSAGE;
+      this.errorMsg = tooLarge ? this.str('wc_ext_import_too_large')
+        : getContext(this).resourceManager.getStringSync($r('app.string.read_failed').id, this.str('cannot_read_file'));
     } finally { this.loading = false; }
   }
 
@@ -850,6 +905,7 @@ export struct ImportSheet {
       this.showExistingTables = true;
     } catch (e) {
       console.error('ImportSheet: openExistingTables failed', e);
+      this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.read_failed').id, e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -911,8 +967,6 @@ export struct ImportSheet {
         if (this.showExistingTables) { this.ExistingTablesDialog(); }
         // 格式详情弹窗 — 对齐 Android detailFormat 非空时挂载 FormatDetailDialog
         if (this.detailFormat !== null) { this.FormatDetailDialog(); }
-        // 顶层错误弹窗 — kt:286-307 errorMsg != null → AlertDialog(jw_error_dialog_title + 单确定键)
-        if (this.errorMsg !== '') { this.ErrorDialog(); }
         // 逐组勾选弹窗 — 对齐 Android ImportSheet.kt 663-681 的 pendingSelection 分支
         if (this.showCourseSelection) {
           CourseSelectionSheet({
@@ -923,9 +977,13 @@ export struct ImportSheet {
             onDismiss: () => { this.onCourseSelectionDismissed(); }
           });
         }
+        // 顶层错误弹窗 — kt:286-307 errorMsg != null → AlertDialog(jw_error_dialog_title + 单确定键)
+        // 后声明者在上层: 勾选界面里的错误也要看得见, 所以放在最后
+        if (this.errorMsg !== '') { this.ErrorDialog(); }
       }
     }
-    .width('100%').height('100%').backgroundColor(colors(this.isDark).background);
+    .width('100%').height('100%').backgroundColor(colors(this.isDark).background)
+    .onAreaChange((_oldArea: Area, newArea: Area): void => { this.hostHeight = Number(newArea.height); });
   }
 
   // ════════════════ 顶层错误弹窗 (kt:286-307) ════════════════
@@ -952,7 +1010,7 @@ export struct ImportSheet {
                 .width('100%')
             }
             .width('100%')
-            .constraintSize({ maxHeight: 320 })
+            .constraintSize({ maxHeight: this.scrollMax(320, 200) })
             .scrollBar(BarState.Auto)
             .align(Alignment.TopStart);
           }
@@ -973,7 +1031,7 @@ export struct ImportSheet {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           Text($r('app.string.jw_error_dialog_title'))
@@ -989,7 +1047,7 @@ export struct ImportSheet {
               .width('100%')
           }
           .width('100%')
-          .constraintSize({ maxHeight: 320 })
+          .constraintSize({ maxHeight: this.scrollMax(320, 200) })
           .scrollBar(BarState.Auto)
           .align(Alignment.TopStart)
           .padding({ left: 24, right: 24 });
@@ -1015,7 +1073,7 @@ export struct ImportSheet {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(28)
         .width('84%')
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
@@ -1032,6 +1090,8 @@ export struct ImportSheet {
       if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
         // ── Glasmio 方法组 ImportMethodsGrouped (kt:830-960) ──
         Column({ space: SettingsLayout.cardGap }) {
+          // 设置行的入参只在创建时读一次, 可用状态变化后要重建才会生效
+          ForEach([this.canImport()], (_ready: boolean) => {
           SettingsGroupedList() {
             if (this.addingCourses) {
               this.GlassMethodRow($r('app.media.ic_content_copy'), $r('app.string.add_course_from_existing'),
@@ -1094,6 +1154,7 @@ export struct ImportSheet {
             this.GlassMethodRow($r('app.media.ic_file_upload'), $r('app.string.import_file'),
               '', true, (): void => { this.importFile(); });
           }
+          }, (ready: boolean): string => `methods-${ready}`)
           if (this.addingCourses && !this.hasTargetTable) {
             // kt:948-955 — h16 + descriptionStyle + onSurfaceVariant (父列 space cardGap 已供上间距)
             Text($r('app.string.manage_no_table_hint'))
@@ -1106,7 +1167,7 @@ export struct ImportSheet {
         .width('100%')
 
         // kt:525 Spacer(20) — 两分支共用
-        Blank().height(20)
+        Column().height(20)
 
         // ── Glasmio 格式组 SupportedFormatsGrouped (kt:962-995): 标题在组外 h16 bottom8 ──
         Column() {
@@ -1141,6 +1202,7 @@ export struct ImportSheet {
           this.ImportMethodRow($r('app.media.ic_qr_code_2'), $r('app.string.import_jw'),
             '', (): void => { if (this.onJwImport) this.onJwImport(); });
           // 粘贴行 = AccordionHeader(contentPadding h4 v8) { ImportMethodIcon + label } (kt:1011-1030)
+          ForEach([`${this.textExpanded}-${this.canImport()}`], (_state: string) => {
           AccordionHeaderRow({
             expanded: this.textExpanded,
             onToggle: (): void => { this.textExpanded = !this.textExpanded; },
@@ -1149,6 +1211,7 @@ export struct ImportSheet {
             verticalPadding: 8,
             content: (): void => { this.PasteHeaderLabel(); }
           })
+          }, (state: string): string => `paste-${state}`)
           // AccordionContent — kt:436-473 padding(start56, top4, bottom8, end4) spacedBy8
           if (this.textExpanded) {
             Column({ space: 8 }) {
@@ -1179,7 +1242,7 @@ export struct ImportSheet {
         .width('100%')
 
         // kt:525 Spacer(20)
-        Blank().height(20)
+        Column().height(20)
 
         // ── Material 格式卡 (kt:527-576): clip large16 + surfaceContainer + padding14, 标题在卡内 bottom8 ──
         Column() {
@@ -1225,12 +1288,14 @@ export struct ImportSheet {
   /** 粘贴行行尾 — GlasmioPlainDisclosureButton, contentDescription collapse/expand, tint onSurfaceVariant */
   @Builder
   PasteGlassDisclosure() {
+    ForEach([this.textExpanded], (_expanded: boolean) => {
     GlasmioPlainDisclosureButton({
       expanded: this.textExpanded,
       contentDesc: this.textExpanded ? $r('app.string.collapse') : $r('app.string.expand'),
       isInteractive: this.canImport(),
       onToggle: (): void => { this.textExpanded = !this.textExpanded; }
     })
+    }, (expanded: boolean): string => `disclosure-${expanded}`)
   }
 
   /**
@@ -1409,6 +1474,7 @@ export struct ImportSheet {
       this.showToast($r('app.string.import_ai_copied'));
     } catch (e) {
       console.error('ImportSheet: copyAiPrompt failed', e);
+      this.showToast($r('app.string.cmp_copy_failed'));
     }
   }
 
@@ -1436,7 +1502,7 @@ export struct ImportSheet {
               }
               .width('100%').alignItems(HorizontalAlign.Start)
             }
-            .width('100%').constraintSize({ maxHeight: 440 }).scrollBar(BarState.Auto)
+            .width('100%').constraintSize({ maxHeight: this.scrollMax(440, 200) }).scrollBar(BarState.Auto)
             .align(Alignment.Start);
           }
           .width('100%')
@@ -1456,20 +1522,21 @@ export struct ImportSheet {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
       Column() {
         // 标题 — 格式名
         if (this.detailFormat !== null) {
-          Text(this.formatNameRes(this.detailFormat)).fontSize(22).padding(16);
+          Text(this.formatNameRes(this.detailFormat)).fontSize(22).width('100%')
+            .padding({ left: 24, right: 24, top: 24, bottom: 16 });
         }
         Scroll() {
           Column({ space: 12 }) {
             this.FormatDetailContent();
           }
-          .width('100%').alignItems(HorizontalAlign.Start)
+          .width('100%').alignItems(HorizontalAlign.Start).padding({ left: 24, right: 24 })
         }
-        .width('100%').constraintSize({ maxHeight: 440 }).scrollBar(BarState.Auto)
+        .width('100%').constraintSize({ maxHeight: this.scrollMax(440, 200) }).scrollBar(BarState.Auto)
         .align(Alignment.Start);
         // 关闭按钮 — Android confirmButton = TextButton(format_help_close), primary 文字无底
         Button($r('app.string.format_help_close'))
@@ -1477,11 +1544,12 @@ export struct ImportSheet {
           .constraintSize({ minHeight: 40 })
           .padding({ left: 12, right: 12 })
           .margin(16)
+          .alignSelf(ItemAlign.End)
           .backgroundColor(Color.Transparent)
           .fontColor(colors(this.isDark).primary)
           .onClick(() => { this.detailFormat = null; });
-      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
-       .hitTestBehavior(HitTestMode.Transparent);
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+       .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
@@ -1496,27 +1564,27 @@ export struct ImportSheet {
             // 什么时候用 — bodyMedium14
             if (this.detailFormat !== null) {
               Text(this.formatWhenRes(this.detailFormat)).fontSize(14)
-                .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16 });
+                .fontColor(colors(this.isDark).onSurfaceVariant);
             }
             // 识别要求 — titleSmall14 SemiBold
             Text($r('app.string.format_help_spec')).fontSize(14).fontWeight(600)
-              .fontColor(colors(this.isDark).onSurface).padding({ left: 16 });
+              .fontColor(colors(this.isDark).onSurface);
             if (this.detailFormat !== null) {
               ForEach(this.formatSpecItems(this.detailFormat), (item: string, idx: number) => {
                 Row() {
                   Text('•').fontSize(12).fontColor(colors(this.isDark).primary).margin({ right: 8 });
                   Text(item).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).layoutWeight(1);
-                }.alignItems(VerticalAlign.Top).width('100%').padding({ left: 16, right: 16, top: 2 });
-              }, (item: string, idx: number) => `spec-${idx}`)
+                }.alignItems(VerticalAlign.Top).width('100%').padding({ top: 2 });
+              }, (item: string, idx: number) => `spec-${idx}-${item}`)
             }
             // 示例 — titleSmall14 SemiBold + monospace 块 medium12 surfaceContainer padding12
             Text($r('app.string.format_help_example')).fontSize(14).fontWeight(600)
-              .fontColor(colors(this.isDark).onSurface).padding({ left: 16 });
+              .fontColor(colors(this.isDark).onSurface);
             if (this.detailFormat !== null) {
               Text(this.formatExampleRes(this.detailFormat)).fontSize(12)
                 .fontFamily('monospace')
                 .fontColor(colors(this.isDark).onSurface)
-                .width('92%')
+                .width('100%')
                 .padding(12).borderRadius(12)
                 .backgroundColor(colors(this.isDark).surfaceContainer);
             }
@@ -1552,7 +1620,7 @@ export struct ImportSheet {
                   .borderRadius(24)
                   .padding({ left: 12, right: 12, top: 8, bottom: 8 })
                   .backgroundColor(withAlpha(colors(this.isDark).primary, 0.12))
-                  .onClick(() => { this.copyAiPrompt(); });
+                  .onClick((): void => { this.onAiRowTap(); });
                 } else {
                   Row({ space: 6 }) {
                     Image($r('app.media.ic_content_copy'))
@@ -1566,11 +1634,11 @@ export struct ImportSheet {
                   .justifyContent(FlexAlign.Center)
                   .borderRadius(16)
                   .backgroundColor(colors(this.isDark).primary)
-                  .onClick(() => { this.copyAiPrompt(); });
+                  .onClick((): void => { this.onAiRowTap(); });
                 }
               }
               .alignItems(HorizontalAlign.Start)
-              .width('92%').padding(14).borderRadius(16)
+              .width('100%').padding(14).borderRadius(16)
               .backgroundColor(colors(this.isDark).primaryContainer);
             }
   }
@@ -1612,7 +1680,7 @@ export struct ImportSheet {
               .alignItems(HorizontalAlign.Start);
             }
             .align(Alignment.TopStart)
-            .constraintSize({ maxHeight: 420 })
+            .constraintSize({ maxHeight: this.scrollMax(420, 340) })
             .width('100%')
             .scrollBar(BarState.Off);
           }
@@ -1648,18 +1716,29 @@ export struct ImportSheet {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
       Column() {
         Text($r('app.string.import_preview_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         if (this.preview!.targetTableId === 0) {
-          Text($r('app.string.import_new_table_hint')).fontSize(12).fontColor(colors(this.isDark).primary).padding({ left: 16, bottom: 8 });
+          Text($r('app.string.import_new_table_hint')).fontSize(12).fontColor(colors(this.isDark).primary).width('100%').padding({ left: 24, right: 24, bottom: 8 });
         } else {
           Text(getContext(this).resourceManager.getStringSync($r('app.string.import_target_table').id, this.preview!.targetTableName)).fontSize(12)
-            .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, bottom: 8 });
+            .fontColor(colors(this.isDark).onSurfaceVariant).width('100%').padding({ left: 24, right: 24, bottom: 8 });
         }
 
-        this.PreviewTextContent();
+        Scroll() {
+          Column({ space: 14 }) {
+            this.PreviewTextContent();
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding({ left: 24, right: 24 });
+        }
+        .align(Alignment.TopStart)
+        .constraintSize({ maxHeight: this.scrollMax(420, 340) })
+        .width('100%')
+        .scrollBar(BarState.Auto);
 
         // 操作区 — 对齐 main: 目标表存在时两开关 + 取消/确认各半宽
         Column({ space: 12 }) {
@@ -1687,8 +1766,8 @@ export struct ImportSheet {
               .onClick((): void => { this.onPreviewConfirm(); });
           }.width('100%');
         }.padding(16);
-      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
-       .hitTestBehavior(HitTestMode.Transparent);
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+       .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
@@ -1707,8 +1786,7 @@ export struct ImportSheet {
             .fontColor(colors(this.isDark).onErrorContainer)
             .backgroundColor(colors(this.isDark).errorContainer)
             .width('100%')
-            .padding(12)
-            .margin({ left: 16, right: 16, bottom: 8 });
+            .padding(12);
         }
 
         // 指标卡行 — import_courses / import_conflicts / import_appendable
@@ -1722,7 +1800,7 @@ export struct ImportSheet {
             this.MetricCard($r('app.string.import_appendable'), `${this.preview!.courses.length - this.preview!.conflicts.length}`,
               colors(this.isDark).tertiaryContainer, colors(this.isDark).onTertiaryContainer);
           }
-        }.width('100%').padding({ left: 16, right: 16 });
+        }.width('100%');
 
         // 信息卡 — 表名/日期/建议 (import_table_name / import_start_date / import_suggestion)
         Column() {
@@ -1733,7 +1811,7 @@ export struct ImportSheet {
               ? getContext(this).resourceManager.getStringSync($r('app.string.import_no_conflict'))
               : getContext(this).resourceManager.getStringSync($r('app.string.import_conflict_count').id, this.preview!.conflicts.length));
           }
-        }.width('100%').padding(14).margin({ left: 16, right: 16, top: 8 }).borderRadius(16)
+        }.width('100%').padding(14).alignItems(HorizontalAlign.Start).borderRadius(16)
          .backgroundColor(colors(this.isDark).surfaceContainer);
 
         // 多地点提示 — 对齐 main: secondaryContainer 底, 最多 5 条 + 溢出行
@@ -1743,12 +1821,12 @@ export struct ImportSheet {
               .fontColor(colors(this.isDark).onSurface).margin({ bottom: 4 });
             ForEach(this.preview!.multiLocationWarnings.slice(0, 5), (w: string, idx: number) => {
               Text(`• ${w}`).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-            }, (w: string, idx: number) => `mlw-${idx}`);
+            }, (w: string, idx: number) => `mlw-${idx}-${w}`);
             if (this.preview!.multiLocationWarnings.length > 5) {
               Text(getContext(this).resourceManager.getStringByNameSync('more_unexpanded', this.preview!.multiLocationWarnings.length - 5)).fontSize(11)
                 .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
             }
-          }.width('100%').padding(14).margin({ left: 16, right: 16, top: 8 }).borderRadius(16)
+          }.width('100%').padding(14).alignItems(HorizontalAlign.Start).borderRadius(16)
            .backgroundColor(colors(this.isDark).secondaryContainer);
         }
 
@@ -1765,7 +1843,7 @@ export struct ImportSheet {
               Text(getContext(this).resourceManager.getStringSync($r('app.string.import_conflict_more').id, this.preview!.conflicts.length - 3)).fontSize(11)
                 .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
             }
-          }.width('100%').padding(14).margin({ left: 16, right: 16, top: 8 }).borderRadius(16)
+          }.width('100%').padding(14).alignItems(HorizontalAlign.Start).borderRadius(16)
            .backgroundColor(colors(this.isDark).surfaceContainer);
         }
 
@@ -1777,12 +1855,12 @@ export struct ImportSheet {
             Text($r('app.string.import_dropped_hint')).fontSize(11).fontColor(colors(this.isDark).onErrorContainer).margin({ top: 2 });
             ForEach(this.preview!.droppedLines.slice(0, 3), (line: string, idx: number) => {
               Text(line).fontSize(11).fontColor(colors(this.isDark).onErrorContainer).margin({ top: 2 });
-            }, (line: string, idx: number) => `dropped-${idx}`);
+            }, (line: string, idx: number) => `dropped-${idx}-${line}`);
             if (this.preview!.droppedLines.length > 3) {
               Text(getContext(this).resourceManager.getStringByNameSync('import_conflict_more', this.preview!.droppedLines.length - 3)).fontSize(11)
                 .fontColor(colors(this.isDark).onErrorContainer).margin({ top: 2 });
             }
-          }.width('100%').padding(14).margin({ left: 16, right: 16, top: 8 }).borderRadius(16)
+          }.width('100%').padding(14).alignItems(HorizontalAlign.Start).borderRadius(16)
            .backgroundColor(colors(this.isDark).errorContainer);
         }
 
@@ -1793,12 +1871,12 @@ export struct ImportSheet {
               .fontColor(colors(this.isDark).onSurface).margin({ bottom: 4 });
             ForEach(this.preview!.warnings.slice(0, 4), (line: string, idx: number) => {
               Text(`• ${line}`).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-            }, (line: string, idx: number) => `warn-${idx}`);
+            }, (line: string, idx: number) => `warn-${idx}-${line}`);
             if (this.preview!.warnings.length > 4) {
               Text(getContext(this).resourceManager.getStringByNameSync('import_conflict_more', this.preview!.warnings.length - 4)).fontSize(11)
                 .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
             }
-          }.width('100%').padding(14).margin({ left: 16, right: 16, top: 8 }).borderRadius(16)
+          }.width('100%').padding(14).alignItems(HorizontalAlign.Start).borderRadius(16)
            .backgroundColor(colors(this.isDark).secondaryContainer);
         }
 
@@ -1914,7 +1992,7 @@ export struct ImportSheet {
             Scroll() {
               this.ConfirmTextContent();
             }
-            .align(Alignment.TopStart).width('100%').constraintSize({ maxHeight: 420 })
+            .align(Alignment.TopStart).width('100%').constraintSize({ maxHeight: this.scrollMax(420, 200) })
             .scrollBar(BarState.Off);
           }
           .width('100%')
@@ -1928,17 +2006,17 @@ export struct ImportSheet {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
       Column() {
         Text($r('app.string.import_confirm_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         Scroll() {
           this.ConfirmTextContent();
         }
-        .align(Alignment.TopStart).width('100%').constraintSize({ maxHeight: 420 });
+        .align(Alignment.TopStart).width('100%').constraintSize({ maxHeight: this.scrollMax(420, 200) });
         this.ConfirmActions();
-      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
-       .hitTestBehavior(HitTestMode.Transparent);
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+       .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
@@ -1950,10 +2028,10 @@ export struct ImportSheet {
   /** 确认弹窗 text 滚动列 — kt:1887-1955 (两分支共用) */
   @Builder
   ConfirmTextContent() {
-        Column() {
+        Column({ space: 12 }) {
           // 课程数 — export_course_count
           Text(getContext(this).resourceManager.getStringSync($r('app.string.export_course_count').id, this.preview!.courses.length)).fontSize(13)
-            .fontColor(colors(this.isDark).onSurface).padding({ left: 16, right: 16 });
+            .fontColor(colors(this.isDark).onSurface);
           // 丢弃行 — error 色 + 前 3 条原文
           if (this.preview!.droppedLines.length > 0) {
             Column() {
@@ -1961,13 +2039,13 @@ export struct ImportSheet {
                 .fontColor(colors(this.isDark).error);
               ForEach(this.preview!.droppedLines.slice(0, 3), (line: string, idx: number) => {
                 Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
-              }, (line: string, idx: number) => `cfd-${idx}`);
-            }.alignItems(HorizontalAlign.Start).width('100%').padding({ left: 16, right: 16, top: 4 });
+              }, (line: string, idx: number) => `cfd-${idx}-${line}`);
+            }.alignItems(HorizontalAlign.Start).width('100%').padding({ top: 4 });
           }
           // 解析警告 — 全量 bodySmall
           ForEach(this.preview!.warnings, (line: string, idx: number) => {
-            Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16, top: 2 });
-          }, (line: string, idx: number) => `cfw-${idx}`);
+            Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).padding({ top: 2 });
+          }, (line: string, idx: number) => `cfw-${idx}-${line}`);
           // sg_asset 来源建议 — Android JwSourceSuggestions: 提示保留原始配置, 不直接覆盖确认值。
           if (this.sourceMetadata() !== null) {
             Column() {
@@ -1975,43 +2053,43 @@ export struct ImportSheet {
                 Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_entry').id,
                   this.sourceAdapterName(this.sourceMetadata() as Record<string, Object>)))
                   .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
-                  .padding({ left: 16, right: 16, top: 4 });
+                  .padding({ top: 4 });
               }
               if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultClassDuration') ||
                 this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultBreakDuration') ||
                 this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'firstDayOfWeek')) {
                 Text($r('app.string.jw_source_suggestions')).fontSize(11)
                   .fontColor(colors(this.isDark).onSurfaceVariant)
-                  .padding({ left: 16, right: 16, top: 4 });
+                  .padding({ top: 4 });
                 if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultClassDuration')) {
                   Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_class_minutes').id,
                     String(this.sourceConfigNumber(this.sourceMetadata() as Record<string, Object>, 'defaultClassDuration'))))
                     .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
-                    .padding({ left: 16, right: 16, top: 2 });
+                    .padding({ top: 2 });
                 }
                 if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'defaultBreakDuration')) {
                   Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_break_minutes').id,
                     String(this.sourceConfigNumber(this.sourceMetadata() as Record<string, Object>, 'defaultBreakDuration'))))
                     .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
-                    .padding({ left: 16, right: 16, top: 2 });
+                    .padding({ top: 2 });
                 }
                 if (this.sourceConfigHas(this.sourceMetadata() as Record<string, Object>, 'firstDayOfWeek')) {
                   Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_source_first_weekday').id, this.localDay(
                     this.sourceConfigNumber(this.sourceMetadata() as Record<string, Object>, 'firstDayOfWeek'))))
                     .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant)
-                    .padding({ left: 16, right: 16, top: 2 });
+                    .padding({ top: 2 });
                 }
               }
             }.alignItems(HorizontalAlign.Start).width('100%');
           }
           // body hint — import_confirm_body
           Text($r('app.string.import_confirm_body')).fontSize(12)
-            .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16, top: 8 });
+            .fontColor(colors(this.isDark).onSurfaceVariant).padding({ top: 8 });
           // 表名 — import_table_name (showTableName=true 常开)
           Text($r('app.string.import_table_name')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-            .padding({ left: 16, top: 8 });
+            .padding({ top: 8 });
           TextInput({ text: this.confirmedTableName, placeholder: $r('app.string.edit_table_name') })
-            .width('88%').fontSize(13).margin({ top: 4 })
+            .width('100%').fontSize(13).margin({ top: 4 })
             .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
             .onChange((v: string) => { this.confirmedTableName = v; });
           // 日期 — DatePickerField (isError: confirmError 非空且空值/格式不合)
@@ -2025,17 +2103,16 @@ export struct ImportSheet {
                 this.confirmedStartDate = value;
               }
             })
-          }.width('100%').padding({ left: 16, right: 16, top: 8 });
+          }.width('100%').padding({ top: 8 });
           // 错误行 — confirmError(校验链) 与 errorMsg(落库失败) 都要可见
           if (this.confirmError !== '') {
-            Text(this.confirmError).fontSize(12).fontColor(colors(this.isDark).error).padding({ left: 16, right: 16, top: 8 });
+            Text(this.confirmError).fontSize(12).fontColor(colors(this.isDark).error).padding({ top: 8 });
           }
           if (this.errorMsg !== '') {
-            Text(this.errorMsg).fontSize(12).fontColor(colors(this.isDark).error).padding({ left: 16, right: 16, top: 4 });
+            Text(this.errorMsg).fontSize(12).fontColor(colors(this.isDark).error).padding({ top: 4 });
           }
           // 节次时间 — TimeSlotEditor (手动/自动/绑定, 写回 confirmedTimeJson)
-          Scroll() {
-            Column() {
+          Column() {
               TimeSlotEditor({
                 rows: $confirmRows,
                 smartConfig: this.confirmSmartConfig,
@@ -2052,11 +2129,11 @@ export struct ImportSheet {
                 selectedPeriodTableId: this.confirmedBindPeriodTableId,
                 onSelectPeriodTable: (id: number | null) => { this.confirmedBindPeriodTableId = id; }
               });
-            }.width('100%')
-          }
-            .align(Alignment.TopStart).constraintSize({ maxHeight: 320 }).width('100%').scrollBar(BarState.Off)
-            .padding({ left: 16, right: 16 });
-        }.width('100%');
+          }.width('100%')
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .padding({ left: this.glass() ? 0 : 24, right: this.glass() ? 0 : 24 });
   }
 
   /** 确认弹窗动作组 — kt:1848-1882 actions(); glass=confirm 槽 / classic=text 尾 padding16 */
@@ -2135,6 +2212,10 @@ export struct ImportSheet {
     this.loading = true;
     try {
       await applyNewTableImport(getContext(this), p, this.confirmedStartDate, this.confirmedTableName, this.confirmedTimeJson, this.confirmedSmartConfigJson, this.confirmedBindPeriodTableId);
+      this.preview = null;
+      this.importJustApplied = true;
+      if (this.onImported) { this.onImported(); }
+      this.showToast($r('app.string.import_success'));
     } catch (e) {
       console.error('ImportSheet: applyNewTableImport failed', e);
       this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
@@ -2171,7 +2252,7 @@ export struct ImportSheet {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
       Column() {
         Text($r('app.string.period_table_import_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
@@ -2179,8 +2260,8 @@ export struct ImportSheet {
         Column() {
           this.PurePeriodActions();
         }.width('100%').padding(16);
-      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
-       .hitTestBehavior(HitTestMode.Transparent);
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+       .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
@@ -2192,16 +2273,21 @@ export struct ImportSheet {
   /** 纯作息命名框 text — kt:646-670 (两分支共用: 提示 + TextField + 占用提示) */
   @Builder
   PurePeriodTextContent() {
+      Column() {
         Text($r('app.string.period_table_import_body')).fontSize(12)
-          .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 16, right: 16 });
+          .fontColor(colors(this.isDark).onSurfaceVariant);
         TextInput({ text: this.purePeriodName, placeholder: $r('app.string.period_table_name_label') })
-          .width('88%').fontSize(13).margin({ top: 12 })
+          .width('100%').fontSize(13).margin({ top: 12 })
           .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
           .onChange((v: string) => { this.purePeriodName = v; });
         if (this.pureNameTaken()) {
           Text($r('app.string.period_table_name_taken')).fontSize(11).fontColor(colors(this.isDark).error)
-            .padding({ left: 16, top: 4 });
+            .padding({ top: 4 });
         }
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+      .padding({ left: this.glass() ? 0 : 24, right: this.glass() ? 0 : 24 });
   }
 
   /** 纯作息动作组 — kt:618-641 purePeriodActions; glass=confirm 槽(自带 inset16) / classic=text 尾 */
@@ -2275,7 +2361,7 @@ export struct ImportSheet {
                 }, (t: TimeTableEntity) => `src-${t.id}`);
               }.width('100%')
             }
-            .align(Alignment.TopStart).constraintSize({ maxHeight: 380 }).width('100%').scrollBar(BarState.Off);
+            .align(Alignment.TopStart).constraintSize({ maxHeight: this.scrollMax(380, 200) }).width('100%').scrollBar(BarState.Off);
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
@@ -2294,7 +2380,7 @@ export struct ImportSheet {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
       Column() {
         Text($r('app.string.add_course_from_existing')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
@@ -2315,7 +2401,7 @@ export struct ImportSheet {
             }, (t: TimeTableEntity) => `src-${t.id}`);
           }.width('100%')
         }
-            .align(Alignment.TopStart).constraintSize({ maxHeight: 380 }).width('100%').scrollBar(BarState.Off);
+            .align(Alignment.TopStart).constraintSize({ maxHeight: this.scrollMax(380, 200) }).width('100%').scrollBar(BarState.Off);
         Column() {
           // Android dismissButton = TextButton(cancel)
           Button(getContext(this).resourceManager.getStringSync($r('app.string.cancel')))
@@ -2327,12 +2413,13 @@ export struct ImportSheet {
             .fontColor(colors(this.isDark).primary)
             .onClick((): void => { this.showExistingTables = false; });
         }.width('100%').padding(16).alignItems(HorizontalAlign.End);
-      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
-       .hitTestBehavior(HitTestMode.Transparent);
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+       .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
     .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
-    .justifyContent(FlexAlign.Center);
+    .justifyContent(FlexAlign.Center)
+    .onClick((): void => { if (!this.loading) { this.showExistingTables = false; } });
   }
 }

@@ -35,7 +35,7 @@ import {
   TYPE_PUBLIC_HOLIDAY, TYPE_TRANSFER_WORKDAY,
   peekYearEntries, yearDataAvailable
 } from '../utils/HolidayManager';
-import { PrefsMirror } from '../utils/PrefsMirror';
+import { persistPrefs, PrefsMirror } from '../utils/PrefsMirror';
 
 const PREF_FILE: string = 'sleepy_prefs';
 
@@ -335,7 +335,7 @@ export class HolidayReminderPolicy {
       preferences.getPreferencesSync(context, { name: PREF_FILE });
     if (!prefs) return;
     prefs.putSync(key, value);
-    prefs.flush();
+    persistPrefs(prefs, 'HolidayReminderPolicy');
   }
 
   static setRulesEnabled(context: Context, value: boolean): void {

@@ -38,7 +38,7 @@
     },
     {
       "name": "about_license_body",
-      "value": "本应用部分教务导入适配參考了以下開源项目的公开实现。按跨校普適項目 / 單校項目兩類組織，單校卡片展開後可查看該校所參考的所有學生維護項目。\n\n跨校普適：WakeUp 課程表 (YZune, Apache-2.0) 與 WakeupSchedule_BUPT (dIT8Zv, Apache-2.0) 強智/強智變體/舊版正方/URP/青果/湖南科大等十二個教務解析器;WakeupSchedule_Kotlin (Apache-2.0) 經典金智 EAMS;時光課程表 cqu.js 重慶大學門戶 REST;shiguang_warehouse (XingHeYuZhuan, MIT) 武漢理工與經典 EAMS、新正方網格視圖;zfn_api (openschoolcn, MPL-2.0) 與 FlowCourse (jiaweiyaya, GPL-3.0) 新正方 kbList 形態交叉驗證;iwut (TokenTeam, AGPL-3.0, 僅參考協議形態) 武漢理工節次映射;「上課」shangkeschedule (qiqqqqq517, Apache-2.0) 與 WakeUp 課程表學校登記數據名單覆核。\n\n按學校致謝（每校一張卡，展開看明細）—— 合肥工業大學 HFUT：HFUT-Schedule (Chiu-xaH, MIT)、HfutOpenApi (BoynChan, MIT)、hfut_schedule_hacker (Aoi-cn)、django-hfut-auth (elonzh, MIT)、hfut-api (hfut-soft-ware)、hfut-api (SnowingFox)、hfut_api_service (onlineG2)、HFUTer (BrikerMan)、HFUTICS (ssyu0808)、AiSchedule-for-hfut (imnuke, GPL-3.0)、AISchedule (HualiNox)、classduck (luyishui);東南大學 SEU：SEUTimetable (sakimidare, Apache-2.0)、Aetik-yue/hormone、luzy99/SEUAutoLogin;浙江大學 ZJU：zju-ical-py (Xecades, LGPL-2.1);中國科學技術大學 USTC：USTC-timetable-to-ics (1970633640)、ustc-course-timetable (HowardZorn, GPL-3.0)、ustc-timetable (kirsh1, AGPL-3.0);四川大學 SCU：ScuTimetable (Z-P-J);東北大學 NEU：neu_wisedu2wakeup (CreamPig233)、PopulusYang/NeuTimetable、neucn/elise、RekaYOO/NEU-JWXT-Toolkit、PeterPtroc/neu-jwxt-to-wakeup、leavesvv-source/NEU-Timetable;重慶大學 CQU：321CQU/pymycqu、BillYang2016/CQU-class2ics、haowang02/CourseMonitor、LengerHu/CQU_classtabletoics、Hagb/cqu_timetable_new、VayneDuan/CQU-Grade-Monitor、weearc/cm-http-api、barryZZJ/course_to_calander_converter;武漢理工大學 WHUT：courseTable (acm910);電子科技大學 UESTC：MilLoong/UESTC-EAMS-Helper-App、MilLoong/UESTC-EAMS-Helper-Python、KaranocaVe/UESTCJWCWatchdog、whtsky/uestc-eams-cleartimeout-userscript、Sunmxt/UESTC-EAMS;廣東工業大學 GDUT：N0tExpectErr0r/GDUT-ClassTimeTable、Richard-Zheng/GDUT-Schedule-ng、StarArchive/gdut-course-frontend、StarArchive/gdut-course-backend、HoneQ7/GDUT_iOS_Timetable;廣東財經大學 GDUFE：jkgeekJack/Android-GDUFE-JWC-SDK-1.0.0、Kiteio/GDUFE-wrapper;廣東金融學院 GDUf：Kiteio/Punica、gduf-finmind;廣東外語外貿大學 GDUFS：yongjianzheng/Gdufszhushou、Crazioker/agency;廣東醫科大學 GDMU:由使用者提供採集包實錘 zf_new 協議形態 (新正方 zftal-ui-v5 裸 /kbcx/ 路徑), 參見 docs/release-notes-v1.0.49.md;長沙理工大學 CSUST：zHElEARN/CSUSTKit、CreaMakers/EduSpider、timeisthe/CSUSTDataGet、Julius-lq/EduAdminSystem、JS-CAUTION/csust-course-schedule;北京郵電大學 BUPT：helium777/bupt-course-grab、JmPotato/BUPT-Grader、Seizzzz/Auto-Login-BUPT;北京大學 PKU：zhongxinghong/PKUAutoElective、thezzisu/pku-elective、Hovennnnn/PKUAutoElective2023、Lihhan/AutoElective_4_PKU、AuYang261/PKU_Elective_Toolset;北京化工大學 BUCT：MarkYangKp/ZhengFangJY;中國科學院大學 UCAS：ldiex/UCAS_Course_Schedule_Convertor (Python, 13 節次 + 選課周次映射)、Hurray0/UCAS_GET_Course (Python, xkgo.ucas.ac.cn 選課抓取腳本)、cld378632668/ucas_course_tool (Java, UCAS 課程工具)、GentleCP/UCAS-Helper (TypeScript, UCAS 課程/成績輔助)、wirsbf/TraintimePda-UCAS (Dart, SEP 登入鏈 2026-09 CDP 擷取: 303 鏈 + JSESSIONID 單一 cookie + slogin RSA 表單)、tbjuechen/sep-api (Python MIT, SEP 非官方 API 用戶端);北京航空航天大學 BUAA：APassbyDreg/BUAA_JW_Utils (Python 工具集, ieas2.1 選課 + 評教 URL 錨點)、SE2020-TopUnderstanding/BUAA-Campus-Tools-Backend (Python, jwxt-7001.e2.buaa.edu.cn/ieas2.1/kbcx/queryGrkb 課表 endpoint 實錘)、fondoger/buaa-teacher-evaluation (MIT, 一鍵評教 sso.buaa.edu.cn CAS)、Cauchy1412/BUAAGetCourse (Python 搶課腳本)、KKRainbow/JWOneShotEval (PHP, 校內 IP 錨點等價);BUAA byxt.buaa.edu.cn 2026-09-19 跨倉驗證 (新增/復用):fontlos/buaa-api (Rust, MIT);BUAASubnet/UBAA (Kotlin, MIT, 245★, 協議層 + schedule 端點對照);CoolwindHF/buaa2wakeup (Python, MIT, 本科 jwapp 課表格式對照);awesome-buaa-cs/buaa-curriculum (API.md 旁證);cantBeFoundGroup/OpenBUAA (Python, AasApi 形態);el-ev/BUAA-ics-gen (Python, MIT, titleDetail 週數提取參考);Krignd/KAgenda (Kotlin, WebScheduleEngine 鉤子設計 + cellDetail 解析對照);Yiki21/iclass_buaa_tui (Rust, GPL-3.0, 13★, getMyScheduleDetail 欄位集確認);Lidozs55/BUAAer-Smart-Schedule-on-electron (Vue, teachingSchedule 端點對照);WhXcjm/buaa-byxt-aischedule (JS, GPL-3.0, 小愛適配 parser.js 教研形態);MeanZhang/buaa-ai-schedule (archived, MIT, 本科老版 形態旁證);Alyssumira/BUAA-Schedule (Kotlin, MIT, cellDetail 教師週次 + titleDetail 上課地點 雙形態參考);lyy1119/BuaaScheduleRender (Go, MIT, GSMIS 週次點陣圖算法參考);zjafb/BUAA-Hangzhou-Schedule (MIT, UBAA fork, 杭州校區旁證);北京林業大學 BJFU：Bloomberg2000/bjfu_course_ics_generator、Bloomberg2000/bjfu_util.py;安徽大學 AHU：Tonyseth/AHU_JW_GPA_Calculator、Ahu_Plus (abydym, GPL-3.0);東北林業大學 NEFU：bboy-xp/nefu-crawler、heyMahalo/crouse_select;東華大學 DHU：tk.dcmmcc、Bad-086/DHU_CourseMonitor;雲南財經大學 YNUFE：NINIYOYYO/ynufe-campus-app、MiaoWuNYA/ynufeRealLogin;北京理工大學 BIT：BIT-Login (BIT101-dev);北京信息科技大學 BISTU：iBistu (ProjektMing);安徽建築大學 AHU-JZ：JdaAssist (CH4019, MIT);重慶郵電大學移通學院 CQYTU：CQYTZFCheckScores (xM3GAN, Apache-2.0);華南農業大學 SCAU：ScheduleXParser_SCAU (greyovo);齊魯工業大學 QLU：JW-spider (Zhy423310825);渤海大學 BHU：BohaiServiceDome (joun233);東北石油大學 NEPU：WeNEPU (cutiechi);南京理工大學 NUST：HeraldStudentCurriculum (idailylife);北京交通大學 BJTU：bjtu_mis_Android (wan300, MIT);BJTU-MIS-HarmonyOS (Anyes666, MIT);BJTUselfService (HFDLYS, MIT);bjtu-cli (fish2lab);BJTUselfService-macOS (fish2lab);BJTU-course-assistant (s1y4x1);ZiuChen/userscript (MIT);BJTU-iCalendar-Generator (ymzhang-cs, MIT);bjtu-timetable (Moliseeee);BJTU-course-autoget-program (hyskr);BjtuCoursePlatform (57Darling02);bjtuDean (jlytwhx, MIT);bjtubox_python (jlytwhx);Campus-Mate (Orien233);BJTU-STU-MCP (ymzhang-cs);CourseRobber (xschur);Futuremind-BJTU;BJTU_ezRate (Yukikasu, MIT);bjtu_teaching_assessment (xxxand, MIT);BJTU-script (Coconut00);BJTU-CC (aooxin);CourseTable (etherealviator, MIT);ZF-Assistant (mcdona1d);Greasy Fork 430918 北交大iCalender课表生成;江蘇海洋大學 JOU：醬海帶 jianghaidai (sunjingquan, 閉源參考, 僅協議分析未復用)、JOU-Campus-Guide (sunjingquan)、jou_course_bot (brodamndamn)、Wehhit-server (dengjj)、Wehhit (zqy1)、Grain (LeeReindeer, 浙江海洋大學, GPL-3.0)、家庭記賬系統 finance (GeorgeLeoo)、finance-server (GeorgeLeoo)、JStore (GeorgeLeoo)、RSSHub jou 路由 (RSSHub, MIT)。燕山大學 YSU / boya_pp：LzBsA (github.com/LzBsA, 原始協議適配提交)、qnxg/hnu_query (AGPL-3.0)、qnxg/weihuda_backend (qnxg)、heriec/suda-yjs-shedule (heriec)、dlutor/chaoxingbook (MIT)。西南交通大學 SWJTU：AmaneSuzuha000/SWJTU_Login (YHXT CAS + ytoken cookie + common API 直接證據)、1-nuo/swjtu-course-grabber (ytoken 请求头 + JWT sub 學號 + SM2 選課加密)、Arex-lbb/auto-course-grabber (JWT + SM2 + A0422 失效碼)、1837634311/SWJTU-Course-Management-Script (GPL-3.0, TMS/vatuu 反向證據)、HackSwjtu/Postime (MIT, 老教務網反向證據)、lpzams/swjtu-course-crawler (旧 vatuu 反向證據)、949144093/SWJTU-JiaoWuAutoLogin (旧 vatuu 反向證據)、kakasearch/course_download (旧 vatuu 反向證據)、zx1411057234/VatuuSpider (旧 vatuu 反向證據)、kashaku/no-vatuu-evaluation (旧 vatuu 反向證據)、Joe-create-star/swjtu-dektx-reminder (MIT, OCW/YETHAN 多租戶旁證)。WakeUp 兼容协议族跨仓验证 (2026-09)：Dawn-Course (HF-CYGG, GPL-3.0)、WakeUp_SHU (ershiyidian)、CourseHelper (jiangyiqi99, GPL-3.0)、aischedule-lit-kingosoft (icepie, MIT)、XiaoAISchedule_hebust (web1n)、ai-schedule-chaoxing (moeshin, MIT)、tzvcst-schedule-chaoxing (Sittymin, AGPL-3.0)、xiaoai-shuwei-course (ZKJJaker, 反向证据)、jxufe-auto-evaluate (wzj1122, MIT)、KINGOSOFT-LOGIN (52funny)、xiaoaiSchedule (xiaxiaoyu8)、mi-schedule (Kou-JunHao, MIT)、AISchedule-xjsf (ltxhhz, MIT)、AIScheduleSCAU (greyovo)、MI_AI_Course_Schedule (ceresOPA)、AISchedule-QiangZhi (MyLikeGirl)、classpush (sungithub270, GPL-3.0)、XiaoAiScheduleOfSUOT (trueWangSyutung)、XiaoAiCurriculumSchedule (LukeJean)、getICS (Konata09)、WITClassScheduleToCalendar (DOROMOLLL, MIT)、CrawlerCourseTable (canliture)、SYU_KINGGOClassSel (XTAI9)、hait_AICourseTable (zzzsq1)、AIShedule_cqwu (cqwu-ehall, AGPL-3.0)、WakeUpSchedule (Daydream357, MIT)、shike-android (sw7943604-del)、shiguang_Tester (XingHeYuZhuan, MIT)、dutsso (yuanyuanzijin)、pub-docs (zfman, 青果接口文档)、eduData-GoBack (huhu415)、SCAU-Grad-Automatically-Fill-Evaluation-Form-JS (jiefing, Gwork 族控件命名旁證)、NUISTTable (zyc-816);四校交叉驗證：dream2333/NWUPL-Pure-EMS、linling-zy/kust-schedule、3056810551/nuit-class-schedule;清華大學 THU (2026-10 SOP 跨倉驗證、4 倉 POSITIVE 共識):WakeUp THUParser.java (YZune、Apache-2.0、主參考 — 節次↔大節映射 + gridColumns/gridData)、Starrah/THUCourseHelper (MIT、strHTML1 += 狀態機 + blue_red_none PAT_C2)、piggyham/thu_timetable (HarmonyOS ArkTS、跨語言旁證)、BistuSchedule (THU 協定移植參考)、AdoreCN (THU 協定微調旁證);浙大城市學院 HZCU (issue #90, 2026-10)：使用者採集包確認 zf_new 協議 (新正方 zftal-ui-v5 裸 /kbcx/ 路徑, SSO /sso/ddlogin 專用入口), qiqqqqq517/shangkeschedule (Apache-2.0, 該校 zhengfang_new 條目互證), Xu-Jack11/MySchedule (MIT, 同端點直接旁證), LanternCX/HZCUCourseChoose (MIT, 選課端點旁證)。湖北商貿學院 HBSM (2026-10)：使用者採集包實錘 zf_new 協議 (新正方 zftal-ui-v5 裸 /kbcx/ 路徑, xskbcx_cxXsgrkb kbList JSON), qiqqqqq517/shangkeschedule (Apache-2.0, 該校 zhengfang_new 條目互證), LonelyMarch/OpenWakeUp (AGPL-3.0, 該校 type=zf 傘型收錄同域旁證, 未復用程式碼)。"
+      "value": "本應用部分教務匯入適配參考了以下開源項目的公開實現。按跨校普適項目 / 單校項目兩類組織，單校卡片展開後可查看該校所參考的所有學生維護項目。\n\n跨校普適：WakeUp 課程表 (YZune, Apache-2.0) 與 WakeupSchedule_BUPT (dIT8Zv, Apache-2.0) 強智/強智變體/舊版正方/URP/青果/湖南科大等十二個教務解析器;WakeupSchedule_Kotlin (Apache-2.0) 經典金智 EAMS;時光課程表 cqu.js 重慶大學門戶 REST;shiguang_warehouse (XingHeYuZhuan, MIT) 武漢理工與經典 EAMS、新正方網格視圖;zfn_api (openschoolcn, MPL-2.0) 與 FlowCourse (jiaweiyaya, GPL-3.0) 新正方 kbList 形態交叉驗證;iwut (TokenTeam, AGPL-3.0, 僅參考協議形態) 武漢理工節次映射;「上課」shangkeschedule (qiqqqqq517, Apache-2.0) 與 WakeUp 課程表學校登記數據名單覆核。\n\n按學校致謝（每校一張卡，展開看明細）—— 合肥工業大學 HFUT：HFUT-Schedule (Chiu-xaH, MIT)、HfutOpenApi (BoynChan, MIT)、hfut_schedule_hacker (Aoi-cn)、django-hfut-auth (elonzh, MIT)、hfut-api (hfut-soft-ware)、hfut-api (SnowingFox)、hfut_api_service (onlineG2)、HFUTer (BrikerMan)、HFUTICS (ssyu0808)、AiSchedule-for-hfut (imnuke, GPL-3.0)、AISchedule (HualiNox)、classduck (luyishui);東南大學 SEU：SEUTimetable (sakimidare, Apache-2.0)、Aetik-yue/hormone、luzy99/SEUAutoLogin;浙江大學 ZJU：zju-ical-py (Xecades, LGPL-2.1);中國科學技術大學 USTC：USTC-timetable-to-ics (1970633640)、ustc-course-timetable (HowardZorn, GPL-3.0)、ustc-timetable (kirsh1, AGPL-3.0);四川大學 SCU：ScuTimetable (Z-P-J);東北大學 NEU：neu_wisedu2wakeup (CreamPig233)、PopulusYang/NeuTimetable、neucn/elise、RekaYOO/NEU-JWXT-Toolkit、PeterPtroc/neu-jwxt-to-wakeup、leavesvv-source/NEU-Timetable;重慶大學 CQU：321CQU/pymycqu、BillYang2016/CQU-class2ics、haowang02/CourseMonitor、LengerHu/CQU_classtabletoics、Hagb/cqu_timetable_new、VayneDuan/CQU-Grade-Monitor、weearc/cm-http-api、barryZZJ/course_to_calander_converter;武漢理工大學 WHUT：courseTable (acm910);電子科技大學 UESTC：MilLoong/UESTC-EAMS-Helper-App、MilLoong/UESTC-EAMS-Helper-Python、KaranocaVe/UESTCJWCWatchdog、whtsky/uestc-eams-cleartimeout-userscript、Sunmxt/UESTC-EAMS;廣東工業大學 GDUT：N0tExpectErr0r/GDUT-ClassTimeTable、Richard-Zheng/GDUT-Schedule-ng、StarArchive/gdut-course-frontend、StarArchive/gdut-course-backend、HoneQ7/GDUT_iOS_Timetable;廣東財經大學 GDUFE：jkgeekJack/Android-GDUFE-JWC-SDK-1.0.0、Kiteio/GDUFE-wrapper;廣東金融學院 GDUf：Kiteio/Punica、gduf-finmind;廣東外語外貿大學 GDUFS：yongjianzheng/Gdufszhushou、Crazioker/agency;廣東醫科大學 GDMU:由使用者提供採集包實錘 zf_new 協議形態 (新正方 zftal-ui-v5 裸 /kbcx/ 路徑), 參見 docs/release-notes-v1.0.49.md;長沙理工大學 CSUST：zHElEARN/CSUSTKit、CreaMakers/EduSpider、timeisthe/CSUSTDataGet、Julius-lq/EduAdminSystem、JS-CAUTION/csust-course-schedule;北京郵電大學 BUPT：helium777/bupt-course-grab、JmPotato/BUPT-Grader、Seizzzz/Auto-Login-BUPT;北京大學 PKU：zhongxinghong/PKUAutoElective、thezzisu/pku-elective、Hovennnnn/PKUAutoElective2023、Lihhan/AutoElective_4_PKU、AuYang261/PKU_Elective_Toolset;北京化工大學 BUCT：MarkYangKp/ZhengFangJY;中國科學院大學 UCAS：ldiex/UCAS_Course_Schedule_Convertor (Python, 13 節次 + 選課周次映射)、Hurray0/UCAS_GET_Course (Python, xkgo.ucas.ac.cn 選課抓取腳本)、cld378632668/ucas_course_tool (Java, UCAS 課程工具)、GentleCP/UCAS-Helper (TypeScript, UCAS 課程/成績輔助)、wirsbf/TraintimePda-UCAS (Dart, SEP 登入鏈 2026-09 CDP 擷取: 303 鏈 + JSESSIONID 單一 cookie + slogin RSA 表單)、tbjuechen/sep-api (Python MIT, SEP 非官方 API 用戶端);北京航空航天大學 BUAA：APassbyDreg/BUAA_JW_Utils (Python 工具集, ieas2.1 選課 + 評教 URL 錨點)、SE2020-TopUnderstanding/BUAA-Campus-Tools-Backend (Python, jwxt-7001.e2.buaa.edu.cn/ieas2.1/kbcx/queryGrkb 課表 endpoint 實錘)、fondoger/buaa-teacher-evaluation (MIT, 一鍵評教 sso.buaa.edu.cn CAS)、Cauchy1412/BUAAGetCourse (Python 搶課腳本)、KKRainbow/JWOneShotEval (PHP, 校內 IP 錨點等價);BUAA byxt.buaa.edu.cn 2026-09-19 跨倉驗證 (新增/復用):fontlos/buaa-api (Rust, MIT);BUAASubnet/UBAA (Kotlin, MIT, 245★, 協議層 + schedule 端點對照);CoolwindHF/buaa2wakeup (Python, MIT, 本科 jwapp 課表格式對照);awesome-buaa-cs/buaa-curriculum (API.md 旁證);cantBeFoundGroup/OpenBUAA (Python, AasApi 形態);el-ev/BUAA-ics-gen (Python, MIT, titleDetail 週數提取參考);Krignd/KAgenda (Kotlin, WebScheduleEngine 鉤子設計 + cellDetail 解析對照);Yiki21/iclass_buaa_tui (Rust, GPL-3.0, 13★, getMyScheduleDetail 欄位集確認);Lidozs55/BUAAer-Smart-Schedule-on-electron (Vue, teachingSchedule 端點對照);WhXcjm/buaa-byxt-aischedule (JS, GPL-3.0, 小愛適配 parser.js 教研形態);MeanZhang/buaa-ai-schedule (archived, MIT, 本科老版 形態旁證);Alyssumira/BUAA-Schedule (Kotlin, MIT, cellDetail 教師週次 + titleDetail 上課地點 雙形態參考);lyy1119/BuaaScheduleRender (Go, MIT, GSMIS 週次點陣圖算法參考);zjafb/BUAA-Hangzhou-Schedule (MIT, UBAA fork, 杭州校區旁證);北京林業大學 BJFU：Bloomberg2000/bjfu_course_ics_generator、Bloomberg2000/bjfu_util.py;安徽大學 AHU：Tonyseth/AHU_JW_GPA_Calculator、Ahu_Plus (abydym, GPL-3.0);東北林業大學 NEFU：bboy-xp/nefu-crawler、heyMahalo/crouse_select;東華大學 DHU：tk.dcmmcc、Bad-086/DHU_CourseMonitor;雲南財經大學 YNUFE：NINIYOYYO/ynufe-campus-app、MiaoWuNYA/ynufeRealLogin;北京理工大學 BIT：BIT-Login (BIT101-dev);北京信息科技大學 BISTU：iBistu (ProjektMing);安徽建築大學 AHU-JZ：JdaAssist (CH4019, MIT);重慶郵電大學移通學院 CQYTU：CQYTZFCheckScores (xM3GAN, Apache-2.0);華南農業大學 SCAU：ScheduleXParser_SCAU (greyovo);齊魯工業大學 QLU：JW-spider (Zhy423310825);渤海大學 BHU：BohaiServiceDome (joun233);東北石油大學 NEPU：WeNEPU (cutiechi);南京理工大學 NUST：HeraldStudentCurriculum (idailylife);北京交通大學 BJTU：bjtu_mis_Android (wan300, MIT);BJTU-MIS-HarmonyOS (Anyes666, MIT);BJTUselfService (HFDLYS, MIT);bjtu-cli (fish2lab);BJTUselfService-macOS (fish2lab);BJTU-course-assistant (s1y4x1);ZiuChen/userscript (MIT);BJTU-iCalendar-Generator (ymzhang-cs, MIT);bjtu-timetable (Moliseeee);BJTU-course-autoget-program (hyskr);BjtuCoursePlatform (57Darling02);bjtuDean (jlytwhx, MIT);bjtubox_python (jlytwhx);Campus-Mate (Orien233);BJTU-STU-MCP (ymzhang-cs);CourseRobber (xschur);Futuremind-BJTU;BJTU_ezRate (Yukikasu, MIT);bjtu_teaching_assessment (xxxand, MIT);BJTU-script (Coconut00);BJTU-CC (aooxin);CourseTable (etherealviator, MIT);ZF-Assistant (mcdona1d);Greasy Fork 430918 北交大iCalender课表生成；江蘇海洋大學 JOU：醬海帶 jianghaidai (sunjingquan, 閉源參考, 僅協議分析未復用)、JOU-Campus-Guide (sunjingquan)、jou_course_bot (brodamndamn)、Wehhit-server (dengjj)、Wehhit (zqy1)、Grain (LeeReindeer, 浙江海洋大學, GPL-3.0)、家庭記賬系統 finance (GeorgeLeoo)、finance-server (GeorgeLeoo)、JStore (GeorgeLeoo)、RSSHub jou 路由 (RSSHub, MIT)。燕山大學 YSU / boya_pp：LzBsA (github.com/LzBsA, 原始協議適配提交)、qnxg/hnu_query (AGPL-3.0)、qnxg/weihuda_backend (qnxg)、heriec/suda-yjs-shedule (heriec)、dlutor/chaoxingbook (MIT)。西南交通大學 SWJTU：AmaneSuzuha000/SWJTU_Login (YHXT CAS + ytoken cookie + common API 直接證據)、1-nuo/swjtu-course-grabber (ytoken 请求头 + JWT sub 學號 + SM2 選課加密)、Arex-lbb/auto-course-grabber (JWT + SM2 + A0422 失效碼)、1837634311/SWJTU-Course-Management-Script (GPL-3.0, TMS/vatuu 反向證據)、HackSwjtu/Postime (MIT, 老教務網反向證據)、lpzams/swjtu-course-crawler (旧 vatuu 反向證據)、949144093/SWJTU-JiaoWuAutoLogin (旧 vatuu 反向證據)、kakasearch/course_download (旧 vatuu 反向證據)、zx1411057234/VatuuSpider (旧 vatuu 反向證據)、kashaku/no-vatuu-evaluation (旧 vatuu 反向證據)、Joe-create-star/swjtu-dektx-reminder (MIT, OCW/YETHAN 多租戶旁證)。WakeUp 兼容协议族跨仓验证 (2026-09)：Dawn-Course (HF-CYGG, GPL-3.0)、WakeUp_SHU (ershiyidian)、CourseHelper (jiangyiqi99, GPL-3.0)、aischedule-lit-kingosoft (icepie, MIT)、XiaoAISchedule_hebust (web1n)、ai-schedule-chaoxing (moeshin, MIT)、tzvcst-schedule-chaoxing (Sittymin, AGPL-3.0)、xiaoai-shuwei-course (ZKJJaker, 反向证据)、jxufe-auto-evaluate (wzj1122, MIT)、KINGOSOFT-LOGIN (52funny)、xiaoaiSchedule (xiaxiaoyu8)、mi-schedule (Kou-JunHao, MIT)、AISchedule-xjsf (ltxhhz, MIT)、AIScheduleSCAU (greyovo)、MI_AI_Course_Schedule (ceresOPA)、AISchedule-QiangZhi (MyLikeGirl)、classpush (sungithub270, GPL-3.0)、XiaoAiScheduleOfSUOT (trueWangSyutung)、XiaoAiCurriculumSchedule (LukeJean)、getICS (Konata09)、WITClassScheduleToCalendar (DOROMOLLL, MIT)、CrawlerCourseTable (canliture)、SYU_KINGGOClassSel (XTAI9)、hait_AICourseTable (zzzsq1)、AIShedule_cqwu (cqwu-ehall, AGPL-3.0)、WakeUpSchedule (Daydream357, MIT)、shike-android (sw7943604-del)、shiguang_Tester (XingHeYuZhuan, MIT)、dutsso (yuanyuanzijin)、pub-docs (zfman, 青果接口文档)、eduData-GoBack (huhu415)、SCAU-Grad-Automatically-Fill-Evaluation-Form-JS (jiefing, Gwork 族控件命名旁證)、NUISTTable (zyc-816);四校交叉驗證：dream2333/NWUPL-Pure-EMS、linling-zy/kust-schedule、3056810551/nuit-class-schedule;清華大學 THU (2026-10 SOP 跨倉驗證、4 倉 POSITIVE 共識):WakeUp THUParser.java (YZune、Apache-2.0、主參考 — 節次↔大節映射 + gridColumns/gridData)、Starrah/THUCourseHelper (MIT、strHTML1 += 狀態機 + blue_red_none PAT_C2)、piggyham/thu_timetable (HarmonyOS ArkTS、跨語言旁證)、BistuSchedule (THU 協定移植參考)、AdoreCN (THU 協定微調旁證);浙大城市學院 HZCU (issue #90, 2026-10)：使用者採集包確認 zf_new 協議 (新正方 zftal-ui-v5 裸 /kbcx/ 路徑, SSO /sso/ddlogin 專用入口), qiqqqqq517/shangkeschedule (Apache-2.0, 該校 zhengfang_new 條目互證), Xu-Jack11/MySchedule (MIT, 同端點直接旁證), LanternCX/HZCUCourseChoose (MIT, 選課端點旁證)。湖北商貿學院 HBSM (2026-10)：使用者採集包實錘 zf_new 協議 (新正方 zftal-ui-v5 裸 /kbcx/ 路徑, xskbcx_cxXsgrkb kbList JSON), qiqqqqq517/shangkeschedule (Apache-2.0, 該校 zhengfang_new 條目互證), LonelyMarch/OpenWakeUp (AGPL-3.0, 該校 type=zf 傘型收錄同域旁證, 未復用程式碼)。"
     },
     {
       "name": "about_license_detail",
@@ -77,8 +77,16 @@
       "value": "sleepy.qdp.qzz.io/privacy"
     },
     {
+      "name": "open_link_failed",
+      "value": "沒有可以開啟這個連結的應用程式"
+    },
+    {
+      "name": "about_qq_copy_failed",
+      "value": "群號複製失敗，請手動記下 %1$s"
+    },
+    {
       "name": "about_qq_copied",
-      "value": "群號已複製,請在 QQ 中申請加入"
+      "value": "群號已複製，請在 QQ 中申請加入"
     },
     {
       "name": "about_qq_copy_action",
@@ -94,7 +102,7 @@
     },
     {
       "name": "about_qq_no_qq",
-      "value": "群號已複製,未偵測到 QQ,請手動打開 QQ 搜尋加入"
+      "value": "群號已複製，未偵測到 QQ，請手動打開 QQ 搜尋加入"
     },
     {
       "name": "about_qq_title",
@@ -118,7 +126,7 @@
     },
     {
       "name": "about_update_available",
-      "value": "新版 %1$s 可用,點此查看"
+      "value": "新版 %1$s 可用，點此更新"
     },
     {
       "name": "about_update_check",
@@ -126,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "啟動時自動檢查 GitHub Releases, 發現新版本會在「關於」頁頂部提示"
+      "value": "啟動時自動檢查應用市場，發現新版本會在「關於」頁頂部提示"
     },
     {
       "name": "about_update_checking",
@@ -134,7 +142,7 @@
     },
     {
       "name": "about_update_detail",
-      "value": "GitHub 主站不可用時，自動回退鏡像下載"
+      "value": "從華為應用市場取得新版本"
     },
     {
       "name": "about_update_dismiss",
@@ -143,6 +151,10 @@
     {
       "name": "about_update_latest",
       "value": "目前已是最新版本 v%1$s"
+    },
+    {
+      "name": "about_update_store_failed",
+      "value": "暫時連不上應用市場，請稍後重試，或在應用市場搜尋 Sleepy"
     },
     {
       "name": "about_version_detail",
@@ -270,7 +282,7 @@
     },
     {
       "name": "appearance_header_hanging",
-      "value": "左右移动 %1$s 个开始时间宽度"
+      "value": "左右移動 %1$s 個開始時間寬度"
     },
     {
       "name": "appearance_header_hide_time",
@@ -290,7 +302,7 @@
     },
     {
       "name": "appearance_header_show_x",
-      "value": "显示“第 X 节”"
+      "value": "顯示「第 X 節」"
     },
     {
       "name": "appearance_header_style",
@@ -437,6 +449,10 @@
       "value": "另有 %1$d 堂"
     },
     {
+      "name": "calendar_read_failed",
+      "value": "讀取系統日曆失敗，點按重試。"
+    },
+    {
       "name": "calendar_no_writable_calendar",
       "value": "找不到可寫入的日曆。請先在系統日曆啟用帳戶或本機日曆。"
     },
@@ -490,7 +506,7 @@
     },
     {
       "name": "change_group_color",
-      "value": "改组色"
+      "value": "改組色"
     },
     {
       "name": "cmp_add_one_period",
@@ -766,7 +782,7 @@
     },
     {
       "name": "color_group_auto",
-      "value": "自动（黄金角）"
+      "value": "自動（黃金角）"
     },
     {
       "name": "confirm_delete",
@@ -774,7 +790,7 @@
     },
     {
       "name": "conflict_default_top_title",
-      "value": "选择默认置顶课程"
+      "value": "選擇預設置頂課程"
     },
     {
       "name": "conflict_detail_go_back",
@@ -1278,7 +1294,7 @@
     },
     {
       "name": "export_saved_to",
-      "value": "已儲存到 Download/Sleepy/%1$s"
+      "value": "已儲存：%1$s"
     },
     {
       "name": "export_share_subtitle",
@@ -1458,11 +1474,11 @@
     },
     {
       "name": "group_color_confirm_msg",
-      "value": "组色会影响本课程所有跟随组色的节次。"
+      "value": "組色會影響本課程所有跟隨組色的節次。"
     },
     {
       "name": "group_color_confirm_title",
-      "value": "确认修改组色"
+      "value": "確認修改組色"
     },
     {
       "name": "holiday_add_entry",
@@ -1518,7 +1534,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "未設定的法定假日仍會按法定假日處理；對應只套用於目前課表，補班日以資料為準。對應會影響課程來源及四種提醒途徑（每日摘要、課前提醒、流體雲、自動勿擾）。一般使用者不需要設定，除非學校有特殊安排。"
+      "value": "未設定的法定假日仍會按法定假日處理；對應只套用於目前課表，補班日以資料為準。對應會影響課程來源及四種提醒途徑（每日摘要、課前提醒、實況窗、自動勿擾）。一般使用者不需要設定，除非學校有特殊安排。"
     },
     {
       "name": "holiday_name_label",
@@ -1694,11 +1710,11 @@
     },
     {
       "name": "import_multi_location_warning",
-      "value": "部分课程存在多个上课地点"
+      "value": "部分課程有多個上課地點"
     },
     {
       "name": "import_multi_location_warning_detail",
-      "value": "「%1$s」有 %2$d 个不同上课地点,导入后会作为独立节次展示"
+      "value": "「%1$s」有 %2$d 個不同上課地點，匯入後會作為獨立節次顯示"
     },
     {
       "name": "import_new_table_hint",
@@ -1762,11 +1778,11 @@
     },
     {
       "name": "import_three_layers_dropped",
-      "value": "以下日期存在超过两层的冲突课程，已跳过：%1$s"
+      "value": "以下日期有超過兩層的衝突課程，已略過：%1$s"
     },
     {
       "name": "import_three_layers_kept",
-      "value": "提示：%1$s存在超过两层重叠的课程，已保留（课表暂不支持分栏展示）"
+      "value": "提示：%1$s有超過兩層重疊的課程，已保留（課表暫不支援分欄顯示）"
     },
     {
       "name": "import_warnings_title",
@@ -1818,11 +1834,11 @@
     },
     {
       "name": "irregular_time_format",
-      "value": "非常规开始/结束时间格式应为 HH:mm"
+      "value": "非常規開始/結束時間格式應為 HH:mm"
     },
     {
       "name": "irregular_time_order",
-      "value": "非常规开始时间必须早于结束时间"
+      "value": "非常規開始時間必須早於結束時間"
     },
     {
       "name": "irregular_time_switch",
@@ -1870,11 +1886,11 @@
     },
     {
       "name": "jw_diag_campus_vpn_hint",
-      "value": "该校教务系统仅校内可访问。若在校外，请先连接校园网或 VPN 后再试"
+      "value": "該校教務系統僅校內可存取。若在校外，請先連接校園網路或 VPN 後再試"
     },
     {
       "name": "jw_diag_empty_semester",
-      "value": "%1$s 的页面声明本学期暂无课程。请确认已选对学期，或下学期开学后再导入"
+      "value": "%1$s 的頁面顯示本學期暫無課程。請確認已選對學期，或下學期開學後再匯入"
     },
     {
       "name": "jw_diag_export_btn",
@@ -1890,27 +1906,27 @@
     },
     {
       "name": "jw_diag_export_saved",
-      "value": "排查包已存到 Download/Sleepy/教务日志/%1$s"
+      "value": "排查包已儲存：%1$s"
     },
     {
       "name": "jw_diag_header_no_node",
-      "value": "%1$s 的课表缺少逐节行头。可能原因：①图片课表（请用文件/手动导入）；②组头被合并（如“第一节-第二节”），请反馈开发者"
+      "value": "%1$s 的課表缺少逐節行頭。可能原因：①圖片課表（請用檔案/手動匯入）；②組頭被合併（如「第一節-第二節」），請回報開發者"
     },
     {
       "name": "jw_diag_image_cells",
-      "value": "%1$s 的课表单元格为图片，无法识别。请改用 HTML/CSV 文件导入或手动添加课程"
+      "value": "%1$s 的課表儲存格為圖片，無法識別。請改用 HTML/CSV 檔案匯入或手動新增課程"
     },
     {
       "name": "jw_diag_no_container",
-      "value": "%1$s 的页面未找到课表容器。可能原因：①抓取时机过早课表未加载；②页面为图片课表或跨域 iframe；③教务系统已升级，请反馈开发者"
+      "value": "%1$s 的頁面未找到課表容器。可能原因：①擷取時機過早，課表未載入；②頁面為圖片課表或跨網域 iframe；③教務系統已升級，請回報開發者"
     },
     {
       "name": "jw_diag_qz_vpn_hint",
-      "value": "若强智教务长时间无法加载，多为会话被踢或校外网络限制，请重新登录或换网络"
+      "value": "若強智教務長時間無法載入，多為工作階段被登出或校外網路限制，請重新登入或更換網路"
     },
     {
       "name": "jw_diag_session_expired",
-      "value": "%1$s 的会话已过期或未登录。请重新登录后停留到「个人课表」页再点抓取"
+      "value": "%1$s 的工作階段已過期或未登入。請重新登入後停留在「個人課表」頁再點擷取"
     },
     {
       "name": "jw_diag_success_expand",
@@ -1918,11 +1934,11 @@
     },
     {
       "name": "jw_diag_unknown_empty",
-      "value": "%1$s 解析结果为空，未找到明确原因。请重试或反馈开发者。诊断特征：%2$s"
+      "value": "%1$s 解析結果為空，未找到明確原因。請重試或回報開發者。診斷特徵：%2$s"
     },
     {
       "name": "jw_diag_wrong_protocol",
-      "value": "%1$s 的学校标注协议与实际页面不一致。可能原因：①学校已切换教务系统；②抓取协议选择有误。请反馈开发者"
+      "value": "%1$s 的學校標註協議與實際頁面不一致。可能原因：①學校已切換教務系統；②擷取協議選擇有誤。請回報開發者"
     },
     {
       "name": "jw_edit_url",
@@ -2469,6 +2485,18 @@
       "value": "刪除本次"
     },
     {
+      "name": "occurrence_change_confirm_message",
+      "value": "%1$s\n%2$s → %3$s"
+    },
+    {
+      "name": "occurrence_move_confirm_title",
+      "value": "是否挪動這次課程?"
+    },
+    {
+      "name": "occurrence_span_confirm_title",
+      "value": "是否調整持續節次?"
+    },
+    {
       "name": "occurrence_delete_title",
       "value": "刪除本次課程"
     },
@@ -2735,10 +2763,6 @@
     {
       "name": "pg_about_license_detail",
       "value": "Sleepy 是一款開源的智慧課表應用，原始碼以 GNU General Public License v3.0 授權發布。任何人皆可自由使用、修改與散布本軯件。歡迎透過 GitHub 參與貢獻。"
-    },
-    {
-      "name": "pg_about_update_desc",
-      "value": "檢查 GitHub Releases 是否有新版本，HarmonyOS 版經應用市場更新"
     },
     {
       "name": "pg_adaptive_sub",
@@ -3130,7 +3154,7 @@
     },
     {
       "name": "pg_fluid_sub_hm",
-      "value": "流體雲 / 超級島"
+      "value": "實況窗"
     },
     {
       "name": "pg_follow_current_table",
@@ -3255,6 +3279,110 @@
     {
       "name": "pg_imported_period_table",
       "value": "導入的作息表"
+    },
+    {
+      "name": "import_combo_needs_new_period_table",
+      "value": "組合時段無法綁定現有的共用作息表，請選擇新建作息表"
+    },
+    {
+      "name": "parse_err_empty",
+      "value": "內容為空"
+    },
+    {
+      "name": "parse_err_no_json",
+      "value": "找不到課表資料"
+    },
+    {
+      "name": "parse_err_no_course_list",
+      "value": "課表資料中沒有課程列表"
+    },
+    {
+      "name": "parse_err_no_course",
+      "value": "未能解析任何課程"
+    },
+    {
+      "name": "parse_err_html_no_table",
+      "value": "網頁中找不到表格"
+    },
+    {
+      "name": "parse_err_csv_rows",
+      "value": "CSV 至少需要一列標題和一列資料"
+    },
+    {
+      "name": "parse_err_csv_no_name",
+      "value": "找不到課程名稱欄"
+    },
+    {
+      "name": "parse_err_csv_no_day",
+      "value": "找不到星期欄"
+    },
+    {
+      "name": "parse_err_csv_no_week",
+      "value": "找不到週次欄"
+    },
+    {
+      "name": "parse_err_csv_no_node",
+      "value": "找不到節次欄（需要「节次」，或「开始节数」和「结束节数」）"
+    },
+    {
+      "name": "parse_err_excel_webpage",
+      "value": "這是 Excel 匯出的網頁，無法直接解析。請在 Excel 中另存為 CSV 檔案或一般網頁（不要選「單一檔案網頁」或「網頁-已篩選」格式）後重新匯入"
+    },
+    {
+      "name": "parse_err_excel_webpage_ref",
+      "value": "這是 Excel 匯出的網頁，課表在附屬檔案 %1$s 裡，本應用程式無法讀取。請在 Excel 中另存為 CSV 檔案或一般網頁（不要選「單一檔案網頁」或「網頁-已篩選」格式）後重新匯入"
+    },
+    {
+      "name": "parse_err_all_dropped",
+      "value": "未能解析任何課程（%1$d 行無法辨識）：%2$s"
+    },
+    {
+      "name": "parse_imported_format_table",
+      "value": "匯入的 %1$s 課表"
+    },
+    {
+      "name": "parse_unnamed_course",
+      "value": "未命名"
+    },
+    {
+      "name": "parse_label_nodes_per_day",
+      "value": "每天節數"
+    },
+    {
+      "name": "parse_warn_too_low",
+      "value": "%1$s %2$d 低於下限，已調整為 %3$d"
+    },
+    {
+      "name": "parse_warn_too_high",
+      "value": "%1$s %2$d 超過上限，已調整為 %3$d"
+    },
+    {
+      "name": "parse_warn_start_date",
+      "value": "開始日期「%1$s」無法解析，已改用本週一"
+    },
+    {
+      "name": "parse_warn_checksum",
+      "value": "完整性檢查不符，檔案可能被截斷或修改"
+    },
+    {
+      "name": "parse_warn_checksum_unknown",
+      "value": "未知的檢查演算法 %1$s，已略過檢查"
+    },
+    {
+      "name": "parse_warn_course_count",
+      "value": "檔案註明有 %1$d 行課程，實際讀到 %2$d 行，檔案可能被截斷"
+    },
+    {
+      "name": "parse_warn_second_header",
+      "value": "偵測到第二個表頭，其課程已併入目前課表"
+    },
+    {
+      "name": "parse_warn_nodes_extended",
+      "value": "課程到達第 %1$d 節，超過宣告的每天節數，已自動擴充"
+    },
+    {
+      "name": "parse_warn_period_block",
+      "value": "作息表部分無法解析，已改用課表內的作息"
     },
     {
       "name": "pg_imported_table",
@@ -3741,6 +3869,10 @@
       "value": "學校資訊丟失"
     },
     {
+      "name": "pg_open_settings_failed",
+      "value": "無法開啟系統設定"
+    },
+    {
       "name": "pg_schools_init_failed",
       "value": "初始化失敗，請檢查 schools.json 資源檔案"
     },
@@ -3939,26 +4071,6 @@
     {
       "name": "pg_undo_mode_label",
       "value": "保留方式"
-    },
-    {
-      "name": "pg_update_api_error",
-      "value": "GitHub Releases API 返回 %1$d"
-    },
-    {
-      "name": "pg_update_api_not_text",
-      "value": "GitHub Releases API 返回的不是文字"
-    },
-    {
-      "name": "pg_update_mirror_error",
-      "value": "鏡像 release 頁面返回 %1$d"
-    },
-    {
-      "name": "pg_update_mirror_not_text",
-      "value": "鏡像 release 頁面返回的不是文字"
-    },
-    {
-      "name": "pg_update_no_version",
-      "value": "未解析到版本號"
     },
     {
       "name": "pg_upload_webdav_action",
@@ -4302,7 +4414,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "關閉時所有日期照常發送提醒；開啟後可分別設定日期類型，同時影響每日摘要、課前提醒、流體雲提醒與上課自動勿擾。"
+      "value": "關閉時所有日期照常發送提醒；開啟後可分別設定日期類型，同時影響每日摘要、課前提醒、實況窗提醒與上課自動勿擾。"
     },
     {
       "name": "reminder_date_rules_title",
@@ -4346,7 +4458,7 @@
     },
     {
       "name": "reminder_fluid_gate_message",
-      "value": "以下條件未滿足，直接投放可能看不到流體雲："
+      "value": "以下條件未滿足，直接投放可能看不到實況窗："
     },
     {
       "name": "reminder_fluid_gate_notification",
@@ -4366,11 +4478,11 @@
     },
     {
       "name": "reminder_fluid_note",
-      "value": "點擊通知後可展開課程詳情。具體是否顯示為流體雲/超級島由手機系統、通知權限和廠商服務資格決定。"
+      "value": "點擊通知後可展開課程詳情。具體是否顯示為實況窗由手機系統、通知權限和廠商服務資格決定。"
     },
     {
       "name": "reminder_fluid_test_button",
-      "value": "流體雲測試"
+      "value": "實況窗測試"
     },
     {
       "name": "reminder_fluid_test_course",
@@ -4386,11 +4498,11 @@
     },
     {
       "name": "reminder_fluid_test_start_failed",
-      "value": "流體雲測試啟動失敗，請重試"
+      "value": "實況窗測試啟動失敗，請重試"
     },
     {
       "name": "reminder_fluid_test_started",
-      "value": "流體雲測試已傳送, 查看通知欄頂部卡片"
+      "value": "實況窗測試已傳送，查看通知欄頂部卡片"
     },
     {
       "name": "reminder_fluid_test_status_casting",
@@ -4402,11 +4514,11 @@
     },
     {
       "name": "reminder_fluid_test_stop_failed",
-      "value": "流體雲測試停止失敗，請重試"
+      "value": "實況窗測試停止失敗，請重試"
     },
     {
       "name": "reminder_fluid_title",
-      "value": "流體雲 / 超級島"
+      "value": "實況窗"
     },
     {
       "name": "reminder_master_sub",
@@ -4422,15 +4534,15 @@
     },
     {
       "name": "reminder_mode_banner_sub",
-      "value": "系統通知欄一般橫幅,可手動劃掉;手環/手錶同步不受影響"
+      "value": "系統通知欄一般橫幅，可手動劃掉；手環/手錶同步不受影響"
     },
     {
       "name": "reminder_mode_fluid",
-      "value": "流體雲"
+      "value": "實況窗"
     },
     {
       "name": "reminder_mode_fluid_sub",
-      "value": "在支援的小米 / vivo / 三星 / 魅族手機上顯示即時課程卡片;系統不支援時可能不顯示"
+      "value": "系統支援時以實況窗顯示即時課程卡片；不支援時改用一般通知"
     },
     {
       "name": "reminder_mode_label",
@@ -4499,6 +4611,14 @@
     {
       "name": "reminder_tomorrow_preview",
       "value": "範例：明日 16 號 您有 3 節課 第一節課 高等數學 於 08:00 在 教學樓A101 上課"
+    },
+    {
+      "name": "reminder_schedule_failed",
+      "value": "部分提醒沒有排上，點這裡檢查通知設定。"
+    },
+    {
+      "name": "reminder_permission_denied",
+      "value": "通知權限未開啟，提醒無法彈出。點這裡去開啟。"
     },
     {
       "name": "reminder_tomorrow_time_label",
@@ -5369,6 +5489,10 @@
       "value": "小工具直排標點最佳化（實驗）"
     },
     {
+      "name": "share_link_generate_failed",
+      "value": "產生分享連結失敗，請重試"
+    },
+    {
       "name": "share_sheet_title",
       "value": "分享課表"
     },
@@ -5558,7 +5682,7 @@
     },
     {
       "name": "theme_editor_from_seed_desc",
-      "value": "選一個主色,自動配出全套協調配色"
+      "value": "選一個主色，自動配出全套協調配色"
     },
     {
       "name": "theme_editor_manual",
@@ -5586,7 +5710,7 @@
     },
     {
       "name": "theme_editor_random_desc",
-      "value": "隨機一套配色,不合適再點一次"
+      "value": "隨機一套配色，不合適再點一次"
     },
     {
       "name": "theme_mode_dark",
@@ -5658,7 +5782,7 @@
     },
     {
       "name": "theme_system_desc",
-      "value": "Material You 動態取色（Android 12+）"
+      "value": "使用預設配色，隨深色模式切換"
     },
     {
       "name": "timeslot_row_blank_hint",
@@ -5962,7 +6086,7 @@
     },
     {
       "name": "webdav_privacy_notice",
-      "value": "只有在你點按上傳時才會透過 HTTPS 傳輸。備份檔本身未加密，伺服器管理員可能讀取內容。密碼會在本機使用 Android Keystore 加密保存，不會加入備份檔。"
+      "value": "只有在你點按上傳時才會透過 HTTPS 傳輸。備份檔本身未加密，伺服器管理員可能讀取內容。密碼會在本機使用 系統通用金鑰庫（HUKS） 加密保存，不會加入備份檔。"
     },
     {
       "name": "webdav_remote_empty",
@@ -6058,7 +6182,7 @@
     },
     {
       "name": "widget_add_unsupported_hint",
-      "value": "目前桌面不支援快捷新增,請長按桌面 → 小工具 → 選擇 Sleepy。"
+      "value": "目前桌面不支援快捷新增，請長按桌面 → 小工具 → 選擇 Sleepy。"
     },
     {
       "name": "widget_create_schedule",
@@ -6082,7 +6206,7 @@
     },
     {
       "name": "widget_edit_scroll_subtitle",
-      "value": "預設固定視窗，全部廠商桌面可用；開啟後課程超出時可捲動（實驗）"
+      "value": "預設只顯示放得下的課程；開啟後課程超出時可捲動（實驗）"
     },
     {
       "name": "widget_edit_section_alias",
@@ -6106,7 +6230,7 @@
     },
     {
       "name": "widget_manage_empty_v2",
-      "value": "點右上角 ＋ 新增小工具;若桌面不支援快捷新增,請長按桌面 → 小工具 → 選擇 Sleepy。"
+      "value": "點右上角 ＋ 新增小工具；若桌面不支援快捷新增，請長按桌面 → 小工具 → 選擇 Sleepy。"
     },
     {
       "name": "widget_manage_entry",
@@ -6122,7 +6246,7 @@
     },
     {
       "name": "widget_scroll_dialog_body",
-      "value": "捲動依賴系統小工具服務，部分廠商 ROM（小米、vivo 等）上可能空白、卡頓或無法重新整理；出現異常請關閉本開關回到固定視窗。"
+      "value": "捲動依賴系統小工具服務，個別機型上可能空白、卡頓或無法重新整理；出現異常請關閉本開關。"
     },
     {
       "name": "widget_scroll_dialog_cancel",
@@ -6274,7 +6398,7 @@
     },
     {
       "name": "jw_diag_stage_save_share",
-      "value": "存到下載目錄並開啟分享面板…"
+      "value": "選擇儲存位置，然後開啟分享面板…"
     },
     {
       "name": "course_color",
@@ -6418,7 +6542,7 @@
     },
     {
       "name": "reminder_fluid_status_unknown",
-      "value": "無法直接讀取流體雲 / 超級島的授權狀態。點擊下方按鈕跳轉到通知設定，確認系統權限。"
+      "value": "無法直接讀取實況窗的授權狀態。點擊下方按鈕跳轉到通知設定，確認系統權限。"
     },
     {
       "name": "reminder_fluid_status_notification_required",
@@ -6447,6 +6571,166 @@
     {
       "name": "time_picker_minute_suffix",
       "value": "%1$d 分鐘"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Sleepy 課表"
+    },
+    {
+      "name": "calendar_permission_reason",
+      "value": "用於將你選定的課程寫入系統行事曆，並在你需要時讀取可寫入的行事曆清單。"
+    },
+    {
+      "name": "conflict_week_single",
+      "value": "第%1$s週"
+    },
+    {
+      "name": "conflict_week_multi",
+      "value": "第%1$s週"
+    },
+    {
+      "name": "conflict_week_odd",
+      "value": "單週 第%1$s週"
+    },
+    {
+      "name": "conflict_week_even",
+      "value": "雙週 第%1$s週"
+    },
+    {
+      "name": "holiday_name_new_year",
+      "value": "元旦"
+    },
+    {
+      "name": "holiday_name_spring_festival",
+      "value": "春節"
+    },
+    {
+      "name": "holiday_name_qingming",
+      "value": "清明節"
+    },
+    {
+      "name": "holiday_name_labor_day",
+      "value": "勞動節"
+    },
+    {
+      "name": "holiday_name_dragon_boat",
+      "value": "端午節"
+    },
+    {
+      "name": "holiday_name_mid_autumn",
+      "value": "中秋節"
+    },
+    {
+      "name": "holiday_name_national_day",
+      "value": "國慶節"
+    },
+    {
+      "name": "holiday_name_makeup",
+      "value": "%1$s補班"
+    },
+    {
+      "name": "holiday_name_pair",
+      "value": "%1$s、%2$s"
+    },
+    {
+      "name": "jw_reason_login",
+      "value": "登入已失效，請重新登入後再試"
+    },
+    {
+      "name": "jw_reason_timeout",
+      "value": "讀取逾時，請稍後再試"
+    },
+    {
+      "name": "jw_reason_http",
+      "value": "伺服器拒絕了請求（HTTP %1$s）"
+    },
+    {
+      "name": "jw_reason_changed",
+      "value": "擷取期間頁面或學期已變更，請重新匯入"
+    },
+    {
+      "name": "jw_reason_stopped",
+      "value": "本次擷取已結束，請重新載入頁面後再匯入"
+    },
+    {
+      "name": "jw_reason_single_page",
+      "value": "請只開啟一個需要匯入的課表頁面"
+    },
+    {
+      "name": "jw_reason_empty",
+      "value": "所選學期沒有課程，請確認學期後再試"
+    },
+    {
+      "name": "jw_reason_open_page",
+      "value": "請先登入教務並開啟課表頁，等課表顯示後再匯入"
+    },
+    {
+      "name": "jw_reason_first_week",
+      "value": "請核對第一週的日期，它必須涵蓋全部已擷取課程"
+    },
+    {
+      "name": "jw_reason_semester",
+      "value": "請在課表頁明確選擇一個學期後再匯入"
+    },
+    {
+      "name": "jw_reason_bad_data",
+      "value": "教務傳回的課表資料不完整或格式異常，請重新整理頁面後再試"
+    },
+    {
+      "name": "jw_reason_too_large",
+      "value": "課表資料過多，無法完整匯入"
+    },
+    {
+      "name": "jw_reason_unsupported",
+      "value": "暫不支援這種教務系統（%1$s）"
+    },
+    {
+      "name": "jw_reason_share_code",
+      "value": "無法讀取 WakeUP 分享內容，請重新取得分享碼"
+    },
+    {
+      "name": "jw_reason_other",
+      "value": "課表讀取失敗：%1$s"
+    },
+    {
+      "name": "jw_reason_course_slot",
+      "value": "課程的星期、節次或週次無效：%1$s"
+    },
+    {
+      "name": "jw_reason_course_time",
+      "value": "課程起訖時間無效：%1$s"
+    },
+    {
+      "name": "jw_reason_input_invalid",
+      "value": "輸入內容無效，請檢查後再試"
+    },
+    {
+      "name": "jw_reason_input_choose",
+      "value": "請選擇有效選項"
+    },
+    {
+      "name": "jw_reason_input_check",
+      "value": "暫時無法驗證輸入，請再試一次"
+    },
+    {
+      "name": "jw_dump_no_record",
+      "value": "沒有擷取記錄"
+    },
+    {
+      "name": "jw_dump_no_school",
+      "value": "未選擇學校"
+    },
+    {
+      "name": "jw_dump_save_failed",
+      "value": "儲存失敗"
+    },
+    {
+      "name": "jw_combo_invalid",
+      "value": "組合作息無效：%1$s"
+    },
+    {
+      "name": "jw_combo_reimport",
+      "value": "請重新匯入"
     }
   ]
 }

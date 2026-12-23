@@ -46,16 +46,31 @@ import { CF_NEW_FETCH_JS } from '../../jw/JwCfNewFetchJs';
 import { FETCH_JS as AHU_FETCH_JS } from '../../jw/JwAhuCapture';
 import { eams5PathPrefixFor, EAMS5_PREFIX_PLACEHOLDER } from '../../jw/Eams5PathPrefix';
 import { CAPTURE_FRAMES_JS } from '../../jw/JwFrameCaptureJs';
-import { FrameCaptureStatus, FrameCaptureResult, FrameSnapshotList, FrameTraversalTree, RenderReadinessChecker, Readiness } from '../../jw/JwWebViewFrameCapture';
+import { FrameCaptureStatus, NO_FRAME_HINT, WRONG_PAGE_HINT, FrameCaptureResult, FrameSnapshotList, FrameTraversalTree, RenderReadinessChecker, Readiness } from '../../jw/JwWebViewFrameCapture';
 import { LIVE_HTML_JS, JwThuSemesterCapture } from '../../jw/JwThuSemesterCapture';
 import { DIAGNOSTIC_NETWORK_INSTALL_JS } from '../../jw/JwDiagnosticJs';
 import { JwThuCapturePayload } from '../../jw/JwThuparser';
+import { jwErrorText } from '../../jw/JwErrorText';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../../components/DockThemeSelector';
 import { withAlpha } from '../../utils/HolidayGrey';
 
 // Android JwWebViewLoginScreen.kt:93/96 — sg_asset 专用超时: 拾光适配脚本逐周
 // 请求可达 60s+, 20s 闸会误杀慢部署; 普通抓取保持 20s。
 const FETCH_TIMEOUT_MS: number = 20000;
+
+/** Android JSONTokener 等价: 字符串结果带外层引号时解开一层, 其余原样返回。 */
+export function unwrapJsString(raw: string): string {
+  if (raw === null || raw === undefined || raw.length < 2 || raw.charAt(0) !== '"'
+    || raw.charAt(raw.length - 1) !== '"') {
+    return raw;
+  }
+  try {
+    const decoded: Object = JSON.parse(raw) as Object;
+    return typeof decoded === 'string' ? decoded as string : raw;
+  } catch (e) {
+    return raw;
+  }
+}
 
 /**
  * Android ConsoleMessage.MessageLevel.name (TIP/LOG/DEBUG/INFO/WARNING/ERROR) 对位。
@@ -220,6 +235,8 @@ export struct JwWebViewLoginScreen {
   onBack: () => void = () => {};
   /** 抓取/页面错误上抛父页面 — 父页面统一弹窗 (确定 + 导出排查全量包); summary 为抓取失败时的摘要, 否则 null */
   onCaptureFailed: (message: string, summary: JwCaptureDiagnosticSummary | null) => void = () => {};
+  /** 系统返回键只送达 @Entry 页面, 由父页面回调本组件逐层处理。 */
+  registerBackHandler: (handler: () => boolean) => void = () => {};
   registerDiagnosticCollector: (collector: JwDiagnosticCollector) => void = () => {};
   onDiagnosticResult: (result: FrameCaptureResult) => void = () => {};
   /** Android onWebViewReady/onWebViewDisposed — 父页 dump 会话生命周期 */
@@ -236,11 +253,9 @@ export struct JwWebViewLoginScreen {
   private toolbarDragBase: number = 0;
   private captureDragBase: number = 0;
   @State webError: string = '';
-  private captureDragActive: boolean = false;
   @State private editingUrl: boolean = false;
   @State private toolbarCollapsed: boolean = true;
   @State private desktopUa: boolean = false;
-  @State private webKey: number = 0;
   /** Android wv.url 等价 — onPageBegin 持续跟踪, 路由链用 (AHU/zf_new 判定)。 */
   @State currentUrl: string = '';
   /** Android JwDiagnosticSession 对应的会话级证据; 导出后在页面上方父级打包。 */
@@ -254,6 +269,12 @@ export struct JwWebViewLoginScreen {
   /** THU 学期实况采集令牌 — deliverPageCapture 并发令牌闸 (Android thuCaptureToken)。 */
   private thuCaptureToken: number = 0;
   private isEmulator: boolean = false;
+  /** 系统默认浏览器标识, 切回手机版时还原。 */
+  private defaultUserAgent: string = '';
+  /** 页面抓取代次: 重新抓取、取消或离开页面后, 旧的延时重试结果作废。 */
+  private captureSeq: number = 0;
+  /** 正在显示的适配器询问编号, 只有换了一次询问才重置输入框。 */
+  private sgInputRequestId: number = -1;
   private webController: webview.WebviewController = new webview.WebviewController();
   // ── sg_asset 分支状态(Android JwWebViewLoginScreen.kt:167-178 字段映射)──
   @State private sgChooserVisible: boolean = false;
@@ -283,6 +304,7 @@ export struct JwWebViewLoginScreen {
     this.isEmulator = deviceInfo.productModel === 'emulator';
     this.resetDiagnosticSession();
     this.registerDiagnosticCollector(this);
+    this.registerBackHandler((): boolean => this.handleBack());
     // Android onWebViewReady(wv): 父页登记 dump 会话并清旧快照
     this.onWebViewReady();
     this.currentUrl = this.school.url;
@@ -295,7 +317,42 @@ export struct JwWebViewLoginScreen {
     } catch (e) {
       this.sgAdapters = [];
     }
-    // 注册 JS 桥回调 — 必须在 Web 加载前注册
+    // Android JwWebViewLoginScreen.kt:877 — 交互状态机 + 预算联动。
+    this.sgInteraction = new JwSgAssetInteraction(
+      (js: string): void => {
+        try {
+          this.webController.runJavaScript(js);
+        } catch (e) {
+          console.error('[JwWebView] sg reply runJavaScript failed: ' + e);
+        }
+      },
+      (waiting: boolean): void => {
+        this.setBudgetWaiting(waiting);
+      },
+      (): void => {
+        this.cancelCapture();
+      });
+    this.sgInteraction.onSnapshot = (snapshot: SgDialogSnapshot | null): void => {
+      this.sgDialog = snapshot;
+      if (snapshot === null) {
+        this.sgInputRequestId = -1;
+      } else if (snapshot.requestId !== this.sgInputRequestId) {
+        // 提交中、校验失败也会推送快照, 此时必须保留用户已输入的内容。
+        this.sgInputRequestId = snapshot.requestId;
+        this.sgInputText = snapshot.defaultText;
+      }
+    };
+    // Android JwWebViewLoginScreen.kt:884-886 — 多适配器进页即弹选择。
+    if (this.isSg() && this.sgAdapters.length > 0) {
+      this.sgChooserVisible = true;
+    }
+  }
+
+  /**
+   * 控制器与 Web 组件绑定后的初始化。registerJavaScriptProxy、setCustomUserAgent 在绑定前调用
+   * 会抛 17100001, 只有放在 onControllerAttached 里 (首个页面加载之前) 才能生效。
+   */
+  private onWebAttached(): void {
     // SDK 验证: registerJavaScriptProxy(object, name, methodList, asyncMethodList?, permission?)
     try {
       this.webController.registerJavaScriptProxy({
@@ -334,31 +391,16 @@ export struct JwWebViewLoginScreen {
     } catch (e) {
       console.error('[JwWebView] registerJavaScriptProxy failed: ' + e);
     }
-    // Android JwWebViewLoginScreen.kt:877 — 交互状态机 + 预算联动。
-    this.sgInteraction = new JwSgAssetInteraction(
-      (js: string): void => {
-        try {
-          this.webController.runJavaScript(js);
-        } catch (e) {
-          console.error('[JwWebView] sg reply runJavaScript failed: ' + e);
-        }
-      },
-      (waiting: boolean): void => {
-        this.setBudgetWaiting(waiting);
-      },
-      (): void => {
-        this.cancelCapture();
-      });
-    this.sgInteraction.onSnapshot = (snapshot: SgDialogSnapshot | null): void => {
-      this.sgDialog = snapshot;
-      if (snapshot !== null) {
-        this.sgInputText = snapshot.defaultText;
+    try {
+      this.defaultUserAgent = this.webController.getUserAgent();
+      if (this.desktopUa) {
+        this.webController.setCustomUserAgent(DESKTOP_USER_AGENT);
       }
-    };
-    // Android JwWebViewLoginScreen.kt:884-886 — 多适配器进页即弹选择。
-    if (this.isSg() && this.sgAdapters.length > 0) {
-      this.sgChooserVisible = true;
+    } catch (e) {
+      console.error('[JwWebView] user agent setup failed: ' + e);
     }
+    // Android enabled = webViewRef != null: 组件就绪即可改地址、刷新、切换标识, 不等页面加载完。
+    this.isWebReady = true;
   }
 
   /** Android captureNavigationHint: 仅 THU 与新青果显示专用动线。 */
@@ -385,6 +427,7 @@ export struct JwWebViewLoginScreen {
       this.webController.stop();
       this.webController.deleteJavaScriptRegister('__sleepyBridge');
       this.webController.deleteJavaScriptRegister('__sleepyDiagBridge');
+      this.webController.deleteJavaScriptRegister('__sleepyNetworkBridge');
       this.webController.removeCache(false);
     } catch (e) {
       console.error('[JwWebView] cleanup failed: ' + e);
@@ -421,8 +464,9 @@ export struct JwWebViewLoginScreen {
   private onBudgetTimeout(): void {
     const timeoutMessage: string = getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_timeout'));
     this.cancelCapture();
-    this.onCaptureError(new FrameCaptureResult(null, '', [], FrameCaptureStatus.CONTAINER_EMPTY_AFTER_DELAY,
-      0, [], 0, 0, [], timeoutMessage, []), timeoutMessage);
+    const result: FrameCaptureResult = new FrameCaptureResult(null, '', [],
+      FrameCaptureStatus.CONTAINER_EMPTY_AFTER_DELAY, 0, [], 0, 0, [], timeoutMessage, []);
+    this.onCaptureFailed(timeoutMessage, this.captureDiagnosticSummary(result, timeoutMessage));
   }
 
   /** 结果到达/取消时核销预算; captureId 不匹配 = 上一代迟到结果, 丢弃。 */
@@ -478,6 +522,8 @@ export struct JwWebViewLoginScreen {
   cancelCapture(dismissAdapter: boolean = true): void {
     this.cancelBudget();
     if (dismissAdapter) {
+      this.captureSeq += 1;
+      this.thuCaptureToken += 1;
       this.sgChooserVisible = false;
     }
     if (this.sgInteraction !== null) {
@@ -529,26 +575,48 @@ export struct JwWebViewLoginScreen {
     }
   }
 
-  /** Android BackHandler 等价 — 有 Web 历史先回退，否则退出登录页。 */
-  private navigateBackOrExit(): void {
+  /**
+   * Android BackHandler 等价: 先关弹窗与地址编辑, 再回退网页历史。
+   * 返回 false 表示本页没有可回退的内容, 由父页面回到选校。
+   */
+  handleBack(): boolean {
+    if (this.sgDialog !== null) {
+      if (this.sgInteraction !== null) {
+        this.sgInteraction.cancelFromDialog();
+      }
+      return true;
+    }
+    if (this.sgChooserVisible) {
+      this.sgChooserVisible = false;
+      return true;
+    }
+    if (this.editingUrl) {
+      this.editingUrl = false;
+      return true;
+    }
     this.cancelCapture();
     try {
       if (this.webController.accessBackward()) {
         this.webController.backward();
-        return;
+        return true;
       }
     } catch (e) {
       console.error('[JwWebView] backward failed: ' + e);
     }
-    this.onBack();
+    return false;
   }
 
-  /** Android UA toggle — UA 只在 Web 创建期生效，切换时重建 ArkWeb。 */
+  /** Android UA toggle — 换标识后重新加载当前地址 (仅刷新时新标识不保证生效)。 */
   private toggleDesktopUa(): void {
     this.cancelCapture();
-    this.desktopUa = !this.desktopUa;
-    this.webSourceUrl = this.currentUrl.length > 0 ? this.currentUrl : this.school.url;
-    this.webKey += 1;
+    const next: boolean = !this.desktopUa;
+    try {
+      this.webController.setCustomUserAgent(next ? DESKTOP_USER_AGENT : this.defaultUserAgent);
+      this.desktopUa = next;
+      this.webController.loadUrl(this.currentUrl.length > 0 ? this.currentUrl : this.school.url);
+    } catch (e) {
+      console.error('[JwWebView] toggle user agent failed: ' + e);
+    }
   }
 
   /** Android chooseSgAdapter: 弹适配器选择; 确认后换登录 URL。 */
@@ -826,7 +894,7 @@ export struct JwWebViewLoginScreen {
       const err = (obj['err'] as string) || "";
       this.cancelCapture();
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_failed').id,
-        err !== '' ? err : getContext(this).resourceManager.getStringSync($r('app.string.jw_page_not_loaded'))) });
+        err !== '' ? jwErrorText(err) : getContext(this).resourceManager.getStringSync($r('app.string.jw_page_not_loaded'))) });
     }
   }
 
@@ -951,12 +1019,16 @@ export struct JwWebViewLoginScreen {
     }
     
     // T7: DFS frame 抓取 + ready 重试, 决策在解析层 (Android capture bar JwWebViewLoginScreen.kt:807-829 同构)
-    this.captureWithRetry(0, schoolType, (r: FrameCaptureResult) => {
+    this.captureSeq += 1;
+    this.captureWithRetry(0, schoolType, this.captureSeq, (r: FrameCaptureResult) => {
       console.log('[JwWebView] captured frame=' + (r.selectedFramePath === null ? 'null' : r.selectedFramePath.join('/'))
         + ' anchors=' + r.matchedAnchors.join(',') + ' status=' + r.status);
       // #18: UCAS 入口是 SEP 门户, 学生登录后常停在 SEP 应用列表页点导入
       // (还没跳到 xkgo 课表页) → hint 换成精确动线指引, WRONG_PAGE 且 hint 非空时优先展示
       let hint: string = r.diagnosticHint;
+      if (hint === WRONG_PAGE_HINT || hint === NO_FRAME_HINT) {
+        hint = jwErrorText(hint);
+      }
       if (r.status === FrameCaptureStatus.WRONG_PAGE && this.school.type === JwProtocol.TYPE_THU) {
         hint = getContext(this).resourceManager.getStringSync($r('app.string.jw_err_thu_course_page'));
       } else if (r.status === FrameCaptureStatus.WRONG_PAGE && this.school.type === JwProtocol.TYPE_UCAS
@@ -1001,7 +1073,7 @@ export struct JwWebViewLoginScreen {
 
   /**
    * 单次抓取: runJavaScript(CAPTURE_FRAMES_JS) → FrameSnapshotList.fromJson → selectBestFrame。
-   * harmony runJavaScript 直接回传脚本结果字符串(SDK 已解引号), 无需 Android JSONTokener 解引号层。
+   * 脚本返回 JSON 文本; 若运行时把字符串结果再包一层引号转义, 由 unwrapJsString 还原。
    * THU: LIVE_HTML_JS 替换模板中的 outerHTML 读取 (Android captureOnce 同款字面替换)。
    */
   private captureOnce(declaredType: string | null, onResult: (r: FrameCaptureResult) => void): void {
@@ -1014,11 +1086,12 @@ export struct JwWebViewLoginScreen {
         .then((raw: string) => {
           if (!raw || raw.length === 0 || raw === 'null') {
             onResult(new FrameCaptureResult(null, '', [], FrameCaptureStatus.WRONG_PAGE,
-              0, [], 0, 0, [], 'WebView 未返回响应', []));
+              0, [], 0, 0, [], 
+              getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_failed_no_response')), []));
             return;
           }
           try {
-            const list: FrameSnapshotList = FrameSnapshotList.fromJson(raw);
+            const list: FrameSnapshotList = FrameSnapshotList.fromJson(unwrapJsString(raw));
             onResult(FrameTraversalTree.selectBestFrame(list, 8, declaredType));
           } catch (parseErr) {
             console.error('[JwWebView] parse frame snapshot failed: ' + parseErr);
@@ -1039,8 +1112,12 @@ export struct JwWebViewLoginScreen {
   }
 
   /** 带重试的抓取: 空壳 iframe / 延迟渲染容器按 1500ms 间隔重试, 至多 3 次。 */
-  private captureWithRetry(retryCount: number, declaredType: string | null, onResult: (r: FrameCaptureResult) => void): void {
+  private captureWithRetry(retryCount: number, declaredType: string | null, seq: number,
+    onResult: (r: FrameCaptureResult) => void): void {
     this.captureOnce(declaredType, (first: FrameCaptureResult) => {
+      if (seq !== this.captureSeq) {
+        return;
+      }
       const readiness: Readiness = RenderReadinessChecker.checkResult(first, retryCount);
       if (readiness === Readiness.READY) {
         onResult(first);
@@ -1049,7 +1126,10 @@ export struct JwWebViewLoginScreen {
       if (readiness === Readiness.DELAY) {
         console.log('[JwWebView] frame not ready, retry #' + (retryCount + 1) + ' after 1500ms');
         setTimeout(() => {
-          this.captureWithRetry(retryCount + 1, declaredType, onResult);
+          if (seq !== this.captureSeq) {
+            return;
+          }
+          this.captureWithRetry(retryCount + 1, declaredType, seq, onResult);
         }, 1500);
         return;
       }
@@ -1089,7 +1169,7 @@ export struct JwWebViewLoginScreen {
     const token: number = this.thuCaptureToken;
     const fail = (message: string): void => {
       this.onCaptureError(new FrameCaptureResult(null, '', [], FrameCaptureStatus.UNKNOWN,
-        0, [], 0, 0, [], message, []), message);
+        0, [], 0, 0, [], message, []), jwErrorText(message));
     };
     JwThuSemesterCapture.capture(html).then((payload: string) => {
       if (token !== this.thuCaptureToken) {
@@ -1262,7 +1342,7 @@ export struct JwWebViewLoginScreen {
   evaluateJsForDiagnostics(js: string): Promise<string | null> {
     try {
       return this.webController.runJavaScript(js).then((result: string): string | null => {
-        return result;
+        return unwrapJsString(result);
       }).catch((error: Error): string | null => {
         console.error('[JwWebView] diagnostic JS failed: ' + error.message);
         return null;
@@ -1344,7 +1424,6 @@ export struct JwWebViewLoginScreen {
       Stack() {
         // sg_asset 进页用适配器 importUrl(Android JwWebViewLoginScreen.kt:866-870):
         // 未选适配器先落 about:blank, 选择确认后 loadUrl(importUrl)。
-        if (this.webKey >= 0) {
           Web({
             src: this.isSg() && this.sgAdapters.length > 0
               ? (this.sgAdapterChoice !== null
@@ -1360,6 +1439,9 @@ export struct JwWebViewLoginScreen {
             .mixedMode(MixedMode.All)
             .zoomAccess(true)
             .overviewModeAccess(true)
+            .onControllerAttached((): void => {
+              this.onWebAttached();
+            })
           // SDK 验证: onPageBegin(callback: Callback<OnPageBeginEvent>), event.url: string
           .onPageBegin((event) => {
             if (event && !this.editingUrl && event.url.length > 0) {
@@ -1400,7 +1482,6 @@ export struct JwWebViewLoginScreen {
                 console.error('[JwWebView] desktop viewport failed: ' + e);
               }
             }
-            this.isWebReady = true;
           })
           // SDK 验证: onProgressChange(callback: Callback<OnProgressChangeEvent>), event.newProgress: number
           .onProgressChange((event) => {
@@ -1464,10 +1545,10 @@ export struct JwWebViewLoginScreen {
                 }
               }
             })
-            .userAgent(this.desktopUa ? DESKTOP_USER_AGENT : 'Mozilla/5.0 (Phone) OpenHarmony')
+            // Android javaScriptCanOpenWindowsAutomatically = true
+            .allowWindowOpenMethod(true)
             .attributeModifier(new SslProceedWebModifier(this.isEmulator))
-            .key('jw_web_' + String(this.webKey))
-        }
+            .key('jw_web')
 
         // ── Progress Bar ───────────────────────────
         if (this.progress > 0 && this.progress < 100) {
@@ -1515,7 +1596,7 @@ export struct JwWebViewLoginScreen {
               return;
             }
             this.cancelCapture();
-            this.navigateBackOrExit();
+            this.onBack();
           })
 
           Column() {
@@ -1524,7 +1605,7 @@ export struct JwWebViewLoginScreen {
                 .width('100%')
                 .backgroundColor(SleepyThemeContext.colors.surfaceContainerHighest)
                 .borderRadius(SleepyShapes.medium)
-                .height(56)
+                .height(44)
                 .enterKeyType(EnterKeyType.Go)
                 .onChange((value: string) => {
                   this.urlDraft = value;
@@ -1546,7 +1627,8 @@ export struct JwWebViewLoginScreen {
           .margin({ left: 8, right: 8 })
           .padding(this.toolbarCollapsed && !this.editingUrl
             ? { left: 12, right: 12, top: 8, bottom: 8 }
-            : { left: 14, right: 14, top: 11, bottom: 11 })
+            : (this.editingUrl ? { left: 0, right: 0, top: 0, bottom: 0 }
+              : { left: 14, right: 14, top: 11, bottom: 11 }))
           .constraintSize({ minHeight: this.toolbarCollapsed && !this.editingUrl ? 40 : 44 })
           .borderRadius(24)
           .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
@@ -1654,6 +1736,7 @@ export struct JwWebViewLoginScreen {
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 8 })
+      .position({ top: 0, left: 0 })
       .translate({ x: 0, y: this.toolbarDy })
       .onAreaChange((oldArea: Area, newArea: Area): void => {
         this.toolbarHeight = newArea.height as number;
@@ -1745,25 +1828,22 @@ export struct JwWebViewLoginScreen {
       }
       .width('100%')
       .padding({ left: 16, right: 16, bottom: 8 })
-      .align(Alignment.Bottom)
+      .position({ bottom: 0, left: 0 })
       .translate({ x: 0, y: this.captureDy })
       .onAreaChange((oldArea: Area, newArea: Area): void => {
         this.captureHeight = newArea.height as number;
       })
-      .gesture(LongPressGesture({ repeat: false })
-        .onAction(() => {
-          this.captureDragActive = true;
-        }))
-      .gesture(PanGesture({ direction: PanDirection.Vertical })
-        .onActionStart((): void => {
-          this.captureDragBase = this.captureDy;
-          this.captureDragActive = false;
-        })
-        .onActionUpdate((event: GestureEvent): void => {
-          if (!this.captureDragActive) { return; }
-          this.captureDy = this.clampDy(this.captureDragBase + event.offsetY,
-            -(this.screenHeight - this.captureHeight), 0);
-        }))
+      // 长按后才进入拖动 (Android awaitLongPress 后跟手), 用顺序手势组把两段串起来。
+      .gesture(GestureGroup(GestureMode.Sequence,
+        LongPressGesture({ repeat: false }),
+        PanGesture({ direction: PanDirection.Vertical })
+          .onActionStart((): void => {
+            this.captureDragBase = this.captureDy;
+          })
+          .onActionUpdate((event: GestureEvent): void => {
+            this.captureDy = this.clampDy(this.captureDragBase + event.offsetY,
+              -(this.screenHeight - this.captureHeight), 0);
+          })))
 
       // ── sg_asset 适配器选择覆盖层(Android showJwSgAdapterChooser 等价)──
       if (this.sgChooserVisible) {
@@ -1791,17 +1871,20 @@ export struct JwWebViewLoginScreen {
           ForEach(this.sgAdapters, (entry: SchoolEntry, index: number) => {
             ListItem() {
               Row() {
-                Text(entry.adapterName)
-                  .fontSize(SleepyTypography.bodyMedium.fontSize)
-                  .fontColor(SleepyThemeContext.colors.onSurface)
-                  .layoutWeight(1)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(entry.importUrl)
-                  .fontSize(SleepyTypography.labelSmall.fontSize)
-                  .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Column() {
+                  Text(entry.adapterName)
+                    .fontSize(SleepyTypography.bodyMedium.fontSize)
+                    .fontColor(SleepyThemeContext.colors.onSurface)
+                    .maxLines(2)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text(entry.importUrl)
+                    .fontSize(SleepyTypography.labelSmall.fontSize)
+                    .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+                .layoutWeight(1)
+                .alignItems(HorizontalAlign.Start)
                 Radio({ value: String(index), group: 'sgAdapterChooser' })
                   .checked(this.sgChooserIndex === index)
                   .onChange((isChecked: boolean) => {
@@ -1819,7 +1902,6 @@ export struct JwWebViewLoginScreen {
           }, (entry: SchoolEntry) => entry.adapterId + entry.importUrl)
         }
         .width('100%')
-        .height('100%')
         .constraintSize({ maxHeight: 300 })
         .scrollBar(BarState.Auto)
 
@@ -1827,6 +1909,7 @@ export struct JwWebViewLoginScreen {
           Text($r('app.string.cancel'))
             .fontSize(SleepyTypography.bodyMedium.fontSize)
             .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
+            .padding({ left: 12, right: 12, top: 12, bottom: 12 })
             .onClick(() => {
               this.sgChooserVisible = false;
             })
@@ -1835,7 +1918,8 @@ export struct JwWebViewLoginScreen {
             .fontWeight(FontWeight.Bold)
             .fontColor(this.sgChooserIndex >= 0
               ? SleepyThemeContext.colors.primary : SleepyThemeContext.colors.onSurfaceVariant)
-            .margin({ left: 24 })
+            .padding({ left: 12, right: 12, top: 12, bottom: 12 })
+            .margin({ left: 8 })
             .onClick(() => {
               if (this.sgChooserIndex >= 0 && this.sgChooserIndex < this.sgAdapters.length) {
                 this.onAdapterChosen(this.sgAdapters[this.sgChooserIndex]);
@@ -1850,6 +1934,8 @@ export struct JwWebViewLoginScreen {
       .borderRadius(16)
       .backgroundColor(SleepyThemeContext.colors.surfaceContainerHigh)
       .width('86%')
+      // 卡片自己接住点击, 不让空白处的点击落到遮罩把选择框关掉。
+      .onClick((): void => {})
     }
     .width('100%')
     .height('100%')
@@ -1872,10 +1958,15 @@ export struct JwWebViewLoginScreen {
           .fontWeight(FontWeight.Bold)
           .fontColor(SleepyThemeContext.colors.onSurface)
         if (this.sgDialog !== null && this.sgDialog.kind === 'alert') {
-          Text(this.sgDialog.content)
-            .fontSize(SleepyTypography.bodyMedium.fontSize)
-            .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
-            .margin({ top: 8 })
+          Scroll() {
+            Text(this.sgDialog.content)
+              .fontSize(SleepyTypography.bodyMedium.fontSize)
+              .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
+              .width('100%')
+          }
+          .align(Alignment.TopStart)
+          .constraintSize({ maxHeight: 300 })
+          .margin({ top: 8 })
         }
         if (this.sgDialog !== null && this.sgDialog.kind === 'prompt') {
           Text(this.sgDialog.tip)
@@ -1935,6 +2026,7 @@ export struct JwWebViewLoginScreen {
           Text($r('app.string.cancel'))
             .fontSize(SleepyTypography.bodyMedium.fontSize)
             .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
+            .padding({ left: 12, right: 12, top: 12, bottom: 12 })
             .onClick(() => {
               if (this.sgInteraction !== null) {
                 this.sgInteraction.cancelFromDialog();
@@ -1947,7 +2039,8 @@ export struct JwWebViewLoginScreen {
             .fontColor(this.sgDialog !== null && !this.sgDialog.submitting
               && (this.sgDialog.kind !== SG_KIND_SELECTION || this.sgDialog.selectedIndex >= 0)
               ? SleepyThemeContext.colors.primary : SleepyThemeContext.colors.onSurfaceVariant)
-            .margin({ left: 24 })
+            .padding({ left: 12, right: 12, top: 12, bottom: 12 })
+            .margin({ left: 8 })
             .onClick(() => {
               this.submitSgDialog();
             })
@@ -1983,6 +2076,10 @@ export struct JwWebViewLoginScreen {
     }
     if (dialog.kind === SG_KIND_PROMPT) {
       interaction.submit(this.sgInputText);
+      return;
+    }
+    if (dialog.kind === SG_KIND_SELECTION) {
+      interaction.submit(dialog.selectedIndex);
       return;
     }
     interaction.submit(true);

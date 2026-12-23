@@ -20,7 +20,7 @@ const require = createRequire(new URL('../../package.json', import.meta.url));
 const ts = require('typescript');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const ANDROID = '/Users/lingion_k/sleepy';
-const revision = execFileSync('git', ['-C', ANDROID, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
+const revision = process.env.SLEEPY_ANDROID_REVISION || execFileSync('git', ['-C', ANDROID, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const kt = (p) => execFileSync('git', ['-C', ANDROID, 'show', `${revision}:${p}`], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 
 const activity = kt('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportActivity.kt');
@@ -294,7 +294,7 @@ test('RD11 报告弹窗: 标题/hint/三键/展开切换/报告正文 surfaceVar
   const close = page.match(/private closeReportDialog\(\): void \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(close, /this\.reportDialogSchool = null/);
   assert.match(close, /this\.completeImport\(\)/);
-  assert.match(close, /router\.back\(\)/);
+  assert.match(close, /this\.scheduleLeave\(\)/);
   // 报告正文 = JwImportReport.build(school, parsedCourses.length, versionName, versionCode, date)
   assert.match(page, /JwImportReport\.build\(school, this\.parsedCourses\.length,/);
   assert.match(page, /getVersionName\(\), getVersionCode\(\), fullDate\(new Date\(\)\)/);
@@ -332,7 +332,7 @@ test('RD13 错误弹窗: 双键(确定只关弹窗/导出) + 同弹窗进度卡;
   // 确定只关弹窗 (kt #27), 导出走 exportDiagnosticDump(parsedSchool ?: selectedSchool)
   const at = page.indexOf('if (this.errorMsg) {');
   const block = page.slice(at, page.indexOf('// ── 状态提示条', at));
-  assert.match(block, /onConfirm: \(\): void => \{ this\.errorMsg = ''; \}/);
+  assert.match(block, /onConfirm: \(\): void => \{ this\.dismissError\(\); \}/);
   assert.match(block, /this\.exportDiagnosticDump\(this\.parsedSchool \?\? this\.selectedSchool\)/);
   assert.doesNotMatch(block, /router\.back/);
 });
@@ -340,7 +340,7 @@ test('RD13 错误弹窗: 双键(确定只关弹窗/导出) + 同弹窗进度卡;
 test('RD14 dump 管线: 防重入/无记录报错/宣布-再执行/九段顺序/30s+16s 超时/快照单段', () => {
   const fn = page.match(/private exportDiagnosticDump\(school: JwSchoolInfo \| null\): void \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(fn, /if \(this\.dumpProgress !== null\) \{ return; \}/);
-  assert.match(fn, /jw_diag_export_failed'\)\.id, '无抓取记录'/);
+  assert.match(fn, /jw_diag_export_failed'\)\.id,\s*getContext\(this\)\.resourceManager\.getStringSync\(\$r\('app\.string\.jw_dump_no_record'\)\)/);
   const run = page.match(/private async runDiagnosticDump[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(run.length > 0);
   // 快照单段分支先行 — live 段序只在 live 管线内断言
@@ -400,7 +400,7 @@ test('RD16 ImportSheet 顶层错误弹窗: 状态驱动双分支壳单键; promp
   assert.ok(dlg.length > 0);
   assert.match(dlg, /dialogShellMaxWidth\(true\)/);
   assert.match(dlg, /dialogShellScrim\(this\.glass\(\), this\.isDark\)/);
-  assert.match(dlg, /constraintSize\(\{ maxHeight: 320 \}\)/);
+  assert.match(dlg, /constraintSize\(\{ maxHeight: this\.scrollMax\(320, 200\) \}\)/);
   assert.match(dlg, /ImportGlassAction\(\{/);
   assert.match(dlg, /this\.str\('jw_err_dismiss'\)/);
   // kt:1641 — 导出钮 enabled = !isApplying

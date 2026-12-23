@@ -629,7 +629,7 @@ export class JwCaptureDump {
       + ' manufacturer=' + deviceInfo.brand);
     env.push('appPackage=com.lingion.sleepy');
     env.push('webviewPackage=(none) webviewVersion=(none)');
-    writeText('env/device.txt', env.join('\n') + '\n', '设备/Android SDK/WebView 实现版本');
+    writeText('env/device.txt', env.join('\n') + '\n', '设备、系统与网页组件版本');
 
     // 6-logs/collect-log.txt (kt buildCollectLog)
     const collect: string[] = [];

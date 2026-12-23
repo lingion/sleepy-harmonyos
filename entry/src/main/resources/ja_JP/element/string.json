@@ -77,6 +77,14 @@
       "value": "sleepy.qdp.qzz.io/privacy"
     },
     {
+      "name": "open_link_failed",
+      "value": "このリンクを開けるアプリがありません"
+    },
+    {
+      "name": "about_qq_copy_failed",
+      "value": "グループ番号をコピーできませんでした: %1$s"
+    },
+    {
       "name": "about_qq_copied",
       "value": "グループ番号をコピーしました。QQ で参加してください"
     },
@@ -118,7 +126,7 @@
     },
     {
       "name": "about_update_available",
-      "value": "新バージョン %1$s があります — タップで表示"
+      "value": "新バージョン %1$s があります — タップで更新"
     },
     {
       "name": "about_update_check",
@@ -126,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "起動時に GitHub Releases を確認し、新バージョンがあれば「について」ページ上部にバナーを表示します"
+      "value": "起動時に AppGallery を確認し、新バージョンがあれば「について」ページ上部にバナーを表示します"
     },
     {
       "name": "about_update_checking",
@@ -134,7 +142,7 @@
     },
     {
       "name": "about_update_detail",
-      "value": "GitHub が利用できない場合は、自動でミラーにフォールバックします"
+      "value": "HUAWEI AppGallery から新バージョンを入手します"
     },
     {
       "name": "about_update_dismiss",
@@ -143,6 +151,10 @@
     {
       "name": "about_update_latest",
       "value": "最新バージョン v%1$s です"
+    },
+    {
+      "name": "about_update_store_failed",
+      "value": "AppGallery に接続できません。後でもう一度試すか、AppGallery で Sleepy を検索してください"
     },
     {
       "name": "about_version_detail",
@@ -435,6 +447,10 @@
     {
       "name": "calendar_more_rows",
       "value": "ほか%1$d件"
+    },
+    {
+      "name": "calendar_read_failed",
+      "value": "システムカレンダーを読み取れませんでした。タップして再試行してください。"
     },
     {
       "name": "calendar_no_writable_calendar",
@@ -1278,7 +1294,7 @@
     },
     {
       "name": "export_saved_to",
-      "value": "Download/Sleepy/%1$s に保存しました"
+      "value": "保存しました：%1$s"
     },
     {
       "name": "export_share_subtitle",
@@ -1518,7 +1534,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "未設定の法定祝日は法定祝日として扱われます。振替設定は現在の時間割だけに適用され、振替出勤日はデータに基づきます。設定は授業の参照元と4つの通知経路（毎日の概要、授業前通知、Fluid Cloud、自動DND）に反映されます。特別な学校行事がなければ、通常は設定不要です。"
+      "value": "未設定の法定祝日は法定祝日として扱われます。振替設定は現在の時間割だけに適用され、振替出勤日はデータに基づきます。設定は授業の参照元と4つの通知経路（毎日の概要、授業前通知、ライブビュー、自動DND）に反映されます。特別な学校行事がなければ、通常は設定不要です。"
     },
     {
       "name": "holiday_name_label",
@@ -1890,7 +1906,7 @@
     },
     {
       "name": "jw_diag_export_saved",
-      "value": "Download/Sleepy/教务日志/%1$s に保存しました"
+      "value": "診断パッケージを保存しました：%1$s"
     },
     {
       "name": "jw_diag_header_no_node",
@@ -2469,6 +2485,18 @@
       "value": "今回の授業を削除"
     },
     {
+      "name": "occurrence_change_confirm_message",
+      "value": "%1$s\n%2$s → %3$s"
+    },
+    {
+      "name": "occurrence_move_confirm_title",
+      "value": "この授業を移動しますか?"
+    },
+    {
+      "name": "occurrence_span_confirm_title",
+      "value": "この授業の終了時限を調整しますか?"
+    },
+    {
       "name": "occurrence_delete_title",
       "value": "今回の授業を削除しますか？"
     },
@@ -2735,10 +2763,6 @@
     {
       "name": "pg_about_license_detail",
       "value": "Sleepy はオープンソースのスマート時間割アプリで、GNU General Public License v3.0 のもとで公開されています。誰でも自由に利用・改変・再配布できます。GitHub での貢献を歓迎します。"
-    },
-    {
-      "name": "pg_about_update_desc",
-      "value": "GitHub Releases で新バージョンを確認します。HarmonyOS 版はアプリマーケット経由で更新されます"
     },
     {
       "name": "pg_adaptive_sub",
@@ -3130,7 +3154,7 @@
     },
     {
       "name": "pg_fluid_sub_hm",
-      "value": "Fluid Cloud / スーパー島"
+      "value": "ライブビュー"
     },
     {
       "name": "pg_follow_current_table",
@@ -3255,6 +3279,110 @@
     {
       "name": "pg_imported_period_table",
       "value": "インポートした時限表"
+    },
+    {
+      "name": "import_combo_needs_new_period_table",
+      "value": "組み合わせ時限は既存の共有時程表に紐付けできません。新しい時程表の作成を選んでください。"
+    },
+    {
+      "name": "parse_err_empty",
+      "value": "内容が空です"
+    },
+    {
+      "name": "parse_err_no_json",
+      "value": "時間割データが見つかりません"
+    },
+    {
+      "name": "parse_err_no_course_list",
+      "value": "時間割データに授業の一覧がありません"
+    },
+    {
+      "name": "parse_err_no_course",
+      "value": "授業を読み取れませんでした"
+    },
+    {
+      "name": "parse_err_html_no_table",
+      "value": "ウェブページに表が見つかりません"
+    },
+    {
+      "name": "parse_err_csv_rows",
+      "value": "CSV には見出し行と 1 行以上のデータが必要です"
+    },
+    {
+      "name": "parse_err_csv_no_name",
+      "value": "授業名の列が見つかりません"
+    },
+    {
+      "name": "parse_err_csv_no_day",
+      "value": "曜日の列が見つかりません"
+    },
+    {
+      "name": "parse_err_csv_no_week",
+      "value": "週の列が見つかりません"
+    },
+    {
+      "name": "parse_err_csv_no_node",
+      "value": "時限の列が見つかりません（「node」、または「start node」と「end node」が必要です）"
+    },
+    {
+      "name": "parse_err_excel_webpage",
+      "value": "Excel から書き出したウェブページのため直接読み取れません。Excel で CSV ファイルまたは通常のウェブページとして保存し（「単一ファイル Web ページ」や「フィルター後」は選ばない）、もう一度インポートしてください。"
+    },
+    {
+      "name": "parse_err_excel_webpage_ref",
+      "value": "Excel から書き出したウェブページで、時間割は付属ファイル %1$s にあるため読み取れません。Excel で CSV ファイルまたは通常のウェブページとして保存し（「単一ファイル Web ページ」や「フィルター後」は選ばない）、もう一度インポートしてください。"
+    },
+    {
+      "name": "parse_err_all_dropped",
+      "value": "授業を読み取れませんでした（認識できない行：%1$d）：%2$s"
+    },
+    {
+      "name": "parse_imported_format_table",
+      "value": "インポートした %1$s 時間割"
+    },
+    {
+      "name": "parse_unnamed_course",
+      "value": "名称未設定"
+    },
+    {
+      "name": "parse_label_nodes_per_day",
+      "value": "1 日の時限数"
+    },
+    {
+      "name": "parse_warn_too_low",
+      "value": "%1$s：%2$d は下限を下回るため %3$d に変更しました"
+    },
+    {
+      "name": "parse_warn_too_high",
+      "value": "%1$s：%2$d は上限を超えるため %3$d に変更しました"
+    },
+    {
+      "name": "parse_warn_start_date",
+      "value": "開始日「%1$s」を読み取れないため、今週の月曜日を使用しました"
+    },
+    {
+      "name": "parse_warn_checksum",
+      "value": "整合性チェックが一致しません。ファイルが途中で切れているか変更された可能性があります"
+    },
+    {
+      "name": "parse_warn_checksum_unknown",
+      "value": "不明なチェック方式 %1$s のため、確認を省略しました"
+    },
+    {
+      "name": "parse_warn_course_count",
+      "value": "ファイルには授業が %1$d 行とありますが、読み取れたのは %2$d 行です。途中で切れている可能性があります"
+    },
+    {
+      "name": "parse_warn_second_header",
+      "value": "2 つ目の時間割が見つかり、その授業を現在の時間割に統合しました"
+    },
+    {
+      "name": "parse_warn_nodes_extended",
+      "value": "授業が %1$d 時限まであり、指定の 1 日の時限数を超えるため自動で拡張しました"
+    },
+    {
+      "name": "parse_warn_period_block",
+      "value": "時程表の部分を読み取れないため、時間割内の時刻を使用しました"
     },
     {
       "name": "pg_imported_table",
@@ -3741,6 +3869,10 @@
       "value": "学校情報が失われました"
     },
     {
+      "name": "pg_open_settings_failed",
+      "value": "システム設定を開けませんでした"
+    },
+    {
       "name": "pg_schools_init_failed",
       "value": "初期化に失敗しました。schools.json リソースファイルを確認してください"
     },
@@ -3939,26 +4071,6 @@
     {
       "name": "pg_undo_mode_label",
       "value": "保持方式"
-    },
-    {
-      "name": "pg_update_api_error",
-      "value": "GitHub Releases API が %1$d を返しました"
-    },
-    {
-      "name": "pg_update_api_not_text",
-      "value": "GitHub Releases API の応答はテキストではありません"
-    },
-    {
-      "name": "pg_update_mirror_error",
-      "value": "ミラー release ページが %1$d を返しました"
-    },
-    {
-      "name": "pg_update_mirror_not_text",
-      "value": "ミラー release ページの応答はテキストではありません"
-    },
-    {
-      "name": "pg_update_no_version",
-      "value": "バージョンを解析できませんでした"
     },
     {
       "name": "pg_upload_webdav_action",
@@ -4302,7 +4414,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "オフではすべての日に通知します。オンにすると日付の種類ごとに設定できます。日次概要、授業前通知、フローティング通知、授業中のおやすみモードに適用されます。"
+      "value": "オフではすべての日に通知します。オンにすると日付の種類ごとに設定できます。日次概要、授業前通知、ライブビュー、授業中のおやすみモードに適用されます。"
     },
     {
       "name": "reminder_date_rules_title",
@@ -4366,7 +4478,7 @@
     },
     {
       "name": "reminder_fluid_note",
-      "value": "通知をタップすると授業詳細を展開できます。Fluid Cloud / Super Island として表示されるかどうかは、スマホのシステム、通知権限、メーカーのサービス資格によって決まります。"
+      "value": "通知をタップすると授業詳細を展開できます。ライブビュー として表示されるかどうかは、スマホのシステム、通知権限、メーカーのサービス資格によって決まります。"
     },
     {
       "name": "reminder_fluid_test_button",
@@ -4406,7 +4518,7 @@
     },
     {
       "name": "reminder_fluid_title",
-      "value": "Fluid Cloud / Super Island"
+      "value": "ライブビュー"
     },
     {
       "name": "reminder_master_sub",
@@ -4426,11 +4538,11 @@
     },
     {
       "name": "reminder_mode_fluid",
-      "value": "リアルタイムカード"
+      "value": "ライブビュー"
     },
     {
       "name": "reminder_mode_fluid_sub",
-      "value": "対応する Xiaomi・vivo・Samsung・Meizu スマホでリアルタイム授業カードを表示。非対応の場合は表示されないことがあります"
+      "value": "システムが対応している場合はライブビューで授業カードをリアルタイム表示し、非対応の場合は通常の通知を使います"
     },
     {
       "name": "reminder_mode_label",
@@ -4499,6 +4611,14 @@
     {
       "name": "reminder_tomorrow_preview",
       "value": "例：明日 16 日、授業は 3 コマ。最初の授業 高等数学 08:00 @ 教学棟A101"
+    },
+    {
+      "name": "reminder_schedule_failed",
+      "value": "一部のリマインダーを設定できませんでした。ここをタップして通知設定を確認してください。"
+    },
+    {
+      "name": "reminder_permission_denied",
+      "value": "通知がオフのため、リマインダーを表示できません。ここをタップしてオンにしてください。"
     },
     {
       "name": "reminder_tomorrow_time_label",
@@ -5369,6 +5489,10 @@
       "value": "ウィジェットの縦書き句読点（試験的）"
     },
     {
+      "name": "share_link_generate_failed",
+      "value": "共有リンクを作成できませんでした。もう一度お試しください。"
+    },
+    {
       "name": "share_sheet_title",
       "value": "時間割を共有"
     },
@@ -5658,7 +5782,7 @@
     },
     {
       "name": "theme_system_desc",
-      "value": "Material You ダイナミックカラー (Android 12+)"
+      "value": "標準の配色を使い、ダークモードに合わせて切り替えます"
     },
     {
       "name": "timeslot_row_blank_hint",
@@ -5962,7 +6086,7 @@
     },
     {
       "name": "webdav_privacy_notice",
-      "value": "アップロードを押したときだけ HTTPS で送信します。バックアップファイル自体は暗号化されていないため、サーバー管理者が内容を読める場合があります。パスワードはこの端末の Android Keystore で暗号化して保存し、バックアップには含めません。"
+      "value": "アップロードを押したときだけ HTTPS で送信します。バックアップファイル自体は暗号化されていないため、サーバー管理者が内容を読める場合があります。パスワードはこの端末のシステム汎用キーストア（HUKS）で暗号化して保存し、バックアップには含めません。"
     },
     {
       "name": "webdav_remote_empty",
@@ -6082,7 +6206,7 @@
     },
     {
       "name": "widget_edit_scroll_subtitle",
-      "value": "既定は固定ウィンドウで全メーカーのホーム画面に対応。有効にすると超過分をスクロールできます（実験的）"
+      "value": "既定では収まる授業だけを表示します。有効にすると超過分をスクロールできます（実験的）"
     },
     {
       "name": "widget_edit_section_alias",
@@ -6122,7 +6246,7 @@
     },
     {
       "name": "widget_scroll_dialog_body",
-      "value": "スクロールはシステムのウィジェットサービスに依存するため、一部のメーカー ROM（Xiaomi、vivo など）では空白表示・動作の重さ・更新不能が起こる可能性があります。異常が起きたらこのスイッチをオフにして固定ウィンドウに戻してください。"
+      "value": "スクロールはシステムのウィジェットサービスに依存します。一部の機種では空白、動作の遅れ、更新されないことがあります。その場合はオフにしてください。"
     },
     {
       "name": "widget_scroll_dialog_cancel",
@@ -6418,7 +6542,7 @@
     },
     {
       "name": "reminder_fluid_status_unknown",
-      "value": "Fluid Cloud / Super Island の認可状態を直接読み取ることはできません。下のボタンから通知設定を開き、システムの権限を確認してください。"
+      "value": "ライブビュー の認可状態を直接読み取ることはできません。下のボタンから通知設定を開き、システムの権限を確認してください。"
     },
     {
       "name": "reminder_fluid_status_notification_required",
@@ -6447,6 +6571,166 @@
     {
       "name": "time_picker_minute_suffix",
       "value": "%1$d 分"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Sleepy 時間割"
+    },
+    {
+      "name": "calendar_permission_reason",
+      "value": "選択した授業をシステムのカレンダーに追加し、必要に応じて書き込み可能なカレンダーを一覧表示するために使用します。"
+    },
+    {
+      "name": "conflict_week_single",
+      "value": "第%1$s週"
+    },
+    {
+      "name": "conflict_week_multi",
+      "value": "第%1$s週"
+    },
+    {
+      "name": "conflict_week_odd",
+      "value": "奇数週 第%1$s週"
+    },
+    {
+      "name": "conflict_week_even",
+      "value": "偶数週 第%1$s週"
+    },
+    {
+      "name": "holiday_name_new_year",
+      "value": "元日"
+    },
+    {
+      "name": "holiday_name_spring_festival",
+      "value": "春節"
+    },
+    {
+      "name": "holiday_name_qingming",
+      "value": "清明節"
+    },
+    {
+      "name": "holiday_name_labor_day",
+      "value": "労働節"
+    },
+    {
+      "name": "holiday_name_dragon_boat",
+      "value": "端午節"
+    },
+    {
+      "name": "holiday_name_mid_autumn",
+      "value": "中秋節"
+    },
+    {
+      "name": "holiday_name_national_day",
+      "value": "国慶節"
+    },
+    {
+      "name": "holiday_name_makeup",
+      "value": "%1$s（振替出勤日）"
+    },
+    {
+      "name": "holiday_name_pair",
+      "value": "%1$s・%2$s"
+    },
+    {
+      "name": "jw_reason_login",
+      "value": "ログインの有効期限が切れました。再ログインしてお試しください"
+    },
+    {
+      "name": "jw_reason_timeout",
+      "value": "応答に時間がかかりすぎています。後でもう一度お試しください"
+    },
+    {
+      "name": "jw_reason_http",
+      "value": "サーバーがリクエストを拒否しました（HTTP %1$s）"
+    },
+    {
+      "name": "jw_reason_changed",
+      "value": "読み取り中にページまたは学期が変わりました。もう一度インポートしてください"
+    },
+    {
+      "name": "jw_reason_stopped",
+      "value": "今回の読み取りは終了しました。ページを再読み込みしてからインポートしてください"
+    },
+    {
+      "name": "jw_reason_single_page",
+      "value": "インポートする時間割ページを一つだけ開いてください"
+    },
+    {
+      "name": "jw_reason_empty",
+      "value": "この学期に授業がありません。学期を確認してお試しください"
+    },
+    {
+      "name": "jw_reason_open_page",
+      "value": "学校のシステムにログインして時間割ページを開き、表示されてからインポートしてください"
+    },
+    {
+      "name": "jw_reason_first_week",
+      "value": "第1週の日付を確認してください。読み取った授業より後の日付にはできません"
+    },
+    {
+      "name": "jw_reason_semester",
+      "value": "時間割ページで学期を一つ選んでから、もう一度インポートしてください"
+    },
+    {
+      "name": "jw_reason_bad_data",
+      "value": "時間割データが不完全か、想定外の形式です。ページを更新してお試しください"
+    },
+    {
+      "name": "jw_reason_too_large",
+      "value": "時間割データが多すぎるため、すべてをインポートできません"
+    },
+    {
+      "name": "jw_reason_unsupported",
+      "value": "この学校システムにはまだ対応していません（%1$s）"
+    },
+    {
+      "name": "jw_reason_share_code",
+      "value": "WakeUP の共有内容を読み取れません。共有コードを取得し直してください"
+    },
+    {
+      "name": "jw_reason_other",
+      "value": "時間割を読み取れませんでした：%1$s"
+    },
+    {
+      "name": "jw_reason_course_slot",
+      "value": "授業の曜日、時限または週が無効です：%1$s"
+    },
+    {
+      "name": "jw_reason_course_time",
+      "value": "授業の開始または終了時刻が無効です：%1$s"
+    },
+    {
+      "name": "jw_reason_input_invalid",
+      "value": "入力内容が無効です。確認してやり直してください"
+    },
+    {
+      "name": "jw_reason_input_choose",
+      "value": "有効な選択肢を選んでください"
+    },
+    {
+      "name": "jw_reason_input_check",
+      "value": "入力を確認できませんでした。もう一度お試しください"
+    },
+    {
+      "name": "jw_dump_no_record",
+      "value": "まだ取得した記録がありません"
+    },
+    {
+      "name": "jw_dump_no_school",
+      "value": "学校が選択されていません"
+    },
+    {
+      "name": "jw_dump_save_failed",
+      "value": "ファイルを保存できませんでした"
+    },
+    {
+      "name": "jw_combo_invalid",
+      "value": "組み合わせ時間表が無効です：%1$s"
+    },
+    {
+      "name": "jw_combo_reimport",
+      "value": "もう一度インポートしてください"
     }
   ]
 }

@@ -87,6 +87,19 @@ function openPrefs(context: Context): preferences.Preferences {
   return preferences.getPreferencesSync(context, { name: PREFS_NAME });
 }
 
+/**
+ * 丢弃本进程的内存副本, 下次读取直接来自磁盘。
+ * 翻页状态由卡片扩展进程写入; 主 App 推送前不刷新的话会把卡面翻回旧日期。
+ */
+export function reloadTodayNav(context: Context): void {
+  try {
+    preferences.removePreferencesFromCacheSync(context, { name: PREFS_NAME });
+    PrefsMirror.clear(PREFS_NAME);
+  } catch (e) {
+    console.error('WidgetDateNavPrefs: reload failed', e);
+  }
+}
+
 /** 渲染端读: 该 formId 应渲染的日期 (无状态 → today) */
 export function todayNavTarget(context: Context, formId: string, today: Date): Date {
   const prefs: preferences.Preferences = openPrefs(context);

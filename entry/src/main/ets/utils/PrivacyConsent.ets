@@ -10,6 +10,7 @@
  * - EntryAbility.onCreate 把「是否待同意」发布到 AppStorage, MainPage 首帧即可挂上弹窗,
  *   不会先露出可操作的界面。
  */
+import { promptAction } from '@kit.ArkUI';
 import { common, Want } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -17,6 +18,7 @@ import { initialize } from '@hw-agconnect/hmcore';
 import { AGConnectConfig } from '../AGConnectConfig';
 import { readPref, writePref } from './AppPrefs';
 import { maybeCheckOnStart } from './UpdateNotifier';
+import { preloadHolidayData } from './HolidayManager';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { ensureNotificationPermission, reconcileLiveCard } from './LiveCard';
 import { openExternalImportPage } from '../entryability/ExternalImport';
@@ -51,7 +53,7 @@ export function recordPrivacyConsent(context: Context): void {
 }
 
 /**
- * 只能在同意后执行的启动动作: AGConnect 初始化 + 启动静默检查更新
+ * 只能在同意后执行的启动动作: AGConnect 初始化 + 启动静默检查更新 + 节假日预取
  * (检查更新开关关闭时内部不联网, 失败静默; 对齐 Android MainActivity.onCreate)。
  */
 export function runConsentGatedStartup(context: common.UIAbilityContext): void {
@@ -63,6 +65,10 @@ export function runConsentGatedStartup(context: common.UIAbilityContext): void {
   }
   maybeCheckOnStart(context).catch((e: Error): void => {
     hilog.warn(DOMAIN, TAG, `maybeCheckOnStart failed: ${e.message}`);
+  });
+  // 后台预取今明两年节假日 — 对齐 Android SleepyApp.onCreate 的 HolidayManager.preload
+  preloadHolidayData(context).catch((e: Error): void => {
+    hilog.warn(DOMAIN, TAG, `preloadHolidayData failed: ${e.message}`);
   });
 }
 
@@ -95,5 +101,12 @@ export function openPrivacyPolicy(context: common.UIAbilityContext): void {
   };
   context.startAbility(want).catch((e: BusinessError): void => {
     hilog.warn(DOMAIN, TAG, `open privacy policy failed: ${e.code} ${e.message}`);
+    try {
+      promptAction.showToast({
+        message: context.resourceManager.getStringSync($r('app.string.open_link_failed'))
+      });
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'show open link failure failed');
+    }
   });
 }

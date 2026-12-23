@@ -110,7 +110,7 @@ test('J3 confirmImport: STRICT date, rebase-before-close with confirmError, comb
   assert.match(fn, /this\.confirmError = \(e as Error\)\.message;/);
   assert.match(fn, /jw_combo_schedule_bind_conflict/);
   assert.match(fn, /const invalidRows = effectiveRows\.filter/);
-  assert.match(fn, /'组合作息无效：'/);
+  assert.match(fn, /app\.string\.jw_combo_invalid/);
   // rebase 在关弹窗之后 = 旧崩溃路径, 禁止回潮
   const closeIdx = fn.indexOf('dialogController.close()');
   const rebaseIdx = fn.indexOf('JwShsmuCaptureCalendar.rebase');
@@ -171,7 +171,7 @@ test('H2 transfer clear / restore buttons labelLarge14 Medium h48 r16; removed r
   // kt:769-777 / :899-917
   assert.match(holiday, /Button\(\$r\('app\.string\.holiday_transfer_clear'\)\)\s*\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.match(holiday, /Button\(\$r\('app\.string\.holiday_restore'\)\)\s*\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
-  assert.match(holiday, /Text\(seg\.name\.length > 0 \? seg\.name : this\.slash\(seg\.start\)\)\s*\.fontSize\(16\)/);
+  assert.match(holiday, /Text\(seg\.name\.length > 0 \? holidayDisplayName\(seg\.name\) : this\.slash\(seg\.start\)\)\s*\.fontSize\(16\)/);
 });
 
 test('D1 CopyNameDialog = DialogActionButtons + 双分支壳 (glass max320/r34/scrim0.2|0.48/confirm槽; classic headlineSmall24/shell28 High/scrim0.6/text尾20)', () => {
@@ -209,7 +209,7 @@ test('D2 ModalBottomSheet surfaces 双分支: classic (scrim0.32/Low/顶28/DragH
   }
   // ConflictOption title = bodyLarge16; sheet title = titleMedium16 SemiBold; classic cancel labelLarge14 v14
   assert.match(conflict, /\.fontSize\(16\)\.fontWeight\(600\)/);
-  assert.match(conflict, /Text\(title\)\s*\.fontSize\(16\)/);
+  assert.match(conflict, /Text\(\$\$\.title\)\s*\.fontSize\(16\)/);
   assert.match(conflict, /\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.match(conflict, /\.padding\(\{ top: 14, bottom: 14 \}\)/);
   // kt:120-127 glass 取消 = DialogActionButtons 单键; ConflictOption glass 26 (kt:158)

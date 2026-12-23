@@ -135,8 +135,13 @@ struct AppearancePage {
     return names[day - 1];
   }
 
+  /** 刷新桌面卡片 — 失败只记日志: 外观本身已保存, 页面后续步骤不能因此中断 */
   private async refreshWidgets(): Promise<void> {
-    await WidgetUpdater.refreshAll();
+    try {
+      await WidgetUpdater.refreshAll();
+    } catch (e) {
+      console.error('AppearancePage: refreshAll failed', e instanceof Error ? e.message : String(e));
+    }
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -451,7 +456,7 @@ struct AppearancePage {
               GridItem() {
                 this.CustomThemeCard(t);
               };
-            }, (t: CustomTheme) => t.id);
+            }, (t: CustomTheme) => JSON.stringify(t));
 
             GridItem() {
               this.NewThemeCard();
@@ -514,7 +519,10 @@ struct AppearancePage {
           .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
       }.layoutWeight(1).margin({ left: 16 }).alignItems(HorizontalAlign.Start);
       if (this.currentThemeKey === KEY_SYSTEM) {
-        Path().width(24).height(24).commands('M9.0 16.17 L4.83 12.0 L3.41 13.41 L9.0 19.0 L21.0 7.0 L19.59 5.59 Z').fill(colors(this.isDark).primary).accessibilityText($r('app.string.selected'));
+        Image($r('app.media.ic_check'))
+          .width(24).height(24)
+          .fillColor(colors(this.isDark).primary)
+          .accessibilityText($r('app.string.selected'));
       }
     }
     .width('100%').padding(16).borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 16)
@@ -545,11 +553,14 @@ struct AppearancePage {
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
         Row() {
           if (this.currentThemeKey === p.key) {
-            Path().width(20).height(20).commands('M7.5 13.48 L4.03 10.0 L2.84 11.18 L7.5 15.83 L17.5 5.83 L16.32 4.66 Z').fill(colors(this.isDark).primary).accessibilityText($r('app.string.selected'));
+            Image($r('app.media.ic_check'))
+              .width(20).height(20)
+              .fillColor(colors(this.isDark).primary)
+              .accessibilityText($r('app.string.selected'));
           }
         }
         .width(20).height(20).justifyContent(FlexAlign.Center);
-      }.margin({ top: 12 });
+      }.width('100%').margin({ top: 12 });
     }
     .width('100%').padding(16).borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 16)
     .backgroundColor(this.currentThemeKey === p.key
@@ -596,11 +607,14 @@ struct AppearancePage {
           .layoutWeight(1);
         Row() {
           if (this.currentThemeKey === `${CUSTOM_KEY_PREFIX}${theme.id}`) {
-            Path().width(20).height(20).commands('M7.5 13.48 L4.03 10.0 L2.84 11.18 L7.5 15.83 L17.5 5.83 L16.32 4.66 Z').fill(colors(this.isDark).primary).accessibilityText($r('app.string.selected'));
+            Image($r('app.media.ic_check'))
+              .width(20).height(20)
+              .fillColor(colors(this.isDark).primary)
+              .accessibilityText($r('app.string.selected'));
           }
         }
         .width(20).height(20).justifyContent(FlexAlign.Center);
-      }.margin({ top: 12 });
+      }.width('100%').margin({ top: 12 });
     }
     .width('100%').padding(16).borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 16)
     .backgroundColor(this.currentThemeKey === `${CUSTOM_KEY_PREFIX}${theme.id}`
@@ -691,7 +705,7 @@ struct AppearancePage {
         .width('100%')
         .padding({ left: 8, right: 8, top: 8 });
 
-        this.HueSpectrumBar(this.sliderHue);
+        this.HueSpectrumBar();
       }
 
       // ── 试算预览 (Android: course_color_preview) ──
@@ -699,6 +713,7 @@ struct AppearancePage {
         .fontSize(SleepyTypography.labelMedium.fontSize)
         .lineHeight(SleepyTypography.labelMedium.lineHeight)
         .fontColor(colors(this.isDark).onSurfaceVariant)
+        .width('100%')
         .margin({ top: 4 });
 
       Scroll() {
@@ -766,7 +781,7 @@ struct AppearancePage {
    * 非 glass: onHueChange/Commit 均 roundToInt。
    */
   @Builder
-  HueSpectrumBar(hue: number) {
+  HueSpectrumBar() {
     Row() {
     Stack({ alignContent: Alignment.Start }) {
       Row()
@@ -785,7 +800,7 @@ struct AppearancePage {
           ]
         });
       // 幽灵双描条 — singleSliderGhostVisible(hue, baseline, 0.5)
-      if (Math.abs(hue - this.hueBaseline) > 0.5 && this.hueBarWidth > 0) {
+      if (Math.abs(this.sliderHue - this.hueBaseline) > 0.5 && this.hueBarWidth > 0) {
         Column()
           .width(4)
           .height('100%')
@@ -803,14 +818,14 @@ struct AppearancePage {
           .width(px2vp(16))
           .height(px2vp(16))
           .borderRadius(px2vp(8))
-          .backgroundColor(hsvToHex(hue, 1, 1));
+          .backgroundColor(hsvToHex(this.sliderHue, 1, 1));
       }
       .width(px2vp(20))
       .height(px2vp(20))
       .borderRadius(px2vp(10))
       .backgroundColor('#FFFFFFFF')
       .justifyContent(FlexAlign.Center)
-      .position({ x: (hue / 360) * this.hueBarWidth - px2vp(10) });
+      .position({ x: (this.sliderHue / 360) * this.hueBarWidth - px2vp(10) });
     }
     .layoutWeight(1)
     .height(48)
@@ -818,6 +833,14 @@ struct AppearancePage {
       this.hueBarWidth = Number(current.width);
     })
     .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Cancel) {
+        // 外层滚动接管手势时收不到抬手, 以最后一次色相为准提交
+        this.onSeedCommit(this.sliderHue);
+        return;
+      }
+      if (event.touches.length === 0) {
+        return;
+      }
       const localX: number = event.touches[0].x;
       if (event.type === TouchType.Down || event.type === TouchType.Move) {
         this.setHueFromTouch(localX, false);

@@ -12,6 +12,16 @@ import { getVersionName } from '../utils/VersionUtils';
 import { DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { withAlpha } from '../utils/HolidayGrey';
 
+/** 行参数走对象字面量 (按引用), 摘要与更新高亮变化才会重绘 */
+interface MineRowParams {
+  icon: string;
+  title: ResourceStr;
+  detail: ResourceStr;
+  url: string;
+  showTopSeparator: boolean;
+  highlighted: boolean;
+}
+
 /**
  * 数据速览单格参数 — 对象字面量按引用传给 @Builder StatItem。
  * @Builder 位置参数是按值传递: 调用点的 `${this.tableCount}` 只在首帧求值一次,
@@ -137,8 +147,8 @@ export struct MinePage {
         Column({ space: SettingsLayout.headerGap }) {
           SectionHeader({ title: $r('app.string.settings_group_appearance_display') });
           Column() {
-            this.MineRow('palette', $r('app.string.mine_appearance'), this.styleSummary(), 'pages/AppearancePage', false, false);
-            this.MineRow('view_week', $r('app.string.mine_schedule_settings'), this.startViewSummary(), 'pages/ScheduleDisplayPage', true, false);
+            this.MineRow({ icon: 'palette', title: $r('app.string.mine_appearance'), detail: this.styleSummary(), url: 'pages/AppearancePage', showTopSeparator: false, highlighted: false });
+            this.MineRow({ icon: 'view_week', title: $r('app.string.mine_schedule_settings'), detail: this.startViewSummary(), url: 'pages/ScheduleDisplayPage', showTopSeparator: true, highlighted: false });
           }
           .width('100%')
           .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
@@ -150,9 +160,9 @@ export struct MinePage {
         Column({ space: SettingsLayout.headerGap }) {
           SectionHeader({ title: $r('app.string.settings_group_schedule_reminders') });
           Column() {
-            this.MineRow('notifications', $r('app.string.reminder_title'), this.reminderSummary(), 'pages/ReminderPage', false, false);
-            this.MineRow('date_range', $r('app.string.settings_holidays'), '', 'pages/HolidaySettingsPage', true, false);
-            this.MineRow('widgets', $r('app.string.mine_widget'), '', 'pages/WidgetSettingsPage', true, false);
+            this.MineRow({ icon: 'notifications', title: $r('app.string.reminder_title'), detail: this.reminderSummary(), url: 'pages/ReminderPage', showTopSeparator: false, highlighted: false });
+            this.MineRow({ icon: 'date_range', title: $r('app.string.settings_holidays'), detail: '', url: 'pages/HolidaySettingsPage', showTopSeparator: true, highlighted: false });
+            this.MineRow({ icon: 'widgets', title: $r('app.string.mine_widget'), detail: '', url: 'pages/WidgetSettingsPage', showTopSeparator: true, highlighted: false });
           }
           .width('100%')
           .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
@@ -164,8 +174,8 @@ export struct MinePage {
         Column({ space: SettingsLayout.headerGap }) {
           SectionHeader({ title: $r('app.string.settings_group_general_data') });
           Column() {
-            this.MineRow('tune', $r('app.string.mine_general'), this.languageSummary(), 'pages/GeneralSettingsPage', false, false);
-            this.MineRow('save_alt', $r('app.string.settings_backup'), '', 'pages/BackupPage', true, false);
+            this.MineRow({ icon: 'tune', title: $r('app.string.mine_general'), detail: this.languageSummary(), url: 'pages/GeneralSettingsPage', showTopSeparator: false, highlighted: false });
+            this.MineRow({ icon: 'save_alt', title: $r('app.string.settings_backup'), detail: '', url: 'pages/BackupPage', showTopSeparator: true, highlighted: false });
           }
           .width('100%')
           .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
@@ -175,7 +185,7 @@ export struct MinePage {
         .width('100%');
 
         Column() {
-          this.MineRow('info', $r('app.string.about_title'), this.aboutSummary(), 'pages/AboutPage', false, this.updateNoticeVisible);
+          this.MineRow({ icon: 'info', title: $r('app.string.about_title'), detail: this.aboutSummary(), url: 'pages/AboutPage', showTopSeparator: false, highlighted: this.updateNoticeVisible });
         }
         .width('100%')
         .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
@@ -262,23 +272,27 @@ export struct MinePage {
   }
 
   @Builder
-  MineRow(icon: string, title: ResourceStr, detail: ResourceStr, url: string, showTopSeparator: boolean, highlighted: boolean) {
+  MineRow($$: MineRowParams) {
     Column() {
-      if (showTopSeparator && this.dockTheme !== DOCK_THEME_LIQUID_GLASS) {
-        Row()
-          .width('100%')
-          .height(1)
-          .margin({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
-          .backgroundColor(SettingsLayout.separatorColor(this.darkMode));
+      if ($$.showTopSeparator && this.dockTheme !== DOCK_THEME_LIQUID_GLASS) {
+        Row() {
+          Row()
+            .width('100%')
+            .height(1)
+            .backgroundColor(SettingsLayout.separatorColor(this.darkMode));
+        }
+        .width('100%')
+        .height(1)
+        .padding({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset });
       }
       Row({ space: 0 }) {
         if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
-          Image(this.leadingIconResource(icon))
+          Image(this.leadingIconResource($$.icon))
             .width(22).height(22)
             .fillColor(colors(this.darkMode).primary);
         } else {
           Row() {
-            Image(this.leadingIconResource(icon))
+            Image(this.leadingIconResource($$.icon))
               .width(20).height(20)
               .fillColor(colors(this.darkMode).onPrimaryContainer);
           }
@@ -288,14 +302,14 @@ export struct MinePage {
           .backgroundColor(colors(this.darkMode).primaryContainer)
           .justifyContent(FlexAlign.Center);
         }
-        Text(title)
+        Text($$.title)
           .fontSize(SettingsLayout.itemStyle.fontSize)
           .lineHeight(SettingsLayout.itemStyle.lineHeight)
           .fontColor(colors(this.darkMode).onSurface)
           .layoutWeight(1)
           .margin({ left: SettingsLayout.controlGap });
-        if (detail !== '' && detail !== undefined && detail !== null) {
-          Text(detail)
+        if (this.hasDetail($$.detail)) {
+          Text($$.detail)
             .fontSize(SettingsLayout.descriptionStyle.fontSize)
             .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
             .fontColor(colors(this.darkMode).onSurfaceVariant)
@@ -308,17 +322,17 @@ export struct MinePage {
           .margin({ left: SettingsLayout.controlGap });
       }
       .width('100%')
-      .constraintSize({ minHeight: this.mineRowMinHeight(detail) })
+      .constraintSize({ minHeight: this.mineRowMinHeight($$.detail) })
       .padding({
         left: SettingsLayout.cardInset,
         right: SettingsLayout.cardInset,
-        top: this.mineRowVerticalPadding(detail),
-        bottom: this.mineRowVerticalPadding(detail)
+        top: this.mineRowVerticalPadding($$.detail),
+        bottom: this.mineRowVerticalPadding($$.detail)
       })
-      .backgroundColor(highlighted ? withAlpha(colors(this.darkMode).primary, 0.10) : Color.Transparent)
+      .backgroundColor($$.highlighted ? withAlpha(colors(this.darkMode).primary, 0.10) : Color.Transparent)
       .alignItems(VerticalAlign.Center)
       .onClick((): void => {
-        router.pushUrl({ url: url });
+        router.pushUrl({ url: $$.url });
       });
     }
     .width('100%')

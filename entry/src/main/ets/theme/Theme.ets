@@ -14,7 +14,11 @@
  */
 
 import { WakeUpColorScheme } from './ColorScheme';
-import { resolveThemeScheme } from './ThemeResolver';
+import { isCustomThemeKey, resolveThemeScheme } from './ThemeResolver';
+import { bumpThemeRevision, trackThemeRevision } from './ThemeRevision';
+import { startSystemDarkFollower } from './SystemDarkFollower';
+import { getThemeKey, prefsContextOrNull, resolveDarkMode, writePref, KEY_SYSTEM_DARK } from '../utils/AppPrefs';
+import { Context } from '@kit.AbilityKit';
 export { WakeUpColorScheme };
 /** 默认淡紫配色的真源在 theme/DefaultScheme.ets(对齐 Android Theme.kt 只有一份) */
 export { LightScheme, DarkScheme } from './DefaultScheme';
@@ -143,13 +147,14 @@ export const SleepySpacing: SleepySpacingData = {
 // SleepyThemeProvider), 由 ThemeResolver 统一解析, App 与小组件同源。
 // ═══════════════════════════════════════════════════════════════
 export function themeColors(isDark: boolean): WakeUpColorScheme {
+  trackThemeRevision();
   return resolveThemeScheme(SleepyThemeContext.themeKey, isDark, null);
 }
 
 /**
  * 响应式取色入口 — 替代内联三元 (cond ? DarkScheme : LightScheme)。
  * 读 SleepyThemeContext.themeKey 取对应预设色，使 5 套预设主题色真正生效。
- * 配合各页面 @StorageProp 订阅 isDark/themeKey，任一变化即重渲染并取到正确预设。
+ * 深浅变化靠各页面的 isDark 状态触发重绘, 主题色变化靠 ThemeRevision 触发重绘。
  */
 export function colors(isDark: boolean): WakeUpColorScheme {
   return themeColors(isDark);
@@ -161,6 +166,13 @@ export function colors(isDark: boolean): WakeUpColorScheme {
 // ═══════════════════════════════════════════════════════════════
 export const STORAGE_KEY_IS_DARK = 'sleepy_is_dark';
 export const STORAGE_KEY_THEME = 'sleepy_theme_key';
+
+/** 主题套用后的回调, 由主进程登记; 卡片进程不登记 */
+let themeAppliedListener: (() => void) | null = null;
+
+export function setThemeAppliedListener(listener: (() => void) | null): void {
+  themeAppliedListener = listener;
+}
 
 // ═══════════════════════════════════════════════════════════════
 // SleepyThemeContext — 全局主题上下文
@@ -181,12 +193,47 @@ export class SleepyThemeContext {
   }
 
   static fromPrefs(isDark: boolean, themeKey: string): void {
+    const keyChanged: boolean = SleepyThemeContext.themeKey !== themeKey;
     SleepyThemeContext.isDark = isDark;
     SleepyThemeContext.themeKey = themeKey;
+    if (keyChanged) {
+      bumpThemeRevision();
+    }
     // 同步到 AppStorage，触发所有 @StorageProp 订阅页面重渲染
     AppStorage.setOrCreate<boolean>(STORAGE_KEY_IS_DARK, isDark);
     AppStorage.setOrCreate<string>(STORAGE_KEY_THEME, themeKey);
+    if (themeAppliedListener !== null) {
+      themeAppliedListener();
+    }
   }
+
+  /** 自定义主题内容被编辑后调用: 主题键没变, 需要主动通知界面重新取色 */
+  static customThemeEdited(): void {
+    if (isCustomThemeKey(SleepyThemeContext.themeKey)) {
+      bumpThemeRevision();
+      if (themeAppliedListener !== null) {
+        themeAppliedListener();
+      }
+    }
+  }
+}
+
+/** 系统深浅变化: 落快照, 有效深浅变了才广播并刷新小组件 */
+function onSystemDarkChanged(systemDark: boolean): void {
+  const context: Context | null = prefsContextOrNull();
+  if (context === null) {
+    return;
+  }
+  writePref(context, KEY_SYSTEM_DARK, systemDark);
+  const dark: boolean = resolveDarkMode(context, systemDark);
+  if (dark === SleepyThemeContext.isDark) {
+    return;
+  }
+  SleepyThemeContext.fromPrefs(dark, getThemeKey(context));
+  // 本文件也会被卡片页面加载, 卡片刷新依赖的 FormKit 只在主进程真正需要时再载入
+  import('../widgets/WidgetUpdater').then((m) => m.WidgetUpdater.refreshAll()).catch((e: Error): void => {
+    console.error('Theme: refresh widgets on system dark change failed', e);
+  });
 }
 
 /**
@@ -198,4 +245,5 @@ export function initThemeStorage(isDark: boolean, themeKey: string): void {
   SleepyThemeContext.themeKey = themeKey;
   AppStorage.setOrCreate<boolean>(STORAGE_KEY_IS_DARK, isDark);
   AppStorage.setOrCreate<string>(STORAGE_KEY_THEME, themeKey);
+  startSystemDarkFollower(onSystemDarkChanged);
 }

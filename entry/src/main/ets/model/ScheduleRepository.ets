@@ -24,6 +24,7 @@ import { UndoManager, UndoSnapshot } from './UndoManager';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { suggestUniqueName } from '../utils/TimeTableUtils';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
+import { CalendarAlarmScheduler } from '../utils/CalendarAlarmScheduler';
 import { Context } from '@kit.AbilityKit';
 import { knownNameToGroupId, normalizedImportGroups } from '../utils/ImportGroupPolicy';
 import * as CourseColorUtil from '../utils/CourseColorUtil';
@@ -34,7 +35,7 @@ import {
   clearHolidayTransfers, getCurrentTableIdWithoutContext
 } from '../utils/AppPrefs';
 import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
-import { diff as rowKeyDiff, courseEquals, courseListEquals, tableEquals, periodEquals, DiffResult } from './RowKeyDiffer';
+import { diff as rowKeyDiff, courseEquals, courseListEquals, tableEquals, tableEqualsForSave, periodEquals, DiffResult } from './RowKeyDiffer';
 import { getHolidayTransfers } from '../utils/AppPrefs';
 import { CourseOccurrence, CourseOccurrences } from './CourseOccurrence';
 import { reclaimUnusedEdgeNodes, timeToNode, parseTimeSlotRows, parseClockMinutes, firstMissingCourseNode, mergeMostComplete } from '../utils/TimeTableUtils';
@@ -70,6 +71,11 @@ export class ScheduleRepository {
   private static coursesCallbacks: Map<number, Map<string, (courses: CourseEntity[]) => void>> = new Map();
   private static coursesByDayCallbacks: Map<string, (courses: CourseEntity[]) => void> = new Map();
   private static tablesRevision: number = 0;
+  /** 提醒重排合并窗口与运行状态 (跨 Repository 实例共享) */
+  private static readonly RESCHEDULE_DELAY_MS: number = 400;
+  private static rescheduleTimer: number = -1;
+  private static rescheduleRunning: boolean = false;
+  private static reschedulePending: boolean = false;
   private static coursesRevision: Map<number, number> = new Map();
   // Previewer 的 relationalStore 只是 mock：insert 常返回 0，随后 query 永远为空。
   // 保留一个轻量内存镜像，让 Previewer 也能验证完整 UI 闭环；真机仍以 RDB 为主。
@@ -325,7 +331,8 @@ export class ScheduleRepository {
     if (!changed) return false;
     this.notifyAllTables();
     this.notifyTable(id);
-    this.notifyWidget();
+    // 提醒开关页保存后自己等待一次重排, 这里只刷小组件, 避免两轮重排并发
+    this.refreshWidgets();
     return true;
   }
 
@@ -438,7 +445,7 @@ export class ScheduleRepository {
     return new TimeTableEntity({
       id: table.id, name: finalName, startDate: finalStartDate, maxWeek: finalMaxWeek,
       nodesPerDay: finalNodesPerDay, timeJson: finalTimeJson,
-      color: table.color, isDefault: table.isDefault, smartConfigJson,
+      color: table.color, isDefault: table.isDefault, smartConfigJson: finalSmartConfigJson,
       createdAt: table.createdAt, periodTableId: table.periodTableId,
       preBindSnapshotJson: table.preBindSnapshotJson,
       reminderEnabled: table.reminderEnabled, reminderOverride: table.reminderOverride,
@@ -461,7 +468,11 @@ export class ScheduleRepository {
       writeTimeDomain ? table.smartConfigJson : undefined,
       writeTimeDomain ? table.nodesPerDay : undefined
     );
-    if (!tableEquals(merged, current)) await this.tableDao.update(merged);
+    if (!tableEquals(merged, current)) {
+      // 改名、改日期、改周数同样是一次可撤回的改动 (对齐 Android updateTableMetadata)
+      await this.captureForUndo();
+      await this.tableDao.update(merged);
+    }
     this.notifyAllTables();
     this.notifyTable(table.id);
     this.notifyWidget();
@@ -602,23 +613,41 @@ export class ScheduleRepository {
     return fresh;
   }
 
-  /** 等同 Kotlin: suspend fun deleteTable(id: Long) */
-  async deleteTable(id: number): Promise<void> {
+  /**
+   * 等同 Kotlin: suspend fun deleteTable(id: Long)
+   * @param purgeOutsideDb 是否同时清掉不在数据库里的调休安排与闹钟。覆盖恢复在事务里删表,
+   *   回滚救不回这两样, 所以传 false, 由它在提交成功后自己清
+   */
+  async deleteTable(id: number, purgeOutsideDb: boolean = true): Promise<void> {
     // 删表前拍快照 — 撤回后这张表连同它的课一起回来(对齐 Android deleteTable)
     await this.captureForUndo();
     await this.tableDao.deleteById(id);
-    // issue#44: 同步清该表调休映射(SharedPreferences 孤儿 key 防残留) — Android :500 同款
-    try {
-      const ctx: Context | null = prefsContextOrNull();
-      if (ctx !== null) {
-        clearHolidayTransfers(ctx, id);
+    if (purgeOutsideDb) {
+      // issue#44: 同步清该表调休映射(SharedPreferences 孤儿 key 防残留) — Android :500 同款
+      try {
+        const ctx: Context | null = prefsContextOrNull();
+        if (ctx !== null) {
+          clearHolidayTransfers(ctx, id);
+        }
+      } catch (e) {
+        console.error('ScheduleRepository: clearHolidayTransfers failed', e);
       }
-    } catch (e) {
-      console.error('ScheduleRepository: clearHolidayTransfers failed', e);
+      await this.cancelCalendarAlarms(id);
     }
     this.notifyAllTables();
     this.notifyTable(id);
     this.notifyWidget();
+  }
+
+  /** 撤掉该课表导入日历时排下的第一节闹钟, 否则删表后仍会响 */
+  private async cancelCalendarAlarms(id: number): Promise<void> {
+    const ctx: Context | null = prefsContextOrNull();
+    if (ctx === null) return;
+    try {
+      await new CalendarAlarmScheduler(ctx).cancelForTables([id]);
+    } catch (e) {
+      console.error('ScheduleRepository: cancelCalendarAlarms failed', e);
+    }
   }
 
   /** 弃置尚未保存的新表；删除与默认表恢复在同一事务内完成。 */
@@ -636,6 +665,7 @@ export class ScheduleRepository {
         await this.tableDao.setDefault(fallback.id);
         return fallback.id;
       });
+    await this.cancelCalendarAlarms(id);
     this.notifyAllTables();
     this.notifyTable(id);
     this.notifyWidget();
@@ -779,7 +809,7 @@ export class ScheduleRepository {
         id: c.id, groupId: c.groupId, tableId: c.tableId, courseName: c.courseName,
         teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
         startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
-        type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+        type: c.type, selectedWeeks: c.selectedWeeks, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
         isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
         startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
         fixedDate: c.fixedDate
@@ -867,18 +897,26 @@ export class ScheduleRepository {
     // 删课前拍快照 — 撤回后这门课回来(对齐 Android deleteCourse 的 captureForUndo)
     await this.captureForUndo();
     const course = await this.courseDao.getById(id);
-    await this.courseDao.deleteById(id);
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      await this.courseDao.deleteById(id);
+      if (course !== null) await this.reclaimUnusedEdgeNodes(course.tableId);
+    });
     this.notifyWidget();
-    if (course) this.notifyCoursesForTable(course.tableId);
+    if (course !== null) this.notifyCourseTableChanged(course.tableId);
   }
 
   /** 等同 Kotlin: suspend fun deleteCourseGroup(tableId: Long, groupId: String) */
   async deleteCourseGroup(tableId: number, groupId: string): Promise<void> {
+    // 空分组号不能当删除条件, 否则整表未分组的课会被一起删掉 (对齐 Android 的防呆判断)
+    if (groupId.trim().length === 0) return;
     // 删课组前拍快照 — 撤回后整组课回来(对齐 Android deleteCourseGroup 的 captureForUndo)
     await this.captureForUndo();
-    await this.courseDao.deleteByGroupId(tableId, groupId);
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      await this.courseDao.deleteByGroupId(tableId, groupId);
+      await this.reclaimUnusedEdgeNodes(tableId);
+    });
     this.notifyWidget();
-    this.notifyCoursesForTable(tableId);
+    this.notifyCourseTableChanged(tableId);
   }
 
   /** 等同 Kotlin: suspend fun countCourses(tableId: Long): Int */
@@ -903,7 +941,7 @@ export class ScheduleRepository {
           id: c.id, groupId: c.groupId, tableId: c.tableId, courseName: c.courseName,
           teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
           startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
-          type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+          type: c.type, selectedWeeks: c.selectedWeeks, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
           isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
           startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
           fixedDate: c.fixedDate
@@ -1002,48 +1040,50 @@ export class ScheduleRepository {
         deletedIds.push(course.id);
       }
     }
-    for (const id of deletedIds) {
-      await this.courseDao.deleteById(id);
-    }
-    for (const course of rows) {
-      if (course.id > 0) {
-        await this.courseDao.update(course);
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      for (const id of deletedIds) {
+        await this.courseDao.deleteById(id);
       }
-    }
-    const inserts: CourseEntity[] = rows.filter(
-      (course: CourseEntity): boolean => course.id === 0);
-    if (inserts.length > 0) {
-      await this.courseDao.insertAll(inserts);
-      await this.persistNewGroupHuesForNewRows(inserts);
-    }
+      for (const course of rows) {
+        if (course.id > 0) {
+          await this.courseDao.update(course);
+        }
+      }
+      const inserts: CourseEntity[] = rows.filter(
+        (course: CourseEntity): boolean => course.id === 0);
+      if (inserts.length > 0) {
+        await this.courseDao.insertAll(inserts);
+        await this.persistNewGroupHuesForNewRows(inserts);
+      }
 
-    let maxNode: number = 0;
-    for (const row of parseTimeSlotRows(extended)) {
-      if (row.node > maxNode) {
-        maxNode = row.node;
+      let maxNode: number = 0;
+      for (const row of parseTimeSlotRows(extended)) {
+        if (row.node > maxNode) {
+          maxNode = row.node;
+        }
       }
-    }
-    if (maxNode <= 0) {
-      maxNode = effectiveNodesPerDay;
-    }
-    if (bound !== null) {
-      bound.timeJson = extended;
-      bound.nodesPerDay = maxNode;
-      await this.periodTableDao.update(bound);
-    }
-    let incomingMaxEndWeek: number = table.maxWeek;
-    for (const row of rows) {
-      incomingMaxEndWeek = Math.max(incomingMaxEndWeek, row.endWeek);
-    }
-    table.maxWeek = incomingMaxEndWeek;
-    if (bound === null) {
-      table.timeJson = extended;
-      table.nodesPerDay = maxNode;
-    }
-    await this.tableDao.update(table);
-    await this.tableDao.setDefault(tableId);
+      if (maxNode <= 0) {
+        maxNode = effectiveNodesPerDay;
+      }
+      if (bound !== null) {
+        bound.timeJson = extended;
+        bound.nodesPerDay = maxNode;
+        await this.periodTableDao.update(bound);
+      }
+      let incomingMaxEndWeek: number = table.maxWeek;
+      for (const row of rows) {
+        incomingMaxEndWeek = Math.max(incomingMaxEndWeek, row.endWeek);
+      }
+      table.maxWeek = incomingMaxEndWeek;
+      if (bound === null) {
+        table.timeJson = extended;
+        table.nodesPerDay = maxNode;
+      }
+      await this.tableDao.update(table);
+      await this.tableDao.setDefault(tableId);
+    });
     this.notifyWidget();
-    this.notifyCoursesForTable(tableId);
+    this.notifyCourseTableChanged(tableId);
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -1053,8 +1093,7 @@ export class ScheduleRepository {
   /**
    * Back up and append in one action; a failed write leaves no partial backup.
    * 对齐 Android appendImportedCourses (ScheduleRepository.kt:134-195):
-   * Android 包在 Room withTransaction; 鸿蒙 RDB 无事务等价物, 按仓内既有导入写路径
-   * 同款顺序写 (快照在前, 失败由撤回兜底, 与 applySnapshot 注释同口径)。
+   * 备份、插课、改课表行在同一个数据库事务里提交, 中途失败整体回滚。
    */
   async appendImportedCourses(
     tableId: number,
@@ -1095,69 +1134,71 @@ export class ScheduleRepository {
       throw new Error(msg);
     }
     await this.captureForUndo();
-    if (backupOriginal) {
-      const tableNames: string[] = (await this.tableDao.getAll()).map((t: TimeTableEntity): string => t.name);
-      const periodNames: string[] = (await this.periodTableDao.getAll()).map((p: PeriodTableEntity): string => p.name);
-      const name: string = suggestUniqueName(backupName, tableNames, periodNames);
-      // Freeze the effective bell schedule so a later shared-schedule update cannot change the backup.
-      const backup: TimeTableEntity = new TimeTableEntity({
-        id: 0,
-        name: name,
-        startDate: table.startDate,
-        maxWeek: table.maxWeek,
-        nodesPerDay: effectiveNodesPerDay,
-        timeJson: effectiveTimeJson,
-        color: table.color,
-        isDefault: false,
-        periodTableId: null,
-        smartConfigJson: bound !== null ? bound.smartConfigJson : table.smartConfigJson,
-        importSourceJson: table.importSourceJson,
-        preBindSnapshotJson: '',
-        reminderEnabled: false,
-        reminderOverride: null,
-        jwSchoolSourceJson: '',
-        jwSchoolSourceVerified: false,
-        createdAt: Date.now()
-      });
-      const backupId: number = await this.insertTableForImport(backup);
-      const backupCourses: CourseEntity[] = existing.map((c: CourseEntity): CourseEntity => {
-        return this.copyCourseForTable(c, backupId, c.groupId);
-      });
-      await this.insertCoursesForImport(backupCourses);
-    }
-    // Imported group IDs must not merge with a group already present in the target.
-    const groups: Map<string, string> = new Map();
-    const emptyRoster: Map<string, string> = new Map();
-    const base: CourseEntity[] = authoritativeGroups
-      ? accepted
-      : this.assignGroupIds(accepted, emptyRoster);
-    const prepared: CourseEntity[] = base.map((c: CourseEntity): CourseEntity => {
-      if (c.groupId.trim().length === 0) {
-        return this.copyCourseForTable(c, tableId, randomUUID());
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      if (backupOriginal) {
+        const tableNames: string[] = (await this.tableDao.getAll()).map((t: TimeTableEntity): string => t.name);
+        const periodNames: string[] = (await this.periodTableDao.getAll()).map((p: PeriodTableEntity): string => p.name);
+        const name: string = suggestUniqueName(backupName, tableNames, periodNames);
+        // Freeze the effective bell schedule so a later shared-schedule update cannot change the backup.
+        const backup: TimeTableEntity = new TimeTableEntity({
+          id: 0,
+          name: name,
+          startDate: table.startDate,
+          maxWeek: table.maxWeek,
+          nodesPerDay: effectiveNodesPerDay,
+          timeJson: effectiveTimeJson,
+          color: table.color,
+          isDefault: false,
+          periodTableId: null,
+          smartConfigJson: bound !== null ? bound.smartConfigJson : table.smartConfigJson,
+          importSourceJson: table.importSourceJson,
+          preBindSnapshotJson: '',
+          reminderEnabled: false,
+          reminderOverride: null,
+          jwSchoolSourceJson: '',
+          jwSchoolSourceVerified: false,
+          createdAt: Date.now()
+        });
+        const backupId: number = await this.insertTableForImport(backup);
+        const backupCourses: CourseEntity[] = existing.map((c: CourseEntity): CourseEntity => {
+          return this.copyCourseForTable(c, backupId, c.groupId);
+        });
+        await this.insertCoursesForImport(backupCourses);
       }
-      let mapped: string | undefined = groups.get(c.groupId);
-      if (mapped === undefined) {
-        mapped = randomUUID();
-        groups.set(c.groupId, mapped);
+      // Imported group IDs must not merge with a group already present in the target.
+      const groups: Map<string, string> = new Map();
+      const emptyRoster: Map<string, string> = new Map();
+      const base: CourseEntity[] = authoritativeGroups
+        ? accepted
+        : this.assignGroupIds(accepted, emptyRoster);
+      const prepared: CourseEntity[] = base.map((c: CourseEntity): CourseEntity => {
+        if (c.groupId.trim().length === 0) {
+          return this.copyCourseForTable(c, tableId, randomUUID());
+        }
+        let mapped: string | undefined = groups.get(c.groupId);
+        if (mapped === undefined) {
+          mapped = randomUUID();
+          groups.set(c.groupId, mapped);
+        }
+        return this.copyCourseForTable(c, tableId, mapped);
+      });
+      await this.insertCoursesForImport(prepared);
+      await this.persistNewGroupHuesForNewRows(prepared);
+      let maxNode: number = effectiveNodesPerDay;
+      for (const r of parseTimeSlotRows(extended)) {
+        if (r.node > maxNode) { maxNode = r.node; }
       }
-      return this.copyCourseForTable(c, tableId, mapped);
+      let acceptedMaxEndWeek: number = 0;
+      for (const c of accepted) {
+        if (c.endWeek > acceptedMaxEndWeek) { acceptedMaxEndWeek = c.endWeek; }
+      }
+      table.maxWeek = Math.max(table.maxWeek, acceptedMaxEndWeek);
+      table.timeJson = bound !== null ? table.timeJson : extended;
+      table.nodesPerDay = bound !== null ? table.nodesPerDay : maxNode;
+      await this.tableDao.update(table);
+      // The import result, never its backup, remains the active timetable.
+      await this.tableDao.setDefault(tableId);
     });
-    await this.insertCoursesForImport(prepared);
-    await this.persistNewGroupHuesForNewRows(prepared);
-    let maxNode: number = effectiveNodesPerDay;
-    for (const r of parseTimeSlotRows(extended)) {
-      if (r.node > maxNode) { maxNode = r.node; }
-    }
-    let acceptedMaxEndWeek: number = 0;
-    for (const c of accepted) {
-      if (c.endWeek > acceptedMaxEndWeek) { acceptedMaxEndWeek = c.endWeek; }
-    }
-    table.maxWeek = Math.max(table.maxWeek, acceptedMaxEndWeek);
-    table.timeJson = bound !== null ? table.timeJson : extended;
-    table.nodesPerDay = bound !== null ? table.nodesPerDay : maxNode;
-    await this.tableDao.update(table);
-    // The import result, never its backup, remains the active timetable.
-    await this.tableDao.setDefault(tableId);
     this.notifyAllTables();
     this.notifyTable(tableId);
     this.notifyCoursesForTable(tableId);
@@ -1167,9 +1208,8 @@ export class ScheduleRepository {
 
   /**
    * Create a timetable from parsed import data — new-table write path.
-   * Android wraps this in Room withTransaction; harmony follows the documented
-   * sequential order with a leading snapshot (same rationale as
-   * appendImportedCourses). 对齐 Android importNewTable:
+   * All writes share one RDB transaction, so a failed import leaves nothing behind.
+   * 对齐 Android importNewTable:
    * 周数正数闸 → 绑定作息存在闸 → 课程节次覆核 → 快照 → 首表默认 →
    * 作息落库(名称避让) → 课表落库(名称避让, 首表默认) → 课程落库 → 认亲/保留分组。
    */
@@ -1204,32 +1244,35 @@ export class ScheduleRepository {
     const tableNames: string[] = (await this.tableDao.getAll()).map((t: TimeTableEntity): string => t.name);
     const periodNames: string[] = (await this.periodTableDao.getAll()).map((p: PeriodTableEntity): string => p.name);
     const isFirst: boolean = (await this.tableDao.count()) === 0;
-    let periodId: number | null = bindPeriodTableId;
-    if (periodId === null && periodTable !== null) {
-      const period = new PeriodTableEntity({
-        name: suggestUniqueName(periodTable.name, tableNames.concat([table.name]), periodNames),
-        nodesPerDay: periodTable.nodesPerDay,
-        timeJson: periodTable.timeJson,
-        smartConfigJson: periodTable.smartConfigJson,
-        comboScheduleJson: periodTable.comboScheduleJson
+    const newId: number = await this.database.runInTransaction<number>(async (): Promise<number> => {
+      let periodId: number | null = bindPeriodTableId;
+      if (periodId === null && periodTable !== null) {
+        const period = new PeriodTableEntity({
+          name: suggestUniqueName(periodTable.name, tableNames.concat([table.name]), periodNames),
+          nodesPerDay: periodTable.nodesPerDay,
+          timeJson: periodTable.timeJson,
+          smartConfigJson: periodTable.smartConfigJson,
+          comboScheduleJson: periodTable.comboScheduleJson
+        });
+        periodId = await this.periodTableDao.insert(period);
+      }
+      table.periodTableId = periodId;
+      table.isDefault = isFirst;
+      table.name = suggestUniqueName(table.name, tableNames, periodNames);
+      const insertedId: number = await this.insertTableForImport(table);
+      const rows: CourseEntity[] = courses.map((c: CourseEntity): CourseEntity => {
+        return this.copyCourseForTable(c, insertedId, c.groupId);
       });
-      periodId = await this.periodTableDao.insert(period);
-    }
-    table.periodTableId = periodId;
-    table.isDefault = isFirst;
-    table.name = suggestUniqueName(table.name, tableNames, periodNames);
-    const newId: number = await this.insertTableForImport(table);
-    const rows: CourseEntity[] = courses.map((c: CourseEntity): CourseEntity => {
-      return this.copyCourseForTable(c, newId, c.groupId);
+      const prepared: CourseEntity[] = keepGroups
+        ? rows
+        : normalizedImportGroups(rows, await this.knownNameRoster(), randomUUID);
+      await this.insertCoursesForImport(prepared);
+      await this.persistNewGroupHuesForNewRows(prepared);
+      if (isFirst) {
+        await this.tableDao.setDefault(insertedId);
+      }
+      return insertedId;
     });
-    const prepared: CourseEntity[] = keepGroups
-      ? rows
-      : normalizedImportGroups(rows, await this.knownNameRoster(), randomUUID);
-    await this.insertCoursesForImport(prepared);
-    await this.persistNewGroupHuesForNewRows(prepared);
-    if (isFirst) {
-      await this.tableDao.setDefault(newId);
-    }
     this.notifyAllTables();
     this.notifyTable(newId);
     this.notifyCoursesForTable(newId);
@@ -1246,7 +1289,7 @@ export class ScheduleRepository {
       id: 0, groupId: groupId, tableId: tableId, courseName: c.courseName,
       teacher: c.teacher, room: c.room, note: c.note, alias: c.alias, day: c.day,
       startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
-      type: c.type, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+      type: c.type, selectedWeeks: c.selectedWeeks, color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
       isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
       startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
       fixedDate: c.fixedDate
@@ -1406,6 +1449,7 @@ export class ScheduleRepository {
             startWeek: c.startWeek,
             endWeek: c.endWeek,
             type: c.type,
+            selectedWeeks: c.selectedWeeks,
             color: c.color,
             colorMode: c.colorMode,
             ownTime: c.ownTime,
@@ -1471,19 +1515,21 @@ export class ScheduleRepository {
     if (period === null) return false;
     const boundTables: TimeTableEntity[] = await this.tableDao.getAllBoundTo(id);
     await this.captureForUndo();
-    for (const table of boundTables) {
-      const frozen = new TimeTableEntity({
-        id: table.id, name: table.name, startDate: table.startDate, maxWeek: table.maxWeek,
-        nodesPerDay: period.nodesPerDay, timeJson: period.effectiveTimeJson(), color: table.color,
-        isDefault: table.isDefault, smartConfigJson: period.smartConfigJson,
-        createdAt: table.createdAt, periodTableId: null, preBindSnapshotJson: '',
-        reminderEnabled: table.reminderEnabled, reminderOverride: table.reminderOverride,
-        importSourceJson: table.importSourceJson, jwSchoolSourceJson: table.jwSchoolSourceJson,
-        jwSchoolSourceVerified: table.jwSchoolSourceVerified
-      });
-      await this.tableDao.update(frozen);
-    }
-    await this.periodTableDao.deleteById(id);
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      for (const table of boundTables) {
+        const frozen = new TimeTableEntity({
+          id: table.id, name: table.name, startDate: table.startDate, maxWeek: table.maxWeek,
+          nodesPerDay: period.nodesPerDay, timeJson: period.effectiveTimeJson(), color: table.color,
+          isDefault: table.isDefault, smartConfigJson: period.smartConfigJson,
+          createdAt: table.createdAt, periodTableId: null, preBindSnapshotJson: '',
+          reminderEnabled: table.reminderEnabled, reminderOverride: table.reminderOverride,
+          importSourceJson: table.importSourceJson, jwSchoolSourceJson: table.jwSchoolSourceJson,
+          jwSchoolSourceVerified: table.jwSchoolSourceVerified
+        });
+        await this.tableDao.update(frozen);
+      }
+      await this.periodTableDao.deleteById(id);
+    });
     this.notifyAllTables();
     for (const table of boundTables) this.notifyTable(table.id);
     this.notifyWidget();
@@ -1792,10 +1838,10 @@ export class ScheduleRepository {
    * 课程编辑器保存管线 — 对齐 Android ScheduleRepository.saveCourseDraft (kt:752-783)。
    *
    * 保存前校验「编辑器打开时的预期快照」与现库一致, 防止静默覆盖并发改动:
-   *   - 课表行逐字段等值 (tableEquals)
+   *   - 课表行逐字段等值 (tableEqualsForSave, 绑定作息时节次三项交给下面的作息行比较)
    *   - 课程列表逐位等值 (courseListEquals)
-   *   - 绑定作息行等值 (periodEquals — Android 比较水合后表格; 鸿蒙编辑器全链
-   *     无水合, 改为直接比较 period 行, 并发改作息同样拒存)
+   *   - 绑定作息行等值 (periodEquals — Android 比较水合后表格; 鸿蒙直接
+   *     比较 period 行, 并发改作息同样拒存)
    *   - 调休 transfers 与预期一致 (JSON 序列化比较)
    *
    * 快照校验、撤回捕获和所有 DAO 写入都在同一个 RDB 事务内。
@@ -1804,8 +1850,7 @@ export class ScheduleRepository {
    *   - pruneDefaultTopPrefs 跳过 (ConflictLayout 在组件层, repo 引入成环;
    *     鸿蒙视图装载时已做同等修剪)
    *   - 组合作息 effectiveTimeJson 校验不解析 combo (鸿蒙装载链同口径)
-   *   - 签名多 expectedPeriod 一参 (Android 水合进表格快照; 鸿蒙无水合,
-   *     页面装载时单独捕获)
+   *   - 签名多 expectedPeriod 一参 (页面装载时单独捕获)
    */
   async saveCourseDraft(drafts: CourseEntity[], editingGroup: string | null,
     expectedCourses: CourseEntity[], expectedTable: TimeTableEntity, timeJson: string,
@@ -1817,7 +1862,7 @@ export class ScheduleRepository {
       const period: PeriodTableEntity | null = table.periodTableId !== null
         ? await this.periodTableDao.getById(table.periodTableId) : null;
       const liveTransfers: HolidayTransferEntry[] | null = this.getTransfersForTable(table.id);
-      if (!tableEquals(table, expectedTable)
+      if (!tableEqualsForSave(table, expectedTable)
         || !courseListEquals(await this.courseDao.getByTable(table.id), expectedCourses)
         || (liveTransfers !== null
           && JSON.stringify(expectedTransfers) !== JSON.stringify(liveTransfers))
@@ -1875,7 +1920,7 @@ export class ScheduleRepository {
       const period: PeriodTableEntity | null = table.periodTableId !== null
         ? await this.periodTableDao.getById(table.periodTableId) : null;
       const liveTransfers: HolidayTransferEntry[] | null = this.getTransfersForTable(table.id);
-      if (!tableEquals(table, expectedTable)
+      if (!tableEqualsForSave(table, expectedTable)
         || !courseListEquals(await this.courseDao.getByTable(table.id), expectedCourses)
         || (liveTransfers !== null && JSON.stringify(expectedTransfers) !== JSON.stringify(liveTransfers))
         || (table.periodTableId !== null && (period === null || expectedPeriod === null
@@ -2022,7 +2067,6 @@ export class ScheduleRepository {
     this.notifyAllTables();
     this.notifyAllCourses();
     this.notifyWidget();
-    this.rescheduleNotifications();
   }
 
   /** 通知所有已注册的课程观察者 — 撤回是整库改动, 所有表的课都要刷新 */
@@ -2046,15 +2090,32 @@ export class ScheduleRepository {
    * 取不到 context 就跳过 — 提醒重排失败不应影响撤回本身。
    */
   private rescheduleNotifications(): void {
+    // 一次保存可能连写多个仓库方法 — 合并成一次重排, 避免并发取消与发布互相穿插
+    if (ScheduleRepository.rescheduleTimer !== -1) clearTimeout(ScheduleRepository.rescheduleTimer);
+    ScheduleRepository.rescheduleTimer = setTimeout((): void => {
+      ScheduleRepository.rescheduleTimer = -1;
+      ScheduleRepository.runReschedule();
+    }, ScheduleRepository.RESCHEDULE_DELAY_MS);
+  }
+
+  /** 真正执行重排; 上一轮还没跑完时只记下「还要再跑一轮」, 保证最后一次按最新数据排。 */
+  private static async runReschedule(): Promise<void> {
+    if (ScheduleRepository.rescheduleRunning) {
+      ScheduleRepository.reschedulePending = true;
+      return;
+    }
+    const ctx: Context | null = prefsContextOrNull();
+    if (ctx === null) return;
+    ScheduleRepository.rescheduleRunning = true;
     try {
-      const ctx: Context | null = prefsContextOrNull();
-      if (ctx === null) return;
-      const scheduler: CourseNotificationScheduler = new CourseNotificationScheduler(ctx);
-      scheduler.scheduleAll().catch((e: Error): void => {
-        console.error(`[ScheduleRepository] rescheduleNotifications failed: ${e.message}`);
-      });
+      do {
+        ScheduleRepository.reschedulePending = false;
+        await new CourseNotificationScheduler(ctx).scheduleAll();
+      } while (ScheduleRepository.reschedulePending);
     } catch (e) {
       console.error(`[ScheduleRepository] rescheduleNotifications failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      ScheduleRepository.rescheduleRunning = false;
     }
   }
 
@@ -2082,6 +2143,13 @@ export class ScheduleRepository {
     }).catch((error: Error): void => {
       console.error(`[ScheduleRepository] notifyTable failed: ${error.message}`);
     });
+  }
+
+  /** 课程写入连带改了课表行 (节次回收、周数延长) 时, 课表与课程观察者都要刷新。 */
+  private notifyCourseTableChanged(tableId: number): void {
+    this.notifyAllTables();
+    this.notifyTable(tableId);
+    this.notifyCoursesForTable(tableId);
   }
 
   private notifyCoursesForTable(tableId: number): void {
@@ -2113,8 +2181,16 @@ export class ScheduleRepository {
    * Widget 更新通知
    * 等同 Kotlin WidgetUpdater.notifyDataChanged(SleepyApp.get())
    * ArkTS 中 Form Kit 通过 onUpdateForm 自动更新，此处为钩子
+   *
+   * Android 的 onDataChanged 在每个写方法后都会同时重排提醒; 这里同样一起触发,
+   * 否则改课、删课、导入后当天已排的提醒仍按旧课表响。
    */
   private notifyWidget(): void {
+    this.rescheduleNotifications();
+    this.refreshWidgets();
+  }
+
+  private refreshWidgets(): void {
     WidgetUpdater.refreshAll().catch((e: Error): void => {
       console.error(`[ScheduleRepository] notifyWidget failed: ${e.message}`);
     });

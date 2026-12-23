@@ -2,21 +2,14 @@
  * FloatDragGeometry — 拖拽几何与落点换算 (纯数学, 无 UI)
  * 对齐 Android ui/component/FloatDragGeometry.kt + FloatOccurrence.kt 的几何职责。
  *
- * 几何常量只读镜像 CourseTableView.ets 头部 (SLOT_H=52 / GAP_H=4 / ROW_H=56),
- * 该文件归缩放代理, 本文件不 import 其常量 (模块私有), 数值与 build() 实际渲染一致:
- *   - 卡片定位: y = (startNode - 1) * ROW_H, 高 = steps * ROW_H - GAP_H
- *   - 列宽 = (网格内容宽 - 节次列 TIME_W) / 可见天数, 卡宽 92%, x = 4%
- *   - 网格外层 Column padding 8, 滚动行 Row padding 8, 表头 Row padding top 4
+ * 网格真实几何 (列宽、行表、滚动偏移) 由 CardsGridView 经 FloatGridMetrics 提供,
+ * 缩放、行高、占位行、长课间带与晚间收起都已折算在内。下面的常量只在网格
+ * 尚未就绪时兜底。
  *
  * 坐标系约定:
  *   - wrapper 坐标: 手势包裹层 (ScheduleGridGestureLayer) 本地坐标, 单位 vp
- *   - content 坐标: 网格滚动内容坐标 (node 1 行顶 = 0)
+ *   - content 坐标: 网格滚动内容坐标 (第一行行顶 = 0)
  *   - 换算: contentY = wrapperY - gridTop + scrollOffset
- *
- * 滚动偏移 (scrollOffset) 说明 — CourseTableView 内部 Scroll 无外露控制器, 偏移
- * 不可直接读取。本模块提供 targetRectMatch* 系列: 用触摸事件 event.target.area
- * (最内层被触组件的窗口矩形, 随内容滚动) 与数据几何做匹配, 每次触摸按下时把
- * 偏移重新锚定; 同列同高候选的歧义由调用方持有的 scrollHat (上次锚定值) 就近裁决。
  */
 
 // ── 布局常量 (只读镜像 CourseTableView.ets 头部, 单位 vp) ──
@@ -50,6 +43,26 @@ export class FloatTargetMatch {
   containerFallback: boolean = false;
 }
 
+/** 网格真实几何快照 — 由 CardsGridView 按当前渲染结果填写, 单位 vp */
+export class FloatGridMetrics {
+  /** 滚动视口顶 (包裹层坐标) */
+  gridTop: number = 0;
+  /** 第一个日列左缘 (包裹层坐标) */
+  dayLeft: number = 0;
+  dayColW: number = 0;
+  viewportH: number = 0;
+  contentH: number = 0;
+  scrollY: number = 0;
+  /** 真实节次行 (不含占位行): 节号、行顶、行高, 三表同下标 */
+  rowNodes: number[] = [];
+  rowTops: number[] = [];
+  rowHeights: number[] = [];
+  /** 已画出的课程卡: 课程编号、卡顶、卡高, 三表同下标 (自定时间课不按整格) */
+  cardIds: number[] = [];
+  cardTops: number[] = [];
+  cardHeights: number[] = [];
+}
+
 /** 网格几何 — 由手势层按当前页面尺寸构造 */
 export class GridGeometry {
   private readonly wrapW: number;
@@ -58,7 +71,11 @@ export class GridGeometry {
   private readonly maxNd: number;
   private readonly withDate: boolean;
 
-  constructor(wrapW: number, wrapH: number, dayCnt: number, maxNd: number, withDate: boolean) {
+  private readonly metrics: FloatGridMetrics | null;
+
+  constructor(wrapW: number, wrapH: number, dayCnt: number, maxNd: number, withDate: boolean,
+    metrics: FloatGridMetrics | null = null) {
+    this.metrics = metrics !== null && metrics.dayColW > 0 && metrics.rowNodes.length > 0 ? metrics : null;
     this.wrapW = wrapW;
     this.wrapH = wrapH;
     this.dayCnt = Math.max(1, dayCnt);
@@ -68,16 +85,19 @@ export class GridGeometry {
 
   /** 表头顶 (wrapper 坐标): 外层 padding 8 + 表头 padding top 4 + 表头高 */
   gridTop(): number {
+    if (this.metrics !== null) return this.metrics.gridTop;
     return FLOAT_GRID_PAD + FLOAT_HEAD_PAD_TOP + (this.withDate ? FLOAT_HEAD_H_DATE : FLOAT_HEAD_H);
   }
 
   /** 网格内容总高 */
   contentH(): number {
+    if (this.metrics !== null) return this.metrics.contentH;
     return this.maxNd * FLOAT_ROW_H;
   }
 
   /** 网格视口高 (Scroll 区域): wrapper 高 - 上下外层 padding - 表头 */
   viewportH(): number {
+    if (this.metrics !== null) return this.metrics.viewportH;
     const h: number = this.wrapH - FLOAT_GRID_PAD * 2 - FLOAT_HEAD_PAD_TOP
       - (this.withDate ? FLOAT_HEAD_H_DATE : FLOAT_HEAD_H);
     return Math.max(0, h);
@@ -90,28 +110,51 @@ export class GridGeometry {
 
   /** 单列宽 */
   dayColW(): number {
+    if (this.metrics !== null) return this.metrics.dayColW;
     const contentW: number = this.wrapW - FLOAT_GRID_PAD * 2 - FLOAT_ROW_PAD * 2 - FLOAT_TIME_W;
     return Math.max(1, contentW / this.dayCnt);
   }
 
   /** 第 i 列 (0-based) 左缘 x (wrapper 坐标) */
   dayColLeft(i: number): number {
+    if (this.metrics !== null) return this.metrics.dayLeft + i * this.metrics.dayColW;
     return FLOAT_GRID_PAD + FLOAT_ROW_PAD + FLOAT_TIME_W + i * this.dayColW();
   }
 
   /** node 行顶的 content y */
   rowTopContentY(node: number): number {
+    if (this.metrics !== null) {
+      const idx: number = this.metrics.rowNodes.indexOf(node);
+      return idx >= 0 ? this.metrics.rowTops[idx] : 0;
+    }
     return (node - 1) * FLOAT_ROW_H;
   }
 
-  /** 跨 steps 节的卡高 */
-  cardH(steps: number): number {
+  /** 最后一个可放置的节号 */
+  maxNode(): number {
+    return this.metrics !== null ? this.metrics.rowNodes[this.metrics.rowNodes.length - 1] : this.maxNd;
+  }
+
+  /** 从 startNode 起跨 steps 节的卡高: 末行行底减首行行顶 */
+  spanH(startNode: number, steps: number): number {
+    if (this.metrics !== null) {
+      const first: number = this.metrics.rowNodes.indexOf(startNode);
+      if (first >= 0) {
+        const last: number = Math.min(first + steps, this.metrics.rowNodes.length) - 1;
+        return this.metrics.rowTops[last] + this.metrics.rowHeights[last] - this.metrics.rowTops[first];
+      }
+    }
+    return this.cardH(steps);
+  }
+
+  /** 等距兜底的卡高 */
+  private cardH(steps: number): number {
     return steps * FLOAT_ROW_H - FLOAT_GAP_H;
   }
 
   /** 卡片渲染 steps 钳制 (CardsGridView.stepsOf 口径) */
   clampedSteps(startNode: number, step: number): number {
-    return Math.max(1, Math.min(step, this.maxNd - startNode + 1));
+    return Math.max(1, Math.min(step, this.maxNode() - startNode + 1));
   }
 
   /** x (wrapper) → 列下标, 水平出界钳首/末列 (Android commitFloatDrop 列向钳位口径) */
@@ -132,6 +175,13 @@ export class GridGeometry {
 
   /** content y → 行号 (向下取整), 钳 [1, maxNode] */
   nodeAtContentY(contentY: number): number {
+    if (this.metrics !== null) {
+      let hit: number = this.metrics.rowNodes[0];
+      for (let i = 0; i < this.metrics.rowNodes.length; i++) {
+        if (contentY >= this.metrics.rowTops[i]) hit = this.metrics.rowNodes[i];
+      }
+      return hit;
+    }
     const n: number = Math.floor(contentY / FLOAT_ROW_H) + 1;
     if (n < 1) return 1;
     if (n > this.maxNd) return this.maxNd;
@@ -140,6 +190,16 @@ export class GridGeometry {
 
   /** content y → 最近的吸附起始节次 (卡顶就近取整), 钳 [1, maxNode - step + 1] */
   snapNodeAtContentY(contentY: number, steps: number): number {
+    if (this.metrics !== null) {
+      const lastStart: number = Math.max(0, this.metrics.rowNodes.length - steps);
+      let best: number = 0;
+      for (let i = 1; i <= lastStart; i++) {
+        if (Math.abs(this.metrics.rowTops[i] - contentY) < Math.abs(this.metrics.rowTops[best] - contentY)) {
+          best = i;
+        }
+      }
+      return this.metrics.rowNodes[best];
+    }
     const n: number = Math.round(contentY / FLOAT_ROW_H) + 1;
     const limit: number = Math.max(1, this.maxNd - steps + 1);
     if (n < 1) return 1;
@@ -158,8 +218,15 @@ export class GridGeometry {
     const p: FloatPoint = new FloatPoint();
     p.x = this.dayColLeft(dayIndex) + this.dayColW() * FLOAT_CARD_INSET_RATIO;
     p.y = this.rowTopVp(course.startNode, scrollOffset);
-    p.h = this.cardH(steps);
+    p.h = this.spanH(course.startNode, steps);
     p.w = this.dayColW() * FLOAT_CARD_WIDTH_RATIO;
+    if (this.metrics !== null) {
+      const drawn: number = this.metrics.cardIds.indexOf(course.id);
+      if (drawn >= 0) {
+        p.y = this.gridTop() + this.metrics.cardTops[drawn] - scrollOffset;
+        p.h = this.metrics.cardHeights[drawn];
+      }
+    }
     return p;
   }
 
@@ -277,7 +344,7 @@ export function snapDropTarget(
   visibleDays: number[], dayIndex: number, cardTopContentY: number, steps: number,
 ): FloatDropCell | null {
   if (steps < 1 || dayIndex < 0 || dayIndex >= visibleDays.length) return null;
-  const maxNode: number = Math.floor(geo.contentH() / FLOAT_ROW_H);
+  const maxNode: number = geo.maxNode();
   const node: number = geo.snapNodeAtContentY(cardTopContentY, steps);
   if (node + steps - 1 > maxNode) return null;
   const dayNumber: number = visibleDays[dayIndex];
@@ -316,7 +383,7 @@ export function matchCourseByTargetRect(
     if (dayIdx < 0) continue;
     const steps: number = geo.clampedSteps(c.startNode, c.step);
     const cardTopContent: number = geo.rowTopContentY(c.startNode);
-    const cardH: number = geo.cardH(steps);
+    const cardH: number = geo.spanH(c.startNode, steps);
     // s 需满足: 卡顶 ≤ targetTop 且 卡底 ≥ targetBottom (容差 2vp)
     const sTop: number = geo.gridTop() + cardTopContent - targetTop - 2;
     const sBottom: number = geo.gridTop() + cardTopContent + cardH - (targetTop + targetH) + 2;
@@ -345,7 +412,7 @@ export function matchCourseByTargetRect(
 }
 
 /**
- * 触摸目标矩形 → 空格背景行命中 (背景行高 SLOT_H, 逐行连续平铺, 内容 y = k*SLOT_H)。
+ * 触摸目标矩形 → 空格背景行命中 (背景行高 SLOT_H, 行距 ROW_H)。
  * 多候选取 scrollHat 最近者; 未命中返回 rowNode = 0。
  */
 export function matchRowByTargetRect(
@@ -359,7 +426,7 @@ export function matchRowByTargetRect(
   let bestScore: number = Number.MAX_VALUE;
   let bestScroll: number = scrollHat;
   for (let k = 0; k < slotNodes.length; k++) {
-    const rowTopContent: number = k * FLOAT_SLOT_H;
+    const rowTopContent: number = k * FLOAT_ROW_H;
     // s: 背景行顶 ≤ targetTop 且 行底 ≥ targetBottom (容差 3vp)
     const sTop: number = geo.gridTop() + rowTopContent - targetTop - 3;
     const sBottom: number = geo.gridTop() + rowTopContent + FLOAT_SLOT_H - (targetTop + targetH) + 3;

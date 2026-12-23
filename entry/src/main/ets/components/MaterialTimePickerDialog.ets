@@ -60,12 +60,10 @@
  *   is24Hour 恒 true → PeriodSelector / SupportingText / TimeInput 均不渲染。
  *
  * 平台差异 (如实记录):
- *   - drawSelector 第②步 drawContent 用离屏分层近似: 表盘底+数字先画进
- *     OffscreenCanvas → transferToImageBitmap → drawImage 合成 (ArkUI Canvas 无
- *     DrawScope.drawContent 对位); ①③⑥ BlendMode 映射 destination-out/xor/
- *     destination-over (canvas.d.ts globalCompositeOperation)。数字用 ArkUI Text
- *     绝对定位 (CircularLayout 公式), 字体/行高/无障碍走既有 Text 口径;
- *     Canvas 只画底圆+selector, 数字文本在 XOR 步以离屏文字快照参与合成。
+ *   - drawSelector 第②步 drawContent = 数字直接画在同一画布上 (vp 坐标), 再做 XOR 合成;
+ *     ①③⑥ BlendMode 映射 destination-out/xor/destination-over
+ *     (canvas.d.ts globalCompositeOperation)。画布之上另有一层透明 Text,
+ *     只承担无障碍朗读与读屏点击, 不参与显示, 触摸全部交给画布。
  *   - Crossfade 换面 (小时↔分钟) 用 opacity+Animator(DefaultEffects) 近似,
  *     内外圈同时渲染按 selection 淡入淡出。
  *   - autoSwitchToMinute: Android=!touchExploration && inputMode!=Keyboard;
@@ -111,6 +109,9 @@ function rgbaOf(hex: string): string {
   const b = parseInt(body.substring(4, 6), 16);
   return `rgba(${r},${g},${b},${(a / 255).toFixed(4)})`;
 }
+
+/** 位移在此范围内 (vp) 视为点击而非拖动, 对齐 Compose touchSlop */
+const TP_TOUCH_SLOP: number = 8;
 
 /** Animator 弹簧执行器: Compose Animatable.animateTo/snapTo 对位 */
 class AnimatorDriver implements TpAnimDriver {
@@ -167,10 +168,11 @@ export struct MaterialTimePickerDialog {
   private switchTimer: number = -1;
   private canvasCtx: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
   private canvasReady: boolean = false;
-  /** 拖拽 offset 累积 (ClockDialNode offsetX/Y, dragend.txt:36-110) */
+  /** 按下位置, 用于区分点击与拖动 */
   private dragX: number = 0;
   private dragY: number = 0;
   private dragging: boolean = false;
+  private dragMoved: boolean = false;
 
   aboutToAppear(): void {
     this.hour = this.initialHour;
@@ -371,6 +373,7 @@ export struct MaterialTimePickerDialog {
     const cy = d / 2;
     if (event.type === TouchType.Down) {
       this.dragging = true;
+      this.dragMoved = false;
       this.dragX = touch.x;
       this.dragY = touch.y;
       // tap 语义: Down 即 onTap (pointerInputTapNode, 与 drag 并存 —
@@ -379,12 +382,15 @@ export struct MaterialTimePickerDialog {
       if (!this.dragging) {
         return;
       }
-      this.dragX = touch.x;
-      this.dragY = touch.y;
-      const a = tpAtan(this.dragY - cy, this.dragX - cx);
+      if (!this.dragMoved
+        && Math.hypot(touch.x - this.dragX, touch.y - this.dragY) < TP_TOUCH_SLOP) {
+        return;
+      }
+      this.dragMoved = true;
+      const a = tpAtan(touch.y - cy, touch.x - cx);
       st.rotateTo(a, false);
       if (this.selection === TP_SELECTION_HOUR) {
-        const dist = tpDist(this.dragX, this.dragY, cx, cy);
+        const dist = tpDist(touch.x, touch.y, cx, cy);
         const moved = tpMoveSelectorHour(st.hour, dist, tpMaxDistOf(d));
         st.hour = moved;
         this.hour = moved;
@@ -396,8 +402,10 @@ export struct MaterialTimePickerDialog {
         return;
       }
       this.dragging = false;
-      const moved = Math.hypot(touch.x - this.dragX, touch.y - this.dragY);
-      if (moved < 2 && event.type === TouchType.Up) {
+      if (!this.dragMoved) {
+        if (event.type === TouchType.Cancel) {
+          return;
+        }
         // 无位移 = tap (ClockText/表盘点击同入口)
         this.onTapAt(touch.x, touch.y);
         return;
@@ -460,14 +468,9 @@ export struct MaterialTimePickerDialog {
     ctx.beginPath();
     ctx.arc(px, py, handleR, 0, Math.PI * 2);
     ctx.fill();
-    // ② drawContent — 数字层离屏快照 (Text 组件由 ArkUI 渲染在 Canvas 之上,
-    //    此处把数字画进离屏位图参与 XOR 合成; 见头注释平台差异)
-    const content = this.renderContentBitmap(d);
+    // ② drawContent — 数字直接画在主画布上, 随后参与 XOR 合成得到选中数字的反色
     ctx.globalCompositeOperation = 'source-over';
-    if (content !== null) {
-      ctx.drawImage(content, 0, 0);
-      content.close();
-    }
+    this.drawFaceDigits(ctx, d);
     // ③ drawCircle(primary, handleR, pos, Xor)
     ctx.globalCompositeOperation = 'xor';
     ctx.fillStyle = primary;
@@ -500,51 +503,32 @@ export struct MaterialTimePickerDialog {
   }
 
   /**
-   * 数字层离屏快照 (drawContent 近似): 外圈 12 + 内圈 12 (Hour 档),
-   * bodyLarge 16/24 恒 onSurface, 按 Crossfade alpha 叠两档。
-   * Canvas font 单位 px (LengthMetricsUnit.PX 构造), 字号 vp→px。
+   * 数字层 (drawContent): 外圈 12 + 内圈 12 (Hour 档), 恒 onSurface, 按 Crossfade alpha 叠两档。
+   * 画布坐标单位是 vp, 字号字符串按 px 给出, 因此换算后写入。
    */
-  private renderContentBitmap(d: number): ImageBitmap | null {
-    try {
-      const scale = vp2px(1);
-      const sizePx = Math.round(d * scale);
-      const off = new OffscreenCanvas(sizePx, sizePx);
-      const octx = off.getContext('2d', new RenderingContextSettings(true));
-      const c = colors(this.isDark);
-      octx.scale(scale, scale);
-      octx.font = `${Math.round(16 * scale)}px sans-serif`;
-      octx.textAlign = 'center';
-      octx.textBaseline = 'middle';
-      octx.fillStyle = rgbaOf(c.onSurface);
-      const hours = tpHours();
-      const minutes = tpMinutes();
-      const extra = tpExtraHours();
-      // 小时面 (外圈 Hours 显示值 %12 分支 + 内圈 ExtraHours)
+  private drawFaceDigits(ctx: CanvasRenderingContext2D, d: number): void {
+    ctx.font = `${Math.round(vp2px(16))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = rgbaOf(colors(this.isDark).onSurface);
+    const hours = tpHours();
+    const minutes = tpMinutes();
+    const extra = tpExtraHours();
+    for (let i = 0; i < 12; i++) {
+      const outer = tpCircularLayoutPos(i, 12, d, TP_OUTER_RATIO, 48, 48);
       if (this.hourFaceAlpha > 0.004) {
-        octx.globalAlpha = this.hourFaceAlpha;
-        for (let i = 0; i < 12; i++) {
-          const p = tpCircularLayoutPos(i, 12, d, TP_OUTER_RATIO, 48, 48);
-          const label = tpOuterLabel(hours[i], true, TP_SELECTION_HOUR);
-          octx.fillText(`${label === 0 ? 12 : label}`, p[0] + 24, p[1] + 24);
-        }
-        for (let i = 0; i < 12; i++) {
-          const p = tpCircularLayoutPos(i, 12, d, TP_INNER_RATIO, 48, 48);
-          octx.fillText(`${extra[i]}`, p[0] + 24, p[1] + 24);
-        }
+        const inner = tpCircularLayoutPos(i, 12, d, TP_INNER_RATIO, 48, 48);
+        const label = tpOuterLabel(hours[i], true, TP_SELECTION_HOUR);
+        ctx.globalAlpha = Math.min(this.hourFaceAlpha, 1);
+        ctx.fillText(`${label === 0 ? 12 : label}`, outer[0] + 24, outer[1] + 24);
+        ctx.fillText(`${extra[i]}`, inner[0] + 24, inner[1] + 24);
       }
-      // 分钟面 (外圈 Minutes 原值)
       if (this.minuteFaceAlpha > 0.004) {
-        octx.globalAlpha = this.minuteFaceAlpha;
-        for (let i = 0; i < 12; i++) {
-          const p = tpCircularLayoutPos(i, 12, d, TP_OUTER_RATIO, 48, 48);
-          octx.fillText(`${minutes[i]}`, p[0] + 24, p[1] + 24);
-        }
+        ctx.globalAlpha = Math.min(this.minuteFaceAlpha, 1);
+        ctx.fillText(`${minutes[i]}`, outer[0] + 24, outer[1] + 24);
       }
-      octx.globalAlpha = 1;
-      return off.transferToImageBitmap();
-    } catch (e) {
-      return null;
     }
+    ctx.globalAlpha = 1;
   }
 
   // ── 无障碍文案 (tpkt:15909-15972) ──
@@ -637,7 +621,7 @@ export struct MaterialTimePickerDialog {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         // Material 壳: surfaceContainerHigh / 28 / DialogPadding24 /
         // TitlePadding bottom16 / TextPadding(0,0,24,0); actions 在 text 尾 Spacer12
@@ -672,7 +656,7 @@ export struct MaterialTimePickerDialog {
         .borderRadius(dialogShellRadius(false))
         .backgroundColor(dialogShellBackground(false, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(false))
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%');
@@ -687,7 +671,7 @@ export struct MaterialTimePickerDialog {
     if (this.horizontal) {
       Row() {
         this.ClockDisplayNumbers();
-        Blank().width(TP_DISPLAY_FACE_SPACER);
+        Row().width(TP_DISPLAY_FACE_SPACER);
         this.ClockFace();
       }
       .width('100%')
@@ -699,9 +683,9 @@ export struct MaterialTimePickerDialog {
     } else {
       Column() {
         this.ClockDisplayNumbers();
-        Blank().height(TP_DISPLAY_FACE_SPACER);
+        Row().height(TP_DISPLAY_FACE_SPACER);
         this.ClockFace();
-        Blank().height(TP_FACE_BOTTOM_SPACER);
+        Row().height(TP_FACE_BOTTOM_SPACER);
       }
       .width('100%')
       .alignItems(HorizontalAlign.Center);
@@ -767,8 +751,8 @@ export struct MaterialTimePickerDialog {
 
   /**
    * ClockFace: 底圆+selector 走 Canvas (drawSelector 六步),
-   * 数字层 = ArkUI Text 绝对定位 (CircularLayout 公式, 48 触达盒, bodyLarge16/24,
-   * 恒 onSurface), Crossfade alpha 双档叠加; 手势 onTouch (IntRangeSlider 同款)。
+   * 数字随画布绘制 (CircularLayout 公式, 恒 onSurface, Crossfade alpha 双档叠加);
+   * 上层透明 Text 只供读屏; 手势 onTouch (IntRangeSlider 同款)。
    */
   @Builder
   ClockFace() {
@@ -786,34 +770,37 @@ export struct MaterialTimePickerDialog {
       // 小时面 (外圈 Hours%12 显示 + 内圈 ExtraHours; is24Hour=true 外圈显示原值)
       ForEach(tpHours(), (h: number, i: number) => {
         this.ClockNumber(`${tpOuterLabel(h, true, TP_SELECTION_HOUR) === 0 ? 12 : tpOuterLabel(h, true, TP_SELECTION_HOUR)}`,
-          i, false, this.hourFaceAlpha, h);
+          i, false, h, false);
       }, (h: number, i: number) => `h${i}`);
       ForEach(tpExtraHours(), (h: number, i: number) => {
-        this.ClockNumber(`${h}`, i, true, this.hourFaceAlpha, h);
+        this.ClockNumber(`${h}`, i, true, h, false);
       }, (h: number, i: number) => `x${i}`);
       // 分钟面
       ForEach(tpMinutes(), (m: number, i: number) => {
-        this.ClockNumber(`${m}`, i, false, this.minuteFaceAlpha, m);
+        this.ClockNumber(`${m}`, i, false, m, true);
       }, (m: number, i: number) => `m${i}`);
     }
     .width(this.faceSize)
     .height(this.faceSize);
   }
 
-  /** ClockText: 48 盒 bodyLarge16/24 恒 onSurface, 点击走 onTap 同入口 */
+  /** ClockText: 48 盒 bodyLarge16/24; 显示由画布完成, 此层透明, 只供读屏聚焦与点击 */
   @Builder
-  ClockNumber(label: string, index: number, inner: boolean, alpha: number, value: number) {
+  ClockNumber(label: string, index: number, inner: boolean, value: number, minuteFace: boolean) {
     Stack({ alignContent: Alignment.Center }) {
       Text(label)
         .fontSize(SleepyTypography.bodyLarge.fontSize)
         .lineHeight(SleepyTypography.bodyLarge.lineHeight)
-        .fontColor(colors(this.isDark).onSurface);
+        .fontColor(Color.Transparent)
+        .hitTestBehavior(HitTestMode.None);
     }
     .width(48)
     .height(48)
     .position(this.numberPos(index, inner))
-    .opacity(alpha)
-    .accessibilityText(this.numberDescription(value, this.minuteFaceAlpha > this.hourFaceAlpha && !inner))
+    .hitTestBehavior(HitTestMode.None)
+    .accessibilityGroup(true)
+    .accessibilityText(this.numberDescription(value, minuteFace))
+    .accessibilityLevel(minuteFace === (this.minuteFaceAlpha > this.hourFaceAlpha) ? 'yes' : 'no-hide-descendants')
     .onClick((): void => {
       this.onNumberTap(index, inner);
     });

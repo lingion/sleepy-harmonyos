@@ -18,6 +18,7 @@
 import { CourseEntity, TimeSlotRow, pickCourseColorWithGroupRows } from '../model/ScheduleData';
 import { colors } from '../theme/Theme';
 import { courseDisplayName } from '../utils/CourseDisplayUtil';
+import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
 import {
   CourseHueStore, STORAGE_KEY_COURSE_HUE_VERSION, COURSE_COLOR_MODE_CLASSIC, textColorOnHex
 } from '../utils/CourseColorUtil';
@@ -26,9 +27,9 @@ import {
   STORAGE_KEY_COURSE_COLOR_SEED, STORAGE_KEY_GRID_USE_ALIAS
 } from '../utils/AppPrefs';
 import {
-  GridGeometry, FloatDropCell, FloatPoint, CourseEntityLite,
+  GridGeometry, FloatGridMetrics, floatRectContains, FloatDropCell, FloatPoint, CourseEntityLite,
   snapDropTarget, matchCourseByTargetRect, matchRowByTargetRect,
-  FLOAT_CARD_INSET_RATIO, FLOAT_CARD_WIDTH_RATIO, FloatTargetMatch,
+  FLOAT_CARD_INSET_RATIO, FloatTargetMatch,
   FLOAT_POPUP_OFFSET, floatMenuStackedEdge, floatStackedPopupFrame, floatRectsContain
 } from './FloatDragGeometry';
 import {
@@ -40,8 +41,9 @@ import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } f
 
 /** 松手落点提交回调 — onDone(saved) 决定收层或弹回 (Android FloatOccurrenceHandler 口径) */
 type MoveDone = (saved: boolean) => void;
+/** week 为松手周, sourceWeek 为起拖周 */
 type MoveCallback = (course: CourseEntity, day: number, node: number, step: number,
-  onDone: MoveDone) => void;
+  week: number, sourceWeek: number, onDone: MoveDone) => void;
 type QuickAddCallback = (day: number, node: number) => void;
 type OccurrenceActionCallback = (course: CourseEntity, week: number) => void;
 
@@ -87,6 +89,8 @@ export struct ScheduleGridGestureLayer {
   @Prop @Watch('onExternalChange') week: number = 1;
   /** 内容插槽 — 页面把 Swiper 放进来 */
   @BuilderParam content: () => void = emptyLayerContent;
+  /** 当前页网格的真实几何; 未提供或网格未就绪时按默认尺寸推算 */
+  gridMetrics?: () => FloatGridMetrics | null;
   /** 空格长按 → 快捷加课 (day/startNode 预填) */
   onQuickAddAt?: QuickAddCallback;
   /** 松手落点提交 — onDone(saved) 决定收层或弹回 (Android FloatOccurrenceHandler 口径) */
@@ -110,7 +114,7 @@ export struct ScheduleGridGestureLayer {
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   // ── 拖拽视觉状态 (wrapper 坐标, vp) ──
-  @State lifted: CourseEntity | null = null;
+  @State @Watch('syncBackLayers') lifted: CourseEntity | null = null;
   @State dragging: boolean = false;
   @State floatX: number = 0;
   @State floatY: number = 0;
@@ -303,9 +307,20 @@ export struct ScheduleGridGestureLayer {
     return this.slots.length > 0 ? this.slots[this.slots.length - 1].node : 12;
   }
 
+  /** 取当前页真实几何, 顺带把滚动偏移对齐到网格实际值 */
+  private liveMetrics(): FloatGridMetrics | null {
+    const read: (() => FloatGridMetrics | null) | undefined = this.gridMetrics;
+    const m: FloatGridMetrics | null = read !== undefined ? read() : null;
+    if (m === null || m.dayColW <= 0 || m.rowNodes.length === 0) {
+      return null;
+    }
+    this.scrollHat = m.scrollY;
+    return m;
+  }
+
   private geo(): GridGeometry {
     return new GridGeometry(this.gridW, this.gridH, this.visibleDays.length,
-      this.maxNode(), this.showDate);
+      this.maxNode(), this.showDate, this.liveMetrics());
   }
 
   private lites(): CourseEntityLite[] {
@@ -333,18 +348,16 @@ export struct ScheduleGridGestureLayer {
   /** 手指位置命中课程 (scrollHat 坐标系兜底判定) */
   private courseAtLocal(x: number, y: number): CourseEntity | null {
     const geo: GridGeometry = this.geo();
-    const contentY: number = y - geo.gridTop() + this.scrollHat;
     for (let i = 0; i < this.courses.length; i++) {
       const c: CourseEntity = this.courses[i];
       const dayIdx: number = geo.dayIndexOf(c.day, this.visibleDays);
       if (dayIdx < 0) continue;
-      const steps: number = geo.clampedSteps(c.startNode, c.step);
-      const top: number = geo.rowTopContentY(c.startNode);
-      const bottom: number = top + geo.cardH(steps);
-      if (contentY < top || contentY > bottom) continue;
-      const left: number = geo.dayColLeft(dayIdx) + geo.dayColW() * FLOAT_CARD_INSET_RATIO;
-      const right: number = left + geo.dayColW() * FLOAT_CARD_WIDTH_RATIO;
-      if (x < left || x > right) continue;
+      const li: CourseEntityLite = new CourseEntityLite();
+      li.id = c.id;
+      li.day = c.day;
+      li.startNode = c.startNode;
+      li.step = c.step;
+      if (!floatRectContains(geo.courseTopLeft(li, dayIdx, this.scrollHat), x, y)) continue;
       return c;
     }
     return null;
@@ -405,7 +418,8 @@ export struct ScheduleGridGestureLayer {
     let targetW: number = 0;
     let targetH: number = 0;
     const area: Area | undefined = e.target.area;
-    if (area !== undefined) {
+    // 真实几何可用时手指坐标即可准确命中, 不必由触摸目标反推滚动偏移
+    if (area !== undefined && this.liveMetrics() === null) {
       const gp: Position = area.globalPosition;
       targetTop = numOr0(gp.y as number) - this.selfWinY;
       targetLeft = numOr0(gp.x as number) - this.selfWinX;
@@ -500,6 +514,7 @@ export struct ScheduleGridGestureLayer {
       this.floatY = rect.y;
       this.snapCell = null;
       this.dragging = false;
+      this.originWeek = this.week;
       this.lifted = this.pressedCourse;
       this.clearPopupRects();
     } else if (this.pressedIsCell && this.onQuickAddAt) {
@@ -509,6 +524,9 @@ export struct ScheduleGridGestureLayer {
     }
   }
 
+  /** 浮起那一刻的周; 拖到边缘翻页后, 被拖的那一次课仍属于这一周 */
+  private originWeek: number = 1;
+
   // ── 拖拽 ──
   private onPanStart(e: GestureEvent): void {
     if (this.lifted === null || this.pendingCommit) return;
@@ -517,10 +535,11 @@ export struct ScheduleGridGestureLayer {
     if (e.fingerList.length > 0) {
       this.lastFingerX = e.fingerList[0].globalX;
       this.lastFingerY = e.fingerList[0].globalY;
-      this.edgePointerValid = true;
     }
     // 边缘翻页驱动器起表 (Android LaunchedEffect(floatState.dragging, ...) 口径)
     this.startEdgeDriver();
+    // 起表会清掉指针有效位, 所以放在起表之后置位
+    this.edgePointerValid = e.fingerList.length > 0;
   }
 
   private onPanUpdate(e: GestureEvent): void {
@@ -589,7 +608,7 @@ export struct ScheduleGridGestureLayer {
     }
     const dayNumber: number = this.visibleDays[cell.dayIndex];
     // 原位松手: 不写库不弹回, 直接收层 (Android geometryChanged 判定口径)
-    if (dayNumber === lifted.day && cell.node === lifted.startNode && lifted.step === steps) {
+    if (this.week === this.originWeek && dayNumber === lifted.day && cell.node === lifted.startNode && lifted.step === steps) {
       this.clearFloat();
       return;
     }
@@ -599,7 +618,7 @@ export struct ScheduleGridGestureLayer {
       return;
     }
     this.pendingCommit = true;
-    cb(lifted, dayNumber, cell.node, steps, (saved: boolean): void => {
+    cb(lifted, dayNumber, cell.node, steps, this.week, this.originWeek, (saved: boolean): void => {
       this.pendingCommit = false;
       if (saved) {
         this.clearFloat();
@@ -689,7 +708,7 @@ export struct ScheduleGridGestureLayer {
       return '';
     }
     const end: number = c.startNode + c.step - 1;
-    return getContext(this).resourceManager.getStringSync($r('app.string.course_period_range').id, c.startNode, end);
+    return this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.course_period_range').id, c.startNode, end);
   }
 
   private actionPopupX(): number {
@@ -779,7 +798,17 @@ export struct ScheduleGridGestureLayer {
     return this.floatY;
   }
 
+  /** 浮起与收层时更新返回键登记; 等待确认落库期间吃掉返回键但不收层, 由确认结果收尾 */
+  private syncBackLayers(): void {
+    syncBackLayer(this, 'float', this.lifted !== null, (): void => {
+      if (!this.pendingCommit) {
+        this.clearFloat();
+      }
+    });
+  }
+
   aboutToDisappear(): void {
+    releaseBackLayers(this);
     this.stopEdgeDriver();
     if (this.onLiftChannelReady) {
       this.onLiftChannelReady(null);
@@ -812,6 +841,7 @@ export struct ScheduleGridGestureLayer {
     this.floatY = rect.y;
     this.snapCell = null;
     this.dragging = false;
+    this.originWeek = this.week;
     this.lifted = course;
     this.clearPopupRects();
   }
@@ -827,7 +857,8 @@ export struct ScheduleGridGestureLayer {
         // Theme.kt:400 dragDim=0.38 (M3 disabled-content 档); CourseTableView.kt:1759
         // 原占位卡保留课程配色仅 graphicsLayer alpha=0.38。鸿蒙用 surface 蒙层等效:
         // 蒙层 alpha = 1 - 0.38 = 0.62。旧 0.55 无 Android 出处。
-        if (this.dragging) {
+        // 翻到别的周后原格不在当前页, 不再压暗
+        if (this.dragging && this.week === this.originWeek) {
           Column()
             .width(this.floatW)
             .height(this.floatH)
@@ -855,7 +886,7 @@ export struct ScheduleGridGestureLayer {
             FloatEdgePeek({
               dir: -1,
               progress: this.peekProgress,
-              weekLabel: getContext(this).resourceManager.getStringSync($r('app.string.schedule_week_prefix').id, clampNum(this.week - 1, 1, this.maxWeek)),
+              weekLabel: this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.schedule_week_prefix').id, clampNum(this.week - 1, 1, this.maxWeek)),
               blocked: this.edgeBlocked === -1,
               peekScale: 1,
               isDark: this.isDark
@@ -870,7 +901,7 @@ export struct ScheduleGridGestureLayer {
             FloatEdgePeek({
               dir: 1,
               progress: this.peekProgress,
-              weekLabel: getContext(this).resourceManager.getStringSync($r('app.string.schedule_week_prefix').id, clampNum(this.week + 1, 1, this.maxWeek)),
+              weekLabel: this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.schedule_week_prefix').id, clampNum(this.week + 1, 1, this.maxWeek)),
               blocked: this.edgeBlocked === 1,
               peekScale: 1,
               isDark: this.isDark
@@ -878,8 +909,7 @@ export struct ScheduleGridGestureLayer {
           }
           .width(56)
           .height('100%')
-          .markAnchor({ x: '100%', y: 0 })
-          .position({ x: '100%', y: 0 });
+          .position({ x: Math.max(0, this.gridW - 56), y: 0 });
         }
         // 捕获层: 浮起中拦截底层点击; 拖拽中纯拦截
         Column()
@@ -901,7 +931,7 @@ export struct ScheduleGridGestureLayer {
                 const course: CourseEntity | null = this.lifted;
                 if (course !== null && this.onOccurrenceEdit !== undefined) {
                   this.clearFloat();
-                  this.onOccurrenceEdit(course, this.week);
+                  this.onOccurrenceEdit(course, this.originWeek);
                 }
               });
             Column().width(1).height(20).backgroundColor(colors(this.isDark).outlineVariant);
@@ -914,7 +944,7 @@ export struct ScheduleGridGestureLayer {
                 const course: CourseEntity | null = this.lifted;
                 if (course !== null && this.onOccurrenceDelete !== undefined) {
                   this.clearFloat();
-                  this.onOccurrenceDelete(course, this.week);
+                  this.onOccurrenceDelete(course, this.originWeek);
                 }
               });
           }
@@ -958,7 +988,7 @@ export struct ScheduleGridGestureLayer {
               const course: CourseEntity | null = this.lifted;
               if (course !== null && this.onOccurrenceEdit !== undefined) {
                 this.clearFloat();
-                this.onOccurrenceEdit(course, this.week);
+                this.onOccurrenceEdit(course, this.originWeek);
               }
             });
           Text($r('app.string.occurrence_delete'))
@@ -981,7 +1011,7 @@ export struct ScheduleGridGestureLayer {
               const course: CourseEntity | null = this.lifted;
               if (course !== null && this.onOccurrenceDelete !== undefined) {
                 this.clearFloat();
-                this.onOccurrenceDelete(course, this.week);
+                this.onOccurrenceDelete(course, this.originWeek);
               }
             });
         }
@@ -989,7 +1019,9 @@ export struct ScheduleGridGestureLayer {
         Column() {
           Text(this.floatName())
             .fontSize(10)
+            .lineHeight(13)
             .fontWeight(FontWeight.Medium)
+            .textAlign(TextAlign.Center)
             .fontColor(this.floatFg())
             .maxLines(6)
             .textOverflow({ overflow: TextOverflow.Ellipsis });

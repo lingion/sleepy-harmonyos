@@ -93,6 +93,44 @@ let pendingPayload: DeepLinkPayload | null = null;
 /** 订阅者列表 */
 const listeners: DeepLinkListener[] = [];
 
+/** 系统给卡片路由附带的卡片实例 id 键 (formInfo.FormParam.IDENTITY_KEY) */
+const FORM_IDENTITY_KEY: string = 'ohos.extra.param.key.form_identity';
+
+/**
+ * 合并卡片路由参数。
+ *
+ * postCardAction 的 params 到达 UIAbility 时有两种形态: 平铺在 want.parameters,
+ * 或整体序列化成 want.parameters.params 这一个 JSON 字符串。两种都要认,
+ * 否则点击卡片只会停在首页。显式平铺的键优先。
+ */
+function mergeCardParams(parameters: Record<string, Object>): Record<string, Object> {
+  const packed: Object | undefined = parameters['params'];
+  if (packed === undefined || packed === null) {
+    return parameters;
+  }
+  let inner: Record<string, Object> = {};
+  if (typeof packed === 'string') {
+    try {
+      const parsed: Object | null = JSON.parse(packed as string) as Object | null;
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        inner = parsed as Record<string, Object>;
+      }
+    } catch (e) {
+      console.warn('CardDeepLink: params is not JSON: ' + String(e));
+    }
+  } else if (typeof packed === 'object') {
+    inner = packed as Record<string, Object>;
+  }
+  const merged: Record<string, Object> = {};
+  for (const key of Object.keys(inner)) {
+    merged[key] = inner[key];
+  }
+  for (const key of Object.keys(parameters)) {
+    merged[key] = parameters[key];
+  }
+  return merged;
+}
+
 /**
  * 从 want.parameters 里读出深链参数；没有可用参数 → null。
  *
@@ -107,14 +145,14 @@ export function readDeepLink(want: Object): DeepLinkPayload | null {
     return null;
   }
   const params = (want as Record<string, Object>)['parameters'];
-  const map: Record<string, Object> = params !== undefined && params !== null
+  const map: Record<string, Object> = mergeCardParams(params !== undefined && params !== null
     ? params as Record<string, Object>
-    : {};
+    : {});
   const target: string = String(map['target'] ?? '');
   const courseId: number = Number(map['courseId'] ?? -1);
   const day: number = Number(map['day'] ?? 0);
   const startNode: number = Number(map['startNode'] ?? 0);
-  const widgetFormId: string = String(map['widgetFormId'] ?? '');
+  const widgetFormId: string = String(map['widgetFormId'] ?? map[FORM_IDENTITY_KEY] ?? '');
   const hasTarget: boolean = target.length > 0;
   const hasCourse: boolean = !isNaN(courseId) && courseId > 0;
 

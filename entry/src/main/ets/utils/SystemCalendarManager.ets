@@ -23,7 +23,7 @@
  * 2. 【闹钟不可移植到日历】Android 的 Reminders.METHOD_ALARM 是"系统日历闹钟";
  *    鸿蒙 calendarManager 没有任何 alarm 方法(SDK 里 grep "alarm" 零命中),
  *    事件只能带 reminderTime(普通提醒, 单位分钟)。
- *    故"第 1 节闹钟"改由本仓库自己的 reminderAgentManager 排一条按星期重复的
+ *    故"第 1 节闹钟"改由本仓库自己的 reminderAgentManager 排
  *    本地闹钟提醒, 见 CalendarAlarmScheduler.ets。
  *
  * 3. 【指纹】Android 用 CalendarContract 事件字段 + Reminders(method,minutes)
@@ -32,10 +32,8 @@
  *    故指纹按"鸿蒙可读回的字段"重算。跨端指纹不通用 —— 这是刻意的,
  *    两端的记录各在各自的库里, 不会互相认领。
  *
- * 4. 【调课】Android 从 AppPrefs 的 holiday_transfer_<tableId> 读用户手填的
- *    "放假日→补班日"映射。鸿蒙端目前没有这份数据(见 HolidayRules.ets 头注释),
- *    故本模块不读调课表: 鸿蒙侧"应用调课"语义退化为"按自然星期取课",
- *    且 UI 层据此隐藏该开关(见 CalendarImportDialog)。
+ * 4. 【调课】与 Android 一致: 开关打开时按课表读用户的调休安排,
+ *    放假日的课移到补课日。第一节闹钟直接取预览行, 不另行推算。
  *
  * 5. 【reminderTime 语义】鸿蒙 Event.reminderTime 是 number[], 单位分钟, 提前量。
  *    Android 是 (method, minutes) 二元组。故"普通提醒"在鸿蒙 = reminderTime=[minutes]。
@@ -54,12 +52,16 @@ import { CalendarImportRecordEntity } from '../model/CalendarImportRecordData';
 import { AppPrefs, getHolidayTransfers } from './AppPrefs';
 import { HolidayTransferOps } from './HolidayTransferOps';
 import { HolidayTransferEntry } from './WeekDisplayResolver';
+import { calendarStableHash, FirstPeriodAlarmRow } from './CalendarAlarmScheduler';
 import resourceManager from '@ohos.resourceManager';
 
 const TAG: string = 'SystemCalendarManager';
 
 /** 事件描述里的 Sleepy 标记前缀 — 对齐 Android SLEEPY_MARKER_PREFIX */
 export const SLEEPY_MARKER_PREFIX: string = 'Sleepy import key:';
+
+/** 标记里的事件键: 课表 id:课程 id:日期 */
+const MARKER_PATTERN: RegExp = new RegExp('Sleepy import key:(\\d+:\\d+:\\d{4}-\\d{2}-\\d{2})');
 
 /** 导入范围 — 对齐 Android CalendarImportRange */
 export enum CalendarImportRange {
@@ -151,7 +153,7 @@ export interface CalendarImportOptionsInit {
 }
 
 /** 预览行 — 对齐 Android CalendarImportPreviewRow */
-export class CalendarImportPreviewRow {
+export class CalendarImportPreviewRow implements FirstPeriodAlarmRow {
   /** "yyyy-MM-dd" */
   date: string = '';
   start: string = '';
@@ -257,12 +259,15 @@ export class CalendarDeleteResult {
   deleted: number = 0;
   skippedEdited: number = 0;
   missing: number = 0;
+  /** 读取或删除时系统报错的条数, 这些记录会保留以便重试 */
+  errors: number = 0;
 
   constructor(init?: CalendarDeleteResultInit) {
     if (init) {
       if (init.deleted !== undefined) this.deleted = init.deleted;
       if (init.skippedEdited !== undefined) this.skippedEdited = init.skippedEdited;
       if (init.missing !== undefined) this.missing = init.missing;
+      if (init.errors !== undefined) this.errors = init.errors;
     }
   }
 }
@@ -272,6 +277,7 @@ export interface CalendarDeleteResultInit {
   deleted?: number;
   skippedEdited?: number;
   missing?: number;
+  errors?: number;
 }
 
 // ─── 内部: 待写入的事件规格 ─────────────────────────────────
@@ -363,7 +369,7 @@ function currentWeek(startDate: string, date: Date): number {
   if (start === null) return 1;
   const s: Date = mondayOf(start);
   const target: Date = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const days: number = Math.floor((target.getTime() - s.getTime()) / MS_PER_DAY);
+  const days: number = Math.round((target.getTime() - s.getTime()) / MS_PER_DAY);
   return Math.max(1, Math.floor(days / 7) + 1);
 }
 
@@ -381,7 +387,7 @@ function semesterStatus(startDate: string, maxWeek: number, date: Date): Calenda
   const s: Date = mondayOf(start);
   const target: Date = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   if (target.getTime() < s.getTime()) return CalendarSemesterStatus.BEFORE_START;
-  const days: number = Math.floor((target.getTime() - s.getTime()) / MS_PER_DAY);
+  const days: number = Math.round((target.getTime() - s.getTime()) / MS_PER_DAY);
   if (Math.floor(days / 7) + 1 > maxWeek) return CalendarSemesterStatus.AFTER_END;
   return CalendarSemesterStatus.IN_RANGE;
 }
@@ -392,16 +398,6 @@ function timeToMinutes(text: string): number | null {
   if (!HHMM_PATTERN.test(trimmed)) return null;
   const pieces: string[] = trimmed.split(':');
   return Number(pieces[0]) * 60 + Number(pieces[1]);
-}
-
-/** 稳定哈希(FNV-1a 32 位) — 用于幂等的通知 id */
-export function calendarStableHash(text: string): number {
-  let hash: number = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    hash = hash ^ text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash >>> 0;
 }
 
 /** SHA-256 十六进制 — 对齐 Android MessageDigest("SHA-256") 的输出格式 */
@@ -479,28 +475,25 @@ export class SystemCalendarManager {
    * 可写日历列表 — 对齐 Android SystemCalendarManager.writableCalendars。
    *
    * 鸿蒙侧 getAllCalendars() 返回权限内的全部日历。这里再排一次序:
-   * 本地日历优先(写入最稳), 其次订阅/邮箱。
+   * 本地日历优先(写入最稳), 生日与订阅日历放最后, 避免被默认选中。
    * 一个都没有时, 尝试建一个 "Sleepy" 本地日历
    * (对齐 Android 的 LocalCalendarFallback.insert)。
+   * 系统读取失败会抛出, 由调用方提示, 不能当成"没有可写日历"。
    */
   async writableCalendars(): Promise<SystemCalendarInfo[]> {
-    try {
-      const all: calendarManager.Calendar[] = await this.manager.getAllCalendars();
-      const infos: SystemCalendarInfo[] = [];
-      for (const cal of all) {
-        const account: calendarManager.CalendarAccount = cal.getAccount();
-        const display: string = (account.displayName && account.displayName.length > 0)
-          ? account.displayName : account.name;
-        infos.push(new SystemCalendarInfo(cal.id, display, account.name, account.type));
-        this.calendarCache.set(cal.id, cal);
-      }
-      if (infos.length > 0) return infos;
-      const created: SystemCalendarInfo[] = await this.ensureLocalCalendar();
-      return created;
-    } catch (e) {
-      console.error(`${TAG}: writableCalendars failed`, e);
-      return [];
+    const all: calendarManager.Calendar[] = await this.manager.getAllCalendars();
+    const infos: SystemCalendarInfo[] = [];
+    for (const cal of all) {
+      const account: calendarManager.CalendarAccount = cal.getAccount();
+      const display: string = (account.displayName && account.displayName.length > 0)
+        ? account.displayName : account.name;
+      infos.push(new SystemCalendarInfo(cal.id, display, account.name, account.type));
+      this.calendarCache.set(cal.id, cal);
     }
+    if (infos.length === 0) return await this.ensureLocalCalendar();
+    infos.sort((a: SystemCalendarInfo, b: SystemCalendarInfo): number =>
+      calendarTypeRank(a.accountType) - calendarTypeRank(b.accountType));
+    return infos;
   }
 
   /** 没有可用日历时建一个本地日历 — 对齐 Android LocalCalendarFallback.insert */
@@ -624,83 +617,101 @@ export class SystemCalendarManager {
       return result;
     }
 
-    for (const spec of built.specs) {
-      const key: string = `${spec.course.id}:${spec.date}`;
-      const record: CalendarImportRecordEntity | undefined = existing.get(key);
-      const wantsAlarm: boolean = alarmKeys.get(spec.date) === spec.key;
-      const reminderMinutes: number | null = wantsAlarm
-        ? clampReminderMinutes(options.firstPeriodAlarmMinutes)
-        : spec.reminderMinutes;
+    // 按标记索引已有事件, 整次导入只读一遍; 读不到就中止, 否则会重复插入
+    let marked: Map<string, ExistingEvent>;
+    try {
+      marked = await this.eventsByMarker(calendar);
+    } catch (e) {
+      console.error(`${TAG}: read existing events failed`, e);
+      result.errors = built.specs.length > 0 ? built.specs.length : 1;
+      return result;
+    }
 
-      if (record !== undefined) {
-        const old: ExistingEvent | null = await this.readEvent(calendar, record.eventId);
-        if (old === null) {
-          // 事件已被用户删除 → 清掉孤儿记录, 继续走新增流程
-          await onRecord(new CalendarImportRecordEntity({ id: record.id, tableId: record.tableId }));
-        } else if (this.fingerprint(old) !== record.fingerprint) {
-          // 用户手动改过 → 不动
-          result.skippedEdited++;
-          continue;
-        } else {
-          if (this.eventMatchesSpec(old, spec) && this.remindersMatch(old.reminderTimes, reminderMinutes)) {
-            result.unchanged++;
+    for (const spec of built.specs) {
+      try {
+        const key: string = `${spec.course.id}:${spec.date}`;
+        const record: CalendarImportRecordEntity | undefined = existing.get(key);
+        const wantsAlarm: boolean = alarmKeys.get(spec.date) === spec.key;
+        const reminderMinutes: number | null = wantsAlarm
+          ? clampReminderMinutes(options.firstPeriodAlarmMinutes)
+          : spec.reminderMinutes;
+
+        if (record !== undefined) {
+          const old: ExistingEvent | null = await this.readEvent(calendar, record.eventId);
+          if (old === null) {
+            // 事件已被用户删除 → 清掉孤儿记录, 继续走新增流程
+            await onRecord(new CalendarImportRecordEntity({ id: record.id, tableId: record.tableId }));
+          } else if (this.fingerprint(old) !== record.fingerprint) {
+            // 用户手动改过 → 不动
+            result.skippedEdited++;
+            continue;
+          } else {
+            if (this.eventMatchesSpec(old, spec) && this.remindersMatch(old.reminderTimes, reminderMinutes)) {
+              result.unchanged++;
+              continue;
+            }
+            const ok: boolean = await this.updateEvent(calendar, old.id, spec, reminderMinutes);
+            if (!ok) {
+              result.errors++;
+              continue;
+            }
+            const after: ExistingEvent | null = await this.readEvent(calendar, old.id);
+            if (after === null) {
+              result.errors++;
+              continue;
+            }
+            await onRecord(new CalendarImportRecordEntity({
+              id: record.id,
+              tableId: record.tableId,
+              courseId: record.courseId,
+              eventDate: record.eventDate,
+              calendarId: record.calendarId,
+              eventId: record.eventId,
+              batchId: batchId,
+              fingerprint: this.fingerprint(after),
+              alarmRequested: wantsAlarm,
+              createdAt: record.createdAt
+            }));
+            result.updated++;
             continue;
           }
-          const ok: boolean = await this.updateEvent(calendar, old.id, spec, reminderMinutes);
-          if (!ok) {
-            result.errors++;
+        }
+
+        // 进程死亡后重启的恢复路径: 按标记找回已插入的事件 — 对齐 Android findEventByMarker
+        const recovered: ExistingEvent | null = marked.get(spec.key) ?? null;
+        if (recovered !== null) {
+          if (!this.eventMatchesSpec(recovered, spec)) {
+            result.skippedEdited++;
             continue;
           }
-          const after: ExistingEvent | null = await this.readEvent(calendar, old.id);
+          const restored: boolean = await this.updateEvent(calendar, recovered.id, spec, reminderMinutes);
+          const after: ExistingEvent | null = restored ? await this.readEvent(calendar, recovered.id) : null;
           if (after === null) {
             result.errors++;
             continue;
           }
-          await onRecord(new CalendarImportRecordEntity({
-            id: record.id,
-            tableId: record.tableId,
-            courseId: record.courseId,
-            eventDate: record.eventDate,
-            calendarId: record.calendarId,
-            eventId: record.eventId,
-            batchId: batchId,
-            fingerprint: this.fingerprint(after),
-            alarmRequested: wantsAlarm,
-            createdAt: record.createdAt
-          }));
-          result.updated++;
-          continue;
-        }
-      }
-
-      // 进程死亡后重启的恢复路径: 按标记找回已插入的事件 — 对齐 Android findEventByMarker
-      const recovered: ExistingEvent | null = await this.findEventByMarker(calendar, spec);
-      if (recovered !== null) {
-        if (!this.eventMatchesSpec(recovered, spec)) {
-          result.skippedEdited++;
-          continue;
-        }
-        await this.updateEvent(calendar, recovered.id, spec, reminderMinutes);
-        const after: ExistingEvent | null = await this.readEvent(calendar, recovered.id);
-        if (after !== null) {
           await onRecord(this.recordFor(table.id, spec, target.id, recovered.id, batchId, this.fingerprint(after), wantsAlarm));
+          result.unchanged++;
+          continue;
         }
-        result.unchanged++;
-        continue;
-      }
 
-      const eventId: number = await this.insertEvent(calendar, spec, reminderMinutes);
-      if (eventId < 0) {
+        const eventId: number = await this.insertEvent(calendar, spec, reminderMinutes);
+        if (eventId < 0) {
+          result.errors++;
+          continue;
+        }
+        const created: ExistingEvent | null = await this.readEvent(calendar, eventId);
+        if (created === null) {
+          result.errors++;
+          continue;
+        }
+        await onRecord(this.recordFor(table.id, spec, target.id, eventId, batchId, this.fingerprint(created), wantsAlarm));
+        result.inserted++;
+      } catch (e) {
+        // 读取事件或保存记录出错: 只计失败并保留原记录, 不能当成事件不存在
+        console.error(`${TAG}: import failed for ${spec.key}`, e);
         result.errors++;
-        continue;
       }
-      const created: ExistingEvent | null = await this.readEvent(calendar, eventId);
-      if (created === null) {
-        result.errors++;
-        continue;
-      }
-      await onRecord(this.recordFor(table.id, spec, target.id, eventId, batchId, this.fingerprint(created), wantsAlarm));
-      result.inserted++;
     }
 
     return result;
@@ -710,7 +721,8 @@ export class SystemCalendarManager {
    * 删除本课表由 Sleepy 管理的日历事件 — 对齐 Android deleteManagedForTable。
    *
    * 事件已被用户手动改过 → 保留(计入 skippedEdited);
-   * 事件已不存在 → 只清记录(计入 missing)。
+   * 事件已不存在 → 只清记录(计入 missing);
+   * 系统报错 → 保留记录(计入 errors), 日历列表读不到则整体抛出。
    */
   async deleteManagedForTable(
     records: CalendarImportRecordEntity[],
@@ -730,23 +742,23 @@ export class SystemCalendarManager {
         result.missing++;
         continue;
       }
-      const event: ExistingEvent | null = await this.readEvent(calendar, rec.eventId);
-      if (event === null) {
-        await onDelete(rec.id);
-        result.missing++;
-        continue;
-      }
-      if (this.fingerprint(event) !== rec.fingerprint) {
-        result.skippedEdited++;
-        continue;
-      }
       try {
+        const event: ExistingEvent | null = await this.readEvent(calendar, rec.eventId);
+        if (event === null) {
+          await onDelete(rec.id);
+          result.missing++;
+          continue;
+        }
+        if (this.fingerprint(event) !== rec.fingerprint) {
+          result.skippedEdited++;
+          continue;
+        }
         await calendar.deleteEvent(rec.eventId);
         await onDelete(rec.id);
         result.deleted++;
       } catch (e) {
         console.error(`${TAG}: deleteEvent failed for ${rec.eventId}`, e);
-        result.skippedEdited++;
+        result.errors++;
       }
     }
     return result;
@@ -820,39 +832,27 @@ export class SystemCalendarManager {
     }
   }
 
-  /** 按 id 读回事件快照 */
+  /** 按 id 读回事件快照。不存在返回 null, 系统读取失败则抛出, 两者不能混为一谈 */
   private async readEvent(
     calendar: calendarManager.Calendar,
     eventId: number
   ): Promise<ExistingEvent | null> {
-    try {
-      const events: calendarManager.Event[] = await calendar.getEvents(
-        calendarManager.EventFilter.filterById([eventId]));
-      if (events.length === 0) return null;
-      return toExisting(events[0]);
-    } catch (e) {
-      console.error(`${TAG}: readEvent failed for ${eventId}`, e);
-      return null;
-    }
+    const events: calendarManager.Event[] = await calendar.getEvents(
+      calendarManager.EventFilter.filterById([eventId]));
+    return events.length === 0 ? null : toExisting(events[0]);
   }
 
-  /** 按标记找回事件 — 对齐 Android findEventByMarker */
-  private async findEventByMarker(
-    calendar: calendarManager.Calendar,
-    spec: EventSpec
-  ): Promise<ExistingEvent | null> {
-    try {
-      const marker: string = `${SLEEPY_MARKER_PREFIX}${spec.key}`;
-      const events: calendarManager.Event[] = await calendar.getEvents();
-      for (const ev of events) {
-        const desc: string = ev.description ?? '';
-        if (desc.indexOf(marker) >= 0) return toExisting(ev);
+  /** 按描述里的标记索引该日历的已有事件 — 对齐 Android findEventByMarker 的找回口径 */
+  private async eventsByMarker(calendar: calendarManager.Calendar): Promise<Map<string, ExistingEvent>> {
+    const found: Map<string, ExistingEvent> = new Map<string, ExistingEvent>();
+    const events: calendarManager.Event[] = await calendar.getEvents();
+    for (const ev of events) {
+      const match: RegExpMatchArray | null = (ev.description ?? '').match(MARKER_PATTERN);
+      if (match !== null && !found.has(match[1])) {
+        found.set(match[1], toExisting(ev));
       }
-      return null;
-    } catch (e) {
-      console.error(`${TAG}: findEventByMarker failed for ${spec.key}`, e);
-      return null;
     }
+    return found;
   }
 
   /**
@@ -1024,9 +1024,9 @@ export class SystemCalendarManager {
           continue;
         }
 
-        const dayStart: Date = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
-        const startEpoch: number = dayStart.getTime() + startMin * 60 * 1000;
-        const endEpoch: number = dayStart.getTime() + endMin * 60 * 1000;
+        // 按当地钟面时间取时刻, 夏令时切换日不能用零点加分钟数
+        const startEpoch: number = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), 0, startMin).getTime();
+        const endEpoch: number = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), 0, endMin).getTime();
 
         const marker: string = `${SLEEPY_MARKER_PREFIX}${table.id}:${course.id}:${dateText}`;
         // 非映射日且非 fixedDate → 该行按映射源日课表写入, 加调课标记 — 对齐 Android :398
@@ -1073,6 +1073,13 @@ function calendarTypeOf(type: string): calendarManager.CalendarType {
   if (type === calendarManager.CalendarType.CALDAV) return calendarManager.CalendarType.CALDAV;
   if (type === calendarManager.CalendarType.SUBSCRIBED) return calendarManager.CalendarType.SUBSCRIBED;
   return calendarManager.CalendarType.LOCAL;
+}
+
+/** 日历排序权重: 本地在前, 生日与订阅在后, 同类保持系统顺序 */
+function calendarTypeRank(type: string): number {
+  if (type === calendarManager.CalendarType.LOCAL) return 0;
+  if (type === calendarManager.CalendarType.BIRTHDAY || type === calendarManager.CalendarType.SUBSCRIBED) return 2;
+  return 1;
 }
 
 /** 系统时区 id — 事件写入用 */

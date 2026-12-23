@@ -1,7 +1,7 @@
 import { router, promptAction } from '@kit.ArkUI';
-import { Want } from '@kit.AbilityKit';
 import { formProvider } from '@kit.FormKit';
 import { AppPrefs } from '../utils/AppPrefs';
+import { buildFormManagerWant } from '../utils/WidgetGalleryForms';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { SettingsLayout } from '../components/SettingsLayout';
@@ -23,10 +23,6 @@ class GalleryVariant {
     this.widthDp = widthDp;
     this.heightDp = heightDp;
   }
-}
-
-class FormManagerWant {
-  bundleName: string = 'com.lingion.sleepy';
 }
 
 class GalleryGroup {
@@ -174,7 +170,7 @@ struct WidgetGalleryPage {
     if (this.isCooling(variant.key)) { return; }
     this.pressedCardKey = '';
     this.coolingKeys = this.coolingKeys.concat([variant.key]);
-    this.openFormManager();
+    this.openFormManager(variant.key);
     const timer: number = setTimeout((): void => {
       this.coolingKeys = this.coolingKeys.filter((key: string): boolean => key !== variant.key);
       this.coolingTimers = this.coolingTimers.filter((tid: number): boolean => tid !== timer);
@@ -190,10 +186,9 @@ struct WidgetGalleryPage {
     return getContext(this).resourceManager.getStringSync(group.title).split(' · ')[0];
   }
 
-  private openFormManager(): void {
+  private openFormManager(key: string): void {
     try {
-      const want: Want = new FormManagerWant() as Want;
-      formProvider.openFormManager(want);
+      formProvider.openFormManager(buildFormManagerWant(key));
     } catch (e) {
       promptAction.showToast({
         message: getContext(this).resourceManager.getStringSync($r('app.string.widget_add_unsupported_hint'))
@@ -270,9 +265,10 @@ struct WidgetGalleryPage {
             this.CollapsedRow(pair);
           }, (pair: GalleryPair) => `before_${pair.first.key}_${this.expandedGroupKey}`)
 
-          if (this.expandedGroups().length > 0) {
-            this.ExpandedGroup(this.expandedGroups()[0]);
-          }
+          // 用组名作键: 从一组直接点到另一组时整块重建, 标题与内容才会换
+          ForEach(this.expandedGroups(), (group: GalleryGroup) => {
+            this.ExpandedGroup(group);
+          }, (group: GalleryGroup) => `expanded_group_${group.key}`)
 
           ForEach(this.groupPairs(this.collapsedAfter()), (pair: GalleryPair) => {
             this.CollapsedRow(pair);

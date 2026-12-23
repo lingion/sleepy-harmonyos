@@ -7,7 +7,7 @@
  *           HarmonyOS 由 reminderAgentManager 调度, 总开关仅写 pref + schedule/cancel。
  *           Android exactAlarmAllowed 对应鸿蒙"代理提醒发布能力":
  *           系统发布过代理提醒(getValidReminders 非空) = 精确(ready);
- *           权限已授但一条未发布 = 降级(degraded); 权限未授 = 缺失(missing),
+ *           最近一次排程失败且一条未发布 = 降级(degraded); 权限未授 = 缺失(missing),
  *           口径对齐 BackgroundReliabilitySnapshot.reminderTransportState()。
  *           Android 厂商电池页候选链(BatteryOptimizationIntents.kt)在鸿蒙无对应
  *           settings action, 可靠性卡电池行点击落应用通知设置页(可管理后台行为)。
@@ -28,6 +28,7 @@ import { formInfo, formProvider } from '@kit.FormKit';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { liveViewManager } from '@kit.LiveViewKit';
+import { openAppDetails } from '../utils/AppDetailsSettings';
 import { AppPrefs, BEFORE_CLASS_MODE_BANNER, BEFORE_CLASS_MODE_FLUID, getCurrentTableId } from '../utils/AppPrefs';
 import { ReminderPrefs } from '../utils/ReminderPrefs';
 import { HolidayReminderPolicy } from '../widgets/HolidayReminderPolicy';
@@ -45,7 +46,7 @@ import {
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { TimeTableEntity } from '../model/ScheduleData';
-import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
+import { CourseNotificationScheduler, ReminderScheduleOutcome } from '../widgets/CourseNotificationScheduler';
 import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
 import {
   startTestCast, stopLiveCard, isLiveCardCasting,
@@ -112,6 +113,12 @@ interface TableSwitchParams {
 }
 
 /** 开关行参数 — ArkTS 显式 interface (arkts-no-untyped-obj-literals) */
+interface ReminderTimeRowParams {
+  label: ResourceStr;
+  time: string;
+  onTap: () => void;
+}
+
 interface ReminderRowSwitchParams {
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
@@ -137,6 +144,7 @@ struct ReminderCardShell {
         this.content()
       }
       .width('100%')
+      .alignItems(HorizontalAlign.Start)
       .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS
         ? SettingsLayout.liquidGlassGroupShapeRadius() : SleepyShapes.large)
       .backgroundColor(colors(this.isDark).surfaceContainer)
@@ -324,14 +332,17 @@ struct ReminderPage {
       console.warn('ReminderPage: check live view capability failed', e);
     }
     // Android exactAlarmAllowed → 鸿蒙代理提醒发布能力:
-    // 系统已发布过本应用代理提醒(getValidReminders 非空) = 精确;
-    // 通知已授权但零发布 = 降级(DEGRADED_INEXACT_ALARM); 未授权 = 缺失。
-    // 从未开启提醒的零发布是正常态, 保持未知(unknown), 不误报降级。
+    // 有已发布的代理提醒 = 可用; 最近一次排程报错且一条都没有 = 降级; 其余保持未知。
     let schedulerAvailable: boolean | null = null;
     if (notificationPermission === true && AppPrefs.isReminderEnabled()) {
       try {
         const published = await reminderAgentManager.getValidReminders();
-        schedulerAvailable = published.length > 0;
+        // 没有已发布的提醒不等于故障: 子开关没开或近几天没课都是如此
+        if (published.length > 0) {
+          schedulerAvailable = true;
+        } else if (this.notificationError !== '') {
+          schedulerAvailable = false;
+        }
       } catch (e) {
         console.warn('ReminderPage: getValidReminders failed', e);
       }
@@ -370,15 +381,16 @@ struct ReminderPage {
   private reliabilityStatus(value: boolean | null, nullIsNotApplicable: boolean = false): string {
     const rm = getContext(this).resourceManager;
     if (value === null) {
-      return rm.getStringByNameSync(
-        nullIsNotApplicable ? 'reminder_reliability_not_applicable' : 'reminder_reliability_unknown');
+      return rm.getStringSync(nullIsNotApplicable
+        ? $r('app.string.reminder_reliability_not_applicable').id : $r('app.string.reminder_reliability_unknown').id);
     }
-    return rm.getStringByNameSync(value ? 'reminder_reliability_ready' : 'reminder_reliability_missing');
+    return rm.getStringSync(value
+      ? $r('app.string.reminder_reliability_ready').id : $r('app.string.reminder_reliability_missing').id);
   }
 
-  private reliabilityText(name: string, value: boolean | null, nullIsNotApplicable: boolean = false): string {
+  private reliabilityText(name: Resource, value: boolean | null, nullIsNotApplicable: boolean = false): string {
     return getContext(this).resourceManager
-      .getStringByNameSync(name, this.reliabilityStatus(value, nullIsNotApplicable));
+      .getStringSync(name.id, this.reliabilityStatus(value, nullIsNotApplicable));
   }
 
   private reminderTransportText(): string {
@@ -389,18 +401,19 @@ struct ReminderPage {
     let status: string;
     if (this.reliability.notificationPermission === false ||
       this.reliability.schedulerAvailable === false) {
-      status = rm.getStringByNameSync('reminder_reliability_degraded');
+      status = rm.getStringSync($r('app.string.reminder_reliability_degraded').id);
     } else if (this.reliability.schedulerAvailable === true) {
-      status = rm.getStringByNameSync('reminder_reliability_ready');
+      status = rm.getStringSync($r('app.string.reminder_reliability_ready').id);
     } else {
       status = this.reliabilityStatus(this.reliability.schedulerAvailable);
     }
-    return rm.getStringByNameSync('reminder_reliability_exact_alarm', status);
+    return rm.getStringSync($r('app.string.reminder_reliability_exact_alarm').id, status);
   }
 
   private tableReminderSubtitle(): string {
     return getContext(this).resourceManager
-      .getStringByNameSync(this.masterEnabled ? 'table_reminder_subtitle' : 'table_reminder_master_off');
+      .getStringSync(this.masterEnabled
+        ? $r('app.string.table_reminder_subtitle').id : $r('app.string.table_reminder_master_off').id);
   }
 
   private isTablePending(table: TimeTableEntity): boolean {
@@ -508,29 +521,49 @@ struct ReminderPage {
     try {
       this.notificationError = '';
       const scheduler = new CourseNotificationScheduler(getContext(this));
-      await scheduler.scheduleAll();
+      const outcome: ReminderScheduleOutcome = await scheduler.scheduleAll();
+      this.notificationError = this.describeOutcome(outcome);
     } catch (e) {
       console.error('ReminderPage: applyNotifications failed', e);
-      this.notificationError = e instanceof Error ? e.message : String(e);
+      this.notificationError = this.pageString($r('app.string.reminder_schedule_failed'));
     }
+    await this.refreshReliability();
+  }
+
+  private pageString(res: Resource): string {
+    return getContext(this).resourceManager.getStringSync(res);
+  }
+
+  /** 排程结果说明; 空串 = 全部排好。条数上限只影响较远的课次, 重开应用会补排, 不算错误 */
+  private describeOutcome(outcome: ReminderScheduleOutcome): string {
+    if (outcome.notificationDisabled) {
+      return this.pageString($r('app.string.reminder_permission_denied'));
+    }
+    if (outcome.failed > 0) {
+      return this.pageString($r('app.string.reminder_schedule_failed'));
+    }
+    return '';
   }
 
   private async onMasterToggle(on: boolean): Promise<void> {
     if (on) {
+      // 先跟随手指置为开: 状态一直是关的话, 拒绝授权后没有变化可通知, 开关会停在开的样子
+      this.masterEnabled = true;
       const ctx = getContext(this) as common.UIAbilityContext;
       const granted: boolean = await requestLiveCardNotificationPermissionOnce(ctx);
       if (!granted) {
         this.masterEnabled = false;
         AppPrefs.setReminderEnabled(false);
+        this.notificationError = this.pageString($r('app.string.reminder_permission_denied'));
         await this.refreshReliability();
         return;
       }
-      this.masterEnabled = true;
       AppPrefs.setReminderEnabled(true);
       await this.applyNotifications();
     } else {
       // ★ 关闭 master 只设 pref=false + cancelAll; 不覆写子开关
       this.masterEnabled = false;
+      this.notificationError = '';
       AppPrefs.setReminderEnabled(false);
       const scheduler = new CourseNotificationScheduler(getContext(this));
       await scheduler.cancelAll();
@@ -731,13 +764,11 @@ struct ReminderPage {
   }
 
   private openAppDetailsFallback(ctx: common.UIAbilityContext): void {
-    const params: Record<string, Object> = {};
-    params['bundleName'] = 'com.lingion.sleepy';
-    ctx.startAbility({
-      action: 'ohos.want.action.app.details',
-      parameters: params
-    }).catch((e: BusinessError): void => {
+    openAppDetails(ctx).catch((e: BusinessError): void => {
       console.warn(`ReminderPage: open app details failed code=${e.code}`);
+      promptAction.showToast({
+        message: getContext(this).resourceManager.getStringSync($r('app.string.pg_open_settings_failed'))
+      });
     });
   }
 
@@ -896,7 +927,7 @@ struct ReminderPage {
           this.toggleTableReminder(table, !table.reminderEnabled);
         });
       }
-    }, (table: TimeTableEntity): string => `reminder-table-${table.id}`);
+    }, (table: TimeTableEntity): string => `reminder-table-${table.id}-${table.reminderEnabled}-${table.name}`);
   }
 
   @Builder
@@ -922,7 +953,8 @@ struct ReminderPage {
       Scroll(this.scroller) {
         Column({ space: 12 }) {
           if (this.notificationError) {
-            Text(this.notificationError).fontSize(13).fontColor(colors(this.isDark).error).padding(12);
+            Text(this.notificationError).width('100%').fontSize(13).fontColor(colors(this.isDark).error).padding(12)
+              .onClick((): void => { this.openVendorSettings(); });
           }
 
           // ── 总开关卡 ──
@@ -978,6 +1010,7 @@ struct ReminderPage {
                       .padding({ left: 0, right: 4, top: 0, bottom: 0 })
                       .type(InputType.Number)
                       .maxLines(1)
+                      .maxLength(3)
                       .onChange((value: string) => { this.onMinutesInput(value); });
                     Text($r('app.string.reminder_before_minutes_unit'))
                       .fontSize(14)
@@ -1033,7 +1066,7 @@ struct ReminderPage {
                     Text($r('app.string.reminder_mode_banner_sub')).fontSize(12)
                       .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 8 });
                   }
-                }.width('100%').padding({ top: 8, bottom: 8 });
+                }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 8, bottom: 8 });
                 if (this.fluidEnabled) {
                   this.SubDivider();
                   Column() {
@@ -1108,12 +1141,12 @@ struct ReminderPage {
                     // — 探测未完成整块隐藏, 不提前渲染"未知"占位
                     if (this.reliabilityLoaded) {
                       Column() {
-                        Text(this.reliabilityText('reminder_reliability_vendor', this.reliability.vendorAvailable))
+                        Text(this.reliabilityText($r('app.string.reminder_reliability_vendor'), this.reliability.vendorAvailable))
                           .fontSize(12)
                           .fontColor(colors(this.isDark).onSurfaceVariant)
                           .width('100%');
                         Text(this.reliabilityText(
-                          'reminder_reliability_promoted', this.reliability.promotedAvailable, true))
+                          $r('app.string.reminder_reliability_promoted'), this.reliability.promotedAvailable, true))
                           .fontSize(12)
                           .fontColor(this.reliability.promotedAvailable === false
                             ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
@@ -1136,7 +1169,7 @@ struct ReminderPage {
                         .margin({ top: 4 })
                         .onClick((): void => { this.openVendorSettings(); });
                     }
-                  }.width('100%').padding({ left: 4, right: 4, top: 8, bottom: 8 });
+                  }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 4, right: 4, top: 8, bottom: 8 });
                 }
               }
             }
@@ -1156,7 +1189,7 @@ struct ReminderPage {
                   ReminderPrefs.setTodayReminderEnabled(on);
                   this.applyNotifications();
                 } });
-                this.ReminderTimeRow($r('app.string.reminder_daily_time_label'), this.dailyTime, (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Today); })
+                this.ReminderTimeRow({ label: $r('app.string.reminder_daily_time_label'), time: this.dailyTime, onTap: (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Today); } })
                 Text(this.todayPreviewText())
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
                   .padding({ left: 4, top: 4, bottom: 8, right: 4 });
@@ -1167,7 +1200,7 @@ struct ReminderPage {
                   ReminderPrefs.setTomorrowReminderEnabled(on);
                   this.applyNotifications();
                 } });
-                this.ReminderTimeRow($r('app.string.reminder_tomorrow_time_label'), this.tomorrowTime, (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Tomorrow); })
+                this.ReminderTimeRow({ label: $r('app.string.reminder_tomorrow_time_label'), time: this.tomorrowTime, onTap: (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Tomorrow); } })
                 Text(this.tomorrowPreviewText())
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
                   .padding({ left: 4, top: 4, bottom: 8, right: 4 });
@@ -1262,7 +1295,7 @@ struct ReminderPage {
               Text($r('app.string.loading'))
                 .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
             } else {
-              Text(this.reliabilityText('reminder_reliability_notification', this.reliability.notificationPermission))
+              Text(this.reliabilityText($r('app.string.reminder_reliability_notification'), this.reliability.notificationPermission))
                 .fontSize(12)
                 .onClick((): void => {
                   if (this.reliability.notificationPermission === false) {
@@ -1279,7 +1312,7 @@ struct ReminderPage {
                 .fontColor(this.reliability.schedulerAvailable === false
                   ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
                 .width('100%')
-                .constraintSize({ minHeight: 44 })
+                .constraintSize({ minHeight: this.reliability.schedulerAvailable === false ? 44 : 0 })
                 .padding({ top: 8, bottom: 8 })
                 .onClick((): void => {
                   if (this.reliability.schedulerAvailable === false) {
@@ -1287,18 +1320,14 @@ struct ReminderPage {
                   }
                 });
               Text(this.reliabilityText(
-                'reminder_reliability_battery', this.reliability.batteryOptimizationIgnored, true))
+                $r('app.string.reminder_reliability_battery'), this.reliability.batteryOptimizationIgnored, true))
                 .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
                 .width('100%')
-                .constraintSize({ minHeight: 44 })
-                .padding({ top: 8, bottom: 8 })
-                .onClick((): void => {
-                  // Android launchBatterySettings 厂商候选链鸿蒙无对应 action;
-                  // 电池优化态未知(不适用)不假装可点, 保持纯展示
-                });
+                // Android launchBatterySettings 厂商候选链鸿蒙无对应 action, 电池优化态未知(不适用), 只作展示
+                .padding({ top: 8, bottom: 8 });
               Text(this.reliabilityText(
-                'reminder_reliability_widget', this.reliability.widgetBound))
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                $r('app.string.reminder_reliability_widget'), this.reliability.widgetBound))
+                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 8 });
               Text($r('app.string.settings_reminder_widget_optional'))
                 .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
             }
@@ -1314,21 +1343,26 @@ struct ReminderPage {
   }
 
 
+  /** 颜色在图标自己的绘制里取, 深浅色与主题切换才会跟着变 */
+  private switchRowIconTint(): string {
+    return this.glasmioSettings() ? colors(this.isDark).primary : colors(this.isDark).onPrimaryContainer;
+  }
+
   /** IconBox 图标体 — 两分支共用, 避免 if 分支内重复选图 */
-  @Builder SwitchRowIcon(icon: string, size: number, tint: string) {
+  @Builder SwitchRowIcon(icon: string, size: number) {
     if (icon === 'bell') {
-      Image($r('app.media.ic_notifications')).width(size).height(size).fillColor(tint);
+      Image($r('app.media.ic_notifications')).width(size).height(size).fillColor(this.switchRowIconTint());
     } else if (icon === 'school') {
-      Image($r('app.media.ic_school')).width(size).height(size).fillColor(tint);
+      Image($r('app.media.ic_school')).width(size).height(size).fillColor(this.switchRowIconTint());
     } else {
-      Image($r('app.media.ic_access_time')).width(size).height(size).fillColor(tint);
+      Image($r('app.media.ic_access_time')).width(size).height(size).fillColor(this.switchRowIconTint());
     }
   }
 
   /** Material IconBox — Box 36 clip(small) primaryContainer + Icon 20 onPrimaryContainer (kt:1490-1502) */
   @Builder SwitchRowIconBox(icon: string) {
     Row() {
-      this.SwitchRowIcon(icon, 20, colors(this.isDark).onPrimaryContainer)
+      this.SwitchRowIcon(icon, 20)
     }
     .width(36).height(36).borderRadius(SleepyShapes.small)
     .backgroundColor(colors(this.isDark).primaryContainer)
@@ -1388,28 +1422,28 @@ struct ReminderPage {
    * Glasmio → SettingsListRow(detail=time, showDisclosure=false, onClick);
    * Material → Row padding(vertical 12) + label itemStyle + time bodyLarge(16) Medium primary。
    */
-  @Builder ReminderTimeRow(label: ResourceStr, time: string, onTap: () => void) {
+  @Builder ReminderTimeRow($$: ReminderTimeRowParams) {
     if (this.glasmioSettings()) {
       SettingsListRow({
-        title: label,
-        detail: time,
+        title: $$.label,
+        detail: $$.time,
         hasOnClick: true,
-        onActivated: onTap,
+        onActivated: (): void => { $$.onTap(); },
         showDisclosure: 0,
         hasLeadingInset: true
       });
     } else {
       Row({ space: 12 }) {
-        Text(label)
+        Text($$.label)
           .fontSize(SettingsLayout.itemStyle.fontSize)
           .lineHeight(SettingsLayout.itemStyle.lineHeight)
           .fontColor(colors(this.isDark).onSurface)
           .layoutWeight(1);
-        Text(time).fontSize(16).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
+        Text($$.time).fontSize(16).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
       }
       .width('100%').padding({ top: 12, bottom: 12 })
       .alignItems(VerticalAlign.Center)
-      .onClick(onTap);
+      .onClick((): void => { $$.onTap(); });
     }
   }
 
@@ -1417,7 +1451,7 @@ struct ReminderPage {
     Row({ space: 12 }) {
       if (this.glasmioSettings()) {
         // Android IconBox Glasmio 分支(kt:1481-1484): 裸 Icon 23dp tint=color(primary), 无底板
-        this.SwitchRowIcon($$.icon, 23, colors(this.isDark).primary)
+        this.SwitchRowIcon($$.icon, 23)
       } else {
         this.SwitchRowIconBox($$.icon)
       }

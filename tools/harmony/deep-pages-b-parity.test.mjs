@@ -38,7 +38,7 @@ test('PT1 新建按钮 = SleepyGlassActionButton Material 默认: min40 + h24v8 
   assert.match(btn, /\.constraintSize\(\{ minHeight: 40 \}\)/);
   assert.match(btn, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 8 \}\)/);
   assert.match(btn, /\.borderRadius\(SleepyShapes\.large\)/);
-  assert.match(btn, /\.margin\(\{ top: 12, bottom: 12 \+ this\.bottomInset \}\)/);
+  assert.match(btn, /\.margin\(\{ top: 12, bottom: 12 \}\)/);
   // 旧 h48 硬高度禁止回潮
   assert.doesNotMatch(btn, /\.height\(48\)/);
 });
@@ -56,14 +56,14 @@ test('PT2 列表行 = 名称Medium + bound_count副文案 + 编辑/复制48盒, 
   assert.match(tables, /app\.string\.period_table_new/);
 });
 
-test('PT3 复制确认 = 撞名静默拦截 + newId>0 关弹窗刷新, 无成功/失败 toast (kt:236-243)', () => {
+test('PT3 复制确认 = 撞名静默拦截 + newId>0 关弹窗刷新, 成功无提示, 失败必须提示 (kt:236-243)', () => {
   const fn = tables.match(/private async confirmCopy\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(fn.length > 0);
   assert.match(fn, /if \(this\.copyNameTaken\(\)\) \{\s*return;\s*\}/);
   assert.match(fn, /if \(newId > 0\)/);
-  assert.doesNotMatch(fn, /showToast/);
+  assert.equal(fn.match(/showToast/g)?.length, 1);
+  assert.match(fn, /\} else \{\s*promptAction\.showToast\([^;]*pg_period_copy_failed/);
   assert.doesNotMatch(tables, /pg_period_table_copied/);
-  assert.doesNotMatch(tables, /pg_period_copy_failed/);
   // 复制先命名 (T8): suggestUniqueName 预填 + CopyNameDialog
   assert.match(tables, /suggestUniqueName\(/);
   assert.match(tables, /CopyNameDialog\(\{/);
@@ -172,7 +172,7 @@ test('PE8 保存/删除按钮 = classic min40 h24v8 large16 + glass Glasmio Larg
   assert.match(saveGlass, /\.fontSize\(17\)/);
   assert.match(saveGlass, /\.lineHeight\(18\)/);
   assert.match(saveGlass, /\.fontWeight\(510\)/);
-  assert.match(saveGlass, /GLASMIO_ROUNDED_CHECK_PATH/);
+  assert.match(saveGlass, /app\.media\.ic_check_rounded/);
   assert.match(saveGlass, /glasmioProminentContainer\(colors\(this\.isDark\)\.primary, this\.isDark\)/);
   assert.match(saveGlass, /withAlpha\(colors\(this\.isDark\)\.onSurface, 0\.12\)/);
   assert.match(saveGlass, /withAlpha\(colors\(this\.isDark\)\.onSurface, 0\.38\)/);
@@ -190,7 +190,7 @@ test('PE8 保存/删除按钮 = classic min40 h24v8 large16 + glass Glasmio Larg
   // glass 删除 = tintColor error 档 (kt:348 tint=colors.error, kt:354-355 deleteTint=Unspecified 继承)
   assert.match(delGlass, /\.type\(ButtonType\.Capsule\)/);
   assert.match(delGlass, /\.constraintSize\(\{ minHeight: 50 \}\)/);
-  assert.match(delGlass, /GLASMIO_ROUNDED_DELETE_PATH/);
+  assert.match(delGlass, /app\.media\.ic_delete_rounded/);
   assert.match(delGlass, /glasmioProminentContainer\(colors\(this\.isDark\)\.error, this\.isDark\)/);
   assert.match(delGlass, /glasmioProminentContent\(colors\(this\.isDark\)\.error\)/);
   // glass 内容继承 prominent 亮度色, 不再用 onErrorContainer 调用 (注释除外)
@@ -225,7 +225,7 @@ test('PE9 预览弹窗 = DialogActionButtons(confirm/cancel) + classic shell28 H
   assert.match(dlg, /fontSize\(dialogBodyFontSize\(true\)\)/);
   const dlgGlass = dlg.slice(dlg.indexOf('dialogActionsInConfirmSlot'), dlg.indexOf('} else {'));
   assert.match(dlgGlass, /DialogActionButtons\(\{/);
-  assert.doesNotMatch(dlgGlass, /Blank\(\)\.height\(12\)/);
+  assert.doesNotMatch(dlgGlass, /(Blank|Row)\(\)\.height\(12\)/);
   // nodesTag: 单节资源, 多节裸 "${first}-${last}" (kt:381-385)
   const tag = edit.match(/function nodesTag\([\s\S]*?\n\}/)?.[0] ?? '';
   assert.match(tag, /course_node_format/);
@@ -254,14 +254,15 @@ test('PE10 删除弹窗 = DialogActionButtons destructive + body/bound_hint 键 
   const dlgGlass = dlg.slice(dlg.indexOf('dialogActionsInConfirmSlot'), dlg.indexOf('} else {'));
   assert.match(dlgGlass, /DialogActionButtons\(\{/);
   assert.match(dlgGlass, /destructive: true/);
-  assert.doesNotMatch(dlgGlass, /Blank\(\)\.height\(12\)/);
+  assert.doesNotMatch(dlgGlass, /(Blank|Row)\(\)\.height\(12\)/);
 });
 
 test('PE11 复制 = 撞名静默 + onCopied 丢弃未保存源表; 分享传已保存实体 (kt:472-509 + SleepyNavHost.kt:548-551)', () => {
   const fn = edit.match(/private async confirmCopy\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(fn, /if \(this\.copyNameTaken\(\)\) \{\s*return;\s*\}/);
   assert.match(fn, /this\.finishAndBack\(\);/);
-  assert.doesNotMatch(fn, /showToast/);
+  assert.match(fn, /if \(newId <= 0\) \{\s*promptAction\.showToast\([^;]*pg_period_copy_failed/);
+  assert.doesNotMatch(fn, /pg_period_table_copied/);
   const share = edit.match(/private shareExportModel\(\): PeriodTableExport \| null \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(share, /if \(pt === null\) \{\s*return null;/);
   assert.match(share, /pt\.name,\s*pt\.nodesPerDay,\s*pt\.timeJson/);
@@ -445,7 +446,7 @@ test('CT4 三动作区 = seed/random/manual 顺序 + manual AccordionHeader + �
   // 角色行 = 32 圆色块 + medium12 + h16v10 (kt:520-540)
   // 2026-12-13 双分支后 Material RoleRow 签名带 showTopSeparator 前置的 GlassRoleRow,
   // 用行首两空格锚定 Material 版 @Builder RoleRow( 而非 GlassRoleRow(
-  const role = theme.match(/\n  RoleRow\(title: ResourceStr, desc: ResourceStr, swatchHex: string, onClick[\s\S]*?\n  \}/)?.[0] ?? '';
+  const role = theme.match(/\n  RoleRow\(title: ResourceStr, desc: ResourceStr, role: string, onClick[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(role, /\.width\(32\)\.height\(32\)\.borderRadius\(16\)/);
   assert.match(role, /\.padding\(\{ left: 16, right: 16, top: 10, bottom: 10 \}\)/);
   assert.match(role, /\.borderRadius\(SleepyShapes\.medium\)/);
@@ -528,11 +529,13 @@ test('CT7 保存/删除按钮 = min40 h24v8 large16; save titleMedium16; delete 
 test('CT8 保存即应用无 toast; 删除仅命中当前主题才刷组件 (AppearanceScreen.kt:385-407)', () => {
   const save = theme.match(/private async saveTheme\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(save, /AppPrefs\.setThemeKey\(`\$\{CUSTOM_KEY_PREFIX\}\$\{id\}`\)/);
-  assert.match(save, /await WidgetUpdater\.refreshAll\(\);/);
+  // 刷新桌面卡片不阻断返回; 失败由 refreshWidgets 自己接住
+  assert.match(save, /this\.refreshWidgets\(\);/);
+  assert.match(theme, /private refreshWidgets\(\): void \{[\s\S]*?WidgetUpdater\.refreshAll\(\)\.catch/);
   assert.doesNotMatch(save, /pg_saved/);
   const del = theme.match(/private async deleteTheme\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(del, /const hitCurrent: boolean = this\.appThemeKey === `\$\{CUSTOM_KEY_PREFIX\}\$\{id\}`;/);
-  assert.match(del, /if \(hitCurrent\) \{[\s\S]*?await WidgetUpdater\.refreshAll\(\);/);
+  assert.match(del, /if \(hitCurrent\) \{[\s\S]*?this\.refreshWidgets\(\);/);
   assert.doesNotMatch(del, /pg_deleted/);
 });
 
@@ -557,7 +560,7 @@ test('CT9 删除确认 = DialogActionButtons destructive + classic shell28 84% H
   const dlgGlass = dlg.slice(dlg.indexOf('dialogActionsInConfirmSlot'), dlg.indexOf('} else {'));
   assert.match(dlgGlass, /DialogActionButtons\(\{/);
   assert.match(dlgGlass, /destructive: true/);
-  assert.doesNotMatch(dlgGlass, /Blank\(\)\.height\(12\)/);
+  assert.doesNotMatch(dlgGlass, /(Blank|Row)\(\)\.height\(12\)/);
   // 返回分层: picker → delete → exit (kt:96-98/321/361 BackHandler)
   const back = theme.match(/onBackPress\(\): boolean \| void \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(back.indexOf('this.pickingRole') < back.indexOf('this.showDeleteConfirm'));

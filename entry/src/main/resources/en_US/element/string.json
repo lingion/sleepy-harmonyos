@@ -77,6 +77,14 @@
       "value": "sleepy.qdp.qzz.io/privacy"
     },
     {
+      "name": "open_link_failed",
+      "value": "No app can open this link"
+    },
+    {
+      "name": "about_qq_copy_failed",
+      "value": "Could not copy the group ID. It is %1$s."
+    },
+    {
       "name": "about_qq_copied",
       "value": "Group ID copied — join it in QQ"
     },
@@ -118,7 +126,7 @@
     },
     {
       "name": "about_update_available",
-      "value": "Version %1$s is available — tap to view"
+      "value": "Version %1$s is available — tap to update"
     },
     {
       "name": "about_update_check",
@@ -126,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "Checks GitHub Releases on app start; a banner appears on the About page when a new version is found"
+      "value": "Checks AppGallery on app start; a banner appears on the About page when a new version is found"
     },
     {
       "name": "about_update_checking",
@@ -134,7 +142,7 @@
     },
     {
       "name": "about_update_detail",
-      "value": "If GitHub is unavailable, the app will fall back to the mirror automatically"
+      "value": "Get new versions from HUAWEI AppGallery"
     },
     {
       "name": "about_update_dismiss",
@@ -143,6 +151,10 @@
     {
       "name": "about_update_latest",
       "value": "You're on the latest version v%1$s"
+    },
+    {
+      "name": "about_update_store_failed",
+      "value": "Can't reach AppGallery right now. Try again later, or search for Sleepy in AppGallery"
     },
     {
       "name": "about_version_detail",
@@ -435,6 +447,10 @@
     {
       "name": "calendar_more_rows",
       "value": "and %1$d more"
+    },
+    {
+      "name": "calendar_read_failed",
+      "value": "Could not read the system calendar. Tap to retry."
     },
     {
       "name": "calendar_no_writable_calendar",
@@ -1278,7 +1294,7 @@
     },
     {
       "name": "export_saved_to",
-      "value": "Saved to Download/Sleepy/%1$s"
+      "value": "Saved: %1$s"
     },
     {
       "name": "export_share_subtitle",
@@ -1518,7 +1534,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "An unconfigured public holiday remains a legal holiday. Mappings are scoped to the current timetable, and make-up workdays come from the data. A mapping affects the course source and all four reminder paths: daily summary, before-class reminder, Fluid Cloud, and automatic DND. Ordinary users do not need a mapping unless their school has a special arrangement."
+      "value": "An unconfigured public holiday remains a legal holiday. Mappings are scoped to the current timetable, and make-up workdays come from the data. A mapping affects the course source and all four reminder paths: daily summary, before-class reminder, Live View, and automatic DND. Ordinary users do not need a mapping unless their school has a special arrangement."
     },
     {
       "name": "holiday_name_label",
@@ -1890,7 +1906,7 @@
     },
     {
       "name": "jw_diag_export_saved",
-      "value": "Saved to Download/Sleepy/教务日志/%1$s"
+      "value": "Diagnostic package saved: %1$s"
     },
     {
       "name": "jw_diag_header_no_node",
@@ -2469,6 +2485,18 @@
       "value": "Delete this class"
     },
     {
+      "name": "occurrence_change_confirm_message",
+      "value": "%1$s\n%2$s → %3$s"
+    },
+    {
+      "name": "occurrence_move_confirm_title",
+      "value": "Move this class?"
+    },
+    {
+      "name": "occurrence_span_confirm_title",
+      "value": "Change this class's length?"
+    },
+    {
       "name": "occurrence_delete_title",
       "value": "Delete this occurrence?"
     },
@@ -2735,10 +2763,6 @@
     {
       "name": "pg_about_license_detail",
       "value": "Sleepy is an open-source smart timetable app, released under the GNU General Public License v3.0. Anyone may freely use, modify and redistribute this software. Contributions via GitHub are welcome."
-    },
-    {
-      "name": "pg_about_update_desc",
-      "value": "Check GitHub Releases for new versions. The HarmonyOS build updates via the app store"
     },
     {
       "name": "pg_adaptive_sub",
@@ -3130,7 +3154,7 @@
     },
     {
       "name": "pg_fluid_sub_hm",
-      "value": "Fluid Cloud / Super Island"
+      "value": "Live View"
     },
     {
       "name": "pg_follow_current_table",
@@ -3255,6 +3279,110 @@
     {
       "name": "pg_imported_period_table",
       "value": "Imported period table"
+    },
+    {
+      "name": "import_combo_needs_new_period_table",
+      "value": "Combined periods can’t be linked to an existing shared period table. Choose to create a new one."
+    },
+    {
+      "name": "parse_err_empty",
+      "value": "The content is empty"
+    },
+    {
+      "name": "parse_err_no_json",
+      "value": "No schedule data found"
+    },
+    {
+      "name": "parse_err_no_course_list",
+      "value": "The schedule data has no course list"
+    },
+    {
+      "name": "parse_err_no_course",
+      "value": "No courses could be read"
+    },
+    {
+      "name": "parse_err_html_no_table",
+      "value": "No table found in the web page"
+    },
+    {
+      "name": "parse_err_csv_rows",
+      "value": "The CSV needs a header row and at least one data row"
+    },
+    {
+      "name": "parse_err_csv_no_name",
+      "value": "Course name column not found"
+    },
+    {
+      "name": "parse_err_csv_no_day",
+      "value": "Weekday column not found"
+    },
+    {
+      "name": "parse_err_csv_no_week",
+      "value": "Weeks column not found"
+    },
+    {
+      "name": "parse_err_csv_no_node",
+      "value": "Period column not found (use “node”, or both “start node” and “end node”)"
+    },
+    {
+      "name": "parse_err_excel_webpage",
+      "value": "This web page was exported from Excel and can’t be read directly. In Excel, save it as a CSV file or a regular web page (not “Single File Web Page” or “Web Page, Filtered”) and import it again."
+    },
+    {
+      "name": "parse_err_excel_webpage_ref",
+      "value": "This web page was exported from Excel and the schedule is in a separate file, %1$s, which the app can’t read. In Excel, save it as a CSV file or a regular web page (not “Single File Web Page” or “Web Page, Filtered”) and import it again."
+    },
+    {
+      "name": "parse_err_all_dropped",
+      "value": "No courses could be read (%1$d lines not recognized): %2$s"
+    },
+    {
+      "name": "parse_imported_format_table",
+      "value": "Imported %1$s schedule"
+    },
+    {
+      "name": "parse_unnamed_course",
+      "value": "Untitled"
+    },
+    {
+      "name": "parse_label_nodes_per_day",
+      "value": "Periods per day"
+    },
+    {
+      "name": "parse_warn_too_low",
+      "value": "%1$s: %2$d is below the minimum and was changed to %3$d"
+    },
+    {
+      "name": "parse_warn_too_high",
+      "value": "%1$s: %2$d is above the maximum and was changed to %3$d"
+    },
+    {
+      "name": "parse_warn_start_date",
+      "value": "Start date “%1$s” could not be read. This week’s Monday is used instead"
+    },
+    {
+      "name": "parse_warn_checksum",
+      "value": "Integrity check failed. The file may be cut off or modified"
+    },
+    {
+      "name": "parse_warn_checksum_unknown",
+      "value": "Unknown checksum type %1$s. The check was skipped"
+    },
+    {
+      "name": "parse_warn_course_count",
+      "value": "The file lists %1$d course lines but %2$d were read. It may be cut off"
+    },
+    {
+      "name": "parse_warn_second_header",
+      "value": "A second schedule was found. Its courses were merged into this one"
+    },
+    {
+      "name": "parse_warn_nodes_extended",
+      "value": "Courses run to period %1$d, beyond the stated periods per day, so more periods were added"
+    },
+    {
+      "name": "parse_warn_period_block",
+      "value": "The period table could not be read. The times in the schedule are used instead"
     },
     {
       "name": "pg_imported_table",
@@ -3741,6 +3869,10 @@
       "value": "School information lost"
     },
     {
+      "name": "pg_open_settings_failed",
+      "value": "Couldn't open system settings"
+    },
+    {
       "name": "pg_schools_init_failed",
       "value": "Initialization failed, check the schools.json resource file"
     },
@@ -3939,26 +4071,6 @@
     {
       "name": "pg_undo_mode_label",
       "value": "Keep mode"
-    },
-    {
-      "name": "pg_update_api_error",
-      "value": "GitHub Releases API returned %1$d"
-    },
-    {
-      "name": "pg_update_api_not_text",
-      "value": "The GitHub Releases API response is not text"
-    },
-    {
-      "name": "pg_update_mirror_error",
-      "value": "Mirror release page returned %1$d"
-    },
-    {
-      "name": "pg_update_mirror_not_text",
-      "value": "The mirror release page response is not text"
-    },
-    {
-      "name": "pg_update_no_version",
-      "value": "No version parsed"
     },
     {
       "name": "pg_upload_webdav_action",
@@ -4302,7 +4414,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "When off, every date still sends reminders. When on, configure date types separately. This affects daily summaries, before-class reminders, Fluid Cloud, and class DND."
+      "value": "When off, every date still sends reminders. When on, configure date types separately. This affects daily summaries, before-class reminders, Live View, and class DND."
     },
     {
       "name": "reminder_date_rules_title",
@@ -4366,7 +4478,7 @@
     },
     {
       "name": "reminder_fluid_note",
-      "value": "Tap the notification to expand course details. Whether it appears as Fluid Cloud / Super Island depends on the phone system, notification permissions, and manufacturer service eligibility."
+      "value": "Tap the notification to expand course details. Whether it appears as Live View depends on the phone system, notification permissions, and manufacturer service eligibility."
     },
     {
       "name": "reminder_fluid_test_button",
@@ -4406,7 +4518,7 @@
     },
     {
       "name": "reminder_fluid_title",
-      "value": "Fluid Cloud / Super Island"
+      "value": "Live View"
     },
     {
       "name": "reminder_master_sub",
@@ -4426,11 +4538,11 @@
     },
     {
       "name": "reminder_mode_fluid",
-      "value": "Fluid Cloud"
+      "value": "Live View"
     },
     {
       "name": "reminder_mode_fluid_sub",
-      "value": "Real-time course cards on supported Xiaomi, vivo, Samsung, and Meizu phones; may not appear if unsupported"
+      "value": "Shows a real-time course card as a Live View when the system supports it; otherwise uses a regular notification"
     },
     {
       "name": "reminder_mode_label",
@@ -4499,6 +4611,14 @@
     {
       "name": "reminder_tomorrow_preview",
       "value": "Example: Tomorrow the 16th, 3 classes. First class 08:00 Advanced Math @ Bldg A101"
+    },
+    {
+      "name": "reminder_schedule_failed",
+      "value": "Some reminders could not be scheduled. Tap here to check notification settings."
+    },
+    {
+      "name": "reminder_permission_denied",
+      "value": "Notifications are off, so reminders cannot be shown. Tap here to turn them on."
     },
     {
       "name": "reminder_tomorrow_time_label",
@@ -5369,6 +5489,10 @@
       "value": "Vertical punctuation in widgets (experimental)"
     },
     {
+      "name": "share_link_generate_failed",
+      "value": "Could not create the share link. Please try again."
+    },
+    {
       "name": "share_sheet_title",
       "value": "Share Schedule"
     },
@@ -5658,7 +5782,7 @@
     },
     {
       "name": "theme_system_desc",
-      "value": "Material You dynamic color (Android 12+)"
+      "value": "Default colors that follow dark mode"
     },
     {
       "name": "timeslot_row_blank_hint",
@@ -5962,7 +6086,7 @@
     },
     {
       "name": "webdav_privacy_notice",
-      "value": "Data is sent over HTTPS only when you tap upload. The backup file is not encrypted, so the server administrator may read it. The password is encrypted on this device with Android Keystore and is not included in backups."
+      "value": "Data is sent over HTTPS only when you tap upload. The backup file is not encrypted, so the server administrator may read it. The password is encrypted on this device with the system Universal Keystore (HUKS) and is not included in backups."
     },
     {
       "name": "webdav_remote_empty",
@@ -6082,7 +6206,7 @@
     },
     {
       "name": "widget_edit_scroll_subtitle",
-      "value": "Fixed window by default, works on every launcher. When on, overflowing lists become scrollable (experimental, this widget only)."
+      "value": "Shows only the courses that fit by default. When on, overflowing lists become scrollable (experimental, this widget only)."
     },
     {
       "name": "widget_edit_section_alias",
@@ -6122,7 +6246,7 @@
     },
     {
       "name": "widget_scroll_dialog_body",
-      "value": "Scrolling relies on the system widget service. On some vendor ROMs (Xiaomi, vivo, etc.) it may render blank, lag, or fail to refresh. If anything looks wrong, turn this off to return to the fixed window."
+      "value": "Scrolling relies on the system widget service. On some devices the widget may appear blank, lag, or fail to refresh; if that happens, turn this off."
     },
     {
       "name": "widget_scroll_dialog_cancel",
@@ -6274,7 +6398,7 @@
     },
     {
       "name": "jw_diag_stage_save_share",
-      "value": "Saving to Downloads and opening share sheet…"
+      "value": "Choose where to save, then share…"
     },
     {
       "name": "course_color",
@@ -6418,7 +6542,7 @@
     },
     {
       "name": "reminder_fluid_status_unknown",
-      "value": "The Fluid Cloud / Super Island authorization status cannot be read directly. Use the button below to open notification settings and confirm the system permission."
+      "value": "The Live View authorization status cannot be read directly. Use the button below to open notification settings and confirm the system permission."
     },
     {
       "name": "reminder_fluid_status_notification_required",
@@ -6447,6 +6571,166 @@
     {
       "name": "time_picker_minute_suffix",
       "value": "%1$d minutes"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Sleepy Schedule"
+    },
+    {
+      "name": "calendar_permission_reason",
+      "value": "Used to add the classes you select to your system calendar and to list your writable calendars when needed."
+    },
+    {
+      "name": "conflict_week_single",
+      "value": "week %1$s"
+    },
+    {
+      "name": "conflict_week_multi",
+      "value": "weeks %1$s"
+    },
+    {
+      "name": "conflict_week_odd",
+      "value": "odd weeks: %1$s"
+    },
+    {
+      "name": "conflict_week_even",
+      "value": "even weeks: %1$s"
+    },
+    {
+      "name": "holiday_name_new_year",
+      "value": "New Year's Day"
+    },
+    {
+      "name": "holiday_name_spring_festival",
+      "value": "Spring Festival"
+    },
+    {
+      "name": "holiday_name_qingming",
+      "value": "Qingming Festival"
+    },
+    {
+      "name": "holiday_name_labor_day",
+      "value": "Labor Day"
+    },
+    {
+      "name": "holiday_name_dragon_boat",
+      "value": "Dragon Boat Festival"
+    },
+    {
+      "name": "holiday_name_mid_autumn",
+      "value": "Mid-Autumn Festival"
+    },
+    {
+      "name": "holiday_name_national_day",
+      "value": "National Day"
+    },
+    {
+      "name": "holiday_name_makeup",
+      "value": "%1$s (make-up workday)"
+    },
+    {
+      "name": "holiday_name_pair",
+      "value": "%1$s & %2$s"
+    },
+    {
+      "name": "jw_reason_login",
+      "value": "Your sign-in has expired. Sign in again and retry"
+    },
+    {
+      "name": "jw_reason_timeout",
+      "value": "The server took too long to respond. Try again later"
+    },
+    {
+      "name": "jw_reason_http",
+      "value": "The server rejected the request (HTTP %1$s)"
+    },
+    {
+      "name": "jw_reason_changed",
+      "value": "The page or semester changed while reading. Import again"
+    },
+    {
+      "name": "jw_reason_stopped",
+      "value": "This import has already ended. Reload the page and import again"
+    },
+    {
+      "name": "jw_reason_single_page",
+      "value": "Open only the one timetable page you want to import"
+    },
+    {
+      "name": "jw_reason_empty",
+      "value": "No courses found in this semester. Check the semester and retry"
+    },
+    {
+      "name": "jw_reason_open_page",
+      "value": "Sign in to the school system and open your timetable page, then import once it has loaded"
+    },
+    {
+      "name": "jw_reason_first_week",
+      "value": "Check the date of the first week. It must not be later than any captured course"
+    },
+    {
+      "name": "jw_reason_semester",
+      "value": "Choose one semester on the timetable page, then import again"
+    },
+    {
+      "name": "jw_reason_bad_data",
+      "value": "The timetable data is incomplete or in an unexpected format. Refresh the page and retry"
+    },
+    {
+      "name": "jw_reason_too_large",
+      "value": "There is too much timetable data to import completely"
+    },
+    {
+      "name": "jw_reason_unsupported",
+      "value": "This school system is not supported yet (%1$s)"
+    },
+    {
+      "name": "jw_reason_share_code",
+      "value": "Could not read the WakeUP share. Get a new share code and retry"
+    },
+    {
+      "name": "jw_reason_other",
+      "value": "Could not read the timetable: %1$s"
+    },
+    {
+      "name": "jw_reason_course_slot",
+      "value": "Invalid day, period or week for course: %1$s"
+    },
+    {
+      "name": "jw_reason_course_time",
+      "value": "Invalid start or end time for course: %1$s"
+    },
+    {
+      "name": "jw_reason_input_invalid",
+      "value": "The value is not valid. Check it and try again"
+    },
+    {
+      "name": "jw_reason_input_choose",
+      "value": "Choose one of the available options"
+    },
+    {
+      "name": "jw_reason_input_check",
+      "value": "Could not check the value. Try again"
+    },
+    {
+      "name": "jw_dump_no_record",
+      "value": "Nothing has been captured yet"
+    },
+    {
+      "name": "jw_dump_no_school",
+      "value": "No school selected"
+    },
+    {
+      "name": "jw_dump_save_failed",
+      "value": "The file was not saved"
+    },
+    {
+      "name": "jw_combo_invalid",
+      "value": "Invalid combined schedule: %1$s"
+    },
+    {
+      "name": "jw_combo_reimport",
+      "value": "import it again"
     }
   ]
 }

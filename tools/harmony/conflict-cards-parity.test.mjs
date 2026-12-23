@@ -188,8 +188,8 @@ test('R2 正文 = joinToString("\\n") 单段 bodyMedium14/20, max300 滚动 + Sp
 
 test('R3 动作 = DialogActionButtons destructive confirm=save_anyway dismiss=go_back (kt:95, :104-109)', () => {
   assert.match(reportSheet, /DialogActionButtons\(\{/);
-  assert.match(reportSheet, /confirmText: getContext\(this\)\.resourceManager\.getStringSync\(\$r\('app\.string\.conflict_detail_save_anyway'\)\)/);
-  assert.match(reportSheet, /dismissText: getContext\(this\)\.resourceManager\.getStringSync\(\$r\('app\.string\.conflict_detail_go_back'\)\)/);
+  assert.match(reportSheet, /confirmText: this\.getUIContext\(\)\.getHostContext\(\)!\.resourceManager\.getStringSync\(\$r\('app\.string\.conflict_detail_save_anyway'\)\)/);
+  assert.match(reportSheet, /dismissText: this\.getUIContext\(\)\.getHostContext\(\)!\.resourceManager\.getStringSync\(\$r\('app\.string\.conflict_detail_go_back'\)\)/);
   assert.match(reportSheet, /destructive: true/);
   assert.ok(!/Button\(\$r\('app\.string\.conflict_detail/.test(reportSheet), 'bare Buttons replaced by DialogActionButtons');
 });

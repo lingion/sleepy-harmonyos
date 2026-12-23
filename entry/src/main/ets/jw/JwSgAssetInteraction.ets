@@ -12,6 +12,8 @@
  * Android 的主线程约束(Looper)在 ArkUI 单线程事件模型下天然满足。
  */
 import { quoteJsString } from './JwSgAssetBridge';
+import { sgInputErrorText } from './JwErrorText';
+import { localizedText } from '../utils/LocalizedText';
 
 /** Android private enum Kind 等价(字符串常量)。 */
 export const SG_KIND_ALERT: string = 'alert';
@@ -143,7 +145,7 @@ export class JwSgAssetInteraction {
       current.submitting = false;
       const errorValue: Object | undefined = ack['error'];
       const message: string = typeof errorValue === 'string' && (errorValue as string).length > 0
-        ? errorValue as string : getContext(this).resourceManager.getStringByNameSync('jw_fetch_format_error');
+        ? sgInputErrorText(errorValue as string) : localizedText('jw_fetch_format_error', '抓取返回格式异常');
       current.error = message;
       current.errorVisible = true;
       this.updateControls(current);

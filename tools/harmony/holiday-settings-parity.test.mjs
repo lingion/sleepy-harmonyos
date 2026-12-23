@@ -83,7 +83,7 @@ test('H6 调休说明卡: 卡内 holiday_makeup_title heading + spacedBy4, 无�
 });
 
 test('H7 映射卡: AccordionHeader h16v8 min48 + chevron 48 盒; 副标题=段日期; 展开区 16/16/12 (kt:683-706)', () => {
-  const card = page.match(/ForEach\(this\.transferGroups\(\)[\s\S]*?\(g: TransferGroup\) => g\.key\);/)?.[0] ?? '';
+  const card = page.match(/ForEach\(this\.transferGroups\(\)[\s\S]*?\(g: TransferGroup\)(?:: string)? =>\s*JSON\.stringify\([^\n]*\);/)?.[0] ?? '';
   assert.ok(card.length > 0);
   assert.match(card, /padding\(\{ left: 16, right: 16, top: 8, bottom: 8 \}\)/);
   assert.match(card, /constraintSize\(\{ minHeight: 48 \}\)/);
@@ -98,7 +98,7 @@ test('H8 TransferRow: ArrowForward18 + Spacer10 + Medium 档下拉; 未映射值
   const row = page.match(/@Builder\n  TransferRow[\s\S]*?\.alignItems\(VerticalAlign\.Center\);/)?.[0] ?? '';
   assert.ok(row.length > 0);
   assert.match(row, /\.width\(18\)\.height\(18\)/);
-  assert.match(row, /Blank\(\)\.width\(10\)/);
+  assert.match(row, /Column\(\)\.width\(10\)/);
   assert.match(row, /constraintSize\(\{ minHeight: 56 \}\)/);
   assert.match(row, /backgroundColor\(colors\(this\.isDark\)\.secondaryContainer\)/);
   const label = page.match(/private rowSelectedLabel[\s\S]*?\n  \}/)?.[0] ?? '';
@@ -107,7 +107,7 @@ test('H8 TransferRow: ArrowForward18 + Spacer10 + Medium 档下拉; 未映射值
 });
 
 test('H9 日期管理行: h16v8 + descriptionGap4 + 编辑钮 48 盒包 24 图标 (kt:575-620)', () => {
-  const rows = page.match(/ForEach\(this\.dateManagementRows\(\)[\s\S]*?\(row: HolidayDateRow\) => row\.key\);/)?.[0] ?? '';
+  const rows = page.match(/ForEach\(this\.dateManagementRows\(\)[\s\S]*?\(row: HolidayDateRow\)(?:: string)? =>\s*JSON\.stringify\([^\n]*\);/)?.[0] ?? '';
   assert.ok(rows.length > 0);
   assert.match(rows, /Column\(\{ space: SettingsLayout\.descriptionGap \}\)/);
   assert.match(rows, /padding\(\{ top: 8, bottom: 8, left: 16, right: 16 \}\)/);
@@ -195,7 +195,8 @@ test('H14 段覆盖变化只重排提醒; saveTransfer 才刷小组件 (kt:159-2
   const after = page.match(/private afterRangeChange\(\): void \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(after.length > 0);
   assert.ok(!after.includes('WidgetUpdater'), 'saveRange/deleteRange/restoreRange do not refresh widgets');
-  assert.match(after, /scheduleAll/);
+  assert.match(after, /this\.rescheduleReminders\(/);
+  assert.match(page, /private rescheduleReminders\([\s\S]*?scheduleAll\(\)\.catch/);
   const save = page.match(/private saveTransfer[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(save, /WidgetUpdater\.refreshAll/);
 });
@@ -213,6 +214,6 @@ test('H16 loadYearData: isLoading 恒随加载 + finally 复位 + force 重排�
   const load = page.match(/private async loadYearData[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(load.length > 0);
   assert.match(load, /this\.dataSourceLoading = true;/);
-  assert.match(load, /finally \{\n      this\.dataSourceLoading = false;/);
-  assert.match(load, /if \(force\) \{\n      new CourseNotificationScheduler\(context\)\.scheduleAll\(\);/);
+  assert.match(load, /finally \{\n      if \(token === this\.loadToken\) \{\n        this\.dataSourceLoading = false;/);
+  assert.match(load, /if \(force\) \{\n      this\.rescheduleReminders\(context\);/);
 });

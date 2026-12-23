@@ -34,7 +34,7 @@ test('RC1 可靠性探测真实化: 代理提醒发布能力 + 已发布卡片�
   const fn = reminder.match(/private async refreshReliability\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(fn.length > 0);
   assert.match(fn, /reminderAgentManager\.getValidReminders\(\)/);
-  assert.match(fn, /schedulerAvailable = published\.length > 0/);
+  assert.match(fn, /if \(published\.length > 0\) \{\s*schedulerAvailable = true;/);
   assert.match(fn, /formProvider\.getPublishedRunningFormInfos\(\)/);
   assert.match(fn, /widgetBound = forms\.length > 0/);
   // 旧版恒 null 的假降级禁止回潮
@@ -61,7 +61,7 @@ test('RC3 可靠性卡 loading 门 + 缺失行点击直达 + 44 行高 (kt:1516-
   assert.ok(card.length > 0);
   assert.match(card, /if \(!this\.reliabilityLoaded\)/);
   assert.match(card, /app\.string\.loading/);
-  assert.match(card, /constraintSize\(\{ minHeight: 44 \}\)/);
+  assert.match(card, /constraintSize\(\{ minHeight: this\.reliability\.schedulerAvailable === false \? 44 : 0 \}\)/);
   assert.match(card, /this\.openVendorSettings\(\)/);
   assert.match(reminder, /@State reliabilityLoaded: boolean = false/);
   assert.match(reminder, /this\.reliabilityLoaded = true/);
@@ -120,9 +120,9 @@ test('RC6 单选择器双目标: openDailyTimePicker(target), 今日兜底7 明�
 
 test('RC7 时间行 bodyLarge16+Medium; 分钟输入 120 宽 min56 Highest medium12 (kt:1368-1372, 691-714)', () => {
   // 2026-12-13 时间行改 ReminderTimeRow 委托(双分支); Material 值面 16 Medium primary 在 builder 内
-  assert.match(reminder, /this\.ReminderTimeRow\(\$r\('app\.string\.reminder_daily_time_label'\), this\.dailyTime,/);
-  assert.match(reminder, /this\.ReminderTimeRow\(\$r\('app\.string\.reminder_tomorrow_time_label'\), this\.tomorrowTime,/);
-  assert.match(reminder, /Text\(time\)\.fontSize\(16\)\.fontWeight\(FontWeight\.Medium\)\.fontColor\(colors\(this\.isDark\)\.primary\)/);
+  assert.match(reminder, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_daily_time_label'\), time: this\.dailyTime,/);
+  assert.match(reminder, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_tomorrow_time_label'\), time: this\.tomorrowTime,/);
+  assert.match(reminder, /Text\(\$\$\.time\)\.fontSize\(16\)\.fontWeight\(FontWeight\.Medium\)\.fontColor\(colors\(this\.isDark\)\.primary\)/);
   assert.doesNotMatch(reminder, /Text\(this\.dailyTime\)\.fontSize\(15\)/);
   assert.match(reminder, /\.width\(120\)\s*\n\s*\.constraintSize\(\{ minHeight: 56 \}\)/);
   assert.match(reminder, /this\.onMinutesInput\(value\)/);
@@ -228,7 +228,7 @@ test('RC14 SubDivider = 1vp + outline30%; 页面内容 top16 (kt:1500-1506, 574-
 test('DA1 深链参数: agenda_date 键 + yyyy-MM-dd 严格解析 + 非法退页 (Route.kt:7-11, Activity:66-68)', () => {
   assert.match(agenda, /export const AGENDA_EXTRA_DATE: string = 'agenda_date'/);
   assert.match(agenda, /\^\(\\\\d\{4\}\)-\(\\\\d\{2\}\)-\(\\\\d\{2\}\)\$/);
-  assert.match(agenda, /this\.invalidDate = true;\s*\n\s*router\.back\(\)/);
+  assert.match(agenda, /this\.invalidDate = true;\s*\n\s*this\.getUIContext\(\)\.getRouter\(\)\.back\(\)/);
 });
 
 test('DA2 回前台重读: repeatOnLifecycle(STARTED) 等价 onPageShow→refresh (Activity:83-91)', () => {

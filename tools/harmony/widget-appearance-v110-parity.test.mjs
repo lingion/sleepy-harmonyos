@@ -30,6 +30,10 @@ const ts = require('typescript');
 const harmony = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const harmonyExists = (p) => fs.existsSync(path.join(ROOT, p));
 
+// 状态管理 V2 装饰器只在 ArkUI 运行时存在, 这里用不改行为的替身
+globalThis.ObservedV2 ??= (target) => target;
+globalThis.Trace ??= () => {};
+
 // ── 装载器: 业务模块走真实源码, @kit/@ohos 原生面走显式替身 ──
 function makeLoader(nativeStubs) {
   const cache = new Map();
@@ -98,6 +102,8 @@ function makeNativeStubs(prefs) {
     },
     '@kit.NetworkKit': { http: {} },
     '@kit.CalendarKit': { calendarManager: {} },
+    '@kit.FormKit': { formProvider: {}, formBindingData: {}, formInfo: {} },
+    '@kit.PerformanceAnalysisKit': { hilog: { info() {}, warn() {}, error() {} } },
     '@kit.CryptoArchitectureKit': { cryptoFramework: {} },
     '@kit.ArkTS': { util: {} },
     '@ohos.reminderAgentManager': { __esModule: true, default: {} },
@@ -497,7 +503,8 @@ test('WidgetEditPage three setters copy WidgetEditViewModel v110 semantics', () 
   const setSeg = edit.slice(edit.indexOf('private async setAppearance('), edit.indexOf('private async addCustomBackgroundColor('));
   assert.match(setSeg, /TodayWidgetAppearanceStore\.write\(getContext\(this\), this\.formId, next\);/);
   assert.match(setSeg, /this\.appearance = next;/);
-  assert.match(setSeg, /await WidgetUpdater\.refreshAll\(\);/);
+  assert.match(setSeg, /await this\.refreshPlacedWidgets\(\);/);
+  assert.match(edit, /private async refreshPlacedWidgets\(\)[\s\S]*?try \{\s*await WidgetUpdater\.refreshAll\(\);/);
   // addCustomBackgroundColor: normalize 非法 return; opacity==0→85; 选中该色
   const addSeg = edit.slice(edit.indexOf('private async addCustomBackgroundColor('), edit.indexOf('private async removeCustomBackgroundColor('));
   assert.match(addSeg, /const normalized: string \| null = TodayWidgetAppearanceCore\.normalizeHex\(hex\);\s*if \(normalized === null\) \{ return; \}/);
@@ -606,9 +613,9 @@ test('WeekGrid course alpha stays 200/120 baseline; wide card keeps colorless 15
 });
 
 test('ScheduleWidget publishes appearance payload, toggles nearest-busy day and removes store on delete', () => {
-  const sw = harmony('entry/src/main/ets/widgets/ScheduleWidget.ets');
+  const sw = harmony('entry/src/main/ets/widgets/WidgetPublisher.ets');
   assert.match(sw, /appearancePayloadFields/);
-  assert.match(sw, /TodayWidgetAppearanceStore\.remove\(this\.context, formId\)/);
+  assert.match(harmony('entry/src/main/ets/widgets/ScheduleWidget.ets'), /TodayWidgetAppearanceStore\.remove\(this\.context, formId\)/);
   assert.match(sw, /private async toggleNearestBusyDay\(formId: string\)/);
   assert.match(sw, /await this\.toggleNearestBusyDay\(formId\)/);
   assert.match(sw, /payload\.hasNearestBusy = await this\.nearestBusyTargetFor\(/);
@@ -698,7 +705,7 @@ test('red check: HEAD snapshot lacks the appearance module, keys, sections and r
     assert.match(headRead('entry/src/main/ets/widgets/WidgetCards.ets'), /@LocalStorageProp\('courseMarker'\)/);
   });
   expect('ScheduleWidget toggleNearestBusyDay', () => {
-    assert.match(headRead('entry/src/main/ets/widgets/ScheduleWidget.ets'), /toggleNearestBusyDay/);
+    assert.match(headRead('entry/src/main/ets/widgets/WidgetPublisher.ets'), /toggleNearestBusyDay/);
   });
   expect('nav selectTodayNav', () => {
     assert.match(headRead('entry/src/main/ets/utils/WidgetDateNavPrefs.ets'), /selectTodayNav/);

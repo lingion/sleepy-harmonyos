@@ -1,4 +1,4 @@
-﻿import { router, promptAction, mediaquery, window } from '@kit.ArkUI';
+﻿import { mediaquery } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { systemDateTime } from '@kit.BasicServicesKit';
 import {
@@ -8,6 +8,7 @@ import {
 } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { PillNavigationBar, NavItem, NavIconMotionKey, SinglePageTabContent, NavDockSpec } from '../components/NavigationComponents';
+import { STORAGE_KEY_HOME_SHOWN } from '../components/PillNavigationBar';
 import { SchedulePage } from './SchedulePage';
 import { TodayPage } from './TodayPage';
 import { ManagementPage } from './ManagementPage';
@@ -20,6 +21,7 @@ import {
 } from '../entryability/CardDeepLink';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { withAlpha } from '../utils/HolidayGrey';
+import { closeTopBackLayer } from '../utils/BackLayers';
 import { PrivacyConsentDialog } from '../components/PrivacyConsentDialog';
 import {
   STORAGE_KEY_PRIVACY_CONSENT_PENDING, recordPrivacyConsent, runPostConsentStartup, openPrivacyPolicy
@@ -56,8 +58,6 @@ struct MainPage {
   @StorageProp('sleepy_update_notice_visible') updateNoticeVisible: boolean = false;
   /** 隐私政策待同意 — EntryAbility.onCreate 发布, true 时首帧即挂模态同意弹窗 */
   @StorageProp(STORAGE_KEY_PRIVACY_CONSENT_PENDING) privacyConsentPending: boolean = false;
-  /** 手势导航条高度 — dock 悬浮间距需叠加系统安全区 */
-  @State bottomInset: number = 0;
 
   private static createNavItems(): NavItem[] {
     const items: NavItem[] = [];
@@ -141,27 +141,7 @@ struct MainPage {
 
   async aboutToAppear(): Promise<void> {
     try {
-      await AppPrefs.init(getContext(this));
-
-      // 底栏标签 — 静态创建时无组件上下文, 这里用本地化资源填齐
-      const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
-      // Previewer 二次 push 页面时 getWindowAvoidArea 可能抛 UI execution context not found,
-      // 真机正常; 失败回落 0 (Android 无手势条时 navigationBars inset=0 同语义)。
-      try {
-        const currentWindow = await window.getLastWindow(getContext(this));
-        this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
-      } catch (e) {
-        this.bottomInset = 0;
-      }
-      const labels: string[] = [
-        ctx.resourceManager.getStringByNameSync('tab_schedule'),
-        ctx.resourceManager.getStringByNameSync('tab_today'),
-        ctx.resourceManager.getStringByNameSync('tab_manage'),
-        ctx.resourceManager.getStringByNameSync('tab_mine')
-      ];
-      for (let i = 0; i < this.navItems.length && i < labels.length; i++) {
-        this.navItems[i].label = labels[i];
-      }
+      await AppPrefs.init(this.getUIContext().getHostContext()!);
 
       // 启动默认页签 — 对齐 Android MainActivity:
       //   AppPrefs.getStartView(context) == "today" → Tab.Today, 否则 Tab.Schedule
@@ -188,11 +168,11 @@ struct MainPage {
       if (!this.systemDarkQuery) {
         const q = this.getUIContext().getMediaQuery().matchMediaSync('(prefers-color-scheme: dark)');
         this.systemDarkQuery = q;
-        setSystemDarkSnapshot(getContext(this), q.matches);
+        setSystemDarkSnapshot(this.getUIContext().getHostContext()!, q.matches);
         this.applyThemeFollowSystem(q.matches);
         q.on('change', (result: mediaquery.MediaQueryResult) => {
           try {
-            const ctx = getContext(this);
+            const ctx = this.getUIContext().getHostContext()!;
             setSystemDarkSnapshot(ctx, result.matches);
             this.applyThemeFollowSystem(result.matches);
           } catch (err) {
@@ -211,15 +191,17 @@ struct MainPage {
    * 重算只在变化时生效, 不产生多余 widget 刷新)。
    */
   private applyThemeFollowSystem(systemDark: boolean): void {
-    if (getThemeMode(getContext(this)) !== THEME_MODE_SYSTEM) {
+    if (getThemeMode(this.getUIContext().getHostContext()!) !== THEME_MODE_SYSTEM) {
       return;
     }
-    const dark: boolean = isDarkMode(getContext(this), systemDark);
+    const dark: boolean = isDarkMode(this.getUIContext().getHostContext()!, systemDark);
     if (dark === SleepyThemeContext.isDark) {
       return;
     }
     SleepyThemeContext.fromPrefs(dark, AppPrefs.getThemeKey());
-    WidgetUpdater.refreshAll();
+    WidgetUpdater.refreshAll().catch((e: Error): void => {
+      console.error('[MainPage] 切换深浅色后刷新小组件失败: ' + e.message);
+    });
   }
 
   aboutToDisappear(): void {
@@ -242,6 +224,8 @@ struct MainPage {
    */
   onPageShow(): void {
     this.pageShown = true;
+    // 课表页和今日页是常驻子组件, 收不到页面显示回调; 用版本号通知它们重读设置和日期
+    AppStorage.setOrCreate<number>(STORAGE_KEY_HOME_SHOWN, (AppStorage.get<number>(STORAGE_KEY_HOME_SHOWN) ?? 0) + 1);
     this.refreshMineReminderSummary();
     // 隐私同意前不执行卡片深链跳转 (留在待推槽, 同意后再推)
     if (this.privacyConsentPending) {
@@ -315,7 +299,7 @@ struct MainPage {
   private pushDailyAgenda(agendaDate: string): void {
     const params: Record<string, Object> = {};
     params[AGENDA_EXTRA_DATE] = agendaDate;
-    router.pushUrl({
+    this.getUIContext().getRouter().pushUrl({
       url: 'pages/DailyAgendaPage',
       params: params
     }).catch((e: Error): void => {
@@ -340,7 +324,7 @@ struct MainPage {
   private pushWidgetConfigure(formId: string): void {
     const params: Record<string, Object> = {};
     params['formId'] = formId;
-    router.pushUrl({
+    this.getUIContext().getRouter().pushUrl({
       url: 'pages/WidgetEditPage',
       params: params
     }).catch((e: Error): void => {
@@ -357,7 +341,7 @@ struct MainPage {
 
   private async openCourseEditorAsync(courseId: number): Promise<void> {
     try {
-      const db: SleepyDatabase = await SleepyDatabase.init(getContext(this));
+      const db: SleepyDatabase = await SleepyDatabase.init(this.getUIContext().getHostContext()!);
       const repo: ScheduleRepository = new ScheduleRepository(db);
       const course = await repo.getCourse(courseId);
       if (!course) {
@@ -366,7 +350,7 @@ struct MainPage {
       }
       // 课表页在前台: 先切到课表页签, 课表页再定位到该课程
       this.selectedIndex = 0;
-      router.pushUrl({
+      await this.getUIContext().getRouter().pushUrl({
         url: 'pages/AddCoursePage',
         params: { editingCourseId: course.id, tableId: course.tableId }
       });
@@ -374,6 +358,11 @@ struct MainPage {
       console.error('[MainPage] openCourseEditor failed: ' + String(e));
     }
   }
+
+  /** 跳转失败只记日志, 不留未处理的异常 */
+  private onPushFailed: (e: Error) => void = (e: Error): void => {
+    console.error('[MainPage] 页面跳转失败: ' + e.message);
+  };
 
   private selectTab(index: number): void {
     this.selectedIndex = this.tabIndexForOrdered(index);
@@ -407,7 +396,7 @@ struct MainPage {
   }
 
   private navExtra(): number {
-    return this.navDock ? NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat + this.bottomInset : 0;
+    return this.navDock ? NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat : 0;
   }
 
   /**
@@ -425,7 +414,7 @@ struct MainPage {
         Column() {
           SchedulePage({
             onGoManage: (): void => { this.selectedIndex = 2; },
-            onManualAddCourse: (tableId: number): void => { router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: tableId } }); }
+            onManualAddCourse: (tableId: number): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AddCoursePage', params: { tableId: tableId } }).catch(this.onPushFailed); }
           });
         }
         .layoutWeight(1)
@@ -466,9 +455,9 @@ struct MainPage {
       TodayPage({ compactPane: true });
     } else if (this.effectiveRightTab() === 2) {
       ManagementPage({
-        onImportRequested: (): void => { router.pushUrl({ url: 'pages/imports/JwImportPage' }); },
-        onManualAddRequested: (tableId: number): void => { router.pushUrl({ url: 'pages/imports/AddTablePage', params: { addingCourses: true, targetTableId: tableId } }); },
-        onOpenAllTables: (): void => { router.pushUrl({ url: 'pages/AllTablesPage' }); }
+        onImportRequested: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/imports/JwImportPage' }).catch(this.onPushFailed); },
+        onManualAddRequested: (tableId: number): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/imports/AddTablePage', params: { addingCourses: true, targetTableId: tableId } }).catch(this.onPushFailed); },
+        onOpenAllTables: (): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AllTablesPage' }).catch(this.onPushFailed); }
       });
     } else if (this.effectiveRightTab() === 3) {
       // 宽屏同样用版本号 key 重建, 否则计数只在首次挂载读一次 (AGC 审核: 我的页计数恒为 0)
@@ -490,17 +479,17 @@ struct MainPage {
       if (this.effectiveRightTab() === 1) {
         this.railCapsule(1);
       } else {
-        this.railPlain(1, false);
+        this.railPlain(1);
       }
       if (this.effectiveRightTab() === 2) {
         this.railCapsule(2);
       } else {
-        this.railPlain(2, false);
+        this.railPlain(2);
       }
       if (this.effectiveRightTab() === 3) {
         this.railCapsule(3);
       } else {
-        this.railPlain(3, this.updateNoticeVisible);
+        this.railPlain(3);
       }
     }
     .width(80)
@@ -555,6 +544,8 @@ struct MainPage {
       .alignItems(HorizontalAlign.Center)
     }
     .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+    .accessibilityGroup(true)
+    .accessibilityText(this.navItems[slot].label as Resource)
     // 侧栏切页签同样刷新「我的」计数 (宽屏原先不走 selectTab, 计数不重读)
     .onClick((): void => { this.selectedIndex = slot; this.refreshMineReminderSummary(); })
   }
@@ -564,13 +555,14 @@ struct MainPage {
    * Android 该路径恒传 selected=false (非选中样式 onSurfaceVariant), 仅我的可带红点。
    */
   @Builder
-  railPlain(slot: number, showDot: boolean) {
+  railPlain(slot: number) {
     Column({ space: 4 }) {
       Stack() {
         Image(this.navItems[slot].icon)
           .width(24).height(24)
           .fillColor(colors(this.isDark).onSurfaceVariant)
-        if (showDot) {
+        // 直接读状态: 按值传入的布尔在更新提醒到达后不会触发重绘
+        if (slot === 3 && this.updateNoticeVisible) {
           Row()
             .width(7)
             .height(7)
@@ -585,9 +577,13 @@ struct MainPage {
       Text(this.navItems[slot].label)
         .fontSize(12)
         .fontColor(colors(this.isDark).onSurfaceVariant)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .alignItems(HorizontalAlign.Center)
     .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+    .accessibilityGroup(true)
+    .accessibilityText(this.navItems[slot].label as Resource)
     // 侧栏切页签同样刷新「我的」计数 (宽屏原先不走 selectTab, 计数不重读)
     .onClick((): void => { this.selectedIndex = slot; this.refreshMineReminderSummary(); })
   }
@@ -600,6 +596,10 @@ struct MainPage {
    * 宽屏双栏时默认主页恒为课表 (Android 宽屏分支 BackHandler: 非 Schedule → 回 Schedule)。
    */
   onBackPress(): boolean {
+    // 有浮层先关浮层 (Android 各浮层自己的 BackHandler)
+    if (closeTopBackLayer()) {
+      return true;
+    }
     const homeIndex: number = this.isWideScreen ? 0 : (this.startView === START_VIEW_TODAY ? 1 : 0);
     if (this.selectedIndex !== homeIndex) {
       this.selectedIndex = homeIndex;
@@ -607,14 +607,14 @@ struct MainPage {
     }
     const now: number = systemDateTime.getUptime(systemDateTime.TimeType.ACTIVE);
     if (now - this.lastBackAt < 2000) {
-      const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+      const ctx: common.UIAbilityContext = this.getUIContext().getHostContext()! as common.UIAbilityContext;
       ctx.terminateSelf().catch((e: Error): void => {
         console.error('[MainPage] terminateSelf failed: ' + e.message);
       });
       return true;
     }
     this.lastBackAt = now;
-    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.exit_press_back_again')) });
+    this.getUIContext().getPromptAction().showToast({ message: this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.exit_press_back_again')) });
     return true;
   }
 
@@ -624,16 +624,16 @@ struct MainPage {
     if (this.selectedIndex === 0) {
       SchedulePage({
         onGoManage: () => { this.selectedIndex = 2; },
-        onManualAddCourse: (tableId: number): void => { router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: tableId } }); }
+        onManualAddCourse: (tableId: number): void => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AddCoursePage', params: { tableId: tableId } }).catch(this.onPushFailed); }
       });
     } else if (this.selectedIndex === 1) {
       TodayPage({ navExtra: this.navExtra() });
     } else if (this.selectedIndex === 2) {
       ManagementPage({
         navExtra: this.navExtra(),
-        onImportRequested: () => { router.pushUrl({ url: 'pages/imports/JwImportPage' }); },
-        onManualAddRequested: (tableId: number) => { router.pushUrl({ url: 'pages/imports/AddTablePage', params: { addingCourses: true, targetTableId: tableId } }); },
-        onOpenAllTables: () => { router.pushUrl({ url: 'pages/AllTablesPage' }); }
+        onImportRequested: () => { this.getUIContext().getRouter().pushUrl({ url: 'pages/imports/JwImportPage' }).catch(this.onPushFailed); },
+        onManualAddRequested: (tableId: number) => { this.getUIContext().getRouter().pushUrl({ url: 'pages/imports/AddTablePage', params: { addingCourses: true, targetTableId: tableId } }).catch(this.onPushFailed); },
+        onOpenAllTables: () => { this.getUIContext().getRouter().pushUrl({ url: 'pages/AllTablesPage' }).catch(this.onPushFailed); }
       });
     } else {
       ForEach([this.mineRefreshVersion], (_v: number) => {
@@ -675,8 +675,8 @@ struct MainPage {
             dock: true,
             onSelect: (index: number) => { this.selectTab(index); }
           })
-          // NavDockSpec.bottomFloat = 12 — 胶囊底边悬于手势条上方
-          .margin({ bottom: NavDockSpec.bottomFloat + this.bottomInset });
+          // 系统默认布局已把页面放在手势条之上, 这里只留悬浮间距, 不再叠加避让高度
+          .margin({ bottom: NavDockSpec.bottomFloat });
         }
         }
         .layoutWeight(1)
@@ -688,7 +688,6 @@ struct MainPage {
           selectedIndex: this.selectedOrderedIndex(),
           items: this.orderedNavItems(),
           isDark: this.isDark,
-            bottomInset: this.bottomInset,
           onSelect: (index: number) => { this.selectTab(index); }
         });
       }
@@ -710,23 +709,28 @@ struct MainPage {
         PrivacyConsentDialog({
           isDark: this.isDark,
           onAgree: (): void => {
-            const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+            const ctx: common.UIAbilityContext = this.getUIContext().getHostContext()! as common.UIAbilityContext;
             recordPrivacyConsent(ctx);
             runPostConsentStartup(ctx);
             // 补推冷启动积压的卡片深链
             this.onPageShow();
           },
           onDecline: (): void => {
-            const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
-            ctx.terminateSelf();
+            const ctx: common.UIAbilityContext = this.getUIContext().getHostContext()! as common.UIAbilityContext;
+            ctx.terminateSelf().catch((e: Error): void => {
+              console.error('[MainPage] terminateSelf failed: ' + e.message);
+            });
           },
           onOpenPolicy: (): void => {
-            openPrivacyPolicy(getContext(this) as common.UIAbilityContext);
+            openPrivacyPolicy(this.getUIContext().getHostContext()! as common.UIAbilityContext);
           }
         });
       }
     }
     .width('100%')
-    .height('100%');
+    .height('100%')
+    // 状态栏和手势条区域用同一底色铺满, 否则露出窗口默认白底
+    .backgroundColor(colors(this.isDark).background)
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]);
   }
 }

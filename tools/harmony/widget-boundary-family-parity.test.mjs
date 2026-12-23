@@ -4,13 +4,16 @@ import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 
 const harmonyRoot = new URL('../../', import.meta.url);
-const androidRoot = new URL('../../../../../sleepy/', import.meta.url);
+// 工作树不在主检出旁边时, 用 SLEEPY_ANDROID_ROOT 指定安卓仓 (与 check-*.mjs 同名变量)
+const androidRoot = process.env.SLEEPY_ANDROID_ROOT
+  ? new URL(`file://${process.env.SLEEPY_ANDROID_ROOT.replace(/\/?$/, '/')}`)
+  : new URL('../../../../../sleepy/', import.meta.url);
 const harmony = (path) => readFileSync(new URL(path, harmonyRoot), 'utf8');
 const android = (path) => execFileSync('git', [
   '-C', androidRoot.pathname, 'show', `${process.env.SLEEPY_ANDROID_REVISION || 'github/main'}:${path}`,
 ], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 
-const scheduleWidget = harmony('entry/src/main/ets/widgets/ScheduleWidget.ets');
+const scheduleWidget = harmony('entry/src/main/ets/widgets/WidgetPublisher.ets');
 const androidScheduler = android('app/src/main/java/com/lingion/sleepy/widget/WidgetBoundaryScheduler.kt');
 
 /** 取某个 struct 方法体 — 从声明行到下一个同级方法声明。 */
@@ -49,7 +52,7 @@ test('WeekGrid small delegates to the Today pipeline so it inherits boundary arm
 });
 
 test('wide grid arms per-period window shift only for the vertical face', () => {
-  assert.match(body('updateWeekGridWide'), /if \(wideMode === WIDE_MODE_VERTICAL\) \{\s*await this\.scheduleWideVerticalBoundary\(formId, wd\.periods\);/);
+  assert.match(body('updateWeekGridWide'), /if \(wideMode === WIDE_MODE_VERTICAL\) \{\s*await this\.scheduleWideVerticalBoundary\(formId, wd\.periods, payload\.hDp\);/);
   assert.match(androidScheduler, /for \(id in awm\.getAppWidgetIds\(ComponentName\(context, WeekGridVerticalWidgetProvider::class\.java\)\)\)/);
 });
 

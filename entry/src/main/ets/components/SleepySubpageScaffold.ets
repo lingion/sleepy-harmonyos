@@ -57,7 +57,7 @@ const SCROLL_COLOR_THRESHOLD: number = 8;
 @Component
 export struct SleepySubpageScaffold {
   /** 顶栏标题 — 接受字符串或资源引用, 与 Android title: String 语义一致 */
-  title: ResourceStr = '';
+  @Prop title: ResourceStr = '';
   /** 返回按钮回调 — 对应 Android onBack: () -> Unit */
   onBack: () => void = (): void => {
   };

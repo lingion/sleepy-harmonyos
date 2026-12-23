@@ -288,13 +288,22 @@ struct CustomThemeEditorPage {
       // 保存即应用(与 Android AppearanceScreen 同语义): theme_key 落到本次保存的主题
       AppPrefs.setThemeKey(`${CUSTOM_KEY_PREFIX}${id}`);
       SleepyThemeContext.fromPrefs(this.isDark, `${CUSTOM_KEY_PREFIX}${id}`);
-      await WidgetUpdater.refreshAll();
+      // 保存的是当前主题时主题键不变, 界面要靠这里重新取色
+      SleepyThemeContext.customThemeEdited();
+      this.refreshWidgets();
       // Android onSaved (AppearanceScreen.kt:385-396): 落盘+应用+刷组件+关编辑器, 无 toast
       router.back();
     } catch (e) {
       console.error('CustomThemeEditorPage: save failed', e);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_save_failed')) });
     }
+  }
+
+  /** 小组件刷新在后台进行, 失败不影响已经完成的保存或删除 */
+  private refreshWidgets(): void {
+    WidgetUpdater.refreshAll().catch((e: Error): void => {
+      console.error('CustomThemeEditorPage: refresh widgets failed', e);
+    });
   }
 
   // ── 删除 ──
@@ -312,7 +321,7 @@ struct CustomThemeEditorPage {
       if (hitCurrent) {
         AppPrefs.setThemeKey(KEY_DEFAULT);
         SleepyThemeContext.fromPrefs(this.isDark, KEY_DEFAULT);
-        await WidgetUpdater.refreshAll();
+        this.refreshWidgets();
       }
       this.showDeleteConfirm = false;
       router.back();
@@ -406,13 +415,13 @@ struct CustomThemeEditorPage {
                 if (this.manualExpanded) {
                   SettingsGroupedList() {
                     this.GlassRoleRow($r('app.string.theme_role_primary'), $r('app.string.theme_role_primary_desc'),
-                      this.draftPrimary, false, (): void => { this.openPicker(ROLE_PRIMARY); });
+                      ROLE_PRIMARY, false, (): void => { this.openPicker(ROLE_PRIMARY); });
                     this.GlassRoleRow($r('app.string.theme_role_secondary'), $r('app.string.theme_role_secondary_desc'),
-                      this.draftSecondary, true, (): void => { this.openPicker(ROLE_SECONDARY); });
+                      ROLE_SECONDARY, true, (): void => { this.openPicker(ROLE_SECONDARY); });
                     this.GlassRoleRow($r('app.string.theme_role_tertiary'), $r('app.string.theme_role_tertiary_desc'),
-                      this.draftTertiary, true, (): void => { this.openPicker(ROLE_TERTIARY); });
+                      ROLE_TERTIARY, true, (): void => { this.openPicker(ROLE_TERTIARY); });
                     this.GlassRoleRow($r('app.string.theme_role_surface'), $r('app.string.theme_role_surface_desc'),
-                      surfacePreviewHex(this.draftSurfaceHue, this.draftSurfaceChroma), true, (): void => { this.openPicker(ROLE_SURFACE); });
+                      ROLE_SURFACE, true, (): void => { this.openPicker(ROLE_SURFACE); });
                   }
                 }
               }
@@ -459,13 +468,13 @@ struct CustomThemeEditorPage {
                 if (this.manualExpanded) {
                   Column({ space: CARD_GAP }) {
                     this.RoleRow($r('app.string.theme_role_primary'), $r('app.string.theme_role_primary_desc'),
-                      this.draftPrimary, () => { this.openPicker(ROLE_PRIMARY); });
+                      ROLE_PRIMARY, () => { this.openPicker(ROLE_PRIMARY); });
                     this.RoleRow($r('app.string.theme_role_secondary'), $r('app.string.theme_role_secondary_desc'),
-                      this.draftSecondary, () => { this.openPicker(ROLE_SECONDARY); });
+                      ROLE_SECONDARY, () => { this.openPicker(ROLE_SECONDARY); });
                     this.RoleRow($r('app.string.theme_role_tertiary'), $r('app.string.theme_role_tertiary_desc'),
-                      this.draftTertiary, () => { this.openPicker(ROLE_TERTIARY); });
+                      ROLE_TERTIARY, () => { this.openPicker(ROLE_TERTIARY); });
                     this.RoleRow($r('app.string.theme_role_surface'), $r('app.string.theme_role_surface_desc'),
-                      surfacePreviewHex(this.draftSurfaceHue, this.draftSurfaceChroma),
+                      ROLE_SURFACE,
                       () => { this.openPicker(ROLE_SURFACE); });
                   }.margin({ top: CARD_GAP });
                 }
@@ -583,7 +592,7 @@ struct CustomThemeEditorPage {
    *   onClick, showTopSeparator, showDisclosure=false)
    */
   @Builder
-  GlassRoleRow(title: ResourceStr, desc: ResourceStr, swatchHex: string,
+  GlassRoleRow(title: ResourceStr, desc: ResourceStr, role: string,
     showTopSeparator: boolean, onClick: () => void) {
     SettingsListRow({
       title: title,
@@ -592,23 +601,24 @@ struct CustomThemeEditorPage {
       showDisclosure: 0,
       hasOnClick: true,
       onActivated: onClick,
-      trailing: (): void => { this.GlassRoleSwatch(swatchHex); },
+      trailing: (): void => { this.GlassRoleSwatch(role); },
       hasTrailing: true
     });
   }
 
   @Builder
-  GlassRoleSwatch(swatchHex: string) {
+  GlassRoleSwatch(role: string) {
     Row()
       .width(32).height(32).borderRadius(16)
-      .backgroundColor(safeColor(swatchHex, colors(this.isDark).surfaceVariant));
+      .backgroundColor(safeColor(this.roleInitialHex(role), colors(this.isDark).surfaceVariant));
   }
 
   // ═══════════════════════════════════════════════════════════
   //  角色行 — 角色名 + 说明 + 当前色块, 点击弹取色器
   // ═══════════════════════════════════════════════════════════
+  // 只传角色名, 颜色在元素里读草稿: 传颜色值进来不会随草稿更新
   @Builder
-  RoleRow(title: ResourceStr, desc: ResourceStr, swatchHex: string, onClick: () => void) {
+  RoleRow(title: ResourceStr, desc: ResourceStr, role: string, onClick: () => void) {
     Row() {
       Column({ space: DESCRIPTION_GAP }) {
         Text(title).fontSize(14).lineHeight(20).fontWeight(600).fontColor(colors(this.isDark).onSurface);
@@ -617,7 +627,7 @@ struct CustomThemeEditorPage {
 
       Row()
         .width(32).height(32).borderRadius(16)
-        .backgroundColor(safeColor(swatchHex, colors(this.isDark).surfaceVariant))
+        .backgroundColor(safeColor(this.roleInitialHex(role), colors(this.isDark).surfaceVariant))
         .margin({ left: 12 });
     }
     .width('100%')
@@ -697,10 +707,13 @@ struct CustomThemeEditorPage {
           }.margin({ top: 2 });
         }
         .width('100%')
+        .alignItems(HorizontalAlign.Start)
         .padding(10)
         .borderRadius(SleepyShapes.medium)
         .backgroundColor(this.previewScheme().secondaryContainer);
       }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
       .padding(12);
     }
     .width('100%');
@@ -761,7 +774,7 @@ struct CustomThemeEditorPage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           // M3 AlertDialog 标题 headlineSmall24/32 + TitlePadding 底16;
@@ -805,7 +818,8 @@ struct CustomThemeEditorPage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
-        .hitTestBehavior(HitTestMode.Transparent);
+        .alignItems(HorizontalAlign.Start)
+        .onClick((): void => {});
       }
     }
     .width('100%')
@@ -886,6 +900,7 @@ struct CustomThemeEditorPage {
     Column() {
       Canvas(this.hueCanvasContext)
         .width('100%')
+        .height('100%')
         .onReady(() => { this.createHueCanvas(this.hueCanvasContext); })
         .onTouch((event: TouchEvent) => {
           const touch = event.touches[0];
@@ -997,7 +1012,7 @@ struct CustomThemeEditorPage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           Text($r('app.string.theme_editor_delete_confirm'))
@@ -1009,7 +1024,7 @@ struct CustomThemeEditorPage {
             .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
             .padding({ left: 24, right: 24, top: 14 });
 
-          Blank().height(12);
+          Column().height(12);
           // Android actions = DialogActionButtons(destructive)
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.delete')),
@@ -1022,9 +1037,11 @@ struct CustomThemeEditorPage {
           .padding({ left: 24, right: 24, top: 8, bottom: 24 });
         }
         .width('84%')
+        .alignItems(HorizontalAlign.Start)
         .borderRadius(28)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-        .shadow({ radius: 16, color: '#00000020' });
+        .shadow({ radius: 16, color: '#20000000' })
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%')

@@ -14,6 +14,7 @@
  * 含 conflict_top_inset 旧键一次性迁移); 接线阶段统一改走
  * utils/ConflictStyleOptions.ets。AppPrefs.ets 一行未改。
  */
+import { estimatedLines, linesThatFit } from '../utils/WeekViewGeometry';
 import { CourseEntity, pickCourseColorWithGroupRows } from '../model/ScheduleData';
 import { colors, SleepyShapes } from '../theme/Theme';
 import { greyedBackground, greyedForeground, withAlpha } from '../utils/HolidayGrey';
@@ -831,10 +832,16 @@ export struct ConflictClusterCard {
       .onAction((): void => { this.fireLongPress(course); });
   }
 
+  /** 卡片列表键: 内容、几何、配色任一变化都要重建, 否则子卡停在首次渲染 (列宽还是 0) 的尺寸 */
+  private cardKey(course: CourseEntity, x: number, y: number, w: number, h: number, role: string): string {
+    return `${role}|${x}|${y}|${w}|${h}|${this.isGrey}|${this.strikeOf()}|${this.useAlias}` +
+      `|${this.courseBgOf(course)}|${this.courseFgOf(course)}|${this.subTextOf(course)}|${JSON.stringify(course)}`;
+  }
+
   build() {
     Column() {
       if (this.drawList().length === 0) {
-        Blank()
+        Column()
       } else if (this.laneModeActive()) {
         // ── 栏位模式: ownTime 课并排分栏, 全部真卡同时可见, 点击 = 课程详情 ──
         Stack({ alignContent: Alignment.TopStart }) {
@@ -853,11 +860,10 @@ export struct ConflictClusterCard {
               onCardLongPress: (): void => { this.fireLongPress(li.course); },
             })
               .position({ x: li.x, y: li.y })
-          }, (li: LaneItem) => `lane-${li.course.id}`)
+          }, (li: LaneItem) => this.cardKey(li.course, li.x, li.y, li.w, li.h, 'lane'))
         }
           .width(this.colW)
           .height(this.clusterHeight())
-          .offset({ x: 0, y: this.clusterYOffsetValue() })
       } else {
         // ── 经典模式: 非顶卡(zRank 降序) → 顶卡 → 沉底/Mark 命中区
         //    → flap 视觉与切换命中区 → 虚线轮廓 → N 徽标 ──
@@ -905,7 +911,8 @@ export struct ConflictClusterCard {
                   .position({ x: g.rect.x, y: g.rect.y })
               }
             }
-          }, (g: CardGeomItem) => `card-${g.laid.course.id}`)
+          }, (g: CardGeomItem) => this.cardKey(g.laid.course, g.rect.x, g.rect.y,
+            g.rect.width, g.rect.height, `${g.front}-${g.laid.hidden}-${this.formOf()}`))
 
           ForEach(this.markHitItems(), (hit: MarkHitItem) => {
             Column()
@@ -914,12 +921,12 @@ export struct ConflictClusterCard {
               .position({ x: hit.x, y: hit.y })
               .onClick((): void => { this.fireSwitchTap(hit.courseId); })
               .gesture(this.chooseOccurrencePress())
-          }, (hit: MarkHitItem) => `mark-${hit.courseId}`)
+          }, (hit: MarkHitItem) => `mark-${hit.courseId}-${hit.x}-${hit.y}-${hit.w}-${hit.h}`)
 
           ForEach(this.flapItems(), (f: FlapItem) => {
             ConflictFlapCanvas({ flapSize: f.size, hex: f.hex })
               .position({ x: f.x, y: f.y })
-          }, (f: FlapItem) => `flap-${f.x}-${f.y}`)
+          }, (f: FlapItem) => `flap-${f.x}-${f.y}-${f.size}-${f.hex}`)
 
           ForEach(this.flapSwitchHits(), (hit: FlapSwitchHitItem) => {
             Column()
@@ -928,12 +935,12 @@ export struct ConflictClusterCard {
               .position({ x: hit.x, y: hit.y })
               .onClick((): void => { this.fireSwitchTap(hit.repId); })
               .gesture(this.chooseOccurrencePress())
-          }, (hit: FlapSwitchHitItem) => `flaps-${hit.x}-${hit.y}`)
+          }, (hit: FlapSwitchHitItem) => `flaps-${hit.repId}-${hit.x}-${hit.y}-${hit.w}-${hit.h}`)
 
           ForEach(this.outlineItems(), (d: DashItem) => {
             ConflictDashCanvas({ boxW: d.w, boxH: d.h, hex: d.hex })
               .position({ x: d.x, y: d.y })
-          }, (d: DashItem) => `dash-${d.x}-${d.y}`)
+          }, (d: DashItem) => `dash-${d.x}-${d.y}-${d.w}-${d.h}-${d.hex}`)
 
           if (this.showBadge()) {
             Row() {
@@ -956,11 +963,12 @@ export struct ConflictClusterCard {
         }
           .width(this.colW)
           .height(this.clusterHeight())
-          .offset({ x: 0, y: this.clusterYOffsetValue() })
       }
     }
-      .width('100%')
-      .height('100%')
+      .width(this.colW)
+      .height(this.clusterHeight())
+      .hitTestBehavior(HitTestMode.Transparent)
+      .offset({ x: 0, y: this.clusterYOffsetValue() })
   }
 }
 
@@ -1014,6 +1022,20 @@ struct ConflictCourseCardView {
     return withAlpha(this.fgEffective(), 0.8);
   }
 
+  /** 卡内可用宽高 = 外框减透明边 2 与内边距 4 的两侧 */
+  private innerH(): number {
+    return this.cardH - 12;
+  }
+
+  private subLines(): number {
+    return this.subText === '' ? 0
+      : Math.min(estimatedLines(this.subText, 9, this.cardW - 12, 2), linesThatFit(this.innerH(), 11, 13, 2));
+  }
+
+  private nameLines(): number {
+    return linesThatFit(this.innerH(), 13, this.subLines() * 11, 6);
+  }
+
   build() {
     Column() {
       // 内容容器承载卡面属性 — ArkTS if 语句不能挂属性链, 分支包进 Column
@@ -1026,7 +1048,7 @@ struct ConflictCourseCardView {
             .fontWeight(600)
             .fontColor(this.fgEffective())
             .textAlign(TextAlign.Center)
-            .maxLines(6)
+            .maxLines(this.nameLines())
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .decoration({
               type: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
@@ -1042,7 +1064,7 @@ struct ConflictCourseCardView {
                 .fontWeight(600)
                 .fontColor(this.fgEffective())
                 .textAlign(TextAlign.Center)
-                .maxLines(6)
+                .maxLines(this.nameLines())
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .decoration({
                   type: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
@@ -1057,7 +1079,7 @@ struct ConflictCourseCardView {
               .lineHeight(11)
               .fontColor(this.fgSub())
               .textAlign(TextAlign.Center)
-              .maxLines(2)
+              .maxLines(this.subLines())
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .decoration({
                 type: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
@@ -1243,9 +1265,7 @@ export struct ConflictCoursePickerSheet {
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      if (!this.visible) {
-        Blank()
-      } else {
+      if (this.visible) {
         // 全屏遮罩 — M3 AlertDialog scrim 0.6 (kt:1197 GlassAlertDialog → M3 AlertDialog 默认)
         Column()
           .width('100%')
@@ -1288,7 +1308,7 @@ export struct ConflictCoursePickerSheet {
                     ? colors(this.isDark).primaryContainer
                     : colors(this.isDark).surfaceContainer)
                   .onClick((): void => { this.firePick(course); })
-              }, (course: CourseEntity) => `pick-${course.id}`)
+              }, (course: CourseEntity) => `pick-${this.isTopLayer(course)}-${this.showCheck(course)}-${JSON.stringify(course)}`)
             }
               .width('100%')
           }
@@ -1299,7 +1319,7 @@ export struct ConflictCoursePickerSheet {
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(colors(this.isDark).surfaceContainerHigh)
           .padding(24)
-          .hitTestBehavior(HitTestMode.Transparent)
+          .hitTestBehavior(HitTestMode.Block)
       }
     }
       .width('100%')

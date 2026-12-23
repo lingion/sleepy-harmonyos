@@ -10,6 +10,7 @@
  */
 
 import { CourseEntity, encodeSelectedWeeks } from '../model/ScheduleData';
+import { parserText } from './ParserText';
 import { crc32Hex, colorFromToken, sleepyUnescape, AUTO_COLOR, ND_PRESET } from './SleepyNativeExporter';
 
 // ─── 解析产物 ────────────────────────────────────────────────────────────────
@@ -374,11 +375,11 @@ function clampField(raw: number | null, def: number | null, lo: number, hi: numb
     return def;
   }
   if (raw < lo) {
-    warnings.push(`${label} ${raw} 低于下限，已调整为 ${lo}`);
+    warnings.push(parserText('parse_warn_too_low', label, raw, lo));
     return lo;
   }
   if (raw > hi) {
-    warnings.push(`${label} ${raw} 超过上限，已调整为 ${hi}`);
+    warnings.push(parserText('parse_warn_too_high', label, raw, hi));
     return hi;
   }
   return raw;
@@ -474,14 +475,14 @@ export function parseNative(
   } else {
     const parsedDate: string | null = parseDate(startDateStr);
     if (parsedDate === null) {
-      warnings.push(`开始日期「${startDateStr}」无法解析，已使用今天`);
+      warnings.push(parserText('parse_warn_start_date', startDateStr));
       startDate = todayMonday();
     } else {
       startDate = parsedDate;
     }
   }
-  const maxWeekClamped: number | null = clampField(maxWeekRaw, 20, 1, 60, '总周数', warnings);
-  const declaredNodes: number | null = clampField(nodesPerDayRaw, null, 1, 30, '每天节数', warnings);
+  const maxWeekClamped: number | null = clampField(maxWeekRaw, 20, 1, 60, parserText('edit_table_max_week'), warnings);
+  const declaredNodes: number | null = clampField(nodesPerDayRaw, null, 1, 30, parserText('parse_label_nodes_per_day'), warnings);
 
   // ---- pass 2: 正文行 ----
   const courses: CourseEntity[] = [];
@@ -609,21 +610,21 @@ export function parseNative(
           const bodyToChk: string = originalLines.slice(0, zIdx).join('\n');
           const actual: string = crc32Hex(bodyToChk);
           if (actual.toLowerCase() !== m[2].toLowerCase()) {
-            warnings.push('完整性校验不符，文件可能被截断或修改');
+            warnings.push(parserText('parse_warn_checksum'));
           }
         }
       } else {
-        warnings.push(`未知校验算法 ${algo}，已跳过校验`);
+        warnings.push(parserText('parse_warn_checksum_unknown', algo));
       }
     }
   }
 
   // n= 计数核对(§8.3: 警告不硬拒)
   if (declaredCount !== null && declaredCount !== courses.length) {
-    warnings.push(`课程行计数 n=${declaredCount} 与实际 ${courses.length} 不符，文件可能被截断`);
+    warnings.push(parserText('parse_warn_course_count', declaredCount, courses.length));
   }
   if (secondTableHeader) {
-    warnings.push('检测到第 2 张表头，其课程已并入当前表');
+    warnings.push(parserText('parse_warn_second_header'));
   }
 
   // nodesPerDay = max(声明, 课程到达)(§5 优先级)
@@ -640,7 +641,7 @@ export function parseNative(
   }
   if (courseReach > nodesPerDay) {
     nodesPerDay = courseReach;
-    warnings.push(`课程到达第 ${courseReach} 节，超过声明的每天节数，已自动扩展`);
+    warnings.push(parserText('parse_warn_nodes_extended', courseReach));
   }
 
   // timeJson 序列化(稀疏语义: 只写声明过的节)
@@ -653,7 +654,7 @@ export function parseNative(
   // 仅在 C 前缀行存在但全部被丢时失败; 0 行 C 前缀 = 空表成功
   if (seenCourseLines && courses.length === 0) {
     const head: string = dropped.slice(0, 3).join(' / ');
-    throw new Error(`未能解析任何课程（${dropped.length} 行没进去）：${head}`);
+    throw new Error(parserText('parse_err_all_dropped', dropped.length, head));
   }
 
   const result: NativeParseResult = new NativeParseResult();
@@ -708,7 +709,7 @@ function parsePeriodHeader(line: string, into: PeriodHeaderInfo[], dropped: stri
   const npd: number | null = cols.length > 2 ? parseIntOrNull(cols[2]) : null;
   if (name.length === 0 || id === null || id < 1) {
     dropped.push(shorten(line));
-    warnings.push('时间节次表区块无法解析，已退回课程表内作息');
+    warnings.push(parserText('parse_warn_period_block'));
     return;
   }
   into.push(new PeriodHeaderInfo(name, id, npd !== null ? npd : 12));

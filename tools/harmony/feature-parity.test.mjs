@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
-import zlib from 'node:zlib';
 import ts from 'typescript';
 import { execFileSync } from 'node:child_process';
 
@@ -24,35 +23,6 @@ function load(relative, imports = {}) {
   return exports;
 }
 
-const statuses = { OK: 0, STREAM_END: 1 };
-const zipAdapter = {
-  ReturnStatus: statuses,
-  CompressLevel: { COMPRESS_LEVEL_BEST_COMPRESSION: 9 },
-  CompressMethod: { DEFLATED: 8 }, MemLevel: { MEM_LEVEL_DEFAULT: 8 },
-  CompressStrategy: { COMPRESS_STRATEGY_DEFAULT_STRATEGY: 0 },
-  CompressFlushMode: { FINISH: 4, NO_FLUSH: 0 },
-  async createZip() {
-    let output;
-    let offset = 0;
-    const transfer = (stream, compress) => {
-      output ??= compress ? zlib.deflateRawSync(Buffer.from(stream.nextIn), { level: 9 })
-        : zlib.inflateRawSync(Buffer.from(stream.nextIn));
-      const chunk = output.subarray(offset, offset + stream.availableOut);
-      new Uint8Array(stream.nextOut).set(chunk);
-      stream.availableOut -= chunk.length;
-      offset += chunk.length;
-      return offset === output.length ? statuses.STREAM_END : statuses.OK;
-    };
-    return {
-      async getZStream() { return {}; },
-      async deflateInit2(stream, level, method, window) { assert.equal(window, -15); return 0; },
-      async inflateInit2(stream, window) { assert.equal(window, -15); return 0; },
-      async deflate(stream) { return transfer(stream, true); },
-      async inflate(stream) { return transfer(stream, false); },
-      async deflateEnd() {}, async inflateEnd() {}
-    };
-  }
-};
 const cryptoAdapter = {
   CryptoMode: { ENCRYPT_MODE: 1, DECRYPT_MODE: 2 },
   createRandom() { return { generateRandomSync: length => ({ data: crypto.randomBytes(length) }) }; },
@@ -75,7 +45,6 @@ const cryptoAdapter = {
 };
 const codec = load('parser/SleepyShareLinkCodec.ets', {
   '@kit.CryptoArchitectureKit': { cryptoFramework: cryptoAdapter },
-  '@kit.BasicServicesKit': { zlib: zipAdapter },
   '@kit.ArkTS': { util: {
     Base64Helper: class {
       encodeToStringSync(bytes) { return Buffer.from(bytes).toString('base64'); }
@@ -84,7 +53,8 @@ const codec = load('parser/SleepyShareLinkCodec.ets', {
     TextEncoder: class { encodeInto(text) { return new TextEncoder().encode(text); } },
     TextDecoder: { create() { return { decodeToString: bytes => new TextDecoder().decode(bytes) }; } }
   } },
-  './SleepyNativeExporter': {}
+  './SleepyNativeExporter': {},
+  '../utils/MigrationZip': load('utils/MigrationZip.ets')
 });
 const androidTest = androidSource('app/src/test/java/com/lingion/sleepy/data/parser/SleepyShareLinkCodecTest.kt');
 const bodyBlock = androidTest.match(/private val goldenBody = listOf\(([\s\S]*?)\)\.joinToString/)[1];
@@ -112,7 +82,7 @@ const responses = [];
 const requests = [];
 const webdav = load('pages/BackupWebDavClient.ets', { '@kit.RemoteCommunicationKit': { rcp: {
   Request: class { constructor(url, method, headers, body) { Object.assign(this, { url, method, headers, body }); } },
-  createSession() { return { async fetch(request) { requests.push(request); return responses.shift(); } }; }
+  createSession() { return { async fetch(request) { requests.push(request); return responses.shift(); }, close() {} }; }
 } } });
 const dav = new webdav.BackupWebDavClient();
 const config = new webdav.WebDavConfig('https://example.com/dav', 'Sleepy', 'user');

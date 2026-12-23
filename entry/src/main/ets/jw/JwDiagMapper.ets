@@ -13,10 +13,9 @@ import {
  *
  * 与 Android 一致的关键点 (逐条来自真源):
  * 1. 七个分类各取一个 strings 资源, 参数恒为学校名; UNKNOWN_EMPTY 额外带诊断特征。
- * 2. 校园网 hint 名单是 Kotlin 硬编码字符串常量, 不读 jw_diag_campus_vpn_hint /
- *    jw_diag_qz_vpn_hint 两个资源键 —— Android lint-baseline 把这两个键标为 unused,
- *    运行时值与 Kotlin 字面量并不相同。本文件同样用 Kotlin 字面量逐字复制, 不接资源键,
- *    否则会出现"和 Android 显示不一样"的偏差。
+ * 2. 校园网与强智提示在 Android 是 Kotlin 硬编码中文。这里改读 jw_diag_campus_vpn_hint /
+ *    jw_diag_qz_vpn_hint 两个资源键, 简体值与 Kotlin 字面量逐字相同, 其他语言才有译文;
+ *    取不到资源时退回字面量。
  * 3. UNKNOWN_EMPTY 的特征回显格式: 全角括号包裹、最多 5 条、"/" 连接; 该拼接结果整体作为
  *    jw_diag_unknown_empty 的第二个参数, 所以特征里的半角冒号是资源串自带、
  *    列表分隔符是代码追加 —— 两处都要保留。
@@ -24,9 +23,9 @@ import {
  *    诊断映射本身, classify 单独 try/catch, 映射抛错按异常文案兜底, 不回落到 jw_parse_empty。
  */
 export class JwDiagMapper {
-  /** Android mapImpl 的校园网/VPN 硬编码提示 (非资源键, 逐字复制)。 */
+  /** Android mapImpl 的校园网/VPN 硬编码提示, 取不到资源时使用。 */
   static readonly CAMPUS_VPN_HINT: string = '该校教务系统仅校内可访问。若在校外，请先连接校园网或 VPN 后再试';
-  /** Android mapImpl 的强智系硬编码提示 (非资源键, 逐字复制)。 */
+  /** Android mapImpl 的强智系硬编码提示, 取不到资源时使用。 */
   static readonly QZ_VPN_HINT: string = '若强智教务长时间无法加载，多为会话被踢或校外网络限制，请重新登录或换网络';
 
   /**
@@ -96,6 +95,17 @@ export class JwDiagMapper {
     return 'jw_diag_unknown_empty';
   }
 
+  /** 提示文字按当前语言取, 取不到时用中文字面量, 不影响前面的分类文案 */
+  private static hint(rm: resourceManager.ResourceManager, key: string, fallback: string): string {
+    try {
+      const text: string = rm.getStringByNameSync(key);
+      return text.length > 0 ? text : fallback;
+    } catch (e) {
+      console.error(`JwDiagMapper: missing ${key}`, e);
+      return fallback;
+    }
+  }
+
   /**
    * Android DiagMapper.mapImpl 的鸿蒙等价实现 (rm 非空 = Android context 非空)。
    * 抛错时由调用方按 Android 外层 catch 形态兜底。
@@ -112,9 +122,9 @@ export class JwDiagMapper {
     }
     let schoolHint: string = '';
     if (JwDiagMapper.isCampusOnlySchool(school.url)) {
-      schoolHint = JwDiagMapper.CAMPUS_VPN_HINT;
+      schoolHint = JwDiagMapper.hint(rm, 'jw_diag_campus_vpn_hint', JwDiagMapper.CAMPUS_VPN_HINT);
     } else if (JwDiagMapper.isQiangZhiFamily(school.type)) {
-      schoolHint = JwDiagMapper.QZ_VPN_HINT;
+      schoolHint = JwDiagMapper.hint(rm, 'jw_diag_qz_vpn_hint', JwDiagMapper.QZ_VPN_HINT);
     }
     const hintPart: string = schoolHint.trim().length > 0 ? `\n\n${schoolHint}` : '';
     // Android mapImpl 对 UNKNOWN_EMPTY 额外用全角括号回显特征 (take(5) + "/" join)

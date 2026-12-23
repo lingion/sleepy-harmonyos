@@ -49,12 +49,12 @@ test('SS2 DragHandle 32×4 r28 onSurfaceVariant@0.4 上下 22 (BottomSheetDefaul
   assert.match(sheet, /\.padding\(\{ top: 22, bottom: 22 \}\)/);
 });
 
-test('SS3 点击层序: 遮罩先渲染, 内容后渲染且 HitTestMode.Transparent (条目可点)', () => {
+test('SS3 点击层序: 遮罩先渲染, 内容后渲染并接住点击 (条目可点, 空白不穿透到遮罩)', () => {
   const build = fnBody(sheet, '  build() {');
   const scrimIdx = build.indexOf('.onClick(() => { this.hide(); });');
-  const contentIdx = build.indexOf('hitTestBehavior(HitTestMode.Transparent)');
+  const contentIdx = build.indexOf('.onClick((): void => {})');
   assert.ok(scrimIdx >= 0, 'scrim onClick missing');
-  assert.ok(contentIdx >= 0, 'content Transparent missing');
+  assert.ok(contentIdx >= 0, 'content onClick missing');
   assert.ok(scrimIdx < contentIdx, '遮罩必须先于内容渲染, 否则盖住条目');
   assert.match(sheet, /Stack\(\{ alignContent: Alignment\.Bottom \}\)/);
 });

@@ -148,8 +148,8 @@ test('GBG1 ImportSheet 双分支: Glasmio GroupedList 方法组 + 组外标题�
   assert.match(material, /this\.MaterialFormatRow\(ImportFormat\.PLAIN\)/);
   assert.match(material, /this\.MaterialFormatRow\(ImportFormat\.HTML\)/);
   // Spacer(20) 两分支共用
-  assert.match(glass, /Blank\(\)\.height\(20\)/);
-  assert.match(material, /Blank\(\)\.height\(20\)/);
+  assert.match(glass, /Column\(\)\.height\(20\)/);
+  assert.match(material, /Column\(\)\.height\(20\)/);
 });
 
 test('GBG2 ImportFormatRow 三档排布 = kt FormatRow 度量式 (bullet+48+24)*.45 / compact +48+12 / desc 上限 fontSize*4 / v3', () => {
@@ -266,9 +266,9 @@ test('GBB1 三动作区双分支: Glasmio GroupedList{3 ActionEntry}+AccordionCo
   assert.match(act, /\.width\(22\)\.height\(22\)\.fillColor\(colors\(this\.isDark\)\.primary\)/);
   assert.match(act, /\.width\(17\)\.height\(17\)/);
   assert.match(act, /SettingsLayout\.tertiaryContentColor\(this\.isDark\)/);
-  const role = theme.slice(theme.indexOf('GlassRoleRow(title: ResourceStr'), theme.indexOf('GlassRoleSwatch(swatchHex: string)'));
+  const role = theme.slice(theme.indexOf('GlassRoleRow(title: ResourceStr'), theme.indexOf('GlassRoleSwatch(role: string)'));
   assert.match(role, /showDisclosure: 0/);
-  const swatch = theme.slice(theme.indexOf('GlassRoleSwatch(swatchHex: string)'), theme.indexOf('// ═', theme.indexOf('GlassRoleSwatch(swatchHex: string)')));
+  const swatch = theme.slice(theme.indexOf('GlassRoleSwatch(role: string)'), theme.indexOf('// ═', theme.indexOf('GlassRoleSwatch(role: string)')));
   assert.match(swatch, /\.width\(32\)\.height\(32\)\.borderRadius\(16\)/);
 });
 

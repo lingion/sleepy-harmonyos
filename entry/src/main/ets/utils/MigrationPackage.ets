@@ -235,10 +235,10 @@ export function androidPrefType(key: string): string {
   return '';
 }
 
-/** 不进包的键: 口令与密文、设备本地的提醒 ID 账本 (Android 端凭据不进包, 账本不属于备份内容)。 */
+/** 不进包也不由恢复改写的键: 口令与密文、本机对隐私政策的同意版本、设备本地的提醒 ID 账本 (Android 端凭据不进包, 账本不属于备份内容)。 */
 export function isExcludedPrefKey(key: string): boolean {
   return key.indexOf('password') >= 0 || key.indexOf('webdav') >= 0 || key.endsWith('_iv') ||
-    key.endsWith('cipher_text') || key.endsWith('_reminder_ids');
+    key.endsWith('cipher_text') || key.endsWith('_reminder_ids') || key === 'privacy_consent_version';
 }
 
 function isInt32(value: number): boolean {

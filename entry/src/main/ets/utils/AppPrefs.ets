@@ -5,14 +5,22 @@
  */
 
 import { preferences } from '@kit.ArkData';
-import { Context } from '@kit.AbilityKit';
-import abilityDelegatorRegistry from '@ohos.app.ability.abilityDelegatorRegistry';
+import { common, ConfigurationConstant, Context } from '@kit.AbilityKit';
 import { KEY_DEFAULT } from '../theme/ThemePresets';
 import { HolidayTransferEntry } from './WeekDisplayResolver';
 import { HolidayTransferOps } from './HolidayTransferOps';
-import { PrefsMirror } from './PrefsMirror';
+import { persistPrefs, PrefsMirror } from './PrefsMirror';
 
 const FILE = 'sleepy_prefs';
+
+/** 卡片只读、由应用进程写入的偏好文件: 主偏好、自定义主题、小组件外观 */
+const RELOADABLE_FILES: string[] = [FILE, 'custom_themes', 'widget_today_appearance'];
+
+/** 偏好之上还有内存缓存的模块在此登记清理函数, reloadFromDisk 时一并执行 */
+const diskReloadHooks: Array<() => void> = [];
+export function registerDiskReloadHook(hook: () => void): void {
+  diskReloadHooks.push(hook);
+}
 
 // ─── Key constants ────────────────────────────────────────
 
@@ -137,6 +145,11 @@ export const KEY_RECENT_JW_SCHOOLS = 'recent_jw_schools';
 // ─── Internal helpers ─────────────────────────────────────
 
 function getPrefs(context: Context): preferences.Preferences | undefined {
+  // 首次有调用方带着 context 读写偏好时顺手登记: EntryAbility.onCreate 与卡片扩展
+  // 都会先走到这里, 之后无 context 的读取入口就有可靠来源, 不依赖某个页面先初始化。
+  if (AppPrefs.context === null) {
+    AppPrefs.context = context;
+  }
   try {
     return preferences.getPreferencesSync(context, { name: FILE });
   } catch (_) {
@@ -170,7 +183,7 @@ export function writePref(context: Context, key: string, value: preferences.Valu
   if (!prefs) return;
   try {
     prefs.putSync(key, value);
-    prefs.flush();
+    persistPrefs(prefs, 'AppPrefs');
   } catch (_) {
     console.error('AppPrefs: writePref failed', _, key);
     // Preview/mock environments can expose an incomplete Preferences implementation.
@@ -193,15 +206,47 @@ export function containsPref(context: Context, key: string): boolean {
 // 旧 boolean dark_mode 键仅在未写过三态 theme_mode 时兜底 (向后兼容, Android
 // legacy fallback 同语义: contains 检查用空串哨兵, 合法存值 light/dark/system
 // 永不为空串)。
-export function isDarkMode(context: Context, isSystemDark: boolean = false): boolean {
+export function resolveDarkMode(context: Context, systemDark: boolean): boolean {
   const stored = readPref<string>(context, KEY_THEME_MODE, '');
-  if (stored === '') {
+  // 旧布尔键只在真的写过时生效; 全新安装两个键都没有, 走默认的跟随系统
+  if (stored === '' && containsPref(context, KEY_DARK)) {
     return readPref<boolean>(context, KEY_DARK, false);
   }
   const mode = getThemeMode(context);
   if (mode === THEME_MODE_DARK) return true;
   if (mode === THEME_MODE_LIGHT) return false;
-  return isSystemDark;
+  return systemDark;
+}
+
+/**
+ * 当前是否显示深色。系统深浅以 context.config 为准, 取不到时依次用
+ * 调用方给的值、最近一次落盘的快照。
+ */
+export function isDarkMode(context: Context, isSystemDark?: boolean): boolean {
+  const live: boolean | null = systemDarkFromConfig(context);
+  if (live !== null) {
+    return resolveDarkMode(context, live);
+  }
+  return resolveDarkMode(context, isSystemDark !== undefined ? isSystemDark : getSystemDarkSnapshot(context));
+}
+
+/**
+ * 系统当前深浅 — UIAbilityContext 与 ExtensionContext 都带 config,
+ * 系统切换深浅时由框架更新。应用没有调用过 setColorMode, 因此它就是系统的值。
+ * 没有 config 或颜色模式未设置时返回 null。
+ */
+export function systemDarkFromConfig(context: Context): boolean | null {
+  try {
+    const holder: common.UIAbilityContext = context as common.UIAbilityContext;
+    if (!holder.config) return null;
+    const mode: ConfigurationConstant.ColorMode | undefined = holder.config.colorMode;
+    if (mode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK) return true;
+    if (mode === ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT) return false;
+    return null;
+  } catch (e) {
+    console.error('AppPrefs: systemDarkFromConfig failed', e);
+    return null;
+  }
 }
 export function setDarkMode(context: Context, v: boolean): void { writePref(context, KEY_DARK, v); }
 
@@ -219,12 +264,15 @@ export function setThemeMode(context: Context, mode: string): void {
   AppStorage.setOrCreate<string>(STORAGE_KEY_THEME_MODE, mode);
 }
 
-/** 系统深浅快照 — 鸿蒙平台桥接 (Android 各进程直读系统 config, 鸿蒙小组件进程拿不到) */
+/** 系统深浅 — context.config 优先, 取不到时用最近一次落盘的快照 */
 export function getSystemDarkSnapshot(context: Context): boolean {
+  const live: boolean | null = systemDarkFromConfig(context);
+  if (live !== null) return live;
   return readPref<boolean>(context, KEY_SYSTEM_DARK, false);
 }
 export function setSystemDarkSnapshot(context: Context, v: boolean): void {
-  writePref(context, KEY_SYSTEM_DARK, v);
+  const live: boolean | null = systemDarkFromConfig(context);
+  writePref(context, KEY_SYSTEM_DARK, live !== null ? live : v);
 }
 
 /** AppStorage 键 — 三态切换跨页实时同步 (写入即广播, 同 STORAGE_KEY_START_VIEW 先例) */
@@ -348,7 +396,7 @@ export function clearCurrentTableId(context: Context): void {
   if (!prefs) return;
   try {
     prefs.deleteSync(KEY_CURRENT_TABLE_ID);
-    prefs.flush();
+    persistPrefs(prefs, 'AppPrefs');
   } catch (e) {
     console.error('AppPrefs: clearCurrentTableId failed', e);
   }
@@ -670,8 +718,7 @@ export function publishAliasPrefs(context: Context): void {
 }
 
 /**
- * 无 context 的偏好读取 — 小组件渲染进程没有页面 context,
- * 用 AbilityDelegator 的 app context 兜底(与 theme/ThemeResolver.appContext() 同款)。
+ * 无 context 的偏好读取 — 用已登记的 context(见 prefsContextOrNull)。
  * 取不到 context 或读取失败 → 返回 fallback(不抛异常, 小组件渲染不能因此崩)。
  */
 export function readPrefWithoutContext(key: string, fallback: boolean): boolean {
@@ -681,18 +728,14 @@ export function readPrefWithoutContext(key: string, fallback: boolean): boolean 
 }
 
 /**
- * 兜底 context — 优先用 AppPrefs.init 传进来的页面 context,
- * 没有则用 AbilityDelegator 的 app context (小组件扩展进程走这条路)。
- * 两条路都取不到 → null (调用方必须自己降级, 不要抛异常)。
+ * 已登记的 context — 来源是 AppPrefs.init 或首个带 context 的偏好读写。
+ * 还没有任何一方登记时返回 null, 调用方自己降级。
+ *
+ * 不退到 application.getApplicationContext(): 应用级 context 的 preferencesDir 与
+ * 模块级不是同一个目录, 用它打开同名文件读到的是另一份空数据。
  */
 export function prefsContextOrNull(): Context | null {
-  if (AppPrefs.context !== null) return AppPrefs.context;
-  try {
-    return abilityDelegatorRegistry.getAbilityDelegator().getAppContext();
-  } catch (e) {
-    console.error('AppPrefs: prefsContextOrNull failed', e);
-    return null;
-  }
+  return AppPrefs.context;
 }
 
 /**
@@ -798,7 +841,7 @@ export function clearHolidayTransfers(context: Context, tableId: number): void {
   }
   try {
     prefs.deleteSync(transferKey(tableId));
-    prefs.flush();
+    persistPrefs(prefs, 'AppPrefs');
   } catch (e) {
     console.error('AppPrefs: clearHolidayTransfers failed', e, tableId);
   }
@@ -866,6 +909,32 @@ export class AppPrefs {
   }
   /** 进程内 Context 访问器 — 供数据层文件取资源字符串(未初始化时抛错) */
   static ctx(): Context { if (AppPrefs.context === null) throw new Error('AppPrefs not initialized'); return AppPrefs.context; }
+  /**
+   * 让本进程下一次读取直接来自磁盘。
+   *
+   * preferences 在每个进程里各有一份内存实例, 应用进程写盘后, 仍存活的卡片进程
+   * 继续读到旧值。卡片进程在每次装载数据前调用一次即可。
+   * 只清本进程的内存副本, 不改磁盘内容。
+   *
+   * @param extraFiles 除默认三份以外还要刷新的偏好文件名
+   */
+  static reloadFromDisk(context: Context, extraFiles: string[] = []): void {
+    if (AppPrefs.context === null) {
+      AppPrefs.context = context;
+    }
+    for (const name of RELOADABLE_FILES.concat(extraFiles)) {
+      try {
+        preferences.removePreferencesFromCacheSync(context, { name: name });
+        PrefsMirror.clear(name);
+      } catch (e) {
+        console.error('AppPrefs: reloadFromDisk failed', name, e);
+      }
+    }
+    holidayTransfersCache.clear();
+    for (const hook of diskReloadHooks) {
+      hook();
+    }
+  }
   static isDarkMode(): boolean { return isDarkMode(AppPrefs.ctx()); }
   static setDarkMode(v: boolean): void { setDarkMode(AppPrefs.ctx(), v); }
   static getThemeMode(): string { return getThemeMode(AppPrefs.ctx()); }

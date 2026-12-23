@@ -19,6 +19,7 @@ import { Context } from '@kit.AbilityKit';
 import { CourseEntity } from '../model/ScheduleData';
 import { colors, SleepyShapes } from '../theme/Theme';
 import { DEFAULT_TIME_JSON } from '../utils/TimeTableUtils';
+import { commonWeeksText, localizedDayName } from '../utils/LocalizedText';
 import { realIntervalOf, minutesToClock, ConflictInterval } from './ConflictLayout';
 import { DialogActionButtons } from './DialogActionButtons';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
@@ -55,19 +56,19 @@ export function getDefaultReportTemplateFull(ctx: Context): string {
   return ctx.resourceManager.getStringSync($r('app.string.cmp_conflict_line_full'));
 }
 
-/** day_names 资源星期名 (下标 = day-1; 下标 0 空串占位)。 */
+/** day_names 资源星期名 (下标 = day-1)。 */
 export function getDefaultDayNames(ctx: Context): string[] {
   const names: string[] = ctx.resourceManager.getStringArrayValueSync($r('app.strarray.day_names').id);
-  const out: string[] = [''];
+  const out: string[] = [];
   for (let i = 0; i < names.length; i++) {
     out.push(names[i]);
   }
   return out;
 }
 
-/** 无 context 时的空星期名兜底 (dayText 退化为空串, 不再内嵌中文常量)。 */
-function emptyDayNames(): string[] {
-  return ['', '', '', '', '', '', '', ''];
+/** 调用方没给 context 时的星期名 */
+function fallbackDayNames(): string[] {
+  return [1, 2, 3, 4, 5, 6, 7].map((day: number): string => localizedDayName(day));
 }
 
 /** 顺序替换模板中的 %N$s 占位符 (无 regex, split/join 实现) */
@@ -198,14 +199,11 @@ function nodeRangeTextOf(draft: CourseEntity, s: CourseEntity): string {
 /** 周文案: 「第1-16周」/「第5-8周」/「单周 第1-15周」/「双周 第2-14周」/单周点「第5周」 */
 function weekTextOf(weeks: CommonWeeks): string {
   if (weeks.explicit) {
-    return '第' + weeks.list.join(',') + '周';
+    return commonWeeksText(weeks.list.join(','), weeks.list.length === 1, 0);
   }
-  const range: string = weeks.first === weeks.last
-    ? String(weeks.first)
-    : String(weeks.first) + '-' + String(weeks.last);
-  const prefix: string = weeks.parity === 1 ? '单周 '
-    : (weeks.parity === 2 ? '双周 ' : '');
-  return prefix + '第' + range + '周';
+  const single: boolean = weeks.first === weeks.last;
+  const range: string = single ? String(weeks.first) : `${weeks.first}-${weeks.last}`;
+  return commonWeeksText(range, single, weeks.parity);
 }
 
 /**
@@ -241,7 +239,7 @@ function hitOf(a: CourseEntity, b: CourseEntity, timeJson: string): DetailHit | 
 /**
  * 找出草稿与存量课的全部冲突 (同 day + 真实时间区间相交 + 公共上课周)。
  * 每对 (草稿, 存量) 至多一条明细; 按存量课真实节点位置升序 (表单从上往下读)。
- * dayNames 传 null 用 DEFAULT_DAY_NAMES; timeJson 缺省 DEFAULT_TIME_JSON。
+ * dayNames 传 null 按当前语言取; timeJson 缺省 DEFAULT_TIME_JSON。
  */
 export function draftConflictDetails(
   drafts: CourseEntity[],
@@ -253,7 +251,7 @@ export function draftConflictDetails(
     return [];
   }
   const names: string[] = dayNames !== null ? dayNames
-    : (ctx !== undefined ? getDefaultDayNames(ctx) : emptyDayNames());
+    : (ctx !== undefined ? getDefaultDayNames(ctx) : fallbackDayNames());
   const normalizedDrafts: CourseEntity[] = [];
   for (const d of drafts) {
     normalizedDrafts.push(normalizedForCompare(d, timeJson));
@@ -329,8 +327,8 @@ export struct ConflictReportSheet {
 
   private lineOf(item: ConflictDetailItem): string {
     return formatDetail(item, this.useFullTemplate
-      ? getContext(this).resourceManager.getStringSync($r('app.string.cmp_conflict_line_full'))
-      : getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_line')));
+      ? this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.cmp_conflict_line_full'))
+      : this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.conflict_detail_line')));
   }
 
   /** 正文单段 — kt:95 details.joinToString("\n"): 逐行明细拼一个 Text, 行距由 lineHeight 承担 */
@@ -371,9 +369,9 @@ export struct ConflictReportSheet {
   Actions() {
     // kt:104-109 DialogActionButtons: confirm=仍然保存(destructive), dismiss=返回修改
     DialogActionButtons({
-      confirmText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway')),
+      confirmText: this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway')),
       onConfirm: (): void => { this.fireSaveAnyway(); },
-      dismissText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_go_back')),
+      dismissText: this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.conflict_detail_go_back')),
       onDismiss: (): void => { this.fireGoBack(); },
       destructive: true,
       isDark: this.isDark
@@ -424,7 +422,7 @@ export struct ConflictReportSheet {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
-            .hitTestBehavior(HitTestMode.Transparent)
+            .onClick((): void => {})
         } else {
           Column() {
             Text($r('app.string.conflict_detail_title'))
@@ -449,7 +447,7 @@ export struct ConflictReportSheet {
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(colors(this.isDark).surfaceContainerHigh)
             .padding(24)
-            .hitTestBehavior(HitTestMode.Transparent)
+            .onClick((): void => {})
         }
       }
     }

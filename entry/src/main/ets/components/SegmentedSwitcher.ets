@@ -26,7 +26,7 @@ import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } f
 @Component
 export struct SegmentedSwitcher {
   @Prop labels: string[] = [];
-  @Prop selectedIndex: number = 0;
+  @Prop @Watch('syncThumb') selectedIndex: number = 0;
   @Prop isDark: boolean = false;
   onSelect?: (index: number) => void;
 
@@ -52,6 +52,13 @@ export struct SegmentedSwitcher {
   aboutToAppear(): void {
     this.thumbPos = this.selectedIndex;
     this.appeared = true;
+  }
+
+  /** 选中项由外部改变 (恢复默认、返回页面重读) 时滑块跟着走, 不等尺寸变化 */
+  private syncThumb(): void {
+    if (this.thumbPos !== this.selectedIndex) {
+      this.thumbPos = this.selectedIndex;
+    }
   }
 
   private badgeAt(index: number): string {
@@ -111,6 +118,12 @@ export struct SegmentedSwitcher {
 
   private seatWidth(): number {
     return this.labels.length > 0 ? this.trackWidth / this.labels.length : 0;
+  }
+
+  /** 单段文字可用宽: 两侧各留 4, 有徽标时再让出徽标的位置 */
+  private labelMaxWidth(index: number): number | string {
+    const seat: number = this.seatWidth();
+    return seat > 0 ? Math.max(0, seat - 8 - (this.badgeAt(index) !== '' ? 40 : 0)) : '100%';
   }
 
   private thumbLeft(): number {
@@ -193,6 +206,12 @@ export struct SegmentedSwitcher {
               .fontSize(SleepyTypography.labelLarge.fontSize)
               .fontWeight(this.selectedIndex === index ? 600 : FontWeight.Medium)
               .fontColor(this.labelColor(index))
+              // 段放不下时缩小字号, 文字始终留在色块里
+              .maxLines(1)
+              .minFontSize(10)
+              .maxFontSize(SleepyTypography.labelLarge.fontSize)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .constraintSize({ maxWidth: this.labelMaxWidth(index) })
               .textAlign(TextAlign.Center);
             if (this.badgeAt(index) !== '') {
               Text(this.badgeAt(index))

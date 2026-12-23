@@ -35,6 +35,13 @@ export enum SchedulePolicy {
   SYNC
 }
 
+/** 选项卡参数 — 单对象传参, 名称与数量变化时才会刷新 */
+interface ConflictOptionParams {
+  title: string;
+  subtitle: string;
+  onClick: () => void;
+}
+
 @Component
 export struct ScheduleConflictBottomSheet {
   /** 共享作息表名称 */
@@ -100,86 +107,101 @@ export struct ScheduleConflictBottomSheet {
 
         // 弹层内容
         Column() {
-          // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22
-          Column() {
-            Row()
-              .width(32).height(4)
-              .borderRadius(28)
-              .backgroundColor(withAlpha(colors(this.isDark).onSurfaceVariant, 0.4));
-          }
-          .width('100%')
-          .padding({ top: 22, bottom: 22 })
-          .alignItems(HorizontalAlign.Center);
-          // kt:80-84 title = titleMedium16 SemiBold
-          Text($r('app.string.schedule_conflict_dialog_title'))
-            .fontSize(16).fontWeight(600)
-            .fontColor(colors(this.isDark).onSurface)
-            .width('100%');
-
-          Text(getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_dialog_summary').id, this.periodTableName, this.summaryTail()))
-            .fontSize(14)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .width('100%')
-            .margin({ top: 8 });
-
-          // ── 三个选项始终显示, 影响数量只做提示, 不改变可选项 ──
-          this.ConflictOptionBuilder(
-            getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_option_detach_title')),
-            getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_option_detach_sub')),
-            () => { this.select(SchedulePolicy.DETACH_COPY); });
-
-          this.ConflictOptionBuilder(
-            getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_option_create_title')),
-            getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_option_create_sub')),
-            () => { this.select(SchedulePolicy.CREATE_NEW); });
-
-          this.ConflictOptionBuilder(
-            getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_option_sync_title').id, this.periodTableName),
-            this.syncSub(),
-            () => { this.select(SchedulePolicy.SYNC); });
-
-          // 「取消」= 撤销本次作息改动, 其他字段草稿保留
-          // kt:120-127 glass = DialogActionButtons 单键 (原生 inset16 组); classic = tonal Row
-          if (this.glass()) {
-            DialogActionButtons({
-              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
-              onConfirm: (): void => { this.cancel(); },
-              isDark: this.isDark
-            })
+          // 横屏或大字号时放不下, 要能滚到取消按钮
+          Scroll() {
+            Column() {
+              // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22
+              Column() {
+                Row()
+                  .width(32).height(4)
+                  .borderRadius(28)
+                  .backgroundColor(withAlpha(colors(this.isDark).onSurfaceVariant, 0.4));
+              }
               .width('100%')
-              // kt:118 Spacer20 → 组自带 inset16, 外补 4 合计 20
-              .margin({ top: 4 });
-          } else {
-            Row() {
-              Text($r('app.string.cancel'))
-                .fontSize(14).fontWeight(FontWeight.Medium)
-                .fontColor(colors(this.isDark).onSecondaryContainer);
+              .padding({ top: 22, bottom: 22 })
+              .alignItems(HorizontalAlign.Center);
+              // kt:80-84 title = titleMedium16 SemiBold
+              Text($r('app.string.schedule_conflict_dialog_title'))
+                .fontSize(16).fontWeight(600)
+                .fontColor(colors(this.isDark).onSurface)
+                .width('100%');
+
+              Text(getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_dialog_summary').id, this.periodTableName, this.summaryTail()))
+                .fontSize(14)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%')
+                .margin({ top: 8 });
+
+              // ── 三个选项始终显示, 影响数量只做提示, 不改变可选项 ──
+              this.ConflictOptionBuilder({
+                title: getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_option_detach_title')),
+                subtitle: getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_option_detach_sub')),
+                onClick: (): void => { this.select(SchedulePolicy.DETACH_COPY); }
+              });
+
+              this.ConflictOptionBuilder({
+                title: getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_option_create_title')),
+                subtitle: getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_option_create_sub')),
+                onClick: (): void => { this.select(SchedulePolicy.CREATE_NEW); }
+              });
+
+              this.ConflictOptionBuilder({
+                title: getContext(this).resourceManager.getStringSync($r('app.string.schedule_conflict_option_sync_title').id, this.periodTableName),
+                subtitle: this.syncSub(),
+                onClick: (): void => { this.select(SchedulePolicy.SYNC); }
+              });
+
+              // 「取消」= 撤销本次作息改动, 其他字段草稿保留
+              // kt:120-127 glass = DialogActionButtons 单键 (原生 inset16 组); classic = tonal Row
+              if (this.glass()) {
+                DialogActionButtons({
+                  confirmText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+                  onConfirm: (): void => { this.cancel(); },
+                  isDark: this.isDark
+                })
+                  .width('100%')
+                  // kt:118 Spacer20 → 组自带 inset16, 外补 4 合计 20
+                  .margin({ top: 4 });
+              } else {
+                Row() {
+                  Text($r('app.string.cancel'))
+                    .fontSize(14).fontWeight(FontWeight.Medium)
+                    .fontColor(colors(this.isDark).onSecondaryContainer);
+                }
+                .width('100%')
+                .padding({ top: 14, bottom: 14 })
+                .justifyContent(FlexAlign.Center)
+                .borderRadius(16)
+                .backgroundColor(colors(this.isDark).secondaryContainer)
+                .margin({ top: 20 })
+                .onClick(() => { this.cancel(); });
+              }
             }
             .width('100%')
-            .padding({ top: 14, bottom: 14 })
-            .justifyContent(FlexAlign.Center)
-            .borderRadius(16)
-            .backgroundColor(colors(this.isDark).secondaryContainer)
-            .margin({ top: 20 })
-            .onClick(() => { this.cancel(); });
+            .padding({
+              left: 16, right: 16,
+              // kt:78 内容 bottom 恒 32; glass 外 margin8 是光学载体之外的独立层 (kt:390)
+              bottom: 32
+            });
           }
+          .width('100%')
+          .constraintSize({ maxHeight: '100%' })
+          .scrollBar(BarState.Off)
+          // GlassModalBottomSheet glass: 容器透明 (kt:398) / classic surfaceContainerLow
+          .backgroundColor(sheetBackground(this.glass(), this.isDark))
+          .backgroundBlurStyle(this.glass() ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
+          // glass NativeGlassSheetShape 顶36底20 (kt:412-415) / classic ExpandedShape 顶28底0
+          .borderRadius({
+            topLeft: sheetTopRadius(this.glass()), topRight: sheetTopRadius(this.glass()),
+            bottomLeft: sheetBottomRadius(this.glass()), bottomRight: sheetBottomRadius(this.glass())
+          })
+          // 点卡片空白处不能穿到遮罩上当成取消
+          .onClick((): void => {});
         }
         .width('100%')
+        .constraintSize({ maxHeight: '100%' })
+        // glass 外 padding start/end/bottom 8 (kt:390); 满宽再加外边距会超出屏幕, 所以放在外层内边距
         .padding({
-          left: 16, right: 16,
-          // kt:78 内容 bottom 恒 32; glass 外 margin8 是光学载体之外的独立层 (kt:390)
-          bottom: 32
-        })
-        // GlassModalBottomSheet glass: 容器透明 (kt:398) / classic surfaceContainerLow
-        .backgroundColor(sheetBackground(this.glass(), this.isDark))
-        .backgroundBlurStyle(this.glass() ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
-        // glass NativeGlassSheetShape 顶36底20 (kt:412-415) / classic ExpandedShape 顶28底0
-        .borderRadius({
-          topLeft: sheetTopRadius(this.glass()), topRight: sheetTopRadius(this.glass()),
-          bottomLeft: sheetBottomRadius(this.glass()), bottomRight: sheetBottomRadius(this.glass())
-        })
-        // glass 外 padding start/end/bottom 8 (kt:390)
-        .margin({
           left: sheetGlassOuterInset(this.glass()), right: sheetGlassOuterInset(this.glass()),
           bottom: sheetGlassOuterInset(this.glass())
         });
@@ -190,14 +212,14 @@ export struct ScheduleConflictBottomSheet {
   }
 
   @Builder
-  ConflictOptionBuilder(title: string, subtitle: string, onClick: () => void) {
+  ConflictOptionBuilder($$: ConflictOptionParams) {
     Column() {
-      Text(title)
+      Text($$.title)
         .fontSize(16)
         .fontColor(colors(this.isDark).onSurface)
         .width('100%');
 
-      Text(subtitle)
+      Text($$.subtitle)
         .fontSize(12)
         .fontColor(colors(this.isDark).onSurfaceVariant)
         .width('100%')
@@ -210,6 +232,6 @@ export struct ScheduleConflictBottomSheet {
     .borderRadius(this.glass() ? 26 : 16)
     .backgroundColor(colors(this.isDark).surfaceContainer)
     .margin({ top: 8 })
-    .onClick(onClick);
+    .onClick($$.onClick);
   }
 }

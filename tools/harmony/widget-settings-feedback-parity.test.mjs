@@ -5,7 +5,7 @@ import test from 'node:test';
 const widgetSettings = readFileSync(new URL('../../entry/src/main/ets/pages/WidgetSettingsPage.ets', import.meta.url), 'utf8');
 const widgetUpdater = readFileSync(new URL('../../entry/src/main/ets/widgets/WidgetUpdater.ets', import.meta.url), 'utf8');
 const widgetCards = readFileSync(new URL('../../entry/src/main/ets/widgets/WidgetCards.ets', import.meta.url), 'utf8');
-const scheduleWidget = readFileSync(new URL('../../entry/src/main/ets/widgets/ScheduleWidget.ets', import.meta.url), 'utf8');
+const scheduleWidget = readFileSync(new URL('../../entry/src/main/ets/widgets/WidgetPublisher.ets', import.meta.url), 'utf8');
 const widgetEdit = readFileSync(new URL('../../entry/src/main/ets/pages/WidgetEditPage.ets', import.meta.url), 'utf8');
 const widgetGallery = readFileSync(new URL('../../entry/src/main/ets/pages/WidgetGalleryPage.ets', import.meta.url), 'utf8');
 const widePreview = readFileSync(new URL('../../entry/src/main/ets/widgets/WidgetWidePreview.ets', import.meta.url), 'utf8');
@@ -19,11 +19,11 @@ test('widget refresh success uses an anchored transient snackbar', () => {
 });
 
 test('manual refresh propagates exhausted retries so success is never reported for a failed update', () => {
-  assert.match(widgetUpdater, /if \(pendingIds\.length > 0\)[\s\S]*?throw new Error\(/);
-  assert.match(widgetUpdater, /const formsRaw = await formProvider\.getPublishedRunningFormInfos\(\);/);
-  assert.match(widgetUpdater, /Array\.isArray\(formsRaw\) \? formsRaw : \[\]/);
+  assert.match(widgetUpdater, /if \(pending\.length > 0\) \{\s*throw new Error\(/);
+  assert.match(widgetUpdater, /const raw = await formProvider\.getPublishedRunningFormInfos\(\);/);
+  assert.match(widgetUpdater, /Array\.isArray\(raw\) \? raw : \[\]/);
   assert.doesNotMatch(widgetUpdater, /getFormsInfo failed[\s\S]*?return \[\]/);
-  assert.doesNotMatch(widgetUpdater, /static async refreshAll\(\): Promise<void> \{\s*try \{/);
+  assert.doesNotMatch(widgetUpdater, /static async refreshAll\([^)]*\): Promise<void> \{\s*try \{/);
 });
 
 test('each reactive widget state property has exactly one declaration', () => {
@@ -46,7 +46,7 @@ test('both column cards switch faces on the Android 150dp upgrade gate', () => {
     assert.match(seg, /private compactFace\(\): boolean \{\s*return this\.smallVariant === 1 && this\.cardW > 0 && this\.cardW < 150/);
     assert.match(seg, /@LocalStorageProp\('compactDaysJson'\)/);
     assert.match(seg, /ForEach\(this\.faceDays\(\)/);
-    assert.match(seg, /this\.cardW = newArea\.width as number/);
+    assert.match(seg, /this\.cardW = newSize\.width as number/);
   }
   // compact 脸不叠窗口但按 Android maxCoursesPerDay=5 封顶
   assert.match(viewSeg, /if \(this\.compactFace\(\)\) \{\s*r\.visible = entries\.slice\(0, 5\);/);
@@ -102,15 +102,15 @@ test('TwoDay uses today and tomorrow and only shows its footer when a day has co
 });
 
 test('widget body and course taps use the shared main route without course-position parameters', () => {
-  assert.match(widgetCards, /postCardRoute\(this\.getUIContext\(\), CARD_TARGET_TODAY, -1, 0, 0\)/);
+  assert.match(widgetCards, /postCardRoute\(this, CARD_TARGET_TODAY, -1, 0, 0\)/);
   assert.doesNotMatch(widgetCards, /CARD_TARGET_SCHEDULE, course\.id/);
 });
 
 test('Today honors showDate and uses the selected-date navigation title', () => {
   assert.match(widgetCards, /@LocalStorageProp\('showDate'\) showDate: number = 1/);
-  assert.match(widgetCards, /if \(this\.showDate === 1 && this\.isToday === 1\)/);
+  assert.match(widgetCards, /if \(this\.showDate === 1 && this\.isToday === 1 && this\.loading !== 1\)/);
   assert.match(scheduleWidget, /payload\.showDate = AppPrefs\.isShowDate\(context\) \? 1 : 0/);
-  assert.match(scheduleWidget, /payload\.todayTitle = `\$\{data\.dateLabel\} · \$\{data\.dayName\}`/);
+  assert.match(scheduleWidget, /`\$\{data\.dateLabel\} · \$\{data\.dayName\}`/);
 });
 
 test('Today serializes conflict lanes and shares their geometry between windowing and rendering', () => {
@@ -125,9 +125,14 @@ test('Today serializes conflict lanes and shares their geometry between windowin
 });
 
 test('TwoDay configure footer sends the instance id and the edit page consumes it', () => {
-  assert.match(widgetCards, /postWidgetConfigureRoute\(this\.getUIContext\(\)\)/);
-  assert.match(scheduleWidget, /AppStorage\.setOrCreate<string>\('widgetConfigureFormId', formId\)/);
-  assert.match(scheduleWidget, /want\.parameters = \{ target: parsed\.target, widgetFormId: formId \}/);
+  // 配置按钮走 router 事件, formId 由扩展进程随 payload 下发到卡片 (@LocalStorageProp('formId')),
+  // 再经 postCardAction 的 params 进 want.parameters, 由 CardDeepLink.readDeepLink 解析。
+  // 不能用 AppStorage 中转 (跨进程不可见), 也不能在扩展进程调 delegator.startAbility。
+  assert.match(widgetCards, /postWidgetConfigureRouter\(this, this\.formId\)/);
+  assert.match(widgetCards, /@LocalStorageProp\('formId'\) formId: string = '';/);
+  assert.match(scheduleWidget, /formId: string = '';/);
+  assert.match(scheduleWidget, /\.formId=formId;/);
+  assert.match(widgetCards, /params\.widgetFormId = formId;/);
   assert.match(widgetEdit, /AppStorage\.get<string>\('widgetConfigureFormId'\)/);
   assert.match(widgetEdit, /this\.formId = configureFormId/);
   assert.match(widgetEdit, /AppStorage\.delete\('widgetConfigureFormId'\)/);

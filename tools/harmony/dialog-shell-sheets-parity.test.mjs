@@ -20,7 +20,7 @@ const ROOT = process.env.DIALOG_SHELL_SHEETS_ROOT ?? repoRoot;
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const readWork = (p) => fs.readFileSync(path.join(repoRoot, p), 'utf8');
 const androidRoot = '/Users/lingion_k/sleepy';
-const revision = execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
+const revision = process.env.SLEEPY_ANDROID_REVISION || execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const kt = (p) => execFileSync('git', ['-C', androidRoot, 'show', `${revision}:${p}`],
   { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 const KT_UI = 'app/src/main/java/com/lingion/sleepy/ui';
@@ -130,7 +130,7 @@ test('C1 主弹窗双分支: glass 壳 helper + confirm 槽 DAB(自带 inset16 �
   assertShellHelpers(glass);
   assert.match(glass, /dialogTitleFontSize\(true\)/);
   assert.match(glass, /dialogTitleGap\(true\)/);
-  assert.match(glass, /constraintSize\(\{ maxHeight: 560 \}\)/);
+  assert.match(glass, /constraintSize\(\{ maxHeight: this\.scrollMax\(560\) \}\)/);
   assert.match(glass, /Column\(\{ space: 10 \}\)/);
   assert.match(glass, /this\.MainTextContent\(\);/);
   // confirm 槽 DialogActionButtons 裸挂 (kt:357), 无外层 padding
@@ -138,7 +138,7 @@ test('C1 主弹窗双分支: glass 壳 helper + confirm 槽 DAB(自带 inset16 �
   assert.doesNotMatch(glass, /\.padding\(16\)/);
   // classic: Spacer4 + actions 尾 (kt:351-353)
   const classic = dlg.slice(dlg.indexOf('} else {'));
-  assert.match(classic, /Blank\(\)\.height\(4\);/);
+  assert.match(classic, /Column\(\)\.height\(4\);/);
   assert.match(classic, /DialogActionButtons\(\{/);
   assert.match(dlg, /dialogShellScrim\(this\.glass\(\), this\.isDark\)/);
 });
@@ -339,7 +339,7 @@ test('J2 catalogNotice 双分支: glass 壳 helper + mayTry 双键/pending 单�
 });
 
 test('J3 shsmuStartDialog 双分支: glass 壳 helper + DatePickerField(isError) + 双键 equalCells; classic 86% 原样', () => {
-  const at = jw.indexOf('if (this.shsmuStartDialog) {');
+  const at = jw.lastIndexOf('if (this.shsmuStartDialog) {'); // 返回键处理里也有同名判断, 取 build 里的那处
   assert.ok(at >= 0);
   const block = jw.slice(at, jw.indexOf('if (this.showExitConfirm) {', at));
   const glass = glassBranch(block);
@@ -354,7 +354,7 @@ test('J3 shsmuStartDialog 双分支: glass 壳 helper + DatePickerField(isError)
 });
 
 test('J4 showExitConfirm 双分支: glass 壳 helper + confirm 槽三键 DAB(delete destructive/continue/keep) 裸挂; classic Spacer20(margin top20) 原样 (ExitDraftState.kt:83-113)', () => {
-  const at = jw.indexOf('if (this.showExitConfirm) {');
+  const at = jw.lastIndexOf('if (this.showExitConfirm) {');
   assert.ok(at >= 0);
   const block = jw.slice(at, jw.indexOf('// ── 逐组勾选弹窗', at));
   const glass = glassBranch(block);

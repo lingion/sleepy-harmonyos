@@ -260,14 +260,7 @@ export class BackupWebDavClient {
     if (content.length > 0) {
       body = content;
     }
-    try {
-      const session: rcp.Session = rcp.createSession();
-      const request: rcp.Request = new rcp.Request(url, method, headers, body);
-      return await session.fetch(request);
-    } catch (e) {
-      console.error('BackupWebDavClient: request failed', e);
-      throw new WebDavFailure(WebDavFailureKind.NETWORK);
-    }
+    return BackupWebDavClient.fetchOnce(new rcp.Request(url, method, headers, body));
   }
 
   private async sendBytes(target: DavTarget, password: string, method: string, url: string,
@@ -276,13 +269,34 @@ export class BackupWebDavClient {
     const buffer: ArrayBuffer = new ArrayBuffer(bytes.byteLength);
     const view: Uint8Array = new Uint8Array(buffer);
     view.set(bytes);
+    return BackupWebDavClient.fetchOnce(new rcp.Request(url, method, headers, buffer));
+  }
+
+  /**
+   * 发一次请求并关闭会话: 系统限制同时存在的会话数 (createSession 1007900994),
+   * 不关闭会在多次操作后全部失败。
+   * 不跟随重定向、连接 15 秒、收发空闲 30 秒、整体 45 秒, 与安卓 defaultHttpClient 一致。
+   */
+  private static async fetchOnce(request: rcp.Request): Promise<rcp.Response> {
+    const configuration: rcp.SessionConfiguration = {
+      requestConfiguration: {
+        transfer: {
+          autoRedirect: false,
+          timeout: { connectMs: 15000, inactivityMs: 30000, transferMs: 45000 }
+        }
+      }
+    };
+    let session: rcp.Session | undefined = undefined;
     try {
-      const session: rcp.Session = rcp.createSession();
-      const request: rcp.Request = new rcp.Request(url, method, headers, buffer);
+      session = rcp.createSession(configuration);
       return await session.fetch(request);
     } catch (e) {
       console.error('BackupWebDavClient: request failed', e);
       throw new WebDavFailure(WebDavFailureKind.NETWORK);
+    } finally {
+      if (session !== undefined) {
+        session.close();
+      }
     }
   }
 
@@ -362,7 +376,9 @@ export class BackupWebDavClient {
         throw new WebDavFailure(WebDavFailureKind.INVALID_CONFIGURATION);
       }
     }
-    const base: string = raw.replace(/\/+$/, '');
+    // 地址里直接写的中文等字符按 UTF-8 百分号编码, 已编码的部分保持不动
+    const base: string = raw.replace(/\/+$/, '')
+      .replace(/[^\x21-\x7e]+/g, (text: string): string => encodeURIComponent(text));
     const prefixes: string[] = [];
     let prefix: string = base;
     for (const seg of segments) {
@@ -378,17 +394,20 @@ export class BackupWebDavClient {
 
   private static parseMultiStatus(xml: string, directoryUrl: string): DavEntry[] {
     const out: DavEntry[] = [];
-    const parts: string[] = xml.split(/<(?:[A-Za-z0-9_-]+:)?response(?:\s[^>]*)?>/);
+    const parts: string[] = xml.split(/<(?:[A-Za-z0-9_.-]+:)?response(?:\s[^>]*)?>/i);
     for (let i = 1; i < parts.length; i++) {
       const block: string = parts[i];
-      const href: string = BackupWebDavClient.extractTag(block, 'href').trim();
+      const href: string = BackupWebDavClient.decodeEntities(BackupWebDavClient.extractTag(block, 'href')).trim();
       if (href.length === 0) continue;
-      const resolved: string = BackupWebDavClient.resolveHref(href, directoryUrl);
-      if (BackupWebDavClient.originOf(resolved) !== BackupWebDavClient.originOf(directoryUrl)) continue;
+      const resolved: string = BackupWebDavClient.canonicalUrl(BackupWebDavClient.resolveHref(href, directoryUrl));
+      if (BackupWebDavClient.originOf(resolved)
+        !== BackupWebDavClient.originOf(BackupWebDavClient.canonicalUrl(directoryUrl))) {
+        continue;
+      }
       const entry: DavEntry = new DavEntry();
       entry.href = resolved;
       const resType: string = BackupWebDavClient.extractTag(block, 'resourcetype');
-      entry.collection = resType.indexOf('collection') >= 0;
+      entry.collection = /<(?:[A-Za-z0-9_.-]+:)?collection[\s/>]/i.test(resType);
       const size: string = BackupWebDavClient.extractTag(block, 'getcontentlength');
       const sizeNum: number = parseInt(size, 10);
       entry.sizeBytes = isNaN(sizeNum) ? 0 : sizeNum;
@@ -400,7 +419,8 @@ export class BackupWebDavClient {
 
   /** 从 XML 片段里取 <prefix:tag>…</prefix:tag> 的内容 */
   private static extractTag(xml: string, tag: string): string {
-    const re: RegExp = new RegExp(`<(?:[a-zA-Z0-9]+:)?${tag}[^>]*>([\\s\\S]*?)</(?:[a-zA-Z0-9]+:)?${tag}>`);
+    const re: RegExp = new RegExp(
+      `<(?:[A-Za-z0-9_.-]+:)?${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[A-Za-z0-9_.-]+:)?${tag}\\s*>`, 'i');
     const m: RegExpMatchArray | null = xml.match(re);
     if (m === null) return '';
     return m[1];
@@ -418,7 +438,8 @@ export class BackupWebDavClient {
   }
 
   private static samePath(first: string, second: string): boolean {
-    return BackupWebDavClient.trimSlash(first) === BackupWebDavClient.trimSlash(second);
+    return BackupWebDavClient.trimSlash(BackupWebDavClient.canonicalUrl(first))
+      === BackupWebDavClient.trimSlash(BackupWebDavClient.canonicalUrl(second));
   }
 
   private static trimSlash(url: string): string {
@@ -430,8 +451,38 @@ export class BackupWebDavClient {
   }
 
   private static isChildOf(url: string, directoryUrl: string): boolean {
-    const prefix: string = `${BackupWebDavClient.trimSlash(directoryUrl)}/`;
-    return BackupWebDavClient.trimSlash(url).startsWith(prefix);
+    const prefix: string = `${BackupWebDavClient.trimSlash(BackupWebDavClient.canonicalUrl(directoryUrl))}/`;
+    return BackupWebDavClient.canonicalUrl(url).startsWith(prefix);
+  }
+
+  /** 统一写法后再比较: 协议与主机小写、去掉默认端口、每段路径按同一规则重新编码 */
+  private static canonicalUrl(url: string): string {
+    const origin: string = BackupWebDavClient.originOf(url);
+    const path: string = url.substring(origin.length);
+    const encoded: string[] = path.split('/').map((segment: string): string => {
+      try {
+        return encodeURIComponent(decodeURIComponent(segment));
+      } catch (e) {
+        return segment;
+      }
+    });
+    return origin.toLowerCase().replace(/^(https:\/\/.*):443$/, '$1') + encoded.join('/');
+  }
+
+  /** 还原 XML 里的字符实体 */
+  private static decodeEntities(text: string): string {
+    return text
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, '\'')
+      .replace(/&#x([0-9a-fA-F]{1,6});/g, (all: string, hex: string): string =>
+        BackupWebDavClient.codePoint(all, parseInt(hex, 16)))
+      .replace(/&#([0-9]{1,7});/g, (all: string, dec: string): string =>
+        BackupWebDavClient.codePoint(all, parseInt(dec, 10)))
+      .replace(/&amp;/g, '&');
+  }
+
+  private static codePoint(fallback: string, code: number): string {
+    return code > 0 && code <= 0x10FFFF ? String.fromCodePoint(code) : fallback;
   }
 
   /** 相对 href 按目录解析为绝对 URL; 绝对 URL 原样保留 (对齐 Android directoryUrl.resolve) */

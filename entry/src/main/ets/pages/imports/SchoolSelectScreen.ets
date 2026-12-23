@@ -22,7 +22,10 @@ import { SchoolLocationState, LOC_STATE_IDLE, LOC_STATE_LOCATING, LOC_STATE_READ
   LOC_STATE_POSITION_UNAVAILABLE, LOC_STATE_UNAVAILABLE } from '../../jw/SchoolLocationLookup';
 import { recentJwSchoolKeys, resolveRecentJwSchools } from '../../jw/RecentJwSchoolsPrefs';
 import { SchoolSearchIndex } from '../../jw/SchoolSearchIndex';
-import { common, Want, abilityAccessCtrl, bundleManager, PermissionRequestResult, Permissions } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { promptAction } from '@kit.ArkUI';
+import { common, abilityAccessCtrl, bundleManager, PermissionRequestResult, Permissions } from '@kit.AbilityKit';
+import { openAppDetails } from '../../utils/AppDetailsSettings';
 import { LightScheme, DarkScheme, WakeUpColorScheme, SleepyTypography, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes } from '../../theme/Theme';
 import { resolveThemeScheme } from '../../theme/ThemeResolver';
 import { SettingsLayout } from '../../components/SettingsLayout';
@@ -77,7 +80,8 @@ function groupByLetter(schools: JwSchoolInfo[]): SchoolSection[] {
   const sorted = [...schools].sort((a, b) => {
     const ka = schoolSortKey(a);
     const kb = schoolSortKey(b);
-    return ka.localeCompare(kb, 'zh');
+    // 与安卓 compareBy(String) 一致按码位比较; 键是拼音, 不需要按区域规则排序
+    return ka < kb ? -1 : (ka > kb ? 1 : 0);
   });
   // 2. 按首字母分组
   const groups = new Map<string, JwSchoolInfo[]>();
@@ -97,11 +101,73 @@ function groupByLetter(schools: JwSchoolInfo[]): SchoolSection[] {
   return result;
 }
 
+// ─── 列表数据源: 分组标题与学校各占一行, 供 LazyForEach 按需创建 ─────────────
+
+class SchoolListRow {
+  key: string;
+  letter: string;
+  /** 空值表示这一行是分组标题 */
+  school: JwSchoolInfo | null;
+
+  constructor(key: string, letter: string, school: JwSchoolInfo | null) {
+    this.key = key;
+    this.letter = letter;
+    this.school = school;
+  }
+}
+
+/** 把分组摊平成行, 行号与列表项序号一一对应, 字母跳转直接用行号 */
+function flattenSections(sections: SchoolSection[]): SchoolListRow[] {
+  const rows: SchoolListRow[] = [];
+  for (const section of sections) {
+    rows.push(new SchoolListRow(`header_${section.letter}`, section.letter, null));
+    for (const school of section.schools) {
+      rows.push(new SchoolListRow(schoolStableKey(school), section.letter, school));
+    }
+  }
+  return rows;
+}
+
+/** 目录有近三千所学校, 一次性建完全部列表项会让页面打开和每次输入都明显卡住 */
+class SchoolRowsDataSource implements IDataSource {
+  private rows: SchoolListRow[] = [];
+  private listeners: DataChangeListener[] = [];
+
+  setRows(rows: SchoolListRow[]): void {
+    this.rows = rows;
+    for (const listener of this.listeners) {
+      listener.onDataReloaded();
+    }
+  }
+
+  totalCount(): number {
+    return this.rows.length;
+  }
+
+  getData(index: number): SchoolListRow {
+    return this.rows[index];
+  }
+
+  registerDataChangeListener(listener: DataChangeListener): void {
+    if (this.listeners.indexOf(listener) < 0) {
+      this.listeners.push(listener);
+    }
+  }
+
+  unregisterDataChangeListener(listener: DataChangeListener): void {
+    const index: number = this.listeners.indexOf(listener);
+    if (index >= 0) {
+      this.listeners.splice(index, 1);
+    }
+  }
+}
+
 // ─── 主组件（子组件，被 JwImportPage 使用）─────────────────────────────
 
 @Component
 export struct SchoolSelectScreen {
-  @Prop viewModel: JwImportViewModel = new JwImportViewModel();
+  /** 必须是普通引用: @Prop 会深拷贝出另一个实例, 目录与定位结果的通知就到不了这里 */
+  viewModel: JwImportViewModel = new JwImportViewModel();
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) themeKey: string = 'default';
   /** 底栏主题 — 对齐 Android SettingsLayout.isGlasmioSettings 的双分支开关口径 */
@@ -118,48 +184,69 @@ export struct SchoolSelectScreen {
   @State private locationState: SchoolLocationState = { state: LOC_STATE_IDLE, city: '' };
   @State private recentSchools: JwSchoolInfo[] = [];
   @State private recommendedExpanded: boolean = false;
-  private locationListenerRegistered: boolean = false;
-  private resumeLocationAfterSettings: boolean = false;
+  private readonly rowsSource: SchoolRowsDataSource = new SchoolRowsDataSource();
   private searchIndex: SchoolSearchIndex | null = null;
   private searchIndexSource: JwSchoolInfo[] | null = null;
+  // 过滤、分组、网址匹配都要扫全目录, 同一次输入只算一遍
+  private cacheQuery: string | null = null;
+  private cacheSource: JwSchoolInfo[] | null = null;
+  private cachedFiltered: JwSchoolInfo[] = [];
+  private cachedSections: SchoolSection[] = [];
+  private cachedUrlSelections: JwSchoolInfo[] = [];
+
+  private readonly schoolsListener = (schools: JwSchoolInfo[]): void => {
+    this.schools = [...schools];
+    this.syncRows();
+    this.refreshRecentSchools();
+  };
+
+  private readonly locationListener = (state: SchoolLocationState): void => {
+    this.locationState = state;
+    if (state.state !== LOC_STATE_READY) {
+      this.recommendedExpanded = false;
+    }
+  };
 
   aboutToAppear(): void {
-    try {
-      this.viewModel.onSchoolsChanged(() => {
-        this.schools = [...this.viewModel.schools];
-        this.refreshRecentSchools();
-      });
-      // 触发初始加载
-      if (this.viewModel.schools.length > 0) {
-        this.schools = [...this.viewModel.schools];
-      }
-      // Android SchoolSelectScreen.kt:230-236 — 最近导入学校卡数据。
-      this.refreshRecentSchools();
-      // Android SchoolSelectScreen.kt:156 — schoolLocation StateFlow 订阅。
-      if (!this.locationListenerRegistered) {
-        this.locationListenerRegistered = true;
-        this.viewModel.onSchoolLocationChanged((state: SchoolLocationState): void => {
-          this.locationState = state;
-          if (state.state !== LOC_STATE_READY) {
-            this.recommendedExpanded = false;
-          }
-        });
-      }
-    } catch (e) {
-      console.error(`[SchoolSelectScreen] aboutToAppear failed: ${e}`);
-    }
-  }
-
-  onPageShow(): void {
-    if (this.resumeLocationAfterSettings) {
-      this.resumeLocationAfterSettings = false;
-      this.viewModel.locateSchoolCity();
-    }
+    // 从登录页返回时恢复上次的搜索词(Android rememberSaveable 同语义)
+    this.query = this.viewModel.schoolQuery;
+    // 两个订阅都会立即回调一次当前快照
+    this.viewModel.onSchoolsChanged(this.schoolsListener);
+    this.viewModel.onSchoolLocationChanged(this.locationListener);
   }
 
   aboutToDisappear(): void {
+    this.viewModel.offSchoolsChanged(this.schoolsListener);
+    this.viewModel.offSchoolLocationChanged(this.locationListener);
     // Android DisposableEffect cancels an in-flight lookup when this stage leaves.
     this.viewModel.cancelSchoolLocation();
+  }
+
+  private onQueryChange(value: string): void {
+    if (value === this.query) {
+      return;
+    }
+    this.query = value;
+    this.viewModel.schoolQuery = value;
+    this.syncRows();
+  }
+
+  private syncRows(): void {
+    this.rowsSource.setRows(flattenSections(this.sections()));
+  }
+
+  /** 搜索词或目录变了才重算 */
+  private refreshCache(): void {
+    if (this.cacheQuery === this.query && this.cacheSource === this.schools) {
+      return;
+    }
+    this.cacheQuery = this.query;
+    this.cacheSource = this.schools;
+    this.cachedFiltered = this.query.trim().length === 0 ? this.schools : this.getSearchIndex().search(this.query);
+    this.cachedSections = groupByLetter(this.cachedFiltered);
+    this.cachedUrlSelections = this.isUrl() ? SchoolDomainMatch.selectionsForUrl(
+      normalizeUrl(this.query.trim()), this.schools, this.urlProtocol(),
+      getContext(this).resourceManager.getStringSync($r('app.string.pg_custom_jw'))) : [];
   }
 
   /** Android RecentJwSchools.resolve(recentKeys, schools) — 显示层实时回目录解析。 */
@@ -169,78 +256,108 @@ export struct SchoolSelectScreen {
   }
 
   // ── 定位动作(Android SchoolSelectScreen.kt:164-203 映射)──────────
-  private hasLocationPermission(): boolean {
+  private hasPermission(permission: Permissions): boolean {
     try {
       const bundleInfo = bundleManager.getBundleInfoForSelfSync(
         bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION);
       const tokenId: number = bundleInfo.appInfo.accessTokenId;
       const atManager = abilityAccessCtrl.createAtManager();
-      return atManager.verifyAccessTokenSync(tokenId, 'ohos.permission.APPROXIMATELY_LOCATION')
+      return atManager.verifyAccessTokenSync(tokenId, permission)
         === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
     } catch (e) {
+      console.error('[SchoolSelectScreen] check permission failed: ' + String(e));
       return false;
     }
   }
 
   /** 粗定位权限已有 → 直接定位; 否则先请求(以实际授权结果定精度模式)。 */
   private requestLocation(): void {
-    if (this.hasLocationPermission()) {
+    if (this.hasPermission('ohos.permission.APPROXIMATELY_LOCATION')) {
       this.viewModel.locateSchoolCity();
       return;
     }
-    try {
-      const atManager = abilityAccessCtrl.createAtManager();
-      const uiContext: common.Context = getContext(this);
-      atManager.requestPermissionsFromUser(uiContext as common.UIAbilityContext,
-        ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION'] as Permissions[])
-        .then((result: PermissionRequestResult): void => {
-          // 定位器按真实授权自判精度模式(Android launcher 回调同语义)。
-          this.viewModel.locateSchoolCity();
-        })
-        .catch((e: Error): void => {
-          this.viewModel.locateSchoolCity();
-        });
-    } catch (e) {
-      this.viewModel.locateSchoolCity();
-    }
-  }
-
-  /** Android retryLocation: 定位总开关被关 → 打开系统定位设置页, 返回本页自动重试。 */
-  private retryLocation(): void {
-    if (this.locationState.state === LOC_STATE_LOCATION_DISABLED) {
-      try {
-        const context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
-        const want: Want = {
-          action: 'ohos.want.action.locationSetting',
-          entities: ['entity.system.home'],
-        };
-        this.resumeLocationAfterSettings = true;
-        context.startAbility(want).catch((e: Error): void => {
-          // 无该设置页的 ROM: 保持手动选校可用。
-          this.resumeLocationAfterSettings = false;
-        });
-        return;
-      } catch (e) {
-        // Keep manual lookup available.
-        this.resumeLocationAfterSettings = false;
-        return;
-      }
-    }
-    this.requestLocation();
-  }
-
-  /** Android openPermissionSettings: 应用详情页(授权开关所在)。 */
-  private openPermissionSettings(): void {
-    try {
-      const context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
-      const want: Want = {
-        action: 'ohos.want.action.appdetails',
-        entities: ['entity.system.home'],
-      };
-      context.startAbility(want).catch((e: Error): void => {
+    const permissions: Permissions[] = ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION'];
+    abilityAccessCtrl.createAtManager()
+      .requestPermissionsFromUser(getContext(this) as common.UIAbilityContext, permissions)
+      .then((result: PermissionRequestResult): void => {
+        // 用户以前拒绝过, 系统不会再弹授权框, 这里改为拉起权限设置面板, 否则按钮点了没反应
+        const shown: boolean[] = result.dialogShownResults ?? [];
+        const granted: boolean = result.authResults.indexOf(0) >= 0;
+        if (!granted && shown.length > 0 && shown.indexOf(true) < 0) {
+          this.openPermissionSettings();
+          return;
+        }
+        // 定位器按真实授权自判精度模式(Android launcher 回调同语义)。
+        this.viewModel.locateSchoolCity();
+      })
+      .catch((e: Error): void => {
+        console.error('[SchoolSelectScreen] request permission failed: ' + e.message);
+        this.viewModel.locateSchoolCity();
       });
-    } catch (e) {
+  }
+
+  /** Android retryLocation: 定位总开关被关 → 拉起系统的定位开关面板, 打开后自动重试。 */
+  private retryLocation(): void {
+    if (this.locationState.state !== LOC_STATE_LOCATION_DISABLED) {
+      this.requestLocation();
+      return;
     }
+    abilityAccessCtrl.createAtManager()
+      .requestGlobalSwitch(getContext(this) as common.UIAbilityContext, abilityAccessCtrl.SwitchType.LOCATION)
+      .then((enabled: boolean): void => {
+        if (enabled) {
+          this.requestLocation();
+        }
+      })
+      .catch((e: BusinessError): void => {
+        // 12100013: 开关已经打开
+        if (e.code === 12100013) {
+          this.requestLocation();
+          return;
+        }
+        console.error(`[SchoolSelectScreen] request location switch failed: ${e.code}`);
+        this.toastSettingsFailed();
+      });
+  }
+
+  /** Android openPermissionSettings: 缺权限时拉起权限设置面板, 权限齐全时打开应用详情页。 */
+  private openPermissionSettings(): void {
+    const missing: Permissions[] = [];
+    if (!this.hasPermission('ohos.permission.APPROXIMATELY_LOCATION')) {
+      missing.push('ohos.permission.APPROXIMATELY_LOCATION');
+    }
+    if (!this.hasPermission('ohos.permission.LOCATION')) {
+      missing.push('ohos.permission.LOCATION');
+    }
+    if (missing.length === 0) {
+      this.openAppDetails();
+      return;
+    }
+    abilityAccessCtrl.createAtManager()
+      .requestPermissionOnSetting(getContext(this) as common.UIAbilityContext, missing)
+      .then((statuses: abilityAccessCtrl.GrantStatus[]): void => {
+        if (statuses.indexOf(abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) >= 0) {
+          this.viewModel.locateSchoolCity();
+        }
+      })
+      .catch((e: BusinessError): void => {
+        console.error(`[SchoolSelectScreen] request permission on setting failed: ${e.code}`);
+        this.openAppDetails();
+      });
+  }
+
+  private openAppDetails(): void {
+    const context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+    openAppDetails(context).catch((e: BusinessError): void => {
+      console.error(`[SchoolSelectScreen] open app details failed: ${e.code}`);
+      this.toastSettingsFailed();
+    });
+  }
+
+  private toastSettingsFailed(): void {
+    promptAction.showToast({
+      message: getContext(this).resourceManager.getStringSync($r('app.string.pg_open_settings_failed'))
+    });
   }
 
   // ─── 计算属性 ──────────────────────────────────────────────────────
@@ -260,8 +377,8 @@ export struct SchoolSelectScreen {
 
   // 完整保留 Kotlin filtered (remember(schools, query))
   private getFiltered(): JwSchoolInfo[] {
-    if (!this.query.trim()) return this.schools;
-    return this.getSearchIndex().search(this.query);
+    this.refreshCache();
+    return this.cachedFiltered;
   }
 
   // 对齐 Android SchoolSearchIndex: 名称/完整拼音/拼音首字母/别名子串命中, 别名精确命中排前
@@ -284,7 +401,12 @@ export struct SchoolSelectScreen {
 
   // 按字母分组（仅无搜索时显示分组+索引栏）— 完整保留 Kotlin sections
   private sections(): SchoolSection[] {
-    return groupByLetter(this.filtered());
+    this.refreshCache();
+    return this.cachedSections;
+  }
+
+  private sectionLetters(): string[] {
+    return this.sections().map((section: SchoolSection): string => section.letter);
   }
 
   private showIndexBar(): boolean {
@@ -314,11 +436,8 @@ export struct SchoolSelectScreen {
 
   /** Android urlSelections — SchoolDomainMatch.selectionsForUrl 决定 URL 行形态。 */
   private urlSelections(): JwSchoolInfo[] {
-    if (!this.isUrl()) {
-      return [];
-    }
-    return SchoolDomainMatch.selectionsForUrl(
-      normalizeUrl(this.query.trim()), this.schools, this.urlProtocol(), getContext(this).resourceManager.getStringSync($r('app.string.pg_custom_jw')));
+    this.refreshCache();
+    return this.cachedUrlSelections;
   }
 
   /** 单条 URL 行时命中的目录学校(无命中 = 自定义条目, 显示协议而非校名)。 */
@@ -378,14 +497,25 @@ export struct SchoolSelectScreen {
     }
   }
 
+  /** 高亮当前滚动到的分组(Android activeLetter derivedStateOf 同语义) */
+  private onFirstVisibleChange(first: number): void {
+    const row: number = first - this.sectionStartIndex();
+    const letter: string = row >= 0 && row < this.rowsSource.totalCount() ? this.rowsSource.getData(row).letter : '';
+    if (this.activeLetter !== letter) {
+      this.activeLetter = letter;
+    }
+  }
+
   // 通过触摸 Y 坐标映射到字母 — 完整保留 Kotlin AlphabetIndexBar pointerInput 逻辑
   private mapTouchYToLetter(touchY: number, letters: string[]): void {
     if (this.barHeight <= 0 || letters.length === 0) return;
     const ratio = Math.max(0, Math.min(0.999, touchY / this.barHeight));
     const idx = Math.floor(ratio * letters.length);
     if (idx >= 0 && idx < letters.length) {
-      this.activeLetter = letters[idx];
-      this.scrollToLetter(letters[idx]);
+      if (this.activeLetter !== letters[idx]) {
+        this.activeLetter = letters[idx];
+        this.scrollToLetter(letters[idx]);
+      }
     }
   }
 
@@ -407,6 +537,8 @@ export struct SchoolSelectScreen {
           .layoutWeight(1)
           .textAlign(TextAlign.Start)
           .margin({ left: 8 })
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .width('100%')
       .height(64)
@@ -426,7 +558,7 @@ export struct SchoolSelectScreen {
           .fontColor(this.safeColors().onSurface)
           .placeholderColor(this.safeColors().onSurfaceVariant)
           .onChange((value: string) => {
-            this.query = value;
+            this.onQueryChange(value);
           })
 
         Text($r('app.string.school_pinyin_hint'))
@@ -434,6 +566,7 @@ export struct SchoolSelectScreen {
           .fontColor(this.safeColors().onSurfaceVariant)
           .padding({ left: 4, top: 4 })
       }
+      .alignItems(HorizontalAlign.Start)
       .width('100%')
       .padding({ left: 16, right: 16, top: 8, bottom: 8 })
 
@@ -444,11 +577,13 @@ export struct SchoolSelectScreen {
           this.schools.filter((s: JwSchoolInfo) => isSchoolUnverified(s)).length))
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .fontColor(this.safeColors().onSurfaceVariant)
+          .layoutWeight(1)
 
         if (this.query.trim()) {
           Text(getContext(this).resourceManager.getStringSync($r('app.string.school_match_count').id, this.filtered().length))
             .fontSize(SleepyTypography.bodySmall.fontSize)
             .fontColor(this.safeColors().primary)
+            .margin({ left: 8 })
         }
       }
       .width('100%')
@@ -459,10 +594,7 @@ export struct SchoolSelectScreen {
       // Kotlin SchoolSelectScreen.kt:343-365)──────────────────────────
       if (this.isUrl()) {
         if (this.urlSelections().length === 1) {
-          this.UrlDirectRowBuilder(this.query.trim(), this.urlProtocol(),
-            this.urlMatchedSchool(), () => {
-              this.onUrlRowClick();
-            })
+          this.UrlDirectRowBuilder()
         } else {
           // 共享 URL 返回全部候选, 用户自选; 绝不静默选中其一。
           List() {
@@ -487,7 +619,7 @@ export struct SchoolSelectScreen {
 
       // ── 空状态 / 列表（完整保留 Kotlin EmptyState / LazyColumn）───
       if (this.filtered().length === 0 && !this.isUrl()) {
-        this.EmptyStateBuilder(this.schools.length === 0)
+        this.EmptyStateBuilder()
       } else if (!this.isUrl() || this.filtered().length > 0) {
         // ── 学校列表 + 字母索引栏 ──────────────────────────────────
         Row() {
@@ -514,38 +646,35 @@ export struct SchoolSelectScreen {
                   .color(this.safeColors().outlineVariant)
               }
             }
-            ForEach(this.sections(), (section: SchoolSection) => {
-              // Section header
+            LazyForEach(this.rowsSource, (row: SchoolListRow) => {
               ListItem() {
-                this.SectionHeaderBuilder(section.letter)
-              }
-
-              // Schools
-              ForEach(section.schools, (school: JwSchoolInfo) => {
-                ListItem() {
+                if (row.school === null) {
+                  this.SectionHeaderBuilder(row.letter)
+                } else {
                   Column() {
-                    this.SchoolRowBuilder(school, () => {
-                      this.onSchoolSelected(school);
+                    this.SchoolRowBuilder(row.school, () => {
+                      if (row.school !== null) {
+                        this.onSchoolSelected(row.school);
+                      }
                     })
                     Divider()
                       .strokeWidth(0.5)
                       .color(this.safeColors().outlineVariant)
                   }
                 }
-              }, (school: JwSchoolInfo) => schoolStableKey(school))
-            }, (section: SchoolSection) => `header_${section.letter}`)
+              }
+            }, (row: SchoolListRow) => row.key)
           }
           .layoutWeight(1)
           .height('100%')
-          .divider({ strokeWidth: 0 })
+          .cachedCount(8)
+          .onScrollIndex((start: number): void => { this.onFirstVisibleChange(start); })
           .padding({ left: 16, right: 16, top: 4, bottom: 4 })
           .scrollBar(BarState.Off)
 
           // 字母索引栏（完整保留 Kotlin AlphabetIndexBar + 触摸滑动）
           if (this.showIndexBar()) {
-            this.AlphabetIndexBarBuilder(
-              this.sections().map(s => s.letter)
-            )
+            this.AlphabetIndexBarBuilder()
           }
         }
         .layoutWeight(1)
@@ -578,9 +707,9 @@ export struct SchoolSelectScreen {
   // 使用 onTouch (TouchEvent) 获取绝对 Y 坐标映射到字母，
   // 完全复制 Kotlin awaitPointerEventScope(Press/Move) 的行为。
   @Builder
-  AlphabetIndexBarBuilder(letters: string[]) {
+  AlphabetIndexBarBuilder() {
     Column() {
-      ForEach(letters, (letter: string) => {
+      ForEach(this.sectionLetters(), (letter: string) => {
         Text(letter)
           .fontSize(SleepyTypography.labelSmall.fontSize)
           .fontColor(this.activeLetter === letter ? this.safeColors().primary : this.safeColors().onSurfaceVariant)
@@ -603,7 +732,6 @@ export struct SchoolSelectScreen {
     })
     .hitTestBehavior(HitTestMode.Default)
     .onTouch((event: TouchEvent) => {
-      if (this.barHeight <= 0 || letters.length === 0) return;
       // 完整保留 Kotlin 逻辑：Press 或 Move 时，获取绝对 Y → 计算比例 → 映射字母
       // 注意：event.touches 给出的是相对于被触摸组件的坐标（含父组件变换）
       // 但我们用的是 Column 的局部坐标，SpaceEvenly 分布下直接用触摸 Y/barHeight
@@ -613,10 +741,8 @@ export struct SchoolSelectScreen {
         if (touch) {
           // 触摸点在 Column 内部的局部 Y 坐标
           const localY = touch.y;
-          this.mapTouchYToLetter(localY, letters);
+          this.mapTouchYToLetter(localY, this.sectionLetters());
         }
-      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-        this.activeLetter = "";
       }
       // 不消费事件，让点击也能生效
     })
@@ -659,7 +785,9 @@ export struct SchoolSelectScreen {
             .fontSize(SleepyTypography.bodyLarge.fontSize)
             .fontWeight(FontWeight.Medium)
             .fontColor(schoolCanImport(school, JwParserRegistry.supports(school.type)) ? this.safeColors().onSurface : this.safeColors().onSurfaceVariant)
+            .layoutWeight(1)
         }
+        .width('100%')
 
         if (school.url) {
           Text(`${JwProtocol.displayName(school.type)} · ${school.url.replace('https://', '').replace('http://', '').replace(/\/$/, '')}`)
@@ -669,6 +797,7 @@ export struct SchoolSelectScreen {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
       }
+      .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .margin({ left: 12 })
     }
@@ -680,8 +809,7 @@ export struct SchoolSelectScreen {
   // ── UrlDirectRow Builder（完整保留 Kotlin UrlDirectRow, 增 matchedSchool 参数:
   // Android Kotlin:863-880 — issue #25 域名命中显示校名, 比协议名更可确认）──
   @Builder
-  UrlDirectRowBuilder(url: string, protocolType: string | null,
-    matchedSchool: JwSchoolInfo | null, onClick: () => void) {
+  UrlDirectRowBuilder() {
     Row() {
       // Icon box（完整保留 Kotlin Icons.Outlined.Link）
       Row() {
@@ -703,19 +831,19 @@ export struct SchoolSelectScreen {
           .fontWeight(FontWeight.Medium)
           .fontColor(this.safeColors().primary)
 
-        Text(url)
+        Text(this.query.trim())
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .fontColor(this.safeColors().onSurfaceVariant)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 
         // 完整保留 Kotlin protocolType 显示逻辑 + issue #25 域名命中分支
-        if (matchedSchool !== null) {
-          Text(getContext(this).resourceManager.getStringSync($r('app.string.url_match_school').id, matchedSchool.name))
+        if (this.urlMatchedSchool() !== null) {
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.url_match_school').id, this.urlMatchedSchool()?.name ?? ''))
             .fontSize(SleepyTypography.labelSmall.fontSize)
             .fontColor(this.safeColors().primary)
-        } else if (protocolType) {
-          Text(getContext(this).resourceManager.getStringSync($r('app.string.url_detected').id, JwProtocol.displayName(protocolType || "")))
+        } else if (this.urlProtocol()) {
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.url_detected').id, JwProtocol.displayName(this.urlProtocol() ?? '')))
             .fontSize(SleepyTypography.labelSmall.fontSize)
             .fontColor(this.safeColors().primary)
         } else {
@@ -724,19 +852,20 @@ export struct SchoolSelectScreen {
             .fontColor(this.safeColors().onSurfaceVariant)
         }
       }
+      .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .margin({ left: 12 })
     }
     .width('100%')
     .padding({ left: 4, right: 4, top: 14, bottom: 14 })
-    .onClick(() => onClick())
+    .onClick((): void => { this.onUrlRowClick(); })
   }
 
   // ── EmptyState Builder（完整保留 Kotlin EmptyState）──────────────
   @Builder
-  EmptyStateBuilder(isLoading: boolean) {
+  EmptyStateBuilder() {
     Column() {
-      Text(isLoading ? $r('app.string.loading') : $r('app.string.no_school_found'))
+      Text(this.schools.length === 0 ? $r('app.string.loading') : $r('app.string.no_school_found'))
         .fontSize(SleepyTypography.bodyLarge.fontSize)
         .fontColor(this.safeColors().onSurfaceVariant)
     }
@@ -905,6 +1034,7 @@ export struct SchoolSelectScreen {
               }
             }, (school: JwSchoolInfo) => `rec_${schoolStableKey(school)}`)
           }.width('100%').constraintSize({ maxHeight: 360 }).scrollBar(BarState.Off)
+            .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
           if (this.recommendedSchools().length > 5) {
             Text(this.recommendedExpanded ? $r('app.string.school_location_collapse') : $r('app.string.school_location_show_all'))
               .fontSize(SleepyTypography.bodySmall.fontSize)
@@ -961,7 +1091,9 @@ export struct SchoolSelectScreen {
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .fontColor(this.safeColors().onSurfaceVariant)
           .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
+      .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .margin({ left: 12 })
     }

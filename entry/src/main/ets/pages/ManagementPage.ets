@@ -1,5 +1,5 @@
 import { router, promptAction } from '@kit.ArkUI';
-import { TimeTableEntity } from '../model/ScheduleData';
+import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { DateUtils } from '../utils/DateUtils';
@@ -63,6 +63,29 @@ export struct ManagementPage {
   }
 
   private unsubscribeTables: (() => void) | null = null;
+  private unsubscribeCourses: (() => void) | null = null;
+  private observedCoursesTableId: number = 0;
+
+  /** 切回本页签时组件从复用池取出, aboutToAppear 不再触发, 周次与课程数在此重算 */
+  aboutToReuse(_params: Record<string, Object>): void {
+    this.reloadCurrent();
+  }
+
+  /** 课程增删不会触发课表表通知, 课程数单独订阅当前课表 */
+  private observeCourseCount(tableId: number): void {
+    if (!this.repo || this.observedCoursesTableId === tableId) return;
+    if (this.unsubscribeCourses) {
+      this.unsubscribeCourses();
+      this.unsubscribeCourses = null;
+    }
+    this.observedCoursesTableId = tableId;
+    if (tableId <= 0) return;
+    this.unsubscribeCourses = this.repo.observeCourses(tableId, (courses: CourseEntity[]): void => {
+      if (this.observedCoursesTableId === tableId) {
+        this.courseCount = courses.length;
+      }
+    });
+  }
 
   private observeTablesOnce(): void {
     if (!this.repo || this.unsubscribeTables) return;
@@ -80,12 +103,18 @@ export struct ManagementPage {
       this.unsubscribeTables();
       this.unsubscribeTables = null;
     }
+    if (this.unsubscribeCourses) {
+      this.unsubscribeCourses();
+      this.unsubscribeCourses = null;
+    }
+    this.observedCoursesTableId = 0;
   }
 
   private async reloadCurrent(): Promise<void> {
     try {
       if (!this.repo) return;
       this.currentTable = this.tables.find((table: TimeTableEntity) => table.isDefault) ?? this.tables[0] ?? null;
+      this.observeCourseCount(this.currentTable ? this.currentTable.id : 0);
       if (this.currentTable) {
         const courses = await this.repo.getCourses(this.currentTable.id);
         this.courseCount = courses.length;
@@ -125,7 +154,8 @@ export struct ManagementPage {
               .fontColor(colors(this.isDark).onBackground)
               .width('100%');
 
-            Row() {
+            // "查看全部"叠在右上角, 不占整列宽, 下面的日期说明才能用满一行
+            Stack({ alignContent: Alignment.TopEnd }) {
               Column({ space: SleepySpacing.xs }) {
                 Text($r('app.string.manage_current_table'))
                   .fontSize(14)
@@ -135,6 +165,7 @@ export struct ManagementPage {
                 Text(this.currentTable ? this.currentTable.name : $r('app.string.manage_no_table'))
                   .fontSize(SleepyTypography.titleLarge.fontSize).fontWeight(600)
                   .lineHeight(SleepyTypography.titleLarge.lineHeight)
+                  .padding({ right: 88 })
                   .fontColor(colors(this.isDark).onSurface);
                 Text(this.currentTable
                   ? getContext(this).resourceManager.getStringSync($r('app.string.table_info').id, this.currentTable.startDate, this.currentWeek, this.courseCount)
@@ -143,7 +174,7 @@ export struct ManagementPage {
                   .lineHeight(16)
                   .fontColor(colors(this.isDark).onSurfaceVariant);
               }
-              .layoutWeight(1)
+              .width('100%')
               .padding(SleepySpacing.md)
               .alignItems(HorizontalAlign.Start)
               .onClick((): void => {
@@ -167,8 +198,7 @@ export struct ManagementPage {
             .width('100%')
             .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.large)
             .backgroundColor(colors(this.isDark).surfaceContainer)
-            .clip(true)
-            .alignItems(VerticalAlign.Top);
+            .clip(true);
 
             Column({ space: SleepySpacing.sm }) {
               this.ManageCard('file_upload', $r('app.string.manage_add_table'), $r('app.string.manage_add_table_sub'), (): void => {

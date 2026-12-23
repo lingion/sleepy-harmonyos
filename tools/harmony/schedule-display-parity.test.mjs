@@ -172,7 +172,7 @@ test('SD-H8 SettingsPreferenceEntry Glasmio 分支: minH 68/52 + v12/8 + h alrea
   assert.match(entry, /\(this\.hasDescription\(\) \|\| this\.hasContent\) \? 12 : 8/);
   assert.match(entry, /\(this\.hasLeadingInset \|\| this\.rowsAlreadyInset\) \? 0 : SettingsLayout\.cardInset/);
   assert.match(entry, /\.padding\(\{ left: 4, right: 4 \}\)/);
-  assert.match(entry, /Blank\(\)\.width\(12\)/);
+  assert.match(entry, /Column\(\)\.width\(12\)/);
   // kt:452-530 Entry 本体无 showDisclosure/chevron — 箭头只在 SettingsListRow Glasmio trailing (kt:370-381)
   assert.doesNotMatch(entry, /ic_chevron_right/);
   assert.doesNotMatch(entry, /showDisclosure/);

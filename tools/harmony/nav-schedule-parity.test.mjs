@@ -35,7 +35,10 @@ test('P2 grouped week label width keeps the Android +8dp pad', () => {
   // ScheduleScreen.kt:687 — maxOf(32.dp, numberTextWidth + 8.dp)
   assert.match(schedule, /private toolbarGroupedLabelWidth\(\): number \{\s*return Math\.max\(32, this\.toolbarNumberWidth \+ 8\);\s*\}/);
   // 中央槽 Grouped 宽 = 2×32 箭头 + 2×1 竖线 + 序号胶囊宽 (ScheduleScreen.kt:707-709)
-  assert.match(schedule, /return 2 \* this\.toolbarTouchSize\(1\) \+ 2 \* 1 \+ this\.toolbarGroupedLabelWidth\(\);/);
+  // 紧凑箭头恒为 32, 与动作钮热区 48/36 无关; 宽度公式集中在 utils/ScheduleToolbarPlan
+  const plan = read('entry/src/main/ets/utils/ScheduleToolbarPlan.ets');
+  assert.match(plan, /TOOLBAR_GROUPED_ARROW: number = 32;/);
+  assert.match(plan, /return 2 \* TOOLBAR_GROUPED_ARROW \+ 2 \+ m\.groupedLabelWidth;/);
 });
 
 test('P3 week picker cells are 44dp circles with spacedBy(8) semantics', () => {
@@ -71,7 +74,7 @@ test('P6 classic mine rows keep the 52dp Material minimum, 68 only for glass wit
   // SettingsLayout.kt:72 minRowHeight=52; :405 Material 分支 heightIn(min=52);
   // :469/:491 Glasmio 分支 (hasDescription || content != null) ? 68 : 52
   assert.match(mine, /private mineRowMinHeight\(detail: ResourceStr\): number \{\s*if \(this\.dockTheme !== DOCK_THEME_LIQUID_GLASS\) \{\s*return SettingsLayout\.minRowHeight;\s*\}\s*return this\.hasDetail\(detail\) \? 68 : SettingsLayout\.minRowHeight;\s*\}/);
-  assert.match(mine, /\.constraintSize\(\{ minHeight: this\.mineRowMinHeight\(detail\) \}\)/);
+  assert.match(mine, /\.constraintSize\(\{ minHeight: this\.mineRowMinHeight\(\$\$\.detail\) \}\)/);
   assert.doesNotMatch(mine, /minHeight: this\.dockTheme === DOCK_THEME_LIQUID_GLASS \? 68 : 52/);
 });
 
@@ -83,7 +86,7 @@ test('P7 new-table tonal button uses the bare Icon 24dp default and 40dp MinHeig
   const btn = allTables.match(/\/\/ 新建按钮[\s\S]*?createAndEdit\(\)\);/)?.[0] ?? '';
   assert.ok(btn.length > 0);
   assert.match(btn, /\.width\(24\)\.height\(24\)/);
-  assert.match(btn, /\.width\('100%'\)\.height\(40\)/);
+  assert.match(btn, /\.width\('100%'\)\.constraintSize\(\{ minHeight: 40 \}\)/);
   assert.match(btn, /\.borderRadius\(SleepyShapes\.large\)/);
   assert.doesNotMatch(btn, /\.width\(20\)\.height\(20\)/);
   assert.doesNotMatch(btn, /\.height\(48\)/);
@@ -130,8 +133,8 @@ test('extra: schedule dialog scrims match the platform dialog window dim 0.6', (
   // M3 ScrimTokens.ContainerOpacity=0.32 只被 BottomSheetDefaults.ScrimColor 消费, 与 AlertDialog 无关。
   const weekOverlay = schedule.match(/WeekPickerOverlay\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   const tableOverlay = schedule.match(/TableSwitcherOverlay\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
-  assert.match(weekOverlay, /\.backgroundColor\('#00000099'\)/);
-  assert.match(tableOverlay, /\.backgroundColor\('#00000099'\)/);
+  assert.match(weekOverlay, /\.backgroundColor\('#99000000'\)/);
+  assert.match(tableOverlay, /\.backgroundColor\('#99000000'\)/);
   assert.doesNotMatch(weekOverlay, /#00000040|#00000052/);
   assert.doesNotMatch(tableOverlay, /#00000040|#00000052/);
 });

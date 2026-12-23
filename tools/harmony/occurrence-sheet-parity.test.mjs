@@ -45,7 +45,7 @@ test('O2 内容 Column = padding16 + spacedBy(12), 逐项 margin 全部移除, �
   assert.match(occ, /Column\(\{ space: 12 \}\)/);
   assert.match(occ, /\.padding\(16\)/);
   assert.doesNotMatch(occ, /\.padding\(20\)/);
-  assert.match(occ, /Blank\(\)\.height\(16\)/);
+  assert.match(occ, /Row\(\)\.height\(16\)/);
   // 旧逐项 margin (kt 由 spacedBy 提供) 禁止回潮; AlertDialog 标题 bottom16 除外
   assert.doesNotMatch(occ, /\.margin\(\{ top: \d+ \}\)/);
   assert.doesNotMatch(occ, /\.margin\(\{ left: 8 \}\)/);
@@ -142,7 +142,7 @@ test('O9 决策弹窗双分支: classic M3(24/28/84%/headlineSmall底16/max300/S
     assert.match(body, /app\.string\.conflict_detail_go_back/);
     assert.match(body, /dialogShellWidth\(false\)/);
     assert.match(body, /surfaceContainerHigh\)/);
-    assert.match(body, /Blank\(\)\.height\(16\)/);
+    assert.match(body, /Row\(\)\.height\(16\)/);
     // glass 分支 (GlassAlertDialog native)
     assert.match(body, /dialogActionsInConfirmSlot\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/);
     assert.match(body, /dialogShellMaxWidth\(true\)/);
@@ -166,7 +166,8 @@ test('O10 conflictLines 不截断: 无 slice(0,6), ConflictDialog 单 Text join 
 
 test('O11 无效日期键 = occurrence_invalid_date, cmp_date_out_of_semester 清零 (kt:86/:275)', () => {
   const hits = occ.match(/app\.string\.occurrence_invalid_date/g) ?? [];
-  assert.equal(hits.length, 2, 'requestSave + openDatePicker 两处');
+  assert.equal(hits.length, 1, '保存前校验一处; 日历里学期外日期直接不可选');
+  assert.match(occ, /isSelectable: \(y: number, m0: number, d: number\): boolean => this\.dateSelectable\(y, m0, d\)/);
   assert.doesNotMatch(occ, /cmp_date_out_of_semester/);
 });
 

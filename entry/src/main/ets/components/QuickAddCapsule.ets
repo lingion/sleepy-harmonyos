@@ -9,11 +9,11 @@ export const QUICK_ADD_HANDLE_HEIGHT: number = 14;
 
 @Component
 export struct QuickAddCapsule {
-  capsuleWidth: number = 0;
-  capsuleHeight: number = 48;
-  startNode: number = 1;
-  endNode: number = 1;
-  resizable: boolean = true;
+  @Prop capsuleWidth: number = 0;
+  @Prop capsuleHeight: number = 48;
+  @Prop startNode: number = 1;
+  @Prop endNode: number = 1;
+  @Prop resizable: boolean = true;
   onConfirm?: () => void;
   onResizeStart?: (isTop: boolean) => void;
   onResize?: (isTop: boolean, offsetY: number) => void;
@@ -45,10 +45,8 @@ export struct QuickAddCapsule {
       }
     }
     .width(this.capsuleWidth).height(this.capsuleHeight)
-    // kt:92 controlFill(primaryContainer) — Material 分支 = 原色不透明
-    // (E6 半透明是凭空多加, Android 无此形态); 玻璃宿主 → 透明 (GlassControlModifier.kt:294-295)
-    .backgroundColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS
-      ? Color.Transparent : colors(this.isDark).primaryContainer)
+    // 两种外观都用 primaryContainer: 安卓玻璃层自带这个底色, 鸿蒙没有玻璃层, 留透明会看不见胶囊
+    .backgroundColor(colors(this.isDark).primaryContainer)
     .border(this.dockTheme === DOCK_THEME_LIQUID_GLASS
       ? { width: 0 } : { width: 1, color: colors(this.isDark).primary })
     .borderRadius(12)

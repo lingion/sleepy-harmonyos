@@ -102,45 +102,6 @@ function makeCryptoFramework() {
   };
 }
 
-/** @ohos.zlib 的最小镜像: 一次性压缩/解压, 再按 availableOut 分块吐出 */
-function makeZlib() {
-  const ReturnStatus = { OK: 0, STREAM_END: 1 };
-  const drain = (strm, produce) => {
-    if (strm.pending === undefined) {
-      strm.pending = produce(Buffer.from(new Uint8Array(strm.nextIn, 0, strm.availableIn)));
-      strm.cursor = 0;
-    }
-    const count = Math.min(strm.availableOut, strm.pending.length - strm.cursor);
-    new Uint8Array(strm.nextOut).set(strm.pending.subarray(strm.cursor, strm.cursor + count), 0);
-    strm.cursor += count;
-    strm.availableOut -= count;
-    return strm.cursor >= strm.pending.length ? ReturnStatus.STREAM_END : ReturnStatus.OK;
-  };
-  return {
-    ReturnStatus,
-    CompressLevel: { COMPRESS_LEVEL_BEST_COMPRESSION: 9 },
-    CompressMethod: { DEFLATED: 8 },
-    MemLevel: { MEM_LEVEL_DEFAULT: 8 },
-    CompressStrategy: { COMPRESS_STRATEGY_DEFAULT_STRATEGY: 0 },
-    CompressFlushMode: { NO_FLUSH: 0, FINISH: 4 },
-    createZip: async () => ({
-      getZStream: async () => ({}),
-      deflateInit2: async (_strm, _level, _method, windowBits) => {
-        assert.equal(windowBits, -15, 'raw DEFLATE (nowrap) 对齐 Android Deflater(nowrap=true)');
-        return ReturnStatus.OK;
-      },
-      deflate: async (strm) => drain(strm, (input) => nodeZlib.deflateRawSync(input)),
-      deflateEnd: async () => ReturnStatus.OK,
-      inflateInit2: async (_strm, windowBits) => {
-        assert.equal(windowBits, -15);
-        return ReturnStatus.OK;
-      },
-      inflate: async (strm) => drain(strm, (input) => nodeZlib.inflateRawSync(input)),
-      inflateEnd: async () => ReturnStatus.OK
-    })
-  };
-}
-
 function makeUtil() {
   return {
     Base64Helper: class {
@@ -157,23 +118,27 @@ function makeUtil() {
 function loadCodec() {
   const stubs = {
     '@kit.CryptoArchitectureKit': { cryptoFramework: makeCryptoFramework() },
-    '@kit.BasicServicesKit': { zlib: makeZlib() },
     '@kit.ArkTS': { util: makeUtil() },
     '../model/ScheduleData': {},
     './SleepyNativeExporter': { exportRawBody: () => '#sleepy-v1\nstub' }
   };
-  const filename = path.join(ROOT, CODEC);
-  const module = { exports: {} };
-  const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 }
-  }).outputText;
-  const requireStub = (specifier) => {
-    assert.ok(Object.prototype.hasOwnProperty.call(stubs, specifier), `Native dependency without stub: ${specifier}`);
-    return stubs[specifier];
+  const loadModule = (relative) => {
+    const filename = path.join(ROOT, relative);
+    const module = { exports: {} };
+    const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 }
+    }).outputText;
+    const requireStub = (specifier) => {
+      // 压缩走仓内纯 ArkTS 实现, 直接执行真实源码
+      if (specifier === '../utils/MigrationZip') return loadModule('entry/src/main/ets/utils/MigrationZip.ets');
+      assert.ok(Object.prototype.hasOwnProperty.call(stubs, specifier), `Native dependency without stub: ${specifier}`);
+      return stubs[specifier];
+    };
+    vm.runInThisContext(`(function(require,module,exports){${compiled}\n})`, { filename })(
+      requireStub, module, module.exports);
+    return module.exports;
   };
-  vm.runInThisContext(`(function(require,module,exports){${compiled}\n})`, { filename })(
-    requireStub, module, module.exports);
-  return module.exports;
+  return loadModule(CODEC);
 }
 
 // 约 9KB 近随机正文: 压缩后跨多个 4096 输出块, 覆盖分块循环

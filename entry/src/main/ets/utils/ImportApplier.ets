@@ -82,7 +82,7 @@ export async function applyNewTableImport(
   let importedPeriod: PeriodTableEntity | null = null;
   if (bindPeriodTableId !== null) {
     if (source.comboScheduleJson.trim().length > 0) {
-      throw new Error('组合时段不能绑定已有共享作息表，请选择新建作息表');
+      throw new Error(context.resourceManager.getStringByNameSync('import_combo_needs_new_period_table'));
     }
   } else {
     const parsedPt: ParsedPeriodTable | null = source.periodTable;

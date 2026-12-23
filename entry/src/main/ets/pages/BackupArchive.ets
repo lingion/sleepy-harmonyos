@@ -32,6 +32,10 @@ import {
 } from '../utils/MigrationPackage';
 import { utf8Decode } from '../utils/MigrationZip';
 import { PrefsMirror } from '../utils/PrefsMirror';
+import { KEY_CURRENT_TABLE_ID, clearHolidayTransfers, setHolidayTransfers } from '../utils/AppPrefs';
+import { CalendarAlarmScheduler } from '../utils/CalendarAlarmScheduler';
+import { HolidayTransferOps } from '../utils/HolidayTransferOps';
+import { UndoManager } from '../model/UndoManager';
 
 /** 导入模式 — 对齐 Android MigrationExecutor.ImportMode */
 export enum BackupImportMode {
@@ -48,6 +52,8 @@ export class BackupImportReport {
   preferences: number = 0;
 }
 
+/** 每张课表的调休安排键前缀, 与 AppPrefs 的 transferKey 一致 */
+const HOLIDAY_TRANSFER_PREFIX: string = 'holiday_transfer_';
 const DEFAULT_TABLE_COLOR: string = '#FF6750A4';
 const ANDROID_WIDGET_BINDING_PREFIX = 'app_widget_';
 const HARMONY_WIDGET_BINDING_PREFIX = 'widget_table_binding_';
@@ -307,6 +313,28 @@ async function applyPrefFile(context: Context, fileName: string, values: Record<
   return written;
 }
 
+/**
+ * 主偏好里按课表编号存放的内容换成本机新编号。
+ * 安卓覆盖恢复保留原编号, 鸿蒙恢复会重新编号, 原样写入会指向不存在的或别的课表。
+ * 包里没有对应课表的条目不写; keepCurrent 为真时不改本机当前选中的课表。
+ */
+function remapTablePrefs(values: Record<string, PrefScalar>, tableIdMap: Map<number, number>,
+  keepCurrent: boolean): Record<string, PrefScalar> {
+  const out: Record<string, PrefScalar> = {};
+  for (const key of Object.keys(values)) {
+    if (key === KEY_CURRENT_TABLE_ID) {
+      const selected: number | undefined = tableIdMap.get(Number(values[key]));
+      if (!keepCurrent && selected !== undefined) out[key] = selected;
+    } else if (key.startsWith(HOLIDAY_TRANSFER_PREFIX)) {
+      const owner: number | undefined = tableIdMap.get(Number(key.substring(HOLIDAY_TRANSFER_PREFIX.length)));
+      if (owner !== undefined) out[`${HOLIDAY_TRANSFER_PREFIX}${owner}`] = values[key];
+    } else {
+      out[key] = values[key];
+    }
+  }
+  return out;
+}
+
 export class BackupArchive {
   /** 采集完整备份, 返回与 Android 同格式的 ZIP 包字节 */
   static async exportAll(context: Context): Promise<Uint8Array> {
@@ -373,17 +401,98 @@ export class BackupArchive {
     const db: SleepyDatabase = await SleepyDatabase.init(context);
     const repo: ScheduleRepository = new ScheduleRepository(db);
     const report: BackupImportReport = new BackupImportReport();
+    const tableIdMap: Map<number, number> = new Map<number, number>();
+    // 整次恢复是一个撤回动作, 且要么全部写入要么保持原样
+    let keepLocalSelection: boolean = false;
+    const replacedTableIds: number[] = overwrite
+      ? (await repo.getAllTables()).map((t: TimeTableEntity): number => t.id) : [];
+    UndoManager.beginBatch();
+    try {
+      keepLocalSelection = await db.runInTransaction<boolean>(async (): Promise<boolean> => {
+        return await BackupArchive.writeDatabase(context, db, repo, decoded, overwrite, tableIdMap, report);
+      });
+    } finally {
+      UndoManager.endBatch();
+    }
+    if (replacedTableIds.length > 0) {
+      // 数据库已提交, 这时才清旧课表的调休安排; 放在事务里清, 恢复失败时就找不回来了
+      for (const id of replacedTableIds) {
+        clearHolidayTransfers(context, id);
+      }
+      try {
+        await new CalendarAlarmScheduler(context).cancelForTables(replacedTableIds);
+      } catch (e) {
+        console.error('BackupArchive: cancel calendar alarms failed', e);
+      }
+    }
+    const widgetInstance: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_INSTANCE] ?? {};
+    const androidBindings: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_BINDINGS] ?? {};
+    const harmonyMapped: Record<string, PrefScalar> = mapHarmonyWidgetBindings(
+      widgetInstance, tableIdMap);
+    const androidMapped: Record<string, PrefScalar> = mapAndroidWidgetBindings(
+      androidBindings, tableIdMap);
+    const mappedBindings: Record<string, PrefScalar> = {};
+    for (const key of Object.keys(harmonyMapped)) {
+      mappedBindings[key] = harmonyMapped[key];
+    }
+    for (const key of Object.keys(androidMapped)) {
+      mappedBindings[key] = androidMapped[key];
+    }
+    const androidScroll: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_SCROLL] ?? {};
+    const androidCompact: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_COMPACT] ?? {};
+    const scrollMapped: Record<string, PrefScalar> = mapAndroidInstanceFlags(
+      androidScroll, ANDROID_SCROLL_PREFIX, HARMONY_SCROLL_PREFIX);
+    const compactMapped: Record<string, PrefScalar> = mapAndroidInstanceFlags(
+      androidCompact, ANDROID_COMPACT_PREFIX, HARMONY_COMPACT_PREFIX);
+    for (const key of Object.keys(scrollMapped)) {
+      mappedBindings[key] = scrollMapped[key];
+    }
+    for (const key of Object.keys(compactMapped)) {
+      mappedBindings[key] = compactMapped[key];
+    }
+    const nextWidgetInstance: Record<string, PrefScalar> = {};
+    for (const key of Object.keys(widgetInstance)) {
+      nextWidgetInstance[key] = widgetInstance[key];
+    }
+    for (const key of Object.keys(mappedBindings)) {
+      nextWidgetInstance[key] = mappedBindings[key];
+    }
+    const nextPrefFiles: PrefFiles = mergePrefFiles(
+      decoded.prefFiles, PREF_FILE_WIDGET_INSTANCE, nextWidgetInstance);
+
+    // 包内存在的偏好文件才处理; 覆盖模式整文件替换 (设备专用键保留), 合并模式只写同名键
+    for (const fileName of Object.keys(nextPrefFiles)) {
+      if (ANDROID_ONLY_WIDGET_FILES.indexOf(fileName) >= 0) continue;
+      const values: Record<string, PrefScalar> = fileName === PREF_FILE_SLEEPY_PREFS
+        ? remapTablePrefs(nextPrefFiles[fileName], tableIdMap, keepLocalSelection)
+        : nextPrefFiles[fileName];
+      report.preferences += await applyPrefFile(context, fileName, values, overwrite);
+      if (fileName === PREF_FILE_SLEEPY_PREFS) {
+        // 建表通知可能已让进程内缓存记下空的调休安排, 经写入口再写一次并广播
+        for (const key of Object.keys(values)) {
+          if (!key.startsWith(HOLIDAY_TRANSFER_PREFIX)) continue;
+          setHolidayTransfers(context, Number(key.substring(HOLIDAY_TRANSFER_PREFIX.length)),
+            HolidayTransferOps.decodeTransfers(String(values[key])));
+        }
+      }
+    }
+    return report;
+  }
+
+  /** 写入课表、课程、作息表与草稿, 返回是否保留本机的默认与提醒选择 */
+  private static async writeDatabase(context: Context, db: SleepyDatabase, repo: ScheduleRepository,
+    decoded: BackupPackageDecoded, overwrite: boolean, tableIdMap: Map<number, number>,
+    report: BackupImportReport): Promise<boolean> {
     const periodRows: PkgPeriodTable[] = decoded.db.periodTables ?? [];
     const tableRows: PkgTimeTable[] = decoded.db.timeTables ?? [];
     const courseRows: PkgCourse[] = decoded.db.courses ?? [];
     const draftRows: PkgImportDraft[] = decoded.db.importDrafts ?? [];
-
     // 对位 Android applyOverwrite: 先清草稿, 再清课表与作息表 (保持外键顺序)
     if (overwrite) {
       await db.importDraftDao.deleteAll();
       const existingTables: TimeTableEntity[] = await repo.getAllTables();
       for (const t of existingTables) {
-        await repo.deleteTable(t.id);
+        await repo.deleteTable(t.id, false);
       }
       const existingPeriods: PeriodTableEntity[] = await repo.getAllPeriodTables();
       for (const pt of existingPeriods) {
@@ -418,7 +527,6 @@ export class BackupArchive {
       lastCourseWeeks.set(tableKey, Math.max(lastCourseWeeks.get(tableKey) ?? 1, c.endWeek ?? 1));
     }
 
-    const tableIdMap: Map<number, number> = new Map<number, number>();
     for (const r of tableRows) {
       let maxWeek: number = r.maxWeek ?? 20;
       if (maxWeek <= 0) maxWeek = lastCourseWeeks.get(r.id ?? 0) ?? 1;
@@ -486,41 +594,6 @@ export class BackupArchive {
       report.courses = courses.length;
     }
 
-    const widgetInstance: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_INSTANCE] ?? {};
-    const androidBindings: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_BINDINGS] ?? {};
-    const harmonyMapped: Record<string, PrefScalar> = mapHarmonyWidgetBindings(
-      widgetInstance, tableIdMap);
-    const androidMapped: Record<string, PrefScalar> = mapAndroidWidgetBindings(
-      androidBindings, tableIdMap);
-    const mappedBindings: Record<string, PrefScalar> = {};
-    for (const key of Object.keys(harmonyMapped)) {
-      mappedBindings[key] = harmonyMapped[key];
-    }
-    for (const key of Object.keys(androidMapped)) {
-      mappedBindings[key] = androidMapped[key];
-    }
-    const androidScroll: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_SCROLL] ?? {};
-    const androidCompact: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_COMPACT] ?? {};
-    const scrollMapped: Record<string, PrefScalar> = mapAndroidInstanceFlags(
-      androidScroll, ANDROID_SCROLL_PREFIX, HARMONY_SCROLL_PREFIX);
-    const compactMapped: Record<string, PrefScalar> = mapAndroidInstanceFlags(
-      androidCompact, ANDROID_COMPACT_PREFIX, HARMONY_COMPACT_PREFIX);
-    for (const key of Object.keys(scrollMapped)) {
-      mappedBindings[key] = scrollMapped[key];
-    }
-    for (const key of Object.keys(compactMapped)) {
-      mappedBindings[key] = compactMapped[key];
-    }
-    const nextWidgetInstance: Record<string, PrefScalar> = {};
-    for (const key of Object.keys(widgetInstance)) {
-      nextWidgetInstance[key] = widgetInstance[key];
-    }
-    for (const key of Object.keys(mappedBindings)) {
-      nextWidgetInstance[key] = mappedBindings[key];
-    }
-    const nextPrefFiles: PrefFiles = mergePrefFiles(
-      decoded.prefFiles, PREF_FILE_WIDGET_INSTANCE, nextWidgetInstance);
-
     // 草稿主键是业务字符串 ID, 同 ID 视为同一草稿, 两种模式都是 upsert
     for (const d of draftRows) {
       const id: string = d.id ?? '';
@@ -536,11 +609,6 @@ export class BackupArchive {
       report.importDrafts++;
     }
 
-    // 包内存在的偏好文件才处理; 覆盖模式整文件替换 (设备专用键保留), 合并模式只写同名键
-    for (const fileName of Object.keys(nextPrefFiles)) {
-      if (ANDROID_ONLY_WIDGET_FILES.indexOf(fileName) >= 0) continue;
-      report.preferences += await applyPrefFile(context, fileName, nextPrefFiles[fileName], overwrite);
-    }
-    return report;
+    return keepLocalSelection;
   }
 }

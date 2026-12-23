@@ -75,8 +75,10 @@ function assertGlassShell(dlg, label) {
   assert.match(dlg, /lineHeight\(dialogTitleLineHeight\(true\)\)/, label);
   assert.match(dlg, /fontWeight\(dialogTitleWeight\(true\)\)/, label);
   assert.match(dlg, /margin\(\{ bottom: dialogTitleGap\(true\) \}\)/, label);
-  assert.match(dlg, /\.margin\(\{ left: 24, right: 24 \}\)/, label);
-  assert.match(dlg, /hitTestBehavior\(HitTestMode\.Transparent\)/, label);
+  // 两侧留白由外层或面板提供; 点击由面板的空 onClick 接住 (设置域由 settings-audit 锁定),
+  // 其余页面仍保留 Transparent 写法, 两种都接受
+  assert.match(dlg, /\.(margin|padding)\(\{ left: 24, right: 24 \}\)/, label);
+  assert.match(dlg, /HitTestMode\.Transparent|\.onClick\(\(\)(: void)? => \{\s*\}\)/, label);
   // scrim helper (classic 分支返回原值)
   assert.match(dlg, /dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)/, label);
   // glass 分支正文 helper (caller 显式 style 覆盖的正文允许保留 caller 字号)
@@ -93,7 +95,7 @@ function assertConfirmSlotDialog(src, name, classicWidth, extraClassic) {
   const g = glassSlice(dlg);
   assert.match(g, /DialogActionButtons\(\{/, name + ' glass confirm 槽');
   assert.match(g, /\.width\('100%'\)/, name + ' glass actions 满宽');
-  assert.doesNotMatch(g, /Blank\(\)\.height\(12\)/, name + ' glass text 尾无 Spacer12');
+  assert.doesNotMatch(g, /(Blank|Row)\(\)\.height\(12\)/, name + ' glass text 尾无 Spacer12');
   assert.doesNotMatch(g, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 24 \}\)/, name + ' glass actions 无 Material padding');
   const c = classicSlice(dlg);
   assert.match(c, /DialogActionButtons\(\{/, name + ' classic actions 保留');
@@ -254,7 +256,7 @@ test('P4 CustomThemeEditor 2 弹窗 glass confirm 槽 + classic 保留 (picker 8
   });
   assertConfirmSlotDialog(theme, 'DeleteConfirmDialog', '84%', (c, label) => {
     assert.match(c, /\.borderRadius\(28\)/, label);
-    assert.match(c, /Blank\(\)\.height\(12\)/, label + ' classic Spacer12 保留');
+    assert.match(c, /Column\(\)\.height\(12\)/, label + ' classic Spacer12 保留');
     assert.match(c, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 24 \}\)/, label + ' classic actions padding 保留');
   });
   const del = builder(theme, 'DeleteConfirmDialog');
@@ -280,7 +282,7 @@ test('P6 EditTable 2 弹窗 glass confirm 槽 + classic 80%/28/High/shadow16 保
   for (const name of ['RebindConfirmDialog', 'DeleteConfirmDialog']) {
     const dlg = assertConfirmSlotDialog(editTable, name, '80%', (c, label) => {
       assert.match(c, /\.borderRadius\(28\)/, label);
-      assert.match(c, /\.shadow\(\{ radius: 16, color: '#00000020' \}\)/, label + ' classic shadow 保留');
+      assert.match(c, /\.shadow\(\{ radius: 16, color: '#20000000' \}\)/, label + ' classic shadow 保留');
       assert.match(c, /\.padding\(\{ left: 24, right: 24, top: 12, bottom: 24 \}\)/, label + ' classic actions padding 保留');
     });
     assert.match(glassSlice(dlg), /fontSize\(dialogBodyFontSize\(true\)\)/, name);
@@ -298,8 +300,8 @@ test('P7 PeriodEdit 2 弹窗 glass confirm 槽 + classic 84%/extraLarge/High/sha
   for (const name of ['SavePreviewDialog', 'DeleteConfirmDialog']) {
     const dlg = assertConfirmSlotDialog(periodEdit, name, '84%', (c, label) => {
       assert.match(c, /\.borderRadius\(SleepyShapes\.extraLarge\)/, label);
-      assert.match(c, /\.shadow\(\{ radius: 16, color: '#00000020' \}\)/, label);
-      assert.match(c, /Blank\(\)\.height\(12\)/, label + ' classic Spacer12 保留');
+      assert.match(c, /\.shadow\(\{ radius: 16, color: '#20000000' \}\)/, label);
+      assert.match(c, /Row\(\)\.height\(12\)/, label + ' classic Spacer12 保留');
       assert.match(c, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 24 \}\)/, label + ' classic actions padding 保留');
     });
     assert.match(glassSlice(dlg), /fontSize\(dialogBodyFontSize\(true\)\)/, name);
@@ -329,7 +331,7 @@ function assertGlasmioLarge(block, label, tint, contentExpr) {
   assert.match(block, /\.fontSize\(17\)/, label + ' 17sp');
   assert.match(block, /\.lineHeight\(18\)/, label + ' 18lh');
   assert.match(block, /\.fontWeight\(510\)/, label + ' W510');
-  assert.match(block, new RegExp('GLASMIO_ROUNDED_' + (tint === 'check' ? 'CHECK' : 'DELETE') + '_PATH'), label + ' Rounded 图标');
+  assert.match(block, new RegExp('app\\.media\\.ic_' + (tint === 'check' ? 'check' : 'delete') + '_rounded'), label + ' Rounded 图标');
   assert.match(block, /\.width\(20\)\.height\(20\)/, label + ' Icon20');
   assert.match(block, contentExpr, label + ' prominent 容器');
 }

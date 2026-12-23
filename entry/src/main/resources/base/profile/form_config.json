@@ -6,7 +6,7 @@
       "description": "$string:widget_week_grid_label",
       "src": "./ets/widgets/WeekGridWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -29,7 +29,7 @@
       "description": "$string:widget_week_grid_small_label",
       "src": "./ets/widgets/WeekGridWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -52,7 +52,7 @@
       "description": "$string:widget_week_grid_vertical_label",
       "src": "./ets/widgets/WeekGridWideWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -75,7 +75,7 @@
       "description": "$string:widget_week_grid_horizontal_label",
       "src": "./ets/widgets/WeekGridWideHWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -98,7 +98,7 @@
       "description": "$string:widget_today_label",
       "src": "./ets/widgets/TodayWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -121,7 +121,7 @@
       "description": "$string:widget_today_small_label",
       "src": "./ets/widgets/TodayWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -144,7 +144,7 @@
       "description": "$string:widget_week_list_label",
       "src": "./ets/widgets/WeekListWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -167,7 +167,7 @@
       "description": "$string:widget_week_list_small_label",
       "src": "./ets/widgets/WeekListWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -190,7 +190,7 @@
       "description": "$string:widget_week_view_label",
       "src": "./ets/widgets/WeekViewWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -213,7 +213,7 @@
       "description": "$string:widget_week_view_small_label",
       "src": "./ets/widgets/WeekViewWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -236,7 +236,7 @@
       "description": "$string:widget_twoday_label",
       "src": "./ets/widgets/TwoDayWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -259,7 +259,7 @@
       "description": "$string:widget_twoday_small_label",
       "src": "./ets/widgets/TwoDayWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -282,7 +282,7 @@
       "description": "$string:widget_today_wide_label",
       "src": "./ets/widgets/TodayWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -305,7 +305,7 @@
       "description": "$string:widget_twoday_wide_label",
       "src": "./ets/widgets/TwoDayWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true
@@ -328,7 +328,7 @@
       "description": "$string:widget_week_list_wide_label",
       "src": "./ets/widgets/WeekListWidgetForm.ets",
       "uiSyntax": "arkts",
-      "isDynamic": false,
+      "isDynamic": true,
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true

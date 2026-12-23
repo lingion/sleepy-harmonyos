@@ -339,9 +339,9 @@ test('TPU1 弹窗存在 + 壳双分支: glass max320 confirm 槽 / Material 84% 
 test('TPU2 布局: 竖 Column{显示行;36;表盘;24} / 横 Row{显示行;36;自适应表盘}; display 宽高判型', () => {
   assert.match(dialog, /display\.getDefaultDisplaySync\(\)/);
   assert.match(dialog, /this\.horizontal = hDp < wDp;/);
-  assert.match(dialog, /Blank\(\)\.height\(TP_DISPLAY_FACE_SPACER\)/);
-  assert.match(dialog, /Blank\(\)\.height\(TP_FACE_BOTTOM_SPACER\)/);
-  assert.match(dialog, /Blank\(\)\.width\(TP_DISPLAY_FACE_SPACER\)/);
+  assert.match(dialog, /Row\(\)\.height\(TP_DISPLAY_FACE_SPACER\)/);
+  assert.match(dialog, /Row\(\)\.height\(TP_FACE_BOTTOM_SPACER\)/);
+  assert.match(dialog, /Row\(\)\.width\(TP_DISPLAY_FACE_SPACER\)/);
   assert.match(dialog, /tpFaceSizeForHeight\(this\.bodyHeight\)/);
 });
 
@@ -359,9 +359,9 @@ test('TPU3 TimeSelector 96×80 r8 border2 primary; 选中 primaryContainer/onPri
 });
 
 test('TPU4 drawSelector 六步 z 序: destination-out → content → xor → 线2 → 圆心4 → destination-over', () => {
-  const draw = dialog.slice(dialog.indexOf('private draw(): void'), dialog.indexOf('private renderContentBitmap'));
+  const draw = dialog.slice(dialog.indexOf('private draw(): void'), dialog.indexOf('private drawFaceDigits'));
   const iClear = draw.indexOf("'destination-out'");
-  const iContent = draw.indexOf('drawImage(content');
+  const iContent = draw.indexOf('this.drawFaceDigits(ctx, d)');
   const iXor = draw.indexOf("'xor'");
   const iLine = draw.indexOf('ctx.lineTo(ex, ey)');
   const iCenter = draw.indexOf('TP_SELECTOR_CENTER / 2');
@@ -372,8 +372,8 @@ test('TPU4 drawSelector 六步 z 序: destination-out → content → xor → �
   assert.match(draw, /tpSelectorHandleRadius\(d\)/);
   assert.match(draw, /tpSelectorPos\(this\.angle, d, true, st\.hour, this\.selection\)/);
   assert.match(draw, /px - handleR \* Math\.cos\(ang\)/);
-  assert.match(dialog, /new OffscreenCanvas\(/);
-  assert.match(dialog, /transferToImageBitmap\(\)/);
+  // 离屏位图的尺寸与缩放单位在高密度屏上会错位, 数字改为直接画在主画布
+  assert.doesNotMatch(dialog, /OffscreenCanvas\(/);
 });
 
 test('TPU5 手势: tap 吸附+moveSelector 先于 rotateTo(animate=true)+delay100 切分钟; drag rotateTo(false); dragEnd 先切档再 onGestureEnd', () => {

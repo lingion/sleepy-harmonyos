@@ -2,15 +2,17 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { i18n } from '@kit.LocalizationKit';
 import { window } from '@kit.ArkUI';
-import { formBindingData, formProvider, formInfo } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { UndoManager } from '../model/UndoManager';
-import { isDarkMode, getThemeKey, publishViewPrefs, publishCourseColorPrefs, publishAliasPrefs, isHighRefresh, getLanguage, publishNavDockPref, isReminderEnabled, STORAGE_KEY_REMINDER_ENABLED } from '../utils/AppPrefs';
+import { isDarkMode, getThemeKey, publishViewPrefs, publishCourseColorPrefs, publishAliasPrefs, publishHolidayGreyPrefs, isHighRefresh, getLanguage, publishNavDockPref, isReminderEnabled, STORAGE_KEY_REMINDER_ENABLED } from '../utils/AppPrefs';
 import { publishScheduleDisplayPrefs } from '../utils/ScheduleDisplayPrefs';
 import { applyHighRefreshRate } from '../utils/HighRefreshRate';
 import { initThemeStorage } from '../theme/Theme';
+import { startSystemBarSync, stopSystemBarSync } from '../utils/SystemBarSync';
+import { publishDockThemePref } from '../components/DockThemeSelector';
 import { readDeepLink, publishDeepLink } from './CardDeepLink';
+import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { ensureNotificationPermission, reconcileLiveCard as reconcileCourseLiveCard } from '../utils/LiveCard';
 import { publishPeriodHeaderPrefs } from '../utils/PeriodHeaderFormatter';
 import { publishViewportPolicyPrefs } from '../utils/TimetableViewportPolicy';
@@ -19,10 +21,6 @@ import { handleExternalImportWant, openExternalImportPage } from './ExternalImpo
 
 const TAG = 'EntryAbility';
 const DOMAIN = 0x0001;
-
-interface FormInfoInternal extends formInfo.FormInfo {
-  formId?: string;
-}
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
@@ -58,6 +56,12 @@ export default class EntryAbility extends UIAbility {
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `publishViewPrefs failed: ${e}`);
     }
+    // 界面风格 (经典 / 液态玻璃) 冷启动发布, 否则进外观页之前全部页面都按经典渲染。
+    try {
+      publishDockThemePref(this.context);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `publishDockThemePref failed: ${e}`);
+    }
     // 底栏形态偏好冷启动发布 (nav_dock) — 对齐 Android MainActivity navDockFlow 收集下发布,
     // 让 MainPage @StorageProp 首帧拿到正确初值 (悬浮 Dock / 贴底通栏)。
     try {
@@ -79,6 +83,12 @@ export default class EntryAbility extends UIAbility {
       publishAliasPrefs(this.context);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `publishAliasPrefs failed: ${e}`);
+    }
+    // 节假日灰显四项 (放假 / 周末 / 样式 / 忽略调休) 冷启动发布, 否则课表按默认值灰显。
+    try {
+      publishHolidayGreyPrefs(this.context);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `publishHolidayGreyPrefs failed: ${e}`);
     }
     // 课表显示设置 12 项 (缩放/圆角/副信息/行高系/分隔线/长课间/两栏/隐藏无课日)
     // 发布到 AppStorage, 让 CardsGridView / FullWeekView 的 @StorageProp
@@ -192,6 +202,11 @@ export default class EntryAbility extends UIAbility {
         console.error(`Failed to load: ${JSON.stringify(err)}`);
         return;
       }
+      try {
+        startSystemBarSync(windowStage.getMainWindowSync());
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, `startSystemBarSync failed: ${e}`);
+      }
       // 外部导入: 首页挂载后若在途提取有内容则推导入页 (extimport 代理接线说明)
       // 隐私同意前不推 (同意后由 MainPage 补推)
       if (hasPrivacyConsent(this.context)) {
@@ -200,7 +215,9 @@ export default class EntryAbility extends UIAbility {
     });
   }
 
-  onWindowStageDestroy(): void {}
+  onWindowStageDestroy(): void {
+    stopSystemBarSync();
+  }
 
   onForeground(): void {
     hilog.info(DOMAIN, TAG, 'onForeground — triggering widget refresh');
@@ -234,21 +251,12 @@ export default class EntryAbility extends UIAbility {
   }
 
   /**
-   * Trigger update for all active form widgets.
-   * Similar to Android AppWidgetManager.notifyAppWidgetViewDataChanged().
+   * 用当前数据重推全部小组件 — 对应 Android notifyAppWidgetViewDataChanged()。
+   * 必须推完整数据: updateForm 不会触发扩展进程重新取数。
    */
   private async refreshAllWidgets(): Promise<void> {
     try {
-      const forms = await formProvider.getFormsInfo();
-      for (const form of forms) {
-        const fid = (form as FormInfoInternal).formId || '';
-        try {
-          await formProvider.updateForm(fid, formBindingData.createFormBindingData({}));
-        } catch (e) {
-          hilog.warn(DOMAIN, TAG, `Failed to trigger refresh for form ${fid}: ${e}`);
-        }
-      }
-      hilog.info(DOMAIN, TAG, `Triggered refresh for ${forms.length} widgets`);
+      await WidgetUpdater.refreshAll(this.context);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `refreshAllWidgets failed: ${e}`);
     }

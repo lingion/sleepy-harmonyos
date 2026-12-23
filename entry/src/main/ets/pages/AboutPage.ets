@@ -3,30 +3,22 @@
  * 完整翻译 AboutScreen.kt (367L)
  * 保留: App 名 + 版本 + 版本信息卡 + 作者卡 + 源码卡 + 许可卡
  *
- * 「获取更新」区 (Android AboutScreen §362-399):
- *   状态机 Idle → Checking → UpdateAvailable / NoUpdate / Failed → Downloading → Installing
- *
- * 平台差异(必须说清):
- *   Android 的 Downloading/Installing 来自「下载 APK → 拉起系统安装器」。
- *   HarmonyOS 无 APK 分发(经 AppGallery 更新), 鸿蒙端没有真正的下载通道,
- *   所以 Downloading/Installing 由组件保留但按钮流程不走 —
- *   鸿蒙端只做「检查更新」: 通过 GitHub Releases API 查最新版本。
- *     - 有新版本 → 弹 UpdateChangelogDialog(UPDATE_AVAILABLE)
- *     - 已是最新 → toast「当前已是最新版本 vX」(对齐 Android NoUpdate 提示)
- *     - 网络失败 → 弹 UpdateChangelogDialog(FAILED), 失败文案 + 「重试」再查
+ * 「获取更新」区: 鸿蒙版由应用市场分发, 查询与安装都走应用市场的更新接口。
+ *   - 有新版本 → 打开应用市场的更新弹窗
+ *   - 已是最新 → toast「当前已是最新版本 vX」
+ *   - 查询失败 → 弹 UpdateChangelogDialog(FAILED), 失败文案 + 「重试」再查
  */
 import { PRIVACY_POLICY_URL } from '../utils/PrivacyConsent';
 import { router, promptAction, display } from '@kit.ArkUI';
 import { common, Want } from '@kit.AbilityKit';
-import { http } from '@kit.NetworkKit';
 import { pasteboard, deviceInfo, BusinessError } from '@kit.BasicServicesKit';
 import { i18n } from '@kit.LocalizationKit';
 import { AppPrefs, isUpdateCheckEnabled, setUpdateCheckEnabled } from '../utils/AppPrefs';
-import { clearUpdateCache, dismissUpdateNotice, openReleasePage, parseMirrorPage, mirrorPageForceFlag } from '../utils/UpdateNotifier';
-import { getVersionName, getVersionCode, compareVersion } from '../utils/VersionUtils';
+import { clearUpdateCache, dismissUpdateNotice, checkStoreUpdate, showStoreUpdate } from '../utils/UpdateNotifier';
+import { getVersionName, getVersionCode } from '../utils/VersionUtils';
 import { SleepyThemeContext, SleepyTypography, SleepyShapes, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
-import { UpdateChangelogDialog, UpdateDialogPhase, EMBEDDED_CHANGELOG } from '../components/UpdateChangelogDialog';
+import { UpdateChangelogDialog, UpdateDialogPhase } from '../components/UpdateChangelogDialog';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { DebugGate, DebugUnlockResult, UnlockTapCounter } from '../console/DebugGate';
 import { SettingsGroupedList, SettingsGroupedContent } from '../components/SettingsLayout';
@@ -69,29 +61,6 @@ struct AboutInfoCard {
   }
 }
 
-/** GitHub Releases API — 与 Android util/UpdateManager.kt 的 GITHUB_API 同址 */
-const GITHUB_RELEASES_LATEST: string = 'https://api.github.com/repos/lingion/sleepy/releases/latest';
-
-/**
- * 镜像回退 — 与 Android util/UpdateManager.kt 的 MIRROR_RELEASE 同址。
- * GitHub 主站不可用时用镜像页面取版本号 (镜像不暴露 API, 只有 release 页面)。
- */
-const MIRROR_RELEASE_LATEST: string = 'https://gh.qdp.qzz.io/lingion/sleepy/releases/latest';
-
-/**
- * 仓库地址来源: 本文件源码卡已用 github.com/lingion/sleepy, Android UpdateManager 用同一仓库。
- * 上面的两个 URL 都指向 lingion/sleepy。
- */
-
-/** 从镜像 release 页面 HTML 里取 tag — 对齐 Android UpdateManager 的正则取 tag */
-const MIRROR_TAG_RE: RegExp = new RegExp('/lingion/sleepy/releases/tag/(v[0-9A-Za-z.+_-]+)');
-
-/**
- * 强制更新标记 — 对齐 Android util/UpdateInfo.kt 的 FORCE_FLAG。
- * release body 里含此串时, 即使版本号没变也提示有新版。
- */
-const FORCE_UPDATE_FLAG: string = 'SLEEPY_FORCE_UPDATE=true';
-
 /** QQ 群号 — 与 Android strings.xml 的 about_qq_group_number 同源 */
 const QQ_GROUP_NUMBER: string = '1063407652';
 
@@ -109,10 +78,6 @@ struct AboutPage {
 
   /** 更新状态机 — 对齐 Android sealed class UpdateUiState */
   @State updatePhase: UpdateDialogPhase = UpdateDialogPhase.IDLE;
-  /** 新版本号 */
-  @State updateVersion: string = '';
-  /** 更新日志正文 (markdown) */
-  @State updateChangelog: string = EMBEDDED_CHANGELOG;
   /** 检查失败原因 */
   @State updateFailMessage: string = '';
   /** 正在检查更新 */
@@ -123,8 +88,6 @@ struct AboutPage {
   @StorageProp('sleepy_update_notice_visible') updateNoticeVisible: boolean = false;
   /** 提醒的新版本号 — 形如 1.2.3 (不带 v 前缀) */
   @StorageProp('sleepy_update_available_version') updateAvailableVersion: string = '';
-  /** release body 带强制更新标记 (对齐 Android parseReleaseJson 的 force 分支) */
-  private forceUpdate: boolean = false;
   /** 内容区滚动偏移 — 驱动 SleepySubpageScaffold 顶栏滚动变色 (对应 Android nestedScroll 接线) */
   @State scrollY: number = 0;
   /** 内容区 Scroller — 在 onDidScroll 中回填 scrollY, 对齐已迁移子页 (如 TableReminderPage) 的惯例 */
@@ -150,13 +113,13 @@ struct AboutPage {
   }
 
   private openLink(url: string): void {
-    const ctx = getContext(this) as common.UIAbilityContext;
-    const want: Want = {
-      action: 'ohos.want.action.viewData',
-      entities: ['entity.system.default'],
-      uri: url
-    };
-    ctx.startAbility(want);
+    this.tryOpenUri(url).then((opened: boolean): void => {
+      if (!opened) {
+        promptAction.showToast({
+          message: getContext(this).resourceManager.getStringSync($r('app.string.open_link_failed'))
+        });
+      }
+    });
   }
 
   /** 尝试用系统浏览器/对应应用打开 URI, 失败返回 false — 供反馈与 QQ 链路做真实降级 */
@@ -259,9 +222,11 @@ struct AboutPage {
    */
   private async joinQqGroup(): Promise<void> {
     // 1. 复制群号 — 对齐 Android: 无论拉起成败都先复制
+    let copied: boolean = false;
     try {
       const data: pasteboard.PasteData = pasteboard.createPlainTextData(QQ_GROUP_NUMBER);
       await pasteboard.getSystemPasteboard().setData(data);
+      copied = true;
     } catch (e) {
       console.error(`[AboutPage] copy qq group failed: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -275,6 +240,13 @@ struct AboutPage {
       launched = await this.tryOpenUri(`${QQ_WEB_FALLBACK_PREFIX}${QQ_GROUP_NUMBER}`);
     }
     // 3. 结果反馈 — 对齐 Android about_qq_copied / about_qq_no_qq
+    // 两条提示都写着群号已复制, 复制没成功时不能用
+    if (!copied) {
+      promptAction.showToast({
+        message: getContext(this).resourceManager.getStringSync($r('app.string.about_qq_copy_failed').id, QQ_GROUP_NUMBER)
+      });
+      return;
+    }
     promptAction.showToast({
       message: launched
         ? getContext(this).resourceManager.getStringSync($r('app.string.about_qq_copied'))
@@ -284,127 +256,7 @@ struct AboutPage {
 
   // ── 更新检查 ─────────────────────────────────────────────────
 
-  /**
-   * 拉 GitHub Releases API 的最新 release, 解析出版本号与更新日志正文。
-   *
-   * 对齐 Android UpdateManager.fetchUpdateInfo + parseReleaseJson:
-   *   - tag_name 去掉前缀 'v' = 版本号
-   *   - body = 更新日志正文 (为空时回退组件内嵌的 EMBEDDED_CHANGELOG)
-   *   - isUpdateAvailable = 版本号 > 当前版本
-   *
-   * GitHub 主站不通时回退镜像 release 页面取版本号
-   * (对齐 Android UpdateManager 的镜像回退: 镜像不暴露 API, 只有 release 页面)。
-   */
-  private async fetchLatestRelease(): Promise<string> {
-    try {
-      return await this.fetchFromGitHubApi();
-    } catch (apiError) {
-      console.error(`[AboutPage] GitHub Releases API failed: ${apiError}`);
-      return await this.fetchFromMirrorPage();
-    }
-  }
-
-  /** GitHub Releases API — 主通道 */
-  private async fetchFromGitHubApi(): Promise<string> {
-    const request = http.createHttp();
-    try {
-      const response = await request.request(GITHUB_RELEASES_LATEST, {
-        method: http.RequestMethod.GET,
-        header: {
-          'Accept': 'application/vnd.github+json',
-          'User-Agent': 'Sleepy-HarmonyOS'
-        } as Record<string, string>,
-        expectDataType: http.HttpDataType.STRING,
-        connectTimeout: 8000,
-        readTimeout: 8000,
-        usingCache: false
-      });
-      if (response.responseCode !== 200) {
-        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_api_error').id, response.responseCode));
-      }
-      const raw: Object = response.result;
-      if (typeof raw !== 'string') {
-        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_api_not_text')));
-      }
-      const payload = JSON.parse(raw as string) as Record<string, Object>;
-      const tag = this.optString(payload, 'tag_name');
-      const body = this.optString(payload, 'body');
-      const version = tag.startsWith('v') ? tag.substring(1) : tag;
-      if (version.trim() === '') {
-        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_no_version')));
-      }
-      this.updateChangelog = body.trim() === '' ? EMBEDDED_CHANGELOG : body;
-      // 强制更新标记 (对齐 Android parseReleaseJson 的 force 分支)
-      this.forceUpdate = body.indexOf(FORCE_UPDATE_FLAG) >= 0;
-      return version;
-    } finally {
-      request.destroy();
-    }
-  }
-
-  /**
-   * 镜像回退 — 从镜像 release 页面 HTML 取 tag 名。
-   * 镜像页面不暴露 release body → 更新日志正文用组件内嵌的 EMBEDDED_CHANGELOG。
-   */
-  private async fetchFromMirrorPage(): Promise<string> {
-    const request = http.createHttp();
-    try {
-      const response = await request.request(MIRROR_RELEASE_LATEST, {
-        method: http.RequestMethod.GET,
-        header: {
-          'User-Agent': 'Sleepy-HarmonyOS'
-        } as Record<string, string>,
-        expectDataType: http.HttpDataType.STRING,
-        connectTimeout: 8000,
-        readTimeout: 8000,
-        usingCache: false
-      });
-      if (response.responseCode !== 200) {
-        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_mirror_error').id, response.responseCode));
-      }
-      const raw: Object = response.result;
-      if (typeof raw !== 'string') {
-        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_mirror_not_text')));
-      }
-      const matched = MIRROR_TAG_RE.exec(raw as string);
-      if (matched === null) {
-        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_update_no_version')));
-      }
-      const tag = matched[1];
-      const version = tag.startsWith('v') ? tag.substring(1) : tag;
-      // 对齐 Android UpdateManager.fetchUpdateInfo 镜像分支 (UpdateManager.kt:67):
-      // changelog 从页面 markdown-body 块提取 (parseMirrorPage, 含 v1.1.0 li 内 <p> 解包);
-      // 提取不到 (页面结构变化) 回退内嵌日志。release body 渲染进页面 HTML,
-      // 含 FORCE_FLAG 即强制更新 (与 UpdateNotifier.fetchTagAndForceFromPage 同口径)。
-      const md = parseMirrorPage(raw as string, tag);
-      this.updateChangelog = md === '' ? EMBEDDED_CHANGELOG : md;
-      this.forceUpdate = mirrorPageForceFlag(raw as string);
-      return version;
-    } finally {
-      request.destroy();
-    }
-  }
-
-  /** org.json 的 optString 语义: 取不到 → 空串 */
-  private optString(payload: Record<string, Object>, key: string): string {
-    const value: Object = payload[key];
-    if (value === undefined || value === null) {
-      return '';
-    }
-    if (typeof value === 'string') {
-      return value as string;
-    }
-    return '';
-  }
-
-  /**
-   * 「获取更新」按钮 — 对齐 Android AboutScreen.checkUpdate。
-   *
-   * 状态机: Checking → UpdateAvailable / NoUpdate / Failed
-   *   - UpdateAvailable → 弹 UpdateChangelogDialog
-   *   - NoUpdate       → toast「当前已是最新版本 vX」(Android 用 Snackbar)
-   *   - Failed         → toast 失败原因
-   */
+  /** 「获取更新」按钮: 有新版打开应用市场更新弹窗, 已是最新给提示, 查询失败弹窗可重试 */
   private async checkUpdate(): Promise<void> {
     if (this.updateChecking) {
       return;
@@ -412,29 +264,16 @@ struct AboutPage {
     this.updateChecking = true;
     this.updatePhase = UpdateDialogPhase.CHECKING;
     try {
-      const version = await this.fetchLatestRelease();
-      const current = getVersionName();
-      if (this.forceUpdate || compareVersion(version, current) > 0) {
-        this.updateVersion = version;
-        this.updatePhase = UpdateDialogPhase.UPDATE_AVAILABLE;
+      const version = await checkStoreUpdate(getContext(this));
+      this.updatePhase = UpdateDialogPhase.IDLE;
+      if (version.length > 0) {
+        await showStoreUpdate(getContext(this));
       } else {
-        this.updateVersion = version;
-        this.updatePhase = UpdateDialogPhase.NO_UPDATE;
-        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.about_update_latest').id, version) });
-        this.updatePhase = UpdateDialogPhase.IDLE;
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.about_update_latest').id, getVersionName()) });
       }
     } catch (e) {
-      // Android AboutScreen.kt:224 / :244: e.message ?: error_unknown
-      const raw: string = e instanceof Error ? e.message : '';
-      const message: string = raw.length > 0 ? raw
-        : getContext(this).resourceManager.getStringSync($r('app.string.error_unknown'));
-      console.error(`[AboutPage] checkUpdate failed: ${message}`);
-      this.updateFailMessage = message;
-      // 对齐 Android AboutScreen.checkUpdate 的失败分支:
-      // uiState = UpdateUiState.Failed(msg, isCheckFailure = true)
-      // → version/changelog/url 全空 → 弹窗只渲染失败文案 + 「取消」/「重试」
-      this.updateVersion = '';
-      this.updateChangelog = '';
+      console.error(`[AboutPage] checkUpdate failed: ${JSON.stringify(e)}`);
+      this.updateFailMessage = getContext(this).resourceManager.getStringSync($r('app.string.about_update_store_failed'));
       this.updatePhase = UpdateDialogPhase.FAILED;
     } finally {
       this.updateChecking = false;
@@ -489,6 +328,25 @@ struct AboutPage {
     this.debugActive = DebugGate.isReleaseUnlocked;
   }
 
+  /** 系统返回键: 先关最上层的解锁弹窗, 再关更新弹窗; 下载中与点遮罩一致, 不关闭也不退页 */
+  onBackPress(): boolean {
+    if (this.showDebugUnlock) {
+      this.dismissDebugUnlock();
+      return true;
+    }
+    if (this.updatePhase === UpdateDialogPhase.DOWNLOADING) {
+      return true;
+    }
+    // 只有这三个状态画出弹窗; 检查中与已是最新没有弹窗, 照常退页
+    if (this.updatePhase === UpdateDialogPhase.UPDATE_AVAILABLE ||
+      this.updatePhase === UpdateDialogPhase.INSTALLING ||
+      this.updatePhase === UpdateDialogPhase.FAILED) {
+      this.updatePhase = UpdateDialogPhase.IDLE;
+      return true;
+    }
+    return false;
+  }
+
   build() {
     Stack() {
       Column() {
@@ -504,8 +362,8 @@ struct AboutPage {
 
       UpdateChangelogDialog({
         phase: this.updatePhase,
-        version: this.updateVersion,
-        changelog: this.updateChangelog,
+        version: '',
+        changelog: '',
         downloadUrl: '',
         progress: -1,
         failMessage: this.updateFailMessage,
@@ -558,7 +416,7 @@ struct AboutPage {
     Scroll(this.scroller) {
       Column({ space: 12 }) {
           // ── 页内更新横幅 (Android AboutScreen.kt:256-268 UpdateBanner): 仅提醒可见时渲染,
-          //    点击跳 GitHub Releases tag 页 (openReleasePage), 叉号按版本关闭提醒 ──
+          //    点击打开应用市场更新弹窗, 叉号按版本关闭提醒 ──
           if (this.updateNoticeVisible && this.updateAvailableVersion.length > 0) {
             Row() {
               Row() {
@@ -575,7 +433,7 @@ struct AboutPage {
               .layoutWeight(1)
               .alignItems(VerticalAlign.Center)
               .onClick(() => {
-                openReleasePage(getContext(this), this.updateAvailableVersion);
+                showStoreUpdate(getContext(this));
               });
               Image($r('app.media.ic_close'))
                 .width(20).height(20).fillColor(colors(this.isDark).primary)
@@ -615,7 +473,7 @@ struct AboutPage {
               Column() {
                 Text(getContext(this).resourceManager.getStringSync($r('app.string.about_version_detail').id, getVersionName(), getVersionCode()))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
-              }.margin({ left: 12 });
+              }.margin({ left: 12 }).alignItems(HorizontalAlign.Start);
             }
             .width('100%')
             .alignItems(VerticalAlign.Center)
@@ -897,6 +755,7 @@ struct AboutPage {
           .alignItems(VerticalAlign.Center);
         }
         .width('86%')
+        .alignItems(HorizontalAlign.Start)
         .padding(24)
         .borderRadius(28)
         .backgroundColor(colors(this.isDark).surfaceContainer);

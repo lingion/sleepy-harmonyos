@@ -119,6 +119,8 @@ interface ScheduleToggleRowParams {
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
   showTopSeparator?: boolean;
+  /** 外层分组是否已经内缩, 缺省为是 */
+  hasLeadingInset?: boolean;
 }
 
 /** 单选行参数 — ArkTS 显式 interface */
@@ -128,9 +130,20 @@ interface OptionRowParams {
   selected: boolean;
   onClick: () => void;
   showTopSeparator?: boolean;
+  hasLeadingInset?: boolean;
 }
 
 /** 开关行参数 — ArkTS 要求对象字面量对应显式 interface (arkts-no-untyped-obj-literals) */
+interface DisplaySliderParams {
+  label: ResourceStr;
+  value: number;
+  min: number;
+  max: number;
+  onMove: (v: number) => void;
+  onCommit: (v: number) => void;
+  initial: number;
+}
+
 interface RowSwitchParams {
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
@@ -164,6 +177,7 @@ struct DisplayGroupShell {
         this.content()
       }
       .width('100%')
+      .alignItems(HorizontalAlign.Start)
       .padding(16)
       .borderRadius(SleepyShapes.large)
       .backgroundColor(colors(this.isDark).surfaceContainer)
@@ -387,34 +401,35 @@ struct ScheduleDisplayPage {
   // ── 课表显示设置 12 项 setter — 写偏好即广播, 课表渲染层 @StorageProp 即刻重渲染 ──
   // 频率语义对齐 Android: 滑杆拖动只动本地回显, 松手才落库 (幽灵基线语义)。
   private commitGridScale(v: number): void {
-    // Android ScheduleDisplayScreen.kt:73-77 非玻璃路径: (it*20).toInt()/20f 截断量化
-    const c: number = Math.max(SCALE_MIN, Math.min(SCALE_MAX, Math.trunc(v * 20) / 20));
+    // 滑杆步进就是 0.05, 这里只消掉浮点误差。安卓在单精度下截断, 1.15 乘 20 恰好得 23;
+    // 这里是双精度, 截断会得 22 而把 115% 存成 110%, 所以取最近档位。
+    const c: number = Math.max(SCALE_MIN, Math.min(SCALE_MAX, Math.round(v * 20) / 20));
     this.gridScale = c;
     setGridScale(getContext(this), c);
   }
 
   private moveGridScale(v: number): void {
-    this.gridScale = Math.trunc(v * 20) / 20;
+    this.gridScale = Math.round(v * 20) / 20;
   }
 
   private commitWeekScale(v: number): void {
-    const c: number = Math.max(SCALE_MIN, Math.min(SCALE_MAX, Math.trunc(v * 20) / 20));
+    const c: number = Math.max(SCALE_MIN, Math.min(SCALE_MAX, Math.round(v * 20) / 20));
     this.weekScale = c;
     setWeekScale(getContext(this), c);
   }
 
   private moveWeekScale(v: number): void {
-    this.weekScale = Math.trunc(v * 20) / 20;
+    this.weekScale = Math.round(v * 20) / 20;
   }
 
   private commitCornerRatio(v: number): void {
-    const c: number = Math.max(CORNER_RATIO_MIN, Math.min(CORNER_RATIO_MAX, Math.trunc(v * 20) / 20));
+    const c: number = Math.max(CORNER_RATIO_MIN, Math.min(CORNER_RATIO_MAX, Math.round(v * 20) / 20));
     this.gridCornerRatio = c;
     setGridCornerRatio(getContext(this), c);
   }
 
   private moveCornerRatio(v: number): void {
-    this.gridCornerRatio = Math.trunc(v * 20) / 20;
+    this.gridCornerRatio = Math.round(v * 20) / 20;
   }
 
   private setGridSubInfo(value: string): void {
@@ -574,7 +589,11 @@ struct ScheduleDisplayPage {
       next.delete(day);
     }
     if (next.size === 0) {
-      // 至少保留一天, 否则课表会空掉
+      // 至少保留一天, 否则课表会空掉。系统开关点下去后自身已经变成关, 绑定值不变就不会弹回,
+      // 所以先让状态跟到空集, 下一拍再放回原值。
+      const previous: Set<number> = this.visibleDays;
+      this.visibleDays = next;
+      setTimeout((): void => { this.visibleDays = previous; }, 0);
       return;
     }
     this.visibleDays = next;
@@ -781,9 +800,9 @@ struct ScheduleDisplayPage {
           .fontColor(colors(this.isDark).onSurfaceVariant);
       }
       ForEach([1, 2, 3, 4, 5, 6, 7], (day: number) => {
-        this.ToggleRow({ label: this.localDayName(day), subtitle: '', checked: this.visibleDays.has(day), onCheckedChange: (on: boolean): void => { this.toggleDay(day, on); }, showTopSeparator: day > 1 });
+        this.ToggleRow({ label: this.localDayName(day), subtitle: '', checked: this.visibleDays.has(day), onCheckedChange: (on: boolean): void => { this.toggleDay(day, on); }, hasLeadingInset: false, showTopSeparator: day > 1 });
       }, (day: number) => `day-${day}`);
-    }.width('100%');
+    }.width('100%').alignItems(HorizontalAlign.Start);
   }
 
   @Builder WeekContent() {
@@ -792,9 +811,9 @@ struct ScheduleDisplayPage {
     //   SettingToggleRow(two_column, showTopSeparator=false) / DisplayModeOption×2 / hide_empty / alias }
     DisplayGroupShell({ richContent: true }) {
       Column({ space: 8 }) {
-            this.SliderRow($r('app.string.settings_pill_week_scale'), this.weekScale, SCALE_MIN, SCALE_MAX,
-              (v: number) => { this.moveWeekScale(v); },
-              (v: number) => { this.commitWeekScale(v); }, this.weekScaleBaseline);
+            this.SliderRow({ label: $r('app.string.settings_pill_week_scale'), value: this.weekScale, min: SCALE_MIN, max: SCALE_MAX,
+              onMove: (v: number) => { this.moveWeekScale(v); },
+              onCommit: (v: number) => { this.commitWeekScale(v); }, initial: this.weekScaleBaseline });
       }.width('100%');
       this.ToggleRow({ label: $r('app.string.settings_week_two_column'), subtitle: '', checked: this.weekTwoColumn, onCheckedChange: (v: boolean) => {
                 this.setWeekTwoColumn(v);
@@ -823,12 +842,12 @@ struct ScheduleDisplayPage {
     DisplayGroupShell({ richContent: true }) {
       Column({ space: 8 }) {
           // 网格缩放 — issue#8 滑杆
-            this.SliderRow($r('app.string.settings_pill_scale'), this.gridScale, SCALE_MIN, SCALE_MAX,
-              (v: number) => { this.moveGridScale(v); },
-              (v: number) => { this.commitGridScale(v); }, this.gridScaleBaseline);
-            this.SliderRow($r('app.string.settings_pill_corner'), this.gridCornerRatio, CORNER_RATIO_MIN, CORNER_RATIO_MAX,
-              (v: number) => { this.moveCornerRatio(v); },
-              (v: number) => { this.commitCornerRatio(v); }, this.cornerBaseline);
+            this.SliderRow({ label: $r('app.string.settings_pill_scale'), value: this.gridScale, min: SCALE_MIN, max: SCALE_MAX,
+              onMove: (v: number) => { this.moveGridScale(v); },
+              onCommit: (v: number) => { this.commitGridScale(v); }, initial: this.gridScaleBaseline });
+            this.SliderRow({ label: $r('app.string.settings_pill_corner'), value: this.gridCornerRatio, min: CORNER_RATIO_MIN, max: CORNER_RATIO_MAX,
+              onMove: (v: number) => { this.moveCornerRatio(v); },
+              onCommit: (v: number) => { this.commitCornerRatio(v); }, initial: this.cornerBaseline });
       }.width('100%');
 
           // 网格卡片副信息 — 三档分段 (对齐 Android SegmentedSwitcher room/teacher/none)
@@ -924,20 +943,17 @@ struct ScheduleDisplayPage {
               onSelect: (index: number) => { this.setConflictStyleByIndex(index); }
             });
             if (this.conflictStyle === CONFLICT_STYLE_STACK) {
-              this.DpSliderRow($r('app.string.settings_conflict_stack_inset'), this.conflictStackInset,
-                CONFLICT_INSET_MIN, CONFLICT_INSET_MAX,
-                (v: number) => { this.moveConflictStackInset(v); },
-                (v: number) => { this.commitConflictStackInset(v); }, this.conflictStackBaseline);
+              this.DpSliderRow({ label: $r('app.string.settings_conflict_stack_inset'), value: this.conflictStackInset, min: CONFLICT_INSET_MIN, max: CONFLICT_INSET_MAX,
+              onMove: (v: number) => { this.moveConflictStackInset(v); },
+              onCommit: (v: number) => { this.commitConflictStackInset(v); }, initial: this.conflictStackBaseline });
             } else if (this.conflictStyle === CONFLICT_STYLE_FOLD) {
-              this.DpSliderRow($r('app.string.settings_conflict_fold_size'), this.conflictFoldSize,
-                CONFLICT_FOLD_SIZE_MIN, CONFLICT_FOLD_SIZE_MAX,
-                (v: number) => { this.moveConflictFoldSize(v); },
-                (v: number) => { this.commitConflictFoldSize(v); }, this.conflictFoldBaseline);
+              this.DpSliderRow({ label: $r('app.string.settings_conflict_fold_size'), value: this.conflictFoldSize, min: CONFLICT_FOLD_SIZE_MIN, max: CONFLICT_FOLD_SIZE_MAX,
+              onMove: (v: number) => { this.moveConflictFoldSize(v); },
+              onCommit: (v: number) => { this.commitConflictFoldSize(v); }, initial: this.conflictFoldBaseline });
             } else {
-              this.DpSliderRow($r('app.string.settings_conflict_rail_inset'), this.conflictRailInset,
-                CONFLICT_INSET_MIN, CONFLICT_INSET_MAX,
-                (v: number) => { this.moveConflictRailInset(v); },
-                (v: number) => { this.commitConflictRailInset(v); }, this.conflictRailBaseline);
+              this.DpSliderRow({ label: $r('app.string.settings_conflict_rail_inset'), value: this.conflictRailInset, min: CONFLICT_INSET_MIN, max: CONFLICT_INSET_MAX,
+              onMove: (v: number) => { this.moveConflictRailInset(v); },
+              onCommit: (v: number) => { this.commitConflictRailInset(v); }, initial: this.conflictRailBaseline });
             }
           }.width('100%');
     }
@@ -999,6 +1015,7 @@ struct ScheduleDisplayPage {
       subtitle: $$.subtitle,
       selected: $$.selected,
       onSelect: $$.onClick,
+      hasLeadingInset: $$.hasLeadingInset ?? true,
       showTopSeparator: $$.showTopSeparator ?? true
     });
   }
@@ -1018,7 +1035,8 @@ struct ScheduleDisplayPage {
         onActivated: (): void => { $$.onCheckedChange(!$$.checked); },
         showTopSeparator: $$.showTopSeparator ?? true,
         interactionRole: AccessibilityRoleType.SWITCH,
-        toggleableState: $$.checked ? 2 : 1
+        toggleableState: $$.checked ? 2 : 1,
+        hasLeadingInset: $$.hasLeadingInset ?? true
       });
     } else {
       SettingToggleRow({
@@ -1042,30 +1060,29 @@ struct ScheduleDisplayPage {
    * 显示滑杆 (缩放/圆角/行高系共用) — 对齐 Android DisplaySlider:
    * 拖动只动本地回显 (onMove), 松手/点轨才落库 (onCommit)。
    */
-  @Builder SliderRow(label: ResourceStr, value: number, min: number, max: number,
-    onMove: (v: number) => void, onCommit: (v: number) => void, initial: number) {
+  @Builder SliderRow($$: DisplaySliderParams) {
     Column() {
       Row() {
-        Text(label).fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
-        Text(`${Math.trunc(value * 100)}%`)
+        Text($$.label).fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
+        Text(`${Math.round($$.value * 100)}%`)
           .fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSurfaceVariant);
       }.width('100%');
       Stack({ alignContent: Alignment.Start }) {
-      Slider({ value: value, min: min, max: max, step: 0.05, style: SliderStyle.OutSet })
+      Slider({ value: $$.value, min: $$.min, max: $$.max, step: 0.05, style: SliderStyle.OutSet })
         .width('100%').height(40)
         .selectedColor(colors(this.isDark).primary)
         .blockColor(colors(this.isDark).primary)
         .trackColor(colors(this.isDark).surfaceContainerHighest)
         .onChange((v: number, mode: SliderChangeMode) => {
           if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-            onCommit(v);
+            $$.onCommit(v);
           } else {
-            onMove(v);
+            $$.onMove(v);
           }
         });
-        if (Math.abs(value - initial) > 0.025) {
+        if (Math.abs($$.value - $$.initial) > 0.025) {
           Row().width(2).height(16).backgroundColor(colors(this.isDark).primary)
-            .position({ x: 12 + Math.max(0, this.sliderWidth - 24) * (initial - min) / (max - min), y: 12 })
+            .position({ x: 12 + Math.max(0, this.sliderWidth - 24) * ($$.initial - $$.min) / ($$.max - $$.min), y: 12 })
             .hitTestBehavior(HitTestMode.None).accessibilityLevel('no');
         }
       }.width('100%').height(40)
@@ -1077,30 +1094,29 @@ struct ScheduleDisplayPage {
    * dp 值滑杆 (冲突课程参数) — 对齐 Android DisplaySlider 的 dp 口径:
    * 值文本 "${v}dp", 取整步进 1 (Android onValueChange 里 roundToInt)。
    */
-  @Builder DpSliderRow(label: ResourceStr, value: number, min: number, max: number,
-    onMove: (v: number) => void, onCommit: (v: number) => void, initial: number) {
+  @Builder DpSliderRow($$: DisplaySliderParams) {
     Column() {
       Row() {
-        Text(label).fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
-        Text(`${Math.trunc(value)}dp`)
+        Text($$.label).fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
+        Text(`${Math.round($$.value)}dp`)
           .fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSurfaceVariant);
       }.width('100%');
       Stack({ alignContent: Alignment.Start }) {
-      Slider({ value: value, min: min, max: max, step: 1, style: SliderStyle.OutSet })
+      Slider({ value: $$.value, min: $$.min, max: $$.max, step: 1, style: SliderStyle.OutSet })
         .width('100%').height(40)
         .selectedColor(colors(this.isDark).primary)
         .blockColor(colors(this.isDark).primary)
         .trackColor(colors(this.isDark).surfaceContainerHighest)
         .onChange((v: number, mode: SliderChangeMode) => {
           if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-            onCommit(Math.round(v));
+            $$.onCommit(Math.round(v));
           } else {
-            onMove(Math.round(v));
+            $$.onMove(Math.round(v));
           }
         });
-        if (Math.abs(value - initial) > 0.5) {
+        if (Math.abs($$.value - $$.initial) > 0.5) {
           Row().width(2).height(16).backgroundColor(colors(this.isDark).primary)
-            .position({ x: 12 + Math.max(0, this.sliderWidth - 24) * (initial - min) / (max - min), y: 12 })
+            .position({ x: 12 + Math.max(0, this.sliderWidth - 24) * ($$.initial - $$.min) / ($$.max - $$.min), y: 12 })
             .hitTestBehavior(HitTestMode.None).accessibilityLevel('no');
         }
       }.width('100%').height(40)
