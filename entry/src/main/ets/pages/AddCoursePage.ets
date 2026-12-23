@@ -6,7 +6,7 @@
  *   MultiDayPicker / NumberField / TimeField / AutoColorDot / CustomColorDot /
  *   ColorPickerDialog / SVPanel / HueSlider
  */
-import { router } from '@kit.ArkUI';
+import { router, LengthMetrics } from '@kit.ArkUI';
 import { CourseEntity, TimeTableEntity, encodeSelectedWeeks } from '../model/ScheduleData';
 import { PeriodTableEntity, hydrateTable } from '../model/PeriodTableData';
 import { hasCustomColorHex, COURSE_COLOR_MODE_GROUP, COURSE_COLOR_MODE_AUTO,
@@ -2030,7 +2030,7 @@ struct AddCoursePage {
         .lineHeight(SleepyTypography.bodySmall.lineHeight)
         .fontColor(colors(this.isDark).error)
         .width('100%');
-      Row({ space: 8 }) {
+      Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {
         Button($r('app.string.course_name_rename'))
           .height(48)
           .fontSize(SleepyTypography.labelLarge.fontSize)
@@ -2667,7 +2667,6 @@ struct AddCoursePage {
       .padding({ right: 12 })
       .alignItems(HorizontalAlign.Start);
 
-      Blank();
       Toggle({ type: ToggleType.Switch, isOn: $$.checked })
         .onChange((on: boolean): void => { $$.onChange(on); });
     }
@@ -3434,7 +3433,12 @@ struct AddCoursePage {
         .fontColor(colors(this.isDark).onSurfaceVariant)
         .width('100%');
 
-      Row() {
+      Flex({
+        wrap: FlexWrap.Wrap,
+        justifyContent: FlexAlign.SpaceBetween,
+        alignItems: ItemAlign.Center,
+        space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
+      }) {
         Row() {
           this.GroupColorSwatch({ hex: this.groupSourceHex() });
           Text(hasCustomColorHex(this.groupSourceHex())
@@ -3445,10 +3449,7 @@ struct AddCoursePage {
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .margin({ left: 8 });
         }
-        .alignItems(VerticalAlign.Center)
-        .padding({ right: 8 });
-
-        Blank().layoutWeight(1);
+        .alignItems(VerticalAlign.Center);
 
         Row({ space: 8 }) {
         if (hasCustomColorHex(this.groupSourceHex())) {
@@ -3487,8 +3488,7 @@ struct AddCoursePage {
         }
         .alignItems(VerticalAlign.Center);
       }
-      .width('100%')
-      .alignItems(VerticalAlign.Center);
+      .width('100%');
     }
     .width('100%');
   }

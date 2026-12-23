@@ -191,7 +191,7 @@ test('AC8 组色节 = labelLarge 标题独立行 + SpaceBetween 色样行/按钮
   assert.match(sec, /SleepyTypography\.labelMedium\.fontSize/);
   assert.match(sec, /constraintSize\(\{ minHeight: 40 \}\)/);
   assert.match(sec, /\.borderRadius\(SleepyShapes\.medium\)/);
-  assert.match(sec, /Blank\(\)\.layoutWeight\(1\)/);
+  assert.match(sec, /wrap: FlexWrap\.Wrap,\s*justifyContent: FlexAlign\.SpaceBetween/);
   assert.doesNotMatch(sec, /\.height\(32\)/);
 });
 
@@ -230,7 +230,7 @@ test('AC11 同名提示 = Column space8 + bodySmall error + FlowRow space8 Fille
   assert.ok(prompt.length > 0);
   assert.match(prompt, /Column\(\{ space: 8 \}\)/);
   assert.match(prompt, /SleepyTypography\.bodySmall\.fontSize/);
-  assert.match(prompt, /Row\(\{ space: 8 \}\)/);
+  assert.match(prompt, /Flex\(\{ wrap: FlexWrap\.Wrap, space: \{ main: LengthMetrics\.vp\(8\), cross: LengthMetrics\.vp\(8\) \} \}\)/);
   assert.match(prompt, /\.height\(48\)/);
   assert.match(prompt, /\.borderRadius\(SleepyShapes\.large\)/);
   assert.doesNotMatch(prompt, /\.margin\(\{ top: 8 \}\)/);
@@ -301,7 +301,9 @@ test('AC15 SwitchRow = SpaceBetween 垂直居中 + 文本列 weight1 end12 space
   assert.match(sr, /SleepyTypography\.bodyMedium\.fontSize/);
   assert.match(sr, /SleepyTypography\.labelSmall\.fontSize/);
   assert.match(sr, /\.padding\(\{ right: 12 \}\)/);
-  assert.match(sr, /Blank\(\)/);
+  // 文本列占满剩余宽度即可把开关推到右边, 再放弹性空白会和它平分宽度, 长文案被压成半宽
+  assert.match(sr, /\.layoutWeight\(1\)/);
+  assert.doesNotMatch(sr, /Blank\(\)/);
   assert.match(sr, /\.alignItems\(VerticalAlign\.Center\)/);
   assert.doesNotMatch(sr, /\.margin\(/);
   assert.doesNotMatch(sr, /\.fontSize\(14\)/);
