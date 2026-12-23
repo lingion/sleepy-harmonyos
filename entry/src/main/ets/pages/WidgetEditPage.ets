@@ -340,8 +340,12 @@ struct WidgetEditPage {
   }
 
   onBackPress(): boolean {
+    if (this.showColorPicker) {
+      this.showColorPicker = false;
+      return true;
+    }
     if (!this.showConfirmDialog) { return false; }
-    this.showConfirmDialog = false;
+    this.cancelScroll();
     return true;
   }
 
@@ -421,13 +425,22 @@ struct WidgetEditPage {
 
   // ═══ 外观三 setter — Android WidgetEditViewModel v110 增量 (wseg13 +105-146) 1:1 ═══
 
+  /** 刷新桌面卡片 — 失败只记日志; 页内预览不等它, 桌面刷新出错时预览仍要跟上 */
+  private async refreshPlacedWidgets(): Promise<void> {
+    try {
+      await WidgetUpdater.refreshAll();
+    } catch (e) {
+      console.error('WidgetEditPage: refreshAll failed', e instanceof Error ? e.message : String(e));
+    }
+  }
+
   /** setAppearance: Store.write → state → WidgetUpdater.notifyDataChanged */
   private async setAppearance(next: TodayWidgetAppearance): Promise<void> {
     TodayWidgetAppearanceStore.write(getContext(this), this.formId, next);
     this.appearance = next;
-    await WidgetUpdater.refreshAll();
     this.refreshAppearancePreview();
     this.refreshWidePreview();
+    await this.refreshPlacedWidgets();
   }
 
   /** addCustomBackgroundColor: normalizeHex 非法即 return; 选中该色且 opacity==0 时置 85 */
@@ -443,9 +456,9 @@ struct WidgetEditPage {
     this.appearance = next;
     this.customBackgroundColors = updated;
     this.opacitySlider = next.opacity;
-    await WidgetUpdater.refreshAll();
     this.refreshAppearancePreview();
     this.refreshWidePreview();
+    await this.refreshPlacedWidgets();
   }
 
   /** removeCustomBackgroundColor: 当前底色等于被删色 (忽略大小写) 时回落 null 并落库 */
@@ -463,9 +476,9 @@ struct WidgetEditPage {
     }
     this.appearance = next;
     this.customBackgroundColors = updated;
-    await WidgetUpdater.refreshAll();
     this.refreshAppearancePreview();
     this.refreshWidePreview();
+    await this.refreshPlacedWidgets();
   }
 
   /** 透明度滑条 — Android GlassSlider onValueChange: roundToInt + coerceIn(0,100), 变化才落库 */
@@ -569,37 +582,43 @@ struct WidgetEditPage {
   private async chooseBinding(tableId: number | null): Promise<void> {
     setWidgetTableBinding(getContext(this), this.formId, tableId);
     this.boundTableId = tableId;
-    await WidgetUpdater.refreshAll();
     this.refreshWidePreview();
     this.refreshAppearancePreview();
+    await this.refreshPlacedWidgets();
   }
 
   private async setAlias(value: boolean): Promise<void> {
     this.useAlias = value;
     AppPrefs.setWidgetUseAlias(value);
-    await WidgetUpdater.refreshAll();
     this.refreshWidePreview();
     this.refreshAppearancePreview();
+    await this.refreshPlacedWidgets();
   }
 
   private async setScroll(value: boolean): Promise<void> {
     this.scrollEnabled = value;
     setWidgetScrollEnabledFor(getContext(this), this.formId, value);
-    await WidgetUpdater.refreshAll();
     this.refreshAppearancePreview();
+    await this.refreshPlacedWidgets();
   }
 
   private async setCompact(value: boolean): Promise<void> {
     this.compactTodayFirst = value;
     setCompactTodayFirstFor(getContext(this), this.formId, value);
-    await WidgetUpdater.refreshAll();
+    await this.refreshPlacedWidgets();
   }
 
   private async setLabelSide(right: boolean): Promise<void> {
     this.labelSideRight = right;
     setWideGridLabelRightFor(getContext(this), this.formId, right);
-    await WidgetUpdater.refreshAll();
     this.refreshWidePreview();
+    await this.refreshPlacedWidgets();
+  }
+
+  /** 取消滚动确认 — 开关点下去时已经显示为开, 状态也先置开了, 这里放回关 */
+  private cancelScroll(): void {
+    this.showConfirmDialog = false;
+    this.scrollEnabled = false;
   }
 
   private confirmScroll(): void {
@@ -1024,6 +1043,7 @@ struct WidgetEditPage {
                 showTopSeparator: false,
                 onCheckedChange: (value: boolean): void => {
                   if (value) {
+                    this.scrollEnabled = true;
                     this.showConfirmDialog = true;
                   } else {
                     this.setScroll(false);
@@ -1079,7 +1099,7 @@ struct WidgetEditPage {
               confirmText: getContext(this).resourceManager.getStringSync($r('app.string.widget_scroll_dialog_confirm')),
               onConfirm: (): void => { this.confirmScroll(); },
               dismissText: getContext(this).resourceManager.getStringSync($r('app.string.widget_scroll_dialog_cancel')),
-              onDismiss: (): void => { this.showConfirmDialog = false; },
+              onDismiss: (): void => { this.cancelScroll(); },
               isDark: this.isDark
             })
               .width('100%');
@@ -1089,8 +1109,7 @@ struct WidgetEditPage {
           .backgroundColor(dialogShellBackground(true, this.isDark))
           .backgroundBlurStyle(dialogShellBlur(true))
           .borderRadius(dialogShellRadius(true))
-          .margin({ left: 24, right: 24 })
-          .hitTestBehavior(HitTestMode.Transparent);
+          .onClick((): void => {});
         } else {
           Column({ space: 16 }) {
             Text($r('app.string.widget_scroll_dialog_title'))
@@ -1105,7 +1124,7 @@ struct WidgetEditPage {
               confirmText: getContext(this).resourceManager.getStringSync($r('app.string.widget_scroll_dialog_confirm')),
               onConfirm: (): void => { this.confirmScroll(); },
               dismissText: getContext(this).resourceManager.getStringSync($r('app.string.widget_scroll_dialog_cancel')),
-              onDismiss: (): void => { this.showConfirmDialog = false; },
+              onDismiss: (): void => { this.cancelScroll(); },
               isDark: this.isDark
             }).margin({ top: 4 })
           }
@@ -1115,6 +1134,7 @@ struct WidgetEditPage {
           .width('100%')
           .constraintSize({ minWidth: 280, maxWidth: 560 })
           .alignItems(HorizontalAlign.Start)
+          .onClick((): void => {})
         }
       }
       .width('100%')
@@ -1125,6 +1145,7 @@ struct WidgetEditPage {
         : '#66000000')
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
+      .onClick((): void => { this.cancelScroll(); })
     }
   }
 
@@ -1182,8 +1203,7 @@ struct WidgetEditPage {
           .backgroundColor(dialogShellBackground(true, this.isDark))
           .backgroundBlurStyle(dialogShellBlur(true))
           .borderRadius(dialogShellRadius(true))
-          .margin({ left: 24, right: 24 })
-          .hitTestBehavior(HitTestMode.Transparent);
+          .onClick((): void => {});
         } else {
           Column() {
             // M3 AlertDialog 标题 headlineSmall24/32 + TitlePadding 底16;
@@ -1222,12 +1242,13 @@ struct WidgetEditPage {
           .backgroundColor(colors(this.isDark).surfaceContainerHigh)
           .borderRadius(SleepyShapes.extraLarge)
           .width('84%')
-          .hitTestBehavior(HitTestMode.Transparent);
+          .onClick((): void => {});
         }
       }
       .width('100%')
       .height('100%')
       .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+      .padding({ left: 24, right: 24 })
       .justifyContent(FlexAlign.Center)
       .onClick((): void => { this.showColorPicker = false; });
     }
@@ -1294,6 +1315,7 @@ struct WidgetEditPage {
     Column() {
       Canvas(this.hueCanvasContext)
         .width('100%')
+        .height('100%')
         .onReady((): void => { this.createAppearanceHueCanvas(); })
         .onTouch((event: TouchEvent): void => {
           const touch = event.touches[0];

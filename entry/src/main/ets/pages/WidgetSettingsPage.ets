@@ -98,20 +98,24 @@ struct WidgetSettingsPage {
         content: (): void => { this.Body(); }
       })
       if (this.snackbarVisible) {
-        Row() {
-          Text(this.snackbarMessage)
-            .fontSize(14)
-            .lineHeight(20)
-            .fontColor(this.isDark ? '#313033' : '#F4EFF4')
-            .maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis });
+        Column() {
+          Row() {
+            Text(this.snackbarMessage)
+              .fontSize(14)
+              .lineHeight(20)
+              .fontColor(this.isDark ? '#313033' : '#F4EFF4')
+              .maxLines(2)
+              .textOverflow({ overflow: TextOverflow.Ellipsis });
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+          .borderRadius(4)
+          .backgroundColor(this.isDark ? '#F4EFF4' : '#313033')
+          .shadow({ radius: 6, color: '#33000000', offsetX: 0, offsetY: 3 });
         }
         .width('100%')
-        .padding({ left: 16, right: 16, top: 14, bottom: 14 })
-        .borderRadius(4)
-        .backgroundColor(this.isDark ? '#F4EFF4' : '#313033')
-        .margin({ left: 24, right: 24, bottom: 24 })
-        .shadow({ radius: 6, color: '#33000000', offsetX: 0, offsetY: 3 });
+        .padding({ left: 24, right: 24, bottom: 24 })
+        .hitTestBehavior(HitTestMode.None);
       }
     }
     .width('100%')
