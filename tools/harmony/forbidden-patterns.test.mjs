@@ -1,0 +1,87 @@
+// 全仓检查: 能编译通过、但在设备上必定出错或布局失控的写法。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = process.env.SLEEPY_SCAN_ROOT || new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
+const ETS = path.join(ROOT, 'entry/src/main/ets');
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (
+  e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.ets') ? [path.join(d, e.name)] : []));
+// 注释换成等长空白, 保持行号
+const blank = (m) => m.replace(/[^\n]/g, ' ');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, blank).replace(/(^|[^:'"])\/\/.*$/gm, (m, p) => p + blank(m.slice(p.length)));
+const files = walk(ETS).map((f) => ({ name: path.relative(ETS, f), text: strip(fs.readFileSync(f, 'utf8')) }));
+const lineOf = (text, at) => text.slice(0, at).split('\n').length;
+const find = (re, keep = () => true) => files.flatMap(({ name, text }) => (
+  [...text.matchAll(re)].filter((m) => keep(text, m, name)).map((m) => `${name}:${lineOf(text, m.index)}`)));
+
+test('间隔不用带数字的 Blank: 参数是最小值, 实际会占满主轴剩余空间', () => {
+  assert.deepEqual(find(/\bBlank\(\s*[\d.'"]/g), []);
+});
+
+test('Path 的坐标单位是 px: 必须放在带 viewPort 的 Shape 里', () => {
+  const hits = find(/\bPath\(/g, (text, m) => {
+    // 向外找最近的未闭合代码块, 其组件必须是 Shape
+    let depth = 0; let i = m.index;
+    while (i-- > 0) {
+      if (text[i] === '}') depth++;
+      if (text[i] === '{') { if (depth === 0) break; depth--; }
+    }
+    if (!/Shape\(\)\s*$/.test(text.slice(0, i))) return true;
+    let end = i; depth = 0;
+    do { if (text[end] === '{') depth++; if (text[end] === '}') depth--; end++; } while (depth > 0 && end < text.length);
+    return !/^\s*(\.\w+\([^\n]*\)\s*)*\.viewPort\(/.test(text.slice(end));
+  });
+  assert.deepEqual(hits, []);
+});
+
+test('不用测试框架的 AbilityDelegator 取上下文: 正式环境取不到', () => {
+  assert.deepEqual(find(/abilityDelegatorRegistry|getAbilityDelegator/g), []);
+});
+
+test('不向卡片推空对象: 卡面不会因此重新取数', () => {
+  assert.deepEqual(find(/createFormBindingData\(\s*(\{\s*\})?\s*\)/g), []);
+});
+
+test('生成链接不依赖异步压缩库的文件接口', () => {
+  assert.deepEqual(find(/zlib\.(compressFile|decompressFile)\(/g, (t, m, name) => name.startsWith('parser/')), []);
+});
+
+test('用到的文案各语言都有翻译, 占位符与默认语言一致', () => {
+  const res = path.join(ROOT, 'entry/src/main/resources');
+  const load = (l) => new Map(JSON.parse(fs.readFileSync(path.join(res, l, 'element/string.json'), 'utf8')).string.map((s) => [s.name, s.value]));
+  const marks = (v) => (v.match(/%(\d+\$)?[sd]/g) ?? []).map((x) => x.replace(/\d+\$/, '')).sort().join(',');
+  const base = load('base');
+  const bad = [];
+  const manifest = fs.readFileSync(path.join(ROOT, 'entry/src/main/module.json5'), 'utf8');
+  const used = new Set([...[manifest, ...files.map((f) => f.text)].join('\n')
+    .matchAll(/(?:\$string:|app\.string\.|ByName(?:Sync)?\(\s*')(\w+)/g)].map((m) => m[1]).filter((k) => k !== 'module_desc' && k !== 'EntryAbility_desc'));
+  for (const locale of fs.readdirSync(res).filter((l) => l !== 'base' && fs.existsSync(path.join(res, l, 'element/string.json')))) {
+    const other = load(locale);
+    for (const [k, v] of base) {
+      if (!other.has(k)) { if (used.has(k)) bad.push(`${locale}/${k} 缺失`); }
+      else if (marks(v) !== marks(other.get(k))) bad.push(`${locale}/${k} 占位符不同`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('代码引用的文案、图片、颜色资源都存在', () => {
+  const base = path.join(ROOT, 'entry/src/main/resources/base');
+  const names = { media: new Set(fs.readdirSync(path.join(base, 'media')).map((f) => f.replace(/\.[^.]+$/, ''))) };
+  for (const f of fs.readdirSync(path.join(base, 'element'))) {
+    for (const [type, list] of Object.entries(JSON.parse(fs.readFileSync(path.join(base, 'element', f), 'utf8')))) {
+      names[type] ??= new Set();
+      for (const e of list) names[type].add(e.name);
+    }
+  }
+  const app = path.join(ROOT, 'AppScope/resources/base');
+  if (fs.existsSync(path.join(app, 'media'))) fs.readdirSync(path.join(app, 'media')).forEach((f) => names.media.add(f.replace(/\.[^.]+$/, '')));
+  if (fs.existsSync(path.join(app, 'element/string.json'))) JSON.parse(fs.readFileSync(path.join(app, 'element/string.json'), 'utf8')).string.forEach((s) => names.string.add(s.name));
+  const missing = files.flatMap(({ name, text }) => [
+    ...[...text.matchAll(/\$r\(\s*'app\.(\w+)\.(\w+)'/g)].map((m) => [m[1], m[2], m.index]),
+    ...[...text.matchAll(/get(?:String|PluralString)ByName(?:Sync)?\(\s*'(\w+)'\s*[),]/g)].map((m) => ['string', m[1], m.index]),
+  ].filter(([type, key]) => !(names[type]?.has(key) || names.plural?.has(key))).map(([type, key, at]) => `${name}:${lineOf(text, at)} ${type}.${key}`));
+  assert.deepEqual(missing, []);
+});
