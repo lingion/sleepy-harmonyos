@@ -217,3 +217,12 @@ test('保存成功提示不写固定目录: 位置由系统选择器里的用户
   }
   assert.deepEqual(bad, []);
 });
+
+test('加课胶囊与拖拽层共用同一列左缘, 不再另外扣边距', () => {
+  const grid = files.find((f) => f.name === 'components/CourseTableView.ets').text;
+  const left = grid.match(/private quickAddLeft\(\)[\s\S]*?\n  \}/)[0];
+  assert.match(left, /return 16 \* s \+ this\.headerColWidth\(\) \+ dayIdx \* this\.dayColW;/);
+  assert.match(grid, /m\.dayLeft = 16 \* this\.effScale\(\) \+ this\.headerColWidth\(\);/);
+  const capsule = grid.slice(grid.search(/\n\s*QuickAddCapsule\(\{/));
+  assert.match(capsule.match(/\.position\(\{[\s\S]*?\}\)/)[0], /x: this\.quickAddLeft\(\),/);
+});

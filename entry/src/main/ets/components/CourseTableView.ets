@@ -1433,7 +1433,7 @@ export struct CardsGridView {
             onResize: (top: boolean, offsetY: number): void => { this.quickAddResize(top, offsetY); }
           })
             .position({
-              x: this.quickAddLeft() - 8 * this.effScale(),
+              x: this.quickAddLeft(),
               y: this.quickAddTop() - this.quickAddClipTop()
             });
         }
