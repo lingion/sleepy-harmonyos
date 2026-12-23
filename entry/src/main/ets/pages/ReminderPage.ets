@@ -380,15 +380,16 @@ struct ReminderPage {
   private reliabilityStatus(value: boolean | null, nullIsNotApplicable: boolean = false): string {
     const rm = getContext(this).resourceManager;
     if (value === null) {
-      return rm.getStringByNameSync(
-        nullIsNotApplicable ? 'reminder_reliability_not_applicable' : 'reminder_reliability_unknown');
+      return rm.getStringSync(nullIsNotApplicable
+        ? $r('app.string.reminder_reliability_not_applicable').id : $r('app.string.reminder_reliability_unknown').id);
     }
-    return rm.getStringByNameSync(value ? 'reminder_reliability_ready' : 'reminder_reliability_missing');
+    return rm.getStringSync(value
+      ? $r('app.string.reminder_reliability_ready').id : $r('app.string.reminder_reliability_missing').id);
   }
 
-  private reliabilityText(name: string, value: boolean | null, nullIsNotApplicable: boolean = false): string {
+  private reliabilityText(name: Resource, value: boolean | null, nullIsNotApplicable: boolean = false): string {
     return getContext(this).resourceManager
-      .getStringByNameSync(name, this.reliabilityStatus(value, nullIsNotApplicable));
+      .getStringSync(name.id, this.reliabilityStatus(value, nullIsNotApplicable));
   }
 
   private reminderTransportText(): string {
@@ -399,18 +400,19 @@ struct ReminderPage {
     let status: string;
     if (this.reliability.notificationPermission === false ||
       this.reliability.schedulerAvailable === false) {
-      status = rm.getStringByNameSync('reminder_reliability_degraded');
+      status = rm.getStringSync($r('app.string.reminder_reliability_degraded').id);
     } else if (this.reliability.schedulerAvailable === true) {
-      status = rm.getStringByNameSync('reminder_reliability_ready');
+      status = rm.getStringSync($r('app.string.reminder_reliability_ready').id);
     } else {
       status = this.reliabilityStatus(this.reliability.schedulerAvailable);
     }
-    return rm.getStringByNameSync('reminder_reliability_exact_alarm', status);
+    return rm.getStringSync($r('app.string.reminder_reliability_exact_alarm').id, status);
   }
 
   private tableReminderSubtitle(): string {
     return getContext(this).resourceManager
-      .getStringByNameSync(this.masterEnabled ? 'table_reminder_subtitle' : 'table_reminder_master_off');
+      .getStringSync(this.masterEnabled
+        ? $r('app.string.table_reminder_subtitle').id : $r('app.string.table_reminder_master_off').id);
   }
 
   private isTablePending(table: TimeTableEntity): boolean {
@@ -1140,12 +1142,12 @@ struct ReminderPage {
                     // — 探测未完成整块隐藏, 不提前渲染"未知"占位
                     if (this.reliabilityLoaded) {
                       Column() {
-                        Text(this.reliabilityText('reminder_reliability_vendor', this.reliability.vendorAvailable))
+                        Text(this.reliabilityText($r('app.string.reminder_reliability_vendor'), this.reliability.vendorAvailable))
                           .fontSize(12)
                           .fontColor(colors(this.isDark).onSurfaceVariant)
                           .width('100%');
                         Text(this.reliabilityText(
-                          'reminder_reliability_promoted', this.reliability.promotedAvailable, true))
+                          $r('app.string.reminder_reliability_promoted'), this.reliability.promotedAvailable, true))
                           .fontSize(12)
                           .fontColor(this.reliability.promotedAvailable === false
                             ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
@@ -1294,7 +1296,7 @@ struct ReminderPage {
               Text($r('app.string.loading'))
                 .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
             } else {
-              Text(this.reliabilityText('reminder_reliability_notification', this.reliability.notificationPermission))
+              Text(this.reliabilityText($r('app.string.reminder_reliability_notification'), this.reliability.notificationPermission))
                 .fontSize(12)
                 .onClick((): void => {
                   if (this.reliability.notificationPermission === false) {
@@ -1319,17 +1321,14 @@ struct ReminderPage {
                   }
                 });
               Text(this.reliabilityText(
-                'reminder_reliability_battery', this.reliability.batteryOptimizationIgnored, true))
+                $r('app.string.reminder_reliability_battery'), this.reliability.batteryOptimizationIgnored, true))
                 .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
                 .width('100%')
                 .constraintSize({ minHeight: 44 })
-                .padding({ top: 8, bottom: 8 })
-                .onClick((): void => {
-                  // Android launchBatterySettings 厂商候选链鸿蒙无对应 action;
-                  // 电池优化态未知(不适用)不假装可点, 保持纯展示
-                });
+                // Android launchBatterySettings 厂商候选链鸿蒙无对应 action, 电池优化态未知(不适用), 只作展示
+                .padding({ top: 8, bottom: 8 });
               Text(this.reliabilityText(
-                'reminder_reliability_widget', this.reliability.widgetBound))
+                $r('app.string.reminder_reliability_widget'), this.reliability.widgetBound))
                 .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
               Text($r('app.string.settings_reminder_widget_optional'))
                 .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
