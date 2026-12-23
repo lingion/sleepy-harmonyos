@@ -1312,7 +1312,7 @@ struct ReminderPage {
                 .fontColor(this.reliability.schedulerAvailable === false
                   ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
                 .width('100%')
-                .constraintSize({ minHeight: 44 })
+                .constraintSize({ minHeight: this.reliability.schedulerAvailable === false ? 44 : 0 })
                 .padding({ top: 8, bottom: 8 })
                 .onClick((): void => {
                   if (this.reliability.schedulerAvailable === false) {
@@ -1323,12 +1323,11 @@ struct ReminderPage {
                 $r('app.string.reminder_reliability_battery'), this.reliability.batteryOptimizationIgnored, true))
                 .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
                 .width('100%')
-                .constraintSize({ minHeight: 44 })
                 // Android launchBatterySettings 厂商候选链鸿蒙无对应 action, 电池优化态未知(不适用), 只作展示
                 .padding({ top: 8, bottom: 8 });
               Text(this.reliabilityText(
                 $r('app.string.reminder_reliability_widget'), this.reliability.widgetBound))
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 8 });
               Text($r('app.string.settings_reminder_widget_optional'))
                 .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
             }
