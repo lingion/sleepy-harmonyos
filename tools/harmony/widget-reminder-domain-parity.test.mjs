@@ -131,7 +131,7 @@ const makeContext = (prefs, locale = 'base') => ({ resourceManager: makeResource
 
 // ═══════════ 任务 1: form_config.json ═══════════
 
-test('form_config: 15 forms carry displayName/description on the same live key, isDynamic=false, no scheduledUpdateTime', () => {
+test('form_config: 15 forms carry displayName/description on the same live key, isDynamic=true, no scheduledUpdateTime', () => {
   const forms = JSON.parse(harmony('entry/src/main/resources/base/profile/form_config.json')).forms;
   assert.equal(forms.length, 15);
   for (const form of forms) {
@@ -141,7 +141,8 @@ test('form_config: 15 forms carry displayName/description on the same live key, 
     for (const locale of LOCALES) {
       assert.ok(stringTables[locale].has(key), `${form.name}: ${key} missing in ${locale}`);
     }
-    assert.equal(form.isDynamic, false, form.name);
+    // 静态卡片不响应 onClick/postCardAction, 点击会完全没有反应
+    assert.equal(form.isDynamic, true, form.name);
     assert.equal(form.scheduledUpdateTime, undefined, form.name);
     assert.equal(form.updateEnabled, true, form.name);
     assert.equal(form.updateDuration, 1, form.name);
@@ -151,7 +152,7 @@ test('form_config: 15 forms carry displayName/description on the same live key, 
 // ═══════════ 任务 2: 显示星期在 WeekList/WeekView 生效 ═══════════
 
 test('WeekList/WeekView keep the Android full-week load and narrow columns by visibleDays before serializing', () => {
-  const scheduleWidget = harmony('entry/src/main/ets/widgets/ScheduleWidget.ets');
+  const scheduleWidget = harmony('entry/src/main/ets/widgets/WidgetPublisher.ets');
   const body = (name) => {
     const start = scheduleWidget.indexOf(`private async ${name}(`);
     assert.ok(start >= 0, `${name} not found`);
@@ -180,7 +181,7 @@ test('WeekList/WeekView small cards gate the compact face on measured width < 15
   const viewSeg = widgetCards.slice(widgetCards.indexOf('export struct WeekViewWidgetCard'), widgetCards.indexOf('export struct WeekGridWidgetCard'));
   for (const seg of [listSeg, viewSeg]) {
     assert.match(seg, /private compactFace\(\): boolean \{\s*return this\.smallVariant === 1 && this\.cardW > 0 && this\.cardW < 150/);
-    assert.match(seg, /this\.cardW = newArea\.width as number/);
+    assert.match(seg, /this\.cardW = newSize\.width as number/);
     assert.match(seg, /@LocalStorageProp\('compactDaysJson'\)/);
   }
 });
@@ -191,7 +192,7 @@ test('WeekGrid small card carries both faces and upgrades to the full grid at me
   // Android WeekGridWidgetProvider.kt:135 — SMALL && wDp<150f 才走今日脸; 卡内实测宽兜底
   assert.match(gridSeg, /@LocalStorageProp\('smallVariant'\) smallVariant: number = 0;/);
   assert.match(gridSeg, /@State cardW: number = 0;/);
-  assert.match(gridSeg, /this\.cardW = newArea\.width as number/);
+  assert.match(gridSeg, /this\.cardW = newSize\.width as number/);
   assert.match(gridSeg, /private gridFullFace\(\): boolean \{\s*return this\.smallVariant === 1 && this\.cardW >= 150;/);
   assert.match(gridSeg, /if \(this\.minMode === 1 && !this\.gridFullFace\(\)\)/);
   // 升档后的网格几何按实测宽重算 (provider 典型值只作回退)
@@ -200,7 +201,7 @@ test('WeekGrid small card carries both faces and upgrades to the full grid at me
 });
 
 test('WeekGrid provider publishes the full-grid face alongside the today face for small variants', () => {
-  const scheduleWidget = harmony('entry/src/main/ets/widgets/ScheduleWidget.ets');
+  const scheduleWidget = harmony('entry/src/main/ets/widgets/WidgetPublisher.ets');
   const start = scheduleWidget.indexOf('private async updateWeekGrid(');
   const next = scheduleWidget.indexOf('\n  private async ', start + 1);
   const text = scheduleWidget.slice(start, next);

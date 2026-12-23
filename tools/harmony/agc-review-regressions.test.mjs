@@ -18,7 +18,8 @@ const harmony = (path) => readFileSync(new URL(path, harmonyRoot), 'utf8');
 
 const widgetCards = harmony('entry/src/main/ets/widgets/WidgetCards.ets');
 const widgetData = harmony('entry/src/main/ets/widgets/WidgetData.ets');
-const scheduleWidget = harmony('entry/src/main/ets/widgets/ScheduleWidget.ets');
+const scheduleWidget = harmony('entry/src/main/ets/widgets/WidgetPublisher.ets');
+const formAbility = harmony('entry/src/main/ets/widgets/ScheduleWidget.ets');
 const addCourse = harmony('entry/src/main/ets/pages/AddCoursePage.ets');
 const shareCodec = harmony('entry/src/main/ets/parser/SleepyShareLinkCodec.ets');
 
@@ -40,9 +41,9 @@ test('today nav and configure taps never fall back to AbilityDelegator', () => {
   // getAbilityDelegator() 仅在测试工具托管下非空, 生产扩展进程必抛 TypeError。
   assert.doesNotMatch(scheduleWidget, /abilityDelegatorRegistry/);
   // 扩展进程读偏好前必须先落定 context (onFormEvent 会经 handleTodayNav 读偏好)。
-  const onFormEvent = scheduleWidget.slice(
-    scheduleWidget.indexOf('onFormEvent(formId: string, message: string)'),
-    scheduleWidget.indexOf('onRemoveForm(formId: string)'));
+  const onFormEvent = formAbility.slice(
+    formAbility.indexOf('onFormEvent(formId: string, message: string)'),
+    formAbility.indexOf('onRemoveForm(formId: string)'));
   assert.match(onFormEvent, /GlobalAppPrefs\.init\(this\.context\);/);
   assert.match(onFormEvent, /initStr\(this\.context\);/);
 });
@@ -83,5 +84,5 @@ test('configure route carries formId through want.parameters end to end', () => 
   assert.match(scheduleWidget, /formId: string = '';/);
   assert.match(widgetCards, /@LocalStorageProp\('formId'\) formId: string = '';/);
   assert.match(widgetCards, /params\.widgetFormId = formId;/);
-  assert.match(widgetCards, /postWidgetConfigureRouter\(this\.getUIContext\(\), this\.formId\)/);
+  assert.match(widgetCards, /postWidgetConfigureRouter\(this, this\.formId\)/);
 });

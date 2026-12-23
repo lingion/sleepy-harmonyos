@@ -606,9 +606,9 @@ test('WeekGrid course alpha stays 200/120 baseline; wide card keeps colorless 15
 });
 
 test('ScheduleWidget publishes appearance payload, toggles nearest-busy day and removes store on delete', () => {
-  const sw = harmony('entry/src/main/ets/widgets/ScheduleWidget.ets');
+  const sw = harmony('entry/src/main/ets/widgets/WidgetPublisher.ets');
   assert.match(sw, /appearancePayloadFields/);
-  assert.match(sw, /TodayWidgetAppearanceStore\.remove\(this\.context, formId\)/);
+  assert.match(harmony('entry/src/main/ets/widgets/ScheduleWidget.ets'), /TodayWidgetAppearanceStore\.remove\(this\.context, formId\)/);
   assert.match(sw, /private async toggleNearestBusyDay\(formId: string\)/);
   assert.match(sw, /await this\.toggleNearestBusyDay\(formId\)/);
   assert.match(sw, /payload\.hasNearestBusy = await this\.nearestBusyTargetFor\(/);
@@ -698,7 +698,7 @@ test('red check: HEAD snapshot lacks the appearance module, keys, sections and r
     assert.match(headRead('entry/src/main/ets/widgets/WidgetCards.ets'), /@LocalStorageProp\('courseMarker'\)/);
   });
   expect('ScheduleWidget toggleNearestBusyDay', () => {
-    assert.match(headRead('entry/src/main/ets/widgets/ScheduleWidget.ets'), /toggleNearestBusyDay/);
+    assert.match(headRead('entry/src/main/ets/widgets/WidgetPublisher.ets'), /toggleNearestBusyDay/);
   });
   expect('nav selectTodayNav', () => {
     assert.match(headRead('entry/src/main/ets/utils/WidgetDateNavPrefs.ets'), /selectTodayNav/);

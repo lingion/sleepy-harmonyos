@@ -79,8 +79,8 @@ for (const [index, form] of forms.entries()) {
   // 鸿蒙 displayName(卡片名) / description(卡片说明) 必须都指向该键
   assert.equal(form.displayName, `$string:${variants[index][1]}`, form.name);
   assert.equal(form.uiSyntax, 'arkts', form.name);
-  // ArkTS 静态卡: Android 侧全部走 RemoteViews 一次性渲染, 无 JS 动态卡语义
-  assert.equal(form.isDynamic, false, form.name);
+  // 静态卡片不响应 onClick/postCardAction; Android 卡面可点, 必须是动态卡
+  assert.equal(form.isDynamic, true, form.name);
   assert.equal(form.updateEnabled, true, form.name);
   assert.equal(form.updateDuration, 1, form.name);
   // Android updatePeriodMillis=0 + WorkManager 15min 兜底 → 鸿蒙只用 updateDuration,
@@ -104,7 +104,8 @@ assert.ok(edit.includes("this.formName === 'WeekListSmallWidgetCard' || this.for
 assert.ok(edit.includes("this.formName === 'WeekGridWideWidgetCard' || this.formName === 'WeekGridWideHWidgetCard'"));
 assert.ok(edit.includes("if (this.formName === 'WeekGridWideHWidgetCard')"));
 assert.ok(edit.includes('if (!this.isGridFamily())'));
-const scheduleWidget = source('entry/src/main/ets/widgets/ScheduleWidget.ets');
+const scheduleWidget = source('entry/src/main/ets/widgets/ScheduleWidget.ets')
+  + source('entry/src/main/ets/widgets/WidgetPublisher.ets');
 assert.ok(scheduleWidget.includes('removeWidgetInstancePrefs(this.context, formId)'));
 assert.ok(scheduleWidget.includes('removeTodayNav(this.context, formId)'));
 assert.ok(scheduleWidget.includes('payload.showDate = AppPrefs.isShowDate(context) ? 1 : 0'));

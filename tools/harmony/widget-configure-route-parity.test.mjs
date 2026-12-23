@@ -15,7 +15,7 @@ const android = (path) => execFileSync('git', [
 
 const cardDeepLink = harmony('entry/src/main/ets/entryability/CardDeepLink.ets');
 const mainPage = harmony('entry/src/main/ets/pages/MainPage.ets');
-const scheduleWidget = harmony('entry/src/main/ets/widgets/ScheduleWidget.ets');
+const scheduleWidget = harmony('entry/src/main/ets/widgets/WidgetPublisher.ets');
 const widgetCards = harmony('entry/src/main/ets/widgets/WidgetCards.ets');
 const widgetEdit = harmony('entry/src/main/ets/pages/WidgetEditPage.ets');
 const androidTwoDay = android('app/src/main/java/com/lingion/sleepy/widget/TwoDayWidget.kt');
@@ -40,7 +40,7 @@ test('configure deep-link target literal matches the card-side constant', () => 
 // 旧实现用 abilityDelegatorRegistry.getAbilityDelegator().startAbility 拉起页面,
 // 而 getAbilityDelegator() 仅在测试工具托管下非空, 生产环境必抛 TypeError。
 test('configure taps carry the formId over want.parameters, never over AppStorage or a delegator', () => {
-  assert.match(cardDeepLink, /const widgetFormId: string = String\(map\['widgetFormId'\] \?\? ''\);/);
+  assert.match(cardDeepLink, /const widgetFormId: string = String\(map\['widgetFormId'\] \?\? map\[FORM_IDENTITY_KEY\] \?\? ''\);/);
   // formId 由扩展进程下发到卡片, 卡片再放进 router params。
   assert.match(widgetCards, /@LocalStorageProp\('formId'\) formId: string = '';/);
   assert.match(widgetCards, /params\.widgetFormId = formId;/);
@@ -52,7 +52,7 @@ test('configure taps carry the formId over want.parameters, never over AppStorag
 
 test('deep-link channel carries widgetFormId end to end', () => {
   assert.match(cardDeepLink, /widgetFormId: string = '';/);
-  assert.match(cardDeepLink, /const widgetFormId: string = String\(map\['widgetFormId'\] \?\? ''\);/);
+  assert.match(cardDeepLink, /const widgetFormId: string = String\(map\['widgetFormId'\] \?\? map\[FORM_IDENTITY_KEY\] \?\? ''\);/);
   assert.match(cardDeepLink, /agendaDate,\s*widgetFormId\);/);
 });
 
