@@ -354,7 +354,7 @@ test('B7 forgetWebDav: busy 守卫 + try/catch + 成功关设置弹窗 (kt:436-4
   assert.match(forget, /this\.busy = false/);
 });
 
-test('B8 导入确认弹窗 = 取消左/覆盖+合并右, 取消清 bytes, M3 标题24 bottom16 文本 bottom24 (kt:465-515)', () => {
+test('B8 导入确认弹窗 = 取消/覆盖/合并靠右可换行 (M3 AlertDialogFlowRow), 取消清 bytes, M3 标题24 bottom16 文本 bottom24 (kt:465-515)', () => {
   const dlg = fn(backup, '@Builder ImportConfirmDialog()');
   assert.match(dlg, /settings_migration_import_dialog_title/);
   assert.match(dlg, /settings_migration_import_dialog_text/);
@@ -368,14 +368,15 @@ test('B8 导入确认弹窗 = 取消左/覆盖+合并右, 取消清 bytes, M3 �
   assert.match(dlg, /this\.runImport\(BackupImportMode\.OVERWRITE\)/);
   assert.match(dlg, /this\.runImport\(BackupImportMode\.MERGE\)/);
   // 取消/点外部都清 pendingImportBytes (kt:467/:508)
-  const clears = dlg.match(/this\.pendingImportBytes = new Uint8Array\(0\)/g) ?? [];
+  const clears = dlg.match(/this\.dismissImport\(\)/g) ?? [];
+  assert.match(fn(backup, 'private dismissImport()'), /this\.pendingImportBytes = new Uint8Array\(0\)/);
   assert.ok(clears.length >= 2);
   // M3 壳: 28 + surfaceContainerHigh + scrim 0.6 + DialogPadding24 + 按钮 spacedBy8
   assert.match(dlg, /\.padding\(24\)/);
   assert.match(dlg, /\.borderRadius\(28\)/);
   assert.match(dlg, /surfaceContainerHigh/);
   assert.match(dlg, /backgroundColor\('#99000000'\)/);
-  assert.match(dlg, /Row\(\{ space: 8 \}\)/);
+  assert.match(dlg, /space: \{ main: LengthMetrics\.vp\(8\), cross: LengthMetrics\.vp\(8\) \}/);
   // GlassTextButton 默认 h16v10 min40 胶囊
   assert.match(dlg, /\.padding\(\{ left: 16, right: 16, top: 10, bottom: 10 \}\)/);
   assert.match(dlg, /\.borderRadius\(20\)/);

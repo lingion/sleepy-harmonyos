@@ -13,10 +13,20 @@
  *   - 本地/远端导入读入后先 BackupArchive.parse 预解析 + 100MB 上限(Android 检查在
  *     MigrationExecutor.import 内), 版本过新报 pg_backup_newer_version 本地化文案
  */
-import { router, promptAction } from '@kit.ArkUI';
+import { router, promptAction, LengthMetrics } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
-import { picker, fileIo } from '@kit.CoreFileKit';
-import { AppPrefs } from '../utils/AppPrefs';
+import { picker } from '@kit.CoreFileKit';
+import {
+  AppPrefs, getSystemDarkSnapshot, getThemeKey, isDarkMode, isHighRefresh, isReminderEnabled, publishAliasPrefs,
+  publishCourseColorPrefs, publishHolidayGreyPrefs, publishNavDockPref, publishViewPrefs, readPref,
+  KEY_DOCK_THEME, KEY_UI_STYLE, STORAGE_KEY_REMINDER_ENABLED
+} from '../utils/AppPrefs';
+import { publishScheduleDisplayPrefs } from '../utils/ScheduleDisplayPrefs';
+import { publishPeriodHeaderPrefs } from '../utils/PeriodHeaderFormatter';
+import { publishViewportPolicyPrefs } from '../utils/TimetableViewportPolicy';
+import { applyHighRefreshRate } from '../utils/HighRefreshRate';
+import { UndoManager } from '../model/UndoManager';
+import { FILE_TOO_LARGE_MESSAGE, readBytesFromUri, writeBytesToUri } from '../parser/TransferFile';
 import { SleepyThemeContext, SleepyShapes, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { SettingsLayout, SettingsGroupedList, SettingsListRow } from '../components/SettingsLayout';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
@@ -28,11 +38,28 @@ import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } f
 
 const BACKUP_SUFFIX: string = '.sleepybackup';
 
-/** 字节数组转 ArrayBuffer (fileIo 写入需要独立缓冲区) */
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  const out: ArrayBuffer = new ArrayBuffer(bytes.length);
-  new Uint8Array(out).set(bytes);
-  return out;
+/** 备份文件大小上限, 与 WebDAV 下载上限一致 */
+const MAX_BACKUP_BYTES: number = 100 * 1024 * 1024;
+
+/**
+ * 恢复备份后把落盘的偏好重新发布到 AppStorage。
+ * 安卓由偏好监听自动刷新界面, 鸿蒙的订阅者只认 AppStorage, 不重发就要重启应用才生效。
+ */
+function republishRestoredPrefs(context: Context): void {
+  SleepyThemeContext.fromPrefs(isDarkMode(context, getSystemDarkSnapshot(context)), getThemeKey(context));
+  AppStorage.setOrCreate<string>(STORAGE_KEY_DOCK_THEME,
+    readPref<string>(context, KEY_UI_STYLE, readPref<string>(context, KEY_DOCK_THEME, DOCK_THEME_CLASSIC)));
+  AppStorage.setOrCreate<boolean>(STORAGE_KEY_REMINDER_ENABLED, isReminderEnabled(context));
+  publishViewPrefs(context);
+  publishNavDockPref(context);
+  publishCourseColorPrefs(context);
+  publishAliasPrefs(context);
+  publishHolidayGreyPrefs(context);
+  publishScheduleDisplayPrefs(context);
+  publishPeriodHeaderPrefs(context);
+  publishViewportPolicyPrefs(context);
+  UndoManager.applyDepthFromPrefs(context);
+  applyHighRefreshRate(isHighRefresh(context));
 }
 
 /** 两位补零 */
@@ -80,6 +107,10 @@ struct BackupPage {
   @State scrollY: number = 0;
   private scroller: Scroller = new Scroller();
   @State webdavServerUrl: string = '';
+  /** 已保存的地址; webdavServerUrl 是编辑中的输入, 取消后不能当作已保存的展示 */
+  @State savedServerUrl: string = '';
+  @State savedDirectory: string = 'Sleepy';
+  @State savedUsername: string = '';
   @State webdavDirectory: string = 'Sleepy';
   @State webdavUsername: string = '';
   @State webdavPassword: string = '';
@@ -102,16 +133,84 @@ struct BackupPage {
 
   // 导入流程状态
   @State pendingImportBytes: Uint8Array = new Uint8Array(0);
-  @State pendingImportLabel: string = '';
   @State showImportDialog: boolean = false;
 
   private client: BackupWebDavClient = new BackupWebDavClient();
 
   async aboutToAppear(): Promise<void> {
-    await AppPrefs.init(getContext(this));
-    this.isDark = AppPrefs.isDarkMode();
-    SleepyThemeContext.fromPrefs(this.isDark, AppPrefs.getThemeKey());
-    await this.loadWebDavSettings();
+    try {
+      await AppPrefs.init(getContext(this));
+      this.isDark = AppPrefs.isDarkMode();
+      SleepyThemeContext.fromPrefs(this.isDark, AppPrefs.getThemeKey());
+      await this.loadWebDavSettings();
+    } catch (e) {
+      console.error('BackupPage: load settings failed', e);
+    }
+  }
+
+  /** 返回键先关最上层弹窗; 正在联网或写入时不关, 与点空白处一致 */
+  onBackPress(): boolean {
+    if (this.showWebDavForgetConfirm) {
+      this.showWebDavForgetConfirm = false;
+      return true;
+    }
+    if (this.showWebDavUploadConfirm) {
+      this.showWebDavUploadConfirm = false;
+      return true;
+    }
+    if (this.showWebDavSettings) {
+      if (!this.busy) this.showWebDavSettings = false;
+      return true;
+    }
+    if (this.showRemoteBackups) {
+      if (!this.busy) this.showRemoteBackups = false;
+      return true;
+    }
+    if (this.showImportDialog) {
+      this.dismissImport();
+      return true;
+    }
+    return false;
+  }
+
+  /** 输入框回到已保存的配置, 口令框清空 */
+  private resetWebDavInputs(): void {
+    this.webdavServerUrl = this.savedServerUrl;
+    this.webdavDirectory = this.savedDirectory;
+    this.webdavUsername = this.savedUsername;
+    this.webdavPassword = '';
+  }
+
+  /** 每次打开都从已保存的配置开始, 对齐安卓弹窗重新创建时的初值 */
+  private openWebDavSettings(): void {
+    this.errorMessage = '';
+    this.webdavPasswordVisible = false;
+    this.resetWebDavInputs();
+    this.showWebDavSettings = true;
+  }
+
+  private dismissImport(): void {
+    this.showImportDialog = false;
+    this.pendingImportBytes = new Uint8Array(0);
+  }
+
+  private toast(message: string): void {
+    promptAction.showToast({ message: message });
+  }
+
+  /** 校验备份内容并弹出恢复确认; 不是合法备份时直接说明原因 */
+  private offerImport(bytes: Uint8Array): void {
+    try {
+      BackupArchive.parse(bytes, getContext(this));
+    } catch (e) {
+      console.error('BackupPage: parse backup failed', e);
+      const reason: string = e instanceof Error ? e.message : '';
+      this.toast(reason.length > 0 ? reason
+        : getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_import_fail')));
+      return;
+    }
+    this.pendingImportBytes = bytes;
+    this.showImportDialog = true;
   }
 
   private async loadWebDavSettings(): Promise<void> {
@@ -122,9 +221,10 @@ struct BackupPage {
       this.passwordNeedsReentry = false;
       return;
     }
-    this.webdavServerUrl = saved.config.serverUrl;
-    this.webdavDirectory = saved.config.directory;
-    this.webdavUsername = saved.config.username;
+    this.savedServerUrl = saved.config.serverUrl;
+    this.savedDirectory = saved.config.directory;
+    this.savedUsername = saved.config.username;
+    this.resetWebDavInputs();
     this.hasStoredPassword = saved.hasStoredPassword;
     this.passwordNeedsReentry = saved.passwordNeedsReentry;
     this.webdavConfigured = true;
@@ -135,26 +235,17 @@ struct BackupPage {
   private async exportLocal(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
-    this.errorMessage = '';
     try {
       const content: Uint8Array = await BackupArchive.exportAll(getContext(this));
       const fileName: string = `sleepy-backup-${backupStamp()}${BACKUP_SUFFIX}`;
       const options: picker.DocumentSaveOptions = { newFileNames: [fileName] };
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(getContext(this) as common.UIAbilityContext);
       const uris: string[] = await documentPicker.save(options);
-      if (uris.length === 0) {
-        this.busy = false;
-        return;
-      }
-      const uri: string = uris[0];
-      const file: fileIo.File = fileIo.openSync(uri,
-        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      fileIo.writeSync(file.fd, toArrayBuffer(content));
-      fileIo.closeSync(file.fd);
+      if (uris.length === 0) return;
+      writeBytesToUri(uris[0], content);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_export_ok')) });
     } catch (e) {
       console.error('BackupPage: exportLocal failed', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_export_fail')) });
     } finally {
       this.busy = false;
@@ -165,31 +256,19 @@ struct BackupPage {
 
   private async pickLocalBackup(): Promise<void> {
     if (this.busy) return;
+    this.busy = true;
     try {
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(getContext(this) as common.UIAbilityContext);
       const uris: string[] = await documentPicker.select({ maxSelectNumber: 1 });
       if (uris.length === 0) return;
-      const uri: string = uris[0];
-      const file: fileIo.File = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
-      const stat: fileIo.Stat = fileIo.statSync(file.fd);
-      if (stat.size > 100 * 1024 * 1024) {
-        fileIo.closeSync(file.fd);
-        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.webdav_error_too_large')) });
-        return;
-      }
-      const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
-      fileIo.readSync(file.fd, buffer);
-      fileIo.closeSync(file.fd);
-      const bytes: Uint8Array = new Uint8Array(buffer);
-      // 先解析一遍确认是合法备份, 再弹确认框
-      BackupArchive.parse(bytes, getContext(this));
-      this.pendingImportBytes = bytes;
-      this.pendingImportLabel = uri.substring(uri.lastIndexOf('/') + 1);
-      this.showImportDialog = true;
+      this.offerImport(readBytesFromUri(uris[0], MAX_BACKUP_BYTES));
     } catch (e) {
       console.error('BackupPage: pickLocalBackup failed', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_import_fail')) });
+      const tooLarge: boolean = e instanceof Error && e.message === FILE_TOO_LARGE_MESSAGE;
+      this.toast(getContext(this).resourceManager.getStringSync(tooLarge
+        ? $r('app.string.webdav_error_too_large') : $r('app.string.settings_migration_import_fail')));
+    } finally {
+      this.busy = false;
     }
   }
 
@@ -202,6 +281,11 @@ struct BackupPage {
     this.busy = true;
     try {
       const report: BackupImportReport = await BackupArchive.importFrom(getContext(this), bytes, mode);
+      try {
+        republishRestoredPrefs(getContext(this));
+      } catch (e) {
+        console.error('BackupPage: republish prefs failed', e);
+      }
       WidgetUpdater.refreshAll().catch((e: Error): void => {
         console.error('BackupPage: refresh widgets failed', e.message);
       });
@@ -210,7 +294,6 @@ struct BackupPage {
       });
     } catch (e) {
       console.error('BackupPage: import failed', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_import_fail')) });
     } finally {
       // kt:145-148 finally — 成功失败都清 pendingImportBytes
@@ -256,14 +339,13 @@ struct BackupPage {
 
   private async uploadToWebDav(): Promise<void> {
     if (this.busy) return;
-    const saved: SavedWebDavSettings | null = await BackupCredentialStore.load(getContext(this));
-    if (saved === null) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_webdav_not_configured')) });
-      return;
-    }
     this.busy = true;
-    this.errorMessage = '';
     try {
+      const saved: SavedWebDavSettings | null = await BackupCredentialStore.load(getContext(this));
+      if (saved === null) {
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_webdav_not_configured')) });
+        return;
+      }
       const bytes: Uint8Array = await BackupArchive.exportAll(getContext(this));
       // kt:250 — 上传文件名 yyyyMMdd-HHmmss-SSS (本地导出 :201 无毫秒)
       const fileName: string = `sleepy-backup-${backupStampMillis()}${BACKUP_SUFFIX}`;
@@ -271,8 +353,7 @@ struct BackupPage {
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.webdav_upload_done').id, fileName) });
     } catch (e) {
       console.error('BackupPage: uploadToWebDav failed', e);
-      this.errorMessage = BackupPage.webdavErrorText(e, getContext(this));
-      promptAction.showToast({ message: this.errorMessage });
+      this.toast(BackupPage.webdavErrorText(e, getContext(this)));
     } finally {
       this.busy = false;
     }
@@ -280,20 +361,18 @@ struct BackupPage {
 
   private async loadRemoteBackups(): Promise<void> {
     if (this.busy) return;
-    const saved: SavedWebDavSettings | null = await BackupCredentialStore.load(getContext(this));
-    if (saved === null) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_webdav_not_configured')) });
-      return;
-    }
     this.busy = true;
-    this.errorMessage = '';
     try {
+      const saved: SavedWebDavSettings | null = await BackupCredentialStore.load(getContext(this));
+      if (saved === null) {
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_webdav_not_configured')) });
+        return;
+      }
       this.remoteBackups = await this.client.listBackups(saved.config, saved.password);
       this.showRemoteBackups = true;
     } catch (e) {
       console.error('BackupPage: loadRemoteBackups failed', e);
-      this.errorMessage = BackupPage.webdavErrorText(e, getContext(this));
-      promptAction.showToast({ message: this.errorMessage });
+      this.toast(BackupPage.webdavErrorText(e, getContext(this)));
     } finally {
       this.busy = false;
     }
@@ -301,21 +380,19 @@ struct BackupPage {
 
   private async downloadRemoteBackup(backup: WebDavRemoteBackup): Promise<void> {
     if (this.busy) return;
-    const saved: SavedWebDavSettings | null = await BackupCredentialStore.load(getContext(this));
-    if (saved === null) return;
     this.busy = true;
     this.showRemoteBackups = false;
-    this.errorMessage = '';
     try {
+      const saved: SavedWebDavSettings | null = await BackupCredentialStore.load(getContext(this));
+      if (saved === null) {
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_webdav_not_configured')) });
+        return;
+      }
       const bytes: Uint8Array = await this.client.download(saved.config, saved.password, backup.fileName);
-      BackupArchive.parse(bytes, getContext(this));
-      this.pendingImportBytes = bytes;
-      this.pendingImportLabel = backup.fileName;
-      this.showImportDialog = true;
+      this.offerImport(bytes);
     } catch (e) {
       console.error('BackupPage: downloadRemoteBackup failed', e);
-      this.errorMessage = BackupPage.webdavErrorText(e, getContext(this));
-      promptAction.showToast({ message: this.errorMessage });
+      this.toast(BackupPage.webdavErrorText(e, getContext(this)));
     } finally {
       this.busy = false;
     }
@@ -327,10 +404,10 @@ struct BackupPage {
     this.busy = true;
     try {
       await BackupCredentialStore.clear(getContext(this));
-      this.webdavServerUrl = '';
-      this.webdavDirectory = 'Sleepy';
-      this.webdavUsername = '';
-      this.webdavPassword = '';
+      this.savedServerUrl = '';
+      this.savedDirectory = 'Sleepy';
+      this.savedUsername = '';
+      this.resetWebDavInputs();
       this.hasStoredPassword = false;
       this.passwordNeedsReentry = false;
       this.webdavConfigured = false;
@@ -403,6 +480,11 @@ struct BackupPage {
     .width('100%').height('100%');
   }
 
+  /** 液态玻璃行的重建键: 覆盖所有影响标题、副标题与可点状态的字段 */
+  private glassRowsKey(): string {
+    return `${this.busy}|${this.webdavConfigured}|${this.passwordNeedsReentry}|${this.isDark}|${this.webdavConfigured ? this.savedServerUrl : ''}`;
+  }
+
   @Builder
   PageBody() {
     Column() {
@@ -418,6 +500,8 @@ struct BackupPage {
           if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
             // ── Glasmio 双行卡 (kt BackupScreen.kt:322-340): SettingsGroupedList{ create(sep=false)+restore } ──
             SettingsGroupedList() {
+              // 行组件的标题、可点状态是普通成员, 不随本页状态更新, 状态变化时按键重建
+              ForEach([this.glassRowsKey()], (_key: string) => {
               SettingsListRow({
                 title: $r('app.string.settings_backup_create'),
                 subtitle: $r('app.string.settings_migration_export_sub'),
@@ -439,20 +523,22 @@ struct BackupPage {
                   this.pickLocalBackup();
                 }
               })
+              }, (key: string) => key)
             }
 
             // ── Glasmio WebDav 卡 (kt WebDavBackupControls.kt:72-105) ──
             SettingsGroupedList() {
+              // 行组件的标题、可点状态是普通成员, 不随本页状态更新, 状态变化时按键重建
+              ForEach([this.glassRowsKey()], (_key: string) => {
               SettingsListRow({
                 title: $r('app.string.webdav_section_title'),
                 subtitle: this.webdavConfigured
-                  ? getContext(this).resourceManager.getStringSync($r('app.string.webdav_configured_sub').id, this.webdavServerUrl)
+                  ? getContext(this).resourceManager.getStringSync($r('app.string.webdav_configured_sub').id, this.savedServerUrl)
                   : $r('app.string.webdav_section_sub'),
                 showTopSeparator: false,
                 hasOnClick: true,
                 onActivated: (): void => {
-                  this.errorMessage = '';
-                  this.showWebDavSettings = true;
+                  this.openWebDavSettings();
                 }
               })
               if (this.webdavConfigured) {
@@ -480,6 +566,7 @@ struct BackupPage {
                   onActivated: (): void => { this.loadRemoteBackups(); }
                 })
               }
+              }, (key: string) => key)
             }
           } else {
             Column() {
@@ -504,7 +591,7 @@ struct BackupPage {
                     .fontWeight(SettingsLayout.headingStyle.fontWeight)
                     .fontColor(colors(this.isDark).onSurface);
                   Text(this.webdavConfigured
-                    ? getContext(this).resourceManager.getStringSync($r('app.string.webdav_configured_sub').id, this.webdavServerUrl)
+                    ? getContext(this).resourceManager.getStringSync($r('app.string.webdav_configured_sub').id, this.savedServerUrl)
                     : $r('app.string.webdav_section_sub'))
                     .fontSize(SettingsLayout.descriptionStyle.fontSize)
                     .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
@@ -519,8 +606,7 @@ struct BackupPage {
               .padding(SettingsLayout.cardInset)
               .alignItems(VerticalAlign.Center)
               .onClick((): void => {
-                this.errorMessage = '';
-                this.showWebDavSettings = true;
+                this.openWebDavSettings();
               });
 
               if (this.webdavConfigured) {
@@ -595,8 +681,7 @@ struct BackupPage {
         .width('100%').height('100%')
         .backgroundColor('#99000000')
         .onClick((): void => {
-          this.showImportDialog = false;
-          this.pendingImportBytes = new Uint8Array(0);
+          this.dismissImport();
         });
 
       Column() {
@@ -607,7 +692,13 @@ struct BackupPage {
         Text($r('app.string.settings_migration_import_dialog_text'))
           .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
           .width('100%').padding({ bottom: 24 });
-        Row({ space: 8 }) {
+        // 安卓弹窗按钮行是靠右、可换行的 FlowRow, 长译文放不下时换到下一行
+        Flex({
+          wrap: FlexWrap.Wrap,
+          justifyContent: FlexAlign.End,
+          alignItems: ItemAlign.Center,
+          space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
+        }) {
           Button($r('app.string.cancel'))
             .fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).primary)
@@ -616,10 +707,8 @@ struct BackupPage {
             .padding({ left: 16, right: 16, top: 10, bottom: 10 })
             .borderRadius(20)
             .onClick((): void => {
-              this.showImportDialog = false;
-              this.pendingImportBytes = new Uint8Array(0);
+              this.dismissImport();
             });
-          Blank();
           Button($r('app.string.settings_migration_import_overwrite'))
             .fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).primary)
@@ -639,7 +728,10 @@ struct BackupPage {
         }.width('100%');
       }
       .width('84%')
+      .constraintSize({ maxHeight: '90%' })
       .padding(24)
+      // 空点击处理让卡片自己接住点击, 不落到后面的遮罩上
+      .onClick((): void => {})
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#00000020' });
@@ -706,7 +798,7 @@ struct BackupPage {
                 .borderRadius(SleepyShapes.medium)
                 .onChange((v: string): void => { this.webdavPassword = v; });
               Image(this.webdavPasswordVisible ? $r('app.media.ic_visibility_off') : $r('app.media.ic_visibility'))
-                .width(24).height(24).padding(8)
+                .width(40).height(40).padding(8)
                 .fillColor(colors(this.isDark).onSurfaceVariant)
                 .accessibilityText(this.webdavPasswordVisible ? $r('app.string.webdav_password_hide') : $r('app.string.webdav_password_show'))
                 .onClick((): void => { this.webdavPasswordVisible = !this.webdavPasswordVisible; });
@@ -735,14 +827,22 @@ struct BackupPage {
                 .onClick((): void => { this.showWebDavForgetConfirm = true; });
             }
           }
-          .width('100%');
+          .width('100%')
+          .alignItems(HorizontalAlign.Start);
         }
         .align(Alignment.TopStart)
         .constraintSize({ maxHeight: 520 })
+        // 矮屏放不下 520 时收缩滚动区, 保证底部按钮可见
+        .flexShrink(1)
         .margin({ bottom: 24 });
 
-        Row({ space: 8 }) {
-          Blank();
+        // 安卓弹窗按钮行是靠右、可换行的 FlowRow, 长译文放不下时换到下一行
+        Flex({
+          wrap: FlexWrap.Wrap,
+          justifyContent: FlexAlign.End,
+          alignItems: ItemAlign.Center,
+          space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
+        }) {
           Button($r('app.string.cancel'))
             .fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).primary)
@@ -779,7 +879,10 @@ struct BackupPage {
         }.width('100%');
       }
       .width('84%')
+      .constraintSize({ maxHeight: '90%' })
       .padding(24)
+      // 空点击处理让卡片自己接住点击, 不落到后面的遮罩上
+      .onClick((): void => {})
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#00000020' });
@@ -803,14 +906,20 @@ struct BackupPage {
           .fontColor(colors(this.isDark).onSurface)
           .width('100%').padding({ bottom: 16 });
         Column({ space: 12 }) {
-          Text(getContext(this).resourceManager.getStringSync($r('app.string.webdav_upload_confirm_target').id, this.webdavServerUrl, this.webdavDirectory))
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.webdav_upload_confirm_target').id, this.savedServerUrl, this.savedDirectory))
             .fontSize(14).fontColor(colors(this.isDark).onSurface)
             .width('100%');
           Text($r('app.string.webdav_privacy_notice'))
             .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
             .width('100%');
         }.width('100%').padding({ bottom: 24 });
-        Row({ space: 8 }) {
+        // 安卓弹窗按钮行是靠右、可换行的 FlowRow, 长译文放不下时换到下一行
+        Flex({
+          wrap: FlexWrap.Wrap,
+          justifyContent: FlexAlign.End,
+          alignItems: ItemAlign.Center,
+          space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
+        }) {
           Button($r('app.string.cancel'))
             .fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).primary)
@@ -819,7 +928,6 @@ struct BackupPage {
             .padding({ left: 16, right: 16, top: 10, bottom: 10 })
             .borderRadius(20)
             .onClick((): void => { this.showWebDavUploadConfirm = false; });
-          Blank();
           // kt:182-184 confirm = GlassButton 默认 contentPaddingFor(40)=h16v10 + CornerFull
           Button($r('app.string.webdav_confirm_upload'))
             .fontSize(14).fontWeight(FontWeight.Medium)
@@ -835,7 +943,10 @@ struct BackupPage {
         }.width('100%');
       }
       .width('84%')
+      .constraintSize({ maxHeight: '90%' })
       .padding(24)
+      // 空点击处理让卡片自己接住点击, 不落到后面的遮罩上
+      .onClick((): void => {})
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#00000020' });
@@ -861,7 +972,13 @@ struct BackupPage {
         Text($r('app.string.webdav_forget_warning'))
           .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
           .width('100%').padding({ bottom: 24 });
-        Row({ space: 8 }) {
+        // 安卓弹窗按钮行是靠右、可换行的 FlowRow, 长译文放不下时换到下一行
+        Flex({
+          wrap: FlexWrap.Wrap,
+          justifyContent: FlexAlign.End,
+          alignItems: ItemAlign.Center,
+          space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
+        }) {
           Button($r('app.string.cancel'))
             .fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).primary)
@@ -870,7 +987,6 @@ struct BackupPage {
             .padding({ left: 16, right: 16, top: 10, bottom: 10 })
             .borderRadius(20)
             .onClick((): void => { this.showWebDavForgetConfirm = false; });
-          Blank();
           Button($r('app.string.webdav_forget_configuration'))
             .fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).error)
@@ -885,7 +1001,10 @@ struct BackupPage {
         }.width('100%');
       }
       .width('84%')
+      .constraintSize({ maxHeight: '90%' })
       .padding(24)
+      // 空点击处理让卡片自己接住点击, 不落到后面的遮罩上
+      .onClick((): void => {})
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#00000020' });
@@ -951,12 +1070,18 @@ struct BackupPage {
             }
             .align(Alignment.TopStart)
             .width('100%')
-            .constraintSize({ maxHeight: 400 });
+            .constraintSize({ maxHeight: 400 })
+            .flexShrink(1);
           }
-        }.width('100%').padding({ bottom: 24 });
+        }.width('100%').padding({ bottom: 24 }).flexShrink(1);
 
-        Row({ space: 8 }) {
-          Blank();
+        // 安卓弹窗按钮行是靠右、可换行的 FlowRow, 长译文放不下时换到下一行
+        Flex({
+          wrap: FlexWrap.Wrap,
+          justifyContent: FlexAlign.End,
+          alignItems: ItemAlign.Center,
+          space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
+        }) {
           Button($r('app.string.cancel'))
             .fontSize(14).fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).primary)
@@ -969,7 +1094,10 @@ struct BackupPage {
         }.width('100%');
       }
       .width('84%')
+      .constraintSize({ maxHeight: '90%' })
       .padding(24)
+      // 空点击处理让卡片自己接住点击, 不落到后面的遮罩上
+      .onClick((): void => {})
       .borderRadius(this.remoteBackupDialogRadius())
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#00000020' });

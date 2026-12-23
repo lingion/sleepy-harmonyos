@@ -7,6 +7,9 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { utf8Encode } from '../utils/MigrationZip';
 
+/** readBytesFromUri 超过上限时的错误文本, 调用方据此给出过大提示 */
+export const FILE_TOO_LARGE_MESSAGE: string = 'File exceeds the supported size.';
+
 const READ_CHUNK_BYTES: number = 64 * 1024;
 
 /** 文件名安全化: 去掉路径分隔符、系统保留字符与控制字符; 结果为空时用 sleepy */
@@ -61,7 +64,7 @@ export function readBytesFromUri(uri: string, maxBytes: number): Uint8Array {
       }
       total += count;
       if (total > maxBytes) {
-        throw new Error('File exceeds the supported size.');
+        throw new Error(FILE_TOO_LARGE_MESSAGE);
       }
       chunks.push(new Uint8Array(buffer, 0, count));
     }

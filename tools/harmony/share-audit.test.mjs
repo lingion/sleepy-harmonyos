@@ -542,3 +542,53 @@ test('覆盖恢复中途失败时本机课表仍在', async () => {
   assert.deepEqual(state.tables.map((t) => t.name), ['旧']);
   assert.deepEqual(state.batch, ['begin', 'end']);
 });
+
+// ───────────── 备份页 ─────────────
+
+const method = (src, head) => {
+  const at = src.indexOf(head);
+  assert.ok(at >= 0, `缺少 ${head}`);
+  return src.slice(at, src.indexOf('\n  }\n', at));
+};
+
+test('隐私政策同意版本是设备自己的状态, 不进备份包, 恢复时也不被清掉或带入', () => {
+  const codec = makeLoader({})('utils/MigrationPackage.ets');
+  assert.equal(codec.isExcludedPrefKey('privacy_consent_version'), true);
+  assert.equal(codec.isExcludedPrefKey('theme_key'), false);
+});
+
+test('备份页: 恢复后重新发布偏好, 读写走完整读写函数, 解析失败说明原因', () => {
+  const src = read('pages/BackupPage.ets');
+  const publish = src.slice(src.indexOf('function republishRestoredPrefs('), src.indexOf('/** 两位补零 */'));
+  // 启动时发布的每一项恢复后都要再发布, 避免以后只加一处
+  const ability = read('entryability/EntryAbility.ets');
+  const names = new Set([...ability.matchAll(/\b(publish\w*Prefs?)\(this\.context\)/g)].map((m) => m[1]));
+  assert.ok(names.size >= 7);
+  for (const name of names) assert.match(publish, new RegExp(`${name}\\(context\\)`), name);
+  assert.match(method(src, 'private async runImport('), /republishRestoredPrefs\(/);
+  assert.match(method(src, 'private async exportLocal('), /writeBytesToUri\(/);
+  assert.match(method(src, 'private async pickLocalBackup('), /readBytesFromUri\(/);
+  assert.doesNotMatch(src, /fileIo\./);
+  assert.match(method(src, 'private offerImport('), /BackupArchive\.parse[\s\S]*e\.message/);
+  for (const name of ['uploadToWebDav', 'loadRemoteBackups', 'downloadRemoteBackup']) {
+    const body = method(src, `private async ${name}(`);
+    const guard = body.indexOf('this.busy = true');
+    assert.ok(guard > 0 && guard < body.indexOf('BackupCredentialStore.load'), `${name} 先占用再读凭据`);
+    assert.ok(body.indexOf('try {') < body.indexOf('BackupCredentialStore.load'), `${name} 凭据读取在 try 内`);
+  }
+});
+
+test('备份页: 弹窗接住点击且不超高, 按钮可换行, 返回键先关弹窗, 展示的是已保存配置', () => {
+  const src = read('pages/BackupPage.ets');
+  const dialogs = src.slice(src.indexOf('@Builder ImportConfirmDialog()'), src.indexOf('@Builder WebDavGlassBusySpinner()'));
+  assert.equal(dialogs.match(/\.onClick\(\(\): void => \{\}\)/g)?.length, 5);
+  assert.equal(dialogs.match(/constraintSize\(\{ maxHeight: '90%' \}\)/g)?.length, 5);
+  assert.equal(dialogs.match(/wrap: FlexWrap\.Wrap/g)?.length, 5);
+  assert.doesNotMatch(dialogs, /Blank\(\)/);
+  assert.match(method(src, 'onBackPress(): boolean'), /if \(!this\.busy\) this\.showWebDavSettings = false/);
+  assert.match(dialogs, /webdav_upload_confirm_target'\)\.id, this\.savedServerUrl, this\.savedDirectory/);
+  assert.match(method(src, 'private openWebDavSettings('), /this\.resetWebDavInputs\(\)/);
+  assert.match(method(src, 'private resetWebDavInputs('), /this\.webdavServerUrl = this\.savedServerUrl/);
+  assert.match(dialogs, /\.width\(40\)\.height\(40\)\.padding\(8\)/);
+  assert.match(src, /ForEach\(\[this\.glassRowsKey\(\)\]/);
+});
