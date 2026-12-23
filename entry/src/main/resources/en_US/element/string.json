@@ -5798,7 +5798,7 @@
     },
     {
       "name": "theme_system_desc",
-      "value": "Material You dynamic color (Android 12+)"
+      "value": "Default colors that follow dark mode"
     },
     {
       "name": "timeslot_row_blank_hint",
@@ -6102,7 +6102,7 @@
     },
     {
       "name": "webdav_privacy_notice",
-      "value": "Data is sent over HTTPS only when you tap upload. The backup file is not encrypted, so the server administrator may read it. The password is encrypted on this device with Android Keystore and is not included in backups."
+      "value": "Data is sent over HTTPS only when you tap upload. The backup file is not encrypted, so the server administrator may read it. The password is encrypted on this device with the system Universal Keystore (HUKS) and is not included in backups."
     },
     {
       "name": "webdav_remote_empty",

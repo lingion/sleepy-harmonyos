@@ -5798,7 +5798,7 @@
     },
     {
       "name": "theme_system_desc",
-      "value": "Material You color dinámico (Android 12+)"
+      "value": "Colores predeterminados que siguen el modo oscuro"
     },
     {
       "name": "timeslot_row_blank_hint",
@@ -6102,7 +6102,7 @@
     },
     {
       "name": "webdav_privacy_notice",
-      "value": "Los datos solo se envían por HTTPS cuando pulsas Subir. El archivo no está cifrado y el administrador del servidor podría leerlo. La contraseña se cifra en este dispositivo con Android Keystore y no se incluye en las copias."
+      "value": "Los datos solo se envían por HTTPS cuando pulsas Subir. El archivo no está cifrado y el administrador del servidor podría leerlo. La contraseña se cifra en este dispositivo con el almacén de claves universal del sistema (HUKS) y no se incluye en las copias."
     },
     {
       "name": "webdav_remote_empty",

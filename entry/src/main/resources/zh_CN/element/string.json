@@ -5798,7 +5798,7 @@
     },
     {
       "name": "theme_system_desc",
-      "value": "Material You 动态取色（Android 12+）"
+      "value": "使用默认配色，随深色模式切换"
     },
     {
       "name": "timeslot_row_blank_hint",
@@ -6102,7 +6102,7 @@
     },
     {
       "name": "webdav_privacy_notice",
-      "value": "仅在你点按上传时通过 HTTPS 传输。备份文件本身未加密，服务器管理员可能读取内容。密码在本机使用 Android Keystore 加密保存，不会加入备份包。"
+      "value": "仅在你点按上传时通过 HTTPS 传输。备份文件本身未加密，服务器管理员可能读取内容。密码在本机使用 系统通用密钥库（HUKS） 加密保存，不会加入备份包。"
     },
     {
       "name": "webdav_remote_empty",
