@@ -133,8 +133,8 @@ test('extra: schedule dialog scrims match the platform dialog window dim 0.6', (
   // M3 ScrimTokens.ContainerOpacity=0.32 只被 BottomSheetDefaults.ScrimColor 消费, 与 AlertDialog 无关。
   const weekOverlay = schedule.match(/WeekPickerOverlay\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   const tableOverlay = schedule.match(/TableSwitcherOverlay\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
-  assert.match(weekOverlay, /\.backgroundColor\('#00000099'\)/);
-  assert.match(tableOverlay, /\.backgroundColor\('#00000099'\)/);
+  assert.match(weekOverlay, /\.backgroundColor\('#99000000'\)/);
+  assert.match(tableOverlay, /\.backgroundColor\('#99000000'\)/);
   assert.doesNotMatch(weekOverlay, /#00000040|#00000052/);
   assert.doesNotMatch(tableOverlay, /#00000040|#00000052/);
 });

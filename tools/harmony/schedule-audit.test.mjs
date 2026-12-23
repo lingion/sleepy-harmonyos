@@ -380,3 +380,40 @@ test('拖拽落库走单次课保存事务, 期望值用库中原表, 不再整�
   assert.match(member(layer, 'private finishDrag('), /this\.week === this\.originWeek/);
   assert.match(member(layer, 'private finishDrag('), /this\.originWeek/);
 });
+
+// ───────────────────────── 首页数据与换周 ─────────────────────────
+
+test('返回首页会重读设置与调休; 换表设置或作息后等水合完再算周次', () => {
+  assert.match(schedule, /@StorageProp\(STORAGE_KEY_HOME_SHOWN\) @Watch\('onHomeShown'\)/);
+  const shown = member(schedule, 'private onHomeShown(');
+  for (const key of ['getDisplayMode', 'isShowDate', 'getVisibleDays', 'getHolidayTransfers', 'rehydrate']) {
+    assert.ok(shown.includes(key), `返回首页要重读 ${key}`);
+  }
+  assert.match(schedule, /@State private transfers: HolidayTransferEntry\[\]/);
+  const rehydrate = member(schedule, 'private async rehydrate(');
+  assert.ok(rehydrate.indexOf('await this.refreshEffectiveTable()') < rehydrate.indexOf('this.recalcWeekDisplay('));
+  assert.doesNotMatch(schedule, /^\s*this\.refreshEffectiveTable\(\);/m);
+});
+
+test('程序翻页的中途回调不改选中周, 手势翻页算手动选周', () => {
+  assert.doesNotMatch(schedule, /syncingFromState/);
+  const change = member(schedule, 'private onPagerChanged(');
+  assert.match(change, /this\.pendingPagerIndex >= 0/);
+  assert.match(change, /this\.weekSelectionManual = true/);
+  assert.match(schedule, /\.onGestureSwipe\(/);
+});
+
+test('弹层遮罩按 ARGB 写透明度, 课表列表键含名称与选中态', () => {
+  assert.doesNotMatch(schedule, /#000000(99|20)/);
+  assert.equal((schedule.match(/'#99000000'/g) ?? []).length, 2);
+  assert.match(schedule, /`\$\{table\.id\}-\$\{table\.name\}-\$\{table\.id === this\.selectedTableId\}`/);
+});
+
+test('首页不再调用拿不到界面上下文就抛错的旧接口', () => {
+  for (const file of ['pages/SchedulePage.ets', 'pages/MainPage.ets']) {
+    const source = read(file).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    assert.doesNotMatch(source, /[^.\w]getContext\(this\)/, file);
+    assert.doesNotMatch(source, /[^.\w]promptAction\.showToast/, file);
+    assert.doesNotMatch(source, /[^.\w]router\.(pushUrl|back|replaceUrl|getParams)/, file);
+  }
+});

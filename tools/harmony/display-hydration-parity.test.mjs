@@ -115,7 +115,7 @@ test('H6 SchedulePage: effectiveTable 状态 + refreshEffectiveTable 三字段�
   assert.match(schedule, /await this\.refreshEffectiveTable\(\);/);
   const observe = schedule.slice(schedule.indexOf('private observeCourses('));
   const observeBody = observe.slice(0, observe.indexOf('\n  }'));
-  assert.ok(observeBody.includes('this.refreshEffectiveTable()'), 'observeCourses 必须接水合刷新');
+  assert.ok(observeBody.includes('this.rehydrate(tableId)'), 'observeCourses 必须接水合刷新');
 });
 
 test('H7 SchedulePage: displayTable/renderTimeJson getter (kt effectiveCurrentTable/effectiveRenderTimeJson)', () => {

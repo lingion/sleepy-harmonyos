@@ -23,7 +23,7 @@ test('schedule manual-add paths preserve the Android AddCourse route (MainActivi
   // NoCourseState 主按钮: 回调优先, 缺省回落直推 AddCoursePage(当前表)
   assert.match(schedule, /NoCourseState\(\)[\s\S]*?schedule_manual_first[\s\S]*?this\.onManualAddCourse\(this\.selectedTableId\)[\s\S]*?url: 'pages\/AddCoursePage', params: \{ tableId: this\.selectedTableId \}/);
   // NoCourseState 次按钮 = onGoImport: 切课表管理 + openAddTable(新建流, 不带 addingCourses)
-  assert.match(schedule, /schedule_go_manage[\s\S]*?this\.onGoManage\(\);[\s\S]*?url: 'pages\/imports\/AddTablePage' \}\);/);
+  assert.match(schedule, /schedule_go_manage[\s\S]*?this\.onGoManage\(\);[\s\S]*?url: 'pages\/imports\/AddTablePage' \}\)\.catch\(this\.onPushFailed\);/);
 });
 
 test('period table save locks before preview reads and final writes', () => {

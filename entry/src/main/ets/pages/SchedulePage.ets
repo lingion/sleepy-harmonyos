@@ -26,11 +26,11 @@ import { floatPageEasing } from '../components/EdgePeek';
 import { SegmentedSwitcher } from '../components/NavigationComponents';
 import { STORAGE_KEY_UNDO_CAN_UNDO, STORAGE_KEY_UNDO_CAN_REDO } from '../model/UndoManager';
 import { common } from '@kit.AbilityKit';
-import { router, promptAction, LengthMetrics } from '@kit.ArkUI';
+import { LengthMetrics } from '@kit.ArkUI';
 import { getGridRowScale, setGridRowScale, STORAGE_KEY_GRID_ROW_SCALE } from '../utils/ScheduleDisplayPrefs';
 import { sleepyPopupTransition, sleepyThumbSpring } from '../components/SleepyMotion';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
-import { NavDockSpec } from '../components/PillNavigationBar';
+import { NavDockSpec, STORAGE_KEY_HOME_SHOWN } from '../components/PillNavigationBar';
 import { FloatMovePlan, planFloatMove } from '../utils/FloatOccurrenceMove';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { ScheduleToolbarPlan, resolveScheduleToolbarPlan } from '../utils/ScheduleToolbarPlan';
@@ -95,10 +95,31 @@ export struct SchedulePage {
   @State toolbarWidth: number = 0;
   @State swiperIndex: number = 0;
   private tabsController: TabsController = new TabsController();
+  /** 程序翻页的目标下标; 动画途中经过的页不算用户选周, -1 表示没有进行中的程序翻页 */
+  private pendingPagerIndex: number = -1;
+  private pagerMounted: boolean = false;
   private setPagerIndex(index: number): void {
+    if (this.pagerMounted && index !== this.swiperIndex) {
+      this.pendingPagerIndex = index;
+    }
     this.swiperIndex = index;
     this.tabsController.changeIndex(index);
   }
+  private onPagerChanged(index: number): void {
+    if (this.pendingPagerIndex >= 0) {
+      if (index === this.pendingPagerIndex) {
+        this.pendingPagerIndex = -1;
+      }
+      return;
+    }
+    this.swiperIndex = index;
+    if (this.selectedWeek !== index + 1) {
+      // 手势翻页等同手动选周 (Android onWeekSettled = changeWeek)
+      this.weekSelectionManual = true;
+      this.selectedWeek = index + 1;
+    }
+  }
+
   /** 分享弹窗是否展开 */
   @State showShareSheet: boolean = false;
   // ── 空白格长按快捷加课 (Android QuickAddCourseState) ──
@@ -126,8 +147,6 @@ export struct SchedulePage {
     this.closeQuickAdd();
   }
 
-  // 标记：是否正在由程序驱动 Swiper（防止双向同步打架）
-  private syncingFromState: boolean = false;
   private manualSelectDone: boolean = false;
   // ── 导航回调 (对应 Kotlin onGoImport → currentTab = Tab.Manage) ──
   onGoManage?: () => void;
@@ -140,25 +159,22 @@ export struct SchedulePage {
   private unsubscribeTables: (() => void) | null = null;
   private unsubscribeCourses: (() => void) | null = null;
   private observedTableId: number = 0;
-  private timeoutIds: number[] = [];
   private tableMutationInProgress: boolean = false;
   // ── issue#44 调课映射 — 对齐 Android ScheduleViewModel.state.transfers
   //    (ScheduleViewModel.kt:382 装载 / :403+:698 喂 resolve / :744 刷新)。
   //    取数走 utils/AppPrefs.getHolidayTransfers 按表缓存, 不另设副本真源。
-  private transfers: HolidayTransferEntry[] = [];
+  @State private transfers: HolidayTransferEntry[] = [];
   // 设置页保存映射后的刷新广播 — Android HolidaySettingsScreen.saveTransfer →
   // viewModel.refreshTransfer() 的鸿蒙同构 (AppStorage 写入即广播, @Watch 触发重拉)。
   @StorageProp(STORAGE_KEY_HOLIDAY_TRANSFERS) @Watch('onTransfersChanged') transfersVersion: number = 0;
+  /** 主页面每次显示自增; 常驻子页据此重读设置与日期 (Android ON_RESUME) */
+  @StorageProp(STORAGE_KEY_HOME_SHOWN) @Watch('onHomeShown') homeShown: number = 0;
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @StorageProp('sleepy_nav_dock') navDock: boolean = false;
 
   aboutToDisappear(): void {
     if (this.unsubscribeTables) { this.unsubscribeTables(); this.unsubscribeTables = null; }
     if (this.unsubscribeCourses) { this.unsubscribeCourses(); this.unsubscribeCourses = null; }
-    for (const id of this.timeoutIds) {
-      clearTimeout(id);
-    }
-    this.timeoutIds = [];
     if (this.toolbarHistoryReleaseTimer !== 0) {
       clearTimeout(this.toolbarHistoryReleaseTimer);
       this.toolbarHistoryReleaseTimer = 0;
@@ -166,7 +182,7 @@ export struct SchedulePage {
   }
 
   async aboutToAppear(): Promise<void> {
-    this.savedRowScale = getGridRowScale(getContext(this));
+    this.savedRowScale = getGridRowScale(this.hostContext());
     this.toolbarHistoryShown = this.canUndo || this.canRedo;
     this.toolbarHistoryPresent = this.toolbarHistoryShown;
     this.isLoading = true;
@@ -174,9 +190,9 @@ export struct SchedulePage {
     this.error = '';
     try {
       console.info('[SchedulePage] aboutToAppear: initializing database');
-      const db = await SleepyDatabase.init(getContext(this));
+      const db = await SleepyDatabase.init(this.hostContext());
       this.repo = new ScheduleRepository(db);
-      await AppPrefs.init(getContext(this));
+      await AppPrefs.init(this.hostContext());
       // 冷启动刷新持久色相快照 (对齐 Android CourseHueStore.start 的首载)
       await this.repo.refreshCourseHueSnapshot();
 
@@ -200,16 +216,20 @@ export struct SchedulePage {
         this.tables = tables;
         if (tables.length === 0) {
           // 表全删光 → 清持久化选中 (Android ScheduleViewModel.kt:340 clearCurrentTableId 同口径)
-          clearCurrentTableId(getContext(this));
+          clearCurrentTableId(this.hostContext());
+          if (this.unsubscribeCourses) { this.unsubscribeCourses(); this.unsubscribeCourses = null; }
+          this.observedTableId = 0;
           this.selectedTableId = 0;
           this.courses = [];
+          this.effectiveTable = null;
+          this.effectivePeriod = null;
           return;
         }
         let targetId: number = this.selectedTableId;
         if (!(this.manualSelectDone && targetId !== 0 && tables.find(t => t.id === targetId))) {
           // 持久化选中读回 — 对齐 Android ScheduleViewModel.kt:352-354
           // (!manualSelectDone && prefId 命中现存表 → 用 prefId), 否则回退默认表/首表。
-          const prefId = getCurrentTableId(getContext(this));
+          const prefId = getCurrentTableId(this.hostContext());
           const prefHit = prefId !== null ? tables.find(t => t.id === prefId) : undefined;
           targetId = (prefId !== null && prefHit !== undefined) ? prefId
             : (tables.find(t => t.isDefault)?.id ?? tables[0].id);
@@ -234,14 +254,14 @@ export struct SchedulePage {
     this.tables = await this.repo!.getAllTables();
     if (this.tables.length === 0) {
       // 表全删光 → 清持久化选中 (Android ScheduleViewModel.kt:340 同口径)
-      clearCurrentTableId(getContext(this));
+      clearCurrentTableId(this.hostContext());
       this.selectedTableId = 0;
       this.courses = [];
       return;
     }
     // 没有手动选择时: 持久化选中读回 (Android :352-354), 未命中再回退默认表或第一张表
     if (!(this.manualSelectDone && this.selectedTableId && this.tables.find(t => t.id === this.selectedTableId))) {
-      const prefId = getCurrentTableId(getContext(this));
+      const prefId = getCurrentTableId(this.hostContext());
       const prefHit = prefId !== null ? this.tables.find(t => t.id === prefId) : undefined;
       this.selectedTableId = (prefId !== null && prefHit !== undefined) ? prefId
         : (this.tables.find(t => t.isDefault)?.id ?? this.tables[0].id);
@@ -257,7 +277,7 @@ export struct SchedulePage {
     }
     // issue#44: 拉一次该表调休映射; 设置页改完走 refreshTransfer 主动刷
     // — 对齐 Android ScheduleViewModel.loadCourses (ScheduleViewModel.kt:382)。
-    this.transfers = getHolidayTransfers(getContext(this), this.selectedTableId);
+    this.transfers = getHolidayTransfers(this.hostContext(), this.selectedTableId);
     this.courses = await this.repo!.getCourses(this.selectedTableId);
     await this.refreshEffectiveTable();
     const table = this.tables.find(t => t.id === this.selectedTableId);
@@ -281,6 +301,7 @@ export struct SchedulePage {
     const repo: ScheduleRepository | null = this.repo;
     if (raw === undefined || repo === null) {
       this.effectiveTable = null;
+      this.effectivePeriod = null;
       return;
     }
     const period: PeriodTableEntity | null = await repo.effectivePeriodTable(raw.id);
@@ -325,7 +346,7 @@ export struct SchedulePage {
   /** 调课映射刷新 — 对齐 Android ScheduleViewModel.refreshTransfer (:742-746) */
   refreshTransfer(): void {
     if (!this.selectedTableId) { return; }
-    this.transfers = getHolidayTransfers(getContext(this), this.selectedTableId);
+    this.transfers = getHolidayTransfers(this.hostContext(), this.selectedTableId);
     const table: TimeTableEntity | undefined = this.tables.find((t: TimeTableEntity): boolean => t.id === this.selectedTableId);
     if (table !== undefined) {
       this.recalcWeekDisplay(table);
@@ -336,46 +357,72 @@ export struct SchedulePage {
     this.refreshTransfer();
   }
 
+  /** 返回首页: 重读显示设置与调休, 按今天重算周次 */
+  private onHomeShown(): void {
+    if (!this.isReady) { return; }
+    this.displayMode = AppPrefs.getDisplayMode();
+    this.showDate = AppPrefs.isShowDate();
+    this.visibleDays = AppPrefs.getVisibleDays();
+    if (this.selectedTableId !== 0) {
+      this.transfers = getHolidayTransfers(this.hostContext(), this.selectedTableId);
+      this.rehydrate(this.selectedTableId);
+    }
+  }
+
+  /** 取绑定作息, 完成后才重算周次、节数与页码 (先算会用到旧作息) */
+  private async rehydrate(tableId: number): Promise<void> {
+    try {
+      await this.refreshEffectiveTable();
+    } catch (e) {
+      console.error('[SchedulePage] refreshEffectiveTable failed', e);
+    }
+    const table: TimeTableEntity | undefined = this.currentTable();
+    if (table === undefined || table.id !== tableId) { return; }
+    this.recalcWeekDisplay(table);
+    this.nodesPerDay = this.displayTable()?.nodesPerDay ?? table.nodesPerDay;
+    // 学期改短后, 手动选过的周可能已经超出范围
+    if (this.selectedWeek > this.displayMaxWeek()) {
+      this.selectedWeek = this.displayMaxWeek();
+    }
+    this.setPagerIndex(Math.max(0, this.selectedWeek - 1));
+  }
+
   /** observeCourses — 注册课程观察 */
   private observeCourses(tableId: number): void {
-    if (this.observedTableId === tableId && this.unsubscribeCourses) return;
+    if (this.observedTableId === tableId && this.unsubscribeCourses) {
+      // 同一张表的名称、开学日或作息变了
+      this.rehydrate(tableId);
+      return;
+    }
     if (this.unsubscribeCourses) { this.unsubscribeCourses(); this.unsubscribeCourses = null; }
     this.observedTableId = tableId;
-    // 换表即重水合 — Android observeCourses combine(observeEffectivePeriodTable) 同口径
-    this.refreshEffectiveTable();
     this.unsubscribeCourses = this.repo!.observeCourses(tableId, (courses: CourseEntity[]) => {
       this.courses = courses;
-      // 课程流每次发射都重取绑定作息表 (对齐 combine 流: 作息表改动 → 立即按新作息解释)
-      this.refreshEffectiveTable();
-      const table = this.tables.find(t => t.id === tableId);
-      if (table) {
-        this.recalcWeekDisplay(table);
-        this.nodesPerDay = this.displayTable()?.nodesPerDay ?? table.nodesPerDay;
-        const maxWk = this.displayMaxWeek();
-        this.setPagerIndex(Math.max(0, Math.min(this.selectedWeek - 1, maxWk - 1)));
-      }
+      // 换表与每次课程变化都重取绑定作息, 对齐 Android combine(observeEffectivePeriodTable)
+      this.rehydrate(tableId);
     });
   }
 
   /** selectTable — 对应 Kotlin selectTable(id) */
   async selectTable(id: number): Promise<void> {
     try {
-      if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
+      if (!this.repo) throw new Error(this.hostContext().resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
       await this.repo.setDefault(id);
       this.manualSelectDone = true;
       // 切表清零手动翻周旗标 — 对齐 Android ScheduleViewModel.kt:369 (changed → false)
       this.weekSelectionManual = false;
       this.selectedTableId = id;
       // 持久化选中 — 对齐 Android ScheduleViewModel.selectTable (AppPrefs.setCurrentTableId)
-      setCurrentTableId(getContext(this), id);
+      setCurrentTableId(this.hostContext(), id);
       this.error = '';
       // 切表换映射 — 对齐 Android ScheduleViewModel.kt:403 (activeTableId 变更 → transfers 重拉)
       this.refreshTransfer();
       this.observeCourses(id);
       this.showTablePicker = false;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
-      console.error('[SchedulePage] error:', this.error);
+      const message: string = e instanceof Error ? e.message : String(e);
+      console.error('[SchedulePage] selectTable failed:', message);
+      this.toast(message);
     }
   }
 
@@ -384,10 +431,10 @@ export struct SchedulePage {
     try {
       const existingNames = this.tables.map(t => t.name);
     let index = this.tables.length + 1;
-    let name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num').id, index);
+    let name = this.hostContext().resourceManager.getStringSync($r('app.string.default_table_with_num').id, index);
     while (existingNames.includes(name)) {
       index++;
-      name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num').id, index);
+      name = this.hostContext().resourceManager.getStringSync($r('app.string.default_table_with_num').id, index);
     }
     const now = new Date();
     // 上周一
@@ -408,7 +455,7 @@ export struct SchedulePage {
     this.manualSelectDone = true;
     this.selectedTableId = id;
     // 建表即持久化选中 — 对齐 Android ScheduleViewModel insertTable commitSelection 分支 (:522)
-    setCurrentTableId(getContext(this), id);
+    setCurrentTableId(this.hostContext(), id);
     this.isReady = true;
     this.isLoading = false;
     this.error = '';
@@ -422,9 +469,9 @@ export struct SchedulePage {
     console.info(`[SchedulePage] empty table created: id=${id}, tables=${this.tables.length}`);
     return id;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
-      console.error('[SchedulePage] error:', this.error);
-      throw new Error(this.error);
+      const message: string = e instanceof Error ? e.message : String(e);
+      console.error('[SchedulePage] createEmptyTable failed:', message);
+      throw new Error(message);
     }
   }
 
@@ -440,31 +487,25 @@ export struct SchedulePage {
   jumpToActualWeek(): void {
     const table = this.tables.find(t => t.id === this.selectedTableId);
     if (!table || !table.startDate) {
-      this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_no_start_date'));
+      this.toast(this.str($r('app.string.pg_no_start_date')));
       return;
     }
     this.changeWeek(DateUtils.currentWeek(table.startDate));
-    // 同步 Swiper
-    const maxWk = this.displayMaxWeek();
-    this.syncingFromState = true;
-    this.setPagerIndex(Math.max(0, Math.min(this.selectedWeek - 1, maxWk - 1)));
-    const tid1 = setTimeout(() => { this.syncingFromState = false; }, 100);
-    this.timeoutIds.push(tid1);
   }
 
   /** 手动加课 — 对应 Kotlin onManualAdd */
   async manualAddCourse(): Promise<void> {
     if (!this.repo || !this.isReady) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_table_loading_state')) });
+      this.toast(this.str($r('app.string.pg_table_loading_state')));
       return;
     }
     try {
       // Android MainActivity Tab.Schedule: onManualAdd = navigator.openAddCourse() → AddCourseScreen(当前表),
       // 不经 ImportSheet/AddTableScreen 中转 (加课导入流只属于课表管理 openAddCourseEntry)。
-      router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: this.selectedTableId } });
+      this.getUIContext().getRouter().pushUrl({ url: 'pages/AddCoursePage', params: { tableId: this.selectedTableId } }).catch(this.onPushFailed);
     } catch (e) {
       console.error('[SchedulePage] manualAddCourse failed', e);
-      promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
+      this.toast(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -579,17 +620,14 @@ export struct SchedulePage {
     const inRange: boolean = delta < 0 ? newWeek >= 1 : newWeek <= this.displayMaxWeek();
     if (inRange) {
       this.changeWeek(newWeek);
-      this.syncingFromState = true;
-      this.setPagerIndex(newWeek - 1);
-      const tid: number = setTimeout((): void => { this.syncingFromState = false; }, 100);
-      this.timeoutIds.push(tid);
     }
   }
 
   /** 周标签点击 — 对齐 Android TopBar center onClick: 本周开菜单, 非本周回本周 */
   private onWeekLabelTap(): void {
     this.showTablePicker = false;
-    if (this.selectedWeek === this.actualWeek()) {
+    // 学期外按边界周比较, 否则停在边界周时点标签永远打不开周次列表
+    if (this.selectedWeek === Math.max(1, Math.min(this.actualWeek(), this.displayMaxWeek()))) {
       this.menuOpen = !this.menuOpen;
     } else {
       this.jumpToActualWeek();
@@ -621,7 +659,7 @@ export struct SchedulePage {
   private async handleUndoTap(): Promise<void> {
     const ok = await this.undoLastChange();
     if (!ok) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.schedule_undo_none')) });
+      this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_undo_none')));
     }
   }
 
@@ -629,7 +667,7 @@ export struct SchedulePage {
   private async handleRedoTap(): Promise<void> {
     const ok = await this.redoLastUndo();
     if (!ok) {
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.schedule_redo_none')) });
+      this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_redo_none')));
     }
   }
 
@@ -874,6 +912,11 @@ export struct SchedulePage {
     return this.hostContext().resourceManager.getStringSync(res);
   }
 
+  /** 页面跳转失败只记日志, 不留未处理的异常 */
+  private onPushFailed = (error: Error): void => {
+    console.error(`[SchedulePage] pushUrl failed: ${error.message}`);
+  };
+
   private toast(message: string): void {
     this.getUIContext().getPromptAction().showToast({ message: message });
   }
@@ -888,7 +931,7 @@ export struct SchedulePage {
     const output: CourseEntity[] = [];
     for (let day = 1; day <= 7; day++) {
       const courses: CourseEntity[] = HolidayTransferOps.coursesForDate(
-        DateUtils.fullDate(DateUtils.dateOfWeek(table.startDate, this.selectedWeek, day)),
+        DateUtils.fullDate(DateUtils.dateOfWeek(table.startDate, this.detailWeek, day)),
         table.startDate, table.maxWeek, this.courses, this.transfers);
       for (const course of courses) {
         // copyCourse 保留类方法 — JSON 深拷贝丢原型, normalizeNode 在详情聚簇侧会崩
@@ -922,7 +965,7 @@ export struct SchedulePage {
           isDark: this.isDark,
           onEdit: (course: CourseEntity) => {
             this.dismissCourseDialog();
-            router.pushUrl({ url: 'pages/AddCoursePage', params: { editingCourseId: course.id, tableId: course.tableId } });
+            this.getUIContext().getRouter().pushUrl({ url: 'pages/AddCoursePage', params: { editingCourseId: course.id, tableId: course.tableId } }).catch(this.onPushFailed);
           },
         });
       }
@@ -967,9 +1010,6 @@ export struct SchedulePage {
   @Builder
   ScheduleContent() {
     Column() {
-      if (this.error) {
-        Text(this.error).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
-      }
       if (this.isLoading) {
         this.LoadingState();
       } else if (!this.isReady) {
@@ -998,8 +1038,8 @@ export struct SchedulePage {
         if (this.showViewSwitcher) {
           SegmentedSwitcher({
             labels: [
-              getContext(this).resourceManager.getStringSync($r('app.string.settings_start_view_full')),
-              getContext(this).resourceManager.getStringSync($r('app.string.view_cards'))
+              this.hostContext().resourceManager.getStringSync($r('app.string.settings_start_view_full')),
+              this.hostContext().resourceManager.getStringSync($r('app.string.view_cards'))
             ],
             selectedIndex: this.viewMode as number,
             isDark: this.isDark,
@@ -1124,7 +1164,7 @@ export struct SchedulePage {
                  quickAddEndNode: this.quickAddEndNode,
                  onQuickAddConfirm: (day: number, startNode: number, step: number): void => {
                    this.closeQuickAdd();
-                   router.pushUrl({
+                   this.getUIContext().getRouter().pushUrl({
                      url: 'pages/AddCoursePage',
                      params: {
                        tableId: this.quickAddTableId,
@@ -1134,7 +1174,7 @@ export struct SchedulePage {
                        quickAddStep: step,
                        quickAddWeek: this.quickAddWeek
                      }
-                   });
+                   }).catch(this.onPushFailed);
                  },
                  onQuickAddDismiss: (): void => { this.closeQuickAdd(); },
                  onQuickAddResize: (isTop: boolean, node: number): void => {
@@ -1155,12 +1195,10 @@ export struct SchedulePage {
         .animationDuration(300)
         .animationCurve(floatPageEasing())
         .edgeEffect(EdgeEffect.None)
-        .onChange((index: number) => {
-          if (!this.syncingFromState) {
-            this.swiperIndex = index;
-            this.selectedWeek = index + 1;
-          }
-        })
+        .onAppear(() => { this.pagerMounted = true; this.pendingPagerIndex = -1; })
+        .onDisAppear(() => { this.pagerMounted = false; this.pendingPagerIndex = -1; })
+        .onGestureSwipe(() => { this.pendingPagerIndex = -1; })
+        .onChange((index: number) => { this.onPagerChanged(index); })
         .layoutWeight(1)
         }
       }
@@ -1178,7 +1216,7 @@ export struct SchedulePage {
     Stack() {
       // 隐藏量测节点 — 对齐 Android 量测 fullTextWidth / numberTextWidth; Visibility.Hidden 仍参与布局且不绘制
       Row() {
-        Text(getContext(this).resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.selectedWeek))
+        Text(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.selectedWeek))
           .fontSize(14)
           .fontWeight(600)
           .maxLines(1)
@@ -1282,13 +1320,13 @@ export struct SchedulePage {
         .width(this.toolbarGroupedLabelWidth())
         .height(32)
         .justifyContent(FlexAlign.Center)
-        .accessibilityText(getContext(this).resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.selectedWeek))
+        .accessibilityText(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.selectedWeek))
         .onClick(() => {
           this.onWeekLabelTap();
         });
       } else {
         Row() {
-          Text(getContext(this).resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.selectedWeek))
+          Text(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.selectedWeek))
             .fontSize(14)
             .fontWeight(600)
             .maxLines(1)
@@ -1298,7 +1336,7 @@ export struct SchedulePage {
         // ScheduleScreen.kt:791-792 — clip(SleepyTheme.shapes.medium)=12dp (Theme.kt:343), 非 14
         .borderRadius(SleepyShapes.medium)
         .backgroundColor(this.selectedWeek === this.actualWeek() ? colors(this.isDark).primaryContainer : withAlpha(colors(this.isDark).primaryContainer, 0.6))
-        .accessibilityText(getContext(this).resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.selectedWeek))
+        .accessibilityText(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.selectedWeek))
         .onClick(() => {
           this.onWeekLabelTap();
         });
@@ -1324,7 +1362,7 @@ export struct SchedulePage {
       // M3 ScrimTokens.ContainerOpacity=0.32 只被 BottomSheetDefaults.ScrimColor 消费, 与 AlertDialog 无关。
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#00000099')
+        .backgroundColor('#99000000')
         .onClick(() => { this.menuOpen = false; });
 
       Column() {
@@ -1353,13 +1391,9 @@ export struct SchedulePage {
                 .backgroundColor(w === this.selectedWeek ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
                 .onClick(() => {
                   this.changeWeek(w);
-                  this.syncingFromState = true;
-                  this.setPagerIndex(w - 1);
-                  const tid2 = setTimeout(() => { this.syncingFromState = false; }, 100);
-                  this.timeoutIds.push(tid2);
                   this.menuOpen = false;
                 });
-            }, (w: number) => w.toString());
+            }, (w: number) => `${w}-${w === this.selectedWeek}`);
           }
           .width('100%')
           .padding({ left: 12, right: 12 });
@@ -1384,7 +1418,7 @@ export struct SchedulePage {
       .constraintSize({ maxWidth: '84%' })
       .borderRadius(24)
       .backgroundColor(colors(this.isDark).surface)
-      .shadow({ radius: 16, color: '#00000020' });
+      .shadow({ radius: 16, color: '#20000000' });
     }
     .width('100%')
     .height('100%')
@@ -1395,13 +1429,13 @@ export struct SchedulePage {
   @Builder
   GroupedWeekCapsule() {
     Row() {
-      this.GroupedWeekArrow($r('app.media.ic_chevron_left'), (): void => {
+      this.GroupedWeekArrow($r('app.media.ic_chevron_left'), -1, (): void => {
         this.stepWeek(-1);
       });
       this.WeekGroupDivider();
       this.WeekLabelBox(true);
       this.WeekGroupDivider();
-      this.GroupedWeekArrow($r('app.media.ic_chevron_right'), (): void => {
+      this.GroupedWeekArrow($r('app.media.ic_chevron_right'), 1, (): void => {
         this.stepWeek(1);
       });
     }
@@ -1412,7 +1446,7 @@ export struct SchedulePage {
 
   /** 紧凑胶囊箭头 — 对齐 Android GroupedWeekArrow: 32 热区, 20 图标, onSurfaceVariant */
   @Builder
-  GroupedWeekArrow(icon: Resource, onTap: () => void) {
+  GroupedWeekArrow(icon: Resource, delta: number, onTap: () => void) {
     Row() {
       Image(icon)
         .width(20)
@@ -1422,6 +1456,7 @@ export struct SchedulePage {
     .width(32)
     .height(32)
     .justifyContent(FlexAlign.Center)
+    .accessibilityText(this.weekLabelText(this.selectedWeek + delta))
     .onClick(onTap);
   }
 
@@ -1472,7 +1507,7 @@ export struct SchedulePage {
       // 遮罩同 WeekPickerOverlay: 平台 Dialog 窗口 dim 0.6 (非 M3 sheet scrim 0.32)
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#00000099')
+        .backgroundColor('#99000000')
         .onClick(() => { this.showTablePicker = false; });
 
       Column() {
@@ -1490,6 +1525,7 @@ export struct SchedulePage {
                 Text(table.name)
                   .layoutWeight(1)
                   .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .fontSize(14)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface);
@@ -1509,7 +1545,7 @@ export struct SchedulePage {
                 this.selectTable(table.id);
                 this.showTablePicker = false;
               });
-            }, (table: TimeTableEntity) => `${table.id}`);
+            }, (table: TimeTableEntity) => `${table.id}-${table.name}-${table.id === this.selectedTableId}`);
           }
           .width('100%');
         }
@@ -1522,7 +1558,7 @@ export struct SchedulePage {
       .constraintSize({ maxWidth: '84%' })
       .borderRadius(24)
       .backgroundColor(colors(this.isDark).surface)
-      .shadow({ radius: 16, color: '#00000020' });
+      .shadow({ radius: 16, color: '#20000000' });
     }
     .width('100%')
     .height('100%')
@@ -1590,7 +1626,7 @@ export struct SchedulePage {
 
   /** 保留缩放 — 对齐 Android onScaleCommit: 落盘会话行高并清除未确认状态 */
   private commitRowScale(): void {
-    setGridRowScale(getContext(this), this.rowScalePref);
+    setGridRowScale(this.hostContext(), this.rowScalePref);
     this.savedRowScale = this.rowScalePref;
   }
 
@@ -1703,6 +1739,7 @@ export struct SchedulePage {
     .height(this.toolbarTouchSize(1))
     .justifyContent(FlexAlign.Center)
     .margin({ right: 8 })
+    .accessibilityText(this.weekLabelText(this.selectedWeek - 1))
     .onClick(() => {
       this.stepWeek(-1);
     });
@@ -1727,6 +1764,7 @@ export struct SchedulePage {
     .height(this.toolbarTouchSize(1))
     .justifyContent(FlexAlign.Center)
     .margin({ left: 8 })
+    .accessibilityText(this.weekLabelText(this.selectedWeek + 1))
     .onClick(() => {
       this.stepWeek(1);
     });
@@ -1765,7 +1803,7 @@ export struct SchedulePage {
   @Builder
   NoCourseState() {
     Column({ space: SleepySpacing.sm }) {
-          Text(getContext(this).resourceManager.getStringSync($r('app.string.schedule_empty_name').id, this.currentTable()?.name ?? ''))
+          Text(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_empty_name').id, this.currentTable()?.name ?? ''))
             .fontSize(22)
             .fontWeight(600)
             .fontColor(colors(this.isDark).onSurface);
@@ -1788,7 +1826,7 @@ export struct SchedulePage {
               if (this.onManualAddCourse) {
                 this.onManualAddCourse(this.selectedTableId);
               } else {
-                router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: this.selectedTableId } });
+                this.getUIContext().getRouter().pushUrl({ url: 'pages/AddCoursePage', params: { tableId: this.selectedTableId } }).catch(this.onPushFailed);
               }
             });
 
@@ -1804,7 +1842,7 @@ export struct SchedulePage {
             .onClick(() => {
               // Android onImport = onGoImport: 切课表管理 + openAddTable(新建流, 非加课流)
               if (this.onGoManage) { this.onGoManage(); }
-              router.pushUrl({ url: 'pages/imports/AddTablePage' });
+              this.getUIContext().getRouter().pushUrl({ url: 'pages/imports/AddTablePage' }).catch(this.onPushFailed);
             });
         }
       .width('100%')
@@ -1842,7 +1880,7 @@ export struct SchedulePage {
             .margin({ top: 0 })
             .onClick(() => {
               if (this.onGoManage) { this.onGoManage(); }
-              router.pushUrl({ url: 'pages/imports/AddTablePage' });
+              this.getUIContext().getRouter().pushUrl({ url: 'pages/imports/AddTablePage' }).catch(this.onPushFailed);
             });
 
           // 次操作 = 手动创建第一张课表 (对齐 Android onCreateNewTable → 新建表并编辑)
@@ -1856,7 +1894,7 @@ export struct SchedulePage {
             .borderRadius(16)
             .margin({ top: 0 })
             .onClick(async () => {
-              router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: 0 } });
+              this.getUIContext().getRouter().pushUrl({ url: 'pages/EditTablePage', params: { tableId: 0 } }).catch(this.onPushFailed);
             });
         }
       .width('100%')
