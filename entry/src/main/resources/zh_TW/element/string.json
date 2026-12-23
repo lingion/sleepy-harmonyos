@@ -445,6 +445,10 @@
       "value": "另有 %1$d 堂"
     },
     {
+      "name": "calendar_read_failed",
+      "value": "讀取系統日曆失敗，點按重試。"
+    },
+    {
       "name": "calendar_no_writable_calendar",
       "value": "找不到可寫入的日曆。請先在系統日曆啟用帳戶或本機日曆。"
     },

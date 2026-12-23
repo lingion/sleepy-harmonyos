@@ -453,6 +453,10 @@
       "value": "另有 %1$d 条"
     },
     {
+      "name": "calendar_read_failed",
+      "value": "读取系统日历失败，点按重试。"
+    },
+    {
       "name": "calendar_no_writable_calendar",
       "value": "没有找到可写入的日历。请先在系统日历中启用一个账户或本地日历。"
     },

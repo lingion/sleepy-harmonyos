@@ -661,3 +661,137 @@ test('导入面板: 弹窗卡片接住点击, 矮屏限高, 可用状态变化�
   assert.match(s, /ForEach\(\[`\$\{this\.textExpanded\}-\$\{this\.canImport\(\)\}`\]/);
   assert.doesNotMatch(method(s, '  ConfirmTextContent() {'), /Scroll\(\)/, '外层已滚动, 内层再嵌套会卡住手势');
 });
+
+// ───────────── 系统日历写入与删除 (执行型) ─────────────
+
+function makeCalendarHost() {
+  const host = { calendars: [], failList: false, failRead: false, failUpdate: false, failDelete: false, nextId: 1 };
+  host.addCalendar = (id, type = 'local') => {
+    const events = new Map();
+    const cal = {
+      id, events,
+      getAccount: () => ({ name: `acc${id}`, type, displayName: `Cal${id}` }),
+      getEvents: async (filter) => {
+        if (host.failRead) throw new Error('read failed');
+        const all = [...events.values()];
+        return filter ? all.filter((e) => filter.ids.includes(e.id)) : all;
+      },
+      addEvent: async (e) => { const id2 = host.nextId++; events.set(id2, { ...e, id: id2 }); return id2; },
+      updateEvent: async (e) => { if (host.failUpdate) throw new Error('update failed'); events.set(e.id, { ...events.get(e.id), ...e }); },
+      deleteEvent: async (id2) => { if (host.failDelete) throw new Error('delete failed'); events.delete(id2); }
+    };
+    host.calendars.push(cal);
+    return cal;
+  };
+  const crypto = { createMd: () => { const h = nodeCrypto.createHash('sha256');
+    return { updateSync: (b) => h.update(b.data), digestSync: () => ({ data: new Uint8Array(h.digest()) }) }; } };
+  const load = makeLoader({
+    '@kit.CalendarKit': { calendarManager: {
+      CalendarType: { LOCAL: 'local', EMAIL: 'email', BIRTHDAY: 'birthday', CALDAV: 'caldav', SUBSCRIBED: 'subscribed' },
+      EventType: { NORMAL: 0 },
+      EventFilter: { filterById: (ids) => ({ ids }) },
+      getCalendarManager: () => ({
+        getAllCalendars: async () => { if (host.failList) throw new Error('list failed'); return host.calendars; },
+        createCalendar: async () => host.addCalendar(99)
+      })
+    } },
+    '@kit.AbilityKit': { abilityAccessCtrl: { GrantStatus: { PERMISSION_GRANTED: 0 }, createAtManager: () => ({ checkAccessTokenSync: () => 0 }) } },
+    '@kit.CryptoArchitectureKit': { cryptoFramework: crypto },
+    '@kit.BasicServicesKit': { systemDateTime: { getTimezoneSync: () => 'Asia/Shanghai' } },
+    '@kit.ArkTS': { util: { TextEncoder: class { encodeInto(t) { return new Uint8Array(Buffer.from(t)); } } } },
+    '@ohos.resourceManager': {},
+    '../model/ScheduleData': { CourseEntity: class {}, TimeTableEntity: class {} },
+    './AppPrefs': { AppPrefs: {}, getHolidayTransfers: () => [] },
+    './TimeTableUtils': { effectiveCourseTime: (_i, s, e) => [s, e] },
+    '../model/CalendarImportRecordData': { CalendarImportRecordEntity: class {
+      constructor(i) { Object.assign(this, { id: 0, eventId: 0, fingerprint: '' }, i); } } },
+    './HolidayTransferOps': { HolidayTransferOps: {
+      courseDateForDate: (d) => d, coursesForDate: (d, _s, _m, courses) => courses.filter((c) => c.date === d) } },
+    './WeekDisplayResolver': {}
+  });
+  host.api = load('utils/SystemCalendarManager');
+  host.mgr = new host.api.SystemCalendarManager({ abilityInfo: { applicationInfo: { accessTokenId: 1 } } });
+  const now = new Date();
+  host.course = { id: 7, courseName: '高等数学', teacher: '', note: '', room: 'A101', startNode: 1, step: 2,
+    startTime: '08:00', endTime: '09:40', isIrregularTime: true, fixedDate: null, date: host.api.formatCalendarDate(now) };
+  host.table = { id: 3, startDate: host.api.formatCalendarDate(now), maxWeek: 20, timeJson: '' };
+  host.records = [];
+  host.run = (minutes = 15) => host.mgr.import(host.table, [host.course],
+    new host.api.CalendarImportOptions({ calendarId: host.calendars[0].id, reminderMinutes: minutes }), 'b', [...host.records],
+    async (r) => {
+      if (r.id > 0 && r.eventId <= 0) { host.records = host.records.filter((x) => x.id !== r.id); return; }
+      if (r.id > 0) host.records = host.records.map((x) => x.id === r.id ? r : x);
+      else { r.id = host.records.length + 1; host.records.push(r); }
+    });
+  return host;
+}
+
+test('日历导入: 读取事件失败时计入失败, 不清记录也不重复插入', async () => {
+  const h = makeCalendarHost();
+  const cal = h.addCalendar(1);
+  assert.equal((await h.run()).inserted, 1);
+  assert.equal((await h.run()).unchanged, 1);
+  h.failRead = true;
+  const r = await h.run();
+  assert.ok(r.errors >= 1);
+  assert.equal(h.records.length, 1);
+  assert.equal(cal.events.size, 1);
+});
+
+test('日历导入: 丢了记录时按标记找回, 找回后更新失败计入失败', async () => {
+  const h = makeCalendarHost();
+  const cal = h.addCalendar(1);
+  await h.run();
+  h.records = [];
+  h.failUpdate = true;
+  assert.equal((await h.run(30)).errors, 1);
+  assert.equal(h.records.length, 0);
+  h.failUpdate = false;
+  assert.equal((await h.run(30)).unchanged, 1);
+  assert.equal(cal.events.size, 1);
+  assert.equal(h.records.length, 1);
+});
+
+test('日历删除: 读不到日历或事件时保留记录, 删除报错单独计数', async () => {
+  const h = makeCalendarHost();
+  const cal = h.addCalendar(1);
+  await h.run();
+  const del = () => h.mgr.deleteManagedForTable([...h.records], async (id) => { h.records = h.records.filter((x) => x.id !== id); });
+  h.failList = true;
+  await assert.rejects(del());
+  await assert.rejects(h.mgr.writableCalendars());
+  h.failList = false;
+  h.failRead = true;
+  let r = await del();
+  assert.deepEqual([r.missing, r.errors, h.records.length], [0, 1, 1]);
+  h.failRead = false; h.failDelete = true;
+  r = await del();
+  assert.deepEqual([r.skippedEdited, r.errors, h.records.length], [0, 1, 1]);
+  h.failDelete = false;
+  r = await del();
+  assert.deepEqual([r.deleted, r.errors, h.records.length, cal.events.size], [1, 0, 0, 0]);
+});
+
+test('日历列表: 本地日历排在生日与订阅日历之前', async () => {
+  const h = makeCalendarHost();
+  h.addCalendar(1, 'birthday'); h.addCalendar(2, 'subscribed'); h.addCalendar(3, 'email'); h.addCalendar(4, 'local');
+  assert.deepEqual((await h.mgr.writableCalendars()).map((c) => c.id), [4, 3, 1, 2]);
+});
+
+test('日历弹窗: 写入期间不可关闭, 返回键先关内层确认框, 失败原因分开提示', () => {
+  const s = read('components/CalendarImportDialog.ets');
+  const page = read('pages/ExportPage.ets');
+  assert.match(method(s, 'private dismiss('), /if \(this\.busy\)/);
+  assert.match(method(s, 'private onBackSignal('), /showFinalConfirm[\s\S]*showDeleteConfirm[\s\S]*this\.dismiss\(\)/);
+  assert.match(method(page, 'onBackPress('), /calendarBackSignal\+\+/);
+  assert.match(page, /backSignal: this\.calendarBackSignal/);
+  const doImport = method(s, 'private async doImport(');
+  assert.ok(doImport.indexOf('this.busy = true') < doImport.indexOf('await '), '先置忙再等待, 防止重复点击');
+  const del = method(s, 'private async deleteManaged(');
+  assert.ok(del.indexOf('this.busy = true') < del.indexOf('await '));
+  assert.match(del, /outcome\.errors > 0/);
+  assert.match(s, /calendar_read_failed/);
+  assert.doesNotMatch(s, /HitTestMode\.Transparent/);
+  assert.doesNotMatch(s, /Blank\(\)\.height/);
+  assert.match(s, /MinutesField\(\$\$: MinutesFieldParams\)/);
+});

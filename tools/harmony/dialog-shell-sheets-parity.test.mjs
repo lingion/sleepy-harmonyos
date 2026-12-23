@@ -130,7 +130,7 @@ test('C1 主弹窗双分支: glass 壳 helper + confirm 槽 DAB(自带 inset16 �
   assertShellHelpers(glass);
   assert.match(glass, /dialogTitleFontSize\(true\)/);
   assert.match(glass, /dialogTitleGap\(true\)/);
-  assert.match(glass, /constraintSize\(\{ maxHeight: 560 \}\)/);
+  assert.match(glass, /constraintSize\(\{ maxHeight: this\.scrollMax\(560\) \}\)/);
   assert.match(glass, /Column\(\{ space: 10 \}\)/);
   assert.match(glass, /this\.MainTextContent\(\);/);
   // confirm 槽 DialogActionButtons 裸挂 (kt:357), 无外层 padding
@@ -138,7 +138,7 @@ test('C1 主弹窗双分支: glass 壳 helper + confirm 槽 DAB(自带 inset16 �
   assert.doesNotMatch(glass, /\.padding\(16\)/);
   // classic: Spacer4 + actions 尾 (kt:351-353)
   const classic = dlg.slice(dlg.indexOf('} else {'));
-  assert.match(classic, /Blank\(\)\.height\(4\);/);
+  assert.match(classic, /Column\(\)\.height\(4\);/);
   assert.match(classic, /DialogActionButtons\(\{/);
   assert.match(dlg, /dialogShellScrim\(this\.glass\(\), this\.isDark\)/);
 });

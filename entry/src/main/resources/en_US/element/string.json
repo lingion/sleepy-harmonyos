@@ -445,6 +445,10 @@
       "value": "and %1$d more"
     },
     {
+      "name": "calendar_read_failed",
+      "value": "Could not read the system calendar. Tap to retry."
+    },
+    {
       "name": "calendar_no_writable_calendar",
       "value": "No writable calendar was found. Enable an account or local calendar in your calendar app first."
     },

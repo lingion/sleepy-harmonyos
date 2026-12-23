@@ -114,6 +114,8 @@ struct ExportPage {
   @State errorMessage: string = '';
   /** 是否显示"添加到系统日历"配置弹窗 */
   @State showCalendarImport: boolean = false;
+  /** 返回键计数, 传给日历弹窗 */
+  @State calendarBackSignal: number = 0;
   /** 是否显示课表/作息表展开框 — 对齐 Android showTablePicker */
   @State showTablePicker: boolean = false;
   /** 切换目标课表后课程尚未读完 — 对齐 Android loadedCourses == null 的副标题 */
@@ -167,7 +169,8 @@ struct ExportPage {
       return true;
     }
     if (this.showCalendarImport) {
-      this.showCalendarImport = false;
+      // 由弹窗自己处理: 先关内层确认框, 写入期间不关
+      this.calendarBackSignal++;
       return true;
     }
     return false;
@@ -599,6 +602,7 @@ struct ExportPage {
           table: this.hydratedTable() as TimeTableEntity,
           courses: this.courses,
           isDark: this.isDark,
+          backSignal: this.calendarBackSignal,
           onDismiss: () => { this.showCalendarImport = false; }
         });
       }

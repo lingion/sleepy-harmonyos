@@ -445,6 +445,10 @@
       "value": "y %1$d más"
     },
     {
+      "name": "calendar_read_failed",
+      "value": "No se pudo leer el calendario del sistema. Toca para reintentar."
+    },
+    {
       "name": "calendar_no_writable_calendar",
       "value": "No se encontró ningún calendario editable. Activa una cuenta o un calendario local en la app de calendario."
     },

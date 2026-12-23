@@ -22,10 +22,7 @@
  *    utils/CalendarAlarmScheduler.ets 用 reminderAgentManager 排本地闹钟。
  *    排闹钟失败会计入结果里的「闹钟降级」, 与 Android 口径一致。
  *
- * B. 【调课】鸿蒙端没有 Android 那份「放假日→补班日」映射数据
- *    (见 utils/HolidayRules.ets 头注释), 故本弹窗不显示「应用调课安排」开关
- *    —— 显示一个恒空转的开关就是"做了但用不了"。
- *    等鸿蒙端补上调课映射后, 把下面的 hasTransfers 判定接回去即可。
+ * B. 【调课】课表有调休映射时才显示「应用调课安排」开关, 与 Android 一致。
  *
  * C. 【权限】Android 由 ExportScreen 负责申请 READ/WRITE_CALENDAR 后再打开本弹窗。
  *    鸿蒙同理: 调用方(ExportPage)应先 requestPermissionsFromUser 再打开本弹窗。
@@ -66,7 +63,6 @@ import {
   CalendarImportResult,
   SystemCalendarInfo,
   SystemCalendarManager,
-  calendarRangeLabel,
   hasCalendarPermissions
 } from '../utils/SystemCalendarManager';
 import {
@@ -94,13 +90,6 @@ const PREVIEW_MAX_ROWS: number = 8;
 /** 提醒分钟数输入最多几位 — 对齐 Android value.take(3) */
 const MINUTES_INPUT_MAX_LEN: number = 3;
 
-/** 导入范围选项(显示顺序同 Android CalendarImportRange.entries) */
-const RANGE_OPTIONS: CalendarImportRange[] = [
-  CalendarImportRange.NEXT_WEEK,
-  CalendarImportRange.NEXT_MONTH,
-  CalendarImportRange.SEMESTER
-];
-
 /** 下拉未选中项字体 */
 const SELECT_OPTION_FONT: Font = { size: 14 };
 
@@ -116,6 +105,7 @@ const SELECT_SELECTED_FONT: Font = { size: 14, weight: FontWeight.Medium };
  */
 /** 范围单选行参数 — ArkTS 显式 interface */
 interface RangeRowParams {
+  range: CalendarImportRange;
   label: string;
   selected: boolean;
 }
@@ -125,6 +115,13 @@ interface CalendarToggleRowParams {
   label: string;
   checked: boolean;
   onChange: (value: boolean) => void;
+}
+
+/** 分钟输入行参数 — 用单个对象传参, 状态变化时才会更新 */
+interface MinutesFieldParams {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
 }
 
 @Component
@@ -165,6 +162,8 @@ export struct CalendarImportDialog {
   @Prop isDark: boolean = false;
   /** 关闭回调 */
   onDismiss?: () => void;
+  /** 页面每次收到返回键就加一, 由弹窗决定先关哪一层 */
+  @Prop @Watch('onBackSignal') backSignal: number = 0;
   /** 弹窗壳双分支 — kt:72 nativeActions = uiStyle==LiquidGlass && GlassHost 恒在场 */
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
@@ -203,6 +202,12 @@ export struct CalendarImportDialog {
   @State busy: boolean = false;
   /** 权限不足提示 */
   @State permissionDenied: boolean = false;
+  /** 正在读取日历列表 */
+  @State loadingCalendars: boolean = true;
+  /** 日历列表读取失败, 与"没有可写日历"分开提示 */
+  @State calendarsFailed: boolean = false;
+  /** 弹窗容器高度, 用于限制滚动区 */
+  @State private hostHeight: number = 0;
 
   private manager: SystemCalendarManager | null = null;
   private repo: ScheduleRepository | null = null;
@@ -236,8 +241,23 @@ export struct CalendarImportDialog {
   private async reloadCalendars(): Promise<void> {
     if (this.context === null || this.manager === null) return;
     this.permissionDenied = !hasCalendarPermissions(this.context);
-    const list: SystemCalendarInfo[] = await this.manager.writableCalendars();
+    if (this.permissionDenied) {
+      this.loadingCalendars = false;
+      return;
+    }
+    this.loadingCalendars = true;
+    this.calendarsFailed = false;
+    let list: SystemCalendarInfo[] = [];
+    try {
+      list = await this.manager.writableCalendars();
+    } catch (e) {
+      console.error('CalendarImportDialog: load calendars failed', e);
+      this.calendarsFailed = true;
+      this.loadingCalendars = false;
+      return;
+    }
     this.calendars = list;
+    this.loadingCalendars = false;
     // 选中的日历不在列表里 → 换成第一个 — 对齐 Android reloadCalendars
     let stillThere: boolean = false;
     for (const info of list) {
@@ -303,6 +323,15 @@ export struct CalendarImportDialog {
   }
 
   // ─── 交互 ──────────────────────────────────────────────
+
+  private toast(res: Resource): void {
+    if (this.context === null) return;
+    try {
+      promptAction.showToast({ message: this.context.resourceManager.getStringSync(res.id) });
+    } catch (e) {
+      console.warn('CalendarImportDialog: toast failed', e);
+    }
+  }
 
   private selectCalendar(info: SystemCalendarInfo): void {
     this.selectedCalendarId = info.id;
@@ -392,20 +421,25 @@ export struct CalendarImportDialog {
       this.result = null;
     } catch (e) {
       console.error('CalendarImportDialog: buildPreview failed', e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.cmp_preview_failed')) });
+      this.toast($r('app.string.cmp_preview_failed'));
     }
     this.busy = false;
   }
 
   /** 真正写入日历 — 对齐 Android 的 import 调用 */
   private async doImport(): Promise<void> {
-    if (this.manager === null || this.context === null) return;
-    const repo: ScheduleRepository | null = await this.ensureRepo();
-    if (repo === null) return;
-
+    if (this.manager === null || this.context === null || this.busy) return;
+    // 先置忙再等待, 防止重复确认写入两份; 选项与预览在此刻定格
     this.busy = true;
+    const options: CalendarImportOptions = this.currentOptions();
+    const confirmed: CalendarImportPreview | null = this.preview;
     try {
-      const options: CalendarImportOptions = this.currentOptions();
+      const repo: ScheduleRepository | null = await this.ensureRepo();
+      if (repo === null) {
+        this.toast($r('app.string.cmp_calendar_write_failed'));
+        this.busy = false;
+        return;
+      }
       const records: CalendarImportRecordEntity[] = await repo.getCalendarImportRecords(this.table.id);
       const batchId: string = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
 
@@ -422,8 +456,8 @@ export struct CalendarImportDialog {
 
       // 第 1 节闹钟: 鸿蒙走本地 reminderAgentManager
       if (options.firstPeriodAlarmEnabled && this.alarmScheduler !== null) {
-        const alarmRows: CalendarImportPreviewRow[] = this.preview === null
-          ? [] : this.preview.rows.filter((row: CalendarImportPreviewRow): boolean => row.firstPeriodAlarm);
+        const alarmRows: CalendarImportPreviewRow[] = confirmed === null
+          ? [] : confirmed.rows.filter((row: CalendarImportPreviewRow): boolean => row.firstPeriodAlarm);
         const dates: string[] = [];
         for (const row of alarmRows) {
           dates.push(row.date);
@@ -439,30 +473,36 @@ export struct CalendarImportDialog {
       await this.refreshManagedCount();
     } catch (e) {
       console.error('CalendarImportDialog: import failed', e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.cmp_calendar_write_failed')) });
+      this.toast($r('app.string.cmp_calendar_write_failed'));
     }
     this.busy = false;
   }
 
   /** 删除 Sleepy 导入的课程 — 对齐 Android deleteManagedForTable */
   private async deleteManaged(): Promise<void> {
-    if (this.manager === null) return;
-    const repo: ScheduleRepository | null = await this.ensureRepo();
-    if (repo === null) return;
-
+    if (this.manager === null || this.context === null || this.busy) return;
     this.busy = true;
     try {
+      const repo: ScheduleRepository | null = await this.ensureRepo();
+      if (repo === null) {
+        this.toast($r('app.string.cmp_delete_failed'));
+        this.busy = false;
+        return;
+      }
       const records: CalendarImportRecordEntity[] = await repo.getCalendarImportRecords(this.table.id);
       const outcome = await this.manager.deleteManagedForTable(
         records,
         async (recordId: number): Promise<void> => {
           await repo.deleteCalendarImportRecord(recordId);
         });
-      this.deleteResult = getContext(this).resourceManager.getStringSync($r('app.string.calendar_delete_result').id, outcome.deleted, outcome.skippedEdited, outcome.missing);
+      this.deleteResult = this.context.resourceManager.getStringSync($r('app.string.calendar_delete_result').id, outcome.deleted, outcome.skippedEdited, outcome.missing);
+      if (outcome.errors > 0) {
+        this.toast($r('app.string.cmp_delete_failed'));
+      }
       await this.refreshManagedCount();
     } catch (e) {
       console.error('CalendarImportDialog: delete failed', e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.cmp_delete_failed')) });
+      this.toast($r('app.string.cmp_delete_failed'));
     }
     this.busy = false;
   }
@@ -493,9 +533,26 @@ export struct CalendarImportDialog {
   }
 
   private dismiss(): void {
+    // 写入或删除未完成时不能关: 重开后再次导入会写出两份
+    if (this.busy) return;
     if (this.onDismiss) {
       this.onDismiss();
     }
+  }
+
+  private onBackSignal(): void {
+    if (this.showFinalConfirm) {
+      this.showFinalConfirm = false;
+    } else if (this.showDeleteConfirm) {
+      this.showDeleteConfirm = false;
+    } else {
+      this.dismiss();
+    }
+  }
+
+  /** 弹窗滚动区高度: 屏幕矮时给标题和按钮留出空间 */
+  private scrollMax(limit: number): number {
+    return this.hostHeight > 0 ? Math.max(96, Math.min(limit, this.hostHeight - 200)) : limit;
   }
 
   private glass(): boolean {
@@ -510,10 +567,8 @@ export struct CalendarImportDialog {
       Radio({ value: $$.label, group: 'calendar_range' })
         .checked($$.selected)
         .onChange((checked: boolean): void => {
-          if (checked) {
-            const picked: CalendarImportRange | undefined = RANGE_OPTIONS.find(
-              (r: CalendarImportRange): boolean => calendarRangeLabel(r) === $$.label);
-            if (picked !== undefined) this.selectRange(picked);
+          if (checked && this.range !== $$.range) {
+            this.selectRange($$.range);
           }
         })
         .width(22).height(22);
@@ -527,9 +582,7 @@ export struct CalendarImportDialog {
     .constraintSize({ minHeight: 48 })
     .alignItems(VerticalAlign.Center)
     .onClick((): void => {
-      const picked: CalendarImportRange | undefined = RANGE_OPTIONS.find(
-        (r: CalendarImportRange): boolean => calendarRangeLabel(r) === $$.label);
-      if (picked !== undefined) this.selectRange(picked);
+      if (this.range !== $$.range) this.selectRange($$.range);
     });
   }
 
@@ -553,15 +606,15 @@ export struct CalendarImportDialog {
   /** Android TextField: fillMaxWidth + label + suffix(reminder_before_minutes_unit) +
    *  fieldShape + fieldColors, 无 border; 数字过滤 take(3) 在 onChange 调用方 */
   @Builder
-  MinutesField(label: string, value: string, onChange: (value: string) => void) {
+  MinutesField($$: MinutesFieldParams) {
     Column() {
-      Text(label)
+      Text($$.label)
         .fontSize(12)
         .fontColor(colors(this.isDark).onSurfaceVariant)
         .width('100%')
-        .margin({ left: 16, bottom: 4 });
+        .padding({ left: 16, right: 16, bottom: 4 });
       Row() {
-        TextInput({ text: value })
+        TextInput({ text: $$.value })
           .type(InputType.Number)
           .fontSize(16)
           .fontColor(colors(this.isDark).onSurface)
@@ -570,7 +623,7 @@ export struct CalendarImportDialog {
           .layoutWeight(1)
           .maxLines(1)
           .maxLength(MINUTES_INPUT_MAX_LEN)
-          .onChange((newValue: string): void => { onChange(newValue); });
+          .onChange((newValue: string): void => { $$.onChange(newValue); });
         Text($r('app.string.reminder_before_minutes_unit'))
           .fontSize(16)
           .fontColor(colors(this.isDark).onSurfaceVariant);
@@ -616,8 +669,7 @@ export struct CalendarImportDialog {
               .alignItems(HorizontalAlign.Start);
             }
             .align(Alignment.TopStart)
-            .constraintSize({ maxHeight: 560 })
-            .layoutWeight(1)
+            .constraintSize({ maxHeight: this.scrollMax(560) })
             .scrollBar(BarState.Off);
           }
           .width('100%')
@@ -635,12 +687,12 @@ export struct CalendarImportDialog {
             .width('100%');
         }
         .width('100%')
-        .constraintSize({ maxWidth: dialogShellMaxWidth(true), maxHeight: 640 })
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
       Column() {
         // 标题
@@ -659,11 +711,10 @@ export struct CalendarImportDialog {
           .padding({ left: 20, right: 20, top: 12, bottom: 12 });
         }
         .align(Alignment.TopStart)
-        .constraintSize({ maxHeight: 560 })
-        .layoutWeight(1)
+        .constraintSize({ maxHeight: this.scrollMax(560) })
         .scrollBar(BarState.Off);
 
-        Blank().height(4);
+        Column().height(4);
         // 底部按钮 — Android actions() = DialogActionButtons(ok/cancel), 两键都关弹窗
         DialogActionButtons({
           confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
@@ -675,7 +726,6 @@ export struct CalendarImportDialog {
         .padding({ left: 20, right: 20, top: 8, bottom: 20 });
       }
       .width('86%')
-      .constraintSize({ maxHeight: 640 })
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#00000020' });
@@ -695,6 +745,19 @@ export struct CalendarImportDialog {
                 .padding(12)
                 .borderRadius(14)
                 .backgroundColor(colors(this.isDark).surfaceContainer);
+            } else if (this.loadingCalendars) {
+              LoadingProgress()
+                .width(28).height(28)
+                .color(colors(this.isDark).primary);
+            } else if (this.calendarsFailed) {
+              Text($r('app.string.calendar_read_failed'))
+                .fontSize(14)
+                .fontColor(colors(this.isDark).error)
+                .width('100%')
+                .padding(16)
+                .borderRadius(16)
+                .backgroundColor(colors(this.isDark).surfaceContainer)
+                .onClick((): void => { this.reloadCalendars(); });
             } else if (this.calendars.length === 0) {
               Text($r('app.string.calendar_no_writable_calendar'))
                 .fontSize(14)
@@ -746,9 +809,9 @@ export struct CalendarImportDialog {
                   .fontSize(14)
                   .fontColor(colors(this.isDark).onSurface)
                   .width('100%');
-                this.RangeRow({ label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_week')), selected: this.range === CalendarImportRange.NEXT_WEEK });
-                this.RangeRow({ label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_month')), selected: this.range === CalendarImportRange.NEXT_MONTH });
-                this.RangeRow({ label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_semester')), selected: this.range === CalendarImportRange.SEMESTER });
+                this.RangeRow({ range: CalendarImportRange.NEXT_WEEK, label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_week')), selected: this.range === CalendarImportRange.NEXT_WEEK });
+                this.RangeRow({ range: CalendarImportRange.NEXT_MONTH, label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_month')), selected: this.range === CalendarImportRange.NEXT_MONTH });
+                this.RangeRow({ range: CalendarImportRange.SEMESTER, label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_semester')), selected: this.range === CalendarImportRange.SEMESTER });
               }
               .width('100%')
               .padding(12)
@@ -767,8 +830,8 @@ export struct CalendarImportDialog {
                 onChange: (value: boolean): void => { this.toggleReminder(value); } });
 
               if (this.reminderEnabled) {
-                this.MinutesField(getContext(this).resourceManager.getStringSync($r('app.string.calendar_minutes_before')), this.reminderMinutes,
-                  (value: string): void => { this.changeReminder(value); });
+                this.MinutesField({ label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_minutes_before')), value: this.reminderMinutes,
+                  onChange: (value: string): void => { this.changeReminder(value); } });
               }
 
               // 第 1 节闹钟
@@ -781,8 +844,8 @@ export struct CalendarImportDialog {
                   .fontColor(colors(this.isDark).onSurfaceVariant)
                   .width('100%');
 
-                this.MinutesField(getContext(this).resourceManager.getStringSync($r('app.string.calendar_alarm_minutes_before')), this.alarmMinutes,
-                  (value: string): void => { this.changeAlarm(value); });
+                this.MinutesField({ label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_alarm_minutes_before')), value: this.alarmMinutes,
+                  onChange: (value: string): void => { this.changeAlarm(value); } });
 
                 Text($r('app.string.calendar_alarm_disclaimer'))
                   .fontSize(12)
@@ -790,7 +853,7 @@ export struct CalendarImportDialog {
                   .width('100%');
               }
 
-              Blank().height(2);
+              Column().height(2);
               // 生成预览 — kt:272-284 GlassAlertActionScope { Button }:
               // glass = NativeGlassAlertActionButton (min48 胶囊 primary@0.12 + 17/21 Medium);
               // classic = 裸 M3 Button min40 + shapes.large16 + labelLarge14 Medium
@@ -838,7 +901,7 @@ export struct CalendarImportDialog {
                         .fontColor(colors(this.isDark).onSurfaceVariant)
                         .width('100%');
                     },
-                    (row: CalendarImportPreviewRow, index: number): string => `${row.date}-${row.start}-${index}`);
+                    (row: CalendarImportPreviewRow, index: number): string => `${index}-${this.previewRowText(row)}`);
 
                   if (this.preview.rows.length > PREVIEW_MAX_ROWS) {
                     Text(getContext(this).resourceManager.getStringSync($r('app.string.calendar_more_rows').id, this.preview.rows.length - PREVIEW_MAX_ROWS))
@@ -988,7 +1051,7 @@ export struct CalendarImportDialog {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
       Column() {
         Text($r('app.string.calendar_final_confirm_title'))
@@ -1083,7 +1146,7 @@ export struct CalendarImportDialog {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
       Column() {
         Text($r('app.string.calendar_delete_confirm_title'))
@@ -1135,7 +1198,8 @@ export struct CalendarImportDialog {
         this.DeleteConfirmDialog();
       }
     }
-    .width('100%').height('100%');
+    .width('100%').height('100%')
+    .onAreaChange((_oldArea: Area, newArea: Area): void => { this.hostHeight = Number(newArea.height); });
   }
 
   // ─── Select 数据源 ─────────────────────────────────────
