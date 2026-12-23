@@ -4,7 +4,10 @@ import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 
 const harmonyRoot = new URL('../../', import.meta.url);
-const androidRoot = new URL('../../../../../sleepy/', import.meta.url);
+// 工作树不在主检出旁边时, 用 SLEEPY_ANDROID_ROOT 指定安卓仓 (与 check-*.mjs 同名变量)
+const androidRoot = process.env.SLEEPY_ANDROID_ROOT
+  ? new URL(`file://${process.env.SLEEPY_ANDROID_ROOT.replace(/\/?$/, '/')}`)
+  : new URL('../../../../../sleepy/', import.meta.url);
 const harmony = (path) => readFileSync(new URL(path, harmonyRoot), 'utf8');
 const android = (path) => execFileSync('git', [
   '-C', androidRoot.pathname, 'show', `${process.env.SLEEPY_ANDROID_REVISION || 'github/main'}:${path}`,
