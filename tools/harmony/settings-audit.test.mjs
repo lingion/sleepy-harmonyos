@@ -497,3 +497,8 @@ test('提醒可靠性各行高度一致: 只有可点的行才留最小点击高
 test('外观页"界面风格"标题与其他分组标题左边对齐', () => {
   assert.match(read('components/DockThemeSelector.ets'), /appearance_section_dock_theme'\)\)[\s\S]{0,260}\.padding\(\{ left: SettingsLayout\.cardInset/);
 });
+
+test('液态玻璃下「界面风格」标题与其他分组用同一个标题组件', () => {
+  const s = code('components/DockThemeSelector.ets');
+  assert.match(s, /if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\) \{\s*SettingsSectionTitle\(\{ title: \$r\('app\.string\.appearance_section_dock_theme'\) \}\);\s*\} else \{/);
+});
