@@ -142,6 +142,8 @@ async function makeRepo(overrides = {}) {
     return module.exports;
   };
   const at = (p) => load(path.join(ROOT, ETS, p));
+  // 应用启动时 EntryAbility 先落定上下文, 仓库才能重排提醒
+  at('utils/AppPrefs').AppPrefs.init({});
   const { SleepyDatabase } = at('database/SleepyDatabase');
   const db = await SleepyDatabase.init({});
   const { ScheduleRepository } = at('model/ScheduleRepository');
@@ -435,7 +437,8 @@ test('作息表编辑: 数据未载入不假装保存成功, 删除与复制失�
 
 test('复制命名框: 点卡片空白不关闭', () => {
   assert.equal(src('components/CopyNameDialog.ets').match(/\.onClick\(\(\): void => \{\}\)/g)?.length, 2);
-  assert.match(src('components/PeriodTableShareSheet.ets'), /\.onClick\(\(\): void => \{\}\)\s*\n\s*\.hitTestBehavior/);
+  // 卡片自己吃掉点击, 且不声明 Transparent: 那会让下层遮罩也收到这次点击
+  assert.match(src('components/PeriodTableShareSheet.ets'), /\.onClick\(\(\): void => \{\}\);\s*\n/);
 });
 
 // ── 教务导入页 ──
