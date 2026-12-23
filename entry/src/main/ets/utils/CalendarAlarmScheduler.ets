@@ -12,9 +12,10 @@
  *  openharmony/ets/api/@ohos.calendarManager.d.ts 里 grep "alarm" 零命中),
  * 事件只支持 reminderTime(普通提醒, 单位分钟)。
  *
- * 所以鸿蒙侧的等价实现是: 用 reminderAgentManager 排一条
- * REMINDER_TYPE_ALARM 的按周重复闹钟提醒(每天某个时刻),
- * 让它在"第 1 节课开始前 N 分钟"响铃。
+ * 所以鸿蒙侧的等价实现是: 用 reminderAgentManager 排日历型提醒
+ * (REMINDER_TYPE_CALENDAR), 在"第 1 节课开始前 N 分钟"响铃。
+ * 连续多周同一时刻的同一门课合并成一条按周重复、到末次日期为止的提醒;
+ * 中间断开(单双周、放假)就分段, 单独一周的是一次性提醒。
  *
  * ── 与 Android 的差异(必须让调用方知晓) ────────────────────
  *
@@ -25,7 +26,7 @@
  *
  * 2. reminderAgentManager 对单个应用有 reminder 数量上限
  *    (超限抛 1700002 "The number of reminders exceeds the limit")。
- *    故本模块只对"范围内确实有第 1 节课"的日期排闹钟, 且按学期总周数封顶。
+ *    故本模块只对"范围内确实有第 1 节课"的日期排闹钟, 并把连续的周合并成一条。
  *
  * 3. daysOfWeek 用 1=周一 ... 7=周日(与本仓库其它模块一致)。
  *
@@ -54,33 +55,15 @@ const NOTIFY_CALENDAR_ALARM_BASE: number = 5000000;
 /** 通知 id 哈希空间 */
 const NOTIFY_ID_SPACE: number = 900000;
 
-/** 学期周数上限(排闹钟的日期总数封顶, 防超 reminder 数量上限) */
-const MAX_ALARM_WEEKS: number = 20;
-
 /** WantAgent 信息 — 对齐 SDK reminderAgentManager.WantAgent */
 class AlarmWantAgent {
   pkgName: string = 'com.lingion.sleepy';
   abilityName: string = 'EntryAbility';
 }
 
-/** 按周重复的闹钟提醒 — 对齐 SDK ReminderRequestAlarm */
-class CalendarAlarmRequest {
-  reminderType: reminderAgentManager.ReminderType = reminderAgentManager.ReminderType.REMINDER_TYPE_ALARM;
-  hour: number = 0;
-  minute: number = 0;
-  daysOfWeek: number[] = [];
-  ringDuration: number = 30;
-  title: string = '';
-  content: string = '';
-  expiredContent: string = '';
-  notificationId: number = 0;
-  tapDismissed: boolean = true;
-  wantAgent: AlarmWantAgent = new AlarmWantAgent();
-}
-
 /** 一条待排的闹钟 */
 class AlarmSlot {
-  /** 星期几 1=周一 ... 7=周日 */
+  /** 响铃的星期几 1=周一 ... 7=周日 */
   dayOfWeek: number = 1;
   hour: number = 0;
   minute: number = 0;
@@ -89,6 +72,54 @@ class AlarmSlot {
   courseName: string = '';
   room: string = '';
   teacher: string = '';
+  /** 首次响铃时刻(毫秒) */
+  fireAtMs: number = 0;
+  /** 末次响铃时刻(毫秒); 与首次相同 = 一次性 */
+  lastFireAtMs: number = 0;
+  /** 这条提醒覆盖的日期数 */
+  dateCount: number = 1;
+}
+
+/**
+ * 合并连续周: 同一星期、时刻、课程、教室、教师, 且恰好相隔 7 天的归成一条。
+ * 已经过去的日期不参与。结果按首次响铃时刻升序, 条数不够时先保近的。
+ */
+function mergeWeeklyRuns(slots: AlarmSlot[], nowMs: number): AlarmSlot[] {
+  const future: AlarmSlot[] = slots.filter((s: AlarmSlot): boolean => s.fireAtMs > nowMs);
+  future.sort((a: AlarmSlot, b: AlarmSlot): number => a.fireAtMs - b.fireAtMs);
+  const runs: AlarmSlot[] = [];
+  const open: Map<string, AlarmSlot> = new Map<string, AlarmSlot>();
+  for (const slot of future) {
+    const key: string = JSON.stringify(
+      [`${slot.dayOfWeek}`, `${slot.hour}`, `${slot.minute}`, slot.courseName, slot.room, slot.teacher]);
+    const run: AlarmSlot | undefined = open.get(key);
+    if (run !== undefined) {
+      const last: Date = new Date(run.lastFireAtMs);
+      // 按日历加 7 天再比, 夏令时切换周不会错断
+      const next: number = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 7,
+        slot.hour, slot.minute).getTime();
+      if (next === slot.fireAtMs) {
+        run.lastFireAtMs = slot.fireAtMs;
+        run.dateCount = run.dateCount + 1;
+        continue;
+      }
+    }
+    slot.lastFireAtMs = slot.fireAtMs;
+    slot.dateCount = 1;
+    open.set(key, slot);
+    runs.push(slot);
+  }
+  return runs;
+}
+
+/** 毫秒时刻 → 日历提醒要的本地日期时间(month 从 1 起) */
+function toLocalDateTime(epochMs: number): reminderAgentManager.LocalDateTime {
+  const d: Date = new Date(epochMs);
+  const result: reminderAgentManager.LocalDateTime = {
+    year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(),
+    hour: d.getHours(), minute: d.getMinutes(), second: 0
+  };
+  return result;
 }
 
 export class CalendarAlarmScheduler {
@@ -105,7 +136,7 @@ export class CalendarAlarmScheduler {
    * @param courses 课程列表
    * @param alarmMinutes 提前分钟数
    * @param dates 需要排的日期(每个日期一条 "yyyy-MM-dd")
-   * @returns 成功排下的条数
+   * @returns 已被闹钟覆盖的日期数(与 dates 同口径, 供调用方算降级数)
    */
   async schedule(
     table: TimeTableEntity,
@@ -116,22 +147,34 @@ export class CalendarAlarmScheduler {
     // 先撤掉上次排下的(账本), 保证重排幂等
     await this.cancelAll();
 
-    const slots: AlarmSlot[] = this.buildSlots(table, courses, alarmMinutes, dates);
+    const slots: AlarmSlot[] = mergeWeeklyRuns(
+      this.buildSlots(table, courses, alarmMinutes, dates), Date.now());
     if (slots.length === 0) return 0;
 
     const published: number[] = [];
+    let covered: number = 0;
     for (const slot of slots) {
       try {
-        const request: CalendarAlarmRequest = new CalendarAlarmRequest();
-        request.hour = slot.hour;
-        request.minute = slot.minute;
-        request.daysOfWeek = [slot.dayOfWeek];
-        request.title = slot.courseName;
-        request.content = this.buildContent(slot);
-        request.expiredContent = this.context.resourceManager.getStringByNameSync('utl_alarm_first_period_expired', slot.courseName);
-        request.notificationId = this.notificationId(table.id, slot);
+        const request: reminderAgentManager.ReminderRequestCalendar = {
+          reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_CALENDAR,
+          dateTime: toLocalDateTime(slot.fireAtMs),
+          ringDuration: 30,
+          title: slot.courseName,
+          content: this.buildContent(slot),
+          expiredContent: this.context.resourceManager.getStringByNameSync('utl_alarm_first_period_expired', slot.courseName),
+          notificationId: this.notificationId(table.id, slot),
+          tapDismissed: true,
+          wantAgent: new AlarmWantAgent()
+        };
+        if (slot.dateCount > 1) {
+          request.daysOfWeek = [slot.dayOfWeek];
+          request.endDateTime = toLocalDateTime(slot.lastFireAtMs + 60 * 1000);
+        }
         const reminderId: number = await reminderAgentManager.publishReminder(request);
-        if (reminderId > 0) published.push(reminderId);
+        if (reminderId > 0) {
+          published.push(reminderId);
+          covered += slot.dateCount;
+        }
       } catch (e) {
         console.warn(`${TAG}: failed to publish alarm for ${slot.dateKey}`, e);
       }
@@ -139,7 +182,7 @@ export class CalendarAlarmScheduler {
 
     await this.saveLedger(published);
     console.info(`${TAG}: alarms scheduled slots=${slots.length} published=${published.length}`);
-    return published.length;
+    return covered;
   }
 
   /** 撤掉本模块排下的全部闹钟 */
@@ -212,6 +255,7 @@ export class CalendarAlarmScheduler {
         seen.add(key);
         const slot: AlarmSlot = new AlarmSlot();
         slot.dayOfWeek = prevDay;
+        slot.fireAtMs = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1, hour, minute).getTime();
         slot.hour = hour;
         slot.minute = minute;
         slot.dateKey = dateText;
@@ -227,6 +271,7 @@ export class CalendarAlarmScheduler {
       seen.add(key);
       const slot: AlarmSlot = new AlarmSlot();
       slot.dayOfWeek = dayOfWeek;
+      slot.fireAtMs = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute).getTime();
       slot.hour = hour;
       slot.minute = minute;
       slot.dateKey = dateText;

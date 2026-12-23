@@ -4501,6 +4501,14 @@
       "value": "例：明日 16 日、授業は 3 コマ。最初の授業 高等数学 08:00 @ 教学棟A101"
     },
     {
+      "name": "reminder_schedule_failed",
+      "value": "一部のリマインダーを設定できませんでした。ここをタップして通知設定を確認してください。"
+    },
+    {
+      "name": "reminder_permission_denied",
+      "value": "通知がオフのため、リマインダーを表示できません。ここをタップしてオンにしてください。"
+    },
+    {
       "name": "reminder_tomorrow_time_label",
       "value": "明日のプレビュー時刻"
     },

@@ -133,14 +133,15 @@ test('RU-H2 六张卡全部经 ReminderCardShell, 页内无裸 padding(16).borde
 test('RU-H3 SwitchRow: IconBox 双分支(裸23 primary / 36 small 底板+20 onPrimaryContainer), 标题 headingStyle+字重分支', () => {
   const row = builder(page, 'SwitchRow');
   assert.match(row, /this\.glasmioSettings\(\)/);
-  assert.match(row, /this\.SwitchRowIcon\(\$\$\.icon, 23, colors\(this\.isDark\)\.primary\)/);
+  assert.match(row, /this\.SwitchRowIcon\(\$\$\.icon, 23\)/);
   assert.match(row, /this\.SwitchRowIconBox\(\$\$\.icon\)/);
   assert.match(row, /SettingsLayout\.headingStyle\.fontSize/);
   assert.match(row, /this\.glasmioSettings\(\) \? 500 : 600/);
   assert.match(row, /\.constraintSize\(\{ minHeight: \$\$\.minRowHeight \?\? 52 \}\)/);
   assert.match(row, /\.padding\(\{ top: 4, bottom: 4 \}\)/);
   const box = builder(page, 'SwitchRowIconBox');
-  assert.match(box, /this\.SwitchRowIcon\(icon, 20, colors\(this\.isDark\)\.onPrimaryContainer\)/);
+  assert.match(box, /this\.SwitchRowIcon\(icon, 20\)/);
+  assert.match(page, /return this\.glasmioSettings\(\) \? colors\(this\.isDark\)\.primary : colors\(this\.isDark\)\.onPrimaryContainer;/);
   assert.match(box, /\.width\(36\)\.height\(36\)\.borderRadius\(SleepyShapes\.small\)/);
   assert.match(box, /\.backgroundColor\(colors\(this\.isDark\)\.primaryContainer\)/);
 });
@@ -164,7 +165,7 @@ test('RU-H4 ReminderToggleRow: Glasmio SettingsListRow(trailing Switch/整行翻
 
 test('RU-H5 ReminderTimeRow: Glasmio SettingsListRow(detail=time, showDisclosure 0) / Material v12 + 16 Medium primary', () => {
   const row = builder(page, 'ReminderTimeRow');
-  assert.match(row, /detail: time/);
+  assert.match(row, /detail: \$\$\.time/);
   assert.match(row, /showDisclosure: 0/);
   assert.match(row, /hasOnClick: true/);
   assert.match(row, /\.padding\(\{ top: 12, bottom: 12 \}\)/);
@@ -172,8 +173,8 @@ test('RU-H5 ReminderTimeRow: Glasmio SettingsListRow(detail=time, showDisclosure
 });
 
 test('RU-H6 每日/明日时间行走 ReminderTimeRow 委托; DND 行 showTopSeparator=false; ToggleRow 委托 ReminderToggleRow', () => {
-  assert.match(page, /this\.ReminderTimeRow\(\$r\('app\.string\.reminder_daily_time_label'\), this\.dailyTime,/);
-  assert.match(page, /this\.ReminderTimeRow\(\$r\('app\.string\.reminder_tomorrow_time_label'\), this\.tomorrowTime,/);
+  assert.match(page, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_daily_time_label'\), time: this\.dailyTime,/);
+  assert.match(page, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_tomorrow_time_label'\), time: this\.tomorrowTime,/);
   const dnd = page.slice(page.indexOf('reminder_class_dnd_title'));
   assert.match(dnd.slice(0, 700), /ClassDndScheduler\.setEnabled\(getContext\(this\), on\);\s*\}, showTopSeparator: false \}\)/);
   const tr = builder(page, 'ToggleRow');

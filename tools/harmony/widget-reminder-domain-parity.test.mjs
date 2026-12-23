@@ -19,6 +19,10 @@ const require = createRequire(new URL('../../package.json', import.meta.url));
 const ts = require('typescript');
 const harmony = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
+// 状态管理 V2 装饰器只在 ArkUI 运行时存在, 这里用不改行为的替身
+globalThis.ObservedV2 ??= (target) => target;
+globalThis.Trace ??= () => {};
+
 // ── 装载器: 业务模块走真实源码, @kit/@ohos 原生面走显式替身 ──
 function makeLoader(nativeStubs) {
   const cache = new Map();
@@ -123,6 +127,8 @@ function makeNativeStubs({ prefs, reminder, sdkApiVersion = 21 }) {
       },
     },
     '@kit.CalendarKit': { calendarManager: {} },
+    '@kit.FormKit': { formProvider: {}, formBindingData: {}, formInfo: {} },
+    '@kit.PerformanceAnalysisKit': { hilog: { info() {}, warn() {}, error() {} } },
     '@kit.CryptoArchitectureKit': { cryptoFramework: {} },
     '@kit.ArkTS': { util: {} },
   };
@@ -326,7 +332,10 @@ test('before-class window truncates to the shared 30-reminder quota, earliest no
   await scheduler.scheduleBeforeClassWindow();
   const published = reminder.__state.published;
   assert.equal(published.length, 20, `30 - 10 occupied = 20 slots, got ${published.length}`);
-  const triggers = published.map((p) => p.request.triggerTimeInSeconds);
+  const triggers = published.map((p) => {
+    const d = p.request.dateTime;
+    return Date.UTC(d.year, d.month - 1, d.day, d.hour, d.minute, d.second);
+  });
   for (let i = 1; i < triggers.length; i++) assert.ok(triggers[i - 1] <= triggers[i], 'earliest-first order');
   // 截断后不得继续尝试发布 (静默丢课只允许发生在预算外)
   assert.equal(reminder.__state.attempts.length, 20);

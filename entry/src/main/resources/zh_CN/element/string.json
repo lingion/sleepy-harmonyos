@@ -4501,6 +4501,14 @@
       "value": "示例：明日 16 号 您有 3 节课 第一节课 高等数学 于 08:00 在 教学楼A101 上课"
     },
     {
+      "name": "reminder_schedule_failed",
+      "value": "部分提醒没有排上，点这里检查通知设置。"
+    },
+    {
+      "name": "reminder_permission_denied",
+      "value": "通知权限未开启，提醒无法弹出。点这里去开启。"
+    },
+    {
       "name": "reminder_tomorrow_time_label",
       "value": "明日预告时间"
     },

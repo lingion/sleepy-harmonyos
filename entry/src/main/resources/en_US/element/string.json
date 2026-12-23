@@ -4501,6 +4501,14 @@
       "value": "Example: Tomorrow the 16th, 3 classes. First class 08:00 Advanced Math @ Bldg A101"
     },
     {
+      "name": "reminder_schedule_failed",
+      "value": "Some reminders could not be scheduled. Tap here to check notification settings."
+    },
+    {
+      "name": "reminder_permission_denied",
+      "value": "Notifications are off, so reminders cannot be shown. Tap here to turn them on."
+    },
+    {
       "name": "reminder_tomorrow_time_label",
       "value": "Tomorrow preview time"
     },

@@ -4501,6 +4501,14 @@
       "value": "Ejemplo: Mañana 16, tienes 3 clases. Primera clase Cálculo Avanzado a las 08:00 en Edificio A101"
     },
     {
+      "name": "reminder_schedule_failed",
+      "value": "No se pudieron programar algunos recordatorios. Toca aquí para revisar los ajustes de notificaciones."
+    },
+    {
+      "name": "reminder_permission_denied",
+      "value": "Las notificaciones están desactivadas y no se pueden mostrar recordatorios. Toca aquí para activarlas."
+    },
+    {
       "name": "reminder_tomorrow_time_label",
       "value": "Hora de la vista previa de mañana"
     },

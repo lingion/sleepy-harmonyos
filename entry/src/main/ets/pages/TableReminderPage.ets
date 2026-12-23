@@ -25,7 +25,7 @@ import { AppPrefs, getCurrentTableId } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, SleepySpacing, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
-import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
+import { CourseNotificationScheduler, ReminderScheduleOutcome } from '../widgets/CourseNotificationScheduler';
 import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
 import { TimeTableEntity } from '../model/ScheduleData';
 import {
@@ -101,6 +101,7 @@ struct TableReminderPage {
   private async onToggle(table: TimeTableEntity, enabled: boolean): Promise<void> {
     if (!this.repo || this.pendingTableIds.includes(table.id)) return;
     this.pendingTableIds = this.pendingTableIds.concat([table.id]);
+    this.errorMessage = '';
     try {
       // #143: 走仓库层写入 — 首次手动改动冻结全部生效值为 override 后再改目标表
       // (对齐 Android setTableReminderEnabled), 写完回读真实库态刷新整卡列表。
@@ -108,7 +109,15 @@ struct TableReminderPage {
       if (changed) {
         // 与提醒页开关同口径: 开关变化立即重排, 不等下次回前台
         const scheduler = new CourseNotificationScheduler(getContext(this));
-        await scheduler.scheduleAll();
+        const outcome: ReminderScheduleOutcome = await scheduler.scheduleAll();
+        // 选择本身已保存, 但系统没收下提醒时要说清楚, 不能让人以为会响
+        if (outcome.notificationDisabled) {
+          this.errorMessage = getContext(this).resourceManager
+            .getStringSync($r('app.string.reminder_permission_denied'));
+        } else if (outcome.failed > 0) {
+          this.errorMessage = getContext(this).resourceManager
+            .getStringSync($r('app.string.reminder_schedule_failed'));
+        }
       }
     } catch (e) {
       console.error('TableReminderPage: setReminderEnabled failed', e);
@@ -247,7 +256,9 @@ struct TableReminderPage {
           this.onToggle(table, !table.reminderEnabled);
         });
       }
-    }, (table: TimeTableEntity): string => `table-${table.id}`);
+    }, (table: TimeTableEntity, index: number): string =>
+      // 开关值、名称和首行标记都要计入, 只用编号时切换后整行不重绘
+      `table-${table.id}-${index}-${table.reminderEnabled}-${table.name}`);
   }
 
   @Builder
