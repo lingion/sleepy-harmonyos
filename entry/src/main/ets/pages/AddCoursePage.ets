@@ -3833,7 +3833,7 @@ struct AddCoursePage {
               .fontColor(colors(this.isDark).onSurfaceVariant)
               .width('100%');
 
-            Blank().height(12);
+            Row().height(12);
             // Android deleteActions = DialogActionButtons(destructive)
             DialogActionButtons({
               confirmText: getContext(this).resourceManager.getStringSync($r('app.string.delete')),
@@ -4032,7 +4032,7 @@ struct AddCoursePage {
               .fontColor(colors(this.isDark).onSurfaceVariant)
               .width('100%');
 
-            Blank().height(12);
+            Row().height(12);
             DialogActionButtons({
               confirmText: getContext(this).resourceManager.getStringSync($r('app.string.action_confirm')),
               onConfirm: (): void => {

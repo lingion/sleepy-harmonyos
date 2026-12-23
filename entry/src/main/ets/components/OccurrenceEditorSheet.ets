@@ -627,7 +627,7 @@ export struct OccurrenceEditorSheet {
                   .lineHeight(SleepyTypography.bodyLarge.lineHeight)
                   .fontColor(colors(this.isDark).error);
               }
-              Blank().height(16);
+              Row().height(16);
             }
             .width('100%')
             .padding(16)
@@ -866,7 +866,7 @@ export struct OccurrenceEditorSheet {
           .constraintSize({ maxHeight: 300 })
           .scrollBar(BarState.Off)
           .align(Alignment.TopStart);
-          Blank().height(16);
+          Row().height(16);
           DialogActionButtons({
             confirmText: confirmText,
             onConfirm: (): void => {
@@ -968,7 +968,7 @@ export struct OccurrenceEditorSheet {
           .constraintSize({ maxHeight: 300 })
           .scrollBar(BarState.Off)
           .align(Alignment.TopStart);
-          Blank().height(16);
+          Row().height(16);
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway')),
             onConfirm: (): void => {

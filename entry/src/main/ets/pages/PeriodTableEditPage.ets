@@ -1027,7 +1027,7 @@ struct PeriodTableEditPage {
           .padding({ top: 14, left: 24, right: 24 });
 
           // kt:352-368: Spacer 12 + DialogActionButtons(confirm=preview_confirm, dismiss=cancel)
-          Blank().height(12);
+          Row().height(12);
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.period_table_preview_confirm')),
             onConfirm: (): void => { this.confirmSave(); },
@@ -1132,7 +1132,7 @@ struct PeriodTableEditPage {
           .padding({ top: 14, left: 24, right: 24 });
 
           // kt:414-431: Spacer 12 + DialogActionButtons(confirm=delete, dismiss=cancel, destructive)
-          Blank().height(12);
+          Row().height(12);
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.delete')),
             onConfirm: (): void => { this.deletePeriodTable(); },

@@ -123,7 +123,7 @@ test('AC6 删除/saveError/组色确认 = classic headlineSmall 标题底16 + �
   }
   const del = page.match(/DeleteConfirmDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(del, /Column\(\{ space: 8 \}\)/);
-  assert.match(del, /Blank\(\)\.height\(12\)/);
+  assert.match(del, /Row\(\)\.height\(12\)/);
   assert.match(del, /destructive: true/);
   const grp = page.match(/GroupColorConfirmDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(grp, /Column\(\{ space: 8 \}\)/);

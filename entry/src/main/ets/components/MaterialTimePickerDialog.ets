@@ -687,7 +687,7 @@ export struct MaterialTimePickerDialog {
     if (this.horizontal) {
       Row() {
         this.ClockDisplayNumbers();
-        Blank().width(TP_DISPLAY_FACE_SPACER);
+        Row().width(TP_DISPLAY_FACE_SPACER);
         this.ClockFace();
       }
       .width('100%')
@@ -699,9 +699,9 @@ export struct MaterialTimePickerDialog {
     } else {
       Column() {
         this.ClockDisplayNumbers();
-        Blank().height(TP_DISPLAY_FACE_SPACER);
+        Row().height(TP_DISPLAY_FACE_SPACER);
         this.ClockFace();
-        Blank().height(TP_FACE_BOTTOM_SPACER);
+        Row().height(TP_FACE_BOTTOM_SPACER);
       }
       .width('100%')
       .alignItems(HorizontalAlign.Center);

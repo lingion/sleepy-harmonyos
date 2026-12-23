@@ -339,9 +339,9 @@ test('TPU1 弹窗存在 + 壳双分支: glass max320 confirm 槽 / Material 84% 
 test('TPU2 布局: 竖 Column{显示行;36;表盘;24} / 横 Row{显示行;36;自适应表盘}; display 宽高判型', () => {
   assert.match(dialog, /display\.getDefaultDisplaySync\(\)/);
   assert.match(dialog, /this\.horizontal = hDp < wDp;/);
-  assert.match(dialog, /Blank\(\)\.height\(TP_DISPLAY_FACE_SPACER\)/);
-  assert.match(dialog, /Blank\(\)\.height\(TP_FACE_BOTTOM_SPACER\)/);
-  assert.match(dialog, /Blank\(\)\.width\(TP_DISPLAY_FACE_SPACER\)/);
+  assert.match(dialog, /Row\(\)\.height\(TP_DISPLAY_FACE_SPACER\)/);
+  assert.match(dialog, /Row\(\)\.height\(TP_FACE_BOTTOM_SPACER\)/);
+  assert.match(dialog, /Row\(\)\.width\(TP_DISPLAY_FACE_SPACER\)/);
   assert.match(dialog, /tpFaceSizeForHeight\(this\.bodyHeight\)/);
 });
 

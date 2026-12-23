@@ -93,7 +93,7 @@ function assertConfirmSlotDialog(src, name, classicWidth, extraClassic) {
   const g = glassSlice(dlg);
   assert.match(g, /DialogActionButtons\(\{/, name + ' glass confirm 槽');
   assert.match(g, /\.width\('100%'\)/, name + ' glass actions 满宽');
-  assert.doesNotMatch(g, /Blank\(\)\.height\(12\)/, name + ' glass text 尾无 Spacer12');
+  assert.doesNotMatch(g, /(Blank|Row)\(\)\.height\(12\)/, name + ' glass text 尾无 Spacer12');
   assert.doesNotMatch(g, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 24 \}\)/, name + ' glass actions 无 Material padding');
   const c = classicSlice(dlg);
   assert.match(c, /DialogActionButtons\(\{/, name + ' classic actions 保留');
@@ -299,7 +299,7 @@ test('P7 PeriodEdit 2 弹窗 glass confirm 槽 + classic 84%/extraLarge/High/sha
     const dlg = assertConfirmSlotDialog(periodEdit, name, '84%', (c, label) => {
       assert.match(c, /\.borderRadius\(SleepyShapes\.extraLarge\)/, label);
       assert.match(c, /\.shadow\(\{ radius: 16, color: '#00000020' \}\)/, label);
-      assert.match(c, /Blank\(\)\.height\(12\)/, label + ' classic Spacer12 保留');
+      assert.match(c, /Row\(\)\.height\(12\)/, label + ' classic Spacer12 保留');
       assert.match(c, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 24 \}\)/, label + ' classic actions padding 保留');
     });
     assert.match(glassSlice(dlg), /fontSize\(dialogBodyFontSize\(true\)\)/, name);

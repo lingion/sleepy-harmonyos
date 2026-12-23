@@ -225,7 +225,7 @@ test('PE9 预览弹窗 = DialogActionButtons(confirm/cancel) + classic shell28 H
   assert.match(dlg, /fontSize\(dialogBodyFontSize\(true\)\)/);
   const dlgGlass = dlg.slice(dlg.indexOf('dialogActionsInConfirmSlot'), dlg.indexOf('} else {'));
   assert.match(dlgGlass, /DialogActionButtons\(\{/);
-  assert.doesNotMatch(dlgGlass, /Blank\(\)\.height\(12\)/);
+  assert.doesNotMatch(dlgGlass, /(Blank|Row)\(\)\.height\(12\)/);
   // nodesTag: 单节资源, 多节裸 "${first}-${last}" (kt:381-385)
   const tag = edit.match(/function nodesTag\([\s\S]*?\n\}/)?.[0] ?? '';
   assert.match(tag, /course_node_format/);
@@ -254,7 +254,7 @@ test('PE10 删除弹窗 = DialogActionButtons destructive + body/bound_hint 键 
   const dlgGlass = dlg.slice(dlg.indexOf('dialogActionsInConfirmSlot'), dlg.indexOf('} else {'));
   assert.match(dlgGlass, /DialogActionButtons\(\{/);
   assert.match(dlgGlass, /destructive: true/);
-  assert.doesNotMatch(dlgGlass, /Blank\(\)\.height\(12\)/);
+  assert.doesNotMatch(dlgGlass, /(Blank|Row)\(\)\.height\(12\)/);
 });
 
 test('PE11 复制 = 撞名静默 + onCopied 丢弃未保存源表; 分享传已保存实体 (kt:472-509 + SleepyNavHost.kt:548-551)', () => {
@@ -557,7 +557,7 @@ test('CT9 删除确认 = DialogActionButtons destructive + classic shell28 84% H
   const dlgGlass = dlg.slice(dlg.indexOf('dialogActionsInConfirmSlot'), dlg.indexOf('} else {'));
   assert.match(dlgGlass, /DialogActionButtons\(\{/);
   assert.match(dlgGlass, /destructive: true/);
-  assert.doesNotMatch(dlgGlass, /Blank\(\)\.height\(12\)/);
+  assert.doesNotMatch(dlgGlass, /(Blank|Row)\(\)\.height\(12\)/);
   // 返回分层: picker → delete → exit (kt:96-98/321/361 BackHandler)
   const back = theme.match(/onBackPress\(\): boolean \| void \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(back.indexOf('this.pickingRole') < back.indexOf('this.showDeleteConfirm'));
