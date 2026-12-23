@@ -219,7 +219,9 @@ struct MainPage {
       return;
     }
     SleepyThemeContext.fromPrefs(dark, AppPrefs.getThemeKey());
-    WidgetUpdater.refreshAll();
+    WidgetUpdater.refreshAll().catch((e: Error): void => {
+      console.error('[MainPage] 切换深浅色后刷新小组件失败: ' + e.message);
+    });
   }
 
   aboutToDisappear(): void {
