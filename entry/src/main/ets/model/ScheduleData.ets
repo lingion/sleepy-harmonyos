@@ -382,6 +382,19 @@ export class TimeTableEntity {
     }
   }
 
+  /** 只换节次三项的副本, 其余字段照抄; 不改原对象 */
+  withPeriodFields(nodesPerDay: number, timeJson: string, smartConfigJson: string): TimeTableEntity {
+    return new TimeTableEntity({
+      id: this.id, name: this.name, startDate: this.startDate, maxWeek: this.maxWeek,
+      nodesPerDay: nodesPerDay, timeJson: timeJson, color: this.color, isDefault: this.isDefault,
+      smartConfigJson: smartConfigJson, createdAt: this.createdAt, periodTableId: this.periodTableId,
+      preBindSnapshotJson: this.preBindSnapshotJson,
+      reminderEnabled: this.reminderEnabled, reminderOverride: this.reminderOverride,
+      importSourceJson: this.importSourceJson, jwSchoolSourceJson: this.jwSchoolSourceJson,
+      jwSchoolSourceVerified: this.jwSchoolSourceVerified
+    });
+  }
+
   /** 从关系型数据库行构造 (SQLite INTEGER → number, TEXT → string) */
   static fromRow(row: Record<string, Object>): TimeTableEntity {
     const rawPeriodTableId: Object = row['periodTableId'];

@@ -212,6 +212,16 @@ export function tableEquals(a: TimeTableEntity, b: TimeTableEntity): boolean {
     && a.jwSchoolSourceVerified === b.jwSchoolSourceVerified;
 }
 
+/**
+ * 保存校验用的课表等值。绑定作息后, 课表行自带的节次数/时间表/智能配置只是兼容旧值,
+ * 页面传来的是套用作息后的值, 逐字段比必然不等; 这三项由 periodEquals 比作息行负责。
+ */
+export function tableEqualsForSave(live: TimeTableEntity, expected: TimeTableEntity): boolean {
+  if (live.periodTableId === null) return tableEquals(live, expected);
+  return tableEquals(live,
+    expected.withPeriodFields(live.nodesPerDay, live.timeJson, live.smartConfigJson));
+}
+
 /** PeriodTableEntity 逐字段等值 — 保存校验覆盖绑定作息的并发改动 */
 export function periodEquals(a: PeriodTableEntity, b: PeriodTableEntity): boolean {
   return a.id === b.id && a.name === b.name && a.nodesPerDay === b.nodesPerDay

@@ -8,7 +8,7 @@
  */
 import { router, promptAction, window } from '@kit.ArkUI';
 import { CourseEntity, TimeTableEntity, encodeSelectedWeeks } from '../model/ScheduleData';
-import { PeriodTableEntity } from '../model/PeriodTableData';
+import { PeriodTableEntity, hydrateTable } from '../model/PeriodTableData';
 import { hasCustomColorHex, COURSE_COLOR_MODE_GROUP, COURSE_COLOR_MODE_AUTO,
   COURSE_COLOR_MODE_COURSE_CUSTOM } from '../utils/CourseColorUtil';
 import { importNameKey } from '../utils/ImportGroupPolicy';
@@ -888,14 +888,9 @@ struct AddCoursePage {
       this.repo = new ScheduleRepository(db);
       this.nextBlockId = 1;
       if (this.tableId > 0) {
-        this.table = await this.repo.getTable(this.tableId);
+        await this.loadTable(this.repo);
         if (this.table !== null) {
           this.timeJson = this.table.timeJson;
-          // saveCourseDraft 预期快照 — 绑定作息行在装载期捕获 (Android 水合进表格快照;
-          // 鸿蒙无水合链, 单独捕获, 签名差异已记档)
-          this.expectedPeriod = this.table.periodTableId !== null
-            ? await this.repo.getPeriodTable(this.table.periodTableId)
-            : null;
         }
         // 同名课程检测的数据源 (Android state.courses)
         this.courses = await this.repo.getCourses(this.tableId);
@@ -1102,6 +1097,18 @@ struct AddCoursePage {
       this.showFullEditor ? 'addCourseNameInput' : 'addCourseNameInputEditor');
   }
 
+  /**
+   * 载入课表并套用绑定的作息 — 对齐 Android effectiveCurrentTable。
+   * 编辑器的节次时间必须来自作息行: 课表自带的时间列是绑定前的旧值,
+   * 拿它做底稿保存会把旧时间写回作息表。
+   */
+  private async loadTable(repo: ScheduleRepository): Promise<void> {
+    const raw: TimeTableEntity | null = await repo.getTable(this.tableId);
+    this.expectedPeriod = raw !== null && raw.periodTableId !== null
+      ? await repo.getPeriodTable(raw.periodTableId) : null;
+    this.table = raw === null ? null : hydrateTable(raw, this.expectedPeriod);
+  }
+
   /** issue#23/9: 生效时间表 = 课表 timeJson + 本次会话暂存的新建槽位 + 槽位时间编辑。
    *  候选集合/槽位时间展示/校验/落库全部以它为唯一依据。 */
   private effectiveTimeJson(): string {
@@ -1287,11 +1294,13 @@ struct AddCoursePage {
     // performSave 的 table = base.copy(timeJson = draftTimeJson) 同构。
     let resolved: CourseEntity[] = drafts;
     // Android AddCourseScreen.kt:529-532: base=页面快照回落新读; transfers/snapshot 保存时新读
-    const base: TimeTableEntity | null = this.table ?? await this.repo.getTable(this.tableId);
+    if (this.table === null) {
+      await this.loadTable(this.repo);
+    }
+    const base: TimeTableEntity | null = this.table;
     if (base === null) {
       return;
     }
-    this.table = base;
     const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), this.tableId);
     const snapshot: CourseEntity[] = await this.repo.getCourses(this.tableId);
     const editingGid: string | null =

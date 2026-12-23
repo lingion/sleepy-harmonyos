@@ -34,7 +34,7 @@ import {
   clearHolidayTransfers, getCurrentTableIdWithoutContext
 } from '../utils/AppPrefs';
 import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
-import { diff as rowKeyDiff, courseEquals, courseListEquals, tableEquals, periodEquals, DiffResult } from './RowKeyDiffer';
+import { diff as rowKeyDiff, courseEquals, courseListEquals, tableEquals, tableEqualsForSave, periodEquals, DiffResult } from './RowKeyDiffer';
 import { getHolidayTransfers } from '../utils/AppPrefs';
 import { CourseOccurrence, CourseOccurrences } from './CourseOccurrence';
 import { reclaimUnusedEdgeNodes, timeToNode, parseTimeSlotRows, parseClockMinutes, firstMissingCourseNode, mergeMostComplete } from '../utils/TimeTableUtils';
@@ -1818,10 +1818,10 @@ export class ScheduleRepository {
    * 课程编辑器保存管线 — 对齐 Android ScheduleRepository.saveCourseDraft (kt:752-783)。
    *
    * 保存前校验「编辑器打开时的预期快照」与现库一致, 防止静默覆盖并发改动:
-   *   - 课表行逐字段等值 (tableEquals)
+   *   - 课表行逐字段等值 (tableEqualsForSave, 绑定作息时节次三项交给下面的作息行比较)
    *   - 课程列表逐位等值 (courseListEquals)
-   *   - 绑定作息行等值 (periodEquals — Android 比较水合后表格; 鸿蒙编辑器全链
-   *     无水合, 改为直接比较 period 行, 并发改作息同样拒存)
+   *   - 绑定作息行等值 (periodEquals — Android 比较水合后表格; 鸿蒙直接
+   *     比较 period 行, 并发改作息同样拒存)
    *   - 调休 transfers 与预期一致 (JSON 序列化比较)
    *
    * 快照校验、撤回捕获和所有 DAO 写入都在同一个 RDB 事务内。
@@ -1830,8 +1830,7 @@ export class ScheduleRepository {
    *   - pruneDefaultTopPrefs 跳过 (ConflictLayout 在组件层, repo 引入成环;
    *     鸿蒙视图装载时已做同等修剪)
    *   - 组合作息 effectiveTimeJson 校验不解析 combo (鸿蒙装载链同口径)
-   *   - 签名多 expectedPeriod 一参 (Android 水合进表格快照; 鸿蒙无水合,
-   *     页面装载时单独捕获)
+   *   - 签名多 expectedPeriod 一参 (页面装载时单独捕获)
    */
   async saveCourseDraft(drafts: CourseEntity[], editingGroup: string | null,
     expectedCourses: CourseEntity[], expectedTable: TimeTableEntity, timeJson: string,
@@ -1843,7 +1842,7 @@ export class ScheduleRepository {
       const period: PeriodTableEntity | null = table.periodTableId !== null
         ? await this.periodTableDao.getById(table.periodTableId) : null;
       const liveTransfers: HolidayTransferEntry[] | null = this.getTransfersForTable(table.id);
-      if (!tableEquals(table, expectedTable)
+      if (!tableEqualsForSave(table, expectedTable)
         || !courseListEquals(await this.courseDao.getByTable(table.id), expectedCourses)
         || (liveTransfers !== null
           && JSON.stringify(expectedTransfers) !== JSON.stringify(liveTransfers))
@@ -1901,7 +1900,7 @@ export class ScheduleRepository {
       const period: PeriodTableEntity | null = table.periodTableId !== null
         ? await this.periodTableDao.getById(table.periodTableId) : null;
       const liveTransfers: HolidayTransferEntry[] | null = this.getTransfersForTable(table.id);
-      if (!tableEquals(table, expectedTable)
+      if (!tableEqualsForSave(table, expectedTable)
         || !courseListEquals(await this.courseDao.getByTable(table.id), expectedCourses)
         || (liveTransfers !== null && JSON.stringify(expectedTransfers) !== JSON.stringify(liveTransfers))
         || (table.periodTableId !== null && (period === null || expectedPeriod === null

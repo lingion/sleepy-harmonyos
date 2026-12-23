@@ -7,7 +7,7 @@
  * 修改本表 = 所有引用它的课程表立即按新作息解释节次。
  */
 
-import { DEFAULT_TIME_JSON } from './ScheduleData';
+import { DEFAULT_TIME_JSON, TimeTableEntity } from './ScheduleData';
 import { resolveEffectiveTimeJson, todayYmd } from './EffectivePeriodResolver';
 
 export interface PeriodTableInit {
@@ -82,4 +82,11 @@ export class PeriodTableEntity {
       updatedAt: (row['updatedAt'] as number) ?? 0
     });
   }
+}
+
+/** 套用绑定作息后的课表 — 等同 Kotlin TimeTableEntity.hydratedWith; 未绑定或作息已删时原样返回 */
+export function hydrateTable(table: TimeTableEntity, period: PeriodTableEntity | null,
+  date: number = todayYmd()): TimeTableEntity {
+  return period === null ? table
+    : table.withPeriodFields(period.nodesPerDay, period.effectiveTimeJson(date), period.smartConfigJson);
 }
