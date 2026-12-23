@@ -135,8 +135,13 @@ struct AppearancePage {
     return names[day - 1];
   }
 
+  /** 刷新桌面卡片 — 失败只记日志: 外观本身已保存, 页面后续步骤不能因此中断 */
   private async refreshWidgets(): Promise<void> {
-    await WidgetUpdater.refreshAll();
+    try {
+      await WidgetUpdater.refreshAll();
+    } catch (e) {
+      console.error('AppearancePage: refreshAll failed', e instanceof Error ? e.message : String(e));
+    }
   }
 
   // ═══════════════════════════════════════════════════════════════
