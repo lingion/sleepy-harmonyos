@@ -100,3 +100,14 @@ test('页面订阅的已保存设置在冷启动时都会发布到 AppStorage', 
   const keys = new Set(files.flatMap(({ text }) => [...text.matchAll(/@Storage(?:Prop|Link)\((STORAGE_KEY_\w+)\)/g)].map((m) => m[1])));
   assert.deepEqual([...keys].filter((k) => !runtime.has(k) && !new RegExp(`\\b${k}\\b`).test(bodies)), []);
 });
+
+test('弹窗卡片不声明点击穿透: 遮罩会同时收到点击, 点内容就把弹窗关掉', () => {
+  // 唯一例外是冲突课簇的根容器, 它下面没有遮罩, 空白处要让课表格子收到点击
+  const hits = files.flatMap(({ name, text }) => [...text.matchAll(/HitTestMode\.Transparent\b/g)].map(() => name));
+  assert.deepEqual(hits, ['components/ConflictCards.ets']);
+});
+
+test('半透明黑的透明度写在最前面: 写在末尾会变成全透明', () => {
+  const hits = files.flatMap(({ name, text }) => [...text.matchAll(/'#000000(?!00)[0-9A-Fa-f]{2}'/g)].map((m) => `${name}:${lineOf(text, m.index)} ${m[0]}`));
+  assert.deepEqual(hits, []);
+});
