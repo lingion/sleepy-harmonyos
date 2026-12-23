@@ -11,14 +11,16 @@ import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { CourseOccurrences } from '../model/CourseOccurrence';
 import { currentWeek, semesterStatus, SemesterStatus } from './DateUtils';
 import { HolidayTransferEntry } from './WeekDisplayResolver';
+import { colors, STORAGE_KEY_IS_DARK } from '../theme/Theme';
 
 export class OccurrenceSaveDialogs {
   /** ask — 对齐 Android OccurrenceSaveDialogs.ask (:36-45) */
   static async ask(context: Context, title: string, message: string,
     choices: string[]): Promise<number | null> {
+    const accent: string = colors(AppStorage.get<boolean>(STORAGE_KEY_IS_DARK) ?? false).primary;
     const buttons: promptAction.Button[] = [];
     for (const c of choices) {
-      const b: promptAction.Button = { text: c, color: '#007DFF' };
+      const b: promptAction.Button = { text: c, color: accent };
       buttons.push(b);
     }
     try {
@@ -31,6 +33,17 @@ export class OccurrenceSaveDialogs {
     } catch (e) {
       return null;
     }
+  }
+
+  /**
+   * 带「返回检查」的询问 — 对齐 Android OccurrenceSaveDialogHost (:99-121): 除选项外固定有一个返回按钮。
+   * 选返回、点弹窗外或按返回键都得到 null; 其余返回选项序号。
+   */
+  private static async decide(context: Context, title: string, message: string,
+    choices: string[]): Promise<number | null> {
+    const goBack: string = context.resourceManager.getStringSync($r('app.string.conflict_detail_go_back'));
+    const pick: number | null = await OccurrenceSaveDialogs.ask(context, title, message, [goBack].concat(choices));
+    return pick === null || pick === 0 ? null : pick - 1;
   }
 
   /**
@@ -78,7 +91,7 @@ export class OccurrenceSaveDialogs {
         }
         let resolved: CourseEntity | null = null;
         if (incoming !== null) {
-          const pick: number | null = await OccurrenceSaveDialogs.ask(context,
+          const pick: number | null = await OccurrenceSaveDialogs.decide(context,
             context.resourceManager.getStringSync($r('app.string.occurrence_destination_title')),
             context.resourceManager.getStringSync($r('app.string.occurrence_destination_message').id,
               draft.courseName, date, incoming.sourceDate),
@@ -95,7 +108,7 @@ export class OccurrenceSaveDialogs {
             }
             resolved = CourseOccurrences.atDate(draft, incoming.sourceDate, table, false);
           } else if (pick === 1) {
-            if (await OccurrenceSaveDialogs.ask(context,
+            if (await OccurrenceSaveDialogs.decide(context,
               context.resourceManager.getStringSync($r('app.string.occurrence_overwritten_title')),
               context.resourceManager.getStringSync($r('app.string.occurrence_overwritten_message').id,
                 draft.courseName, date, incoming.sourceDate),
@@ -112,7 +125,7 @@ export class OccurrenceSaveDialogs {
           if (src === null) {
             return null;
           }
-          const notice: number | null = await OccurrenceSaveDialogs.ask(context,
+          const notice: number | null = await OccurrenceSaveDialogs.decide(context,
             context.resourceManager.getStringSync($r('app.string.occurrence_transfer_title')),
             context.resourceManager.getStringSync($r('app.string.occurrence_transfer_message').id,
               draft.courseName, date, src.targetDate),
@@ -147,7 +160,7 @@ export class OccurrenceSaveDialogs {
     if (details.length === 0) {
       return true;
     }
-    const pick: number | null = await OccurrenceSaveDialogs.ask(context,
+    const pick: number | null = await OccurrenceSaveDialogs.decide(context,
       context.resourceManager.getStringSync($r('app.string.conflict_detail_title')),
       details.join('\n'),
       [context.resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway'))]);
