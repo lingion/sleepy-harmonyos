@@ -197,6 +197,8 @@ class LiveCardSession {
 }
 
 const session: LiveCardSession = new LiveCardSession();
+/** 投放序号: 启动与回前台会同时对账, 晚到的异步结果靠它识别并作废 */
+let startToken: number = 0;
 
 /**
  * 投放中查询 — 对齐 Android FluidCastState.casting。
@@ -532,11 +534,32 @@ async function startCard(context: common.Context, state: CourseLiveCardState, is
   session.state = state;
   session.identity = state.identity;
   session.sequence = 0;
-  session.clickAgent = await buildClickAgent();
-  session.useLiveView = await tryStartLiveView(state);
+  const token: number = ++startToken;
+  const clickAgent: WantAgent | null = await buildClickAgent();
+  if (token !== startToken) {
+    return;
+  }
+  session.clickAgent = clickAgent;
+  const liveView: boolean = await tryStartLiveView(state);
+  if (token !== startToken) {
+    // 等待期间又有新的投放或停止: 本次作废, 已拉起的实况窗收掉
+    if (liveView) {
+      await stopLiveViewQuietly();
+    }
+    return;
+  }
+  session.useLiveView = liveView;
 
   casting = true;
-  await publishTick();
+  const shown: boolean = await publishTick();
+  if (token !== startToken) {
+    return;
+  }
+  if (!shown) {
+    // 两条通道都没有发出去, 不能当作投放成功
+    stopCard();
+    return;
+  }
   if (!session.useLiveView) {
     console.info(`${TAG}: live view unavailable on this device, degraded to ongoing notification`);
   }
@@ -576,17 +599,17 @@ async function onTick(): Promise<void> {
  * 发布一次当前状态: 实况窗走 updateLiveView(sequence 递增),
  * 降级通道走 notificationManager.publish(同 id 原地覆盖)。
  */
-async function publishTick(): Promise<void> {
+async function publishTick(): Promise<boolean> {
   session.sequence = session.sequence + 1;
   if (session.useLiveView) {
-    await updateLiveView();
-  } else {
-    await publishOngoingNotification();
+    return await updateLiveView();
   }
+  return await publishOngoingNotification();
 }
 
 /** 停止投放 — 对齐 Android stopCloudNotification: 清计时器 + 撤通知/结束实况窗 */
 function stopCard(): void {
+  startToken++;
   if (session.timerId >= 0) {
     clearTimeout(session.timerId);
     session.timerId = -1;
@@ -676,15 +699,16 @@ function buildLiveView(state: CourseLiveCardState, seq: number): liveViewManager
   return view;
 }
 
-async function updateLiveView(): Promise<void> {
+async function updateLiveView(): Promise<boolean> {
   try {
     await liveViewManager.updateLiveView(buildLiveView(session.state, session.sequence));
+    return true;
   } catch (e) {
     const err = e as BusinessError;
     console.warn(`${TAG}: updateLiveView failed code=${err.code} msg=${err.message}`);
     // 实况窗半路失效(权益被收回等) → 本次会话降级普通通知, 不中断投放
     session.useLiveView = false;
-    await publishOngoingNotification();
+    return await publishOngoingNotification();
   }
 }
 
@@ -723,7 +747,7 @@ function countdownAdditionalText(): string {
  * 普通持续通知 — Android 实况卡的如实降级形态:
  * isOngoing 常驻, 15s 原地刷新(同 id 覆盖), 无进度条(平台通知不支持), 到点撤除。
  */
-async function publishOngoingNotification(): Promise<void> {
+async function publishOngoingNotification(): Promise<boolean> {
   const state: CourseLiveCardState = session.state;
   const basicContent: notificationManager.NotificationBasicContent = {
     title: state.courseName,
@@ -744,9 +768,11 @@ async function publishOngoingNotification(): Promise<void> {
   };
   try {
     await notificationManager.publish(request);
+    return true;
   } catch (e) {
     const err = e as BusinessError;
     console.warn(`${TAG}: publish notification failed code=${err.code} msg=${err.message}`);
+    return false;
   }
 }
 
