@@ -111,12 +111,15 @@ test('campus hint wins over QiangZhi hint exactly like Android when-ordering', (
   assert.ok(JwDiagMapper.isQiangZhiFamily(school.type));
   const rm = { getStringByNameSync: key => `R:${key}` };
   const text = JwDiagMapper.map(rm, diagConstants.DIAG_SESSION_EXPIRED, [], school);
-  assert.equal(text, `R:jw_diag_session_expired\n\n${JwDiagMapper.CAMPUS_VPN_HINT}`);
+  assert.equal(text, `R:jw_diag_session_expired\n\nR:jw_diag_campus_vpn_hint`);
 });
 
-test('hint literals are the Kotlin constants, not the unused string resources', () => {
-  // Android 读的是 Kotlin 字面量; jw_diag_campus_vpn_hint / jw_diag_qz_vpn_hint 两个资源键
-  // 在 Android lint-baseline 里是 unused, 运行时值与字面量不同 —— 鸿蒙必须用字面量。
+test('hint fallbacks and simplified resources both equal the Kotlin constants', () => {
+  // Android 读的是 Kotlin 字面量。鸿蒙按语言取资源, 简体值必须与字面量逐字相同, 取不到时退回字面量。
+  const zh = new Map(JSON.parse(fs.readFileSync('entry/src/main/resources/zh_CN/element/string.json', 'utf8'))
+    .string.map(item => [item.name, item.value]));
+  assert.equal(zh.get('jw_diag_campus_vpn_hint'), JwDiagMapper.CAMPUS_VPN_HINT);
+  assert.equal(zh.get('jw_diag_qz_vpn_hint'), JwDiagMapper.QZ_VPN_HINT);
   assert.equal(JwDiagMapper.CAMPUS_VPN_HINT,
     '该校教务系统仅校内可访问。若在校外，请先连接校园网或 VPN 后再试');
   assert.equal(JwDiagMapper.QZ_VPN_HINT,
@@ -169,7 +172,7 @@ test('non-unknown categories take only the school name and append no brackets', 
     diagConstants.DIAG_WRONG_PROTOCOL]) {
     const text = JwDiagMapper.map(rm, category, ['should-be-ignored'], school);
     assert.ok(text.startsWith(`R:jw_diag_`), text);
-    assert.ok(text.endsWith(JwDiagMapper.CAMPUS_VPN_HINT), `${category} lost the campus hint`);
+    assert.ok(text.endsWith('R:jw_diag_campus_vpn_hint:'), `${category} lost the campus hint`);
     assert.ok(!text.includes('should-be-ignored'), `${category} must not echo features`);
     assert.equal((text.match(/\n\n/g) || []).length, 1, `${category} hint separator count`);
   }

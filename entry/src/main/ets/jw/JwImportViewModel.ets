@@ -21,6 +21,8 @@ import { JwCourse, jwCourseIsValidTimeRange } from './JwCourse';
 import { JwProtocol } from './JwProtocol';
 import { JwParser } from './JwParser';
 import { JwParserRegistry, ParserAttempt, JwParseException } from './JwParserRegistry';
+import { jwErrorText } from './JwErrorText';
+import { localizedText } from '../utils/LocalizedText';
 import { JwParserAttempt } from './JwParseDiagnostics';
 import { JwScauParser } from './JwScauParser';
 import { RE_COURSE_TABLE, RE_NEW_ACTIVITY_8 } from './JwEcuplScriptParser';
@@ -419,7 +421,7 @@ export class JwImportViewModel {
     } catch (e) {
       // 已知 type 不在 FACTORIES 表: 包装 JwParseException 给 T9 分类
       const unknown: ParserAttempt = new ParserAttempt('<none>', protocolType, 0, 0, [], 'Error');
-      throw new JwParseException('协议 ' + protocolType + ' 暂不支持', [unknown]);
+      throw new JwParseException(jwErrorText('协议 ' + protocolType + ' 暂不支持'), [unknown]);
     }
     try {
       const r: JwCourse[] = parser.generateCourseList();
@@ -436,7 +438,7 @@ export class JwImportViewModel {
         ? err.message : 'null').slice(0, 60);
       const attempt: ParserAttempt = new ParserAttempt(JwParserRegistry.nameForDiag(parser), protocolType,
         0, parser.confidence(), parser.matchedFeatures(), 'Error: ' + detail);
-      throw new JwParseException('parser 解析异常: Error: ' + detail, [attempt]);
+      throw new JwParseException(jwErrorText('parser 解析异常: Error: ' + detail), [attempt]);
     }
   }
 
@@ -884,11 +886,11 @@ export class JwImportViewModel {
       if (!(jw.day >= 1 && jw.day <= 7 && jw.startNode >= 1
         && jw.endNode >= jw.startNode && jw.startWeek >= 1
         && jw.endWeek >= jw.startWeek && jw.type >= 0 && jw.type <= 2)) {
-        throw new Error('课程的星期、节次或周次无效：' + jw.name);
+        throw new Error(localizedText('jw_reason_course_slot', '课程的星期、节次或周次无效：' + jw.name, jw.name));
       }
       if (!((startTime.length === 0 && endTime.length === 0)
         || jwCourseIsValidTimeRange(startTime, endTime))) {
-        throw new Error('课程起止时间无效：' + jw.name);
+        throw new Error(localizedText('jw_reason_course_time', '课程起止时间无效：' + jw.name, jw.name));
       }
       const courseName: string =
         jw.name.trim().length === 0 ? '未命名' : jw.name;

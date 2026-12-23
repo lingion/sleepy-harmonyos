@@ -1882,7 +1882,7 @@
     },
     {
       "name": "jw_diag_campus_vpn_hint",
-      "value": "该校教务系统仅校内可访问。若在校外，请先连接校园网或 VPN 后再试"
+      "value": "該校教務系統僅校內可存取。若在校外，請先連接校園網路或 VPN 後再試"
     },
     {
       "name": "jw_diag_empty_semester",
@@ -1918,7 +1918,7 @@
     },
     {
       "name": "jw_diag_qz_vpn_hint",
-      "value": "若强智教务长时间无法加载，多为会话被踢或校外网络限制，请重新登录或换网络"
+      "value": "若強智教務長時間無法載入，多為工作階段被登出或校外網路限制，請重新登入或更換網路"
     },
     {
       "name": "jw_diag_session_expired",
@@ -6651,6 +6651,106 @@
     {
       "name": "holiday_name_pair",
       "value": "%1$s、%2$s"
+    },
+    {
+      "name": "jw_reason_login",
+      "value": "登入已失效，請重新登入後再試"
+    },
+    {
+      "name": "jw_reason_timeout",
+      "value": "讀取逾時，請稍後再試"
+    },
+    {
+      "name": "jw_reason_http",
+      "value": "伺服器拒絕了請求（HTTP %1$s）"
+    },
+    {
+      "name": "jw_reason_changed",
+      "value": "擷取期間頁面或學期已變更，請重新匯入"
+    },
+    {
+      "name": "jw_reason_stopped",
+      "value": "本次擷取已結束，請重新載入頁面後再匯入"
+    },
+    {
+      "name": "jw_reason_single_page",
+      "value": "請只開啟一個需要匯入的課表頁面"
+    },
+    {
+      "name": "jw_reason_empty",
+      "value": "所選學期沒有課程，請確認學期後再試"
+    },
+    {
+      "name": "jw_reason_open_page",
+      "value": "請先登入教務並開啟課表頁，等課表顯示後再匯入"
+    },
+    {
+      "name": "jw_reason_first_week",
+      "value": "請核對第一週的日期，它必須涵蓋全部已擷取課程"
+    },
+    {
+      "name": "jw_reason_semester",
+      "value": "請在課表頁明確選擇一個學期後再匯入"
+    },
+    {
+      "name": "jw_reason_bad_data",
+      "value": "教務傳回的課表資料不完整或格式異常，請重新整理頁面後再試"
+    },
+    {
+      "name": "jw_reason_too_large",
+      "value": "課表資料過多，無法完整匯入"
+    },
+    {
+      "name": "jw_reason_unsupported",
+      "value": "暫不支援這種教務系統（%1$s）"
+    },
+    {
+      "name": "jw_reason_share_code",
+      "value": "無法讀取 WakeUP 分享內容，請重新取得分享碼"
+    },
+    {
+      "name": "jw_reason_other",
+      "value": "課表讀取失敗：%1$s"
+    },
+    {
+      "name": "jw_reason_course_slot",
+      "value": "課程的星期、節次或週次無效：%1$s"
+    },
+    {
+      "name": "jw_reason_course_time",
+      "value": "課程起訖時間無效：%1$s"
+    },
+    {
+      "name": "jw_reason_input_invalid",
+      "value": "輸入內容無效，請檢查後再試"
+    },
+    {
+      "name": "jw_reason_input_choose",
+      "value": "請選擇有效選項"
+    },
+    {
+      "name": "jw_reason_input_check",
+      "value": "暫時無法驗證輸入，請再試一次"
+    },
+    {
+      "name": "jw_dump_no_record",
+      "value": "沒有擷取記錄"
+    },
+    {
+      "name": "jw_dump_no_school",
+      "value": "未選擇學校"
+    },
+    {
+      "name": "jw_dump_save_failed",
+      "value": "儲存失敗"
+    },
+    {
+      "name": "jw_combo_invalid",
+      "value": "組合作息無效：%1$s"
+    },
+    {
+      "name": "jw_combo_reimport",
+      "value": "請重新匯入"
     }
   ]
 }

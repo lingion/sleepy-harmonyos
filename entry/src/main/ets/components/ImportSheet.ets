@@ -37,6 +37,7 @@ import { utf8Decode } from '../utils/MigrationZip';
 import { FILE_TOO_LARGE_MESSAGE, readBytesFromUri } from '../parser/TransferFile';
 import { JwSgSourceMetadata } from '../jw/JwSgSourceMetadata';
 import { WakeUpShareClient } from '../jw/WakeUpShareClient';
+import { jwErrorText } from '../jw/JwErrorText';
 
 /** 导入决策 — 对齐 Android ImportDecision(backupOriginal=true, appendConflicts=false) */
 interface ImportDecision {
@@ -470,7 +471,7 @@ export struct ImportSheet {
     try {
       if (!text.trim()) { this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_content_empty')); return; }
       const payload: string = WakeUpShareClient.looksLikeShareCode(text)
-        ? await WakeUpShareClient.fetchScheduleJson(text) : text;
+        ? await this.fetchShareCode(text) : text;
       const result = parseSchedule(payload, this.targetTableId, '#FF6750A4');
       await this.acceptPreview(result);
     } catch (e) {
@@ -478,6 +479,15 @@ export struct ImportSheet {
       this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
       this.preview = null;
     } finally { this.loading = false; }
+  }
+
+  /** 取 WakeUP 分享内容; 失败原因换成当前语言再交给外层提示 */
+  private async fetchShareCode(text: string): Promise<string> {
+    try {
+      return await WakeUpShareClient.fetchScheduleJson(text);
+    } catch (e) {
+      throw new Error(jwErrorText(e instanceof Error ? e.message : String(e)));
+    }
   }
 
   /**

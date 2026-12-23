@@ -6651,6 +6651,106 @@
     {
       "name": "holiday_name_pair",
       "value": "%1$s y %2$s"
+    },
+    {
+      "name": "jw_reason_login",
+      "value": "La sesión ha caducado. Vuelve a iniciar sesión e inténtalo de nuevo"
+    },
+    {
+      "name": "jw_reason_timeout",
+      "value": "El servidor tardó demasiado en responder. Inténtalo más tarde"
+    },
+    {
+      "name": "jw_reason_http",
+      "value": "El servidor rechazó la solicitud (HTTP %1$s)"
+    },
+    {
+      "name": "jw_reason_changed",
+      "value": "La página o el semestre cambió durante la lectura. Vuelve a importar"
+    },
+    {
+      "name": "jw_reason_stopped",
+      "value": "Esta importación ya terminó. Recarga la página y vuelve a importar"
+    },
+    {
+      "name": "jw_reason_single_page",
+      "value": "Abre solo la página del horario que quieres importar"
+    },
+    {
+      "name": "jw_reason_empty",
+      "value": "No hay cursos en este semestre. Comprueba el semestre e inténtalo de nuevo"
+    },
+    {
+      "name": "jw_reason_open_page",
+      "value": "Inicia sesión en el sistema de la escuela, abre tu horario e importa cuando se haya cargado"
+    },
+    {
+      "name": "jw_reason_first_week",
+      "value": "Comprueba la fecha de la primera semana. No puede ser posterior a ningún curso leído"
+    },
+    {
+      "name": "jw_reason_semester",
+      "value": "Elige un semestre en la página del horario y vuelve a importar"
+    },
+    {
+      "name": "jw_reason_bad_data",
+      "value": "Los datos del horario están incompletos o tienen un formato inesperado. Actualiza la página e inténtalo de nuevo"
+    },
+    {
+      "name": "jw_reason_too_large",
+      "value": "Hay demasiados datos de horario para importarlos por completo"
+    },
+    {
+      "name": "jw_reason_unsupported",
+      "value": "Este sistema escolar aún no es compatible (%1$s)"
+    },
+    {
+      "name": "jw_reason_share_code",
+      "value": "No se pudo leer el contenido compartido de WakeUP. Obtén un código nuevo e inténtalo de nuevo"
+    },
+    {
+      "name": "jw_reason_other",
+      "value": "No se pudo leer el horario: %1$s"
+    },
+    {
+      "name": "jw_reason_course_slot",
+      "value": "Día, período o semana no válidos en el curso: %1$s"
+    },
+    {
+      "name": "jw_reason_course_time",
+      "value": "Hora de inicio o fin no válida en el curso: %1$s"
+    },
+    {
+      "name": "jw_reason_input_invalid",
+      "value": "El valor no es válido. Compruébalo e inténtalo de nuevo"
+    },
+    {
+      "name": "jw_reason_input_choose",
+      "value": "Elige una de las opciones disponibles"
+    },
+    {
+      "name": "jw_reason_input_check",
+      "value": "No se pudo comprobar el valor. Inténtalo de nuevo"
+    },
+    {
+      "name": "jw_dump_no_record",
+      "value": "Aún no se ha capturado nada"
+    },
+    {
+      "name": "jw_dump_no_school",
+      "value": "No se ha seleccionado ninguna escuela"
+    },
+    {
+      "name": "jw_dump_save_failed",
+      "value": "No se guardó el archivo"
+    },
+    {
+      "name": "jw_combo_invalid",
+      "value": "Horario combinado no válido: %1$s"
+    },
+    {
+      "name": "jw_combo_reimport",
+      "value": "vuelve a importarlo"
     }
   ]
 }

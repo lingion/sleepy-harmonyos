@@ -1144,3 +1144,104 @@ test('内置节假日名称按语言显示, 未改名保存时写回原值', () 
   assert.match(page, /this\.editName = holidayDisplayName\(seg\.name\)/);
   assert.match(method(page, '  private saveRange('), /holidayNameToStore\(target\.name, this\.editName\)/);
 });
+
+// ───────────── 教务导入的失败原因 ─────────────
+
+/** jw 目录里会经提示或弹窗显示的中文失败原因: 注入脚本与抛错语句里的字面量 */
+function shownJwReasons() {
+  const files = ['JwAhuCapture', 'JwBuaaCapture', 'JwCfNewFetchJs', 'JwChaoxingShareCapture', 'JwFduCapture', 'JwFetchRouting',
+    'JwJsonSchoolCapture', 'JwLoginFetchJs', 'JwPagedSchoolCapture', 'JwSchoolApiCapture', 'JwSuesCaptureScript', 'JwTreewiseJsonCapture',
+    'JwSgAssetBridge', 'JwUstcCapture', 'JwZfNewFetchJs', 'JwShsmuCaptureCalendar', 'JwCcibeParser', 'JwCppuParser', 'JwAicParser',
+    'JwQzWithNodeParser', 'UcasDetailFetch', 'WakeUpShareClient', 'WakeUpShareProtocol', 'WakeUpV6170Crypto'];
+  const found = new Set();
+  for (const f of files) {
+    for (const line of read(`jw/${f}.ets`).split('\n')) {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line) || !/(fail\(|err\(|throw|Error\(|err:|error = |reject\()/.test(line)) continue;
+      for (const m of line.matchAll(/(?:fail|err|Error)\((?:'[A-Z_]+', ?)?(?:[^'"]*\? ?)?'([^']*)'(?: ?: ?'([^']*)')?|err: ?'([^']*)'/g)) {
+        for (const t of [m[1], m[2], m[3]]) if (t && HAN.test(t) && !/^((读取)?第 ?|页面)$/.test(t)) found.add(t.endsWith('HTTP ') ? `${t}500` : t);
+      }
+    }
+  }
+  return [...found];
+}
+
+test('教务失败原因都能归类, 其他语言不露中文, 简体保留原来的详细文字', () => {
+  const of = (ctx) => textLoader(ctx)('jw/JwErrorText.ets');
+  const reasons = shownJwReasons();
+  assert.ok(reasons.length > 200, `只找到 ${reasons.length} 条`);
+  const generic = strings('en_US').get('jw_reason_other').split('%')[0];
+  const [zh, none, broken, en, es] = [localeContext('zh_CN'), null, brokenContext, localeContext('en_US'), localeContext('es_ES')].map(of);
+  const missed = reasons.filter((r) => HAN.test(en.jwErrorText(r)) || en.jwErrorText(r).startsWith(generic));
+  assert.deepEqual(missed, []);
+  for (const r of reasons) {
+    for (const m of [zh, none, broken]) assert.equal(m.jwErrorText(r), r);
+    assert.doesNotMatch(es.jwErrorText(r), HAN, r);
+  }
+});
+
+test('教务失败原因的归类抽查: 登录、状态码、学期、日期、未知文字', () => {
+  const { jwErrorText: t, sgInputErrorText: s } = textLoader(localeContext('en_US'))('jw/JwErrorText.ets');
+  assert.match(t('登录态已失效，请重新登录'), /sign in again/i);
+  assert.match(t('课表请求失败 HTTP 502'), /HTTP 502/);
+  assert.match(t('WISEDU_HTTP_500：接口'), /HTTP 500/);
+  assert.match(t('课表读取超时，请重试'), /too long/i);
+  assert.match(t('当前选择了多个学期，请只选择一个学期后再导入'), /one semester/i);
+  assert.match(t('当前学期数据格式异常'), /incomplete|unexpected/i);
+  assert.match(t('采集期间学期发生变化'), /changed/i);
+  assert.match(t('第一周日期必须覆盖全部已采集课程，请核对开学日期'), /first week/i);
+  assert.match(t('协议 abc 暂不支持'), /abc/);
+  assert.match(t('parser 解析异常: Error: 缺少学期标识'), /incomplete|unexpected/i);
+  assert.match(t('parser 解析异常: Error: Unexpected token'), /Unexpected token/);
+  assert.match(t('系统维护中'), /系统维护中/, '学校自己返回的说明要保留');
+  assert.equal(t('Failed to fetch'), 'Failed to fetch');
+  assert.equal(t(''), '');
+  // 适配脚本自己写的校验说明原样显示, 只换掉应用内置的几句
+  const bridge = read('jw/JwSgAssetBridge.ets');
+  const built = [...bridge.slice(bridge.indexOf('respond: function')).matchAll(/error = '([^']+)'|validation : '([^']+)'/g)].map((m) => m[1] ?? m[2]);
+  assert.equal(built.length, 6);
+  for (const b of built) assert.doesNotMatch(s(b), HAN, b);
+  assert.equal(s('学号应为十位'), '学号应为十位');
+});
+
+test('教务解析与日期校验的抛错在来源处就换成当前语言', () => {
+  const load = textLoader(localeContext('en_US'));
+  const { JwShsmuCaptureCalendar: C } = load('jw/JwShsmuCaptureCalendar.ets');
+  for (const run of [() => C.bind('[]', '2026-09-07', 'x'), () => C.bind('{"sleepyShsmuCapture":true}', 'bad', 'x'),
+    () => C.bind('{"sleepyShsmuCapture":true}', '2026-09-07', 'x'), () => C.rebase([], 'bad', '2026-09-07')]) {
+    assert.throws(run, (e) => e.message.length > 0 && !HAN.test(e.message));
+  }
+  const vm2 = read('jw/JwImportViewModel.ets');
+  assert.match(vm2, /new JwParseException\(jwErrorText\('协议 ' \+ protocolType \+ ' 暂不支持'\), \[unknown\]\)/);
+  assert.match(vm2, /new JwParseException\(jwErrorText\('parser 解析异常: Error: ' \+ detail\), \[attempt\]\)/);
+  assert.match(vm2, /matchedFeatures\(\), 'Error: ' \+ detail\)/, '诊断用的原文不变');
+  assert.match(vm2, /localizedText\('jw_reason_course_slot', '课程的星期、节次或周次无效：' \+ jw\.name, jw\.name\)/);
+  assert.match(vm2, /localizedText\('jw_reason_course_time', '课程起止时间无效：' \+ jw\.name, jw\.name\)/);
+  assert.doesNotMatch(read('jw/UcasDetailFetch.ets'), /new Error\('课程/);
+  assert.match(read('components/ImportSheet.ets'), /fetchShareCode\(text\)/);
+  assert.match(read('jw/JwSgAssetInteraction.ets'), /current\.error = message/);
+  assert.doesNotMatch(read('jw/JwSgAssetInteraction.ets'), /getContext\(this\)/, '普通类里拿不到页面 context');
+});
+
+test('校园网与强智提示用资源键, 简体文字与原字面量一致', () => {
+  const src = textLoader(null)('jw/JwDiagMapper.ets').JwDiagMapper;
+  const zh = strings('zh_CN');
+  assert.equal(zh.get('jw_diag_campus_vpn_hint'), src.CAMPUS_VPN_HINT);
+  assert.equal(zh.get('jw_diag_qz_vpn_hint'), src.QZ_VPN_HINT);
+  const run = (rm, url, type) => src.map(rm, 'SESSION_EXPIRED', [], { name: 'A', url, type });
+  const en = localeContext('en_US').resourceManager;
+  assert.doesNotMatch(run(en, 'https://jw.ahu.edu.cn/', null), HAN);
+  assert.doesNotMatch(run(en, 'https://x.edu.cn/', 'qz'), HAN);
+  const partial = { getStringByNameSync: (k) => { if (k.includes('vpn')) throw new Error('9001003'); return 'B'; } };
+  assert.equal(run(partial, 'https://jw.ahu.edu.cn/', null), `B\n\n${src.CAMPUS_VPN_HINT}`);
+});
+
+test('教务失败原因与导入页待接入的键六种语言齐全', () => {
+  const keys = [...strings('en_US').keys()].filter((k) => k.startsWith('jw_reason_') || k.startsWith('jw_dump_') || k.startsWith('jw_combo_'));
+  assert.ok(keys.length >= 20);
+  const args = (v) => (v.match(/%\d\$[ds]/g) ?? []).sort().join();
+  for (const loc of LOCALES) for (const k of keys) {
+    const v = strings(loc).get(k) ?? '';
+    assert.ok(v.length > 0, `${loc} ${k}`);
+    assert.equal(args(v), args(strings('en_US').get(k)), `${loc} ${k}`);
+  }
+});

@@ -6651,6 +6651,106 @@
     {
       "name": "holiday_name_pair",
       "value": "%1$s・%2$s"
+    },
+    {
+      "name": "jw_reason_login",
+      "value": "ログインの有効期限が切れました。再ログインしてお試しください"
+    },
+    {
+      "name": "jw_reason_timeout",
+      "value": "応答に時間がかかりすぎています。後でもう一度お試しください"
+    },
+    {
+      "name": "jw_reason_http",
+      "value": "サーバーがリクエストを拒否しました（HTTP %1$s）"
+    },
+    {
+      "name": "jw_reason_changed",
+      "value": "読み取り中にページまたは学期が変わりました。もう一度インポートしてください"
+    },
+    {
+      "name": "jw_reason_stopped",
+      "value": "今回の読み取りは終了しました。ページを再読み込みしてからインポートしてください"
+    },
+    {
+      "name": "jw_reason_single_page",
+      "value": "インポートする時間割ページを一つだけ開いてください"
+    },
+    {
+      "name": "jw_reason_empty",
+      "value": "この学期に授業がありません。学期を確認してお試しください"
+    },
+    {
+      "name": "jw_reason_open_page",
+      "value": "学校のシステムにログインして時間割ページを開き、表示されてからインポートしてください"
+    },
+    {
+      "name": "jw_reason_first_week",
+      "value": "第1週の日付を確認してください。読み取った授業より後の日付にはできません"
+    },
+    {
+      "name": "jw_reason_semester",
+      "value": "時間割ページで学期を一つ選んでから、もう一度インポートしてください"
+    },
+    {
+      "name": "jw_reason_bad_data",
+      "value": "時間割データが不完全か、想定外の形式です。ページを更新してお試しください"
+    },
+    {
+      "name": "jw_reason_too_large",
+      "value": "時間割データが多すぎるため、すべてをインポートできません"
+    },
+    {
+      "name": "jw_reason_unsupported",
+      "value": "この学校システムにはまだ対応していません（%1$s）"
+    },
+    {
+      "name": "jw_reason_share_code",
+      "value": "WakeUP の共有内容を読み取れません。共有コードを取得し直してください"
+    },
+    {
+      "name": "jw_reason_other",
+      "value": "時間割を読み取れませんでした：%1$s"
+    },
+    {
+      "name": "jw_reason_course_slot",
+      "value": "授業の曜日、時限または週が無効です：%1$s"
+    },
+    {
+      "name": "jw_reason_course_time",
+      "value": "授業の開始または終了時刻が無効です：%1$s"
+    },
+    {
+      "name": "jw_reason_input_invalid",
+      "value": "入力内容が無効です。確認してやり直してください"
+    },
+    {
+      "name": "jw_reason_input_choose",
+      "value": "有効な選択肢を選んでください"
+    },
+    {
+      "name": "jw_reason_input_check",
+      "value": "入力を確認できませんでした。もう一度お試しください"
+    },
+    {
+      "name": "jw_dump_no_record",
+      "value": "まだ取得した記録がありません"
+    },
+    {
+      "name": "jw_dump_no_school",
+      "value": "学校が選択されていません"
+    },
+    {
+      "name": "jw_dump_save_failed",
+      "value": "ファイルを保存できませんでした"
+    },
+    {
+      "name": "jw_combo_invalid",
+      "value": "組み合わせ時間表が無効です：%1$s"
+    },
+    {
+      "name": "jw_combo_reimport",
+      "value": "もう一度インポートしてください"
     }
   ]
 }

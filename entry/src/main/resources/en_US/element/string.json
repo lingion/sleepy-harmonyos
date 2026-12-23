@@ -6651,6 +6651,106 @@
     {
       "name": "holiday_name_pair",
       "value": "%1$s & %2$s"
+    },
+    {
+      "name": "jw_reason_login",
+      "value": "Your sign-in has expired. Sign in again and retry"
+    },
+    {
+      "name": "jw_reason_timeout",
+      "value": "The server took too long to respond. Try again later"
+    },
+    {
+      "name": "jw_reason_http",
+      "value": "The server rejected the request (HTTP %1$s)"
+    },
+    {
+      "name": "jw_reason_changed",
+      "value": "The page or semester changed while reading. Import again"
+    },
+    {
+      "name": "jw_reason_stopped",
+      "value": "This import has already ended. Reload the page and import again"
+    },
+    {
+      "name": "jw_reason_single_page",
+      "value": "Open only the one timetable page you want to import"
+    },
+    {
+      "name": "jw_reason_empty",
+      "value": "No courses found in this semester. Check the semester and retry"
+    },
+    {
+      "name": "jw_reason_open_page",
+      "value": "Sign in to the school system and open your timetable page, then import once it has loaded"
+    },
+    {
+      "name": "jw_reason_first_week",
+      "value": "Check the date of the first week. It must not be later than any captured course"
+    },
+    {
+      "name": "jw_reason_semester",
+      "value": "Choose one semester on the timetable page, then import again"
+    },
+    {
+      "name": "jw_reason_bad_data",
+      "value": "The timetable data is incomplete or in an unexpected format. Refresh the page and retry"
+    },
+    {
+      "name": "jw_reason_too_large",
+      "value": "There is too much timetable data to import completely"
+    },
+    {
+      "name": "jw_reason_unsupported",
+      "value": "This school system is not supported yet (%1$s)"
+    },
+    {
+      "name": "jw_reason_share_code",
+      "value": "Could not read the WakeUP share. Get a new share code and retry"
+    },
+    {
+      "name": "jw_reason_other",
+      "value": "Could not read the timetable: %1$s"
+    },
+    {
+      "name": "jw_reason_course_slot",
+      "value": "Invalid day, period or week for course: %1$s"
+    },
+    {
+      "name": "jw_reason_course_time",
+      "value": "Invalid start or end time for course: %1$s"
+    },
+    {
+      "name": "jw_reason_input_invalid",
+      "value": "The value is not valid. Check it and try again"
+    },
+    {
+      "name": "jw_reason_input_choose",
+      "value": "Choose one of the available options"
+    },
+    {
+      "name": "jw_reason_input_check",
+      "value": "Could not check the value. Try again"
+    },
+    {
+      "name": "jw_dump_no_record",
+      "value": "Nothing has been captured yet"
+    },
+    {
+      "name": "jw_dump_no_school",
+      "value": "No school selected"
+    },
+    {
+      "name": "jw_dump_save_failed",
+      "value": "The file was not saved"
+    },
+    {
+      "name": "jw_combo_invalid",
+      "value": "Invalid combined schedule: %1$s"
+    },
+    {
+      "name": "jw_combo_reimport",
+      "value": "import it again"
     }
   ]
 }

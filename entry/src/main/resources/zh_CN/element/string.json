@@ -1882,7 +1882,7 @@
     },
     {
       "name": "jw_diag_campus_vpn_hint",
-      "value": "该校教务系统可能仅校内可访问,请连接校园网或 VPN"
+      "value": "该校教务系统仅校内可访问。若在校外，请先连接校园网或 VPN 后再试"
     },
     {
       "name": "jw_diag_empty_semester",
@@ -1918,7 +1918,7 @@
     },
     {
       "name": "jw_diag_qz_vpn_hint",
-      "value": "强智无法加载时可能是会话过期或网络受限"
+      "value": "若强智教务长时间无法加载，多为会话被踢或校外网络限制，请重新登录或换网络"
     },
     {
       "name": "jw_diag_session_expired",
@@ -6651,6 +6651,106 @@
     {
       "name": "holiday_name_pair",
       "value": "%1$s、%2$s"
+    },
+    {
+      "name": "jw_reason_login",
+      "value": "登录已失效，请重新登录后再试"
+    },
+    {
+      "name": "jw_reason_timeout",
+      "value": "读取超时，请稍后重试"
+    },
+    {
+      "name": "jw_reason_http",
+      "value": "服务器拒绝了请求（HTTP %1$s）"
+    },
+    {
+      "name": "jw_reason_changed",
+      "value": "采集期间页面或学期已改变，请重新导入"
+    },
+    {
+      "name": "jw_reason_stopped",
+      "value": "本次采集已结束，请重新加载页面后再导入"
+    },
+    {
+      "name": "jw_reason_single_page",
+      "value": "请只打开一个需要导入的课表页面"
+    },
+    {
+      "name": "jw_reason_empty",
+      "value": "所选学期没有课程，请确认学期后重试"
+    },
+    {
+      "name": "jw_reason_open_page",
+      "value": "请先登录教务并打开课表页，等课表显示后再导入"
+    },
+    {
+      "name": "jw_reason_first_week",
+      "value": "请核对第一周的日期，它必须覆盖全部已采集课程"
+    },
+    {
+      "name": "jw_reason_semester",
+      "value": "请在课表页明确选择一个学期后再导入"
+    },
+    {
+      "name": "jw_reason_bad_data",
+      "value": "教务返回的课表数据不完整或格式异常，请刷新页面后重试"
+    },
+    {
+      "name": "jw_reason_too_large",
+      "value": "课表数据过多，无法完整导入"
+    },
+    {
+      "name": "jw_reason_unsupported",
+      "value": "暂不支持这种教务系统（%1$s）"
+    },
+    {
+      "name": "jw_reason_share_code",
+      "value": "无法读取 WakeUP 分享内容，请重新获取分享码"
+    },
+    {
+      "name": "jw_reason_other",
+      "value": "课表读取失败：%1$s"
+    },
+    {
+      "name": "jw_reason_course_slot",
+      "value": "课程的星期、节次或周次无效：%1$s"
+    },
+    {
+      "name": "jw_reason_course_time",
+      "value": "课程起止时间无效：%1$s"
+    },
+    {
+      "name": "jw_reason_input_invalid",
+      "value": "输入内容无效，请检查后重试"
+    },
+    {
+      "name": "jw_reason_input_choose",
+      "value": "请选择有效选项"
+    },
+    {
+      "name": "jw_reason_input_check",
+      "value": "暂时无法校验输入，请重试"
+    },
+    {
+      "name": "jw_dump_no_record",
+      "value": "无抓取记录"
+    },
+    {
+      "name": "jw_dump_no_school",
+      "value": "未选择学校"
+    },
+    {
+      "name": "jw_dump_save_failed",
+      "value": "存储失败"
+    },
+    {
+      "name": "jw_combo_invalid",
+      "value": "组合作息无效：%1$s"
+    },
+    {
+      "name": "jw_combo_reimport",
+      "value": "请重新导入"
     }
   ]
 }
