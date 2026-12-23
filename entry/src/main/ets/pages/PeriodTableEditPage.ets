@@ -824,12 +824,12 @@ struct PeriodTableEditPage {
               Button() {
                 Row({ space: 4 }) {
                   Shape() {
-                    Path().commands(GLASMIO_ROUNDED_CHECK_PATH)
-                      .fill(this.saving
-                        ? withAlpha(colors(this.isDark).onSurface, 0.38)
-                        : glasmioProminentContent(colors(this.isDark).primary));
+                    Path().commands(GLASMIO_ROUNDED_CHECK_PATH);
                   }
-                  .viewPort({ x: 0, y: 0, width: 24, height: 24 })
+                  .viewPort({ x: 0, y: 0, width: '24px', height: '24px' })
+                  .fill(this.saving
+                    ? withAlpha(colors(this.isDark).onSurface, 0.38)
+                    : glasmioProminentContent(colors(this.isDark).primary))
                   .width(20).height(20);
                   Text($r('app.string.edit_table_save'))
                     .fontSize(17)
@@ -885,10 +885,10 @@ struct PeriodTableEditPage {
                 Button() {
                   Row({ space: 4 }) {
                     Shape() {
-                      Path().commands(GLASMIO_ROUNDED_DELETE_PATH)
-                        .fill(glasmioProminentContent(colors(this.isDark).error));
+                      Path().commands(GLASMIO_ROUNDED_DELETE_PATH);
                     }
-                    .viewPort({ x: 0, y: 0, width: 24, height: 24 })
+                    .viewPort({ x: 0, y: 0, width: '24px', height: '24px' })
+                    .fill(glasmioProminentContent(colors(this.isDark).error))
                     .width(20).height(20);
                     Text($r('app.string.period_table_delete_confirm'))
                       .fontSize(17)

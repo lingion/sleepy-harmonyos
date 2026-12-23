@@ -36,6 +36,10 @@ test('Path 的坐标单位是 px: 必须放在带 viewPort 的 Shape 里', () =>
   assert.deepEqual(hits, []);
 });
 
+test('Shape 的 viewPort 必须写 px: 不写单位是 vp, 图标会缩成角落里的小点', () => {
+  assert.deepEqual(find(/\.viewPort\(\{[^}]*\}\)/g, (t, m) => !/width:[^,]*px'.*height:[^,}]*px'/s.test(m[0])), []);
+});
+
 test('不用测试框架的 AbilityDelegator 取上下文: 正式环境取不到', () => {
   assert.deepEqual(find(/abilityDelegatorRegistry|getAbilityDelegator/g), []);
 });

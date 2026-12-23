@@ -335,7 +335,7 @@ const editTable = () => src('pages/EditTablePage.ets');
 test('编辑课表: 主操作图标用带 viewPort 的 Shape, 不按 px 直接画 Path', () => {
   const s = editTable();
   assert.doesNotMatch(s, /Path\(\)\s*\n\s*\.width/);
-  assert.equal(s.match(/\.viewPort\(\{ x: 0, y: 0, width: 24, height: 24 \}\)/g)?.length, 2);
+  assert.equal(s.match(/\.viewPort\(\{ x: 0, y: 0, width: '24px', height: '24px' \}\)/g)?.length, 2);
 });
 
 test('编辑课表: 选作息表立即载入它的节次并重设基线, 过期结果丢弃', () => {
@@ -416,7 +416,7 @@ test('课程列表: 载入失败显示错误, 长教室名在行内折行, 不�
 
 test('作息表编辑: 图标坐标系、返回键、卡片空白点击、预览键', () => {
   const s = src('pages/PeriodTableEditPage.ets');
-  assert.equal(s.match(/\.viewPort\(\{ x: 0, y: 0, width: 24, height: 24 \}\)/g)?.length, 2);
+  assert.equal(s.match(/\.viewPort\(\{ x: 0, y: 0, width: '24px', height: '24px' \}\)/g)?.length, 2);
   assert.doesNotMatch(s, /Path\(\)\s*\n\s*\.width/);
   const back = body(s, 'onBackPress(');
   for (const k of ['showShareSheet', 'showCopyDialog', 'showDeleteConfirm', 'pendingPreview']) {

@@ -519,12 +519,13 @@ struct AppearancePage {
           .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
       }.layoutWeight(1).margin({ left: 16 }).alignItems(HorizontalAlign.Start);
       if (this.currentThemeKey === KEY_SYSTEM) {
-        // Path 命令按像素解释, 放进带 viewPort 的 Shape 才会随尺寸缩放
+        // Path 命令按像素解释, viewPort 也要写 px (不写单位是 vp), 才会随尺寸缩放
         Shape() {
-          Path().commands('M9.0 16.17 L4.83 12.0 L3.41 13.41 L9.0 19.0 L21.0 7.0 L19.59 5.59 Z').fill(colors(this.isDark).primary);
+          Path().commands('M9.0 16.17 L4.83 12.0 L3.41 13.41 L9.0 19.0 L21.0 7.0 L19.59 5.59 Z');
         }
-        .viewPort({ x: 0, y: 0, width: 24, height: 24 })
+        .viewPort({ x: 0, y: 0, width: '24px', height: '24px' })
         .width(24).height(24)
+        .fill(colors(this.isDark).primary)
         .accessibilityText($r('app.string.selected'));
       }
     }
@@ -557,10 +558,11 @@ struct AppearancePage {
         Row() {
           if (this.currentThemeKey === p.key) {
             Shape() {
-              Path().commands('M7.5 13.48 L4.03 10.0 L2.84 11.18 L7.5 15.83 L17.5 5.83 L16.32 4.66 Z').fill(colors(this.isDark).primary);
+              Path().commands('M7.5 13.48 L4.03 10.0 L2.84 11.18 L7.5 15.83 L17.5 5.83 L16.32 4.66 Z');
             }
-            .viewPort({ x: 0, y: 0, width: 20, height: 20 })
+            .viewPort({ x: 0, y: 0, width: '20px', height: '20px' })
             .width(20).height(20)
+            .fill(colors(this.isDark).primary)
             .accessibilityText($r('app.string.selected'));
           }
         }
@@ -613,10 +615,11 @@ struct AppearancePage {
         Row() {
           if (this.currentThemeKey === `${CUSTOM_KEY_PREFIX}${theme.id}`) {
             Shape() {
-              Path().commands('M7.5 13.48 L4.03 10.0 L2.84 11.18 L7.5 15.83 L17.5 5.83 L16.32 4.66 Z').fill(colors(this.isDark).primary);
+              Path().commands('M7.5 13.48 L4.03 10.0 L2.84 11.18 L7.5 15.83 L17.5 5.83 L16.32 4.66 Z');
             }
-            .viewPort({ x: 0, y: 0, width: 20, height: 20 })
+            .viewPort({ x: 0, y: 0, width: '20px', height: '20px' })
             .width(20).height(20)
+            .fill(colors(this.isDark).primary)
             .accessibilityText($r('app.string.selected'));
           }
         }
