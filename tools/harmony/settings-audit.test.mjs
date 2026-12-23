@@ -486,3 +486,8 @@ test('分段选项的文字限一行并随段宽缩小, 不会伸出选中色块
   const s = read('components/SegmentedSwitcher.ets');
   assert.match(s, /\.maxLines\(1\)\s*\.minFontSize\(10\)\s*\.maxFontSize\([^)]*\)[\s\S]{0,120}\.constraintSize\(\{ maxWidth: this\.labelMaxWidth\(index\) \}\)/);
 });
+
+test('当前课表卡的日期说明用满整行, "查看全部"叠在右上角不占列宽', () => {
+  const s = read('pages/ManagementPage.ets');
+  assert.match(s, /Stack\(\{ alignContent: Alignment\.TopEnd \}\) \{\s*Column\([^)]*\) \{\s*Text\(\$r\('app\.string\.manage_current_table'\)\)/);
+});

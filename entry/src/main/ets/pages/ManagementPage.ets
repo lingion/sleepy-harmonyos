@@ -154,7 +154,8 @@ export struct ManagementPage {
               .fontColor(colors(this.isDark).onBackground)
               .width('100%');
 
-            Row() {
+            // "查看全部"叠在右上角, 不占整列宽, 下面的日期说明才能用满一行
+            Stack({ alignContent: Alignment.TopEnd }) {
               Column({ space: SleepySpacing.xs }) {
                 Text($r('app.string.manage_current_table'))
                   .fontSize(14)
@@ -164,6 +165,7 @@ export struct ManagementPage {
                 Text(this.currentTable ? this.currentTable.name : $r('app.string.manage_no_table'))
                   .fontSize(SleepyTypography.titleLarge.fontSize).fontWeight(600)
                   .lineHeight(SleepyTypography.titleLarge.lineHeight)
+                  .padding({ right: 88 })
                   .fontColor(colors(this.isDark).onSurface);
                 Text(this.currentTable
                   ? getContext(this).resourceManager.getStringSync($r('app.string.table_info').id, this.currentTable.startDate, this.currentWeek, this.courseCount)
@@ -172,7 +174,7 @@ export struct ManagementPage {
                   .lineHeight(16)
                   .fontColor(colors(this.isDark).onSurfaceVariant);
               }
-              .layoutWeight(1)
+              .width('100%')
               .padding(SleepySpacing.md)
               .alignItems(HorizontalAlign.Start)
               .onClick((): void => {
@@ -196,8 +198,7 @@ export struct ManagementPage {
             .width('100%')
             .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.large)
             .backgroundColor(colors(this.isDark).surfaceContainer)
-            .clip(true)
-            .alignItems(VerticalAlign.Top);
+            .clip(true);
 
             Column({ space: SleepySpacing.sm }) {
               this.ManageCard('file_upload', $r('app.string.manage_add_table'), $r('app.string.manage_add_table_sub'), (): void => {
