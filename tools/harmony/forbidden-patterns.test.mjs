@@ -137,3 +137,42 @@ test('界面文案不出现其他手机品牌和它们的功能名', () => {
   }
   assert.deepEqual(bad, []);
 });
+
+/** 读取 at 处开始的链式调用文本 */
+function chainAt(s, at) {
+  const head = /\s*\.\w+\(/y;
+  let out = '';
+  for (let j = at; ;) {
+    head.lastIndex = j;
+    const m = head.exec(s);
+    if (!m) return out;
+    let k = head.lastIndex;
+    for (let d = 1; d && k < s.length; k += 1) d += (s[k] === '(') - (s[k] === ')');
+    out += s.slice(j, k);
+    j = k;
+  }
+}
+
+test('左对齐的内层 Column 要写宽度: 否则整组会被外层 Column 居中', () => {
+  const hits = [];
+  for (const { name, text } of files) {
+    const stack = []; const nodes = [];
+    for (let i = 0; i < text.length; i += 1) {
+      if (text[i] === '{') {
+        const h = /(?:^|[\s;{}])(Column|Row|Stack|ListItem|Scroll|List|Flex|Button|GridItem|RelativeContainer)\s*\([^;{}]*(\{[^{}]*\})?[^;{}]*\)\s*$/.exec(text.slice(Math.max(0, i - 160), i));
+        stack.push({ kind: h ? h[1] : '', at: i, parent: stack.at(-1), chain: '' });
+      } else if (text[i] === '}' && stack.length) {
+        const n = stack.pop();
+        n.chain = chainAt(text, i + 1);
+        nodes.push(n);
+      }
+    }
+    for (const n of nodes) {
+      if (n.kind !== 'Column' || !n.chain.includes('HorizontalAlign.Start') || /\.(width|layoutWeight|constraintSize|alignSelf)\(/.test(n.chain)) continue;
+      let p = n.parent;
+      while (p && !p.kind) p = p.parent;
+      if (p?.kind === 'Column' && !p.chain.includes('HorizontalAlign.Start')) hits.push(`${name}:${lineOf(text, n.at)}`);
+    }
+  }
+  assert.deepEqual(hits, []);
+});

@@ -1966,7 +1966,7 @@ struct AddCoursePage {
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .lineHeight(SleepyTypography.bodySmall.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant);
-      }.alignItems(HorizontalAlign.Start);
+      }.width('100%').alignItems(HorizontalAlign.Start);
 
       if (kind === 0) {
         this.BasicInfoFields();
