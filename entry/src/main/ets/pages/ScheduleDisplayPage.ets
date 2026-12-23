@@ -177,6 +177,7 @@ struct DisplayGroupShell {
       .padding(16)
       .borderRadius(SleepyShapes.large)
       .backgroundColor(colors(this.isDark).surfaceContainer)
+      .alignItems(HorizontalAlign.Start)
     }
   }
 }
@@ -798,7 +799,7 @@ struct ScheduleDisplayPage {
       ForEach([1, 2, 3, 4, 5, 6, 7], (day: number) => {
         this.ToggleRow({ label: this.localDayName(day), subtitle: '', checked: this.visibleDays.has(day), onCheckedChange: (on: boolean): void => { this.toggleDay(day, on); }, showTopSeparator: day > 1 });
       }, (day: number) => `day-${day}`);
-    }.width('100%');
+    }.width('100%').alignItems(HorizontalAlign.Start);
   }
 
   @Builder WeekContent() {

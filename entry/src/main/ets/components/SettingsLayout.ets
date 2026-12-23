@@ -269,6 +269,7 @@ export struct SettingsGroupedList {
       this.content()
     }
     .width('100%')
+    .alignItems(HorizontalAlign.Start)
     .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS
       ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
     .backgroundColor(SettingsLayout.groupColor(this.isDark))
@@ -444,6 +445,7 @@ export struct SettingsGroupedContent {
       this.content()
     }
     .width('100%')
+    .alignItems(HorizontalAlign.Start)
     .padding({ left: this.horizontalInset, right: this.horizontalInset, top: this.verticalInset, bottom: this.verticalInset })
   }
 }

@@ -707,10 +707,13 @@ struct CustomThemeEditorPage {
           }.margin({ top: 2 });
         }
         .width('100%')
+        .alignItems(HorizontalAlign.Start)
         .padding(10)
         .borderRadius(SleepyShapes.medium)
         .backgroundColor(this.previewScheme().secondaryContainer);
       }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
       .padding(12);
     }
     .width('100%');
@@ -815,6 +818,7 @@ struct CustomThemeEditorPage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .alignItems(HorizontalAlign.Start)
         .onClick((): void => {});
       }
     }
@@ -1033,6 +1037,7 @@ struct CustomThemeEditorPage {
           .padding({ left: 24, right: 24, top: 8, bottom: 24 });
         }
         .width('84%')
+        .alignItems(HorizontalAlign.Start)
         .borderRadius(28)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .shadow({ radius: 16, color: '#00000020' })

@@ -349,6 +349,7 @@ export struct SettingsCard {
             this.content()
           }
           .width('100%')
+          .alignItems(HorizontalAlign.Start)
         }
       }
     } else {
@@ -391,6 +392,7 @@ export struct SettingsCard {
             this.content()
           }
           .width('100%')
+          .alignItems(HorizontalAlign.Start)
           .padding({
             left: SettingsLayout.cardInset,
             right: SettingsLayout.cardInset,
@@ -894,6 +896,7 @@ export struct SettingsFlatCard {
       if (this.useSegmented()) {
         SegmentedSwitcher({
           labels: this.options,
+      .alignItems(HorizontalAlign.Start)
           selectedIndex: this.selectedKey,
           isDark: this.isDark,
           containerHighest: true,
@@ -950,3 +953,4 @@ export struct SettingsFlatCard {
 
 // ── 保留导出: 让调用方可直接复用 SettingsGroupedList / SettingsPreferenceEntry ──
 export { SettingsGroupedList, SettingsPreferenceEntry };
+    .alignItems(HorizontalAlign.Start)

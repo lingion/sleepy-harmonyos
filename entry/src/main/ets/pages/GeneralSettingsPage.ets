@@ -158,6 +158,7 @@ struct GeneralSettingsPage {
               }
               .width('100%')
               .padding(SettingsLayout.cardInset)
+              .alignItems(HorizontalAlign.Start)
               .borderRadius(SettingsLayout.groupShapeRadius())
               .backgroundColor(SettingsLayout.groupColor(this.isDark));
             }

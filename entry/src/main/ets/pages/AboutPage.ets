@@ -624,7 +624,7 @@ struct AboutPage {
               Column() {
                 Text(getContext(this).resourceManager.getStringSync($r('app.string.about_version_detail').id, getVersionName(), getVersionCode()))
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
-              }.margin({ left: 12 });
+              }.margin({ left: 12 }).alignItems(HorizontalAlign.Start);
             }
             .width('100%')
             .alignItems(VerticalAlign.Center)
@@ -906,6 +906,7 @@ struct AboutPage {
           .alignItems(VerticalAlign.Center);
         }
         .width('86%')
+        .alignItems(HorizontalAlign.Start)
         .padding(24)
         .borderRadius(28)
         .backgroundColor(colors(this.isDark).surfaceContainer);

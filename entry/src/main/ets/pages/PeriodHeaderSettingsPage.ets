@@ -78,6 +78,7 @@ struct DisplayGroupShell {
         this.content()
       }
       .width('100%')
+      .alignItems(HorizontalAlign.Start)
       .padding(16)
       .borderRadius(SleepyShapes.large)
       .backgroundColor(colors(this.isDark).surfaceContainer)

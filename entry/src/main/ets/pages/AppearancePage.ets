@@ -565,7 +565,7 @@ struct AppearancePage {
           }
         }
         .width(20).height(20).justifyContent(FlexAlign.Center);
-      }.margin({ top: 12 });
+      }.width('100%').margin({ top: 12 });
     }
     .width('100%').padding(16).borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 16)
     .backgroundColor(this.currentThemeKey === p.key
@@ -621,7 +621,7 @@ struct AppearancePage {
           }
         }
         .width(20).height(20).justifyContent(FlexAlign.Center);
-      }.margin({ top: 12 });
+      }.width('100%').margin({ top: 12 });
     }
     .width('100%').padding(16).borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : 16)
     .backgroundColor(this.currentThemeKey === `${CUSTOM_KEY_PREFIX}${theme.id}`
@@ -720,6 +720,7 @@ struct AppearancePage {
         .fontSize(SleepyTypography.labelMedium.fontSize)
         .lineHeight(SleepyTypography.labelMedium.lineHeight)
         .fontColor(colors(this.isDark).onSurfaceVariant)
+        .width('100%')
         .margin({ top: 4 });
 
       Scroll() {

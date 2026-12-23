@@ -143,6 +143,7 @@ struct ReminderCardShell {
         this.content()
       }
       .width('100%')
+      .alignItems(HorizontalAlign.Start)
       .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS
         ? SettingsLayout.liquidGlassGroupShapeRadius() : SleepyShapes.large)
       .backgroundColor(colors(this.isDark).surfaceContainer)
@@ -1064,7 +1065,7 @@ struct ReminderPage {
                     Text($r('app.string.reminder_mode_banner_sub')).fontSize(12)
                       .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 8 });
                   }
-                }.width('100%').padding({ top: 8, bottom: 8 });
+                }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 8, bottom: 8 });
                 if (this.fluidEnabled) {
                   this.SubDivider();
                   Column() {
@@ -1167,7 +1168,7 @@ struct ReminderPage {
                         .margin({ top: 4 })
                         .onClick((): void => { this.openVendorSettings(); });
                     }
-                  }.width('100%').padding({ left: 4, right: 4, top: 8, bottom: 8 });
+                  }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 4, right: 4, top: 8, bottom: 8 });
                 }
               }
             }
