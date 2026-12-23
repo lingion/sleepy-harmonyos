@@ -135,7 +135,13 @@ struct HolidaySettingsPage {
   /** 展开的映射组 key (Android :141-143 expandedGroups; 初次折叠, 手动展开保持) */
   @State expandedGroups: string[] = [];
   /** 年度法定节假日日期集合 — 孤儿判定用 (Android :459-462 yearDates) */
-  private yearHolidayDates: Set<string> = new Set<string>();
+  @State private yearHolidayDates: Set<string> = new Set<string>();
+  /** 最近一次联网失败, 当前显示的是旧缓存或内置数据 */
+  @State private refreshFailed: boolean = false;
+  /** 每次选择后递增, 让下拉按真实映射重建 (选「其他日期」后取消时要回到原值) */
+  @State private pickRevision: number = 0;
+  /** 加载序号: 快速切换年份时丢弃晚到的旧年份结果 */
+  private loadToken: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
   @StorageProp(STORAGE_KEY_DOCK_THEME) private dockTheme: string = 'classic';
@@ -186,6 +192,9 @@ struct HolidaySettingsPage {
    */
   private async loadYearData(force: boolean): Promise<void> {
     const context: Context = getContext(this);
+    const token: number = ++this.loadToken;
+    const targetYear: number = this.year;
+    this.refreshFailed = false;
     // Android isLoading = state is Loading, load() 开头置 true / finally 置 false —
     // 年份切换与手动刷新同样在数据源卡按钮位转圈
     this.dataSourceLoading = true;
@@ -194,28 +203,43 @@ struct HolidaySettingsPage {
     }
     try {
       const entries: HolidayEntry[] = force
-        ? await refreshYearEntries(context, this.year)
-        : await getYearEntries(context, this.year);
+        ? await refreshYearEntries(context, targetYear)
+        : await getYearEntries(context, targetYear);
+      if (token !== this.loadToken) {
+        return;
+      }
       this.networkEntries = entries;
       // kt:222-225: 空 + 拉取失败 → Failed; 其余(含空成功) → Loaded
-      if (entries.length === 0 && isYearFetchFailed(this.year)) {
+      this.refreshFailed = isYearFetchFailed(targetYear);
+      if (entries.length === 0 && isYearFetchFailed(targetYear)) {
         this.yearDataState = 'failed';
       } else {
         this.yearDataState = 'loaded';
       }
     } catch (e) {
       console.error('HolidaySettingsPage: loadYearData failed', e);
+      if (token !== this.loadToken) {
+        return;
+      }
       this.networkEntries = [];
       this.yearDataState = 'failed';
     } finally {
-      this.dataSourceLoading = false;
+      if (token === this.loadToken) {
+        this.dataSourceLoading = false;
+      }
     }
     this.overrides = readHolidayOverrides(context);
     this.refreshYearDates();
     // kt:226: if (force) ReminderRescheduler.request()
     if (force) {
-      new CourseNotificationScheduler(context).scheduleAll();
+      this.rescheduleReminders(context);
     }
+  }
+
+  private rescheduleReminders(context: Context): void {
+    new CourseNotificationScheduler(context).scheduleAll().catch((e: Error): void => {
+      console.error('HolidaySettingsPage: reschedule reminders failed', e);
+    });
   }
 
   /** 重读当前编辑课表的映射 — 对齐 Android :144 transfers (activeTableId 变更同步) */
@@ -232,14 +256,15 @@ struct HolidaySettingsPage {
    * 取合并后生效段的放假日 (网络数据 + 用户覆盖段)。
    */
   private refreshYearDates(): void {
-    this.yearHolidayDates = new Set<string>();
+    const dates: Set<string> = new Set<string>();
     for (const seg of this.activeSegments()) {
       if (seg.type === HOLIDAY_OVERRIDE_PUBLIC_HOLIDAY) {
         for (const d of expandSegmentDates(seg)) {
-          this.yearHolidayDates.add(d);
+          dates.add(d);
         }
       }
     }
+    this.yearHolidayDates = dates;
   }
 
   /**
@@ -333,7 +358,7 @@ struct HolidaySettingsPage {
     // 前台视图由 SchedulePage 经 AppStorage 广播刷新; 绑定小组件与提醒重排
     // — 对齐 Android :159-164 WidgetUpdater.notifyDataChanged + ReminderRescheduler
     WidgetUpdater.refreshAll().catch((e: Error): void => {});
-    new CourseNotificationScheduler(getContext(this)).scheduleAll();
+    this.rescheduleReminders(getContext(this));
   }
 
   /** 课表切换下拉选项 — 对齐 Android :366-374 SingleChoiceDropdown options */
@@ -405,6 +430,7 @@ struct HolidaySettingsPage {
 
   /** 行选择 — 对齐 Android onSelect/onDismissed + DatePicker (:797-818) */
   private onRowPick(dateKey: string, segmentId: string, index: number): void {
+    this.pickRevision++;
     const workdays: string[] = this.workdayDates();
     if (index < workdays.length) {
       this.saveTransfer(dateKey, workdays[index], segmentId);
@@ -450,7 +476,7 @@ struct HolidaySettingsPage {
       Text(`${this.slash(dateKey)} (${this.localDayName(this.dowOfDate(dateKey))})`)
         .fontSize(16).lineHeight(24).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
       Image($r('app.media.ic_arrow_forward')).width(18).height(18).fillColor(colors(this.isDark).onSurfaceVariant);
-      Blank().width(10);
+      Column().width(10);
       Select(this.rowOptions(dateKey))
         .selected(this.rowSelectedIndex(dateKey))
         .value(this.rowSelectedLabel(dateKey))
@@ -492,7 +518,7 @@ struct HolidaySettingsPage {
    *   不调 WidgetUpdater.notifyDataChanged — 那是 saveTransfer 专属, kt:159-204) */
   private afterRangeChange(): void {
     this.refreshYearDates();
-    new CourseNotificationScheduler(getContext(this)).scheduleAll();
+    this.rescheduleReminders(getContext(this));
   }
 
   /** 保存(新增或替换同 id)一段覆盖 — 对齐 Android saveRange (:159-166) */
@@ -770,7 +796,7 @@ struct HolidaySettingsPage {
               });
             }.width('100%').alignItems(VerticalAlign.Center);
 
-            if (this.yearDataState === 'failed') {
+            if (this.yearDataState === 'failed' || this.refreshFailed) {
               Text($r('app.string.holiday_data_failed'))
                 .fontSize(SettingsLayout.descriptionStyle.fontSize)
                 .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
@@ -862,12 +888,12 @@ struct HolidaySettingsPage {
                 Column({ space: 8 }) {
                   ForEach(g.dates, (dateKey: string) => {
                     this.TransferRow(dateKey, g.segId);
-                  }, (dateKey: string) => dateKey);
+                  }, (dateKey: string) => `${dateKey}-${this.pickRevision}`);
                 }.width('100%').padding({ left: 16, right: 16, bottom: 12 });
               }
             }.width('100%').borderRadius(this.cardRadius())
              .backgroundColor(colors(this.isDark).surfaceContainer);
-          }, (g: TransferGroup) => g.key);
+          }, (g: TransferGroup) => JSON.stringify([g.key, g.name, g.start, g.end, g.dates]));
 
           // ── 日期管理 — 对齐 Android settings_holiday_dates header + HolidayDateManagementRow
           //    (:575-599): 范围所有课表共用(scope 文案), 每段行尾编辑钮进弹窗, 网络段同样开放 ──
@@ -900,7 +926,7 @@ struct HolidaySettingsPage {
                 }.width('100%').padding({ top: 8, bottom: 8, left: 16, right: 16 })
                  .alignItems(VerticalAlign.Center)
                  .borderRadius(this.cardRadius()).backgroundColor(colors(this.isDark).surfaceContainer);
-              }, (row: HolidayDateRow) => row.key);
+              }, (row: HolidayDateRow) => JSON.stringify([row.key, row.seg]));
 
               Button($r('app.string.holiday_add_entry'))
                 .fontSize(14).fontWeight(FontWeight.Medium)
@@ -946,7 +972,7 @@ struct HolidaySettingsPage {
                           .onClick((): void => { this.saveTransfer(entry.sourceDate, null, 'orphan'); });
                       }.width('100%').padding({ top: 4, bottom: 4 })
                        .alignItems(VerticalAlign.Center);
-                    }, (entry: HolidayTransferEntry) => entry.sourceDate);
+                    }, (entry: HolidayTransferEntry) => `${entry.sourceDate}-${entry.targetDate}`);
                   }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 12 })
                    .borderRadius(this.cardRadius())
                    .backgroundColor(colors(this.isDark).surfaceContainer);
@@ -969,7 +995,7 @@ struct HolidaySettingsPage {
                               .fontSize(SettingsLayout.itemStyle.fontSize)
                               .lineHeight(SettingsLayout.itemStyle.lineHeight)
                               .fontColor(colors(this.isDark).onSurfaceVariant);
-                            Blank().width(12);
+                            Column().width(12);
                             Button($r('app.string.holiday_restore'))
                               .fontSize(14).fontWeight(FontWeight.Medium)
                               .fontColor(colors(this.isDark).onSecondaryContainer)
@@ -984,7 +1010,7 @@ struct HolidaySettingsPage {
                               .opacity(SettingsAlpha.hairline);
                           }
                         }.width('100%');
-                      }, (seg: HolidayOverrideEntry) => seg.id);
+                      }, (seg: HolidayOverrideEntry, index: number) => `${seg.id}-${index}-${this.removedSegments().length}`);
                     }.width('100%').padding({ left: 16, right: 16, top: 8, bottom: 8 })
                      .borderRadius(this.cardRadius())
                      .backgroundColor(colors(this.isDark).surfaceContainer);
@@ -1097,7 +1123,7 @@ struct HolidaySettingsPage {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
       Column({ space: 12 }) {
         Text(this.editIsNew ? $r('app.string.holiday_add_title') : $r('app.string.holiday_edit_title'))
@@ -1105,7 +1131,15 @@ struct HolidaySettingsPage {
           .fontColor(colors(this.isDark).onSurface)
           .width('100%');
 
-        this.HolidayEditTextContent();
+        Scroll() {
+          Column({ space: 12 }) {
+            this.HolidayEditTextContent();
+          }.width('100%').alignItems(HorizontalAlign.Start);
+        }
+        .align(Alignment.TopStart)
+        .width('100%')
+        .flexShrink(1)
+        .scrollBar(BarState.Off);
 
         if (!this.editIsNew) {
           // kt:1017-1024 删除 = DialogActionButtons(destructive) 单键 (classic 才在 text 内)
@@ -1142,6 +1176,8 @@ struct HolidaySettingsPage {
       }.width('100%').justifyContent(FlexAlign.End);
       }
       .width('84%')
+      .constraintSize({ maxHeight: '90%' })
+      .onClick((): void => {})
       .padding(24)
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)

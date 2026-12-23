@@ -27,7 +27,8 @@ import {
   HOLIDAY_OVERRIDE_REMOVED,
   holidayRuleEntriesForYear
 } from './HolidayRules';
-import { PrefsMirror } from './PrefsMirror';
+import { registerDiskReloadHook } from './AppPrefs';
+import { persistPrefs, PrefsMirror } from './PrefsMirror';
 
 /** API 条目类型: 法定节假日 / 补班日(周末但要上课) — 与 Android HolidayManager 常量一致 */
 export const TYPE_PUBLIC_HOLIDAY: string = 'public_holiday';
@@ -65,6 +66,22 @@ export class HolidayYearData {
 
 const entriesCache: Map<number, HolidayEntry[]> = new Map();
 const yearFetchFailed: Map<number, boolean> = new Map();
+/** 断网时用静态表顶上的年份 → 顶上的时刻; 过了间隔再取时重新联网, 不让整个进程一直停在静态表 */
+const staticFallbackAt: Map<number, number> = new Map();
+const STATIC_FALLBACK_RETRY_MS: number = 10 * 60 * 1000;
+
+// 另一个进程改过偏好文件后, 解析结果要跟着重读
+registerDiskReloadHook((): void => {
+  entriesCache.clear();
+  staticFallbackAt.clear();
+});
+
+function useStaticFallback(year: number): HolidayEntry[] {
+  const fallback: HolidayEntry[] = staticYearEntries(year);
+  entriesCache.set(year, fallback);
+  staticFallbackAt.set(year, Date.now());
+  return fallback;
+}
 
 /** 某年数据是否因网络原因拉取失败 — 对齐 Android isYearFetchFailed */
 export function isYearFetchFailed(year: number): boolean {
@@ -108,7 +125,7 @@ function diskCache(context: Context, year: number): HolidayEntry[] | null {
     const json: preferences.ValueType = PrefsMirror.resolve<string>(PREFS_NAME, cacheKey(year),
       prefs.getSync(cacheKey(year), '') as string, '');
     if (typeof json !== 'string' || (json as string).length === 0) return null;
-    return parseEntries(json as string);
+    return parseCachedEntries(json as string);
   } catch (e) {
     return null;
   }
@@ -131,7 +148,7 @@ function writeDiskCache(context: Context, year: number, entries: HolidayEntry[])
   try {
     prefs.putSync(cacheKey(year), `[${items.join(',')}]`);
     prefs.putSync(cacheKey(year) + CACHE_LOADED_SUFFIX, true);
-    prefs.flush();
+    persistPrefs(prefs, 'HolidayManager');
   } catch (e) {
     console.error('HolidayManager: writeDiskCache failed', e);
   }
@@ -166,7 +183,11 @@ function jsonStr(s: string): string {
  */
 export async function getYearEntries(context: Context, year: number): Promise<HolidayEntry[]> {
   const mem: HolidayEntry[] | undefined = entriesCache.get(year);
-  if (mem !== undefined) return mem;
+  const fallbackAt: number | undefined = staticFallbackAt.get(year);
+  if (mem !== undefined &&
+    (fallbackAt === undefined || Date.now() - fallbackAt < STATIC_FALLBACK_RETRY_MS)) {
+    return mem;
+  }
   const disk: HolidayEntry[] | null = diskCache(context, year);
   if (disk !== null) {
     entriesCache.set(year, disk);
@@ -176,14 +197,13 @@ export async function getYearEntries(context: Context, year: number): Promise<Ho
   if (entries.length > 0 || !isYearFetchFailed(year)) {
     // 成功(含空年份, loaded 标记保证空数据也算已缓存)才落盘; 网络失败不缓存失败态
     entriesCache.set(year, entries);
+    staticFallbackAt.delete(year);
     writeDiskCache(context, year, entries);
     return entries;
   }
   // 网络失败 — 静态表兜底(进程内存缓存, 不落盘, 刷新仍可强制重拉)
   if (staticHolidayAvailableForYear(year)) {
-    const fallback: HolidayEntry[] = staticYearEntries(year);
-    entriesCache.set(year, fallback);
-    return fallback;
+    return useStaticFallback(year);
   }
   return entries;
 }
@@ -202,14 +222,13 @@ export async function refreshYearEntries(context: Context, year: number): Promis
   const fetched: HolidayEntry[] = await fetchEntries(year);
   if (!isYearFetchFailed(year)) {
     entriesCache.set(year, fetched);
+    staticFallbackAt.delete(year);
     writeDiskCache(context, year, fetched);
     return fetched;
   }
   if (cachedEntries !== null) return cachedEntries;
   if (staticHolidayAvailableForYear(year)) {
-    const fallback: HolidayEntry[] = staticYearEntries(year);
-    entriesCache.set(year, fallback);
-    return fallback;
+    return useStaticFallback(year);
   }
   return [];
 }
@@ -263,7 +282,25 @@ export function parseEntries(json: string): HolidayEntry[] {
   }
   const dates: Object | undefined = root['dates'];
   if (dates === undefined || !Array.isArray(dates)) return out;
-  for (const item of dates as Object[]) {
+  return collectEntries(dates as Object[]);
+}
+
+/**
+ * 解析磁盘缓存。落盘写的是裸数组, 不带接口返回体外层的 dates 字段;
+ * 用接口解析器去读会得到空列表, 重启后整年的节假日就都没有了。
+ */
+export function parseCachedEntries(json: string): HolidayEntry[] {
+  try {
+    const root: Object = JSON.parse(json) as Object;
+    return Array.isArray(root) ? collectEntries(root as Object[]) : parseEntries(json);
+  } catch (e) {
+    return [];
+  }
+}
+
+function collectEntries(dates: Object[]): HolidayEntry[] {
+  const out: HolidayEntry[] = [];
+  for (const item of dates) {
     const obj: Record<string, Object> = item as Record<string, Object>;
     const date: string = (obj['date'] as string) || '';
     if (!validDateKey(date)) continue;
