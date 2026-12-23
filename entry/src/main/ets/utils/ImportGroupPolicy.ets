@@ -99,6 +99,7 @@ export function withGroupId(course: CourseEntity, groupId: string): CourseEntity
     startWeek: course.startWeek,
     endWeek: course.endWeek,
     type: course.type,
+    selectedWeeks: course.selectedWeeks,
     color: course.color,
     colorMode: course.colorMode,
     ownTime: course.ownTime,

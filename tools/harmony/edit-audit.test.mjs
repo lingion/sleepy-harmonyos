@@ -1,0 +1,273 @@
+// 课程、课表、作息表编辑与导入链路的真机可用性契约。
+// 数据层用例直接执行仓库层 .ets 源码, 数据库换成内存 SQLite 替身, 核对落库后的真实行;
+// 界面层用例核对源码结构 (图标坐标系、列表键、参数传递方式、弹窗点击归属)。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import test from 'node:test';
+import { createRequire } from 'node:module';
+import { DatabaseSync } from 'node:sqlite';
+
+const ROOT = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
+const require = createRequire(new URL('../../package.json', import.meta.url));
+const ts = require('typescript');
+const ETS = 'entry/src/main/ets/';
+const src = (p) => fs.readFileSync(path.join(ROOT, ETS, p), 'utf8');
+
+/** 截取一个方法或 @Builder 的完整函数体 (按花括号配对)。 */
+function body(source, signature) {
+  const at = source.indexOf(signature);
+  assert.ok(at >= 0, `找不到 ${signature}`);
+  let i = source.indexOf('{', source.indexOf(')', at + signature.length - 1));
+  const start = i;
+  let depth = 0;
+  for (; i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    if (source[i] === '}' && --depth === 0) break;
+  }
+  return source.slice(start, i + 1);
+}
+
+const compiledCache = new Map();
+function compile(file) {
+  if (!compiledCache.has(file)) {
+    compiledCache.set(file, ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 },
+    }).outputText);
+  }
+  return compiledCache.get(file);
+}
+
+// ── 内存 SQLite 版 relationalStore 替身 ──
+function makeStore(sqlite) {
+  const bind = (v) => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v);
+  const resultSet = (rows) => {
+    let at = -1;
+    const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
+    return {
+      get rowCount() { return rows.length; },
+      get columnCount() { return columns.length; },
+      goToFirstRow() { at = 0; return rows.length > 0; },
+      goToNextRow() { at++; return at < rows.length; },
+      getRow() { return { ...rows[at] }; },
+      getColumnIndex: (name) => columns.indexOf(name),
+      getColumnName: (i) => columns[i],
+      getLong: (i) => rows[at][columns[i]],
+      getDouble: (i) => rows[at][columns[i]],
+      getString: (i) => rows[at][columns[i]],
+      close() {},
+    };
+  };
+  const insertRow = (table, bucket) => {
+    const keys = Object.keys(bucket);
+    const r = sqlite.prepare(
+      `INSERT OR REPLACE INTO ${table} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`
+    ).run(...keys.map((k) => bind(bucket[k])));
+    return Number(r.lastInsertRowid);
+  };
+  return {
+    get version() { return sqlite.prepare('PRAGMA user_version').get().user_version; },
+    set version(v) { sqlite.exec(`PRAGMA user_version = ${v}`); },
+    async executeSql(sql, args) {
+      if (args && args.length) sqlite.prepare(sql).run(...args.map(bind)); else sqlite.exec(sql);
+    },
+    async querySql(sql, args) { return resultSet(sqlite.prepare(sql).all(...(args ?? []).map(bind))); },
+    async insert(table, bucket) { return insertRow(table, bucket); },
+    async batchInsert(table, rows) { rows.forEach((r) => insertRow(table, r)); return rows.length; },
+    async update(bucket, pred) {
+      const keys = Object.keys(bucket);
+      const where = pred.terms.map((t) => `${t[0]} = ?`).join(' AND ');
+      const r = sqlite.prepare(`UPDATE ${pred.table} SET ${keys.map((k) => `${k} = ?`).join(',')} WHERE ${where}`)
+        .run(...keys.map((k) => bind(bucket[k])), ...pred.terms.map((t) => bind(t[1])));
+      return Number(r.changes);
+    },
+    beginTransaction() { sqlite.exec('BEGIN'); },
+    commit() { sqlite.exec('COMMIT'); },
+    rollBack() { sqlite.exec('ROLLBACK'); },
+  };
+}
+
+class RdbPredicates {
+  constructor(table) { this.table = table; this.terms = []; }
+  equalTo(k, v) { this.terms.push([k, v]); return this; }
+}
+
+/** 建一套全新的仓库层运行环境; overrides 可替换个别相对模块。 */
+async function makeRepo(overrides = {}) {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('PRAGMA foreign_keys = ON');
+  const store = makeStore(sqlite);
+  const passthrough = new Proxy(function () {}, {
+    get: (_t, p) => (p === Symbol.toPrimitive ? () => '' : p === 'then' ? undefined : passthrough),
+    apply: () => passthrough,
+    construct: () => passthrough,
+  });
+  const storage = new Map();
+  globalThis.AppStorage = {
+    setOrCreate: (k, v) => storage.set(k, v), get: (k) => storage.get(k), set: (k, v) => storage.set(k, v),
+  };
+  const rescheduled = { count: 0 };
+  const stubs = {
+    '@kit.ArkData': {
+      relationalStore: {
+        getRdbStore: async () => store, RdbPredicates,
+        SecurityLevel: { S1: 1 }, ConflictResolution: { ON_CONFLICT_REPLACE: 5 },
+      },
+      preferences: passthrough,
+    },
+    '@kit.ArkTS': { util: { generateRandomUUID: () => crypto.randomUUID() } },
+  };
+  const relative = {
+    'widgets/WidgetUpdater': { WidgetUpdater: { refreshAll: async () => {} } },
+    'widgets/CourseNotificationScheduler': {
+      CourseNotificationScheduler: class { async scheduleAll() { rescheduled.count++; } },
+    },
+    ...overrides,
+  };
+  const cache = new Map();
+  const load = (abs) => {
+    const file = abs.endsWith('.ets') ? abs : `${abs}.ets`;
+    const key = path.relative(path.join(ROOT, ETS), file).replace(/\.ets$/, '');
+    if (Object.hasOwn(relative, key)) return relative[key];
+    if (cache.has(file)) return cache.get(file).exports;
+    const module = { exports: {} };
+    cache.set(file, module);
+    const js = compile(file);
+    vm.runInThisContext(`(function(require,module,exports){${js}\n})`, { filename: file })((s) => {
+      if (Object.hasOwn(stubs, s)) return stubs[s];
+      if (!s.startsWith('.')) return passthrough;
+      return load(path.resolve(path.dirname(file), s));
+    }, module, module.exports);
+    return module.exports;
+  };
+  const at = (p) => load(path.join(ROOT, ETS, p));
+  const { SleepyDatabase } = at('database/SleepyDatabase');
+  const db = await SleepyDatabase.init({});
+  const { ScheduleRepository } = at('model/ScheduleRepository');
+  const { CourseEntity, TimeTableEntity } = at('model/ScheduleData');
+  const { PeriodTableEntity } = at('model/PeriodTableData');
+  const { UndoManager } = at('model/UndoManager');
+  UndoManager.clear();
+  return {
+    repo: new ScheduleRepository(db), db, sqlite, at, rescheduled,
+    CourseEntity, TimeTableEntity, PeriodTableEntity, UndoManager,
+  };
+}
+
+const TIME = JSON.stringify([
+  { node: 1, start: '08:00', end: '08:45' }, { node: 2, start: '08:55', end: '09:40' },
+  { node: 3, start: '10:00', end: '10:45' }, { node: 4, start: '10:55', end: '11:40' },
+]);
+const TIME_B = TIME.replace('08:00', '07:30');
+const SMART = '{"schemaVersion":1,"marker":"keep"}';
+
+const table = (env, extra = {}) => new env.TimeTableEntity({
+  name: '课表', startDate: '2026-09-07', maxWeek: 18, nodesPerDay: 4, timeJson: TIME,
+  smartConfigJson: SMART, isDefault: true, ...extra,
+});
+const course = (env, tableId, extra = {}) => new env.CourseEntity({
+  groupId: 'g1', tableId, courseName: '高等数学', day: 1, startNode: 1, step: 2,
+  startWeek: 1, endWeek: 9, type: 3, selectedWeeks: '1,3,9', ...extra,
+});
+
+test('只改课表名和周数时, 自动作息配置原样保留', async () => {
+  const env = await makeRepo();
+  const id = await env.repo.insertTable(table(env));
+  const next = await env.repo.getTable(id);
+  next.name = '新名字';
+  next.maxWeek = 20;
+  const pid = await env.repo.insertPeriodTable(new env.PeriodTableEntity({ name: 'P', nodesPerDay: 4, timeJson: TIME }));
+  await env.repo.updateTableMetadataAndBind(next, pid);
+  await env.repo.updateTableMetadataAndBind(next, pid);
+  const saved = await env.repo.getTable(id);
+  assert.equal(saved.name, '新名字');
+  assert.equal(saved.periodTableId, pid);
+  assert.equal(saved.smartConfigJson, SMART);
+});
+
+test('只改课表名也能撤回到改名之前', async () => {
+  const env = await makeRepo();
+  const id = await env.repo.insertTable(table(env));
+  env.UndoManager.clear();
+  const next = await env.repo.getTable(id);
+  next.name = '新名字';
+  await env.repo.updateTableMetadataAndBind(next, null);
+  assert.equal(env.repo.canUndo, true);
+  await env.repo.restoreLastSnapshot();
+  assert.equal((await env.repo.getTable(id)).name, '课表');
+});
+
+test('没有实际改动的课表保存不占用撤回步数', async () => {
+  const env = await makeRepo();
+  const id = await env.repo.insertTable(table(env));
+  env.UndoManager.clear();
+  await env.repo.updateTableMetadataAndBind(await env.repo.getTable(id), null);
+  assert.equal(env.repo.canUndo, false);
+});
+
+test('复制课表、保留分组写入、覆盖导入、新表导入都保留自选周', async () => {
+  const env = await makeRepo();
+  const id = await env.repo.insertTable(table(env));
+  await env.repo.insertCoursesKeepingGroups([course(env, id)]);
+  assert.equal((await env.repo.getCourses(id))[0].selectedWeeks, '1,3,9');
+  const copyId = await env.repo.duplicateTable(id);
+  assert.equal((await env.repo.getCourses(copyId))[0].selectedWeeks, '1,3,9');
+  await env.repo.replaceCourses(id, [course(env, id)], true);
+  assert.equal((await env.repo.getCourses(id))[0].selectedWeeks, '1,3,9');
+  for (const keep of [true, false]) {
+    const imported = await env.repo.importNewTable(
+      table(env, { name: `导入${keep}` }), [course(env, 0)], null, null, keep);
+    assert.equal((await env.repo.getCourses(imported))[0].selectedWeeks, '1,3,9');
+  }
+});
+
+test('删整门课后回收边缘空节次', async () => {
+  const env = await makeRepo();
+  const edge = JSON.stringify([{ node: 0, start: '07:00', end: '07:45', edge: 'before' }, ...JSON.parse(TIME)]);
+  const id = await env.repo.insertTable(table(env, { timeJson: edge }));
+  await env.repo.insertCoursesKeepingGroups([
+    course(env, id, { startNode: 0, step: 1, isIrregularNode: true }),
+    course(env, id, { groupId: 'g2', courseName: '英语' }),
+  ]);
+  await env.repo.deleteCourseGroup(id, 'g1');
+  assert.deepEqual((await env.repo.getCourses(id)).map((c) => c.courseName), ['英语']);
+  assert.equal(JSON.parse((await env.repo.getTable(id)).timeJson).some((r) => r.node === 0), false);
+});
+
+test('空分组号不会误删整表未分组课程', async () => {
+  const env = await makeRepo();
+  const id = await env.repo.insertTable(table(env));
+  await env.db.courseDao.insert(course(env, id, { groupId: '' }));
+  await env.repo.deleteCourseGroup(id, '');
+  assert.equal(await env.repo.countCourses(id), 1);
+});
+
+test('导入中途写入失败时不留下半张课表', async () => {
+  const env = await makeRepo();
+  const id = await env.repo.insertTable(table(env));
+  env.db.courseDao.insertAll = async () => { throw new Error('disk full'); };
+  await assert.rejects(env.repo.importNewTable(table(env, { name: '导入' }), [course(env, 0)], null, null, true), /disk full/);
+  assert.deepEqual((await env.repo.getAllTables()).map((t) => t.id), [id]);
+  await assert.rejects(env.repo.appendImportedCourses(id, [course(env, 0)], TIME, 4, true, true, true, '备份'), /disk full/);
+  assert.deepEqual((await env.repo.getAllTables()).map((t) => t.id), [id]);
+});
+
+test('导入更新后课表列表观察者会收到新周数', async () => {
+  const env = await makeRepo();
+  const id = await env.repo.insertTable(table(env, { maxWeek: 5 }));
+  const seen = [];
+  env.repo.observeAllTables((ts_) => seen.push(ts_.find((t) => t.id === id)?.maxWeek));
+  await env.repo.updateImportedCourses(id, [course(env, id)], TIME);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(seen.at(-1), 9);
+});
+
+test('普通课表写入后重排课程提醒, 连续写入合并为一次', async () => {
+  const env = await makeRepo();
+  const id = await env.repo.insertTable(table(env));
+  await env.repo.insertCoursesKeepingGroups([course(env, id)]);
+  await env.repo.deleteCourseGroup(id, 'g1');
+  await new Promise((r) => setTimeout(r, 700));
+  assert.equal(env.rescheduled.count, 1);
+});
