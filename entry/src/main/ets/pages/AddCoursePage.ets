@@ -6,7 +6,7 @@
  *   MultiDayPicker / NumberField / TimeField / AutoColorDot / CustomColorDot /
  *   ColorPickerDialog / SVPanel / HueSlider
  */
-import { router, promptAction, window } from '@kit.ArkUI';
+import { router, promptAction } from '@kit.ArkUI';
 import { CourseEntity, TimeTableEntity, encodeSelectedWeeks } from '../model/ScheduleData';
 import { PeriodTableEntity, hydrateTable } from '../model/PeriodTableData';
 import { hasCustomColorHex, COURSE_COLOR_MODE_GROUP, COURSE_COLOR_MODE_AUTO,
@@ -863,15 +863,6 @@ struct AddCoursePage {
     const pageContext: Context = getContext(this);
     const params: Record<string, Object> = router.getParams() as Record<string, Object>;
     try {
-      // Android bottomBar navigationBarsPadding — 导航条避让 (与 PeriodTablesPage 同口径)
-      // Previewer 二次 push 页面时 getWindowAvoidArea 可能抛 UI execution context not found,
-      // 真机正常; 失败回落 0 (Android 无手势条时 navigationBars inset=0 同语义)。
-      try {
-        const currentWindow = await window.getLastWindow(pageContext);
-        this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
-      } catch (e) {
-        this.bottomInset = 0;
-      }
       this.tableId = (params?.['tableId'] as number) ?? 0;
       this.initialSlotTableId = (params?.['initialSlotTableId'] as number) ?? 0;
       this.timeJson = (params?.['timeJson'] as string) || DEFAULT_TIME_JSON;
@@ -1700,8 +1691,6 @@ struct AddCoursePage {
 
   // ── 删除确认状态 ──
   @State showDeleteDialog: boolean = false;
-  /** 导航条避让高度 (Android navigationBarsPadding) */
-  @State bottomInset: number = 0;
 
   /**
    * 单次课紧凑表单 — 对齐 Android SingleOccurrenceCourseForm (128L):
@@ -1850,7 +1839,7 @@ struct AddCoursePage {
           .onClick(() => { this.showFullEditor = true; });
       }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 8, bottom: 8 + this.bottomInset });
+      .padding({ left: 16, right: 16, top: 8, bottom: 8 });
     }
     .width('100%')
     .height('100%')

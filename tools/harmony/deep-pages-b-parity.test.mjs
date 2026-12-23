@@ -38,7 +38,7 @@ test('PT1 新建按钮 = SleepyGlassActionButton Material 默认: min40 + h24v8 
   assert.match(btn, /\.constraintSize\(\{ minHeight: 40 \}\)/);
   assert.match(btn, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 8 \}\)/);
   assert.match(btn, /\.borderRadius\(SleepyShapes\.large\)/);
-  assert.match(btn, /\.margin\(\{ top: 12, bottom: 12 \+ this\.bottomInset \}\)/);
+  assert.match(btn, /\.margin\(\{ top: 12, bottom: 12 \}\)/);
   // 旧 h48 硬高度禁止回潮
   assert.doesNotMatch(btn, /\.height\(48\)/);
 });

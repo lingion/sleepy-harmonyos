@@ -42,7 +42,7 @@ test('AC1 完整编辑器顶栏 = M3 TopAppBar h64 + 返回48盒24图标 + title
   assert.doesNotMatch(bar, /fontSize\(18\)/);
 });
 
-test('AC2 单次课顶栏 = titleLarge Normal + saving 禁返回 0.38; 底栏 h16v8+space8+occurrence_busy+更多 saving 禁用+bottomInset (SingleOccurrenceCourseForm.kt:60-90)', () => {
+test('AC2 单次课顶栏 = titleLarge Normal + saving 禁返回 0.38; 底栏 h16v8+space8+occurrence_busy+更多 saving 禁用 (SingleOccurrenceCourseForm.kt:60-90)', () => {
   const layout = page.match(/SingleOccurrenceLayout\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(layout.length > 0);
   assert.match(layout, /SleepyTypography\.titleLarge\.fontSize/);
@@ -50,10 +50,11 @@ test('AC2 单次课顶栏 = titleLarge Normal + saving 禁返回 0.38; 底栏 h1
   assert.match(layout, /this\.saving \? 0\.38 : 1/);
   assert.match(layout, /occurrence_busy/);
   assert.match(layout, /Column\(\{ space: 8 \}\)/);
-  assert.match(layout, /bottom: 8 \+ this\.bottomInset/);
+  assert.match(layout, /top: 8, bottom: 8 \}/);
   assert.match(layout, /\.enabled\(!this\.saving\)\s*\n\s*\.opacity\(this\.saving \? 0\.38 : 1\)/);
   assert.doesNotMatch(layout, /fontSize\(18\)/);
-  assert.match(page, /getWindowAvoidArea\(window\.AvoidAreaType\.TYPE_NAVIGATION_INDICATOR\)/);
+  // 窗口没有设全屏布局, 系统已让开手势条, 页面不再重复避让
+  assert.doesNotMatch(page, /bottomInset|getWindowAvoidArea/);
 });
 
 test('AC3 单次课正文 = 单卡 spacedBy12 + 摘要 bodyMedium + 校验红字 join 换行, 无 ValidationCard/独立 errorMessage 行 (kt:104-135)', () => {

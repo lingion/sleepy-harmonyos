@@ -850,3 +850,9 @@ test('SC5 学校名、网址与入口说明靠左, 长校名不把行撑出屏�
   const texts = s.match(/\.alignItems\(HorizontalAlign\.Start\)\n      \.layoutWeight\(1\)\n      \.margin\(\{ left: 12 \}\)/g) ?? [];
   assert.equal(texts.length, 3);
 });
+
+test('IN1 窗口不是全屏布局, 编辑页面不再给手势条重复留白', () => {
+  for (const p of ['pages/AddCoursePage.ets', 'pages/PeriodTablesPage.ets']) {
+    assert.doesNotMatch(src(p), /bottomInset|getWindowAvoidArea/, p);
+  }
+});

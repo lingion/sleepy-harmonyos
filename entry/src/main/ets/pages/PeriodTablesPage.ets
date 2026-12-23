@@ -8,7 +8,7 @@
  * v1.0.56 T7: 删除入口迁至编辑页底部 — 本页不持有删除弹窗。
  * v1.0.56 T8: 复制先命名, 确认后才落库; 复制成功留在管理页。
  */
-import { router, promptAction, window } from '@kit.ArkUI';
+import { router, promptAction } from '@kit.ArkUI';
 import { TimeTableEntity } from '../model/ScheduleData';
 import { PeriodTableEntity } from '../model/PeriodTableData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
@@ -41,22 +41,12 @@ struct PeriodTablesPage {
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   /** SettingsListRow(Glasmio)/SettingsPreferenceEntry @Consume 宿主链 */
   @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
-  /** 手势导航条高度 — Android navigationBarsPadding 同语义 */
-  @State bottomInset: number = 0;
 
   private repo: ScheduleRepository | null = null;
   private scroller: Scroller = new Scroller();
 
   async aboutToAppear(): Promise<void> {
     try {
-      // Previewer 二次 push 页面时 getWindowAvoidArea 可能抛 UI execution context not found,
-      // 真机正常; 失败回落 0 (Android 无手势条时 navigationBars inset=0 同语义)。
-      try {
-        const currentWindow = await window.getLastWindow(getContext(this));
-        this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
-      } catch (e) {
-        this.bottomInset = 0;
-      }
       await AppPrefs.init(getContext(this));
       const themeKey = AppPrefs.getThemeKey();
       SleepyThemeContext.fromPrefs(this.isDark, themeKey);
@@ -247,7 +237,7 @@ struct PeriodTablesPage {
         }
         .width('100%').constraintSize({ minHeight: 40 })
         .padding({ left: 24, right: 24, top: 8, bottom: 8 })
-        .margin({ top: 12, bottom: 12 + this.bottomInset })
+        .margin({ top: 12, bottom: 12 })
         .justifyContent(FlexAlign.Center)
         .borderRadius(SleepyShapes.large)
         .backgroundColor(colors(this.isDark).primary)
