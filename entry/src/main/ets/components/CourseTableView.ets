@@ -1907,12 +1907,12 @@ export struct CardsGridView {
 //  上方 WeekStrip (7天摘要) + 下方 DetailPanel (逐天详情)
 // =====================================================================================
 /** 列表键: 课程任一字段变化都要重建该项, 否则界面停在旧内容 */
-function courseKey(course: CourseEntity): string {
+export function courseKey(course: CourseEntity): string {
   return JSON.stringify(course);
 }
 
 /** 冲突行键: 含每门课的内容与所在栏 */
-function laneRowKey(row: WeekLaneRow): string {
+export function laneRowKey(row: WeekLaneRow): string {
   return row.courses.map((c: CourseEntity): string => `${row.laneOf.get(c.id) ?? 0}:${courseKey(c)}`).join('|');
 }
 
@@ -1921,7 +1921,7 @@ function laneRowKey(row: WeekLaneRow): string {
  * 竖线若放进内容行里写百分比高度, 在滚动容器中会反过来撑开整行。
  */
 @Component
-struct WeekLaneFrame {
+export struct WeekLaneFrame {
   @Prop laneCount: number = 1;
   @Prop gap: number = 6;
   @Prop lineColor: string = '';

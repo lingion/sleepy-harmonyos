@@ -4,7 +4,8 @@
  * 保留：TodayHeader + EmptyToday + TodayCourseCard + Stat + pickCourseColor
  */
 import { CourseEntity, TimeTableEntity, pickCourseColorWithGroupRows, courseTimeString } from '../model/ScheduleData';
-import { router } from '@kit.ArkUI';
+import { common } from '@kit.AbilityKit';
+import { LengthMetrics } from '@kit.ArkUI';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { DateUtils, SemesterStatus } from '../utils/DateUtils';
@@ -20,9 +21,19 @@ import { fmtTransferDate, HolidayTransferOps } from '../utils/HolidayTransferOps
 import { CourseHueStore, STORAGE_KEY_COURSE_HUE_VERSION, COURSE_COLOR_MODE_CLASSIC, textColorOnHex } from '../utils/CourseColorUtil';
 import { weekLaneRows, WeekLaneRow } from '../components/ConflictLayout';
 import { CourseDetailSheet } from '../components/CourseDetailSheet';
+import { WeekLaneFrame, courseKey, laneRowKey } from '../components/CourseTableView';
+import { STORAGE_KEY_HOME_SHOWN } from '../components/PillNavigationBar';
+import { withAlpha } from '../utils/HolidayGrey';
 import {
   STORAGE_KEY_COURSE_COLORLESS, STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED
 } from '../utils/AppPrefs';
+
+/** 状态标签参数 — 单个对象才能随状态刷新 */
+interface StatSpec {
+  label: ResourceStr;
+  bg: string;
+  fg: string;
+}
 
 @Reusable
 @Component
@@ -73,6 +84,37 @@ export struct TodayPage {
   private transfers: HolidayTransferEntry[] = [];
   @StorageProp(STORAGE_KEY_HOLIDAY_TRANSFERS) @Watch('onTransfersChanged') transfersVersion: number = 0;
 
+  /** 主页面每次显示自增 — 跨天、改开关或调休后返回时刷新 (Android ON_RESUME) */
+  @StorageProp(STORAGE_KEY_HOME_SHOWN) @Watch('onHomeShown') homeShown: number = 0;
+
+  private hostContext(): common.Context {
+    return this.getUIContext().getHostContext()!;
+  }
+
+  private onPushFailed = (error: Error): void => {
+    console.error(`[TodayPage] pushUrl failed: ${error.message}`);
+  };
+
+  private onLoadFailed = (error: Error): void => {
+    console.error(`[TodayPage] refresh failed: ${error.message}`);
+  };
+
+  private onHomeShown(): void {
+    if (this.repo === null) { return; }
+    this.todayDate = new Date();
+    this.todayDay = DateUtils.todayDayOfWeek(this.todayDate);
+    if (this.table !== null) {
+      this.transfers = getHolidayTransfers(this.hostContext(), this.table.id);
+      this.applyTodayCourses(this.allCourses);
+      this.refreshRenderTimeJson(this.table, this.observedTableId, this.displayDate).catch(this.onLoadFailed);
+    }
+  }
+
+  private retryLoad(): void {
+    this.errorMessage = '';
+    this.aboutToAppear();
+  }
+
   aboutToDisappear(): void {
     if (this.unsubscribeTables) { this.unsubscribeTables(); this.unsubscribeTables = null; }
     if (this.unsubscribeCourses) { this.unsubscribeCourses(); this.unsubscribeCourses = null; }
@@ -98,8 +140,8 @@ export struct TodayPage {
 
   async aboutToAppear(): Promise<void> {
     try {
-      const db = await SleepyDatabase.init(getContext(this));
-      await AppPrefs.init(getContext(this));
+      const db = await SleepyDatabase.init(this.hostContext());
+      await AppPrefs.init(this.hostContext());
 
       this.currentThemeKey = AppPrefs.getThemeKey();
       SleepyThemeContext.fromPrefs(this.isDark, this.currentThemeKey);
@@ -141,8 +183,9 @@ export struct TodayPage {
       // 先同步落兼容列 (首帧不空), 异步水合完成后按守卫覆写。
       this.hydratedTimeJson = this.table.timeJson;
       this.timeJson = sanitizeTimeJsonForDisplay(this.table.timeJson);
-      this.refreshRenderTimeJson(this.table, newTableId, this.displayDate);
-      this.transfers = getHolidayTransfers(getContext(this), this.table.id);
+      this.renderDateMs = -1;
+      this.refreshRenderTimeJson(this.table, newTableId, this.displayDate).catch(this.onLoadFailed);
+      this.transfers = getHolidayTransfers(this.hostContext(), this.table.id);
       this.todayWeek = DateUtils.currentWeek(this.table.startDate, this.todayDate);
       if (!this.unsubscribeCourses) {
         this.unsubscribeCourses = this.repo!.observeCourses(newTableId, (allCourses: CourseEntity[]) => {
@@ -169,6 +212,9 @@ export struct TodayPage {
     if (this.observedTableId !== tableId) {
       return;
     }
+    if (date.getTime() !== this.displayDate.getTime()) {
+      return; // 等待期间换了展示日期, 那次切换会自己重取
+    }
     this.renderDateMs = date.getTime();
     const raw: string = period !== null ? period.effectiveTimeJson(dateToYmd(date)) : table.timeJson;
     this.hydratedTimeJson = raw;
@@ -177,21 +223,21 @@ export struct TodayPage {
     this.applyTodayCourses(this.allCourses);
   }
 
+  /** 本地化星期名 — day_names 数组资源, 对齐 Android DateUtils.localizedDay */
+  private localDayName(day: number): string {
+    if (day < 1 || day > 7) {
+      return '';
+    }
+    const names: string[] = this.hostContext().resourceManager.getStringArrayValueSync($r('app.strarray.day_names').id);
+    return names[day - 1];
+  }
+
   /**
    * 重算 WeekDisplayResolver 上下文 — 对齐 Android ScheduleViewModel.loadCourses /
    * recalculateWeekDisplay 的 resolve 调用。
    * enabled 走 AppPrefs 已导出的 readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false)
    * (AppPrefs.ets 尚无 getNearestBusyDay 具名函数, 本任务一行不改 AppPrefs)。
    */
-  /** 本地化星期名 — day_names 数组资源, 对齐 Android DateUtils.localizedDay */
-  private localDayName(day: number): string {
-    if (day < 1 || day > 7) {
-      return '';
-    }
-    const names: string[] = getContext(this).resourceManager.getStringArrayValueSync($r('app.strarray.day_names').id);
-    return names[day - 1];
-  }
-
   private refreshWeekDisplay(table: TimeTableEntity, allCourses: CourseEntity[], now: Date): void {
     const enabled: boolean = readPrefWithoutContext(KEY_NEAREST_BUSY_DAY, false);
     const context: WeekDisplayContext = WeekDisplayResolver.resolve(
@@ -233,7 +279,7 @@ export struct TodayPage {
     this.displayDate = displayDate;
     // 展示日期变化 (今天 ↔ 最近有课日) → 组合作息按新日期重解析 (kt effectiveTableFor(displayDate))
     if (displayChanged && this.table !== null && this.renderDateMs !== displayDate.getTime()) {
-      this.refreshRenderTimeJson(this.table, this.observedTableId, displayDate);
+      this.refreshRenderTimeJson(this.table, this.observedTableId, displayDate).catch(this.onLoadFailed);
     }
     // 取课与周次按正在展示的日期 (issue#44 反向查补班日, 放假日无课)
     const displayStr: string = fmtTransferDate(displayDate);
@@ -258,7 +304,7 @@ export struct TodayPage {
     const result: PeriodValidationResult = validateTimeJson(
       this.hydratedTimeJson !== '' ? this.hydratedTimeJson : this.timeJson);
     this.hasPeriodConflict = result.kind !== 'valid';
-    this.periodConflictMessage = this.hasPeriodConflict ? result.errorMessage(getContext(this)) : '';
+    this.periodConflictMessage = this.hasPeriodConflict ? result.errorMessage(this.hostContext()) : '';
   }
 
   /** 最近有课日 ↔ 回到今天 切换 — 对齐 Android TodayHeader onBackToToday / onShowNearestBusyDay */
@@ -269,8 +315,8 @@ export struct TodayPage {
 
   /** 映射广播 — 对齐 Android ScheduleViewModel.refreshTransfer (:742-746) */
   private onTransfersChanged(): void {
-    if (this.table) this.transfers = getHolidayTransfers(getContext(this), this.table.id);
-    this.refreshTodayCourses();
+    if (this.table) this.transfers = getHolidayTransfers(this.hostContext(), this.table.id);
+    this.refreshTodayCourses().catch(this.onLoadFailed);
   }
 
   private async refreshTodayCourses(): Promise<void> {
@@ -293,7 +339,9 @@ export struct TodayPage {
             this.PeriodConflictBanner();
           }
 
-          if (this.courses.length === 0) {
+          if (this.errorMessage !== '') {
+            this.LoadError();
+          } else if (this.courses.length === 0) {
             this.EmptyToday();
           } else {
             this.TodaySectionHead();
@@ -301,11 +349,11 @@ export struct TodayPage {
               if (row.laneCount === 1) {
                 ForEach(row.courses, (course: CourseEntity) => {
                   this.TodayCourseCard(course);
-                }, (course: CourseEntity) => `${course.id}`);
+                }, (course: CourseEntity) => courseKey(course));
               } else {
                 this.TodayConflictRow(row);
               }
-            }, (row: WeekLaneRow) => `${row.courses[0].id}`);
+            }, (row: WeekLaneRow) => `${row.laneCount}-${laneRowKey(row)}`);
           }
         }
         .width('100%')
@@ -334,11 +382,27 @@ export struct TodayPage {
         onDismiss: (): void => { this.detailCourse = null; },
         onEdit: (course: CourseEntity): void => {
           this.detailCourse = null;
-          router.pushUrl({ url: 'pages/AddCoursePage', params: { editingCourseId: course.id, tableId: course.tableId } });
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/AddCoursePage', params: { editingCourseId: course.id, tableId: course.tableId } }).catch(this.onPushFailed);
         }
       });
     }
     }
+  }
+
+  @Builder LoadError() {
+    Column({ space: 12 }) {
+      Text($r('app.string.pg_table_load_failed'))
+        .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
+        .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
+      Text($r('app.string.pg_retry_or_log'))
+        .fontSize(SleepyTypography.bodyMedium.fontSize).lineHeight(SleepyTypography.bodyMedium.lineHeight)
+        .fontColor(colors(this.isDark).onSurfaceVariant).textAlign(TextAlign.Center);
+      Button($r('app.string.pg_retry')).onClick(() => { this.retryLoad(); });
+    }
+    .width('100%')
+    .padding(32)
+    .borderRadius(SleepyShapes.large)
+    .backgroundColor(colors(this.isDark).surfaceContainer);
   }
 
   /** 今日头部卡 — 对齐 Android TodayHeader: 「今天」标签 + 日期 + 星期 + 周次/学期状态 chip + 课程数 chip */
@@ -346,13 +410,13 @@ export struct TodayPage {
     Column({ space: 8 }) {
       Row({ space: 8 }) {
         Text(this.nearestShown
-          ? getContext(this).resourceManager.getStringSync($r('app.string.today_nearest_busy_day_banner').id, this.displayDate.getMonth() + 1, this.displayDate.getDate())
+          ? this.hostContext().resourceManager.getStringSync($r('app.string.today_nearest_busy_day_banner').id, this.displayDate.getMonth() + 1, this.displayDate.getDate())
           : $r('app.string.today_today'))
           .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight)
           .fontWeight(this.nearestShown ? FontWeight.Medium : FontWeight.Normal)
-          .fontColor(this.nearestShown ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant);
+          .fontColor(this.nearestShown ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
+          .layoutWeight(1);
         if (this.nearestShown) {
-          Blank();
           Text($r('app.string.today_back_to_today'))
             .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight)
             .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onPrimaryContainer)
@@ -362,7 +426,6 @@ export struct TodayPage {
             .backgroundColor(colors(this.isDark).primaryContainer)
             .onClick(() => this.toggleNearestDay(true));
         } else if (this.nearestAvailable) {
-          Blank();
           Text($r('app.string.schedule_nearest_busy_day'))
             .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight)
             .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSecondaryContainer)
@@ -374,28 +437,29 @@ export struct TodayPage {
         }
       }
       .width('100%');
-      Row({ space: 8 }) {
-        Text(getContext(this).resourceManager.getStringSync($r('app.string.date_long_format').id, this.displayDate.getMonth() + 1, this.displayDate.getDate()))
+      // 日期与星期按基线对齐 (Android alignByBaseline)
+      Flex({ alignItems: ItemAlign.Baseline, space: { main: LengthMetrics.vp(8) } }) {
+        Text(this.hostContext().resourceManager.getStringSync($r('app.string.date_long_format').id, this.displayDate.getMonth() + 1, this.displayDate.getDate()))
           .fontSize(SleepyTypography.headlineMedium.fontSize).lineHeight(SleepyTypography.headlineMedium.lineHeight)
           .fontWeight(FontWeight.Normal)
           .fontColor(colors(this.isDark).onSurface);
         Text(this.localDayName(DateUtils.todayDayOfWeek(this.displayDate)))
           .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
           .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurfaceVariant);
-      }
-      .alignItems(VerticalAlign.Bottom);
+      };
       Row({ space: 12 }) {
         // 学期外: 周次 chip 换学期状态, 不显示误导性的周次 (对齐 Android semesterStatus 分支)
         if (this.weekStatus === SemesterStatus.BEFORE_START) {
-          this.Stat($r('app.string.semester_not_started'), colors(this.isDark).secondaryContainer, colors(this.isDark).onSecondaryContainer);
+          this.Stat({ label: $r('app.string.semester_not_started'), bg: colors(this.isDark).secondaryContainer, fg: colors(this.isDark).onSecondaryContainer });
         } else if (this.weekStatus === SemesterStatus.AFTER_END) {
-          this.Stat($r('app.string.semester_ended'), colors(this.isDark).secondaryContainer, colors(this.isDark).onSecondaryContainer);
+          this.Stat({ label: $r('app.string.semester_ended'), bg: colors(this.isDark).secondaryContainer, fg: colors(this.isDark).onSecondaryContainer });
         } else {
-          this.Stat(getContext(this).resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.displayWeek), colors(this.isDark).primaryContainer, colors(this.isDark).onPrimaryContainer);
+          this.Stat({ label: this.hostContext().resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.displayWeek), bg: colors(this.isDark).primaryContainer, fg: colors(this.isDark).onPrimaryContainer });
         }
-        this.Stat(
-          this.courses.length === 0 ? $r('app.string.no_course') : getContext(this).resourceManager.getStringSync($r('app.string.n_course_periods').id, this.courses.length),
-          colors(this.isDark).tertiaryContainer, colors(this.isDark).onTertiaryContainer);
+        this.Stat({
+          label: this.courses.length === 0 ? $r('app.string.no_course') : this.hostContext().resourceManager.getStringSync($r('app.string.n_course_periods').id, this.courses.length),
+          bg: colors(this.isDark).tertiaryContainer, fg: colors(this.isDark).onTertiaryContainer
+        });
       }
     }
     .width('100%')
@@ -410,7 +474,7 @@ export struct TodayPage {
       Text(this.nearestShown ? $r('app.string.schedule_nearest_busy_day') : $r('app.string.widget_today_label'))
         .fontSize(SleepyTypography.sectionHead.fontSize).lineHeight(SleepyTypography.sectionHead.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface)
         .layoutWeight(1);
-      Text(getContext(this).resourceManager.getStringSync($r('app.string.n_periods').id, this.courses.length))
+      Text(this.hostContext().resourceManager.getStringSync($r('app.string.n_periods').id, this.courses.length))
         .fontSize(SleepyTypography.smallMeta.fontSize).lineHeight(SleepyTypography.smallMeta.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
     }
     .width('100%');
@@ -428,40 +492,45 @@ export struct TodayPage {
     return row.courses.filter((course: CourseEntity): boolean => row.laneOf.get(course.id) === lane);
   }
 
+  /** 栏间竖线 — Android onSurface 乘 SleepyTheme.Alpha.hairline (0.3) */
   private hairlineColor(): string {
-    const onSurface: string = colors(this.isDark).onSurface;
-    return onSurface.length === 7 ? '#4D' + onSurface.substring(1) : onSurface;
+    return withAlpha(colors(this.isDark).onSurface, 0.3);
   }
 
   private detailNodeText(): string {
     return this.detailCourse ? this.detailCourse.nodeString() : '';
   }
 
+  /** 冲突行 — 栏间竖线随整行高度, 与周视图同一外框 */
   @Builder TodayConflictRow(row: WeekLaneRow) {
-    Row({ space: 6 }) {
-      ForEach(this.laneIndexes(row), (lane: number) => {
-        Column({ space: 6 }) {
-          ForEach(this.laneCoursesOf(row, lane), (course: CourseEntity) => {
-            this.TodayCourseCard(course);
-          }, (course: CourseEntity) => `${course.id}`);
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-        .padding({ left: lane > 0 ? 6 : 0 })
-        .border({ width: { left: lane > 0 ? 0.5 : 0 }, color: this.hairlineColor() });
-      }, (lane: number) => `${lane}`);
+    WeekLaneFrame({ laneCount: row.laneCount, gap: 6, lineColor: this.hairlineColor() }) {
+      Row({ space: 6 }) {
+        ForEach(this.laneIndexes(row), (lane: number) => {
+          if (lane > 0) {
+            Column().width(0.5).height(0);
+          }
+          Column({ space: 6 }) {
+            ForEach(this.laneCoursesOf(row, lane), (course: CourseEntity) => {
+              this.TodayCourseCard(course);
+            }, (course: CourseEntity) => courseKey(course));
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start);
+        }, (lane: number) => `${lane}`);
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Top);
     }
-    .width('100%')
-    .alignItems(VerticalAlign.Top);
   }
 
-  @Builder Stat(label: ResourceStr, bg: string, fg: string) {
-    Text(label)
+  @Builder Stat(spec: StatSpec) {
+    Text(spec.label)
       .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight)
-      .fontWeight(FontWeight.Medium).fontColor(fg)
+      .fontWeight(FontWeight.Medium).fontColor(spec.fg)
+      .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
       .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-    .borderRadius(SleepyShapes.medium)
-      .backgroundColor(bg);
+      .borderRadius(SleepyShapes.medium)
+      .backgroundColor(spec.bg);
   }
 
   /** 作息冲突横幅 — 对齐 Android PeriodConflictBanner (errorContainer 底; 只提示, 不自动改原始时间) */
@@ -470,7 +539,7 @@ export struct TodayPage {
       Image($r('app.media.ic_notifications'))
         .width(20).height(20)
         .fillColor(colors(this.isDark).onErrorContainer);
-      Text(getContext(this).resourceManager.getStringSync($r('app.string.period_conflict_detected_banner').id, this.periodConflictMessage))
+      Text(this.hostContext().resourceManager.getStringSync($r('app.string.period_conflict_detected_banner').id, this.periodConflictMessage))
         .fontSize(SleepyTypography.bodySmall.fontSize).lineHeight(SleepyTypography.bodySmall.lineHeight)
         .fontColor(colors(this.isDark).onErrorContainer)
         .layoutWeight(1);
@@ -569,7 +638,7 @@ export struct TodayPage {
         Text(course.courseName)
           .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
           .fontWeight(600).fontColor(this.courseFg(course))
-          .maxLines(2);
+          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis });
         if (course.teacher.length > 0 || course.room.length > 0) {
           Text(course.teacher.length > 0 && course.room.length > 0
             ? `${course.teacher} · ${course.room}`

@@ -363,6 +363,7 @@ export struct SchedulePage {
     this.displayMode = AppPrefs.getDisplayMode();
     this.showDate = AppPrefs.isShowDate();
     this.visibleDays = AppPrefs.getVisibleDays();
+    this.showViewSwitcher = AppPrefs.isShowViewSwitcher();
     if (this.selectedTableId !== 0) {
       this.transfers = getHolidayTransfers(this.hostContext(), this.selectedTableId);
       this.rehydrate(this.selectedTableId);
@@ -1787,7 +1788,8 @@ export struct SchedulePage {
   @Builder
   DatabaseErrorState() {
     Column({ space: 12 }) {
-      Text($r('app.string.pg_table_load_failed')).fontSize(18).fontWeight(FontWeight.Bold);
+      Text($r('app.string.pg_table_load_failed')).fontSize(18).fontWeight(FontWeight.Bold)
+        .fontColor(colors(this.isDark).onSurface);
       Text(this.error !== '' ? this.error : $r('app.string.pg_retry_or_log'))
         .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
         .textAlign(TextAlign.Center);
