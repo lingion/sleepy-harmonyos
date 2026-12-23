@@ -524,7 +524,7 @@ export struct TodayPage {
           }
           Column({ space: 6 }) {
             ForEach(this.laneCoursesOf(row, lane), (course: CourseEntity) => {
-              this.TodayCourseCard(course);
+              this.TodayStackedCourseCard(course);
             }, (course: CourseEntity) => courseKey(course));
           }
           .layoutWeight(1)
@@ -632,39 +632,68 @@ export struct TodayPage {
     return textColorOnHex(this.courseBg(course), this.isDark, colors(this.isDark).onSurface);
   }
 
-  /** 课程卡 — 对齐 Android TodayCourseCard: 76vp 时间槽 + 课名(最多两行) + 教师·教室 */
+  /** 节次与时间 */
+  @Builder TodayCourseTime(course: CourseEntity) {
+    Text(course.shortNodeString())
+      .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
+      .fontWeight(FontWeight.Bold).fontColor(this.courseFg(course))
+      .maxLines(1);
+    if (this.courseDisplayTime(course).length > 0) {
+      Text(this.courseDisplayTime(course))
+        .fontSize(SleepyTypography.labelSmall.fontSize).lineHeight(SleepyTypography.labelSmall.lineHeight)
+        .fontWeight(FontWeight.Medium).fontColor(this.courseFg(course)).opacity(0.8)
+        .maxLines(1);
+    }
+  }
+
+  /** 课名 (最多两行) 与教师·教室 */
+  @Builder TodayCourseInfo(course: CourseEntity) {
+    Text(course.courseName)
+      .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
+      .fontWeight(600).fontColor(this.courseFg(course))
+      .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis });
+    if (course.teacher.length > 0 || course.room.length > 0) {
+      Text(course.teacher.length > 0 && course.room.length > 0
+        ? `${course.teacher} · ${course.room}`
+        : course.teacher.length > 0 ? course.teacher : course.room)
+        .fontSize(SleepyTypography.bodySmall.fontSize).lineHeight(SleepyTypography.bodySmall.lineHeight)
+        .fontColor(this.courseFg(course)).opacity(0.8)
+        .margin({ top: 4 });
+    }
+  }
+
+  /** 单独一门课 — 对齐 Android TodayCourseCard: 76vp 时间槽在左, 课名在右 */
   @Builder TodayCourseCard(course: CourseEntity) {
     Row({ space: 12 }) {
       Column() {
-        Text(course.shortNodeString())
-          .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
-          .fontWeight(FontWeight.Bold).fontColor(this.courseFg(course));
-        if (this.courseDisplayTime(course).length > 0) {
-          Text(this.courseDisplayTime(course))
-            .fontSize(SleepyTypography.labelSmall.fontSize).lineHeight(SleepyTypography.labelSmall.lineHeight)
-            .fontWeight(FontWeight.Medium).fontColor(this.courseFg(course)).opacity(0.8)
-            .maxLines(1);
-        }
+        this.TodayCourseTime(course);
       }.width(76).alignItems(HorizontalAlign.Start);
 
       Column() {
-        Text(course.courseName)
-          .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
-          .fontWeight(600).fontColor(this.courseFg(course))
-          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis });
-        if (course.teacher.length > 0 || course.room.length > 0) {
-          Text(course.teacher.length > 0 && course.room.length > 0
-            ? `${course.teacher} · ${course.room}`
-            : course.teacher.length > 0 ? course.teacher : course.room)
-            .fontSize(SleepyTypography.bodySmall.fontSize).lineHeight(SleepyTypography.bodySmall.lineHeight)
-            .fontColor(this.courseFg(course)).opacity(0.8)
-            .margin({ top: 4 });
-        }
+        this.TodayCourseInfo(course);
       }.layoutWeight(1).alignItems(HorizontalAlign.Start);
     }
     .width('100%')
     .padding(12)
     .alignItems(VerticalAlign.Top)
+    .borderRadius(SleepyShapes.large)
+    .backgroundColor(this.courseBg(course))
+    .onClick(() => {
+      this.detailCourse = course;
+    });
+  }
+
+  /** 同时段并排的课 — 栏宽放不下左侧时间槽, 时间在上、课名在下, 课名占满整栏 */
+  @Builder TodayStackedCourseCard(course: CourseEntity) {
+    Column() {
+      this.TodayCourseTime(course);
+      Column() {
+        this.TodayCourseInfo(course);
+      }.width('100%').alignItems(HorizontalAlign.Start).margin({ top: 6 });
+    }
+    .width('100%')
+    .padding(10)
+    .alignItems(HorizontalAlign.Start)
     .borderRadius(SleepyShapes.large)
     .backgroundColor(this.courseBg(course))
     .onClick(() => {

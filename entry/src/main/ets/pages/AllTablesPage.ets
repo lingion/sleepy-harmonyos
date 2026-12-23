@@ -333,6 +333,7 @@ struct AllTablesPage {
       }
     }
     .width('100%')
+    .alignItems(HorizontalAlign.Start)
     .padding(14)
     .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.large)
     .backgroundColor(table.id === this.selectedTableId ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)

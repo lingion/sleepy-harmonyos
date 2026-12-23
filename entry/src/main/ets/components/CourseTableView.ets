@@ -62,7 +62,6 @@ import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
 const HEAD_H: number = 52;
 const SLOT_H: number = 52;
 const GAP_H: number = 4;
-const GAP_W: number = 5;
 const ROW_H: number = SLOT_H + GAP_H; // 56
 // issue#8 行高三档的上下限 (对齐 Android TimetableViewportPolicy)
 const ROW_MIN_DP: number = 36;
@@ -1278,7 +1277,6 @@ export struct CardsGridView {
         }, (day: number, idx: number) => `head-${day}-${idx}`);
       }
       .width('100%')
-      .backgroundColor(colors(this.isDark).surface)
       .padding({ left: 8 * this.effScale(), right: 8 * this.effScale(), top: 4 * this.effScale() });
 
       // ── 网格主体 (可滚动) ──
@@ -1521,37 +1519,41 @@ export struct CardsGridView {
 
   @Builder
   DayHeadCell(day: number) {
+    // 列宽与网格主体相同, 色块宽度取课程卡的 92%, 表头与下方课程上下对齐
     Column() {
-      Text(dayName(this.hostContext(), day))
-        .fontSize(14 * this.effScale())
-        .fontWeight(FontWeight.Bold)
-        .maxLines(1)
-        .fontColor(this.isGreyDay(day) ? greyedForeground(colors(this.isDark).onSurfaceVariant, true)
-          : (this.isTodayCol(day) ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface));
-      if (this.headDate(day) !== '') {
-        Text(this.headDate(day))
-          .fontSize(10 * this.effScale())
+      Column() {
+        Text(dayName(this.hostContext(), day))
+          .fontSize(14 * this.effScale())
+          .fontWeight(FontWeight.Bold)
           .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .fontColor(this.isGreyDay(day) ? greyedForeground(colors(this.isDark).onSurfaceVariant, true)
-            : (this.isTodayCol(day) ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant))
-          .margin({ top: 2 * this.effScale() });
-      } else {
-        Text(this.dayCourses(day).length === 0 ? $r('app.string.no_course') : courseCountLabel(this.hostContext(), this.dayCourses(day).length))
-          .fontSize(9 * this.effScale())
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .fontColor(this.isGreyDay(day) ? greyedForeground(colors(this.isDark).onSurfaceVariant, true)
-            : (this.isTodayCol(day) ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant))
-          .margin({ top: 2 * this.effScale() });
+            : (this.isTodayCol(day) ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface));
+        if (this.headDate(day) !== '') {
+          Text(this.headDate(day))
+            .fontSize(10 * this.effScale())
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .fontColor(this.isGreyDay(day) ? greyedForeground(colors(this.isDark).onSurfaceVariant, true)
+              : (this.isTodayCol(day) ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant))
+            .margin({ top: 2 * this.effScale() });
+        } else {
+          Text(this.dayCourses(day).length === 0 ? $r('app.string.no_course') : courseCountLabel(this.hostContext(), this.dayCourses(day).length))
+            .fontSize(9 * this.effScale())
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .fontColor(this.isGreyDay(day) ? greyedForeground(colors(this.isDark).onSurfaceVariant, true)
+              : (this.isTodayCol(day) ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant))
+            .margin({ top: 2 * this.effScale() });
+        }
       }
+      .width('92%')
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(10 * this.effScale() * Math.min(this.cornerRatioPref, 1))
+      .backgroundColor(this.isTodayCol(day) ? colors(this.isDark).primaryContainer : colors(this.isDark).surface);
     }
     .layoutWeight(1)
-    .height((this.headDate(day) !== '' ? 56 : HEAD_H) * this.effScale())
-    .justifyContent(FlexAlign.Center)
-    .borderRadius(10 * this.effScale() * Math.min(this.cornerRatioPref, 1))
-    .backgroundColor(this.isTodayCol(day) ? colors(this.isDark).primaryContainer : colors(this.isDark).surface)
-    .margin({ left: day > 1 ? GAP_W * this.effScale() : 0 });
+    .height((this.headDate(day) !== '' ? 56 : HEAD_H) * this.effScale());
   }
 
   // ── 时间栏单元格 (Android SingleTimeHeadCell:1643-1697) — y/h 由加权 rowYs() 表传入;
