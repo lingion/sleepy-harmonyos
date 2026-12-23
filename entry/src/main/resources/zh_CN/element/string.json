@@ -126,7 +126,7 @@
     },
     {
       "name": "about_update_available",
-      "value": "新版 %1$s 可用,点此查看"
+      "value": "新版 %1$s 可用，点此更新"
     },
     {
       "name": "about_update_check",
@@ -134,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "启动时自动检查 GitHub Releases, 发现新版本会在「关于」页顶部提示"
+      "value": "启动时自动检查应用市场，发现新版本会在「关于」页顶部提示"
     },
     {
       "name": "about_update_checking",
@@ -142,7 +142,7 @@
     },
     {
       "name": "about_update_detail",
-      "value": "GitHub 主站不可用时，自动回退镜像下载"
+      "value": "从华为应用市场获取新版本"
     },
     {
       "name": "about_update_dismiss",
@@ -151,6 +151,10 @@
     {
       "name": "about_update_latest",
       "value": "当前已是最新版本 v%1$s"
+    },
+    {
+      "name": "about_update_store_failed",
+      "value": "暂时连不上应用市场，请稍后重试，或在应用市场搜索 Sleepy"
     },
     {
       "name": "about_version_detail",
@@ -2761,10 +2765,6 @@
       "value": "Sleepy 是一款开源的智能课表应用，源代码基于 GNU General Public License v3.0 协议发布。任何人都可以自由使用、修改和分发本软件。欢迎通过 GitHub 参与贡献。"
     },
     {
-      "name": "pg_about_update_desc",
-      "value": "检查 GitHub Releases 是否有新版本，HarmonyOS 版经应用市场更新"
-    },
-    {
       "name": "pg_adaptive_sub",
       "value": "按可用高度自动缩放行高, 优先完整显示课表"
     },
@@ -4071,26 +4071,6 @@
     {
       "name": "pg_undo_mode_label",
       "value": "保留方式"
-    },
-    {
-      "name": "pg_update_api_error",
-      "value": "GitHub Releases API 返回 %1$d"
-    },
-    {
-      "name": "pg_update_api_not_text",
-      "value": "GitHub Releases API 返回的不是文本"
-    },
-    {
-      "name": "pg_update_mirror_error",
-      "value": "镜像 release 页面返回 %1$d"
-    },
-    {
-      "name": "pg_update_mirror_not_text",
-      "value": "镜像 release 页面返回的不是文本"
-    },
-    {
-      "name": "pg_update_no_version",
-      "value": "未解析到版本号"
     },
     {
       "name": "pg_upload_webdav_action",

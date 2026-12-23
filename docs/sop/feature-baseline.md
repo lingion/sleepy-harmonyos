@@ -12,6 +12,7 @@
 - **教务导入**: 只导入勾选的课程; 登录抓课桥在浏览器控制器绑定后注册。
 - **自动检查**: tools/harmony/forbidden-patterns.test.mjs 全仓拦截已造成故障的写法。
 - **验证范围**: 契约测试和预览器画面在本机完成; 桌面添加、点击、刷新小组件, 系统剪贴板, 通知和闹钟只能在真机确认, 步骤见 docs/appgallery-device-checklist.md。
+- **检查更新**: 启动检查与「获取更新」改走应用市场 updateManager (checkAppUpdate / showUpdateDialog), 不再查 Android 仓库 Releases; 自动检查开关、关于页横幅、按版本忽略、同意隐私政策后才查, 均不变。
 
 ## 1.1.0.2 AGC 升级审核不通过后重提 (versionName 1.1.0.2 / versionCode 10103, 2026-12-18)
 

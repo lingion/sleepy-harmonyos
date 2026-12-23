@@ -314,7 +314,6 @@ test('外链与复制失败有提示, 文案六种语言齐全', () => {
   const about = read('pages/AboutPage.ets');
   assert.match(about, /if \(!opened\) \{[\s\S]*?open_link_failed/);
   assert.match(about, /if \(!copied\) \{[\s\S]*?about_qq_copy_failed/);
-  assert.match(read('utils/UpdateNotifier.ets'), /startAbility\(want\)\.catch/);
   for (const l of ['base', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP']) {
     const s = new Map(JSON.parse(fs.readFileSync(path.join(ROOT, `entry/src/main/resources/${l}/element/string.json`), 'utf8')).string.map((x) => [x.name, x.value]));
     for (const k of ['open_link_failed', 'about_qq_copy_failed', 'reminder_schedule_failed', 'reminder_permission_denied']) assert.ok(s.get(k), `${l} ${k}`);

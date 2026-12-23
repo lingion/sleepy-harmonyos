@@ -31,6 +31,7 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 - Creating a web-preview link still shows a copy-failed message on a device. Other share and export formats can be used instead.
 - Home-screen widgets can keep asking you to create a timetable when one already exists, and tapping a widget may not open the app.
 - The Week view leaves large blank areas and breaks lines in the wrong places, and the controls in the Schedule top bar can overlap.
+- Update checks read the Android project's releases, so an update notice in the app can point to a package that does not install on HarmonyOS. Use AppGallery to update.
 - The fixes and the privacy prompt in this release were checked with contract tests and a signed release build. They have not been run on a physical HarmonyOS device on this machine; the AppGallery review run is the first device execution.
 - Widget appearance has not been verified on a physical-device matrix covering different wallpapers, launchers, and screen sizes. Actual rendering can vary by launcher.
 - Opening a web-preview link requires a browser and an internet connection.
@@ -78,6 +79,7 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 - 在设备上生成网页预览链接仍会提示复制失败，可以先用其他分享和导出方式。
 - 已有课表时，桌面小组件可能一直提示先创建课表，点击小组件也可能打不开应用。
 - 周视图有大片空白和不该出现的换行，课表页顶栏的控件会挤在一起。
+- 检查更新读取的是 Android 版的发布信息，应用内的更新提示可能指向鸿蒙装不上的安装包。更新请到华为应用市场。
 - 本版本的修复和隐私政策提示通过了契约测试和签名的 release 构建，本机没有真机可跑，首次设备端运行即华为应用市场的审核测试。
 - 小组件外观尚未完成覆盖不同壁纸、启动器和屏幕尺寸的真机矩阵验收，实际显示效果可能因启动器而异。
 - 打开网页预览链接需要浏览器和网络连接。

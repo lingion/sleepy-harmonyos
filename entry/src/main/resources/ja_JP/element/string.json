@@ -126,7 +126,7 @@
     },
     {
       "name": "about_update_available",
-      "value": "新バージョン %1$s があります — タップで表示"
+      "value": "新バージョン %1$s があります — タップで更新"
     },
     {
       "name": "about_update_check",
@@ -134,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "起動時に GitHub Releases を確認し、新バージョンがあれば「について」ページ上部にバナーを表示します"
+      "value": "起動時に AppGallery を確認し、新バージョンがあれば「について」ページ上部にバナーを表示します"
     },
     {
       "name": "about_update_checking",
@@ -142,7 +142,7 @@
     },
     {
       "name": "about_update_detail",
-      "value": "GitHub が利用できない場合は、自動でミラーにフォールバックします"
+      "value": "HUAWEI AppGallery から新バージョンを入手します"
     },
     {
       "name": "about_update_dismiss",
@@ -151,6 +151,10 @@
     {
       "name": "about_update_latest",
       "value": "最新バージョン v%1$s です"
+    },
+    {
+      "name": "about_update_store_failed",
+      "value": "AppGallery に接続できません。後でもう一度試すか、AppGallery で Sleepy を検索してください"
     },
     {
       "name": "about_version_detail",
@@ -2761,10 +2765,6 @@
       "value": "Sleepy はオープンソースのスマート時間割アプリで、GNU General Public License v3.0 のもとで公開されています。誰でも自由に利用・改変・再配布できます。GitHub での貢献を歓迎します。"
     },
     {
-      "name": "pg_about_update_desc",
-      "value": "GitHub Releases で新バージョンを確認します。HarmonyOS 版はアプリマーケット経由で更新されます"
-    },
-    {
       "name": "pg_adaptive_sub",
       "value": "利用可能な高さに合わせて行の高さを自動調整し、時間割全体を優先して表示します"
     },
@@ -4071,26 +4071,6 @@
     {
       "name": "pg_undo_mode_label",
       "value": "保持方式"
-    },
-    {
-      "name": "pg_update_api_error",
-      "value": "GitHub Releases API が %1$d を返しました"
-    },
-    {
-      "name": "pg_update_api_not_text",
-      "value": "GitHub Releases API の応答はテキストではありません"
-    },
-    {
-      "name": "pg_update_mirror_error",
-      "value": "ミラー release ページが %1$d を返しました"
-    },
-    {
-      "name": "pg_update_mirror_not_text",
-      "value": "ミラー release ページの応答はテキストではありません"
-    },
-    {
-      "name": "pg_update_no_version",
-      "value": "バージョンを解析できませんでした"
     },
     {
       "name": "pg_upload_webdav_action",

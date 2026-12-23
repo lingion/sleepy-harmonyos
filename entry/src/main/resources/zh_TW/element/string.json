@@ -126,7 +126,7 @@
     },
     {
       "name": "about_update_available",
-      "value": "新版 %1$s 可用,點此查看"
+      "value": "新版 %1$s 可用，點此更新"
     },
     {
       "name": "about_update_check",
@@ -134,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "啟動時自動檢查 GitHub Releases, 發現新版本會在「關於」頁頂部提示"
+      "value": "啟動時自動檢查應用市場，發現新版本會在「關於」頁頂部提示"
     },
     {
       "name": "about_update_checking",
@@ -142,7 +142,7 @@
     },
     {
       "name": "about_update_detail",
-      "value": "GitHub 主站不可用時，自動回退鏡像下載"
+      "value": "從華為應用市場取得新版本"
     },
     {
       "name": "about_update_dismiss",
@@ -151,6 +151,10 @@
     {
       "name": "about_update_latest",
       "value": "目前已是最新版本 v%1$s"
+    },
+    {
+      "name": "about_update_store_failed",
+      "value": "暫時連不上應用市場，請稍後重試，或在應用市場搜尋 Sleepy"
     },
     {
       "name": "about_version_detail",
@@ -2761,10 +2765,6 @@
       "value": "Sleepy 是一款開源的智慧課表應用，原始碼以 GNU General Public License v3.0 授權發布。任何人皆可自由使用、修改與散布本軯件。歡迎透過 GitHub 參與貢獻。"
     },
     {
-      "name": "pg_about_update_desc",
-      "value": "檢查 GitHub Releases 是否有新版本，HarmonyOS 版經應用市場更新"
-    },
-    {
       "name": "pg_adaptive_sub",
       "value": "按可用高度自動縮放行高，優先完整顯示課表"
     },
@@ -4071,26 +4071,6 @@
     {
       "name": "pg_undo_mode_label",
       "value": "保留方式"
-    },
-    {
-      "name": "pg_update_api_error",
-      "value": "GitHub Releases API 返回 %1$d"
-    },
-    {
-      "name": "pg_update_api_not_text",
-      "value": "GitHub Releases API 返回的不是文字"
-    },
-    {
-      "name": "pg_update_mirror_error",
-      "value": "鏡像 release 頁面返回 %1$d"
-    },
-    {
-      "name": "pg_update_mirror_not_text",
-      "value": "鏡像 release 頁面返回的不是文字"
-    },
-    {
-      "name": "pg_update_no_version",
-      "value": "未解析到版本號"
     },
     {
       "name": "pg_upload_webdav_action",

@@ -126,7 +126,7 @@
     },
     {
       "name": "about_update_available",
-      "value": "Version %1$s is available — tap to view"
+      "value": "Version %1$s is available — tap to update"
     },
     {
       "name": "about_update_check",
@@ -134,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "Checks GitHub Releases on app start; a banner appears on the About page when a new version is found"
+      "value": "Checks AppGallery on app start; a banner appears on the About page when a new version is found"
     },
     {
       "name": "about_update_checking",
@@ -142,7 +142,7 @@
     },
     {
       "name": "about_update_detail",
-      "value": "If GitHub is unavailable, the app will fall back to the mirror automatically"
+      "value": "Get new versions from HUAWEI AppGallery"
     },
     {
       "name": "about_update_dismiss",
@@ -151,6 +151,10 @@
     {
       "name": "about_update_latest",
       "value": "You're on the latest version v%1$s"
+    },
+    {
+      "name": "about_update_store_failed",
+      "value": "Can't reach AppGallery right now. Try again later, or search for Sleepy in AppGallery"
     },
     {
       "name": "about_version_detail",
@@ -2761,10 +2765,6 @@
       "value": "Sleepy is an open-source smart timetable app, released under the GNU General Public License v3.0. Anyone may freely use, modify and redistribute this software. Contributions via GitHub are welcome."
     },
     {
-      "name": "pg_about_update_desc",
-      "value": "Check GitHub Releases for new versions. The HarmonyOS build updates via the app store"
-    },
-    {
       "name": "pg_adaptive_sub",
       "value": "Scale row height to the available height, preferring to fit the whole timetable"
     },
@@ -4071,26 +4071,6 @@
     {
       "name": "pg_undo_mode_label",
       "value": "Keep mode"
-    },
-    {
-      "name": "pg_update_api_error",
-      "value": "GitHub Releases API returned %1$d"
-    },
-    {
-      "name": "pg_update_api_not_text",
-      "value": "The GitHub Releases API response is not text"
-    },
-    {
-      "name": "pg_update_mirror_error",
-      "value": "Mirror release page returned %1$d"
-    },
-    {
-      "name": "pg_update_mirror_not_text",
-      "value": "The mirror release page response is not text"
-    },
-    {
-      "name": "pg_update_no_version",
-      "value": "No version parsed"
     },
     {
       "name": "pg_upload_webdav_action",
