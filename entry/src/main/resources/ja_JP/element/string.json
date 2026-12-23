@@ -2481,6 +2481,18 @@
       "value": "今回の授業を削除"
     },
     {
+      "name": "occurrence_change_confirm_message",
+      "value": "%1$s\n%2$s → %3$s"
+    },
+    {
+      "name": "occurrence_move_confirm_title",
+      "value": "この授業を移動しますか?"
+    },
+    {
+      "name": "occurrence_span_confirm_title",
+      "value": "この授業の終了時限を調整しますか?"
+    },
+    {
       "name": "occurrence_delete_title",
       "value": "今回の授業を削除しますか？"
     },

@@ -2481,6 +2481,18 @@
       "value": "Delete this class"
     },
     {
+      "name": "occurrence_change_confirm_message",
+      "value": "%1$s\n%2$s → %3$s"
+    },
+    {
+      "name": "occurrence_move_confirm_title",
+      "value": "Move this class?"
+    },
+    {
+      "name": "occurrence_span_confirm_title",
+      "value": "Change this class's length?"
+    },
+    {
       "name": "occurrence_delete_title",
       "value": "Delete this occurrence?"
     },

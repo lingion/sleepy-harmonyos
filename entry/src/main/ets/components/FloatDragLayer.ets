@@ -40,8 +40,9 @@ import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } f
 
 /** 松手落点提交回调 — onDone(saved) 决定收层或弹回 (Android FloatOccurrenceHandler 口径) */
 type MoveDone = (saved: boolean) => void;
+/** week 为松手周, sourceWeek 为起拖周 */
 type MoveCallback = (course: CourseEntity, day: number, node: number, step: number,
-  onDone: MoveDone) => void;
+  week: number, sourceWeek: number, onDone: MoveDone) => void;
 type QuickAddCallback = (day: number, node: number) => void;
 type OccurrenceActionCallback = (course: CourseEntity, week: number) => void;
 
@@ -512,6 +513,7 @@ export struct ScheduleGridGestureLayer {
       this.floatY = rect.y;
       this.snapCell = null;
       this.dragging = false;
+      this.originWeek = this.week;
       this.lifted = this.pressedCourse;
       this.clearPopupRects();
     } else if (this.pressedIsCell && this.onQuickAddAt) {
@@ -520,6 +522,9 @@ export struct ScheduleGridGestureLayer {
       }
     }
   }
+
+  /** 浮起那一刻的周; 拖到边缘翻页后, 被拖的那一次课仍属于这一周 */
+  private originWeek: number = 1;
 
   // ── 拖拽 ──
   private onPanStart(e: GestureEvent): void {
@@ -602,7 +607,7 @@ export struct ScheduleGridGestureLayer {
     }
     const dayNumber: number = this.visibleDays[cell.dayIndex];
     // 原位松手: 不写库不弹回, 直接收层 (Android geometryChanged 判定口径)
-    if (dayNumber === lifted.day && cell.node === lifted.startNode && lifted.step === steps) {
+    if (this.week === this.originWeek && dayNumber === lifted.day && cell.node === lifted.startNode && lifted.step === steps) {
       this.clearFloat();
       return;
     }
@@ -612,7 +617,7 @@ export struct ScheduleGridGestureLayer {
       return;
     }
     this.pendingCommit = true;
-    cb(lifted, dayNumber, cell.node, steps, (saved: boolean): void => {
+    cb(lifted, dayNumber, cell.node, steps, this.week, this.originWeek, (saved: boolean): void => {
       this.pendingCommit = false;
       if (saved) {
         this.clearFloat();
@@ -825,6 +830,7 @@ export struct ScheduleGridGestureLayer {
     this.floatY = rect.y;
     this.snapCell = null;
     this.dragging = false;
+    this.originWeek = this.week;
     this.lifted = course;
     this.clearPopupRects();
   }
@@ -840,7 +846,8 @@ export struct ScheduleGridGestureLayer {
         // Theme.kt:400 dragDim=0.38 (M3 disabled-content 档); CourseTableView.kt:1759
         // 原占位卡保留课程配色仅 graphicsLayer alpha=0.38。鸿蒙用 surface 蒙层等效:
         // 蒙层 alpha = 1 - 0.38 = 0.62。旧 0.55 无 Android 出处。
-        if (this.dragging) {
+        // 翻到别的周后原格不在当前页, 不再压暗
+        if (this.dragging && this.week === this.originWeek) {
           Column()
             .width(this.floatW)
             .height(this.floatH)
@@ -913,7 +920,7 @@ export struct ScheduleGridGestureLayer {
                 const course: CourseEntity | null = this.lifted;
                 if (course !== null && this.onOccurrenceEdit !== undefined) {
                   this.clearFloat();
-                  this.onOccurrenceEdit(course, this.week);
+                  this.onOccurrenceEdit(course, this.originWeek);
                 }
               });
             Column().width(1).height(20).backgroundColor(colors(this.isDark).outlineVariant);
@@ -926,7 +933,7 @@ export struct ScheduleGridGestureLayer {
                 const course: CourseEntity | null = this.lifted;
                 if (course !== null && this.onOccurrenceDelete !== undefined) {
                   this.clearFloat();
-                  this.onOccurrenceDelete(course, this.week);
+                  this.onOccurrenceDelete(course, this.originWeek);
                 }
               });
           }
@@ -970,7 +977,7 @@ export struct ScheduleGridGestureLayer {
               const course: CourseEntity | null = this.lifted;
               if (course !== null && this.onOccurrenceEdit !== undefined) {
                 this.clearFloat();
-                this.onOccurrenceEdit(course, this.week);
+                this.onOccurrenceEdit(course, this.originWeek);
               }
             });
           Text($r('app.string.occurrence_delete'))
@@ -993,7 +1000,7 @@ export struct ScheduleGridGestureLayer {
               const course: CourseEntity | null = this.lifted;
               if (course !== null && this.onOccurrenceDelete !== undefined) {
                 this.clearFloat();
-                this.onOccurrenceDelete(course, this.week);
+                this.onOccurrenceDelete(course, this.originWeek);
               }
             });
         }

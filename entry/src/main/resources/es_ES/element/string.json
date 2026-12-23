@@ -2481,6 +2481,18 @@
       "value": "Eliminar esta sesión"
     },
     {
+      "name": "occurrence_change_confirm_message",
+      "value": "%1$s\n%2$s → %3$s"
+    },
+    {
+      "name": "occurrence_move_confirm_title",
+      "value": "¿Mover esta clase?"
+    },
+    {
+      "name": "occurrence_span_confirm_title",
+      "value": "¿Cambiar la duración de esta clase?"
+    },
+    {
       "name": "occurrence_delete_title",
       "value": "¿Eliminar esta sesión?"
     },

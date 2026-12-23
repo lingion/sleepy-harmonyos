@@ -171,8 +171,8 @@ test('FloatDragLayer 接线: 末列竖排两枚独立胶囊+横排保持, 命中
   assert.ok(stacked.length > 0);
   assert.match(stacked, /app\.string\.occurrence_adjust/);
   assert.match(stacked, /app\.string\.occurrence_delete/);
-  assert.equal((stacked.match(/this\.onOccurrenceEdit\(course, this\.week\)/g) ?? []).length, 1);
-  assert.equal((stacked.match(/this\.onOccurrenceDelete\(course, this\.week\)/g) ?? []).length, 1);
+  assert.equal((stacked.match(/this\.onOccurrenceEdit\(course, this\.originWeek\)/g) ?? []).length, 1);
+  assert.equal((stacked.match(/this\.onOccurrenceDelete\(course, this\.originWeek\)/g) ?? []).length, 1);
   // 命中槽: 布局回调直写 (onAreaChange), 横排写 row 槽前清竖排两槽 (kt:594-599)
   assert.match(floatLayer, /private registerRowRect[\s\S]*?this\.popupEditRect = null;\s*this\.popupDeleteRect = null;/);
   assert.match(floatLayer, /private registerCapsuleRect[\s\S]*?this\.popupRowRect = null;/);

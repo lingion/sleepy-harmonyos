@@ -27,6 +27,7 @@ function makeLoader(stubs = {}) {
     }).outputText;
     const req = (s) => {
       if (Object.prototype.hasOwnProperty.call(stubs, s)) return stubs[s];
+      if (stubs.anySystem !== undefined && s.startsWith('@')) return stubs.anySystem;
       assert.ok(s.startsWith('.'), `缺少系统模块替身: ${s} (${file})`);
       return load(path.resolve(path.dirname(file), s));
     };
@@ -301,4 +302,81 @@ test('底栏选中态随外部切换, 徽标变化能重绘, 首帧选中项就�
   assert.doesNotMatch(main, /this\.navItems\[i\]\.label = /);
   assert.doesNotMatch(main, /railPlain\(slot: number, showDot/);
   assert.match(member(main, 'onPageShow('), /STORAGE_KEY_HOME_SHOWN/);
+});
+
+// ───────────────────────── 拖拽换位只改这一次 ─────────────────────────
+
+const kitStub = new Proxy({}, { get: () => ({}) });
+let moveCache = null;
+function moveModules() {
+  if (moveCache !== null) return moveCache;
+  const load = makeLoader({ anySystem: kitStub });
+  moveCache = {
+    move: load('utils/FloatOccurrenceMove.ets'),
+    data: load('model/ScheduleData.ets'),
+    occ: load('model/CourseOccurrence.ets'),
+  };
+  return moveCache;
+}
+function moveFixture(data, extra = {}) {
+  const course = new data.CourseEntity();
+  Object.assign(course, { id: 7, groupId: 'g', tableId: 1, courseName: '高等数学', day: 2, startNode: 1, step: 2,
+    startWeek: 1, endWeek: 16, type: 0, fixedDate: null }, extra);
+  const table = new data.TimeTableEntity({ id: 1, name: '表', startDate: '2026-03-02', maxWeek: 16, nodesPerDay: 6,
+    timeJson: JSON.stringify([1, 2, 3, 4, 5, 6].map((n) => (
+      { node: n, start: `${String(7 + n).padStart(2, '0')}:00`, end: `${String(7 + n).padStart(2, '0')}:45` }))) });
+  return { course, table };
+}
+
+test('拖拽换位只拆出起拖那一周, 其余周的原行不动', () => {
+  const { move, data, occ } = moveModules();
+  const { course, table } = moveFixture(data);
+  const plan = move.planFloatMove([course], course, table, [], 5, 5, 4, 3, 2);
+  assert.ok(plan !== null);
+  assert.equal(plan.changed, true);
+  assert.equal(plan.crossWeek, false);
+  assert.equal(plan.spanOnly, false);
+  assert.equal(plan.occurrence.sourceDate, '2026-03-31');
+  assert.equal(plan.targetDate, '2026-04-02');
+  assert.equal(plan.edited.startNode, 3);
+  const rest = occ.CourseOccurrences.without(plan.original, plan.occurrence.sourceDate, table.startDate);
+  assert.deepEqual(rest.map((r) => [r.startWeek, r.endWeek, r.day, r.startNode]), [[1, 4, 2, 1], [6, 16, 2, 1]]);
+});
+
+test('翻页后松手: 从起拖周取这一次, 落到松手周; 同格跨周也算移动', () => {
+  const { move, data } = moveModules();
+  const { course, table } = moveFixture(data);
+  const plan = move.planFloatMove([course], course, table, [], 6, 5, 2, 1, 2);
+  assert.equal(plan.crossWeek, true);
+  assert.equal(plan.changed, true);
+  assert.equal(plan.occurrence.sourceDate, '2026-03-31');
+  assert.equal(plan.targetDate, '2026-04-07');
+});
+
+test('原位松手不算移动; 目标节次不在作息内或课已不在库中时拒绝', () => {
+  const { move, data } = moveModules();
+  const { course, table } = moveFixture(data);
+  assert.equal(move.planFloatMove([course], course, table, [], 5, 5, 2, 1, 2).changed, false);
+  assert.equal(move.planFloatMove([course], course, table, [], 5, 5, 2, 6, 2), null);
+  assert.equal(move.planFloatMove([], course, table, [], 5, 5, 3, 1, 2), null);
+});
+
+test('自定义时间的课换格后取目标首节开始与末节结束', () => {
+  const { move, data } = moveModules();
+  const { course, table } = moveFixture(data, { ownTime: true, startTime: '08:00', endTime: '09:45' });
+  const plan = move.planFloatMove([course], course, table, [], 5, 5, 3, 3, 2);
+  assert.equal(plan.edited.startTime, '10:00');
+  assert.equal(plan.edited.endTime, '11:45');
+  assert.equal(plan.edited.ownTime, true);
+});
+
+test('拖拽落库走单次课保存事务, 期望值用库中原表, 不再整行覆盖', () => {
+  const body = member(schedule, 'private async commitDragMove(');
+  assert.doesNotMatch(body, /updateCourse\(/);
+  assert.match(body, /planFloatMove\(/);
+  assert.match(body, /CourseOccurrences\.conflictDetails\(/);
+  assert.match(body, /repo\.saveOccurrence\(plan\.occurrence, replacement, snapshot, raw, transfers, period\)/);
+  const layer = read('components/FloatDragLayer.ets');
+  assert.match(member(layer, 'private finishDrag('), /this\.week === this\.originWeek/);
+  assert.match(member(layer, 'private finishDrag('), /this\.originWeek/);
 });

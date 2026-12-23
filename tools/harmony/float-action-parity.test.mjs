@@ -12,8 +12,8 @@ test('lifted course exposes edit and delete actions while idle', () => {
   assert.match(floatLayer, /if \(!this\.dragging && !this\.pendingCommit\)\s*\{\s*Row\(\)\s*\{/);
   assert.match(floatLayer, /app\.string\.occurrence_adjust/);
   assert.match(floatLayer, /app\.string\.occurrence_delete/);
-  assert.match(floatLayer, /this\.onOccurrenceEdit\(course, this\.week\)/);
-  assert.match(floatLayer, /this\.onOccurrenceDelete\(course, this\.week\)/);
+  assert.match(floatLayer, /this\.onOccurrenceEdit\(course, this\.originWeek\)/);
+  assert.match(floatLayer, /this\.onOccurrenceDelete\(course, this\.originWeek\)/);
   assert.match(floatLayer, /private actionPopupX\(\): number[\s\S]*?Math\.max\(0, this\.gridW - popupWidth\)/);
 });
 

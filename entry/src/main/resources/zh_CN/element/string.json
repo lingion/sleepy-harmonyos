@@ -2481,6 +2481,18 @@
       "value": "删除本次"
     },
     {
+      "name": "occurrence_change_confirm_message",
+      "value": "%1$s\n%2$s → %3$s"
+    },
+    {
+      "name": "occurrence_move_confirm_title",
+      "value": "是否挪动这次课程?"
+    },
+    {
+      "name": "occurrence_span_confirm_title",
+      "value": "是否调整持续节次?"
+    },
+    {
       "name": "occurrence_delete_title",
       "value": "删除本次课程"
     },

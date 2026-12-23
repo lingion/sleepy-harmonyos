@@ -25,11 +25,14 @@ import { ScheduleGridGestureLayer } from '../components/FloatDragLayer';
 import { floatPageEasing } from '../components/EdgePeek';
 import { SegmentedSwitcher } from '../components/NavigationComponents';
 import { STORAGE_KEY_UNDO_CAN_UNDO, STORAGE_KEY_UNDO_CAN_REDO } from '../model/UndoManager';
+import { common } from '@kit.AbilityKit';
 import { router, promptAction, LengthMetrics } from '@kit.ArkUI';
 import { getGridRowScale, setGridRowScale, STORAGE_KEY_GRID_ROW_SCALE } from '../utils/ScheduleDisplayPrefs';
 import { sleepyPopupTransition, sleepyThumbSpring } from '../components/SleepyMotion';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
 import { NavDockSpec } from '../components/PillNavigationBar';
+import { FloatMovePlan, planFloatMove } from '../utils/FloatOccurrenceMove';
+import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { ScheduleToolbarPlan, resolveScheduleToolbarPlan } from '../utils/ScheduleToolbarPlan';
 
 // ─── ViewMode enum (对应 Kotlin ViewMode) ────────────────
@@ -487,9 +490,9 @@ export struct SchedulePage {
   @State showOccurrenceEditor: boolean = false;
   @State occurrenceEditorStartInEdit: boolean = false;
   @State occurrenceEditorStartDeleteConfirm: boolean = false;
-  /** 冲突簇真卡长按浮起通道 — 手势层注册 (kt:1212 floatAware liftCourse); null = 周视图无浮起 */
   /** 各周网格的真实几何读取口, 拖拽层按当前周取用 */
   private gridMetricReaders: Map<number, () => FloatGridMetrics> = new Map<number, () => FloatGridMetrics>();
+  /** 冲突簇真卡长按浮起通道 — 手势层注册 (kt:1212 floatAware liftCourse); null = 周视图无浮起 */
   private clusterLift: ((course: CourseEntity) => void) | null = null;
 
   /** 「改这一次」入口 — 从点课弹层进入, resolve 库中原行 */
@@ -768,103 +771,111 @@ export struct SchedulePage {
     return Array.from(this.visibleDays);
   }
 
-  /** 拖拽落点落库 — 镜像 Android FloatOccurrenceHandler.move 口径 */
+  /** 拖拽落点落库 — 对齐 Android FloatOccurrenceHandler.move: 只拆出被拖的这一次, 其余周不动 */
   private async commitDragMove(course: CourseEntity, day: number, node: number, step: number,
-    onDone: (saved: boolean) => void): Promise<void> {
-    // kt ScheduleScreen.kt:200 — runFloatOccurrence 用 effectiveCurrentTable (水合表)
+    week: number, sourceWeek: number, onDone: (saved: boolean) => void): Promise<void> {
+    // 节次与时间按水合表判断, 事务校验用库中原表
     const table: TimeTableEntity | undefined = this.displayTable();
+    const raw: TimeTableEntity | undefined = this.currentTable();
     const repo: ScheduleRepository | null = this.repo;
-    if (table === undefined || repo === null) {
+    if (table === undefined || raw === undefined || repo === null) {
       onDone(false);
       return;
     }
-    // 调课映射读取 + resolve 守卫 — 对齐 Android FloatOccurrenceHandler.move (:56, :59-61):
-    // 拖拽格当天被调休移走 → 无本次可移动, 不写库直接失败收层。
-    const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), table.id);
-    let original: CourseEntity | null = null;
-    for (const c of this.courses) {
-      if (c.id === course.id) {
-        original = c;
-        break;
+    let saved: boolean = false;
+    try {
+      const context: common.Context = this.hostContext();
+      const transfers: HolidayTransferEntry[] = getHolidayTransfers(context, raw.id);
+      const snapshot: CourseEntity[] = await repo.getCourses(raw.id);
+      const period: PeriodTableEntity | null = await repo.effectivePeriodTable(raw.id);
+      const plan: FloatMovePlan | null =
+        planFloatMove(snapshot, course, table, transfers, week, sourceWeek, day, node, step);
+      if (plan === null || !plan.changed) {
+        // 原位松手直接收层, 不弹窗也不写库
+        onDone(plan !== null);
+        return;
       }
-    }
-    const displayDate: string = DateUtils.fullDate(
-      DateUtils.dateOfWeek(table.startDate, this.selectedWeek, course.day));
-    const occurrence: CourseOccurrence | null =
-      CourseOccurrences.resolve(original ?? course, displayDate, transfers);
-    if (occurrence === null) {
-      onDone(false);
-      return;
-    }
-    // 原位松手: 不写库直接收层 (层内已判, 双保险)
-    if (course.day === day && course.startNode === node && course.step === step) {
-      onDone(true);
-      return;
-    }
-    // 目标节次与连上范围必须在作息里 (越末节投影层已拦, 这里兜底)
-    let startT: string = '';
-    let endT: string = '';
-    let targetFound: boolean = false;
-    const rows: TimeSlotRow[] = TimeTableUtils.parseTimeSlotRows(table.timeJson);
-    for (let i = 0; i < rows.length; i++) {
-      const r: TimeSlotRow = rows[i];
-      if (r.node === node) {
-        targetFound = true;
-        startT = r.start;
-        endT = r.end;
-      }
-    }
-    if (!targetFound) {
-      onDone(false);
-      return;
-    }
-    for (let n = node; n < node + step; n++) {
-      let ok = false;
-      for (let i = 0; i < rows.length; i++) {
-        if (rows[i].node === n) {
-          ok = true;
-          break;
-        }
-      }
-      if (!ok) {
+      if (!await this.confirmFloatMove(context, plan, course.day, sourceWeek, day, node, step, week)) {
         onDone(false);
         return;
       }
-    }
-    // Android move 口径: custom = ownTime || isIrregularTime; custom 课落到目标槽起止时间
-    const custom: boolean = course.ownTime || course.isIrregularTime;
-    const edited: CourseEntity = new CourseEntity();
-    edited.id = course.id;
-    edited.groupId = course.groupId;
-    edited.tableId = course.tableId;
-    edited.courseName = course.courseName;
-    edited.teacher = course.teacher;
-    edited.room = course.room;
-    edited.note = course.note;
-    edited.alias = course.alias;
-    edited.day = day;
-    edited.startNode = node;
-    edited.step = step;
-    edited.startWeek = course.startWeek;
-    edited.endWeek = course.endWeek;
-    edited.type = course.type;
-    edited.color = course.color;
-    edited.colorMode = course.colorMode;
-    edited.ownTime = custom;
-    edited.isIrregularNode = course.isIrregularNode;
-    edited.isIrregularTime = custom;
-    edited.startTime = custom ? startT : '';
-    edited.endTime = custom ? endT : '';
-    edited.credit = course.credit;
-    edited.level = course.level;
-    edited.fixedDate = course.fixedDate;
-    try {
-      await repo.updateCourse(edited);
-      onDone(true);
+      let replacement: CourseEntity;
+      if (plan.targetDate === plan.occurrence.displayDate) {
+        replacement = CourseOccurrences.atDate(plan.edited, plan.occurrence.sourceDate, table,
+          plan.original.fixedDate !== null);
+      } else {
+        const chosen: CourseEntity[] | null = await OccurrenceSaveDialogs.destinations(context,
+          [CourseOccurrences.atDate(plan.edited, plan.targetDate, table, false)], table, transfers);
+        if (chosen === null || chosen.length !== 1) {
+          onDone(false);
+          return;
+        }
+        replacement = chosen[0];
+      }
+      const others: CourseEntity[] = snapshot
+        .filter((c: CourseEntity): boolean => c.id !== plan.original.id)
+        .concat(CourseOccurrences.without(plan.original, plan.occurrence.sourceDate, table.startDate));
+      const conflicts: string[] = CourseOccurrences.conflictDetails([replacement], others, table, transfers);
+      if (conflicts.length > 0) {
+        const pick: number | null = await OccurrenceSaveDialogs.ask(context,
+          this.str($r('app.string.conflict_detail_title')), conflicts.join('\n'),
+          [this.str($r('app.string.conflict_detail_go_back')), this.str($r('app.string.conflict_detail_save_anyway'))]);
+        if (pick !== 1) {
+          onDone(false);
+          return;
+        }
+      }
+      saved = await repo.saveOccurrence(plan.occurrence, replacement, snapshot, raw, transfers, period);
+      if (!saved) {
+        this.toast(this.str($r('app.string.occurrence_stale')));
+      }
     } catch (e) {
       console.error('[SchedulePage] commitDragMove failed', e);
-      onDone(false);
+      this.toast(this.str($r('app.string.occurrence_save_failed')));
     }
+    onDone(saved);
+  }
+
+  /** 挪动前确认: 课名, 原位置, 新位置; 同格只改节次用另一条标题 */
+  private async confirmFloatMove(context: common.Context, plan: FloatMovePlan, fromDay: number, fromWeek: number,
+    toDay: number, toNode: number, toStep: number, toWeek: number): Promise<boolean> {
+    let from: string = this.floatSpanLabel(fromDay, plan.displayed.startNode, plan.displayed.step);
+    let to: string = this.floatSpanLabel(toDay, toNode, toStep);
+    if (plan.crossWeek) {
+      from = `${this.weekLabelText(fromWeek)} · ${from}`;
+      to = `${this.weekLabelText(toWeek)} · ${to}`;
+    }
+    const title: string = plan.spanOnly ? this.str($r('app.string.occurrence_span_confirm_title'))
+      : this.str($r('app.string.occurrence_move_confirm_title'));
+    const pick: number | null = await OccurrenceSaveDialogs.ask(context, title,
+      context.resourceManager.getStringSync($r('app.string.occurrence_change_confirm_message').id,
+        plan.original.courseName, from, to),
+      [this.str($r('app.string.cancel')), this.str($r('app.string.ok'))]);
+    return pick === 1;
+  }
+
+  /** 位置文案, 例如「周二 第3-4节」 */
+  private floatSpanLabel(day: number, node: number, step: number): string {
+    const names: string[] = this.hostContext().resourceManager.getStringArrayByNameSync('day_names');
+    const span: string = this.hostContext().resourceManager.getStringSync(
+      $r('app.string.course_node_format').id, `${node}-${node + step - 1}`);
+    return `${names[day - 1]} ${span}`;
+  }
+
+  private weekLabelText(week: number): string {
+    return this.hostContext().resourceManager.getStringSync($r('app.string.schedule_current_week').id, week);
+  }
+
+  private hostContext(): common.Context {
+    return this.getUIContext().getHostContext()!;
+  }
+
+  private str(res: Resource): string {
+    return this.hostContext().resourceManager.getStringSync(res);
+  }
+
+  private toast(message: string): void {
+    this.getUIContext().getPromptAction().showToast({ message: message });
   }
 
   // ── Build ─────────────────────────────────────────
@@ -1036,8 +1047,8 @@ export struct SchedulePage {
             this.quickAddActive = true;
           },
           onCommitMove: (course: CourseEntity, day: number, node: number, step: number,
-            onDone: (saved: boolean) => void): void => {
-            this.commitDragMove(course, day, node, step, onDone);
+            week: number, sourceWeek: number, onDone: (saved: boolean) => void): void => {
+            this.commitDragMove(course, day, node, step, week, sourceWeek, onDone);
           },
           onOccurrenceEdit: (course: CourseEntity, week: number): void => {
             this.openFloatOccurrence(course, week, true, false);
