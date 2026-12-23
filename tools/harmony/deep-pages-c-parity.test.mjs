@@ -61,7 +61,7 @@ test('RC3 可靠性卡 loading 门 + 缺失行点击直达 + 44 行高 (kt:1516-
   assert.ok(card.length > 0);
   assert.match(card, /if \(!this\.reliabilityLoaded\)/);
   assert.match(card, /app\.string\.loading/);
-  assert.match(card, /constraintSize\(\{ minHeight: 44 \}\)/);
+  assert.match(card, /constraintSize\(\{ minHeight: this\.reliability\.schedulerAvailable === false \? 44 : 0 \}\)/);
   assert.match(card, /this\.openVendorSettings\(\)/);
   assert.match(reminder, /@State reliabilityLoaded: boolean = false/);
   assert.match(reminder, /this\.reliabilityLoaded = true/);
