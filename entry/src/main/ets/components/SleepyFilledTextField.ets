@@ -67,22 +67,41 @@ export struct SleepyFilledTextField {
             : (this.focused ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant))
           .width('100%');
       }
-      TextInput({ text: this.value, placeholder: this.floated() ? '' : this.label })
-        .id(this.fieldId)
-        .fontSize(16)
-        .type(this.numeric ? InputType.Number : InputType.Normal)
-        .fontColor(colors(this.isDark).onSurface)
-        .placeholderColor(colors(this.isDark).onSurfaceVariant)
-        .backgroundColor(Color.Transparent)
-        .padding({ left: 0, right: 0, top: this.floated() ? 0 : 8, bottom: this.floated() ? 0 : 8 })
-        .width('100%')
-        .enabled(this.fieldEnabled)
-        .maxLines(this.multiline ? 4 : 1)
-        .onEditChanged((isEditing: boolean) => { this.focused = isEditing; })
-        .onChange((v: string) => {
-          this.value = v;
-          if (this.onValueChange) this.onValueChange(v);
-        });
+      // TextInput 只有一行, 备注要能换行和看到全文 (Android minLines=2 maxLines=4)
+      if (this.multiline) {
+        TextArea({ text: this.value, placeholder: this.floated() ? '' : this.label })
+          .id(this.fieldId)
+          .fontSize(16)
+          .fontColor(colors(this.isDark).onSurface)
+          .placeholderColor(colors(this.isDark).onSurfaceVariant)
+          .backgroundColor(Color.Transparent)
+          .padding({ left: 0, right: 0, top: this.floated() ? 0 : 8, bottom: this.floated() ? 0 : 8 })
+          .width('100%')
+          .constraintSize({ minHeight: 40 })
+          .maxLines(4)
+          .enabled(this.fieldEnabled)
+          .onEditChange((isEditing: boolean) => { this.focused = isEditing; })
+          .onChange((v: string) => {
+            this.value = v;
+            if (this.onValueChange) this.onValueChange(v);
+          });
+      } else {
+        TextInput({ text: this.value, placeholder: this.floated() ? '' : this.label })
+          .id(this.fieldId)
+          .fontSize(16)
+          .type(this.numeric ? InputType.Number : InputType.Normal)
+          .fontColor(colors(this.isDark).onSurface)
+          .placeholderColor(colors(this.isDark).onSurfaceVariant)
+          .backgroundColor(Color.Transparent)
+          .padding({ left: 0, right: 0, top: this.floated() ? 0 : 8, bottom: this.floated() ? 0 : 8 })
+          .width('100%')
+          .enabled(this.fieldEnabled)
+          .onEditChange((isEditing: boolean) => { this.focused = isEditing; })
+          .onChange((v: string) => {
+            this.value = v;
+            if (this.onValueChange) this.onValueChange(v);
+          });
+      }
     }
     .width('100%')
     .constraintSize({ minHeight: this.multiline ? 72 : 56 })
