@@ -474,3 +474,10 @@ test('页内弹窗打开时返回键先关弹窗, 关完才退页', () => {
   assert.equal(back('pages/WidgetEditPage.ets', widget), true);
   assert.equal(back('pages/WidgetEditPage.ets', widget), false);
 });
+
+test('节假日数据在同意隐私政策后的启动动作里预取', () => {
+  const body = code('utils/PrivacyConsent.ets').match(/function runConsentGatedStartup[\s\S]*?\n}\n/)[0];
+  assert.match(body, /preloadHolidayData\(context\)\.catch\(/);
+  // 同意之前不许联网: 入口里只能经由这个闸门触发
+  assert.doesNotMatch(code('entryability/EntryAbility.ets'), /preloadHolidayData/);
+});
