@@ -176,7 +176,8 @@ test('第一节闹钟: 连续周合并, 中断处分段, 过去日期不排, 返
   const base = addDays(first).getDay() === 1 ? first : first - 1;
   const dates = [-7, 0, 7, 14, 28].map((n) => dateKey(addDays(base + n)));
   const past = dateKey(addDays(base - 14));
-  const covered = await new CalendarAlarmScheduler(f.ctx).schedule(f.table, f.courses, 20, [past, ...dates.slice(1)]);
+  const covered = await new CalendarAlarmScheduler(f.ctx).schedule(f.table.id, [past, ...dates.slice(1)].map((date) => ({
+    date, start: '08:00', courseName: '课1', teacher: '', room: '', firstPeriodAlarm: true })), 20);
   assert.equal(covered, 4);
   assert.equal(f.state.requests.length, 2);
   const [run, single] = f.state.requests;

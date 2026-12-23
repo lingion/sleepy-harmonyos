@@ -23,7 +23,7 @@
  * 2. 【闹钟不可移植到日历】Android 的 Reminders.METHOD_ALARM 是"系统日历闹钟";
  *    鸿蒙 calendarManager 没有任何 alarm 方法(SDK 里 grep "alarm" 零命中),
  *    事件只能带 reminderTime(普通提醒, 单位分钟)。
- *    故"第 1 节闹钟"改由本仓库自己的 reminderAgentManager 排一条按星期重复的
+ *    故"第 1 节闹钟"改由本仓库自己的 reminderAgentManager 排
  *    本地闹钟提醒, 见 CalendarAlarmScheduler.ets。
  *
  * 3. 【指纹】Android 用 CalendarContract 事件字段 + Reminders(method,minutes)
@@ -32,10 +32,8 @@
  *    故指纹按"鸿蒙可读回的字段"重算。跨端指纹不通用 —— 这是刻意的,
  *    两端的记录各在各自的库里, 不会互相认领。
  *
- * 4. 【调课】Android 从 AppPrefs 的 holiday_transfer_<tableId> 读用户手填的
- *    "放假日→补班日"映射。鸿蒙端目前没有这份数据(见 HolidayRules.ets 头注释),
- *    故本模块不读调课表: 鸿蒙侧"应用调课"语义退化为"按自然星期取课",
- *    且 UI 层据此隐藏该开关(见 CalendarImportDialog)。
+ * 4. 【调课】与 Android 一致: 开关打开时按课表读用户的调休安排,
+ *    放假日的课移到补课日。第一节闹钟直接取预览行, 不另行推算。
  *
  * 5. 【reminderTime 语义】鸿蒙 Event.reminderTime 是 number[], 单位分钟, 提前量。
  *    Android 是 (method, minutes) 二元组。故"普通提醒"在鸿蒙 = reminderTime=[minutes]。
@@ -54,6 +52,7 @@ import { CalendarImportRecordEntity } from '../model/CalendarImportRecordData';
 import { AppPrefs, getHolidayTransfers } from './AppPrefs';
 import { HolidayTransferOps } from './HolidayTransferOps';
 import { HolidayTransferEntry } from './WeekDisplayResolver';
+import { calendarStableHash, FirstPeriodAlarmRow } from './CalendarAlarmScheduler';
 import resourceManager from '@ohos.resourceManager';
 
 const TAG: string = 'SystemCalendarManager';
@@ -154,7 +153,7 @@ export interface CalendarImportOptionsInit {
 }
 
 /** 预览行 — 对齐 Android CalendarImportPreviewRow */
-export class CalendarImportPreviewRow {
+export class CalendarImportPreviewRow implements FirstPeriodAlarmRow {
   /** "yyyy-MM-dd" */
   date: string = '';
   start: string = '';
@@ -399,16 +398,6 @@ function timeToMinutes(text: string): number | null {
   if (!HHMM_PATTERN.test(trimmed)) return null;
   const pieces: string[] = trimmed.split(':');
   return Number(pieces[0]) * 60 + Number(pieces[1]);
-}
-
-/** 稳定哈希(FNV-1a 32 位) — 用于幂等的通知 id */
-export function calendarStableHash(text: string): number {
-  let hash: number = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    hash = hash ^ text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash >>> 0;
 }
 
 /** SHA-256 十六进制 — 对齐 Android MessageDigest("SHA-256") 的输出格式 */

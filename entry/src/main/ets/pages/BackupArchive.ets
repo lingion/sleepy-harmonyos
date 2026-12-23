@@ -33,6 +33,7 @@ import {
 import { utf8Decode } from '../utils/MigrationZip';
 import { PrefsMirror } from '../utils/PrefsMirror';
 import { KEY_CURRENT_TABLE_ID, setHolidayTransfers } from '../utils/AppPrefs';
+import { CalendarAlarmScheduler } from '../utils/CalendarAlarmScheduler';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { UndoManager } from '../model/UndoManager';
 
@@ -403,6 +404,8 @@ export class BackupArchive {
     const tableIdMap: Map<number, number> = new Map<number, number>();
     // 整次恢复是一个撤回动作, 且要么全部写入要么保持原样
     let keepLocalSelection: boolean = false;
+    const replacedTableIds: number[] = overwrite
+      ? (await repo.getAllTables()).map((t: TimeTableEntity): number => t.id) : [];
     UndoManager.beginBatch();
     try {
       keepLocalSelection = await db.runInTransaction<boolean>(async (): Promise<boolean> => {
@@ -410,6 +413,13 @@ export class BackupArchive {
       });
     } finally {
       UndoManager.endBatch();
+    }
+    if (replacedTableIds.length > 0) {
+      try {
+        await new CalendarAlarmScheduler(context).cancelForTables(replacedTableIds);
+      } catch (e) {
+        console.error('BackupArchive: cancel calendar alarms failed', e);
+      }
     }
     const widgetInstance: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_INSTANCE] ?? {};
     const androidBindings: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_BINDINGS] ?? {};
@@ -478,7 +488,7 @@ export class BackupArchive {
       await db.importDraftDao.deleteAll();
       const existingTables: TimeTableEntity[] = await repo.getAllTables();
       for (const t of existingTables) {
-        await repo.deleteTable(t.id);
+        await repo.deleteTable(t.id, false);
       }
       const existingPeriods: PeriodTableEntity[] = await repo.getAllPeriodTables();
       for (const pt of existingPeriods) {

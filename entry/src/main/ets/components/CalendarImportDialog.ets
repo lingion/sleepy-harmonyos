@@ -455,17 +455,17 @@ export struct CalendarImportDialog {
         });
 
       // 第 1 节闹钟: 鸿蒙走本地 reminderAgentManager
-      if (options.firstPeriodAlarmEnabled && this.alarmScheduler !== null) {
-        const alarmRows: CalendarImportPreviewRow[] = confirmed === null
-          ? [] : confirmed.rows.filter((row: CalendarImportPreviewRow): boolean => row.firstPeriodAlarm);
-        const dates: string[] = [];
-        for (const row of alarmRows) {
-          dates.push(row.date);
+      if (this.alarmScheduler !== null) {
+        if (options.firstPeriodAlarmEnabled) {
+          const alarmRows: CalendarImportPreviewRow[] = confirmed === null
+            ? [] : confirmed.rows.filter((row: CalendarImportPreviewRow): boolean => row.firstPeriodAlarm);
+          const scheduled: number = await this.alarmScheduler.schedule(
+            this.table.id, alarmRows, options.firstPeriodAlarmMinutes);
+          // 排不下的部分算降级 — 对齐 Android 的 alarmFallback 语义
+          outcome.alarmFallback += Math.max(0, alarmRows.length - scheduled);
+        } else {
+          await this.alarmScheduler.cancelForTables([this.table.id]);
         }
-        const scheduled: number = await this.alarmScheduler.schedule(
-          this.table, this.courses, options.firstPeriodAlarmMinutes, dates);
-        // 排不下的部分算降级 — 对齐 Android 的 alarmFallback 语义
-        outcome.alarmFallback += Math.max(0, dates.length - scheduled);
       }
 
       this.result = outcome;
@@ -495,6 +495,10 @@ export struct CalendarImportDialog {
         async (recordId: number): Promise<void> => {
           await repo.deleteCalendarImportRecord(recordId);
         });
+      // Android 的闹钟随日程一起删除, 这里要自己撤
+      if (this.alarmScheduler !== null) {
+        await this.alarmScheduler.cancelForTables([this.table.id]);
+      }
       this.deleteResult = this.context.resourceManager.getStringSync($r('app.string.calendar_delete_result').id, outcome.deleted, outcome.skippedEdited, outcome.missing);
       if (outcome.errors > 0) {
         this.toast($r('app.string.cmp_delete_failed'));

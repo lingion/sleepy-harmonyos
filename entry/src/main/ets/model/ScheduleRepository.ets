@@ -24,6 +24,7 @@ import { UndoManager, UndoSnapshot } from './UndoManager';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { suggestUniqueName } from '../utils/TimeTableUtils';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
+import { CalendarAlarmScheduler } from '../utils/CalendarAlarmScheduler';
 import { Context } from '@kit.AbilityKit';
 import { knownNameToGroupId, normalizedImportGroups } from '../utils/ImportGroupPolicy';
 import * as CourseColorUtil from '../utils/CourseColorUtil';
@@ -612,8 +613,11 @@ export class ScheduleRepository {
     return fresh;
   }
 
-  /** 等同 Kotlin: suspend fun deleteTable(id: Long) */
-  async deleteTable(id: number): Promise<void> {
+  /**
+   * 等同 Kotlin: suspend fun deleteTable(id: Long)
+   * @param cancelAlarms 覆盖恢复在事务里删表, 回滚后课表还在, 传 false 由它提交后再撤闹钟
+   */
+  async deleteTable(id: number, cancelAlarms: boolean = true): Promise<void> {
     // 删表前拍快照 — 撤回后这张表连同它的课一起回来(对齐 Android deleteTable)
     await this.captureForUndo();
     await this.tableDao.deleteById(id);
@@ -626,9 +630,21 @@ export class ScheduleRepository {
     } catch (e) {
       console.error('ScheduleRepository: clearHolidayTransfers failed', e);
     }
+    if (cancelAlarms) await this.cancelCalendarAlarms(id);
     this.notifyAllTables();
     this.notifyTable(id);
     this.notifyWidget();
+  }
+
+  /** 撤掉该课表导入日历时排下的第一节闹钟, 否则删表后仍会响 */
+  private async cancelCalendarAlarms(id: number): Promise<void> {
+    const ctx: Context | null = prefsContextOrNull();
+    if (ctx === null) return;
+    try {
+      await new CalendarAlarmScheduler(ctx).cancelForTables([id]);
+    } catch (e) {
+      console.error('ScheduleRepository: cancelCalendarAlarms failed', e);
+    }
   }
 
   /** 弃置尚未保存的新表；删除与默认表恢复在同一事务内完成。 */
@@ -646,6 +662,7 @@ export class ScheduleRepository {
         await this.tableDao.setDefault(fallback.id);
         return fallback.id;
       });
+    await this.cancelCalendarAlarms(id);
     this.notifyAllTables();
     this.notifyTable(id);
     this.notifyWidget();

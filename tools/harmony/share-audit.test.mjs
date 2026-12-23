@@ -458,7 +458,7 @@ test('WebDAV 口令经密钥服务加密后能原样读回, 密钥丢失时要�
 // ───────────── 备份恢复: 按课表编号存放的偏好 ─────────────
 
 function loadBackupArchive({ local = [], failAt = '' } = {}) {
-  const state = { tables: [...local], courses: [], periods: [], next: 100, tx: [], batch: [], transfers: new Map(), prefs: new Map() };
+  const state = { tables: [...local], courses: [], periods: [], next: 100, tx: [], batch: [], transfers: new Map(), prefs: new Map(), cancelled: [], deleteArgs: [] };
   const fileOf = (name) => {
     if (!state.prefs.has(name)) state.prefs.set(name, new Map());
     return state.prefs.get(name);
@@ -476,7 +476,7 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
   class ScheduleRepository {
     async getAllTables() { return [...state.tables]; }
     async getAllPeriodTables() { return [...state.periods]; }
-    async deleteTable(id) { state.tables = state.tables.filter((t) => t.id !== id); }
+    async deleteTable(id, cancelAlarms) { state.deleteArgs.push([id, cancelAlarms]); state.tables = state.tables.filter((t) => t.id !== id); }
     async deletePeriodTable(id) { state.periods = state.periods.filter((t) => t.id !== id); }
     async insertTable(t) { t.id = state.next++; state.tables.push(t); return t.id; }
     async insertPeriodTable(t) { t.id = state.next++; state.periods.push(t); return t.id; }
@@ -495,6 +495,7 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
     '../model/PeriodTableData': { PeriodTableEntity: class { constructor(o) { Object.assign(this, o); } } },
     '../model/ImportDraftData': { ImportDraftEntity: class { constructor(o) { Object.assign(this, o); } } },
     '../utils/HolidayTransferOps': { HolidayTransferOps: { decodeTransfers: (s) => JSON.parse(s) } },
+    '../utils/CalendarAlarmScheduler': { CalendarAlarmScheduler: class { async cancelForTables(ids) { state.cancelled.push(ids); } } },
     '../utils/AppPrefs': { KEY_CURRENT_TABLE_ID: 'current_selected_table_id', setHolidayTransfers: (_c, id, v) => {
       state.transfers.set(id, v); fileOf('sleepy_prefs').set(`holiday_transfer_${id}`, JSON.stringify(v));
     } },
@@ -699,7 +700,7 @@ function makeCalendarHost() {
     '@kit.CryptoArchitectureKit': { cryptoFramework: crypto },
     '@kit.BasicServicesKit': { systemDateTime: { getTimezoneSync: () => 'Asia/Shanghai' } },
     '@kit.ArkTS': { util: { TextEncoder: class { encodeInto(t) { return new Uint8Array(Buffer.from(t)); } } } },
-    '@ohos.resourceManager': {},
+    '@ohos.resourceManager': {}, '@ohos.reminderAgentManager': {}, '@kit.ArkData': { preferences: {} },
     '../model/ScheduleData': { CourseEntity: class {}, TimeTableEntity: class {} },
     './AppPrefs': { AppPrefs: {}, getHolidayTransfers: () => [] },
     './TimeTableUtils': { effectiveCourseTime: (_i, s, e) => [s, e] },
@@ -813,4 +814,130 @@ test('ICS 导入: 学期跨过夏令时切换日时, 截止周次不少算一周
   } finally {
     if (previous === undefined) delete process.env.TZ; else process.env.TZ = previous;
   }
+});
+
+// ───────────── 第一节闹钟 ─────────────
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const isoDay = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+/** 提醒服务与偏好的替身; 课表数据、调休判定、日历预览都用真实源码 */
+function makeAlarmHost(ledger) {
+  const disk = new Map();
+  if (ledger !== undefined) disk.set('sleepy_calendar_alarm_ledger', new Map([['calendar_alarm_reminder_ids', ledger]]));
+  const host = { disk, live: new Map(), nextId: 100, transfers: [], cancelError: 0 };
+  const agent = {
+    ReminderType: { REMINDER_TYPE_CALENDAR: 1 },
+    publishReminder: async (r) => { await null; const id = host.nextId++; host.live.set(id, r); return id; },
+    cancelReminder: async (id) => {
+      await null;
+      if (host.cancelError > 0) throw Object.assign(new Error('cancel'), { code: host.cancelError });
+      host.live.delete(id);
+    },
+  };
+  const file = (name) => { if (!disk.has(name)) disk.set(name, new Map()); return disk.get(name); };
+  const stubs = {
+    '@ohos.reminderAgentManager': { __esModule: true, default: agent },
+    '@ohos.resourceManager': {},
+    '@kit.ArkData': { preferences: { getPreferencesSync: (_c, o) => ({
+      getSync: (k, d) => file(o.name).has(k) ? file(o.name).get(k) : d,
+      putSync: (k, v) => file(o.name).set(k, v), flush: async () => {}, flushSync() {} }) } },
+    '@kit.AbilityKit': {}, '@kit.CalendarKit': { calendarManager: { getCalendarManager: () => ({}) } }, '@kit.CryptoArchitectureKit': { cryptoFramework: {} },
+    '@kit.BasicServicesKit': { systemDateTime: {} }, '@kit.ArkTS': { util: {} },
+    './AppPrefs': { AppPrefs: {}, getHolidayTransfers: () => host.transfers },
+  };
+  host.fresh = () => { host.load = makeLoader(stubs); return host.load('utils/CalendarAlarmScheduler.ets'); };
+  host.ctx = { resourceManager: { getStringByNameSync: (n, ...a) => [n, ...a].join(' ') } };
+  host.scheduler = new (host.fresh().CalendarAlarmScheduler)(host.ctx);
+  host.titles = () => [...host.live.values()].map((r) => `${isoDay(new Date(r.dateTime.year, r.dateTime.month - 1, r.dateTime.day))} ${pad2(r.dateTime.hour)}:${pad2(r.dateTime.minute)} ${r.title}`).sort();
+  return host;
+}
+
+const alarmRow = (date, extra = {}) => ({ date, start: '08:00', end: '09:40', courseName: '高数', teacher: '', room: 'A1', firstPeriodAlarm: true, ...extra });
+const nextMonday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 7 + ((8 - d.getDay()) % 7)); return d; };
+const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+test('第一节闹钟: 调休、停课与固定日期课程按日历预览的同一判定排', async () => {
+  const h = makeAlarmHost();
+  const { CourseEntity, TimeTableEntity } = h.load('model/ScheduleData.ets');
+  const cal = h.load('utils/SystemCalendarManager.ets');
+  const mon = nextMonday();
+  const timeJson = JSON.stringify([{ node: 1, start: '08:00', end: '08:45' }, { node: 2, start: '08:55', end: '09:40' }]);
+  const table = new TimeTableEntity({ id: 4, startDate: isoDay(mon), maxWeek: 2, timeJson });
+  const course = (o) => new CourseEntity({ tableId: 4, startNode: 1, step: 2, startWeek: 1, endWeek: 1, ...o });
+  const courses = [course({ id: 1, courseName: '周一课', day: 1 }), course({ id: 2, courseName: '周二课', day: 2 }),
+    course({ id: 3, courseName: '讲座', day: 4, fixedDate: isoDay(plus(mon, 3)) })];
+  // 周二放假, 周六补周二的课
+  h.transfers = [{ segmentId: 's', sourceDate: isoDay(plus(mon, 1)), targetDate: isoDay(plus(mon, 5)) }];
+  const options = new cal.CalendarImportOptions({ range: cal.CalendarImportRange.SEMESTER,
+    applyHolidayTransfers: true, firstPeriodAlarmEnabled: true, firstPeriodAlarmMinutes: 20 });
+  const rows = new cal.SystemCalendarManager(h.ctx).buildPreview(table, courses, options, mon).rows;
+  const covered = await h.scheduler.schedule(table.id, rows, 20);
+  assert.deepEqual(h.titles(), [`${isoDay(mon)} 07:40 周一课`, `${isoDay(plus(mon, 3))} 07:40 讲座`, `${isoDay(plus(mon, 5))} 07:40 周二课`]);
+  assert.equal(covered, 3);
+});
+
+test('第一节闹钟: 非闹钟行不排, 提前量跨过零点归到前一天', async () => {
+  const h = makeAlarmHost();
+  const mon = nextMonday();
+  await h.scheduler.schedule(1, [alarmRow(isoDay(mon), { start: '00:10' }), alarmRow(isoDay(plus(mon, 1)), { firstPeriodAlarm: false })], 20);
+  assert.deepEqual(h.titles(), [`${isoDay(plus(mon, -1))} 23:50 高数`]);
+});
+
+test('第一节闹钟: 账本按课表区分, 重启后仍只撤自己的', async () => {
+  const h = makeAlarmHost();
+  const mon = isoDay(nextMonday());
+  await h.scheduler.schedule(1, [alarmRow(mon, { courseName: '甲' })], 20);
+  await h.scheduler.schedule(2, [alarmRow(mon, { courseName: '乙' })], 20);
+  const again = new (h.fresh().CalendarAlarmScheduler)(h.ctx);
+  await again.schedule(1, [alarmRow(mon, { courseName: '甲改' })], 20);
+  assert.deepEqual(h.titles().map((t) => t.split(' ')[2]).sort(), ['乙', '甲改'].sort());
+  await again.cancelForTables([1]);
+  assert.deepEqual(h.titles().map((t) => t.split(' ')[2]), ['乙']);
+  // 两张表同时改账本, 互不覆盖
+  await Promise.all([again.schedule(3, [alarmRow(mon)], 20), again.schedule(4, [alarmRow(mon)], 20), again.cancelForTables([2])]);
+  assert.equal(h.live.size, 2);
+  await again.cancelForTables([3, 4]);
+  assert.equal(h.live.size, 0);
+});
+
+test('第一节闹钟: 旧的数组账本能读能撤, 坏账本不影响重排, 撤销失败的编号留待下次', async () => {
+  const h = makeAlarmHost('[7,8]');
+  h.live.set(7, { title: '旧' }); h.live.set(8, { title: '旧' });
+  const mon = isoDay(nextMonday());
+  await h.scheduler.schedule(1, [alarmRow(mon)], 20);
+  assert.ok(!h.live.has(7) && !h.live.has(8));
+  assert.equal(h.live.size, 1);
+  h.cancelError = 1700004;
+  await h.scheduler.cancelForTables([1]);
+  h.cancelError = 0;
+  await h.scheduler.cancelForTables([1]);
+  assert.equal(h.live.size, 0, '第一次没撤掉的要还在账本里');
+  h.cancelError = 1700003;
+  const gone = makeAlarmHost('{"1":[5]}');
+  gone.cancelError = 1700003;
+  await gone.scheduler.cancelForTables([1]);
+  assert.deepEqual(JSON.parse(gone.disk.get('sleepy_calendar_alarm_ledger').get('calendar_alarm_reminder_ids')), {});
+  const bad = makeAlarmHost('坏数据');
+  assert.equal(await bad.scheduler.schedule(1, [alarmRow(mon)], 20), 1);
+});
+
+test('覆盖恢复: 提交成功后才撤旧课表的闹钟, 中途失败则保留', async () => {
+  const ok = loadBackupArchive({ local: [{ id: 5, name: '旧' }, { id: 6, name: '旧二' }] });
+  await ok.api.BackupArchive.importFrom(backupContext, packTwoTables(ok.codec), ok.api.BackupImportMode.OVERWRITE);
+  assert.deepEqual(ok.state.cancelled, [[5, 6]]);
+  assert.deepEqual(ok.state.deleteArgs, [[5, false], [6, false]]);
+  const failed = loadBackupArchive({ local: [{ id: 5, name: '旧' }], failAt: 'courses' });
+  await assert.rejects(failed.api.BackupArchive.importFrom(backupContext, packTwoTables(failed.codec), failed.api.BackupImportMode.OVERWRITE));
+  assert.deepEqual(failed.state.cancelled, []);
+});
+
+test('删除课表、弃置新表、删除日程与关闭闹钟选项都撤掉该课表的闹钟', () => {
+  const repo = read('model/ScheduleRepository.ets');
+  assert.match(method(repo, '  async deleteTable('), /deleteById\(id\)[\s\S]*if \(cancelAlarms\) await this\.cancelCalendarAlarms\(id\)/);
+  assert.match(method(repo, '  async discardNewTable('), /runInTransaction[\s\S]*await this\.cancelCalendarAlarms\(id\)/);
+  assert.match(method(repo, '  private async cancelCalendarAlarms('), /new CalendarAlarmScheduler\(ctx\)\.cancelForTables\(\[id\]\)/);
+  const dialog = read('components/CalendarImportDialog.ets');
+  assert.match(method(dialog, '  private async deleteManaged('), /deleteManagedForTable\([\s\S]*alarmScheduler\.cancelForTables\(\[this\.table\.id\]\)/);
+  assert.match(method(dialog, '  private async doImport('), /else \{\s*await this\.alarmScheduler\.cancelForTables\(\[this\.table\.id\]\)/);
 });
