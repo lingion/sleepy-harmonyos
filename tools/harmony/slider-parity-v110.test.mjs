@@ -138,7 +138,7 @@ test('IRS 消费端 = AddCoursePage 周范围滑杆 top8 + 应用按钮无外置
   assert.doesNotMatch(week, /\.margin\(\{ top: 10 \}\)/);
   assert.match(page, /Column\(\{ space: 4 \}\) \{\s*Text\(\$r\('app\.string\.meeting_slots'\)\)/);
   assert.match(page, /\.padding\(\{ left: 4, right: 4 \}\)/);
-  const vc = page.match(/ValidationCard\(issues: ValidationIssue\[\]\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
+  const vc = page.match(/ValidationCard\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(vc, /SleepyTypography\.titleSmall\.fontSize/);
   assert.match(vc, /SleepyTypography\.bodySmall\.fontSize/);
   assert.match(vc, /SleepyTypography\.labelSmall\.fontSize/);

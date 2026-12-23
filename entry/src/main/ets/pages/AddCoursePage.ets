@@ -193,30 +193,6 @@ class MeetingBlockDraft {
     return copy;
   }
 
-  /**
-   * 内容指纹 — 作 ForEach 键用。
-   *
-   * updateMeetingBlock 以 clone() 整体替换数组元素, id 保持不变; 而 ArkUI 的 ForEach
-   * 「键值存在则复用旧组件、不重建」, 且子项闭包捕获的是旧实例。键只写 id 时, 任何
-   * 字段更新都不会重建时段卡 —— 星期多选按钮的选中态与配色恒为旧值 (AGC 驳回项)。
-   *
-   * 覆盖 clone() 会带上的全部可见字段, 任一字段变化即重建该卡。隐藏状态
-   * (initialXxx / sourceIds / blankRows) 不参与, 避免无谓重建。
-   */
-  contentKey(): string {
-    return [
-      this.id, this.days.join(','), this.startNode, this.step, this.startTime, this.endTime,
-      // ArkTS 不允许展开 Set (arkts-no-spread), 用 Array.from 转数组后排序
-      this.weekType, this.startWeek, this.endWeek,
-      Array.from(this.selectedWeeks).sort((a: number, b: number) => a - b).join(','),
-      this.teacher, this.room, this.note, this.color, this.colorMode,
-      this.isIrregularNode === true ? 1 : 0, this.selectedEdgeNode,
-      this.isIrregularTime === true ? 1 : 0,
-      this.fixedDate === null || this.fixedDate === undefined ? '' : this.fixedDate,
-      this.expanded === true ? 1 : 0
-    ].join('|');
-  }
-
   /** §3.3 契约: 本卡生效起止 = 覆盖值 / 槽位默认 / 标准节次时间, 单一出口 (Android effectiveRange) */
   effectiveRange(timeJson: string): [string, string] | null {
     return effectiveCourseTime(
@@ -297,7 +273,7 @@ function initialMeetingBlock(course: CourseEntity | null, id: number = 1): Meeti
     return new MeetingBlockDraft(init);
   }
   const init: MeetingBlockDraftInit = {
-    id: 1,
+    id: id,
     days: [course.day],
     isIrregularNode: false,
     selectedEdgeNode: 0,
@@ -702,24 +678,12 @@ function hexToHsv(hex: string): [number, number, number] {
  * 组几何 NativeGlassAlertActionGroup: inset16 / gap8 / 两键等宽横排 (kt:264-325)。
  * colors=Unspecified 的取消键 actionColor 也取 primary (kt:344)。
  */
-/** 时段卡编辑器参数 — ArkTS 显式 interface */
-interface MeetingBlockEditorParams {
-  block: MeetingBlockDraft;
-  index: number;
-  issues: string[];
-  canRemove: boolean;
-}
-
-interface IrregularOptionsParams {
-  block: MeetingBlockDraft;
-}
-
-interface MultiDayPickerParams {
-  block: MeetingBlockDraft;
-}
-
-interface MultiWeekPickerParams {
-  block: MeetingBlockDraft;
+/**
+ * 时段卡各段的参数只传卡编号, 内容一律从 @State meetingBlocks 现取。
+ * 卡片每次改动都会换成新对象, 传对象会让列表项一直拿着旧的那份。
+ */
+interface MeetingBlockParams {
+  blockId: number;
 }
 
 interface ColorDotParams {
@@ -732,9 +696,9 @@ interface CustomColorDotParams {
   onClick: () => void;
 }
 
-/** 颜色行参数 — @Observed MeetingBlockDraft 引用传参, clone 替换后随源刷新 */
-interface ColorRowParams {
-  block: MeetingBlockDraft;
+/** 组色色样参数 */
+interface GroupSwatchParams {
+  hex: string;
 }
 
 /** 开关行参数 — ArkTS 显式 interface */
@@ -845,9 +809,9 @@ struct AddCoursePage {
   /** 待执行落地滚动的 List 下标 (-1 = 无), 由首个 block ListItem onAppear 放行 */
   private landingPendingIndex: number = -1;
   /** issue#23: 新建槽位暂存 (保存时 insertEdgeNode 串接写回, 落库前不污染 timeJson) */
-  private pendingEdgeInserts: PendingEdgeInsert[] = [];
+  @State pendingEdgeInserts: PendingEdgeInsert[] = [];
   /** issue#23: 已有槽位默认时间编辑暂存 (保存时 updateEdgeNodeTimes 写回) */
-  private pendingEdgeEdits: EdgeSlotEdit[] = [];
+  @State pendingEdgeEdits: EdgeSlotEdit[] = [];
   /** issue#23 逐卡: 三个弹层目标 — 顶层持状态, 内容按卡片渲染 */
   @State edgePickTargetBlockId: number = -1;
   @State newSlotBlockId: number = -1;
@@ -1571,7 +1535,7 @@ struct AddCoursePage {
         // Kotlin lines 209-213: ValidationCard
         if (this.validationIssues.length > 0) {
           ListItem() {
-            this.ValidationCard(this.validationIssues);
+            this.ValidationCard();
           }
         }
 
@@ -1606,21 +1570,18 @@ struct AddCoursePage {
         }
 
         // Kotlin lines 342-353: MeetingBlockEditor per block
-        ForEach(this.meetingBlocks, (block: MeetingBlockDraft, index: number) => {
+        ForEach(this.meetingBlocks, (block: MeetingBlockDraft) => {
           ListItem() {
-            this.MeetingBlockEditor({ block: block, index: index, issues: this.getBlockIssues(block),
-              canRemove: this.meetingBlocks.length > 1 });
+            this.MeetingBlockEditor({ blockId: block.id });
           }
           .onAppear((): void => {
             // 首个 block 项出现 = List 完成首轮布局 (Android 首帧组合后即滚)
             this.listReady = true;
             this.performLandingJumpIfReady();
           })
-          // 键必须带内容指纹, 不能只用 id。updateMeetingBlock 用 clone() 替换数组元素,
-          // id 不变; ArkUI 的 ForEach 键值存在即复用旧组件、不重建, 而子项闭包捕获的是
-          // 旧实例, 于是星期多选 (MultiDayPicker) 的选中态与配色永远停在旧值 ——
-          // 即 AGC 驳回的「选择周二周三等时段时, 未更改按钮选择状态」。
-        }, (block: MeetingBlockDraft) => block.contentKey());
+          // 键只用编号: 卡片内容由 blockById 从 @State 现取, 改动只刷新用到的属性。
+          // 键里带内容会让每打一个字、滑杆每走一格都重建整张卡, 输入框失焦收键盘, 拖动中断。
+        }, (block: MeetingBlockDraft) => `block-${block.id}`);
 
         // Kotlin lines 356-379: 新增时段按钮
         ListItem() {
@@ -1876,7 +1837,7 @@ struct AddCoursePage {
             })
             // 颜色行 — 绑定首卡 (Android #22: 紧凑表单共用逐卡颜色); 卡未就绪时不渲染
             if (this.meetingBlocks.length > 0) {
-              this.ColorRow({ block: this.meetingBlocks[0] });
+              this.ColorRow({ blockId: this.meetingBlocks[0].id });
             }
           }
           .width('100%')
@@ -1936,7 +1897,7 @@ struct AddCoursePage {
 
   // ── Kotlin ValidationCard (line 659) ──
   @Builder
-  ValidationCard(issues: ValidationIssue[]) {
+  ValidationCard() {
     // Android ValidationCard (kt:659-690): large16/LG26 + errorContainer + padding14 +
     // spacedBy6; 标题 titleSmall14 SemiBold; 条目 bodySmall12; more labelSmall11
     Column({ space: 6 }) {
@@ -1946,16 +1907,16 @@ struct AddCoursePage {
         .fontWeight(600)
         .fontColor(colors(this.isDark).onErrorContainer);
 
-      ForEach(issues.slice(0, 4), (issue: ValidationIssue): void => {
+      ForEach(this.validationIssues.slice(0, 4), (issue: ValidationIssue): void => {
         Text(`• ${issue.message}`)
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .lineHeight(SleepyTypography.bodySmall.lineHeight)
           .fontColor(colors(this.isDark).onErrorContainer);
-      }, (_: ValidationIssue, idx: number) => `vi-${idx}`);
+      }, (issue: ValidationIssue, idx: number) => `vi-${idx}-${issue.message}`);
 
       // Kotlin line 682: more indicator
-      if (issues.length > 4) {
-        Text(getContext(this).resourceManager.getStringSync($r('app.string.more_unexpanded').id, issues.length - 4))
+      if (this.validationIssues.length > 4) {
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.more_unexpanded').id, this.validationIssues.length - 4))
           .fontSize(SleepyTypography.labelSmall.fontSize)
           .lineHeight(SleepyTypography.labelSmall.lineHeight)
           .fontColor(colors(this.isDark).onErrorContainer);
@@ -1967,14 +1928,26 @@ struct AddCoursePage {
     .backgroundColor(colors(this.isDark).errorContainer);
   }
 
-  private getBlockIssues(block: MeetingBlockDraft): string[] {
-    const result: string[] = [];
-    for (const issue of this.validationIssues) {
-      if (issue.blockId === block.id) {
-        result.push(issue.message);
-      }
+  /** 按编号现取时段卡; 卡刚被删时列表项还会再算一次, 给一张收起的占位卡 */
+  private blockById(id: number): MeetingBlockDraft {
+    const found: MeetingBlockDraft | undefined =
+      this.meetingBlocks.find((b: MeetingBlockDraft): boolean => b.id === id);
+    if (found !== undefined) {
+      return found;
     }
-    return result;
+    const placeholder: MeetingBlockDraft = initialMeetingBlock(null, id);
+    placeholder.expanded = false;
+    return placeholder;
+  }
+
+  private blockIndex(id: number): number {
+    return this.meetingBlocks.findIndex((b: MeetingBlockDraft): boolean => b.id === id);
+  }
+
+  private blockIssues(id: number): string[] {
+    return this.validationIssues
+      .filter((issue: ValidationIssue): boolean => issue.blockId === id)
+      .map((issue: ValidationIssue): string => issue.message);
   }
 
   // ── Kotlin CardSection (line 692) ──
@@ -2139,7 +2112,7 @@ struct AddCoursePage {
 
   // ── Kotlin MeetingBlockEditor (line 724) ──
   @Builder
-  MeetingBlockEditor($$: MeetingBlockEditorParams) {
+  MeetingBlockEditor($$: MeetingBlockParams) {
     // Android kt:1459-1509: 卡 large16 + padding14 + spacedBy12;
     // 卡头 AccordionHeader(contentPadding=0, min48, spacedBy8) +
     // 标题组 spacedBy3 (titleSmall14 SemiBold + labelSmall/bodySmall 摘要);
@@ -2148,19 +2121,19 @@ struct AddCoursePage {
       // Kotlin lines 748-770: Title row with close button
       Row({ space: 8 }) {
         Column({ space: 3 }) {
-          Text(getContext(this).resourceManager.getStringSync($r('app.string.slot_n').id, $$.index + 1))
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.slot_n').id, this.blockIndex($$.blockId) + 1))
             .fontSize(SleepyTypography.titleSmall.fontSize)
             .lineHeight(SleepyTypography.titleSmall.lineHeight)
             .fontWeight(600)
             .fontColor(colors(this.isDark).onSurface);
           // Android MeetingBlockSummary 两行可扫读摘要
-          Text(this.blockCalendarSummary($$.block))
+          Text(this.blockCalendarSummary(this.blockById($$.blockId)))
             .fontSize(SleepyTypography.labelSmall.fontSize)
             .lineHeight(SleepyTypography.labelSmall.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
-          Text(this.blockDetailSummary($$.block))
+          Text(this.blockDetailSummary(this.blockById($$.blockId)))
             .fontSize(SleepyTypography.bodySmall.fontSize)
             .lineHeight(SleepyTypography.bodySmall.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant)
@@ -2170,7 +2143,7 @@ struct AddCoursePage {
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1);
 
-        if ($$.canRemove) {
+        if (this.meetingBlocks.length > 1) {
           Stack() {
             Image($r('app.media.ic_close'))
               .width(24).height(24)
@@ -2181,7 +2154,7 @@ struct AddCoursePage {
           .onClick(() => {
             this.hasChanges = true;
             this.meetingBlocks = this.meetingBlocks.filter(
-              (b: MeetingBlockDraft): boolean => b.id !== $$.block.id
+              (b: MeetingBlockDraft): boolean => b.id !== $$.blockId
             );
           });
         }
@@ -2191,45 +2164,45 @@ struct AddCoursePage {
           Image($r('app.media.ic_chevron_down'))
             .width(24).height(24)
             .fillColor(colors(this.isDark).onSurfaceVariant)
-            .rotate({ x: 0, y: 0, z: 1, angle: $$.block.expanded ? 180 : 0 })
-            .accessibilityText($$.block.expanded ? $r('app.string.collapse') : $r('app.string.expand'))
+            .rotate({ x: 0, y: 0, z: 1, angle: this.blockById($$.blockId).expanded ? 180 : 0 })
+            .accessibilityText(this.blockById($$.blockId).expanded ? $r('app.string.collapse') : $r('app.string.expand'))
         }
         .width(48).height(48);
       }
       .width('100%')
       .constraintSize({ minHeight: 48 })
       .alignItems(VerticalAlign.Center)
-      .onClick(() => { this.toggleBlockExpanded($$.block.id); });
+      .onClick(() => { this.toggleBlockExpanded($$.blockId); });
 
       // AccordionContent: 展开才渲染 (收起态只留 标题+摘要+删除叉+箭头)
       // Android kt:1508-1509: AccordionContent{Column spacedBy12} — 展开区显式 12 间距
-      if ($$.block.expanded) {
+      if (this.blockById($$.blockId).expanded) {
       Column({ space: 12 }) {
       // Kotlin line 773: MultiDayPicker
-      this.MultiDayPicker({ block: $$.block });
+      this.MultiDayPicker({ blockId: $$.blockId });
 
       // 标准卡: 第 startNode..startNode+step-1 节 (1..maxStd 与课表网格同源);
-      // 非常规节次卡走槽位选择, 不渲染节次输入 (Android if (!$$.block.isIrregularNode))
-      if (!$$.block.isIrregularNode) {
+      // 非常规节次卡走槽位选择, 不渲染节次输入 (Android if (!this.blockById($$.blockId).isIrregularNode))
+      if (!this.blockById($$.blockId).isIrregularNode) {
         if (this.maxStd() >= 1) {
           IntRangeSlider({
-            summary: this.blockPeriodRangeStart($$.block) === this.blockPeriodRangeEnd($$.block)
+            summary: this.blockPeriodRangeStart(this.blockById($$.blockId)) === this.blockPeriodRangeEnd(this.blockById($$.blockId))
               ? getContext(this).resourceManager.getStringByNameSync(
-                'slot_summary_period_single', this.blockPeriodRangeStart($$.block))
+                'slot_summary_period_single', this.blockPeriodRangeStart(this.blockById($$.blockId)))
               : getContext(this).resourceManager.getStringByNameSync(
-                'slot_summary_period_range', this.blockPeriodRangeStart($$.block),
-                this.blockPeriodRangeEnd($$.block),
-                this.blockPeriodRangeEnd($$.block) - this.blockPeriodRangeStart($$.block) + 1),
+                'slot_summary_period_range', this.blockPeriodRangeStart(this.blockById($$.blockId)),
+                this.blockPeriodRangeEnd(this.blockById($$.blockId)),
+                this.blockPeriodRangeEnd(this.blockById($$.blockId)) - this.blockPeriodRangeStart(this.blockById($$.blockId)) + 1),
             minValue: 1,
             maxValue: this.maxStd(),
-            startValue: this.blockPeriodRangeStart($$.block),
-            endValue: this.blockPeriodRangeEnd($$.block),
-            initialStart: $$.block.initialStartNode,
-            initialEnd: $$.block.initialStartNode > 0 && $$.block.initialStep > 0
-              ? $$.block.initialStartNode + $$.block.initialStep - 1 : 0,
+            startValue: this.blockPeriodRangeStart(this.blockById($$.blockId)),
+            endValue: this.blockPeriodRangeEnd(this.blockById($$.blockId)),
+            initialStart: this.blockById($$.blockId).initialStartNode,
+            initialEnd: this.blockById($$.blockId).initialStartNode > 0 && this.blockById($$.blockId).initialStep > 0
+              ? this.blockById($$.blockId).initialStartNode + this.blockById($$.blockId).initialStep - 1 : 0,
             isDark: this.isDark,
             onValueChange: (start: number, end: number): void => {
-              this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
+              this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => {
                 next.startNode = start;
                 next.step = end - start + 1;
               });
@@ -2242,25 +2215,25 @@ struct AddCoursePage {
       }
 
       // issue#23: 非常规选项折叠栏 — 节次开关→候选弹层 / 时间开关→覆盖时间三输入
-      this.IrregularOptionsSection({ block: $$.block });
+      this.IrregularOptionsSection({ blockId: $$.blockId });
 
       // issue#22: 周次 — 每时段独立; 按周次模式由 MultiWeekPicker 提供权威数据。
-      if ($$.block.weekType !== 3) {
+      if (this.blockById($$.blockId).weekType !== 3) {
         IntRangeSlider({
-          summary: this.blockWeekRangeStart($$.block) === this.blockWeekRangeEnd($$.block)
+          summary: this.blockWeekRangeStart(this.blockById($$.blockId)) === this.blockWeekRangeEnd(this.blockById($$.blockId))
             ? getContext(this).resourceManager.getStringByNameSync(
-              'slot_summary_week_single', this.blockWeekRangeStart($$.block))
+              'slot_summary_week_single', this.blockWeekRangeStart(this.blockById($$.blockId)))
             : getContext(this).resourceManager.getStringByNameSync(
-              'slot_summary_week_range', this.blockWeekRangeStart($$.block), this.blockWeekRangeEnd($$.block)),
+              'slot_summary_week_range', this.blockWeekRangeStart(this.blockById($$.blockId)), this.blockWeekRangeEnd(this.blockById($$.blockId))),
           minValue: 1,
           maxValue: this.maxWeekClamped(),
-          startValue: this.blockWeekRangeStart($$.block),
-          endValue: this.blockWeekRangeEnd($$.block),
-          initialStart: $$.block.initialStartWeek,
-          initialEnd: $$.block.initialEndWeek,
+          startValue: this.blockWeekRangeStart(this.blockById($$.blockId)),
+          endValue: this.blockWeekRangeEnd(this.blockById($$.blockId)),
+          initialStart: this.blockById($$.blockId).initialStartWeek,
+          initialEnd: this.blockById($$.blockId).initialEndWeek,
           isDark: this.isDark,
           onValueChange: (start: number, end: number): void => {
-            this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
+            this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => {
               next.startWeek = start;
               next.endWeek = end;
             });
@@ -2272,15 +2245,15 @@ struct AddCoursePage {
       }
 
       // 单双周/按周次 — 4 态 SegmentedSwitcher (Android #491):
-      // 0=每周 1=单周 2=双周 3=按周次列实际指定的周。落库 type = $$.block.weekType。
+      // 0=每周 1=单周 2=双周 3=按周次列实际指定的周。落库 type = this.blockById($$.blockId).weekType。
       SegmentedSwitcher({
         labels: this.weekTypeLabels(),
-        selectedIndex: $$.block.weekType >= 0 && $$.block.weekType <= 3 ? $$.block.weekType : 0,
+        selectedIndex: this.blockById($$.blockId).weekType >= 0 && this.blockById($$.blockId).weekType <= 3 ? this.blockById($$.blockId).weekType : 0,
         isDark: this.isDark,
         // Android kt:1604: containerColor = surfaceContainerHighest (嵌 High 卡内降一级)
         containerHighest: true,
         onSelect: (idx: number): void => {
-          this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
+          this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => {
             if (idx === 3 && next.selectedWeeks.size === 0) {
               next.selectedWeeks = weeksFromRange(next.startWeek, next.endWeek, this.maxWeekClamped());
             }
@@ -2290,56 +2263,56 @@ struct AddCoursePage {
       })
         .width('100%');
 
-      if ($$.block.weekType === 3) {
-        this.MultiWeekPicker({ block: $$.block });
+      if (this.blockById($$.blockId).weekType === 3) {
+        this.MultiWeekPicker({ blockId: $$.blockId });
       }
 
       // issue#22: 老师/地点/备注下沉到每时段独立编辑 — 同名同周次不同地点时不再相互覆盖
       // Android kt:1616-1646: TextField label 浮动 ×3 (note minLines2 maxLines4)
       SleepyFilledTextField({
-        value: $$.block.teacher,
+        value: this.blockById($$.blockId).teacher,
         label: $r('app.string.course_teacher'),
         isDark: this.isDark,
         onValueChange: (value: string): void => {
-          this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => { next.teacher = value; });
+          this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => { next.teacher = value; });
         }
       })
       SleepyFilledTextField({
-        value: $$.block.room,
+        value: this.blockById($$.blockId).room,
         label: $r('app.string.course_room'),
         isDark: this.isDark,
         onValueChange: (value: string): void => {
-          this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => { next.room = value; });
+          this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => { next.room = value; });
         }
       })
       SleepyFilledTextField({
-        value: $$.block.note,
+        value: this.blockById($$.blockId).note,
         label: $r('app.string.course_note'),
         isDark: this.isDark,
         multiline: true,
         onValueChange: (value: string): void => {
-          this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => { next.note = value; });
+          this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => { next.note = value; });
         }
       })
 
       // 颜色 — 每时段独立 (Android #22 ColorSection): 自动(默认紫) / 自定义色
-      this.ColorRow({ block: $$.block });
+      this.ColorRow({ blockId: $$.blockId });
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start);
-      } // ── if ($$.block.expanded) — AccordionContent ──
+      } // ── if (this.blockById($$.blockId).expanded) — AccordionContent ──
 
       // 校验错误永远可见 — 卡收起也要看得见 (kt:1655-1666):
       // Column spacedBy4 + labelSmall error, 在 AccordionContent 之外
-      if ($$.issues.length > 0) {
+      if (this.blockIssues($$.blockId).length > 0) {
         Column({ space: 4 }) {
-          ForEach($$.issues, (msg: string): void => {
+          ForEach(this.blockIssues($$.blockId), (msg: string): void => {
             Text(msg)
               .fontSize(SleepyTypography.labelSmall.fontSize)
               .lineHeight(SleepyTypography.labelSmall.lineHeight)
               .fontColor(colors(this.isDark).error)
               .width('100%');
-          }, (_: string, idx: number) => `msg-${idx}`);
+          }, (msg: string, idx: number) => `msg-${idx}-${msg}`);
         }
         .width('100%');
       }
@@ -2348,7 +2321,7 @@ struct AddCoursePage {
     .padding(14)
     // Android kt:1462: LiquidGlass FlClashGlassShape(26f) / 其余 SleepyTheme.shapes.large
     .borderRadius(this.meetingCardRadius())
-    .backgroundColor($$.issues.length > 0 ? colors(this.isDark).errorContainer : colors(this.isDark).surfaceContainerHigh);
+    .backgroundColor(this.blockIssues($$.blockId).length > 0 ? colors(this.isDark).errorContainer : colors(this.isDark).surfaceContainerHigh);
   }
 
   private meetingCardRadius(): number {
@@ -2472,7 +2445,7 @@ struct AddCoursePage {
   //  issue#23 非常规选项折叠栏 (Android IrregularOptionsSection)
   // ═══════════════════════════════════════════════════════
   @Builder
-  IrregularOptionsSection($$: IrregularOptionsParams) {
+  IrregularOptionsSection($$: MeetingBlockParams) {
     // Android kt:1774-1815: 卡 medium12 + Highest 底; 栏头 AccordionHeader
     // h12v8 min48 + 标题组 spacedBy2 (bodyMedium14 SemiBold + labelSmall11);
     // chevron 48 盒 24 图标; 展开区 padding(12,12,0,12) spacedBy12
@@ -2485,7 +2458,7 @@ struct AddCoursePage {
             .lineHeight(SleepyTypography.bodyMedium.lineHeight)
             .fontWeight(600)
             .fontColor(colors(this.isDark).onSurface);
-          Text(this.irregularHeaderSummary($$.block))
+          Text(this.irregularHeaderSummary(this.blockById($$.blockId)))
             .fontSize(SleepyTypography.labelSmall.fontSize)
             .lineHeight(SleepyTypography.labelSmall.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant)
@@ -2499,8 +2472,8 @@ struct AddCoursePage {
           Image($r('app.media.ic_chevron_down'))
             .width(24).height(24)
             .fillColor(colors(this.isDark).onSurfaceVariant)
-            .rotate({ x: 0, y: 0, z: 1, angle: $$.block.irregularOptionsExpanded ? 180 : 0 })
-            .accessibilityText($$.block.irregularOptionsExpanded ? $r('app.string.collapse') : $r('app.string.expand'))
+            .rotate({ x: 0, y: 0, z: 1, angle: this.blockById($$.blockId).irregularOptionsExpanded ? 180 : 0 })
+            .accessibilityText(this.blockById($$.blockId).irregularOptionsExpanded ? $r('app.string.collapse') : $r('app.string.expand'))
         }
         .width(48).height(48);
       }
@@ -2508,24 +2481,24 @@ struct AddCoursePage {
       .constraintSize({ minHeight: 48 })
       .alignItems(VerticalAlign.Center)
       .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-      .onClick(() => { this.toggleIrregularExpanded($$.block); });
+      .onClick(() => { this.toggleIrregularExpanded(this.blockById($$.blockId)); });
 
       // AccordionContent: 展开才渲染
-      if ($$.block.irregularOptionsExpanded) {
+      if (this.blockById($$.blockId).irregularOptionsExpanded) {
         Column({ space: 12 }) {
           // 开关一 — 非常规节次 (§4 逐卡开关, 行为原样保留)
           this.SwitchRow({ label: $r('app.string.irregular_node_switch'), sub: $r('app.string.irregular_node_switch_sub'),
-            checked: $$.block.isIrregularNode, onChange: (on: boolean): void => { this.onIrregularNodeToggle($$.block, on); } });
+            checked: this.blockById($$.blockId).isIrregularNode, onChange: (on: boolean): void => { this.onIrregularNodeToggle(this.blockById($$.blockId), on); } });
 
-          if ($$.block.isIrregularNode) {
+          if (this.blockById($$.blockId).isIrregularNode) {
             // 非常规节次卡: 槽位摘要 bodyMedium + 编辑 IconButton48/24 (kt:1836-1882)
             Row({ space: 10 }) {
-              Text(this.edgeSlotSummary($$.block))
+              Text(this.edgeSlotSummary(this.blockById($$.blockId)))
                 .fontSize(SleepyTypography.bodyMedium.fontSize)
                 .lineHeight(SleepyTypography.bodyMedium.lineHeight)
                 .fontColor(colors(this.isDark).onSurface)
                 .layoutWeight(1);
-              if (this.edgeSlotIsExisting($$.block)) {
+              if (this.edgeSlotIsExisting(this.blockById($$.blockId))) {
                 Stack() {
                   Image($r('app.media.ic_edit'))
                     .width(24).height(24)
@@ -2534,7 +2507,7 @@ struct AddCoursePage {
                 }
                 .width(48).height(48)
                 .onClick(() => {
-                  const cand: EdgeCandidate | null = this.edgeSlotCandidate($$.block);
+                  const cand: EdgeCandidate | null = this.edgeSlotCandidate(this.blockById($$.blockId));
                   if (cand !== null) {
                     this.slotEditNode = cand.node;
                     this.slotEditStart = cand.start;
@@ -2549,35 +2522,35 @@ struct AddCoursePage {
 
           // 开关二 — 非常规时间
           this.SwitchRow({ label: $r('app.string.irregular_time_switch'), sub: $r('app.string.irregular_time_switch_sub'),
-            checked: $$.block.isIrregularTime, onChange: (on: boolean): void => { this.onIrregularTimeToggle($$.block, on); } });
+            checked: this.blockById($$.blockId).isIrregularTime, onChange: (on: boolean): void => { this.onIrregularTimeToggle(this.blockById($$.blockId), on); } });
 
-          if ($$.block.isIrregularTime) {
+          if (this.blockById($$.blockId).isIrregularTime) {
             // §2.4 B 规则: 起止/时长三输入, 最后编辑的输入对为权威
             // Android kt:1918-1940: Row spacedBy12 + TimePickerField(weight1) ×2,
             // 非 compact 禁手输字段, 无「～」分隔符 (Android 无此元素)
             Row({ space: 12 }) {
               Column() {
                 TimePickerField({
-                  value: $$.block.startTime,
+                  value: this.blockById($$.blockId).startTime,
                   label: getContext(this).resourceManager.getStringSync($r('app.string.start_time')),
                   isDark: this.isDark,
                   onValueChange: (v: string): void => {
-                    this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
+                    this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => {
                       next.startTime = v;
-                      next.durationText = minutesBetween(v, $$.block.endTime);
+                      next.durationText = minutesBetween(v, next.endTime);
                     });
                   }
                 });
               }.layoutWeight(1);
               Column() {
                 TimePickerField({
-                  value: $$.block.endTime,
+                  value: this.blockById($$.blockId).endTime,
                   label: getContext(this).resourceManager.getStringSync($r('app.string.end_time')),
                   isDark: this.isDark,
                   onValueChange: (v: string): void => {
-                    this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
+                    this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => {
                       next.endTime = v;
-                      next.durationText = minutesBetween($$.block.startTime, v);
+                      next.durationText = minutesBetween(next.startTime, v);
                     });
                   }
                 });
@@ -2588,18 +2561,18 @@ struct AddCoursePage {
             // 时长(分钟) — Android NumberField(fillMaxWidth, label 浮动, Number 键盘,
             // min1 max1440); 改时长反推结束时间, 跨午夜翻日回退清空交由校验报错
             SleepyFilledTextField({
-              value: $$.block.durationText,
+              value: this.blockById($$.blockId).durationText,
               label: $r('app.string.irregular_duration_label'),
               isDark: this.isDark,
               numeric: true,
               onValueChange: (value: string): void => {
-                this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
+                this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => {
                   const mins: number = parseInt(value, 10);
                   if (isNaN(mins) || mins <= 0 || mins > 24 * 60) {
                     return;
                   }
                   next.durationText = String(mins);
-                  const sParsed: [number, number] | null = parseHm($$.block.startTime);
+                  const sParsed: [number, number] | null = parseHm(next.startTime);
                   if (sParsed === null) {
                     return;
                   }
@@ -2704,6 +2677,9 @@ struct AddCoursePage {
 
   /** 非常规节次开关 — 开: 弹候选; 关: 回收本卡无他卡引用的 owned 暂存槽位 (§2.3) */
   private onIrregularNodeToggle(block: MeetingBlockDraft, on: boolean): void {
+    if (block.isIrregularNode === on) {
+      return;
+    }
     if (on) {
       this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
         next.isIrregularNode = true;
@@ -2729,6 +2705,9 @@ struct AddCoursePage {
 
   /** 非常规时间开关 — 开: 预填生效时间 + 派生时长; 关: 回落槽位默认 (清起止与时长) */
   private onIrregularTimeToggle(block: MeetingBlockDraft, on: boolean): void {
+    if (block.isIrregularTime === on) {
+      return;
+    }
     if (on) {
       this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
         next.isIrregularTime = true;
@@ -3214,7 +3193,7 @@ struct AddCoursePage {
   // ── Kotlin MultiDayPicker (line 2404-2442): h40 + medium12 无 border +
   // labelLarge14 Medium, 行/列 spacedBy8, 第二行补 Spacer weight1 ──
   @Builder
-  MultiDayPicker($$: MultiDayPickerParams) {
+  MultiDayPicker($$: MeetingBlockParams) {
     // kt:2404-2442: Column spacedBy8; Box weight1 h40 clip(medium12/LG12) +
     // labelLarge14 Medium 居中; 行 spacedBy8; 第二行补 1 个 Spacer weight1
     Column({ space: 8 }) {
@@ -3225,13 +3204,13 @@ struct AddCoursePage {
             .fontSize(SleepyTypography.labelLarge.fontSize)
             .lineHeight(SleepyTypography.labelLarge.lineHeight)
             .fontWeight(FontWeight.Medium)
-            .fontColor($$.block.days.includes(di + 1) ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
+            .fontColor(this.blockById($$.blockId).days.includes(di + 1) ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
             .height(40)
             .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 12 : SleepyShapes.medium)
-            .backgroundColor($$.block.days.includes(di + 1) ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHighest)
+            .backgroundColor(this.blockById($$.blockId).days.includes(di + 1) ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHighest)
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
-            .onClick(() => { this.toggleMeetingDay($$.block, di + 1); });
+            .onClick(() => { this.toggleMeetingDay(this.blockById($$.blockId), di + 1); });
         }, (dayLabel: string, di: number) => `d1-${di}`);
       }
       .width('100%');
@@ -3243,13 +3222,13 @@ struct AddCoursePage {
             .fontSize(SleepyTypography.labelLarge.fontSize)
             .lineHeight(SleepyTypography.labelLarge.lineHeight)
             .fontWeight(FontWeight.Medium)
-            .fontColor($$.block.days.includes(di + 5) ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
+            .fontColor(this.blockById($$.blockId).days.includes(di + 5) ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
             .height(40)
             .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 12 : SleepyShapes.medium)
-            .backgroundColor($$.block.days.includes(di + 5) ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHighest)
+            .backgroundColor(this.blockById($$.blockId).days.includes(di + 5) ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHighest)
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
-            .onClick(() => { this.toggleMeetingDay($$.block, di + 5); });
+            .onClick(() => { this.toggleMeetingDay(this.blockById($$.blockId), di + 5); });
         }, (dayLabel: string, di: number) => `d2-${di}`);
 
         // Kotlin line 2440: repeat(4 - row.size) Spacer weight1
@@ -3261,12 +3240,12 @@ struct AddCoursePage {
   }
 
   @Builder
-  MultiWeekPicker($$: MultiWeekPickerParams) {
+  MultiWeekPicker($$: MeetingBlockParams) {
     // kt:2357-2400: Column spacedBy8; 摘要 labelMedium12; 每行 7 个 spacedBy6;
     // Box weight1 h40 clip(medium12/LG12) + labelLarge14 Medium; 尾行补 Spacer
     Column({ space: 8 }) {
       Text(getContext(this).resourceManager.getStringByNameSync(
-        'week_pick_summary', this.selectedWeekCount($$.block)))
+        'week_pick_summary', this.selectedWeekCount(this.blockById($$.blockId))))
         .fontSize(SleepyTypography.labelMedium.fontSize)
         .lineHeight(SleepyTypography.labelMedium.lineHeight)
         .fontColor(colors(this.isDark).onSurfaceVariant);
@@ -3277,18 +3256,18 @@ struct AddCoursePage {
               .fontSize(SleepyTypography.labelLarge.fontSize)
               .lineHeight(SleepyTypography.labelLarge.lineHeight)
               .fontWeight(FontWeight.Medium)
-              .fontColor($$.block.selectedWeeks.has(week)
+              .fontColor(this.blockById($$.blockId).selectedWeeks.has(week)
                 ? colors(this.isDark).onPrimary
                 : colors(this.isDark).onSurface)
               .height(40)
               .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 12 : SleepyShapes.medium)
-              .backgroundColor($$.block.selectedWeeks.has(week)
+              .backgroundColor(this.blockById($$.blockId).selectedWeeks.has(week)
                 ? colors(this.isDark).primary
                 : colors(this.isDark).surfaceContainerHighest)
               .layoutWeight(1)
               .textAlign(TextAlign.Center)
-              .onClick(() => { this.toggleMeetingWeek($$.block, week); });
-          }, (week: number) => `w-${$$.block.id}-${week}`);
+              .onClick(() => { this.toggleMeetingWeek(this.blockById($$.blockId), week); });
+          }, (week: number) => `w-${$$.blockId}-${week}`);
           if (row.length < 7) {
             // kt:2396: repeat(7 - row.size) Spacer(weight 1f) — 6 间距与实格同构
             ForEach(this.spacerSlots(7 - row.length), (_: number, si: number): void => {
@@ -3343,7 +3322,7 @@ struct AddCoursePage {
    *  CUSTOM: 开关开, 取色器固定 hex; 自定义圆点显示色值。
    *  开关左侧文案固定「自定义颜色」(只描述开=什么, 不随开关态变)。 */
   @Builder
-  ColorRow($$: ColorRowParams) {
+  ColorRow($$: MeetingBlockParams) {
     // Android ColorSection kt:2201-2296: Column spacedBy8 { SpaceBetween 行
     // (labelLarge 标题 weight1 + labelSmall 开关文案 + Switch); OFF 组色行 /
     // ON 圆点行 spacedBy10 }; 标题键 = course_color (与 Android 同键)
@@ -3361,10 +3340,14 @@ struct AddCoursePage {
           .lineHeight(SleepyTypography.labelSmall.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant)
           .maxLines(1);
-        Toggle({ type: ToggleType.Switch, isOn: $$.block.colorMode !== COURSE_COLOR_MODE_GROUP })
+        Toggle({ type: ToggleType.Switch, isOn: this.blockById($$.blockId).colorMode !== COURSE_COLOR_MODE_GROUP })
           .selectedColor(colors(this.isDark).primary)
           .onChange((on: boolean): void => {
-            this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
+            // 程序改值也会走到这里: 状态没变就不动, 否则自定义色会被改回自动
+            if (on === (this.blockById($$.blockId).colorMode !== COURSE_COLOR_MODE_GROUP)) {
+              return;
+            }
+            this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => {
               next.colorMode = on ? COURSE_COLOR_MODE_AUTO : COURSE_COLOR_MODE_GROUP;
             });
           });
@@ -3374,10 +3357,10 @@ struct AddCoursePage {
     .width('100%')
     .alignItems(VerticalAlign.Center);
 
-    if ($$.block.colorMode === COURSE_COLOR_MODE_GROUP) {
+    if (this.blockById($$.blockId).colorMode === COURSE_COLOR_MODE_GROUP) {
       // OFF = 跟随组色: 仅显示组色 (改组色入口在基础信息卡组色节)
       Row() {
-        this.GroupColorSwatch(this.groupSourceHex());
+        this.GroupColorSwatch({ hex: this.groupSourceHex() });
         Text(hasCustomColorHex(this.groupSourceHex())
           ? this.groupSourceHex()
           : $r('app.string.color_group_auto'))
@@ -3389,29 +3372,29 @@ struct AddCoursePage {
       .width('100%')
       .alignItems(VerticalAlign.Center);
     }
-    if ($$.block.colorMode !== COURSE_COLOR_MODE_GROUP) {
+    if (this.blockById($$.blockId).colorMode !== COURSE_COLOR_MODE_GROUP) {
       Row({ space: 10 }) {
-        this.AutoColorDot({ selected: $$.block.colorMode === COURSE_COLOR_MODE_AUTO, onClick: (): void => {
-          this.updateMeetingBlock($$.block.id, (next: MeetingBlockDraft): void => {
+        this.AutoColorDot({ selected: this.blockById($$.blockId).colorMode === COURSE_COLOR_MODE_AUTO, onClick: (): void => {
+          this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => {
             next.colorMode = COURSE_COLOR_MODE_AUTO;
             next.color = '';
           });
         } });
-        this.CustomColorDot({ hex: $$.block.color.length > 0 && $$.block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM ? $$.block.color : null, onClick: (): void => {
-            // Android AddCourseScreen.kt:2199 initialHex = $$.block.colorState.ifBlank { "#FF6750A4" }:
+        this.CustomColorDot({ hex: this.blockById($$.blockId).color.length > 0 && this.blockById($$.blockId).colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM ? this.blockById($$.blockId).color : null, onClick: (): void => {
+            // Android AddCourseScreen.kt:2199 initialHex = this.blockById($$.blockId).colorState.ifBlank { "#FF6750A4" }:
             // 每次打开都从当前卡色值出发, 无自定义色时从哨兵紫出发 (Android 弹层关闭即销毁 HSV 状态, 不遗留)
             const seedHex: string =
-              $$.block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && $$.block.color.length > 0 ? $$.block.color : '#FF6750A4';
+              this.blockById($$.blockId).colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && this.blockById($$.blockId).color.length > 0 ? this.blockById($$.blockId).color : '#FF6750A4';
             const hsv: [number, number, number] = hexToHsv(seedHex);
             this.hue = hsv[0];
             this.saturation = hsv[1];
             this.valueLevel = hsv[2];
             this.hueBaseline = hsv[0];
-            this.colorPickerTargetBlockId = $$.block.id;
+            this.colorPickerTargetBlockId = $$.blockId;
             this.showColorPicker = true;
           } });
-        if ($$.block.colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && $$.block.color.length > 0) {
-          Text($$.block.color)
+        if (this.blockById($$.blockId).colorMode === COURSE_COLOR_MODE_COURSE_CUSTOM && this.blockById($$.blockId).color.length > 0) {
+          Text(this.blockById($$.blockId).color)
             .fontSize(SleepyTypography.labelSmall.fontSize)
             .lineHeight(SleepyTypography.labelSmall.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant)
@@ -3427,14 +3410,14 @@ struct AddCoursePage {
   /** GROUP 模式组色色样 (Android GroupColorSwatch kt:2212-2226): 20dp 圆,
    *  有自定义组色显示色值, 无则 surfaceVariant 中性色 */
   @Builder
-  GroupColorSwatch(hex: string) {
+  GroupColorSwatch($$: GroupSwatchParams) {
     Column() {
     }
     .width(20)
     .height(20)
     .borderRadius(10)
-    .backgroundColor(hasCustomColorHex(hex)
-      ? hex
+    .backgroundColor(hasCustomColorHex($$.hex)
+      ? $$.hex
       : colors(this.isDark).surfaceVariant);
   }
 
@@ -3453,7 +3436,7 @@ struct AddCoursePage {
 
       Row() {
         Row() {
-          this.GroupColorSwatch(this.groupSourceHex());
+          this.GroupColorSwatch({ hex: this.groupSourceHex() });
           Text(hasCustomColorHex(this.groupSourceHex())
             ? this.groupSourceHex()
             : $r('app.string.color_group_auto'))
@@ -4039,7 +4022,7 @@ struct AddCoursePage {
               .margin({ bottom: dialogTitleGap(true) });
             Column({ space: 8 }) {
               Row() {
-                this.GroupColorSwatch(this.pendingGroupColorHex ?? '');
+                this.GroupColorSwatch({ hex: this.pendingGroupColorHex ?? '' });
                 Text(hasCustomColorHex(this.pendingGroupColorHex ?? '')
                   ? this.pendingGroupColorHex ?? ''
                   : $r('app.string.color_group_auto'))
@@ -4096,7 +4079,7 @@ struct AddCoursePage {
           // Spacer12; DialogActionButtons(action_confirm/cancel) }
           Column({ space: 8 }) {
             Row() {
-              this.GroupColorSwatch(this.pendingGroupColorHex ?? '');
+              this.GroupColorSwatch({ hex: this.pendingGroupColorHex ?? '' });
               Text(hasCustomColorHex(this.pendingGroupColorHex ?? '')
                 ? this.pendingGroupColorHex ?? ''
                 : $r('app.string.color_group_auto'))

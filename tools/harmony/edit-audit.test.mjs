@@ -972,3 +972,33 @@ test('SV4 六位色值按不透明颜色解析', () => {
   const hsv = vm.runInNewContext(`${js}; hexToHsv`);
   assert.deepEqual([...hsv('#FF0000')], [...hsv('#FFFF0000')]);
 });
+
+// ── 时段卡刷新 ──
+test('MB1 时段卡只传编号并从状态现取, 打字和拖滑杆不重建整卡', () => {
+  const s = src(ACP);
+  assert.doesNotMatch(s, /contentKey/);
+  assert.match(s, /\(block: MeetingBlockDraft\) => `block-\$\{block\.id\}`/);
+  for (const n of ['MeetingBlockEditor', 'IrregularOptionsSection', 'MultiDayPicker', 'MultiWeekPicker', 'ColorRow']) {
+    assert.match(s, new RegExp(`${n}\\(\\$\\$: MeetingBlockParams\\)`), n);
+  }
+  assert.match(s, /@State pendingEdgeInserts[\s\S]*@State pendingEdgeEdits/);
+  assert.doesNotMatch(s, /GroupColorSwatch\(this\.|ValidationCard\(this\./);
+});
+
+test('MB2 开关回调在状态没变时不改数据', () => {
+  const s = src(ACP);
+  let writes = 0;
+  const self = { updateMeetingBlock: () => { writes++; }, pendingEdgeInserts: [], meetingBlocks: [] };
+  for (const [name, field] of [['onIrregularNodeToggle', 'isIrregularNode'], ['onIrregularTimeToggle', 'isIrregularTime']]) {
+    const fn = runnable(body(s, `  private ${name}(`), 'block, on', {});
+    fn.call(self, { id: 1, [field]: true }, true);
+    assert.equal(writes, 0, name);
+    fn.call(self, { id: 1, [field]: true }, false);
+    assert.equal(writes, 1, name);
+    writes = 0;
+  }
+});
+
+test('MB3 转为编辑同名课时占位卡不与带过来的卡重号', () => {
+  assert.match(body(src(ACP), 'function initialMeetingBlock('), /id: id,[\s\S]*id: id,/);
+});

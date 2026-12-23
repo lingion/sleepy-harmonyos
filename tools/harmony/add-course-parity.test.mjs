@@ -196,7 +196,7 @@ test('AC8 组色节 = labelLarge 标题独立行 + SpaceBetween 色样行/按钮
 });
 
 test('AC9 颜色行 = course_color labelLarge + Column space8 + 圆点行 space10 + labelSmall (kt:2201-2296)', () => {
-  const row = page.match(/ColorRow\(\$\$: ColorRowParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
+  const row = page.match(/ColorRow\(\$\$: MeetingBlockParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(row.length > 0);
   assert.match(row, /app\.string\.course_color/);
   assert.doesNotMatch(row, /course_field_color/);
@@ -238,7 +238,7 @@ test('AC11 同名提示 = Column space8 + bodySmall error + FlowRow space8 Fille
 });
 
 test('AC12 时段卡头 = 卡 large16/LG26 High 底 padding14 + Row space8 min48 + 标题组 space3 titleSmall14 SemiBold + 48盒24图标 删除叉/箭头 (kt:1459-1509)', () => {
-  const mbe = page.match(/MeetingBlockEditor\(\$\$: MeetingBlockEditorParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
+  const mbe = page.match(/MeetingBlockEditor\(\$\$: MeetingBlockParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(mbe.length > 0);
   assert.match(mbe, /Column\(\{ space: 12 \}\)/);
   assert.match(mbe, /Row\(\{ space: 8 \}\)/);
@@ -260,8 +260,8 @@ test('AC12 时段卡头 = 卡 large16/LG26 High 底 padding14 + Row space8 min48
 });
 
 test('AC13 时段展开区 = 显式 Column space12 + 两滑杆 top4 + SegmentedSwitcher containerHighest + 3×SleepyFilledTextField + ColorRow (kt:1508-1653)', () => {
-  const mbe = page.match(/MeetingBlockEditor\(\$\$: MeetingBlockEditorParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
-  const expanded = mbe.match(/if \(\$\$\.block\.expanded\) \{[\s\S]*?── if \(\$\$\.block\.expanded\)/)?.[0] ?? '';
+  const mbe = page.match(/MeetingBlockEditor\(\$\$: MeetingBlockParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
+  const expanded = mbe.match(/if \(this\.blockById\(\$\$\.blockId\)\.expanded\) \{[\s\S]*?── if \(this\.blockById\(\$\$\.blockId\)\.expanded\)/)?.[0] ?? '';
   assert.ok(expanded.length > 0);
   assert.match(expanded, /Column\(\{ space: 12 \}\)/);
   assert.match(expanded, /\.margin\(\{ top: 4 \}\)/);
@@ -270,14 +270,14 @@ test('AC13 时段展开区 = 显式 Column space12 + 两滑杆 top4 + SegmentedS
   const fields = expanded.match(/SleepyFilledTextField\(\{/g) ?? [];
   assert.equal(fields.length, 3);
   assert.match(expanded, /multiline: true/);
-  assert.match(expanded, /this\.ColorRow\(\{ block: \$\$\.block \}\)/);
-  assert.match(expanded, /this\.MultiDayPicker\(\{ block: \$\$\.block \}\)/);
-  assert.match(expanded, /this\.IrregularOptionsSection\(\{ block: \$\$\.block \}\)/);
-  assert.match(expanded, /this\.MultiWeekPicker\(\{ block: \$\$\.block \}\)/);
+  assert.match(expanded, /this\.ColorRow\(\{ blockId: \$\$\.blockId \}\)/);
+  assert.match(expanded, /this\.MultiDayPicker\(\{ blockId: \$\$\.blockId \}\)/);
+  assert.match(expanded, /this\.IrregularOptionsSection\(\{ blockId: \$\$\.blockId \}\)/);
+  assert.match(expanded, /this\.MultiWeekPicker\(\{ blockId: \$\$\.blockId \}\)/);
 });
 
 test('AC14 非常规折叠栏 = medium12/LG12 Highest 底 + 栏头 h12v8 min48 space2 bodyMedium14 SemiBold + chevron48/24 + 展开区 12/12/0/12 space12 + 槽位行 space10 编辑图标48/24 (kt:1774-1940)', () => {
-  const sec = page.match(/IrregularOptionsSection\(\$\$: IrregularOptionsParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
+  const sec = page.match(/IrregularOptionsSection\(\$\$: MeetingBlockParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(sec.length > 0);
   assert.match(sec, /Column\(\{ space: 2 \}\)/);
   assert.match(sec, /SleepyTypography\.bodyMedium\.fontSize/);
@@ -308,7 +308,7 @@ test('AC15 SwitchRow = SpaceBetween 垂直居中 + 文本列 weight1 end12 space
 });
 
 test('AC16 MultiDayPicker/MultiWeekPicker = Column space8 + h40 medium12/LG12 色块 + labelLarge14 Medium + 行 spacedBy8/6 + 尾格 Spacer + 无外置 margin (kt:2357-2442)', () => {
-  const md = page.match(/MultiDayPicker\(\$\$: MultiDayPickerParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
+  const md = page.match(/MultiDayPicker\(\$\$: MeetingBlockParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(md.length > 0);
   assert.match(md, /Column\(\{ space: 8 \}\)/);
   assert.match(md, /Row\(\{ space: 8 \}\)/);
@@ -316,7 +316,7 @@ test('AC16 MultiDayPicker/MultiWeekPicker = Column space8 + h40 medium12/LG12 �
   assert.match(md, /\.height\(40\)/);
   assert.match(md, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS \? 12 : SleepyShapes\.medium/);
   assert.doesNotMatch(md, /\.margin\(\{ top: 10 \}\)/);
-  const mw = page.match(/MultiWeekPicker\(\$\$: MultiWeekPickerParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
+  const mw = page.match(/MultiWeekPicker\(\$\$: MeetingBlockParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(mw.length > 0);
   assert.match(mw, /Column\(\{ space: 8 \}\)/);
   assert.match(mw, /Row\(\{ space: 6 \}\)/);

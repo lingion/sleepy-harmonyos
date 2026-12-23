@@ -48,23 +48,18 @@ test('today nav and configure taps never fall back to AbilityDelegator', () => {
   assert.match(onFormEvent, /initStr\(this\.context\);/);
 });
 
-test('meeting block ForEach key carries a content fingerprint, not just the id', () => {
-  // updateMeetingBlock 用 clone() 替换元素, id 不变; 键只用 id 时 ArkUI 复用旧组件,
-  // 闭包捕获旧实例, 星期多选选中态永远不更新。
-  const keyFn = addCourse.slice(
+test('meeting block list items read the live block by id instead of a captured clone', () => {
+  // updateMeetingBlock 用 clone() 替换元素。列表项若捕获对象, 星期多选选中态永远不更新;
+  // 若把内容放进键, 每次输入都会重建整张卡。只传编号、从 @State 现取才两头都对。
+  const list = addCourse.slice(
     addCourse.indexOf('ForEach(this.meetingBlocks'),
     addCourse.indexOf('// Kotlin lines 356-379'));
-  assert.match(keyFn, /\(block: MeetingBlockDraft\) => block\.contentKey\(\)/);
-  assert.doesNotMatch(keyFn, /=> block\.id\.toString\(\)/);
-  // 指纹必须覆盖 clone() 会带的可见字段。
-  const contentKey = addCourse.slice(
-    addCourse.indexOf('contentKey(): string {'),
-    addCourse.indexOf('effectiveRange(timeJson: string)'));
-  for (const field of ['this.days.join', 'this.startNode', 'this.step', 'this.weekType',
-    'this.selectedWeeks', 'this.teacher', 'this.room', 'this.note', 'this.color',
-    'this.fixedDate', 'this.expanded']) {
-    assert.ok(contentKey.includes(field), `contentKey must include ${field}`);
-  }
+  assert.match(list, /this\.MeetingBlockEditor\(\{ blockId: block\.id \}\)/);
+  assert.match(list, /\(block: MeetingBlockDraft\) => `block-\$\{block\.id\}`/);
+  assert.match(addCourse, /@State meetingBlocks: MeetingBlockDraft\[\]/);
+  assert.match(addCourse, /private blockById\(id: number\)[\s\S]{0,120}this\.meetingBlocks\.find/);
+  assert.match(addCourse, /this\.blockById\(\$\$\.blockId\)\.days\.includes\(di \+ 1\)/);
+  assert.doesNotMatch(addCourse, /\$\$\.block\b(?!Id)/);
 });
 
 test('share link codec uses GcmParamsSpec, which is the only accepted algName', () => {
