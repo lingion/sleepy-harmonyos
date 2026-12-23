@@ -464,3 +464,82 @@ test('导入报告复制: 写入成功才提示已复制, 异步失败与同步�
   assert.deepEqual(await run(() => { throw new Error('x'); }), ['app.string.pg_copy_failed']);
   assert.deepEqual(await run(() => Promise.resolve(), null), []);
 });
+
+// ── 教务登录抓课页 ──
+/** 把 ArkTS 方法体转成可执行函数, 自由变量由 sandbox 提供。 */
+function runnable(code, params, sandbox) {
+  const js = ts.transpileModule(`function fn(${params}) ${code}`, { compilerOptions: { target: ts.ScriptTarget.ES2021 } }).outputText;
+  vm.runInNewContext(`${js}; globalThis.fn = fn;`, sandbox);
+  return sandbox.fn;
+}
+const LOGIN = 'pages/imports/JwWebViewLoginScreen.ets';
+
+test('抓课页: JS 桥与浏览器标识在控制器绑定后设置, 不在 aboutToAppear 里', () => {
+  const s = src(LOGIN);
+  assert.doesNotMatch(body(s, '  aboutToAppear('), /registerJavaScriptProxy/);
+  const attached = body(s, 'private onWebAttached(');
+  assert.equal(attached.match(/webController\.registerJavaScriptProxy\(/g)?.length, 3);
+  assert.match(attached, /setCustomUserAgent\(DESKTOP_USER_AGENT\)/);
+  assert.match(s, /\.onControllerAttached\(\(\): void => \{\s*this\.onWebAttached\(\);/);
+  // 不再伪造缺少内核版本号的手机标识, 用系统默认值
+  assert.doesNotMatch(s, /'Mozilla\/5\.0 \(Phone\) OpenHarmony'/);
+  assert.match(body(s, '  aboutToDisappear('), /deleteJavaScriptRegister\('__sleepyNetworkBridge'\)/);
+});
+
+test('抓课页: 切换电脑版标识后重新加载当前地址', () => {
+  const calls = [];
+  const fn = runnable(body(src(LOGIN), 'private toggleDesktopUa('), '', { console, DESKTOP_USER_AGENT: 'desk' });
+  const self = { desktopUa: false, defaultUserAgent: 'phone', currentUrl: 'https://a/b', school: { url: 'https://a' },
+    cancelCapture() {}, webController: { setCustomUserAgent: (u) => calls.push(u), loadUrl: (u) => calls.push(u) } };
+  fn.call(self);
+  fn.call(self);
+  assert.deepEqual(calls, ['desk', 'https://a/b', 'phone', 'https://a/b']);
+  assert.equal(self.desktopUa, false);
+});
+
+test('抓课页: 适配器单选回传选项序号而不是 true', () => {
+  const fn = runnable(body(src(LOGIN), 'private submitSgDialog('), '', { SG_KIND_SELECTION: 'selection', SG_KIND_PROMPT: 'prompt' });
+  const got = [];
+  const run = (dialog) => fn.call({ sgDialog: dialog, sgInputText: '输入', sgInteraction: { submit: (v) => got.push(v) } });
+  run({ kind: 'selection', selectedIndex: 2, submitting: false });
+  run({ kind: 'prompt', selectedIndex: -1, submitting: false });
+  run({ kind: 'alert', selectedIndex: -1, submitting: false });
+  run({ kind: 'selection', selectedIndex: -1, submitting: false });
+  assert.deepEqual(got, [2, '输入', true]);
+});
+
+test('抓课页: 返回键先关弹窗与地址编辑, 再退网页历史, 最后交给父页面', () => {
+  const fn = runnable(body(src(LOGIN), '  handleBack('), '', { console });
+  const log = [];
+  const self = { sgDialog: {}, sgChooserVisible: true, editingUrl: true, can: true,
+    sgInteraction: { cancelFromDialog() { self.sgDialog = null; log.push('dialog'); } },
+    cancelCapture() { log.push('cancel'); },
+    webController: { accessBackward: () => self.can, backward: () => log.push('web') } };
+  assert.equal(fn.call(self), true);
+  assert.equal(fn.call(self), true);
+  assert.equal(self.sgChooserVisible, false);
+  assert.equal(fn.call(self), true);
+  assert.equal(self.editingUrl, false);
+  assert.equal(fn.call(self), true);
+  self.can = false;
+  assert.equal(fn.call(self), false);
+  assert.deepEqual(log, ['dialog', 'cancel', 'web', 'cancel']);
+});
+
+test('抓课页: 脚本返回值带外层引号时解开, 普通 JSON 原样保留', () => {
+  const fn = runnable(body(src(LOGIN), 'export function unwrapJsString('), 'raw', {});
+  assert.equal(fn('{"a":1}'), '{"a":1}');
+  assert.equal(fn(JSON.stringify('{"a":"<b>"}')), '{"a":"<b>"}');
+  assert.equal(fn('null'), 'null');
+  assert.equal(fn('"坏'), '"坏');
+});
+
+test('抓课页: 工具条贴顶、抓取条贴底, 长按拖动用顺序手势组, 取消后旧重试作废', () => {
+  const s = src(LOGIN);
+  assert.match(s, /\.position\(\{ top: 0, left: 0 \}\)\s*\n\s*\.translate\(\{ x: 0, y: this\.toolbarDy \}\)/);
+  assert.match(s, /\.position\(\{ bottom: 0, left: 0 \}\)\s*\n\s*\.translate\(\{ x: 0, y: this\.captureDy \}\)/);
+  assert.match(s, /GestureGroup\(GestureMode\.Sequence,\s*LongPressGesture/);
+  assert.match(body(s, '  cancelCapture('), /this\.captureSeq \+= 1;/);
+  assert.equal(body(s, 'private captureWithRetry(').match(/seq !== this\.captureSeq/g)?.length, 2);
+  assert.match(body(s, 'private onBudgetTimeout('), /this\.onCaptureFailed\(timeoutMessage/);
+});
