@@ -417,3 +417,40 @@ test('首页不再调用拿不到界面上下文就抛错的旧接口', () => {
     assert.doesNotMatch(source, /[^.\w]router\.(pushUrl|back|replaceUrl|getParams)/, file);
   }
 });
+
+// ───────────────────────── 今日页、议程页与课程弹层 ─────────────────────────
+
+test('今日页: 列表键含内容, 回到首页刷新日期, 加载失败有重试', () => {
+  const today = read('pages/TodayPage.ets');
+  assert.doesNotMatch(today, /`\$\{(course|row\.courses\[0\])\.id\}`/);
+  assert.match(today, /@StorageProp\(STORAGE_KEY_HOME_SHOWN\) @Watch\('onHomeShown'\)/);
+  const shown = member(today, 'private onHomeShown(');
+  assert.match(shown, /this\.todayDate = new Date\(\)/);
+  assert.match(shown, /getHolidayTransfers/);
+  assert.match(today, /if \(this\.errorMessage !== ''\)/);
+  assert.match(today, /this\.retryLoad\(\)/);
+  assert.match(today, /Stat\(spec: StatSpec\)/);
+  assert.match(today, /WeekLaneFrame\(\{/);
+  assert.doesNotMatch(today, /Blank\(\)/);
+  assert.doesNotMatch(today, /[^.\w]getContext\(this\)|[^.\w]router\./);
+});
+
+test('议程页: 首次初始化失败后重试会重新打开数据库, 列表键含内容', () => {
+  const agenda = read('pages/DailyAgendaPage.ets');
+  const refresh = member(agenda, 'async refresh(');
+  assert.match(refresh, /if \(this\.repo === null\)/);
+  assert.match(refresh, /SleepyDatabase\.init/);
+  assert.doesNotMatch(agenda, /=> `agenda-\$\{index\}`/);
+  assert.doesNotMatch(agenda.replace(/\/\*[\s\S]*?\*\//g, ''), /[^.\w]getContext\(this\)|[^.\w]router\.(back|getParams)/);
+});
+
+test('课程弹层: 点内容区不穿透到遮罩, 内容过长可滚动', () => {
+  const detail = read('components/CourseDetailSheet.ets');
+  assert.doesNotMatch(detail, /HitTestMode\.Transparent/);
+  assert.match(detail, /Scroll\(\)[\s\S]*constraintSize\(\{ maxHeight: '90%' \}\)/);
+  assert.match(detail, /DetailRow\(spec: DetailRowSpec\)/);
+  const report = read('components/ConflictDetailReport.ets');
+  assert.doesNotMatch(report, /HitTestMode\.Transparent/);
+  const sheet = read('components/CourseSelectionSheet.ets');
+  assert.doesNotMatch(sheet, /\(group: ImportCourseGroup\) => group\.id\)/);
+});

@@ -55,10 +55,10 @@ export function getDefaultReportTemplateFull(ctx: Context): string {
   return ctx.resourceManager.getStringSync($r('app.string.cmp_conflict_line_full'));
 }
 
-/** day_names 资源星期名 (下标 = day-1; 下标 0 空串占位)。 */
+/** day_names 资源星期名 (下标 = day-1)。 */
 export function getDefaultDayNames(ctx: Context): string[] {
   const names: string[] = ctx.resourceManager.getStringArrayValueSync($r('app.strarray.day_names').id);
-  const out: string[] = [''];
+  const out: string[] = [];
   for (let i = 0; i < names.length; i++) {
     out.push(names[i]);
   }
@@ -67,7 +67,7 @@ export function getDefaultDayNames(ctx: Context): string[] {
 
 /** 无 context 时的空星期名兜底 (dayText 退化为空串, 不再内嵌中文常量)。 */
 function emptyDayNames(): string[] {
-  return ['', '', '', '', '', '', '', ''];
+  return ['', '', '', '', '', '', ''];
 }
 
 /** 顺序替换模板中的 %N$s 占位符 (无 regex, split/join 实现) */
@@ -329,8 +329,8 @@ export struct ConflictReportSheet {
 
   private lineOf(item: ConflictDetailItem): string {
     return formatDetail(item, this.useFullTemplate
-      ? getContext(this).resourceManager.getStringSync($r('app.string.cmp_conflict_line_full'))
-      : getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_line')));
+      ? this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.cmp_conflict_line_full'))
+      : this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.conflict_detail_line')));
   }
 
   /** 正文单段 — kt:95 details.joinToString("\n"): 逐行明细拼一个 Text, 行距由 lineHeight 承担 */
@@ -371,9 +371,9 @@ export struct ConflictReportSheet {
   Actions() {
     // kt:104-109 DialogActionButtons: confirm=仍然保存(destructive), dismiss=返回修改
     DialogActionButtons({
-      confirmText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway')),
+      confirmText: this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway')),
       onConfirm: (): void => { this.fireSaveAnyway(); },
-      dismissText: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_go_back')),
+      dismissText: this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.conflict_detail_go_back')),
       onDismiss: (): void => { this.fireGoBack(); },
       destructive: true,
       isDark: this.isDark
@@ -424,7 +424,7 @@ export struct ConflictReportSheet {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
-            .hitTestBehavior(HitTestMode.Transparent)
+            .onClick((): void => {})
         } else {
           Column() {
             Text($r('app.string.conflict_detail_title'))
@@ -449,7 +449,7 @@ export struct ConflictReportSheet {
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(colors(this.isDark).surfaceContainerHigh)
             .padding(24)
-            .hitTestBehavior(HitTestMode.Transparent)
+            .onClick((): void => {})
         }
       }
     }

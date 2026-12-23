@@ -12,6 +12,12 @@ import { AppPrefs } from '../utils/AppPrefs';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
 import { sheetGlassOuterInset, sheetTopRadius, sheetBottomRadius, sheetScrim, sheetBackground } from './GlassDialogShell';
 
+/** 明细行参数 — 单个对象才能随课程刷新 */
+interface DetailRowSpec {
+  label: string;
+  text: string;
+}
+
 @Component
 export struct CourseDetailSheet {
   @Prop course: CourseEntity | null = null;
@@ -30,7 +36,7 @@ export struct CourseDetailSheet {
   }
 
   private str(r: Resource): string {
-    return getContext(this).resourceManager.getStringSync(r);
+    return this.getUIContext().getHostContext()!.resourceManager.getStringSync(r);
   }
 
   /** 时间胶囊文本: 宿主传入优先, 否则由课程自算 (对齐 Android timeString) */
@@ -139,20 +145,22 @@ export struct CourseDetailSheet {
         .padding({ top: 8, bottom: 8 })
         .alignItems(VerticalAlign.Center)
         .onClick((): void => { this.changeDefaultTop(course, layer, this.savedTopFor(course) === layer[0].id); });
-      }, (layer: CourseEntity[]): string => String(layer[0].id));
+      }, (layer: CourseEntity[]): string => `${layer[0].id}-${this.layerLabel(layer)}`);
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start);
   }
 
   @Builder
-  DetailRow(key: string, value: string) {
+  DetailRow(spec: DetailRowSpec) {
     Row({ space: 12 }) {
-      Text(key)
+      Text(spec.label)
         .fontSize(14)
         .fontColor(colors(this.isDark).onSurfaceVariant)
+        // 长标签缩字, 不在词中间折行
+        .maxLines(1).minFontSize(9).maxFontSize(14)
         .width(54);
-      Text(value)
+      Text(spec.text)
         .fontSize(14)
         .fontColor(colors(this.isDark).onSurface)
         .layoutWeight(1);
@@ -174,89 +182,98 @@ export struct CourseDetailSheet {
         .backgroundColor(sheetScrim(this.glass(), this.isDark))
         .onClick(() => { this.hide(); });
       if (this.course) {
-        Column() {
-          // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22
+        Scroll() {
           Column() {
-            Row()
-              .width(32).height(4)
-              .borderRadius(28)
-              .backgroundColor(withAlpha(colors(this.isDark).onSurfaceVariant, 0.4));
-          }
-          .width('100%')
-          .padding({ top: 22, bottom: 22 })
-          .alignItems(HorizontalAlign.Center);
-          Text(this.course.courseName.length > 0 ? this.course.courseName : this.str($r('app.string.course_detail_title')))
-            .fontSize(22)
-            .fontWeight(FontWeight.Normal)
-            .fontColor(colors(this.isDark).onSurface)
-            .maxLines(3)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22
+            Column() {
+              Row()
+                .width(32).height(4)
+                .borderRadius(28)
+                .backgroundColor(withAlpha(colors(this.isDark).onSurfaceVariant, 0.4));
+            }
             .width('100%')
-            // kt SheetHeader:254-262 — glass 背景透明 / classic surfaceContainer
-            .backgroundColor(this.glass() ? Color.Transparent : colors(this.isDark).surfaceContainer)
-            .padding({ left: 16, right: 16, top: 16, bottom: 12 });
+            .padding({ top: 22, bottom: 22 })
+            .alignItems(HorizontalAlign.Center);
+            Text(this.course.courseName.length > 0 ? this.course.courseName : this.str($r('app.string.course_detail_title')))
+              .fontSize(22)
+              .fontWeight(FontWeight.Normal)
+              .fontColor(colors(this.isDark).onSurface)
+              .maxLines(3)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .width('100%')
+              // kt SheetHeader:254-262 — glass 背景透明 / classic surfaceContainer
+              .backgroundColor(this.glass() ? Color.Transparent : colors(this.isDark).surfaceContainer)
+              .padding({ left: 16, right: 16, top: 16, bottom: 12 });
 
-          Column({ space: 12 }) {
-            if (this.chipText(this.course) !== '') {
-              Text(this.chipText(this.course))
-                .fontSize(12)
-                .fontColor(colors(this.isDark).onSecondaryContainer)
-                .backgroundColor(colors(this.isDark).secondaryContainer)
-                .borderRadius(12)
-                .padding({ left: 12, right: 12, top: 6, bottom: 6 });
-            }
+            Column({ space: 12 }) {
+              if (this.chipText(this.course) !== '') {
+                Text(this.chipText(this.course))
+                  .fontSize(12)
+                  .fontColor(colors(this.isDark).onSecondaryContainer)
+                  .backgroundColor(colors(this.isDark).secondaryContainer)
+                  .borderRadius(12)
+                  .padding({ left: 12, right: 12, top: 6, bottom: 6 });
+              }
 
-            this.DetailRow(this.str($r('app.string.course_field_name')),
-              this.course.courseName.trim() !== '' ? this.course.courseName : '—');
-            if (this.course.teacher.trim() !== '') {
-              this.DetailRow(this.str($r('app.string.course_field_teacher')), this.course.teacher);
-            }
-            if (this.course.room.trim() !== '') {
-              this.DetailRow(this.str($r('app.string.course_field_room')), this.course.room);
-            }
-            this.DetailRow(this.str($r('app.string.course_field_week')), this.weekRangeText(this.course));
-            if (this.course.note.trim() !== '') {
-              this.DetailRow(this.str($r('app.string.course_field_note')), this.course.note);
-            }
+              this.DetailRow({ label: this.str($r('app.string.course_field_name')), text: this.course.courseName.trim() !== '' ? this.course.courseName : '—' });
+              if (this.course.teacher.trim() !== '') {
+                this.DetailRow({ label: this.str($r('app.string.course_field_teacher')), text: this.course.teacher });
+              }
+              if (this.course.room.trim() !== '') {
+                this.DetailRow({ label: this.str($r('app.string.course_field_room')), text: this.course.room });
+              }
+              this.DetailRow({ label: this.str($r('app.string.course_field_week')), text: this.weekRangeText(this.course) });
+              if (this.course.note.trim() !== '') {
+                this.DetailRow({ label: this.str($r('app.string.course_field_note')), text: this.course.note });
+              }
 
-            if (this.clusterLayers(this.course).length >= 2) {
-              this.DefaultTopPicker(this.course);
-            }
+              if (this.clusterLayers(this.course).length >= 2) {
+                this.DefaultTopPicker(this.course);
+              }
 
-            // 编辑课程 — 对齐 Android 全宽 regularHeight(48) 主色按钮
-            // kt:143-152 glass shape=null → GlassButton standalone 胶囊
-            // (minBody 33.5 / 文字16 Normal / h12v6, GlassButtons.kt:73-84);
-            // classic = heightIn(min48) + Buttons.shape large16 + labelLarge14 Medium
-            if (this.glass()) {
-              Button(this.str($r('app.string.course_detail_edit_course')))
-                .width('100%')
-                .constraintSize({ minHeight: 48 })
-                .fontSize(16)
-                .fontWeight(FontWeight.Normal)
-                .fontColor(colors(this.isDark).onPrimary)
-                .backgroundColor(colors(this.isDark).primary)
-                .borderRadius(24)
-                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                .onClick(() => { if (this.course && this.onEdit) { this.onEdit(this.course); } });
-            } else {
-              Button(this.str($r('app.string.course_detail_edit_course')))
-                .width('100%')
-                // kt:150 heightIn(min=regularHeight) — 最小高而非固定高
-                .constraintSize({ minHeight: 48 })
-                .fontSize(14)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(colors(this.isDark).onPrimary)
-                .backgroundColor(colors(this.isDark).primary)
-                .borderRadius(16)
-                .onClick(() => { if (this.course && this.onEdit) { this.onEdit(this.course); } });
-            }
+              // 编辑课程 — 对齐 Android 全宽 regularHeight(48) 主色按钮
+              // kt:143-152 glass shape=null → GlassButton standalone 胶囊
+              // (minBody 33.5 / 文字16 Normal / h12v6, GlassButtons.kt:73-84);
+              // classic = heightIn(min48) + Buttons.shape large16 + labelLarge14 Medium
+              if (this.glass()) {
+                Button(this.str($r('app.string.course_detail_edit_course')))
+                  .width('100%')
+                  .constraintSize({ minHeight: 48 })
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Normal)
+                  .fontColor(colors(this.isDark).onPrimary)
+                  .backgroundColor(colors(this.isDark).primary)
+                  .borderRadius(24)
+                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                  .onClick(() => { if (this.course && this.onEdit) { this.onEdit(this.course); } });
+              } else {
+                Button(this.str($r('app.string.course_detail_edit_course')))
+                  .width('100%')
+                  // kt:150 heightIn(min=regularHeight) — 最小高而非固定高
+                  .constraintSize({ minHeight: 48 })
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(colors(this.isDark).onPrimary)
+                  .backgroundColor(colors(this.isDark).primary)
+                  .borderRadius(16)
+                  .onClick(() => { if (this.course && this.onEdit) { this.onEdit(this.course); } });
+              }
 
+            }
+            .width('100%')
+            .padding({ left: 20, right: 20, top: 12, bottom: 12 });
           }
           .width('100%')
-          .padding({ left: 20, right: 20, top: 12, bottom: 12 });
+          .padding({ bottom: 24 });
         }
-        .width('100%')
-        .padding({ bottom: 24 })
+        .align(Alignment.TopStart)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.None)
+        // 玻璃态四周留 8 (kt:390); 宽度先扣掉两侧, 满宽再加外边距会溢出
+        .width(`calc(100% - ${sheetGlassOuterInset(this.glass()) * 2}vp)`)
+        .margin({ bottom: sheetGlassOuterInset(this.glass()) })
+        .constraintSize({ maxHeight: '90%' })
+        .clip(true)
         // GlassModalBottomSheet glass: 透明载体 (kt:398) / classic surfaceContainerLow
         .backgroundColor(sheetBackground(this.glass(), this.isDark))
         .backgroundBlurStyle(this.glass() ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
@@ -265,12 +282,8 @@ export struct CourseDetailSheet {
           topLeft: sheetTopRadius(this.glass()), topRight: sheetTopRadius(this.glass()),
           bottomLeft: sheetBottomRadius(this.glass()), bottomRight: sheetBottomRadius(this.glass())
         })
-        // glass 外 padding start/end/bottom 8 (kt:390)
-        .margin({
-          left: sheetGlassOuterInset(this.glass()), right: sheetGlassOuterInset(this.glass()),
-          bottom: sheetGlassOuterInset(this.glass())
-        })
-        .hitTestBehavior(HitTestMode.Transparent);
+        // 空白处的点击留在弹层内, 不落到遮罩上把弹层关掉
+        .onClick((): void => {});
       }
     }
     .width('100%')
