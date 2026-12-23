@@ -1,3 +1,4 @@
+import { promptAction } from '@kit.ArkUI';
 /**
  * UpdateNotifier — 冷启动静默检查更新 + 通知横幅状态 (对齐 Android util/UpdateNotifier.kt
  * + UpdateNoticeCore.kt 的鸿蒙端等价物)。
@@ -156,6 +157,17 @@ export function dismissUpdateNotice(context: Context, version: string): void {
   AppStorage.setOrCreate<boolean>(NOTICE_KEY, false);
 }
 
+/** 设备上没有能打开链接的应用时给提示, 不让点击石沉大海 */
+function reportOpenLinkFailed(context: Context): void {
+  try {
+    promptAction.showToast({
+      message: context.resourceManager.getStringSync($r('app.string.open_link_failed'))
+    });
+  } catch (e) {
+    console.error('UpdateNotifier: show open link failure failed');
+  }
+}
+
 /** 用户点横幅 — 打开 release 页 (startAbility viewData Want, 鸿蒙无 Intent ACTION_VIEW);
  *  传 version 时精确跳 v<version> tag 页 (Android AboutScreen UpdateBanner 口径), 空串回 latest。 */
 export function openReleasePage(context: Context, version: string = ''): void {
@@ -164,9 +176,13 @@ export function openReleasePage(context: Context, version: string = ''): void {
       ? 'https://github.com/lingion/sleepy/releases/tag/v' + version
       : DIRECT_RELEASE_PAGE;
     const want: Want = { action: 'ohos.want.action.viewData', uri: uri };
-    (context as common.UIAbilityContext).startAbility(want);
+    (context as common.UIAbilityContext).startAbility(want).catch((e: Error): void => {
+      console.error('UpdateNotifier: openReleasePage failed', e.message);
+      reportOpenLinkFailed(context);
+    });
   } catch (e) {
     console.error('UpdateNotifier: openReleasePage failed');
+    reportOpenLinkFailed(context);
   }
 }
 
@@ -214,14 +230,16 @@ async function fetchReleaseInfo(): Promise<ReleaseCheck> {
 
 /** 拉 release 页提取 tag + 强制更新标记 — release body 渲染进页面 HTML, 含 FORCE_FLAG 即强制 */
 async function fetchTagAndForceFromPage(url: string): Promise<ReleaseCheck> {
+  const client = http.createHttp();
   try {
-    const client = http.createHttp();
     const resp = await client.request(url, { method: http.RequestMethod.GET, connectTimeout: 8000, readTimeout: 8000 });
-    client.destroy();
     const text: string = typeof resp.result === 'string' ? resp.result : '';
     return new ReleaseCheck(extractTag(text), text.indexOf(FORCE_FLAG) >= 0);
   } catch (e) {
     return new ReleaseCheck('', false);
+  } finally {
+    // 请求失败也要释放, 否则断网反复检查会耗尽请求对象上限
+    client.destroy();
   }
 }
 

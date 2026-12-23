@@ -77,6 +77,14 @@
       "value": "sleepy.qdp.qzz.io/privacy"
     },
     {
+      "name": "open_link_failed",
+      "value": "このリンクを開けるアプリがありません"
+    },
+    {
+      "name": "about_qq_copy_failed",
+      "value": "グループ番号をコピーできませんでした: %1$s"
+    },
+    {
       "name": "about_qq_copied",
       "value": "グループ番号をコピーしました。QQ で参加してください"
     },

@@ -523,7 +523,7 @@ export struct UpdateChangelogDialog {
         .margin({ bottom: 8 });
     }
     if (this.changelog.trim() !== '') {
-      this.MarkdownView(this.changelog);
+      this.MarkdownView();
     }
   }
 
@@ -628,11 +628,11 @@ export struct UpdateChangelogDialog {
   }
 
   @Builder
-  MarkdownView(markdown: string) {
+  MarkdownView() {
     Column() {
-      ForEach(parseMarkdownBlocks(markdown), (block: MarkdownBlock, index: number) => {
+      ForEach(parseMarkdownBlocks(this.changelog), (block: MarkdownBlock, index: number) => {
         this.MarkdownBlockView(block);
-      }, (block: MarkdownBlock, index: number) => `block-${index}`);
+      }, (block: MarkdownBlock, index: number) => `block-${index}-${JSON.stringify(block)}`);
     }
     .width('100%');
   }
@@ -657,38 +657,43 @@ export struct UpdateChangelogDialog {
           // (kt:95 caller ProvideTextStyle 覆盖), 标题→正文 Spacer7, actions 在 confirm 槽 (kt:135)
           Column() {
             Column() {
-              // ── 标题 ──
-              Text(this.titleText())
-                .fontSize(SleepyTypography.titleLarge.fontSize)
-                .lineHeight(SleepyTypography.titleLarge.lineHeight)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(colors(this.isDark).onSurface)
-                .width('100%');
-              // ── 正文 ──
-              Scroll() {
-                Column() {
-                  this.BodyContent();
+              Column() {
+                // ── 标题 ──
+                Text(this.titleText())
+                  .fontSize(SleepyTypography.titleLarge.fontSize)
+                  .lineHeight(SleepyTypography.titleLarge.lineHeight)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(colors(this.isDark).onSurface)
+                  .width('100%');
+                // ── 正文 ──
+                Scroll() {
+                  Column() {
+                    this.BodyContent();
+                  }
+                  .width('100%');
                 }
-                .width('100%');
+                .align(Alignment.TopStart)
+                .width('100%')
+                .constraintSize({ maxHeight: 320 })
+                .scrollBar(BarState.Off)
+                .margin({ top: dialogTitleGap(true) });
               }
-              .align(Alignment.TopStart)
               .width('100%')
-              .constraintSize({ maxHeight: 320 })
-              .scrollBar(BarState.Off)
-              .margin({ top: dialogTitleGap(true) });
+              .alignItems(HorizontalAlign.Start)
+              .padding({ left: 30, right: 30, top: 22, bottom: 4 });
+              this.ActionsBlock();
             }
             .width('100%')
-            .alignItems(HorizontalAlign.Start)
-            .padding({ left: 30, right: 30, top: 22, bottom: 4 });
-            this.ActionsBlock();
+            .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+            .borderRadius(dialogShellRadius(true))
+            .backgroundColor(dialogShellBackground(true, this.isDark))
+            .backgroundBlurStyle(dialogShellBlur(true))
+            // 面板自己接住点击, 否则点正文会落到遮罩上直接关掉弹窗
+            .onClick((): void => {});
           }
           .width('100%')
-          .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
-          .borderRadius(dialogShellRadius(true))
-          .backgroundColor(dialogShellBackground(true, this.isDark))
-          .backgroundBlurStyle(dialogShellBlur(true))
-          .margin({ left: 24, right: 24 })
-          .hitTestBehavior(HitTestMode.Transparent);
+          .padding({ left: 24, right: 24 })
+          .onClick(() => { this.dismiss(); });
         } else {
           Column() {
             // ── 标题 ──
@@ -723,7 +728,8 @@ export struct UpdateChangelogDialog {
           }
           .width('84%')
           .borderRadius(28)
-          .backgroundColor(colors(this.isDark).surfaceContainerHigh);
+          .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+          .onClick((): void => {});
         }
       }
       .width('100%').height('100%');

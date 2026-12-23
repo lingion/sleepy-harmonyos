@@ -77,6 +77,14 @@
       "value": "sleepy.qdp.qzz.io/privacy"
     },
     {
+      "name": "open_link_failed",
+      "value": "Ninguna aplicación puede abrir este enlace"
+    },
+    {
+      "name": "about_qq_copy_failed",
+      "value": "No se pudo copiar el ID del grupo: %1$s"
+    },
+    {
       "name": "about_qq_copied",
       "value": "ID copiado: únete en QQ"
     },

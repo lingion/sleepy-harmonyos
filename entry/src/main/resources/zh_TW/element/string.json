@@ -77,6 +77,14 @@
       "value": "sleepy.qdp.qzz.io/privacy"
     },
     {
+      "name": "open_link_failed",
+      "value": "沒有可以開啟這個連結的應用程式"
+    },
+    {
+      "name": "about_qq_copy_failed",
+      "value": "群號複製失敗，請手動記下 %1$s"
+    },
+    {
       "name": "about_qq_copied",
       "value": "群號已複製,請在 QQ 中申請加入"
     },

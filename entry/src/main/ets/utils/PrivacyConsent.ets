@@ -10,6 +10,7 @@
  * - EntryAbility.onCreate 把「是否待同意」发布到 AppStorage, MainPage 首帧即可挂上弹窗,
  *   不会先露出可操作的界面。
  */
+import { promptAction } from '@kit.ArkUI';
 import { common, Want } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -95,5 +96,12 @@ export function openPrivacyPolicy(context: common.UIAbilityContext): void {
   };
   context.startAbility(want).catch((e: BusinessError): void => {
     hilog.warn(DOMAIN, TAG, `open privacy policy failed: ${e.code} ${e.message}`);
+    try {
+      promptAction.showToast({
+        message: context.resourceManager.getStringSync($r('app.string.open_link_failed'))
+      });
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'show open link failure failed');
+    }
   });
 }

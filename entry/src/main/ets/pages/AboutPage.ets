@@ -150,13 +150,13 @@ struct AboutPage {
   }
 
   private openLink(url: string): void {
-    const ctx = getContext(this) as common.UIAbilityContext;
-    const want: Want = {
-      action: 'ohos.want.action.viewData',
-      entities: ['entity.system.default'],
-      uri: url
-    };
-    ctx.startAbility(want);
+    this.tryOpenUri(url).then((opened: boolean): void => {
+      if (!opened) {
+        promptAction.showToast({
+          message: getContext(this).resourceManager.getStringSync($r('app.string.open_link_failed'))
+        });
+      }
+    });
   }
 
   /** 尝试用系统浏览器/对应应用打开 URI, 失败返回 false — 供反馈与 QQ 链路做真实降级 */
@@ -259,9 +259,11 @@ struct AboutPage {
    */
   private async joinQqGroup(): Promise<void> {
     // 1. 复制群号 — 对齐 Android: 无论拉起成败都先复制
+    let copied: boolean = false;
     try {
       const data: pasteboard.PasteData = pasteboard.createPlainTextData(QQ_GROUP_NUMBER);
       await pasteboard.getSystemPasteboard().setData(data);
+      copied = true;
     } catch (e) {
       console.error(`[AboutPage] copy qq group failed: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -275,6 +277,13 @@ struct AboutPage {
       launched = await this.tryOpenUri(`${QQ_WEB_FALLBACK_PREFIX}${QQ_GROUP_NUMBER}`);
     }
     // 3. 结果反馈 — 对齐 Android about_qq_copied / about_qq_no_qq
+    // 两条提示都写着群号已复制, 复制没成功时不能用
+    if (!copied) {
+      promptAction.showToast({
+        message: getContext(this).resourceManager.getStringSync($r('app.string.about_qq_copy_failed').id, QQ_GROUP_NUMBER)
+      });
+      return;
+    }
     promptAction.showToast({
       message: launched
         ? getContext(this).resourceManager.getStringSync($r('app.string.about_qq_copied'))

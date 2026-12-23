@@ -58,6 +58,7 @@ const updateStubs = {
     },
   },
   '@kit.AbilityKit': { common: {} },
+  '@kit.ArkUI': { promptAction: { showToast: () => {} } },
   '@kit.ArkData': { preferences: { getPreferencesSync: () => ({ getSync: (_k, f) => f, putSync: () => {}, flush: async () => {} }) } },
   '@ohos.app.ability.abilityDelegatorRegistry': {
     __esModule: true,
