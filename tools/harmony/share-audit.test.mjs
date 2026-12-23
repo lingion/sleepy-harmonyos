@@ -454,3 +454,91 @@ test('WebDAV 口令经密钥服务加密后能原样读回, 密钥丢失时要�
   await store.clear({});
   assert.equal(await store.load({}), null);
 });
+
+// ───────────── 备份恢复: 按课表编号存放的偏好 ─────────────
+
+function loadBackupArchive({ local = [], failAt = '' } = {}) {
+  const state = { tables: [...local], courses: [], periods: [], next: 100, tx: [], batch: [], transfers: new Map(), prefs: new Map() };
+  const fileOf = (name) => {
+    if (!state.prefs.has(name)) state.prefs.set(name, new Map());
+    return state.prefs.get(name);
+  };
+  const db = {
+    importDraftDao: { deleteAll: async () => {}, upsert: async () => {}, getAll: async () => [] },
+    async runInTransaction(work) {
+      const before = [[...state.tables], [...state.courses], [...state.periods]];
+      state.tx.push('begin');
+      try { const r = await work(); state.tx.push('commit'); return r; } catch (e) {
+        [state.tables, state.courses, state.periods] = before; state.tx.push('rollback'); throw e;
+      }
+    },
+  };
+  class ScheduleRepository {
+    async getAllTables() { return [...state.tables]; }
+    async getAllPeriodTables() { return [...state.periods]; }
+    async deleteTable(id) { state.tables = state.tables.filter((t) => t.id !== id); }
+    async deletePeriodTable(id) { state.periods = state.periods.filter((t) => t.id !== id); }
+    async insertTable(t) { t.id = state.next++; state.tables.push(t); return t.id; }
+    async insertPeriodTable(t) { t.id = state.next++; state.periods.push(t); return t.id; }
+    async insertCourses(c) { if (failAt === 'courses') throw new Error('disk full'); state.courses.push(...c); }
+  }
+  const load = makeLoader({
+    '@kit.ArkData': { preferences: { getPreferencesSync: (_c, o) => {
+      const m = fileOf(o.name);
+      return { getAllSync: () => Object.fromEntries(m), clearSync: () => m.clear(), putSync: (k, v) => m.set(k, v), flush: async () => {} };
+    } } },
+    '@kit.AbilityKit': {}, '@kit.ArkTS': { util: {} },
+    '../database/SleepyDatabase': { SleepyDatabase: { init: async () => db } },
+    '../model/ScheduleRepository': { ScheduleRepository },
+    '../model/UndoManager': { UndoManager: { beginBatch: () => state.batch.push('begin'), endBatch: () => state.batch.push('end') } },
+    '../model/ScheduleData': { CourseEntity: class { constructor(o) { Object.assign(this, o); } }, TimeTableEntity: class { constructor(o) { Object.assign(this, o); } } },
+    '../model/PeriodTableData': { PeriodTableEntity: class { constructor(o) { Object.assign(this, o); } } },
+    '../model/ImportDraftData': { ImportDraftEntity: class { constructor(o) { Object.assign(this, o); } } },
+    '../utils/HolidayTransferOps': { HolidayTransferOps: { decodeTransfers: (s) => JSON.parse(s) } },
+    '../utils/AppPrefs': { KEY_CURRENT_TABLE_ID: 'current_selected_table_id', setHolidayTransfers: (_c, id, v) => {
+      state.transfers.set(id, v); fileOf('sleepy_prefs').set(`holiday_transfer_${id}`, JSON.stringify(v));
+    } },
+  });
+  return { api: load('pages/BackupArchive.ets'), codec: load('utils/MigrationPackage.ets'), state, fileOf };
+}
+
+const backupContext = { resourceManager: { getStringByNameSync: (k) => k } };
+const TRANSFER = '[{"sourceDate":"2026-10-01","targetDate":"2026-10-10","segmentId":"s"}]';
+
+function packTwoTables(codec) {
+  return codec.encodeBackupPackage({
+    periodTables: [], importDrafts: [],
+    timeTables: [{ id: 3, name: '甲', maxWeek: 20 }, { id: 7, name: '乙', maxWeek: 20 }],
+    courses: [{ id: 1, tableId: 7, courseName: '高数', day: 1, startNode: 1, step: 2, startWeek: 1, endWeek: 16 }],
+  }, { sleepy_prefs: { current_selected_table_id: 7, holiday_transfer_7: TRANSFER, holiday_transfer_99: TRANSFER, theme_key: 'default' } }, 1).bytes;
+}
+
+test('覆盖恢复后当前课表与调休安排跟随新编号, 全部写库在同一事务和同一撤回动作里', async () => {
+  const { api, codec, state, fileOf } = loadBackupArchive({ local: [{ id: 5, name: '旧' }] });
+  await api.BackupArchive.importFrom(backupContext, packTwoTables(codec), api.BackupImportMode.OVERWRITE);
+  const newId = state.tables.find((t) => t.name === '乙').id;
+  const prefs = fileOf('sleepy_prefs');
+  assert.equal(prefs.get('current_selected_table_id'), newId);
+  assert.equal(prefs.get(`holiday_transfer_${newId}`), TRANSFER);
+  assert.ok(!prefs.has('holiday_transfer_7') && !prefs.has('holiday_transfer_99'));
+  assert.equal(state.transfers.get(newId).length, 1, '进程内缓存要一起更新');
+  assert.deepEqual(state.tx, ['begin', 'commit']);
+  assert.deepEqual(state.batch, ['begin', 'end']);
+});
+
+test('合并恢复不改本机当前课表, 也不把别人的调休安排写到本机同编号课表', async () => {
+  const { api, codec, state, fileOf } = loadBackupArchive({ local: [{ id: 7, name: '本机' }] });
+  fileOf('sleepy_prefs').set('current_selected_table_id', 7);
+  await api.BackupArchive.importFrom(backupContext, packTwoTables(codec), api.BackupImportMode.MERGE);
+  const prefs = fileOf('sleepy_prefs');
+  assert.equal(prefs.get('current_selected_table_id'), 7);
+  assert.ok(!prefs.has('holiday_transfer_7'));
+  assert.equal(prefs.get(`holiday_transfer_${state.tables.find((t) => t.name === '乙').id}`), TRANSFER);
+});
+
+test('覆盖恢复中途失败时本机课表仍在', async () => {
+  const { api, codec, state } = loadBackupArchive({ local: [{ id: 5, name: '旧' }], failAt: 'courses' });
+  await assert.rejects(api.BackupArchive.importFrom(backupContext, packTwoTables(codec), api.BackupImportMode.OVERWRITE), /disk full/);
+  assert.deepEqual(state.tables.map((t) => t.name), ['旧']);
+  assert.deepEqual(state.batch, ['begin', 'end']);
+});
