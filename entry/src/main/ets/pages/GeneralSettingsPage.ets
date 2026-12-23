@@ -128,6 +128,7 @@ struct GeneralSettingsPage {
             SettingsSectionTitle({ title: $r('app.string.settings_performance') });
             SettingsGroupedList() {
               SettingToggleRow({
+                rowInset: SettingsLayout.cardInset,
                 label: $r('app.string.settings_high_refresh'),
                 checked: this.highRefresh,
                 showTopSeparator: false,
@@ -157,8 +158,8 @@ struct GeneralSettingsPage {
                 this.UndoEditorContent()
               }
               .width('100%')
-              .padding(SettingsLayout.cardInset)
               .alignItems(HorizontalAlign.Start)
+              .padding(SettingsLayout.cardInset)
               .borderRadius(SettingsLayout.groupShapeRadius())
               .backgroundColor(SettingsLayout.groupColor(this.isDark));
             }

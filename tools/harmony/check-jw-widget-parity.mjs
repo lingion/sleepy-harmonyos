@@ -62,7 +62,8 @@ const settingsLayoutHarmony = source('entry/src/main/ets/components/SettingsLayo
 const settingsCardsHarmony = source('entry/src/main/ets/components/SettingsCards.ets');
 assert.ok(settingsLayoutHarmony.includes("@Provide({allowOverride: 'settingsMaterialOptionRowInset'}) materialOptionRowInset: number = SettingsLayout.cardInset"));
 assert.ok(settingsCardsHarmony.includes("@Consume('settingsMaterialOptionRowInset') materialOptionRowInset: number = 0"));
-assert.ok(settingsCardsHarmony.includes('.padding({ left: this.materialOptionRowInset, right: this.materialOptionRowInset, top: SettingsLayout.toggleRowVerticalPadding, bottom: SettingsLayout.toggleRowVerticalPadding })'));
+assert.ok(settingsCardsHarmony.includes('.padding({ left: this.horizontalInset(), right: this.horizontalInset(), top: SettingsLayout.toggleRowVerticalPadding, bottom: SettingsLayout.toggleRowVerticalPadding })'));
+assert.ok(settingsCardsHarmony.includes('return this.rowInset >= 0 ? this.rowInset : this.materialOptionRowInset;'));
 const variants = [...android('java/com/lingion/sleepy/widget/WidgetVariantInfo.kt')
   .matchAll(/WidgetVariantInfo\(\w+::class.java,\s+R.string.(\w+),\s+R.drawable.(\w+),\s*(\w+),\s*(\w+)\)/g)];
 const androidDimensions = { S_W: 110, S_H: 110, M_W: 300, M_H: 160, L_W: 300, L_H: 250 };

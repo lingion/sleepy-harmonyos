@@ -445,6 +445,17 @@ export struct DisplayModeOption {
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @Consume('settingsMaterialOptionRowInset') materialOptionRowInset: number = 0;
+  /**
+   * 左右内边距。写在页面尾随闭包里的行挂在页面名下, 取不到外层 SettingsGroupedList 提供的值,
+   * 所以直接放进分组列表时由调用方显式传 SettingsLayout.cardInset; 负数表示沿用上层提供的值。
+   */
+  @Prop rowInset: number = -1;
+  /** 液态玻璃分支: 外层富内容分组已经内缩时传 true, 行不再叠加 */
+  @Prop hasLeadingInset: boolean = false;
+
+  private horizontalInset(): number {
+    return this.rowInset >= 0 ? this.rowInset : this.materialOptionRowInset;
+  }
 
   private hasSubtitle(): boolean {
     return this.subtitle !== '' && this.subtitle !== undefined && this.subtitle !== null;
@@ -465,7 +476,8 @@ export struct DisplayModeOption {
         },
         showTopSeparator: this.showTopSeparator,
         titleColor: this.selected ? colors(this.isDark).primary : '',
-        interactionRole: AccessibilityRoleType.RADIO
+        interactionRole: AccessibilityRoleType.RADIO,
+        hasLeadingInset: this.hasLeadingInset
       })
     } else {
       Column() {
@@ -510,7 +522,7 @@ export struct DisplayModeOption {
         }
         .width('100%')
         .constraintSize({ minHeight: SettingsLayout.minRowHeight })
-        .padding({ left: this.materialOptionRowInset, right: this.materialOptionRowInset, top: SettingsLayout.toggleRowVerticalPadding, bottom: SettingsLayout.toggleRowVerticalPadding })
+        .padding({ left: this.horizontalInset(), right: this.horizontalInset(), top: SettingsLayout.toggleRowVerticalPadding, bottom: SettingsLayout.toggleRowVerticalPadding })
         .alignItems(VerticalAlign.Center)
         // Android semantics { this.selected = selected } 的 HarmonyOS 对应
         .accessibilitySelected(this.selected)
@@ -562,6 +574,17 @@ export struct SettingToggleRow {
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @Consume('settingsMaterialOptionRowInset') materialOptionRowInset: number = 0;
+  /**
+   * 左右内边距。写在页面尾随闭包里的行挂在页面名下, 取不到外层 SettingsGroupedList 提供的值,
+   * 所以直接放进分组列表时由调用方显式传 SettingsLayout.cardInset; 负数表示沿用上层提供的值。
+   */
+  @Prop rowInset: number = -1;
+  /** 液态玻璃分支: 外层富内容分组已经内缩时传 true, 行不再叠加 */
+  @Prop hasLeadingInset: boolean = false;
+
+  private horizontalInset(): number {
+    return this.rowInset >= 0 ? this.rowInset : this.materialOptionRowInset;
+  }
 
   private hasSubtitle(): boolean {
     return this.subtitle !== '' && this.subtitle !== undefined && this.subtitle !== null;
@@ -582,7 +605,8 @@ export struct SettingToggleRow {
         },
         showTopSeparator: this.showTopSeparator,
         interactionRole: AccessibilityRoleType.SWITCH,
-        toggleableState: this.checked ? 2 : 1
+        toggleableState: this.checked ? 2 : 1,
+        hasLeadingInset: this.hasLeadingInset
       })
     } else {
       Column() {
@@ -626,7 +650,7 @@ export struct SettingToggleRow {
         }
         .width('100%')
         .constraintSize({ minHeight: SettingsLayout.minRowHeight })
-        .padding({ left: this.materialOptionRowInset, right: this.materialOptionRowInset, top: SettingsLayout.toggleRowVerticalPadding, bottom: SettingsLayout.toggleRowVerticalPadding })
+        .padding({ left: this.horizontalInset(), right: this.horizontalInset(), top: SettingsLayout.toggleRowVerticalPadding, bottom: SettingsLayout.toggleRowVerticalPadding })
         .alignItems(VerticalAlign.Center)
         .accessibilityRole(AccessibilityRoleType.SWITCH)
         .accessibilityChecked(this.checked)
@@ -872,6 +896,7 @@ export struct SettingsFlatCard {
         this.content()
       }
       .width('100%')
+      .alignItems(HorizontalAlign.Start)
       .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset, top: SettingsLayout.rowVerticalPadding, bottom: SettingsLayout.rowVerticalPadding })
       .borderRadius(SleepyShapes.large)
       .backgroundColor(SettingsLayout.groupColor(this.isDark))
@@ -896,7 +921,6 @@ export struct SettingsFlatCard {
       if (this.useSegmented()) {
         SegmentedSwitcher({
           labels: this.options,
-      .alignItems(HorizontalAlign.Start)
           selectedIndex: this.selectedKey,
           isDark: this.isDark,
           containerHighest: true,
@@ -947,10 +971,10 @@ export struct SettingsFlatCard {
       this.content()
     }
     .width('100%')
+    .alignItems(HorizontalAlign.Start)
     .padding({ top: SettingsLayout.controlGap })
   }
 }
 
 // ── 保留导出: 让调用方可直接复用 SettingsGroupedList / SettingsPreferenceEntry ──
 export { SettingsGroupedList, SettingsPreferenceEntry };
-    .alignItems(HorizontalAlign.Start)

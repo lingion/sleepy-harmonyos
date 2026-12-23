@@ -158,6 +158,7 @@ struct WidgetSettingsPage {
           SettingsSectionTitle({ title: $r('app.string.settings_widget_advanced') });
           SettingsGroupedList() {
             SettingToggleRow({
+              rowInset: SettingsLayout.cardInset,
               label: $r('app.string.settings_widget_vert_punct_experimental'),
               subtitle: $r('app.string.settings_vert_punct_sub'),
               checked: this.vertPunct,

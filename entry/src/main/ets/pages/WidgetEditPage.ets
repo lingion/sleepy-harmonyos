@@ -649,6 +649,7 @@ struct WidgetEditPage {
   @Builder
   BindingRow(label: ResourceStr, tableId: number | null, showTopSeparator: boolean = false) {
     DisplayModeOption({
+      rowInset: SettingsLayout.cardInset,
       label: label,
       subtitle: '',
       selected: this.boundTableId === tableId,
@@ -795,6 +796,7 @@ struct WidgetEditPage {
               if (this.formName === 'WeekGridWideHWidgetCard') {
                 SettingsGroupedList() {
                   DisplayModeOption({
+                    rowInset: SettingsLayout.cardInset,
                     label: $r('app.string.widget_wide_grid_left'),
                     subtitle: '',
                     selected: !this.labelSideRight,
@@ -802,6 +804,7 @@ struct WidgetEditPage {
                     onSelect: (): void => { this.setLabelSide(false); }
                   });
                   DisplayModeOption({
+                    rowInset: SettingsLayout.cardInset,
                     label: $r('app.string.widget_wide_grid_right'),
                     subtitle: '',
                     selected: this.labelSideRight,
@@ -938,6 +941,7 @@ struct WidgetEditPage {
                     .backgroundColor(SettingsLayout.separatorColor(this.isDark))
                 }
                 SettingToggleRow({
+                  rowInset: SettingsLayout.cardInset,
                   label: $r('app.string.widget_course_color_marker'),
                   checked: this.appearance.courseColorMarker,
                   showTopSeparator: false,
@@ -955,6 +959,7 @@ struct WidgetEditPage {
                     .backgroundColor(SettingsLayout.separatorColor(this.isDark))
                 }
                 SettingToggleRow({
+                  rowInset: SettingsLayout.cardInset,
                   label: $r('app.string.widget_show_remaining_course_capsule'),
                   checked: this.appearance.showRemainingCourseCapsule,
                   showTopSeparator: false,
@@ -992,6 +997,7 @@ struct WidgetEditPage {
           SettingsSectionTitle({ title: $r('app.string.widget_edit_section_alias') });
           SettingsGroupedList() {
             DisplayModeOption({
+              rowInset: SettingsLayout.cardInset,
               label: $r('app.string.settings_name_original'),
               subtitle: '',
               selected: !this.useAlias,
@@ -999,6 +1005,7 @@ struct WidgetEditPage {
               onSelect: (): void => { this.setAlias(false); }
             });
             DisplayModeOption({
+              rowInset: SettingsLayout.cardInset,
               label: $r('app.string.settings_name_alias'),
               subtitle: '',
               selected: this.useAlias,
@@ -1014,6 +1021,7 @@ struct WidgetEditPage {
             SettingsSectionTitle({ title: $r('app.string.widget_edit_compact_title') });
             SettingsGroupedList() {
               DisplayModeOption({
+                rowInset: SettingsLayout.cardInset,
                 label: $r('app.string.widget_edit_compact_today_first'),
                 subtitle: '',
                 selected: this.compactTodayFirst,
@@ -1021,6 +1029,7 @@ struct WidgetEditPage {
                 onSelect: (): void => { this.setCompact(true); }
               });
               DisplayModeOption({
+                rowInset: SettingsLayout.cardInset,
                 label: $r('app.string.widget_edit_compact_today_second'),
                 subtitle: '',
                 selected: !this.compactTodayFirst,
@@ -1037,6 +1046,7 @@ struct WidgetEditPage {
             SettingsSectionTitle({ title: $r('app.string.settings_widget_advanced') });
             SettingsGroupedList() {
               SettingToggleRow({
+                rowInset: SettingsLayout.cardInset,
                 label: $r('app.string.widget_scroll_dialog_title'),
                 subtitle: $r('app.string.widget_edit_scroll_subtitle'),
                 checked: this.scrollEnabled,

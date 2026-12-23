@@ -119,6 +119,8 @@ interface ScheduleToggleRowParams {
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
   showTopSeparator?: boolean;
+  /** 外层分组是否已经内缩, 缺省为是 */
+  hasLeadingInset?: boolean;
 }
 
 /** 单选行参数 — ArkTS 显式 interface */
@@ -128,6 +130,7 @@ interface OptionRowParams {
   selected: boolean;
   onClick: () => void;
   showTopSeparator?: boolean;
+  hasLeadingInset?: boolean;
 }
 
 /** 开关行参数 — ArkTS 要求对象字面量对应显式 interface (arkts-no-untyped-obj-literals) */
@@ -174,10 +177,10 @@ struct DisplayGroupShell {
         this.content()
       }
       .width('100%')
+      .alignItems(HorizontalAlign.Start)
       .padding(16)
       .borderRadius(SleepyShapes.large)
       .backgroundColor(colors(this.isDark).surfaceContainer)
-      .alignItems(HorizontalAlign.Start)
     }
   }
 }
@@ -797,7 +800,7 @@ struct ScheduleDisplayPage {
           .fontColor(colors(this.isDark).onSurfaceVariant);
       }
       ForEach([1, 2, 3, 4, 5, 6, 7], (day: number) => {
-        this.ToggleRow({ label: this.localDayName(day), subtitle: '', checked: this.visibleDays.has(day), onCheckedChange: (on: boolean): void => { this.toggleDay(day, on); }, showTopSeparator: day > 1 });
+        this.ToggleRow({ label: this.localDayName(day), subtitle: '', checked: this.visibleDays.has(day), onCheckedChange: (on: boolean): void => { this.toggleDay(day, on); }, hasLeadingInset: false, showTopSeparator: day > 1 });
       }, (day: number) => `day-${day}`);
     }.width('100%').alignItems(HorizontalAlign.Start);
   }
@@ -1012,6 +1015,7 @@ struct ScheduleDisplayPage {
       subtitle: $$.subtitle,
       selected: $$.selected,
       onSelect: $$.onClick,
+      hasLeadingInset: $$.hasLeadingInset ?? true,
       showTopSeparator: $$.showTopSeparator ?? true
     });
   }
@@ -1031,7 +1035,8 @@ struct ScheduleDisplayPage {
         onActivated: (): void => { $$.onCheckedChange(!$$.checked); },
         showTopSeparator: $$.showTopSeparator ?? true,
         interactionRole: AccessibilityRoleType.SWITCH,
-        toggleableState: $$.checked ? 2 : 1
+        toggleableState: $$.checked ? 2 : 1,
+        hasLeadingInset: $$.hasLeadingInset ?? true
       });
     } else {
       SettingToggleRow({
