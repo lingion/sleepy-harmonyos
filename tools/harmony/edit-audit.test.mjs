@@ -1002,3 +1002,82 @@ test('MB2 开关回调在状态没变时不改数据', () => {
 test('MB3 转为编辑同名课时占位卡不与带过来的卡重号', () => {
   assert.match(body(src(ACP), 'function initialMeetingBlock('), /id: id,[\s\S]*id: id,/);
 });
+
+// ── 字段、滑杆与窄屏布局 ──
+test('FL1 备注是真正的多行输入, 且不用已废弃的编辑态回调', () => {
+  const s = src('components/SleepyFilledTextField.ets');
+  assert.match(s, /if \(this\.multiline\) \{\s*TextArea\(/);
+  assert.doesNotMatch(s, /onEditChanged/);
+});
+
+test('FL2 两个拇指重叠时向右按抓右端、向左按抓左端, 单节课可以拉长', () => {
+  const s = src('components/IntRangeSlider.ets');
+  const fn = runnable(body(s, '  private handleTouch('), 'event', { TouchType: { Down: 0, Move: 1, Up: 2, Cancel: 3 } });
+  const press = (x) => {
+    const self = { internalStart: 3, internalEnd: 3, valueToOffset: () => 50, applyDrag() {}, draw() {} };
+    fn.call(self, { type: 0, touches: [{ x, y: 0 }], changedTouches: [] });
+    return self.activeThumb;
+  };
+  assert.equal(press(60), 2);
+  assert.equal(press(40), 1);
+});
+
+test('FL3 滑杆画布跟随深浅色重画, 没有标签时读数靠左', () => {
+  const s = src('components/IntRangeSlider.ets');
+  assert.match(s, /@Prop @Watch\('redraw'\) isDark/);
+  assert.match(body(s, '  private redraw()'), /this\.draw\(\);[\s\S]*this\.drawGhost\(\);/);
+  assert.match(s, /this\.label\.length > 0[\s\S]{0,400}Blank\(\);\s*\}\s*Text\(this\.summary\)/);
+});
+
+test('FL4 同名提示与组色按钮放不下时换行, 不挤出屏幕', () => {
+  const s = src(ACP);
+  for (const n of ['SameNameCoursePrompt()', 'GroupColorSection()']) {
+    assert.match(body(s, `  ${n}`), /Flex\(\{[\s\S]*?wrap: FlexWrap\.Wrap/, n);
+  }
+});
+
+test('FL5 作息冲突弹层: 玻璃外边距不溢出, 点卡片不取消, 矮屏可滚动, 选项文字跟随状态', () => {
+  const s = src('components/ScheduleConflictBottomSheet.ets');
+  assert.doesNotMatch(s, /\.margin\(\{\s*left: sheetGlassOuterInset/);
+  assert.match(s, /\.padding\(\{\s*left: sheetGlassOuterInset/);
+  assert.match(s, /Scroll\(\)/);
+  assert.match(s, /\.onClick\(\(\): void => \{\}\)/);
+  assert.match(s, /ConflictOptionBuilder\(\$\$: ConflictOptionParams\)/);
+});
+
+test('FL6 导入页: 跳转失败有记录, 外部导入直接替换成教务页', () => {
+  for (const p of ['pages/imports/AddTablePage.ets', 'pages/imports/ExternalImportPage.ets']) {
+    const s = src(p);
+    assert.equal((s.match(/router\.(pushUrl|replaceUrl)\(/g) ?? []).length, (s.match(/open [a-z ]+ page failed/g) ?? []).length, p);
+  }
+  const s = src('pages/imports/ExternalImportPage.ets');
+  assert.match(body(s, '  private onJwImport()'), /router\.replaceUrl\(/);
+  assert.doesNotMatch(s, /setTimeout/);
+});
+
+test('SW1 起止周不变只改中间的自选周, 保存后要真正写进数据库', async () => {
+  const env = await makeRepo();
+  const { diff, courseEquals } = env.at('model/RowKeyDiffer');
+  const stored = course(env, 1, { id: 5, selectedWeeks: '1,3,9' });
+  const result = diff([course(env, 1, { selectedWeeks: '1,4,9' })], [stored]);
+  assert.equal(result.toUpdate.length, 1, '改自选周必须产生一条更新');
+  assert.equal(result.toUpdate[0].id, 5);
+  assert.equal(result.toUpdate[0].selectedWeeks, '1,4,9');
+  assert.equal(result.toInsert.length + result.toDelete.length, 0);
+  assert.equal(diff([course(env, 1)], [stored]).toUpdate.length, 0, '没有改动时不写库');
+  for (const flag of ['isIrregularNode', 'isIrregularTime']) {
+    assert.equal(diff([course(env, 1, { [flag]: true })], [stored]).toUpdate.length, 1, flag);
+  }
+  assert.equal(courseEquals(stored, course(env, 1, { id: 5, selectedWeeks: '1,4,9' })), false,
+    '保存前的并发校验要能看出自选周被别处改过');
+});
+
+test('SW2 自选周不同的两行不合并, 免得留下对不上的自选周', async () => {
+  const env = await makeRepo();
+  const { CourseOccurrences } = env.at('model/CourseOccurrence');
+  const rows = CourseOccurrences.mergeMatchingRows([
+    course(env, 1, { id: 1, startWeek: 1, endWeek: 3, selectedWeeks: '1,3' }),
+    course(env, 1, { id: 2, startWeek: 2, endWeek: 4, selectedWeeks: '2,4' }),
+  ]);
+  assert.deepEqual(rows.map((r) => r.selectedWeeks), ['1,3', '2,4']);
+});

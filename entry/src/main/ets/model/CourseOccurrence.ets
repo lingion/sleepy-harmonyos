@@ -140,7 +140,7 @@ function mergeKeyEx(c: CourseEntity): string {
     c.groupId, c.tableId, c.courseName, c.teacher, c.room, c.note, c.alias,
     c.day, c.startNode, c.step, c.color, c.colorMode, c.ownTime,
     c.isIrregularNode, c.isIrregularTime, c.startTime, c.endTime,
-    c.credit, c.level, c.fixedDate
+    c.credit, c.level, c.fixedDate, c.selectedWeeks
   ].join('|');
 }
 

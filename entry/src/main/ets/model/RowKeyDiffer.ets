@@ -99,6 +99,10 @@ function fieldsDiffer(a: CourseEntity, b: CourseEntity): boolean {
   if (a.credit !== b.credit) return true;
   if (a.level !== b.level) return true;
   if (a.tableId !== b.tableId) return true;
+  // 自选周首尾不变、只改中间周时身份键完全相同, 不比这里就会被当成没有改动而丢掉
+  if (a.selectedWeeks !== b.selectedWeeks) return true;
+  if (a.isIrregularNode !== b.isIrregularNode) return true;
+  if (a.isIrregularTime !== b.isIrregularTime) return true;
   return false;
 }
 
@@ -182,6 +186,7 @@ export function courseEquals(a: CourseEntity, b: CourseEntity): boolean {
     && a.note === b.note && a.alias === b.alias && a.day === b.day
     && a.startNode === b.startNode && a.step === b.step
     && a.startWeek === b.startWeek && a.endWeek === b.endWeek && a.type === b.type
+    && a.selectedWeeks === b.selectedWeeks
     && a.color === b.color && a.colorMode === b.colorMode && a.ownTime === b.ownTime
     && a.isIrregularNode === b.isIrregularNode && a.isIrregularTime === b.isIrregularTime
     && a.startTime === b.startTime && a.endTime === b.endTime
