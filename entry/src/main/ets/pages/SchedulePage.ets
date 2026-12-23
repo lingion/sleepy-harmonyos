@@ -45,6 +45,8 @@ export struct SchedulePage {
   /** issue#40 水合后的当前表 — Android ScheduleState.effectiveCurrentTable 同位;
    *  绑定作息表存在时 nodesPerDay/timeJson/smartConfigJson 以绑定表为准, 未绑定 = 原表 */
   @State effectiveTable: TimeTableEntity | null = null;
+  /** 当前表绑定的作息, 组合作息要按周内每天的日期分别取 */
+  @State effectivePeriod: PeriodTableEntity | null = null;
   private currentWeek: number = 1;
   // 手动翻周旗标 — 对齐 Android weekSelectionManual (仅手动翻周置位, 切表清零,
   // recalcWeekDisplay 用它决定是否让位给 targetWeek; 与 manualSelectDone 切表记忆不同源)
@@ -290,6 +292,7 @@ export struct SchedulePage {
     if (this.selectedTableId !== raw.id) {
       return;
     }
+    this.effectivePeriod = period;
     if (period === null) {
       this.effectiveTable = raw;
       return;
@@ -645,6 +648,21 @@ export struct SchedulePage {
       return hydrated;
     }
     return this.currentTable();
+  }
+
+  /** 指定周内各天实际生效的作息 (下标为星期几); 与安卓 timeJsonByDay 同义 */
+  weekTimeJsons(week: number): string[] {
+    const out: string[] = ['', '', '', '', '', '', '', ''];
+    const table: TimeTableEntity | undefined = this.currentTable();
+    const period: PeriodTableEntity | null = this.effectivePeriod;
+    if (table === undefined || table.startDate === '' || period === null) {
+      return out;
+    }
+    for (let day = 1; day <= 7; day++) {
+      const d: Date = DateUtils.dateOfWeek(table.startDate, week, day);
+      out[day] = period.effectiveTimeJson(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate());
+    }
+    return out;
   }
 
   /** 展示净化后的节次时间 — Android effectiveRenderTimeJson (ScheduleViewModel.kt:99-100) */
@@ -1040,7 +1058,9 @@ export struct SchedulePage {
                 courses: this.getWeekCourses(pageIndex + 1),
                 visibleDays: this.getVisibleDays(),
                 displayMode: this.displayMode,
-                // kt ScheduleScreen.kt:408 — FullWeekView timeJson = effectiveCurrentTable
+                // 周内各天按实际日期取作息, timeJson 作回退
+                timeJsonByDay: this.weekTimeJsons(pageIndex + 1),
+                showDate: this.showDate,
                 timeJson: this.displayTable()?.timeJson ?? '',
                 isDark: this.isDark,
                 startDate: this.currentTable()?.startDate ?? '',

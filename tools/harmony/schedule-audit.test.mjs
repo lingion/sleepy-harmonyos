@@ -101,3 +101,60 @@ test('顶栏界面直接读取最新方案, 不再把方案按值传给子构建
   const measure = bar.slice(bar.indexOf('this.toolbarNumberWidth = ') - 260, bar.indexOf('this.toolbarNumberWidth = '));
   assert.doesNotMatch(measure, /padding\(\{ left: 4/);
 });
+
+// ───────────────────────── 周视图 ─────────────────────────
+
+const tableView = read('components/CourseTableView.ets');
+const weekView = tableView.slice(tableView.indexOf('export struct FullWeekView'));
+
+test('周视图栏宽、缩放、徽标与等高换算', () => {
+  const g = makeLoader()('utils/WeekViewGeometry.ets');
+  assert.equal(g.weekLaneWidth(306, 6, 2), 150);
+  assert.equal(g.weekLaneWidth(0, 6, 2), 150, '未量到宽度时按满档显示');
+  assert.equal(g.weekLaneScale(150), 1);
+  assert.equal(g.weekLaneScale(120), 0.8);
+  assert.equal(g.weekLaneScale(60), 0.6);
+  assert.equal(g.weekLaneHidesSide(109.9), true);
+  assert.equal(g.weekLaneHidesSide(110), false);
+  // 360 宽七天: 格宽 (360-32-36)/7, 再扣左右各 6
+  assert.ok(Math.abs(g.weekStripCellInner(360, 1, 7) - ((360 - 32 - 36) / 7 - 12)) < 1e-9);
+  assert.equal(g.weekBadgeText('2 门', 2, 20, 21), '2 门');
+  assert.equal(g.weekBadgeText('2 门', 2, 22, 21), '2');
+  assert.equal(g.weekStripMinHeight(1, [0, 90, 150, 999], [1, 2]), 166, '取可见天自然高加上下内边距');
+  assert.equal(g.weekStripMinHeight(1, [0, 40, 50], [1, 2]), 132);
+  assert.equal(g.weekStripMinHeight(0.7, [0, 40, 50], [1, 2]), 132 * 0.7);
+});
+
+test('周视图同时段课并排在一行内, 不再把权重当成高度', () => {
+  const card = member(weekView, '  DetailDayCard(day: number) {');
+  const row = member(weekView, '  WeekLaneRowContent(');
+  assert.match(card, /WeekLaneFrame\(/);
+  assert.match(row, /Row\(\{ space: 6 \* this\.effScaleW\(\) \}\) \{/);
+  assert.match(row, /\.alignItems\(VerticalAlign\.Top\)/);
+  assert.doesNotMatch(row, /margin/);
+  assert.doesNotMatch(weekView, /Blank\(/);
+});
+
+test('周视图侧栏与徽标不再折行, 底色头部与安卓一致', () => {
+  const lesson = member(weekView, '  LessonRow(course: CourseEntity');
+  assert.match(lesson, /\.width\(42 \* this\.lessonScale\(laneCount\)\)/);
+  assert.match(lesson, /ForEach\(this\.sideLines\(course, day\)/);
+  assert.match(lesson, /\.maxLines\(1\)/);
+  assert.match(lesson, /\.padding\(9 \* this\.lessonScale\(laneCount\)\)/);
+  assert.doesNotMatch(weekView, /\.width\(42\)/);
+  const cell = member(weekView, '  DaySummaryCell(day: number) {');
+  assert.match(cell, /this\.badgeText\(day\)[\s\S]{0,400}\.maxLines\(1\)/);
+  assert.match(cell, /constraintSize\(\{ minHeight: this\.stripMinHeight\(\) \}\)/);
+  assert.doesNotMatch(cell, /\.height\(132/);
+  const card = member(weekView, '  DetailDayCard(day: number) {');
+  assert.match(card, /surfaceContainerLow/);
+  assert.doesNotMatch(card, /transparent|\.border\(/);
+  assert.match(member(weekView, '  private dayHeader('), /shortDateChinese/);
+  assert.match(schedule, /FullWeekView\(\{[\s\S]*?timeJsonByDay: this\.weekTimeJsons\(pageIndex \+ 1\)[\s\S]*?showDate: this\.showDate/);
+});
+
+test('周视图列表键随课程内容变化', () => {
+  const keys = [...weekView.matchAll(/`(?:mini|lane|wlrow)-[^`]*`/g)].map((m) => m[0]);
+  assert.equal(keys.length, 3);
+  for (const key of keys) assert.match(key, /courseKey\(|laneRowKey\(/, key);
+});

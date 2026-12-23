@@ -22,7 +22,7 @@ import {
   setGridRowScale
 } from '../utils/ScheduleDisplayPrefs';
 import {
-  greyDaysForTableWeek, greyedBackground, greyedForeground
+  greyDaysForTableWeek, greyedBackground, greyedForeground, withAlpha
 } from '../utils/HolidayGrey';
 import {
   TimetableViewportPolicy, VisibleSlots, PinchAnchor,
@@ -30,6 +30,9 @@ import {
   STORAGE_KEY_GRID_EVENING_START, STORAGE_KEY_GRID_AUTO_HIDE_EMPTY_EVENING,
   capturePinchAnchor, pinchTargetScrollPx, ROW_GAP_DP
 } from '../utils/TimetableViewportPolicy';
+import {
+  weekBadgeText, weekLaneHidesSide, weekLaneScale, weekLaneWidth, weekStripCellInner, weekStripMinHeight
+} from '../utils/WeekViewGeometry';
 import { MealBreakDetector } from '../utils/MealBreakDetector';
 import { Span, verticalSegments } from '../utils/GridSeparatorGeometry';
 import { STORAGE_KEY_PERIOD_HEADER_STYLE,
@@ -65,8 +68,6 @@ const ROW_MAX_DP: number = 96;
 const ROW_FIT_MAX_DP: number = 56; // 自适应拟合上限 (Android DEFAULT_ROW_DP)
 const BAND_DP: number = 24; // 长课间薄带宽 (×scale)
 const PLACEHOLDER_TEXT_REQUIRED_DP: number = 19; // 占位行时间文字适配所需高度 (Android 同名常量)
-const WEEK_LANE_SCALE_BASE: number = 150; // 冲突栏字体压缩基准宽 (Android WEEK_LANE_SCALE_BASE)
-const WEEK_LANE_SCALE_FLOOR: number = 0.6; // 冲突栏压缩下限 (Android WEEK_LANE_SCALE_FLOOR)
 
 /** 夹到 [min, max] — 对齐 Android coerceIn */
 function clampF(v: number, min: number, max: number): number {
@@ -105,6 +106,11 @@ function courseCountLabel(ctx: Context, n: number): string {
 }
 function periodRangeLabel(ctx: Context, a: number, b: number): string {
   return ctx.resourceManager.getStringSync($r('app.string.course_period_range').id, a, b);
+}
+
+/** 日卡头部日期, 与安卓 DateUtils.shortDateChinese 同格式 */
+function shortDateChinese(date: Date): string {
+  return `${date.getMonth() + 1}月${date.getDate()}日`;
 }
 
 /** dateOfWeek short label for a given visible-day; '' if unavailable */
@@ -1795,6 +1801,67 @@ export struct CardsGridView {
 //  FullWeekView — 全周列表视图 (Android FullWeekView)
 //  上方 WeekStrip (7天摘要) + 下方 DetailPanel (逐天详情)
 // =====================================================================================
+/** 列表键: 课程任一字段变化都要重建该项, 否则界面停在旧内容 */
+function courseKey(course: CourseEntity): string {
+  return JSON.stringify(course);
+}
+
+/** 冲突行键: 含每门课的内容与所在栏 */
+function laneRowKey(row: WeekLaneRow): string {
+  return row.courses.map((c: CourseEntity): string => `${row.laneOf.get(c.id) ?? 0}:${courseKey(c)}`).join('|');
+}
+
+/**
+ * 冲突行外框 — 栏间竖线与内容分层: 内容自然定高, 竖线层再取这个高度。
+ * 竖线若放进内容行里写百分比高度, 在滚动容器中会反过来撑开整行。
+ */
+@Component
+struct WeekLaneFrame {
+  @Prop laneCount: number = 1;
+  @Prop gap: number = 6;
+  @Prop lineColor: string = '';
+  @State contentH: number = 0;
+  @BuilderParam content: () => void;
+
+  private laneIndexes(): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < this.laneCount; i++) {
+      out.push(i);
+    }
+    return out;
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      Column() {
+        this.content()
+      }
+      .width('100%')
+      .onAreaChange((_old: Area, area: Area): void => {
+        this.contentH = area.height as number;
+      })
+
+      if (this.laneCount > 1) {
+        Row({ space: this.gap }) {
+          ForEach(this.laneIndexes(), (li: number) => {
+            if (li > 0) {
+              Column()
+                .width(0.5)
+                .height(this.contentH)
+                .backgroundColor(this.lineColor)
+            }
+            Column().layoutWeight(1)
+          }, (li: number) => `divider-${li}`)
+        }
+        .width('100%')
+        .height(this.contentH)
+        .hitTestBehavior(HitTestMode.None)
+      }
+    }
+    .width('100%')
+  }
+}
+
 @Component
 export struct FullWeekView {
   @Prop courses: CourseEntity[] = [];
@@ -1834,6 +1901,12 @@ export struct FullWeekView {
   @Prop currentWeek: number = 1;
   /** issue#44: 课表 id — 灰显豁免按该表调休映射判定 (Android weekGreyDays 的 tableId 同义) */
   @Prop tableId: number = -1;
+  /** 各天按实际日期生效的作息 (下标为星期几), 空串回退 timeJson */
+  @Prop timeJsonByDay: string[] = [];
+  /** 日卡头部是否附带日期 */
+  @Prop showDate: boolean = false;
+  /** 尾部留白, 让最后一张卡能滚出悬浮底栏 */
+  @Prop navExtra: number = 0;
   /** issue#44 映射广播 — 设置页改映射后本视图重算灰显豁免 (键含版本号, 变更即重渲染) */
   @StorageProp(STORAGE_KEY_HOLIDAY_TRANSFERS) transfersVersionW: number = 0;
   /** 灰显四开关 — 周视图同口径订阅广播 (缓存键失效 + 删除线即时) */
@@ -1851,10 +1924,23 @@ export struct FullWeekView {
       `${this.transfersVersionW}#${this.tableId}#${this.startDate}#${this.currentWeek}` +
       `#${this.holidayGreyHolidayPrefW}#${this.holidayGreyWeekendPrefW}#${this.holidayIgnoreWorkdayPrefW}`;
     if (this.greyCacheKeyW !== key) {
-      this.greyCacheW = greyDaysForTableWeek(getContext(this), this.startDate, this.currentWeek, this.tableId);
+      this.greyCacheW = greyDaysForTableWeek(this.ctx(), this.startDate, this.currentWeek, this.tableId);
       this.greyCacheKeyW = key;
     }
     return this.greyCacheW;
+  }
+
+  private ctx(): Context {
+    return this.getUIContext().getHostContext() as Context;
+  }
+
+  private sortedDays(): number[] {
+    return this.visibleDays.slice().sort((a: number, b: number): number => a - b);
+  }
+
+  private timeJsonOf(day: number): string {
+    const own: string = this.timeJsonByDay[day] ?? '';
+    return own !== '' ? own : this.timeJson;
   }
 
   private isGreyDayW(day: number): boolean {
@@ -1878,8 +1964,9 @@ export struct FullWeekView {
   /** 详情面板要显示的天 — hideEmptyPref 开时滤掉无课日 (单栏/两栏都生效) */
   private detailDays(): number[] {
     const arr: number[] = [];
-    for (let i = 0; i < this.visibleDays.length; i++) {
-      const day: number = this.visibleDays[i];
+    const days: number[] = this.sortedDays();
+    for (let i = 0; i < days.length; i++) {
+      const day: number = days[i];
       if (this.hideEmptyPref && this.dayCourses(day).length === 0) {
         continue;
       }
@@ -1965,21 +2052,27 @@ export struct FullWeekView {
 
   build() {
     Scroll() {
-      Column({ space: 10 * this.effScaleW() }) {
-        // ── WeekStrip: 7天摘要 ──
+      Column() {
+        // 七天摘要条
         Row({ space: 6 * this.effScaleW() }) {
-          ForEach(this.visibleDays, (day: number) => {
+          ForEach(this.sortedDays(), (day: number) => {
             this.DaySummaryCell(day);
           }, (day: number) => `strip-${day}`);
         }
         .width('100%')
-        .padding({ left: 16, right: 16, top: 6, bottom: 6 });
+        .alignItems(VerticalAlign.Top)
+        .padding({ left: 16, right: 16, top: 6, bottom: 6 })
+        .onAreaChange((_old: Area, area: Area): void => {
+          this.stripW = area.width as number;
+        });
 
-        // ── DetailPanel: 单栏面板 或 两栏 DayColumn (对齐 Android DetailPanel) ──
+        // 详情面板: 单栏 或 两栏
         if (this.useTwoColumns()) {
           Row({ space: 10 * this.effScaleW() }) {
-            this.DayColumnW(this.splitDays().left);
-            this.DayColumnW(this.splitDays().right);
+            this.DayColumnW(false);
+            if (this.splitDays().right.length > 0) {
+              this.DayColumnW(true);
+            }
           }
           .width('100%')
           .padding(12 * this.effScaleW())
@@ -1992,8 +2085,12 @@ export struct FullWeekView {
           }
           .width('100%')
           .padding(12 * this.effScaleW())
-          .borderRadius(18 * this.effScaleW() * this.cornerRatioPref)
+          .borderRadius(16 * this.effScaleW() * this.cornerRatioPref)
           .backgroundColor(colors(this.isDark).surfaceContainerHigh);
+        }
+
+        if (this.navExtra > 0) {
+          Column().width('100%').height(this.navExtra);
         }
       }
       .width('100%');
@@ -2004,11 +2101,11 @@ export struct FullWeekView {
     .scrollBar(BarState.Off);
   }
 
-  /** 两栏模式的单侧栏 — 半周的天卡片竖排在一个独立面板 (对齐 Android DayColumn) */
+  /** 两栏模式的单侧栏 — 半周的天卡片竖排在一个独立面板 */
   @Builder
-  DayColumnW(days: number[]) {
+  DayColumnW(right: boolean) {
     Column({ space: 10 * this.effScaleW() }) {
-      ForEach(days, (day: number) => {
+      ForEach(right ? this.splitDays().right : this.splitDays().left, (day: number) => {
         this.DetailDayCard(day);
       }, (day: number) => `dcol-${day}`);
     }
@@ -2018,70 +2115,110 @@ export struct FullWeekView {
     .backgroundColor(colors(this.isDark).surfaceContainerHigh);
   }
 
-  // ── 摘要卡 (Android DaySummaryCell, 132dp) — 灰显日文字降 alpha ──
+  /** 摘要条实测宽 */
+  @State stripW: number = 0;
+  /** 各天摘要内容的自然高 (下标为星期几), 内容本身不随拉伸变化, 不会形成反馈 */
+  @State stripNaturalH: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
+
+  private stripMinHeight(): number {
+    return weekStripMinHeight(this.effScaleW(), this.stripNaturalH, this.visibleDays);
+  }
+
+  private badgeText(day: number): string {
+    const count: number = this.dayCourses(day).length;
+    const full: string = courseCountLabel(this.ctx(), count);
+    const scale: number = this.effScaleW();
+    const available: number =
+      weekStripCellInner(this.stripW, scale, this.visibleDays.length) - 14 * scale;
+    const size: SizeOptions = this.getUIContext().getMeasureUtils().measureTextSize({
+      textContent: full, fontSize: 10 * scale, fontWeight: 600
+    });
+    return weekBadgeText(full, count, this.getUIContext().px2vp(Number(size.width)), available);
+  }
+
+  private stripTitleColor(day: number): string {
+    const c = colors(this.isDark);
+    if (this.isGreyDayW(day)) {
+      return greyedForeground(c.onSurfaceVariant, true);
+    }
+    return this.isTodayCol(day) ? c.onPrimaryContainer : c.onSurface;
+  }
+
+  // 摘要卡 (安卓 DaySummaryCell): 七格等高取自然最大值
   @Builder
   DaySummaryCell(day: number) {
     Column() {
-      Text(dayName(getContext(this), day))
-        .fontSize(15 * this.effScaleW())
-        .fontWeight(FontWeight.Bold)
-        .fontColor(this.isGreyDayW(day)
-          ? greyedForeground(colors(this.isDark).onSurface, true)
-          : (this.isTodayCol(day) ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface))
-        .margin({ top: 4 * this.effScaleW() });
+      Column() {
+        Text(dayName(this.ctx(), day))
+          .fontSize(13 * this.effScaleW())
+          .lineHeight(18 * this.effScaleW())
+          .fontWeight(600)
+          .maxLines(1)
+          .textAlign(TextAlign.Center)
+          .fontColor(this.stripTitleColor(day));
 
-      if (this.dayCourses(day).length > 0) {
-        Text(courseCountLabel(getContext(this), this.dayCourses(day).length))
-          .fontSize(11 * this.effScaleW())
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.isGreyDayW(day)
-            ? greyedForeground(colors(this.isDark).onSurfaceVariant, true)
-            : colors(this.isDark).onSurfaceVariant)
-          .borderRadius(50)
-          .backgroundColor(colors(this.isDark).surfaceVariant)
-          .padding({ left: 7, top: 2, right: 7, bottom: 2 })
-          .margin({ top: 6 * this.effScaleW() });
-      } else {
-        Blank().height(20 * this.effScaleW());
-      }
-
-      // mini-list 前5门课名 — 灰显日走删除线样式
-      Column({ space: 2 * this.effScaleW() }) {
-        ForEach(this.dayCourses(day).slice(0, 5), (c: CourseEntity) => {
-          Text(courseDisplayName(c, this.useAlias))
+        if (this.dayCourses(day).length > 0) {
+          Text(this.badgeText(day))
             .fontSize(10 * this.effScaleW())
-            .maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .decoration(this.isStrikethroughW() && this.isGreyDayW(day)
-              ? { type: TextDecorationType.LineThrough } : { type: TextDecorationType.None })
-            .fontColor(this.isGreyDayW(day)
-              ? greyedForeground(colors(this.isDark).onSurfaceVariant, true)
-              : (this.isTodayCol(day)
-                ? colors(this.isDark).onPrimaryContainer
-                : colors(this.isDark).onSurfaceVariant))
-            .onClick(() => { if (this.onCourseClick) { this.onCourseClick(c); } })
-            .gesture(LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
-              .onAction((): void => {
-                if (this.onCourseLongClick) { this.onCourseLongClick(c); }
-              }))
-        }, (c: CourseEntity) => `mini-${day}-${c.id}`);
+            .lineHeight(14 * this.effScaleW())
+            .fontWeight(600)
+            .maxLines(1)
+            .fontColor(greyedForeground(colors(this.isDark).onSurfaceVariant, this.isGreyDayW(day)))
+            .borderRadius(50)
+            .backgroundColor(colors(this.isDark).surfaceVariant)
+            .padding({
+              left: 7 * this.effScaleW(), right: 7 * this.effScaleW(),
+              top: 2 * this.effScaleW(), bottom: 2 * this.effScaleW()
+            })
+            .margin({ top: 6 * this.effScaleW() });
+
+          // mini-list 前 5 门课名
+          Column({ space: 2 * this.effScaleW() }) {
+            ForEach(this.dayCourses(day).slice(0, 5), (c: CourseEntity) => {
+              Text(courseDisplayName(c, this.useAlias))
+                .width('100%')
+                .fontSize(9 * this.effScaleW())
+                .lineHeight(11 * this.effScaleW())
+                .maxLines(2)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .opacity(this.isTodayCol(day) ? 0.8 : 1)
+                .fontColor(this.isTodayCol(day)
+                  ? colors(this.isDark).onPrimaryContainer
+                  : colors(this.isDark).onSurfaceVariant)
+                .onClick(() => { if (this.onCourseClick) { this.onCourseClick(c); } })
+                .gesture(LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
+                  .onAction((): void => {
+                    if (this.onCourseLongClick) { this.onCourseLongClick(c); }
+                  }))
+            }, (c: CourseEntity) => `mini-${courseKey(c)}`);
+          }
+          .width('100%')
+          .margin({ top: 4 * this.effScaleW() });
+        } else {
+          Column()
+            .width('100%')
+            .height(14 * this.effScaleW())
+            .margin({ top: 6 * this.effScaleW() });
+        }
       }
       .width('100%')
-      .margin({ top: 4 * this.effScaleW() });
+      .onAreaChange((_old: Area, area: Area): void => {
+        this.stripNaturalH[day] = area.height as number;
+      });
     }
     .layoutWeight(1)
-    .height(132 * this.effScaleW())
+    .constraintSize({ minHeight: this.stripMinHeight() })
     .padding({ left: 6 * this.effScaleW(), right: 6 * this.effScaleW(), top: 8 * this.effScaleW(), bottom: 8 * this.effScaleW() })
-    .borderRadius(14 * this.effScaleW() * this.cornerRatioPref)
+    .borderRadius(12 * this.effScaleW() * this.cornerRatioPref)
     .backgroundColor(this.isTodayCol(day) ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer);
   }
 
-  /** 冲突栏行实测宽度 (vp) — onAreaChange 捯获, 字体按实宽压缩 (Android BoxWithConstraints) */
+  /** 日卡内容实测宽; 单栏与两栏下各日卡等宽, 共用一个值 */
   @State weekLaneRowW: number = 0;
 
   /** 周视图渲染行分组 — mergeOverlapping 划分 + chainGroups 分栏 (Android weekLaneRows 1:1) */
   private weekRowsFor(day: number): WeekLaneRow[] {
-    return weekLaneRows(this.dayCourses(day), this.timeJson);
+    return weekLaneRows(this.dayCourses(day), this.timeJsonOf(day));
   }
 
   /** 栏索引数组 — ForEach 数据源用 */
@@ -2093,133 +2230,143 @@ export struct FullWeekView {
     return out;
   }
 
-  /** 单栏实宽 = (行宽 − 栏距×(栏数−1)) / 栏数; 未量到宽 → 0 (走满档不压缩) */
   private laneWidthOf(count: number): number {
-    if (this.weekLaneRowW <= 0) {
-      return WEEK_LANE_SCALE_BASE;
+    return weekLaneWidth(this.weekLaneRowW, 6 * this.effScaleW(), count);
+  }
+
+  /** 课程行总缩放 = 周视图缩放 * 冲突栏按实宽压缩 */
+  private lessonScale(laneCount: number): number {
+    return this.effScaleW() * (laneCount > 1 ? weekLaneScale(this.laneWidthOf(laneCount)) : 1);
+  }
+
+  private hideSideLabelOf(laneCount: number): boolean {
+    return laneCount > 1 && weekLaneHidesSide(this.laneWidthOf(laneCount));
+  }
+
+  /** 日卡头部: 星期 + 今天后缀 + 日期 */
+  private dayHeader(day: number): string {
+    let text: string = dayName(this.ctx(), day);
+    if (this.isTodayCol(day)) {
+      text += this.ctx().resourceManager.getStringByNameSync('today_suffix');
     }
-    const gap: number = 6 * this.effScaleW();
-    return (this.weekLaneRowW - gap * (count - 1)) / count;
-  }
-
-  /** 冲突栏字体缩放 — laneW >= 150 → 1; 以下线性压缩, 0.6 封底 (Android weekLaneFontScale) */
-  private laneScaleOf(count: number): number {
-    const w: number = this.laneWidthOf(count);
-    if (w >= WEEK_LANE_SCALE_BASE) {
-      return 1;
+    if (this.showDate && this.startDate !== '') {
+      text += ` · ${shortDateChinese(DateUtils.dateOfWeek(this.startDate, this.currentWeek, day))}`;
     }
-    return Math.max(w / WEEK_LANE_SCALE_BASE, WEEK_LANE_SCALE_FLOOR);
+    return text;
   }
 
-  /** 窄栏隐藏侧栏标签 — laneW < 110 (Android weekLaneHideSideLabel) */
-  private hideSideLabelOf(count: number): boolean {
-    return this.laneWidthOf(count) < 110;
-  }
-
-  // ── 详情日卡 (Android DetailDayCard) — 灰显日标题降 alpha ──
+  // 详情日卡 (安卓 DetailDayCard)
   @Builder
   DetailDayCard(day: number) {
     Column({ space: 8 * this.effScaleW() }) {
-      Row() {
-        Text(dayName(getContext(this), day) + (this.isTodayCol(day)
-          ? getContext(this).resourceManager.getStringSync($r('app.string.today_suffix')) : ''))
-          .fontSize(14 * this.effScaleW())
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.isGreyDayW(day)
-            ? greyedForeground(colors(this.isDark).onSurface, true)
-            : colors(this.isDark).onSurface);
-      }
-      .width('100%')
-      .justifyContent(FlexAlign.SpaceBetween);
+      Text(this.dayHeader(day))
+        .width('100%')
+        .fontSize(14)
+        .lineHeight(20)
+        .fontWeight(600)
+        .fontColor(this.isGreyDayW(day)
+          ? greyedForeground(colors(this.isDark).onSurfaceVariant, true)
+          : colors(this.isDark).onSurface);
 
       if (this.dayCourses(day).length === 0) {
-        Text(dayName(getContext(this), day)
-          + getContext(this).resourceManager.getStringSync($r('app.string.no_course_today')))
+        // 资源值自带分隔点, 独立成行时去掉
+        Text(this.ctx().resourceManager.getStringByNameSync('no_course_today').replace(/^[\s·・]+/, ''))
+          .width('100%')
           .fontSize(12 * this.effScaleW())
-          .fontColor(this.isGreyDayW(day)
-            ? greyedForeground(colors(this.isDark).onSurfaceVariant, true)
-            : colors(this.isDark).onSurfaceVariant);
+          .lineHeight(16 * this.effScaleW())
+          .fontColor(greyedForeground(colors(this.isDark).onSurfaceVariant, this.isGreyDayW(day)));
       } else {
-        Column() {
+        Column({ space: 7 * this.effScaleW() }) {
           ForEach(this.weekRowsFor(day), (row: WeekLaneRow) => {
-            ForEach(this.laneIdxArray(row.laneCount), (li: number) => {
-              Row() {
-                if (li > 0) {
-                  // 栏间浅细竖线 — 画在本栏左缘 (Android 为 gap 中央, 差 ~3dp)
-                  Column()
-                    .width(0.5)
-                    .height('100%')
-                    .backgroundColor(colors(this.isDark).onSurface + '4D')
-                    .margin({ right: 3 * this.effScaleW() });
-                }
-                Column({ space: 5 * this.effScaleW() }) {
-                  ForEach(row.courses, (laneCourse: CourseEntity) => {
-                    if ((row.laneOf.get(laneCourse.id) ?? 0) === li) {
-                      this.LessonRow(laneCourse, this.isGreyDayW(day),
-                        this.laneScaleOf(row.laneCount), this.hideSideLabelOf(row.laneCount));
-                    }
-                  }, (laneCourse: CourseEntity) => `lane-${li}-${laneCourse.id}`);
-                }
-                .layoutWeight(1)
-                .alignItems(HorizontalAlign.Start);
-              }
-              .layoutWeight(1)
-              .alignItems(VerticalAlign.Top);
-            }, (li: number) => `laneRow-${day}-${row.courses[0].id}-${li}`);
-          }, (row: WeekLaneRow) => `wlrow-${day}-${row.courses[0].id}`);
+            WeekLaneFrame({
+              laneCount: row.laneCount,
+              gap: 6 * this.effScaleW(),
+              lineColor: withAlpha(colors(this.isDark).onSurface, 0.3)
+            }) {
+              this.WeekLaneRowContent(row, day)
+            }
+          }, (row: WeekLaneRow) => `wlrow-${day}-${laneRowKey(row)}`);
         }
         .width('100%')
-        .onAreaChange((oldArea: Area, newArea: Area) => {
-          this.weekLaneRowW = newArea.width as number;
+        .onAreaChange((_old: Area, area: Area): void => {
+          this.weekLaneRowW = area.width as number;
         });
       }
     }
     .width('100%')
+    .alignItems(HorizontalAlign.Start)
     .padding(10 * this.effScaleW())
-    .borderRadius(14 * this.effScaleW() * this.cornerRatioPref)
-    .backgroundColor(this.dayCourses(day).length === 0 ? 'transparent' : colors(this.isDark).surface)
-    .border({
-      width: this.dayCourses(day).length === 0 ? 1 : 0,
-      color: colors(this.isDark).outlineVariant
-    });
+    .borderRadius(12 * this.effScaleW() * this.cornerRatioPref)
+    .backgroundColor(this.dayCourses(day).length === 0
+      ? colors(this.isDark).surfaceContainerLow : colors(this.isDark).surface);
   }
 
-  // ── 课程行 (Android LessonRow) — isGrey 走 HolidayGrey 门面 ──
-  // time 模式侧栏显示「08:00-\n09:35」两行 — 忠实 Android timeParts 折行
+  /** 一个冲突行: 各栏等宽并排, 顶部对齐; 0.5 宽的空位留给外框画竖线 */
   @Builder
-  LessonRow(course: CourseEntity, isGrey: boolean, laneScale: number, hideSideLabel: boolean) {
-    // 双层缩放: effScaleW = 全局周视图缩放 × 冲突栏按实宽压缩 (Android effScale = scale * laneScale)
-    Row({ space: 8 * this.effScaleW() * laneScale }) {
-      if (!hideSideLabel) {
-        if (this.hasTimeParts(course)) {
-          Text(this.sideTimeLabel(course))
-            .fontSize(12 * this.effScaleW() * laneScale)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(greyedForeground(colors(this.isDark).onSurface, isGrey))
-            .width(42);
-        } else {
-          Text(this.sideNodeLabel(course))
-            .fontSize(12 * this.effScaleW() * laneScale)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(greyedForeground(colors(this.isDark).onSurface, isGrey))
-            .width(42)
-            .maxLines(1);
+  WeekLaneRowContent(row: WeekLaneRow, day: number) {
+    Row({ space: 6 * this.effScaleW() }) {
+      ForEach(this.laneIdxArray(row.laneCount), (li: number) => {
+        if (li > 0) {
+          Column().width(0.5).height(0);
         }
+        Column({ space: 5 * this.effScaleW() }) {
+          ForEach(row.courses.filter((c: CourseEntity): boolean => (row.laneOf.get(c.id) ?? 0) === li),
+            (laneCourse: CourseEntity) => {
+              this.LessonRow(laneCourse, day, row.laneCount);
+            }, (laneCourse: CourseEntity) => `lane-${courseKey(laneCourse)}`);
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start);
+      }, (li: number) => `laneCol-${li}`);
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top);
+  }
+
+  private lessonDecoration(day: number): TextDecorationType {
+    return this.isStrikethroughW() && this.isGreyDayW(day)
+      ? TextDecorationType.LineThrough : TextDecorationType.None;
+  }
+
+  private lessonFg(course: CourseEntity, day: number): string {
+    return greyedForeground(this.courseFg(course), this.isGreyDayW(day));
+  }
+
+  // 课程行 (安卓 LessonRow): 侧栏逐行成 Text, 每行内不再折
+  @Builder
+  LessonRow(course: CourseEntity, day: number, laneCount: number) {
+    Row({ space: 8 * this.lessonScale(laneCount) }) {
+      if (!this.hideSideLabelOf(laneCount)) {
+        Column() {
+          ForEach(this.sideLines(course, day), (line: string) => {
+            Text(line)
+              .fontSize(12 * this.lessonScale(laneCount))
+              .lineHeight(16 * this.lessonScale(laneCount))
+              .fontWeight(600)
+              .fontColor(this.lessonFg(course, day))
+              .decoration({ type: this.lessonDecoration(day), color: this.lessonFg(course, day) })
+              .maxLines(1);
+          }, (line: string, i: number) => `side-${i}-${line}`);
+        }
+        .width(42 * this.lessonScale(laneCount))
+        .alignItems(HorizontalAlign.Start);
       }
       Column() {
         Text(courseDisplayName(course, this.useAlias))
-          .fontSize(13 * this.effScaleW() * laneScale)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(greyedForeground(this.courseFg(course), isGrey))
-          .decoration(this.isStrikethroughW() && isGrey
-            ? { type: TextDecorationType.LineThrough } : { type: TextDecorationType.None })
+          .fontSize(12 * this.lessonScale(laneCount))
+          .lineHeight(16 * this.lessonScale(laneCount))
+          .fontWeight(600)
+          .fontColor(this.lessonFg(course, day))
+          .decoration({ type: this.lessonDecoration(day), color: this.lessonFg(course, day) })
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis });
-        if (!hideSideLabel && ((course.teacher ?? '') !== '' || (course.room ?? '') !== '')) {
+        if (!this.hideSideLabelOf(laneCount) && this.teacherRoom(course) !== '') {
           Text(this.teacherRoom(course))
-            .fontSize(11 * this.effScaleW() * laneScale)
-            .fontColor(greyedForeground(this.courseFg(course), isGrey))
-            .opacity(0.72)
+            .fontSize(11 * this.lessonScale(laneCount))
+            .lineHeight(14 * this.lessonScale(laneCount))
+            .fontColor(this.lessonFg(course, day))
+            .decoration({ type: this.lessonDecoration(day), color: this.lessonFg(course, day) })
+            .opacity(0.8)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
         }
@@ -2228,9 +2375,10 @@ export struct FullWeekView {
       .alignItems(HorizontalAlign.Start);
     }
     .width('100%')
-    .padding(9 * this.effScaleW())
-    .borderRadius(12 * this.effScaleW() * this.cornerRatioPref)
-    .backgroundColor(greyedBackground(this.courseBg(course), isGrey))
+    .alignItems(VerticalAlign.Top)
+    .padding(9 * this.lessonScale(laneCount))
+    .borderRadius(12 * this.lessonScale(laneCount) * this.cornerRatioPref)
+    .backgroundColor(greyedBackground(this.courseBg(course), this.isGreyDayW(day)))
     .onClick(() => { if (this.onCourseClick) { this.onCourseClick(course); } })
     .gesture(LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
       .onAction((): void => {
@@ -2238,34 +2386,20 @@ export struct FullWeekView {
       }));
   }
 
-  /** Android: timeParts = TimeTableUtils.courseTimeParts(...); null → 节次标签 */
-  private sideTimeParts(course: CourseEntity): [string, string] | null {
-    if (this.displayMode === 'time' && this.timeJson) {
-      return courseTimeParts(
-        course.startNode, course.step, this.timeJson, course.ownTime, course.startTime, course.endTime);
+  /** 侧栏文字: 时间固定拆成起止两行, 节次标签一行 */
+  private sideLines(course: CourseEntity, day: number): string[] {
+    const tj: string = this.timeJsonOf(day);
+    if (this.displayMode === 'time' && tj !== '') {
+      const parts: [string, string] | null = courseTimeParts(
+        course.startNode, course.step, tj, course.ownTime, course.startTime, course.endTime);
+      if (parts !== null) {
+        return [`${parts[0]}-`, parts[1]];
+      }
     }
-    return null;
-  }
-
-  private hasTimeParts(course: CourseEntity): boolean {
-    return this.sideTimeParts(course) !== null;
-  }
-
-  /** 「08:00-\n09:35」 — 连字符后折行,行距收紧读成一个整体 (Android 原版) */
-  private sideTimeLabel(course: CourseEntity): string {
-    const parts = this.sideTimeParts(course);
-    if (parts !== null) {
-      return `${parts[0]}-\n${parts[1]}`;
-    }
-    return '';
-  }
-
-  /** Android: course.shortNodeString(context) — ownTime 显示起止时间,否则「起-止」节 */
-  private sideNodeLabel(course: CourseEntity): string {
     if (course.ownTime && (course.startTime ?? '') !== '' && (course.endTime ?? '') !== '') {
-      return `${course.startTime}-${course.endTime}`;
+      return [`${course.startTime}-`, `${course.endTime}`];
     }
-    return periodRangeLabel(getContext(this), course.startNode, course.startNode + course.step - 1);
+    return [periodRangeLabel(this.ctx(), course.startNode, course.startNode + course.step - 1)];
   }
 
   private teacherRoom(course: CourseEntity): string {
