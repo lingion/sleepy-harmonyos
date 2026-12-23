@@ -594,3 +594,14 @@ test('调休换到别的星期显示时, 自选周跟着课程走', () => {
   assert.equal(moved.day, 6);
   for (const k of Object.keys(c)) if (k !== 'day') assert.deepEqual(moved[k], c[k], k);
 });
+
+test('去系统设置: 两处都用同一个入口, 打不开时有提示', () => {
+  const helper = read('utils/AppDetailsSettings.ets');
+  assert.match(helper, /application_info_entry/);
+  for (const f of ['pages/ReminderPage.ets', 'pages/imports/SchoolSelectScreen.ets']) {
+    const s = read(f);
+    assert.match(s, /openAppDetails\((ctx|context)\)\.catch/);
+    assert.match(s, /pg_open_settings_failed/);
+    assert.ok(!s.includes('want.action.app.details'), f);
+  }
+});

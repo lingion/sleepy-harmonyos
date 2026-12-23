@@ -28,6 +28,7 @@ import { formInfo, formProvider } from '@kit.FormKit';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { liveViewManager } from '@kit.LiveViewKit';
+import { openAppDetails } from '../utils/AppDetailsSettings';
 import { AppPrefs, BEFORE_CLASS_MODE_BANNER, BEFORE_CLASS_MODE_FLUID, getCurrentTableId } from '../utils/AppPrefs';
 import { ReminderPrefs } from '../utils/ReminderPrefs';
 import { HolidayReminderPolicy } from '../widgets/HolidayReminderPolicy';
@@ -763,13 +764,11 @@ struct ReminderPage {
   }
 
   private openAppDetailsFallback(ctx: common.UIAbilityContext): void {
-    const params: Record<string, Object> = {};
-    params['bundleName'] = 'com.lingion.sleepy';
-    ctx.startAbility({
-      action: 'ohos.want.action.app.details',
-      parameters: params
-    }).catch((e: BusinessError): void => {
+    openAppDetails(ctx).catch((e: BusinessError): void => {
       console.warn(`ReminderPage: open app details failed code=${e.code}`);
+      promptAction.showToast({
+        message: getContext(this).resourceManager.getStringSync($r('app.string.pg_open_settings_failed'))
+      });
     });
   }
 

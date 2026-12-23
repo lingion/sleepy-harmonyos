@@ -24,7 +24,8 @@ import { recentJwSchoolKeys, resolveRecentJwSchools } from '../../jw/RecentJwSch
 import { SchoolSearchIndex } from '../../jw/SchoolSearchIndex';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { promptAction } from '@kit.ArkUI';
-import { common, Want, abilityAccessCtrl, bundleManager, PermissionRequestResult, Permissions } from '@kit.AbilityKit';
+import { common, abilityAccessCtrl, bundleManager, PermissionRequestResult, Permissions } from '@kit.AbilityKit';
+import { openAppDetails } from '../../utils/AppDetailsSettings';
 import { LightScheme, DarkScheme, WakeUpColorScheme, SleepyTypography, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes } from '../../theme/Theme';
 import { resolveThemeScheme } from '../../theme/ThemeResolver';
 import { SettingsLayout } from '../../components/SettingsLayout';
@@ -347,15 +348,7 @@ export struct SchoolSelectScreen {
 
   private openAppDetails(): void {
     const context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
-    const parameters: Record<string, Object> = {};
-    parameters['pushParams'] = context.abilityInfo.bundleName;
-    const want: Want = {
-      bundleName: 'com.huawei.hmos.settings',
-      abilityName: 'com.huawei.hmos.settings.MainAbility',
-      uri: 'application_info_entry',
-      parameters: parameters
-    };
-    context.startAbility(want).catch((e: BusinessError): void => {
+    openAppDetails(context).catch((e: BusinessError): void => {
       console.error(`[SchoolSelectScreen] open app details failed: ${e.code}`);
       this.toastSettingsFailed();
     });
