@@ -82,7 +82,7 @@ const responses = [];
 const requests = [];
 const webdav = load('pages/BackupWebDavClient.ets', { '@kit.RemoteCommunicationKit': { rcp: {
   Request: class { constructor(url, method, headers, body) { Object.assign(this, { url, method, headers, body }); } },
-  createSession() { return { async fetch(request) { requests.push(request); return responses.shift(); } }; }
+  createSession() { return { async fetch(request) { requests.push(request); return responses.shift(); }, close() {} }; }
 } } });
 const dav = new webdav.BackupWebDavClient();
 const config = new webdav.WebDavConfig('https://example.com/dav', 'Sleepy', 'user');

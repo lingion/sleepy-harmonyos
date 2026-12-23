@@ -308,3 +308,149 @@ test('拉起小爱失败按系统错误码判断未安装; 返回键先关页内
   assert.match(calendar, /dialogShownResults/);
   assert.match(calendar, /requestPermissionOnSetting/);
 });
+
+// ── WebDAV 与口令存储 ───────────────────────────────────────────────
+
+function loadWebDav(respond) {
+  const log = { sessions: [], requests: [], open: 0 };
+  const rcp = {
+    Request: class {
+      constructor(url, method, headers, content) { Object.assign(this, { url, method, headers, content }); }
+    },
+    createSession: (configuration) => {
+      log.open++;
+      log.sessions.push(configuration);
+      return {
+        fetch: async (request) => { log.requests.push(request); return respond(request); },
+        close: () => { log.open--; },
+      };
+    },
+  };
+  const api = makeLoader({ '@kit.RemoteCommunicationKit': { rcp } })('pages/BackupWebDavClient.ets');
+  return { api, log };
+}
+const xmlBody = (text) => new Uint8Array(Buffer.from(text)).buffer;
+
+test('WebDAV 每次请求都关闭会话, 超时与不跟随重定向和安卓一致', async () => {
+  let fail = false;
+  const { api, log } = loadWebDav(() => {
+    if (fail) throw new Error('offline');
+    return { statusCode: 201, headers: {} };
+  });
+  const client = new api.BackupWebDavClient();
+  const config = new api.WebDavConfig('https://dav.example.com/root', 'Sleepy', 'user');
+  await client.upload(config, 'p', 'a.sleepybackup', new Uint8Array([1, 2]));
+  fail = true;
+  await assert.rejects(client.upload(config, 'p', 'a.sleepybackup', new Uint8Array([1])),
+    (e) => e.kind === api.WebDavFailureKind.NETWORK);
+  await assert.rejects(client.listBackups(config, 'p'), (e) => e.kind === api.WebDavFailureKind.NETWORK);
+  assert.equal(log.open, 0, '会话必须全部关闭');
+  for (const session of log.sessions) {
+    const transfer = session.requestConfiguration.transfer;
+    assert.equal(transfer.autoRedirect, false);
+    assert.deepEqual(transfer.timeout, { connectMs: 15000, inactivityMs: 30000, transferMs: 45000 });
+  }
+});
+
+test('WebDAV 目录与文件匹配不受百分号编码大小写、默认端口、主机大小写和实体影响', async () => {
+  const response = (href, inner) => `<D:response><D:href>${href}</D:href><D:propstat><D:prop>${inner}</D:prop></D:propstat></D:response>`;
+  const xml = `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:">${
+    response('https://DAV.example.com:443/a%26b/%e8%af%be%E8%A1%A8/', '<D:resourcetype><D:collection/></D:resourcetype>')}${
+    response('/a&amp;b/%e8%af%be%e8%a1%a8/x.sleepybackup', '<D:resourcetype/><D:getcontentlength>12</D:getcontentlength>')}</D:multistatus>`;
+  const { api, log } = loadWebDav(() => ({ statusCode: 207, headers: {}, body: xmlBody(xml) }));
+  const client = new api.BackupWebDavClient();
+  const config = new api.WebDavConfig('https://dav.example.com/a&b/', '课表', 'user');
+  await client.testConnection(config, 'p');
+  const list = await client.listBackups(config, 'p');
+  assert.deepEqual(list.map((x) => [x.fileName, x.sizeBytes]), [['x.sleepybackup', 12]]);
+  assert.equal(log.requests[0].url, 'https://dav.example.com/a&b/%E8%AF%BE%E8%A1%A8');
+});
+
+/** 按系统密钥服务的真实约束做替身: 参数必须在初始化时给全, 密文与标签由结束会话返回 */
+function loadCredentialStore() {
+  const Tag = { ALGORITHM: 1, PURPOSE: 2, KEY_SIZE: 3, BLOCK_MODE: 4, PADDING: 5, NONCE: 6, IV: 7, AE_TAG: 8,
+    ASSOCIATED_DATA: 9, KEY_STORAGE_FLAG: 10, DIGEST: 11 };
+  const keys = new Map();
+  const sessions = new Map();
+  const state = { flushed: 0, generated: 0 };
+  let next = 1;
+  const read = (options, tag) => options.properties.find((p) => p.tag === tag)?.value;
+  const huks = {
+    HuksTag: Object.fromEntries(Object.entries(Tag).map(([k, v]) => [`HUKS_TAG_${k}`, v])),
+    HuksKeyAlg: { HUKS_ALG_AES: 20 },
+    HuksKeyPurpose: { HUKS_KEY_PURPOSE_ENCRYPT: 1, HUKS_KEY_PURPOSE_DECRYPT: 2 },
+    HuksKeySize: { HUKS_AES_KEY_SIZE_256: 256 },
+    HuksCipherMode: { HUKS_MODE_GCM: 32 },
+    HuksKeyPadding: { HUKS_PADDING_NONE: 0 },
+    HuksKeyStorageType: { HUKS_STORAGE_ONLY_USED_IN_HUKS: 2 },
+    hasKeyItem: async (alias) => keys.has(alias),
+    generateKeyItem: async (alias) => { state.generated++; keys.set(alias, nodeCrypto.randomBytes(32)); },
+    deleteKeyItem: async (alias) => { keys.delete(alias); },
+    initSession: async (alias, options) => {
+      if (!keys.has(alias)) throw Object.assign(new Error('no key'), { code: 12000011 });
+      for (const tag of ['ALGORITHM', 'PURPOSE', 'KEY_SIZE', 'BLOCK_MODE', 'PADDING', 'NONCE', 'ASSOCIATED_DATA']) {
+        if (read(options, Tag[tag]) === undefined) throw Object.assign(new Error(tag), { code: 12000002 });
+      }
+      const nonce = read(options, Tag.NONCE);
+      const encrypting = read(options, Tag.PURPOSE) === 1;
+      const engine = encrypting
+        ? nodeCrypto.createCipheriv('aes-256-gcm', keys.get(alias), nonce)
+        : nodeCrypto.createDecipheriv('aes-256-gcm', keys.get(alias), nonce);
+      engine.setAAD(read(options, Tag.ASSOCIATED_DATA));
+      if (!encrypting) engine.setAuthTag(read(options, Tag.AE_TAG));
+      sessions.set(next, { engine, encrypting });
+      return { handle: next++ };
+    },
+    finishSession: async (handle, options) => {
+      const { engine, encrypting } = sessions.get(handle);
+      const parts = [engine.update(options.inData), engine.final()];
+      if (encrypting) parts.push(engine.getAuthTag());
+      sessions.delete(handle);
+      return { errorCode: 0, outData: new Uint8Array(Buffer.concat(parts)) };
+    },
+    abortSession: async (handle) => { sessions.delete(handle); },
+  };
+  const disk = new Map();
+  const prefs = {
+    getSync: (k, d) => disk.has(k) ? disk.get(k) : d,
+    putSync: (k, v) => { disk.set(k, v); },
+    deleteSync: (k) => { disk.delete(k); },
+    clearSync: () => { disk.clear(); },
+    flush: async () => { await null; state.flushed++; },
+  };
+  const util = { Base64Helper: class {
+    encodeToStringSync(b) { return Buffer.from(b).toString('base64'); }
+    decodeSync(s) { return new Uint8Array(Buffer.from(s, 'base64')); }
+  } };
+  const cryptoFramework = { createRandom: () => ({
+    generateRandomSync: (n) => ({ data: new Uint8Array(nodeCrypto.randomBytes(n)) }) }) };
+  const load = makeLoader({
+    '@kit.ArkData': { preferences: { getPreferencesSync: () => prefs } }, '@kit.ArkTS': { util },
+    '@kit.UniversalKeystoreKit': { huks }, '@kit.CryptoArchitectureKit': { cryptoFramework },
+    '@kit.AbilityKit': {}, '@kit.RemoteCommunicationKit': { rcp: {} },
+  });
+  return { api: load('pages/BackupCredentialStore.ets'), WebDavConfig: load('pages/BackupWebDavClient.ets').WebDavConfig,
+    disk, sessions, state, keys };
+}
+
+test('WebDAV 口令经密钥服务加密后能原样读回, 密钥丢失时要求重新输入', async () => {
+  const { api, WebDavConfig, disk, sessions, state, keys } = loadCredentialStore();
+  const store = api.BackupCredentialStore;
+  const config = new WebDavConfig('https://dav.example.com', 'Sleepy', 'user');
+  const saved = await store.save({}, config, '口令 p@ss🔑');
+  assert.equal(saved.password, '口令 p@ss🔑');
+  assert.equal(saved.hasStoredPassword, true);
+  assert.ok(![...disk.values()].some((v) => String(v).includes('p@ss')), '明文不得落盘');
+  assert.equal(state.flushed, 1, '返回前必须写盘完成');
+  const firstIv = disk.get('password_iv');
+  await store.save({}, config, '第二次');
+  assert.equal(state.generated, 1, '已有密钥要复用');
+  assert.notEqual(disk.get('password_iv'), firstIv);
+  assert.equal((await store.save({}, config, null)).password, '第二次');
+  keys.clear();
+  const lost = await store.load({});
+  assert.equal(lost.passwordNeedsReentry, true);
+  assert.equal(sessions.size, 0, '会话不得泄漏');
+  await store.clear({});
+  assert.equal(await store.load({}), null);
+});
