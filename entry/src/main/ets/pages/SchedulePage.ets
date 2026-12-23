@@ -28,14 +28,10 @@ import { getGridRowScale, setGridRowScale, STORAGE_KEY_GRID_ROW_SCALE } from '..
 import { sleepyPopupTransition, sleepyThumbSpring } from '../components/SleepyMotion';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
 import { NavDockSpec } from '../components/PillNavigationBar';
+import { ScheduleToolbarPlan, resolveScheduleToolbarPlan } from '../utils/ScheduleToolbarPlan';
 
 // ─── ViewMode enum (对应 Kotlin ViewMode) ────────────────
 enum ViewMode { Full = 0, Cards = 1 }
-
-/** 顶栏布局档位 — 对齐 Android ScheduleToolbarLayout 的逐级降级参数 (inset / gap / 侧内距 / 侧缩放) */
-interface ToolbarStep { inset: number; gap: number; sideGap: number; sideScale: number }
-/** 顶栏布局方案 — 对齐 Android ScheduleToolbarLayout 的 mode + fitScale */
-interface ToolbarPlan { grouped: boolean; inset: number; gap: number; sideGap: number; sideScale: number; fit: number }
 
 @Component
 export struct SchedulePage {
@@ -81,7 +77,7 @@ export struct SchedulePage {
   @State showTablePicker: boolean = false;
   /** 顶栏周标签量测宽度 (完整形态 "第 N 周" 含 14×2 内边距) — 对齐 Android centerWidths Full 的 fullTextWidth */
   @State toolbarLabelWidth: number = 0;
-  /** 顶栏周序号量测宽度 (数字含 4×2 内边距) — 对齐 Android numberTextWidth + 8 */
+  /** 顶栏周序号量测宽度 (纯数字文字宽) — 对齐 Android numberTextWidth */
   @State toolbarNumberWidth: number = 0;
   /** 撤回胶囊显示态 — 驱动 if 挂载与 popup 进出场过渡 (对齐 Android AnimatedVisibility 的 targetState) */
   @State toolbarHistoryShown: boolean = false;
@@ -1138,15 +1134,9 @@ export struct SchedulePage {
 
   // ── 顶栏 — 对齐 Android ScheduleScreen.TopBar + ScheduleToolbarLayout ──
   //    start 槽: 切换课表 → [撤回/取消撤回胶囊] → [保留缩放]; center 槽: 上一周 · 周标签 · 下一周;
-  //    end 槽: 添加课程 → 分享课表。三槽同一行; 形态/边距/侧缩放由 toolbarPlan() 逐级降级, 整行按 plan.fit 统一缩放 (不挤压文字)。
+  //    end 槽: 添加课程 → 分享课表。三槽同一行; 形态/边距/侧缩放由 toolbarPlan() 逐级降级, 整行按 fit 统一缩放 (不挤压文字)。
   @Builder
   TopBar() {
-    this.TopBarLayout(this.toolbarPlan());
-  }
-
-  /** 顶栏布局 — 三槽定位与缩放全部取自 plan (由 toolbarPlan() 逐级降级给出) */
-  @Builder
-  TopBarLayout(plan: ToolbarPlan) {
     Stack() {
       // 隐藏量测节点 — 对齐 Android 量测 fullTextWidth / numberTextWidth; Visibility.Hidden 仍参与布局且不绘制
       Row() {
@@ -1162,7 +1152,6 @@ export struct SchedulePage {
           .fontSize(14)
           .fontWeight(600)
           .maxLines(1)
-          .padding({ left: 4, right: 4 })
           .onAreaChange((oldArea: Area, newArea: Area) => {
             this.toolbarNumberWidth = newArea.width as number;
           });
@@ -1170,23 +1159,27 @@ export struct SchedulePage {
       .position({ x: 0, y: 0 })
       .visibility(Visibility.Hidden);
 
+      // 各槽直接在属性里读 toolbarPlan(): 量测宽度到位后方案才定, 按值传给子构建函数会冻结在首帧
       Row() {
-        this.TopBarStartSlot(plan);
+        this.TopBarStartSlot();
       }
-      .position({ x: plan.inset, y: 6 })
-      .scale({ x: plan.fit, y: plan.fit, centerX: 0, centerY: 0 });
+      .position({ x: this.toolbarPlan().startX, y: this.toolbarPlan().startY })
+      .scale({ x: this.toolbarPlan().fit, y: this.toolbarPlan().fit, centerX: 0, centerY: 0 })
+      .visibility(this.toolbarSlotVisibility());
 
       Row() {
-        this.TopBarCenterSlot(plan.grouped);
+        this.TopBarCenterSlot();
       }
-      .position({ x: (this.toolbarWidth - this.toolbarCenterWidth(plan.grouped) * plan.fit) / 2, y: 6 })
-      .scale({ x: plan.fit, y: plan.fit, centerX: 0, centerY: 0 });
+      .position({ x: this.toolbarPlan().centerX, y: this.toolbarPlan().centerY })
+      .scale({ x: this.toolbarPlan().fit, y: this.toolbarPlan().fit, centerX: 0, centerY: 0 })
+      .visibility(this.toolbarSlotVisibility());
 
       Row() {
-        this.TopBarEndSlot(plan);
+        this.TopBarEndSlot();
       }
-      .position({ x: this.toolbarWidth - plan.inset - this.toolbarEndWidth(plan.sideGap, plan.sideScale) * plan.fit, y: 6 })
-      .scale({ x: plan.fit, y: plan.fit, centerX: 0, centerY: 0 });
+      .position({ x: this.toolbarPlan().endX, y: this.toolbarPlan().endY })
+      .scale({ x: this.toolbarPlan().fit, y: this.toolbarPlan().fit, centerX: 0, centerY: 0 })
+      .visibility(this.toolbarSlotVisibility());
 
       // 点击空白关闭菜单 (inside Stack so zIndex siblings compare properly)
       if (this.menuOpen || this.showTablePicker) {
@@ -1202,7 +1195,7 @@ export struct SchedulePage {
       }
     }
     .width('100%')
-    .height(this.toolbarTouchSize(plan.fit) + 12)
+    .height(this.toolbarPlan().height)
     .onAreaChange((oldArea: Area, newArea: Area) => {
       this.toolbarWidth = newArea.width as number;
     });
@@ -1210,23 +1203,23 @@ export struct SchedulePage {
 
   /** 顶栏 start 槽 — 对齐 Android TopBar start: 切换课表 → 撤回胶囊(toolbarHistoryShown 驱动, popup 过渡) → 保留缩放; 间距与缩放取自 plan */
   @Builder
-  TopBarStartSlot(plan: ToolbarPlan) {
+  TopBarStartSlot() {
     Row() {
-      this.TopBarSwitchTableButton(plan.sideScale);
+      this.TopBarSwitchTableButton();
       if (this.toolbarHistoryShown) {
-        this.UndoRedoCapsule(plan);
+        this.UndoRedoCapsule();
       }
       if (this.scaleUncommitted()) {
-        this.ScaleKeepButton(plan);
+        this.ScaleKeepButton();
       }
     }
   }
 
   /** 顶栏 center 槽 — 对齐 Android TopBar center: Full = 上一周 · 周标签 · 下一周; Grouped = 单胶囊紧凑组 (序号居中, 箭头与序号间竖线分隔) */
   @Builder
-  TopBarCenterSlot(grouped: boolean) {
+  TopBarCenterSlot() {
     Row() {
-      if (grouped) {
+      if (this.toolbarPlan().grouped) {
         this.GroupedWeekCapsule();
       } else {
         this.WeekNavLeft();
@@ -1406,22 +1399,22 @@ export struct SchedulePage {
 
   /** 切换课表 — 对齐 Android TopBar start 首个按钮 (CalendarMonth, schedule_switch_table, 始终显示); 点击展开课表列表 (对齐 TableSwitcherDialog) */
   @Builder
-  TopBarSwitchTableButton(scale: number) {
+  TopBarSwitchTableButton() {
     Row() {
       Row() {
         Image($r('app.media.ic_calendar_month'))
-          .width(20 * scale)
-          .height(20 * scale)
+          .width(20 * this.toolbarPlan().sideScale)
+          .height(20 * this.toolbarPlan().sideScale)
           .fillColor(colors(this.isDark).onSurfaceVariant);
       }
-      .width(this.toolbarActionWidth(scale))
-      .height(this.toolbarActionWidth(scale))
-      .borderRadius(this.toolbarActionWidth(scale) / 2)
+      .width(this.toolbarActionWidth(this.toolbarPlan().sideScale))
+      .height(this.toolbarActionWidth(this.toolbarPlan().sideScale))
+      .borderRadius(this.toolbarActionWidth(this.toolbarPlan().sideScale) / 2)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .justifyContent(FlexAlign.Center)
     }
-    .width(this.toolbarTouchSize(scale))
-    .height(this.toolbarTouchSize(scale))
+    .width(this.toolbarTouchSize(this.toolbarPlan().sideScale))
+    .height(this.toolbarTouchSize(this.toolbarPlan().sideScale))
     .justifyContent(FlexAlign.Center)
     .accessibilityText($r('app.string.schedule_switch_table'))
     .onClick(() => {
@@ -1500,38 +1493,38 @@ export struct SchedulePage {
 
   /** 顶栏 end 槽 — 对齐 Android TopBar end: 添加课程(Add) → 分享课表(IosShare), 间距 = plan 侧内距 × 侧缩放 */
   @Builder
-  TopBarEndSlot(plan: ToolbarPlan) {
+  TopBarEndSlot() {
     Row() {
-      this.ToolbarIconButton($r('app.media.ic_add'), $r('app.string.schedule_add_course'), plan.sideScale, (): void => {
+      this.ToolbarIconButton($r('app.media.ic_add'), $r('app.string.schedule_add_course'), (): void => {
         this.manualAddCourse();
       });
       Row() {
-        this.ToolbarIconButton($r('app.media.ic_ios_share'), $r('app.string.schedule_share_table'), plan.sideScale, (): void => {
+        this.ToolbarIconButton($r('app.media.ic_ios_share'), $r('app.string.schedule_share_table'), (): void => {
           this.showShareSheet = true;
         });
       }
-      .margin({ left: plan.sideGap * plan.sideScale });
+      .margin({ left: this.toolbarPlan().sideGap * this.toolbarPlan().sideScale });
     }
   }
 
   /** 顶栏圆形动作钮 — 对齐 Android WeekNavButton(scale): 32×s 圆底 surfaceContainerHigh + 20×s 图标 onSurfaceVariant */
   @Builder
-  ToolbarIconButton(icon: Resource, label: Resource, scale: number, onTap: () => void) {
+  ToolbarIconButton(icon: Resource, label: Resource, onTap: () => void) {
     Row() {
       Row() {
         Image(icon)
-          .width(20 * scale)
-          .height(20 * scale)
+          .width(20 * this.toolbarPlan().sideScale)
+          .height(20 * this.toolbarPlan().sideScale)
           .fillColor(colors(this.isDark).onSurfaceVariant);
       }
-      .width(32 * scale)
-      .height(32 * scale)
-      .borderRadius(16 * scale)
+      .width(this.toolbarActionWidth(this.toolbarPlan().sideScale))
+      .height(this.toolbarActionWidth(this.toolbarPlan().sideScale))
+      .borderRadius(this.toolbarActionWidth(this.toolbarPlan().sideScale) / 2)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .justifyContent(FlexAlign.Center)
     }
-    .width(this.toolbarTouchSize(scale))
-    .height(this.toolbarTouchSize(scale))
+    .width(this.toolbarTouchSize(this.toolbarPlan().sideScale))
+    .height(this.toolbarTouchSize(this.toolbarPlan().sideScale))
     .justifyContent(FlexAlign.Center)
     .accessibilityText(label)
     .onClick(onTap);
@@ -1563,80 +1556,26 @@ export struct SchedulePage {
     this.savedRowScale = this.rowScalePref;
   }
 
-  /** 顶栏 start 槽宽 — 对齐 Android startWidths 的实际展开: 切换钮 32s + [间距 + 撤回胶囊 64s+1] + [间距 + 保留缩放 32s] (占位取 toolbarHistoryPresent) */
-  private toolbarStartWidth(sideGap: number, sideScale: number): number {
-    const actionSize: number = this.toolbarTouchSize(1);
-    const historyWidth: number = this.toolbarHistoryPresent ? sideGap * sideScale + actionSize * 2 * sideScale + 1 : 0;
-    const scaleWidth: number = this.scaleUncommitted() ? sideGap * sideScale + actionSize * sideScale : 0;
-    return actionSize * sideScale + historyWidth + scaleWidth;
-  }
-
-  /** 顶栏 end 槽宽 — 对齐 Android endWidths: 添加钮 32s + 间距 + 分享钮 32s */
-  private toolbarEndWidth(sideGap: number, sideScale: number): number {
-    return this.toolbarTouchSize(sideScale) * 2 + sideGap * sideScale;
-  }
-
-  /** 顶栏中央宽 — Full: 2×箭头 + 2×8 间距 + 周标签(量测); Grouped: 2×箭头 + 2×竖线 + 序号胶囊(量测) */
-  private toolbarCenterWidth(grouped: boolean): number {
-    if (grouped) {
-      return 2 * this.toolbarTouchSize(1) + 2 * 1 + this.toolbarGroupedLabelWidth();
-    }
-    return 2 * this.toolbarTouchSize(1) + 2 * 8 + this.toolbarLabelWidth;
-  }
-
   /** 紧凑序号胶囊标签宽 — 对齐 Android groupedLabelWidth = max(32, numberTextWidth + 8) */
   private toolbarGroupedLabelWidth(): number {
     return Math.max(32, this.toolbarNumberWidth + 8);
   }
 
-  /** 档位是否能以完整形态放下 — 对齐 Android fits(Full): centerWidth + 2 <= width - 2*(inset + gap + 较大侧宽) */
-  private toolbarFullFits(width: number, step: ToolbarStep): boolean {
-    const sideWidth: number = Math.max(this.toolbarStartWidth(step.sideGap, step.sideScale), this.toolbarEndWidth(step.sideGap, step.sideScale));
-    const available: number = width - 2 * (step.inset + step.gap + sideWidth);
-    return this.toolbarCenterWidth(false) + 2 <= available;
+  /** 顶栏方案 — 降级与定位规则见 utils/ScheduleToolbarPlan; 每次读取都按最新量测现算 */
+  private toolbarPlan(): ScheduleToolbarPlan {
+    return resolveScheduleToolbarPlan({
+      width: this.toolbarWidth,
+      actionSize: this.toolbarTouchSize(1),
+      hasHistory: this.toolbarHistoryPresent,
+      scaleUncommitted: this.scaleUncommitted(),
+      labelWidth: this.toolbarLabelWidth,
+      groupedLabelWidth: this.toolbarGroupedLabelWidth()
+    });
   }
 
-  /**
-   * 顶栏方案 — 对齐 Android ScheduleToolbarLayout 的逐级降级:
-   * 1) Full 原边距 (inset 12, gap 8, 侧内距 8, 侧缩放 1);
-   * 2) 边距 8→4→0 (侧内距 4→0), 仍放不下再 sideScale 0.95→2/3 (侧内距 0);
-   * 3) 全部失败则 Grouped 紧凑胶囊 (沿用最末档位)。
-   * 最后 fit = min(1, (width - 2*inset) / (center + 2*较大侧宽 + 2*gap + 2)) 统一缩放, 不挤压文字。
-   */
-  private toolbarPlan(): ToolbarPlan {
-    const width: number = this.toolbarWidth;
-    if (width <= 0) {
-      return { grouped: false, inset: 12, gap: 8, sideGap: 8, sideScale: 1, fit: 1 };
-    }
-    const steps: ToolbarStep[] = [
-      { inset: 12, gap: 8, sideGap: 8, sideScale: 1 },
-      { inset: 8, gap: 4, sideGap: 4, sideScale: 1 },
-      { inset: 4, gap: 0, sideGap: 0, sideScale: 1 },
-      { inset: 0, gap: 0, sideGap: 0, sideScale: 1 },
-      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.95 },
-      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.9 },
-      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.85 },
-      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.8 },
-      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.75 },
-      { inset: 0, gap: 0, sideGap: 0, sideScale: 0.7 },
-      { inset: 0, gap: 0, sideGap: 0, sideScale: 2 / 3 },
-    ];
-    let grouped: boolean = true;
-    let chosen: ToolbarStep = steps[steps.length - 1];
-    for (let i: number = 0; i < steps.length; i++) {
-      if (this.toolbarFullFits(width, steps[i])) {
-        chosen = steps[i];
-        grouped = false;
-        break;
-      }
-    }
-    const sideWidth: number = Math.max(
-      this.toolbarStartWidth(chosen.sideGap, chosen.sideScale),
-      this.toolbarEndWidth(chosen.sideGap, chosen.sideScale),
-    );
-    const required: number = this.toolbarCenterWidth(grouped) + 2 * sideWidth + 2 * chosen.gap + 2;
-    const fit: number = Math.min(1, Math.max(0, width - 2 * chosen.inset) / required);
-    return { grouped: grouped, inset: chosen.inset, gap: chosen.gap, sideGap: chosen.sideGap, sideScale: chosen.sideScale, fit: fit };
+  /** 整行宽与周标签宽量到之前不显示三槽, 避免首帧叠在左上角 */
+  private toolbarSlotVisibility(): Visibility {
+    return this.toolbarWidth > 0 && this.toolbarLabelWidth > 0 ? Visibility.Visible : Visibility.Hidden;
   }
 
   // ── UndoRedoCapsule — 对齐 Android ScheduleScreen.UndoRedoCapsule:
@@ -1644,17 +1583,17 @@ export struct SchedulePage {
   //    (由 toolbarHistoryShown 驱动挂载, 进出场 popup 过渡), 无可撤回/可取消的一侧图标透明度 0.38 且不响应点击。
   //    图标: 撤回 ic_undo (Icons.AutoMirrored.Outlined.Undo) / 取消撤回 ic_redo (Icons.AutoMirrored.Outlined.Redo)。
   @Builder
-  UndoRedoCapsule(plan: ToolbarPlan) {
+  UndoRedoCapsule() {
     Row() {
       Row() {
         Image($r('app.media.ic_undo'))
-          .width(20 * plan.sideScale)
-          .height(20 * plan.sideScale)
+          .width(20 * this.toolbarPlan().sideScale)
+          .height(20 * this.toolbarPlan().sideScale)
           .fillColor(colors(this.isDark).onSurfaceVariant)
           .opacity(this.canUndo ? 1 : 0.38);
       }
-      .width(32 * plan.sideScale)
-      .height(32 * plan.sideScale)
+      .width(32 * this.toolbarPlan().sideScale)
+      .height(32 * this.toolbarPlan().sideScale)
       .justifyContent(FlexAlign.Center)
       .accessibilityText($r('app.string.schedule_undo'))
       .onClick(() => {
@@ -1665,19 +1604,19 @@ export struct SchedulePage {
 
       Row()
         .width(1)
-        .height(14 * plan.sideScale)
+        .height(14 * this.toolbarPlan().sideScale)
         .backgroundColor(colors(this.isDark).onSurfaceVariant)
         .opacity(0.6);
 
       Row() {
         Image($r('app.media.ic_redo'))
-          .width(20 * plan.sideScale)
-          .height(20 * plan.sideScale)
+          .width(20 * this.toolbarPlan().sideScale)
+          .height(20 * this.toolbarPlan().sideScale)
           .fillColor(colors(this.isDark).onSurfaceVariant)
           .opacity(this.canRedo ? 1 : 0.38);
       }
-      .width(32 * plan.sideScale)
-      .height(32 * plan.sideScale)
+      .width(32 * this.toolbarPlan().sideScale)
+      .height(32 * this.toolbarPlan().sideScale)
       .justifyContent(FlexAlign.Center)
       .accessibilityText($r('app.string.schedule_redo'))
       .onClick(() => {
@@ -1686,23 +1625,23 @@ export struct SchedulePage {
         }
       });
     }
-    .height(32 * plan.sideScale)
-    .borderRadius(16 * plan.sideScale)
+    .height(32 * this.toolbarPlan().sideScale)
+    .borderRadius(16 * this.toolbarPlan().sideScale)
     .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-    .margin({ left: plan.sideGap * plan.sideScale })
+    .margin({ left: this.toolbarPlan().sideGap * this.toolbarPlan().sideScale })
     .transition(sleepyPopupTransition());
   }
 
   /** 保留缩放按钮 — 对齐 Android WeekNavButton(Icons.Outlined.Check, schedule_scale_keep), 间距 = plan 侧内距 × 侧缩放 */
   @Builder
-  ScaleKeepButton(plan: ToolbarPlan) {
+  ScaleKeepButton() {
     if (this.scaleUncommitted()) {
       Row() {
-        this.ToolbarIconButton($r('app.media.ic_check'), $r('app.string.schedule_scale_keep'), plan.sideScale, (): void => {
+        this.ToolbarIconButton($r('app.media.ic_check'), $r('app.string.schedule_scale_keep'), (): void => {
           this.commitRowScale();
         });
       }
-      .margin({ left: plan.sideGap * plan.sideScale });
+      .margin({ left: this.toolbarPlan().sideGap * this.toolbarPlan().sideScale });
     }
   }
 
@@ -1716,9 +1655,9 @@ export struct SchedulePage {
           .height(20)
           .fillColor(colors(this.isDark).onSurfaceVariant);
       }
-      .width(32)
-      .height(32)
-      .borderRadius(16)
+      .width(this.toolbarActionWidth(1))
+      .height(this.toolbarActionWidth(1))
+      .borderRadius(this.toolbarActionWidth(1) / 2)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .justifyContent(FlexAlign.Center);
     }
@@ -1740,9 +1679,9 @@ export struct SchedulePage {
           .height(20)
           .fillColor(colors(this.isDark).onSurfaceVariant);
       }
-      .width(32)
-      .height(32)
-      .borderRadius(16)
+      .width(this.toolbarActionWidth(1))
+      .height(this.toolbarActionWidth(1))
+      .borderRadius(this.toolbarActionWidth(1) / 2)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .justifyContent(FlexAlign.Center);
     }

@@ -35,7 +35,10 @@ test('P2 grouped week label width keeps the Android +8dp pad', () => {
   // ScheduleScreen.kt:687 — maxOf(32.dp, numberTextWidth + 8.dp)
   assert.match(schedule, /private toolbarGroupedLabelWidth\(\): number \{\s*return Math\.max\(32, this\.toolbarNumberWidth \+ 8\);\s*\}/);
   // 中央槽 Grouped 宽 = 2×32 箭头 + 2×1 竖线 + 序号胶囊宽 (ScheduleScreen.kt:707-709)
-  assert.match(schedule, /return 2 \* this\.toolbarTouchSize\(1\) \+ 2 \* 1 \+ this\.toolbarGroupedLabelWidth\(\);/);
+  // 紧凑箭头恒为 32, 与动作钮热区 48/36 无关; 宽度公式集中在 utils/ScheduleToolbarPlan
+  const plan = read('entry/src/main/ets/utils/ScheduleToolbarPlan.ets');
+  assert.match(plan, /TOOLBAR_GROUPED_ARROW: number = 32;/);
+  assert.match(plan, /return 2 \* TOOLBAR_GROUPED_ARROW \+ 2 \+ m\.groupedLabelWidth;/);
 });
 
 test('P3 week picker cells are 44dp circles with spacedBy(8) semantics', () => {
