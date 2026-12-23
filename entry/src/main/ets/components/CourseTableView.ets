@@ -56,6 +56,7 @@ import { QuickAddCapsule } from './QuickAddCapsule';
 import { maxStandardNode, timeSlotsFor, TimeSlot, RenderRow, RenderSlotPlan, buildRenderSlotPlan,
   timeToFractionalRows, placeholderTextFits, placeholderExpandedWeight } from '../utils/TimeTableUtils';
 import { getConflictDefaultTop, setConflictDefaultTop } from '../utils/AppPrefs';
+import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
 
 // ─── Layout constants (mirror Android, all in vp) ────────
 const HEAD_H: number = 52;
@@ -147,6 +148,8 @@ export struct CardsGridView {
   @Prop displayMode: string = 'node';
   @Prop @Watch('onLayoutInput') timeJson: string = '';
   @Prop isDark: boolean = false;
+  /** 本页是否正在显示; 相邻周的页也常驻, 其弹层不该接返回键 */
+  @Prop @Watch('syncBackLayers') pageActive: boolean = true;
   @Prop quickAddActive: boolean = false;
   @Prop quickAddDay: number = 1;
   @Prop quickAddStartNode: number = 1;
@@ -270,7 +273,7 @@ export struct CardsGridView {
   private topCacheKey: string = '';
   private topCache: Map<string, number> = new Map<string, number>();
   /** N 徽标选课弹层 (Android 卡内 AlertDialog 提升为页面级 sheet) */
-  @State pickerVisible: boolean = false;
+  @State @Watch('syncBackLayers') pickerVisible: boolean = false;
   @State pickerCourses: CourseEntity[] = [];
   @State pickerTopRepId: number | null = null;
   /** 选课弹层所属簇键 — 挂载时按簇键取持久置顶/会话轮换 (kt:486-495 baselineOrder/rotationStep 同源) */
@@ -364,7 +367,16 @@ export struct CardsGridView {
     this.onMetricsReady?.(this.readMetrics, true);
   }
 
+  /** 选课弹层开合或换周时更新返回键登记 */
+  private syncBackLayers(): void {
+    syncBackLayer(this, 'picker', this.pickerVisible && this.pageActive, (): void => {
+      this.pickerVisible = false;
+      this.pickerOccurrenceMode = false;
+    });
+  }
+
   aboutToDisappear(): void {
+    releaseBackLayers(this);
     this.onMetricsReady?.(this.readMetrics, false);
   }
 

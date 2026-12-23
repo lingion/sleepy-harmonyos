@@ -454,3 +454,94 @@ test('课程弹层: 点内容区不穿透到遮罩, 内容过长可滚动', () =
   const sheet = read('components/CourseSelectionSheet.ets');
   assert.doesNotMatch(sheet, /\(group: ImportCourseGroup\) => group\.id\)/);
 });
+
+// ───────────────────────── 返回键与浮层 ─────────────────────────
+
+/** 用真实登记模块执行某个组件的 syncBackLayers, 状态由用例给出 */
+function runSync(back, file, host) {
+  const source = `(function(self){${member(read(file), 'private syncBackLayers(').replace('private syncBackLayers(): void', '').trim()}})`;
+  const js = ts.transpileModule(source.replace(/\bthis\b/g, 'self'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2021 },
+  }).outputText;
+  new Function('syncBackLayer', `return ${js.trim().replace(/;$/, '')}`)(back.syncBackLayer)(host);
+}
+
+test('返回键: 后打开的浮层先关, 重复登记不改次序, 离场后不再拦截', () => {
+  const { syncBackLayer, releaseBackLayers, closeTopBackLayer } = makeLoader()('utils/BackLayers.ets');
+  const a = {};
+  const b = {};
+  const log = [];
+  const open = (owner, name) => syncBackLayer(owner, name, true, () => { log.push(name); syncBackLayer(owner, name, false, () => {}); });
+  assert.equal(closeTopBackLayer(), false);
+  open(a, '网格');
+  open(b, '详情');
+  open(a, '网格');
+  assert.equal(closeTopBackLayer(), true);
+  assert.equal(closeTopBackLayer(), true);
+  assert.equal(closeTopBackLayer(), false);
+  assert.deepEqual(log, ['详情', '网格']);
+  open(a, '甲');
+  open(b, '乙');
+  releaseBackLayers(b);
+  assert.equal(closeTopBackLayer(), true);
+  assert.deepEqual(log, ['详情', '网格', '甲']);
+  assert.equal(closeTopBackLayer(), false);
+});
+
+test('返回键: 首页每种浮层打开时先关浮层, 关完才轮到页签与退出', () => {
+  const back = makeLoader()('utils/BackLayers.ets');
+  const page = {
+    showCourseDetail: false, showShareSheet: false, showOccurrenceEditor: false,
+    menuOpen: false, showTablePicker: false, quickAddActive: false,
+    dismissCourseDialog() { this.showCourseDetail = false; },
+    dismissOccurrenceEditor() { this.showOccurrenceEditor = false; },
+    closeQuickAdd() { this.quickAddActive = false; },
+  };
+  const names = ['showCourseDetail', 'showShareSheet', 'showOccurrenceEditor', 'menuOpen', 'showTablePicker', 'quickAddActive'];
+  const sync = () => runSync(back, 'pages/SchedulePage.ets', page);
+  for (const name of names) {
+    page[name] = true;
+    sync();
+    assert.equal(back.closeTopBackLayer(), true, name);
+    assert.equal(page[name], false, `${name} 没有关闭`);
+    sync();
+    assert.equal(back.closeTopBackLayer(), false, name);
+    assert.match(schedule, new RegExp(`@State @Watch\\('syncBackLayers'\\) ${name}: boolean`));
+  }
+  const today = { detailCourse: { id: 1 } };
+  runSync(back, 'pages/TodayPage.ets', today);
+  assert.equal(back.closeTopBackLayer(), true);
+  assert.equal(today.detailCourse, null);
+  runSync(back, 'pages/TodayPage.ets', today);
+  // 选课弹层只在自己那一周可见时参与
+  const grid = { pickerVisible: true, pickerOccurrenceMode: true, pageActive: false };
+  runSync(back, 'components/CourseTableView.ets', grid);
+  assert.equal(back.closeTopBackLayer(), false);
+  grid.pageActive = true;
+  runSync(back, 'components/CourseTableView.ets', grid);
+  assert.equal(back.closeTopBackLayer(), true);
+  assert.equal(grid.pickerVisible, false);
+  runSync(back, 'components/CourseTableView.ets', grid);
+  // 拖拽浮层: 等待确认落库时吃掉返回键但不收层
+  const float = { lifted: { id: 1 }, pendingCommit: true, clearFloat() { this.lifted = null; } };
+  runSync(back, 'components/FloatDragLayer.ets', float);
+  assert.equal(back.closeTopBackLayer(), true);
+  assert.notEqual(float.lifted, null);
+  float.pendingCommit = false;
+  assert.equal(back.closeTopBackLayer(), true);
+  assert.equal(float.lifted, null);
+});
+
+test('返回键: 主页面先问浮层, 各组件离场注销, 回首页时底栏跟随同一状态', () => {
+  const main = read('pages/MainPage.ets');
+  const back = member(main, 'onBackPress(): boolean');
+  assert.ok(back.indexOf('closeTopBackLayer()') < back.indexOf('this.selectedIndex'), '必须先问浮层');
+  assert.match(back, /if \(closeTopBackLayer\(\)\) \{\s*return true;/);
+  for (const file of ['pages/SchedulePage.ets', 'pages/TodayPage.ets', 'components/CourseTableView.ets', 'components/FloatDragLayer.ets']) {
+    assert.match(member(read(file), 'aboutToDisappear(): void'), /releaseBackLayers\(this\)/, file);
+  }
+  // 返回键与点底栏改同一个状态, 两种底栏都由它派生
+  assert.match(back, /this\.selectedIndex = homeIndex/);
+  assert.equal(main.match(/selectedIndex: this\.selectedOrderedIndex\(\)/g).length, 2);
+  assert.match(read('components/PillNavigationBar.ets'), /@Prop @Watch\('onSelectedIndexChanged'\) selectedIndex/);
+});

@@ -34,6 +34,7 @@ import { NavDockSpec, STORAGE_KEY_HOME_SHOWN } from '../components/PillNavigatio
 import { FloatMovePlan, planFloatMove } from '../utils/FloatOccurrenceMove';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { ScheduleToolbarPlan, resolveScheduleToolbarPlan } from '../utils/ScheduleToolbarPlan';
+import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
 
 // ─── ViewMode enum (对应 Kotlin ViewMode) ────────────────
 enum ViewMode { Full = 0, Cards = 1 }
@@ -58,7 +59,7 @@ export struct SchedulePage {
   private weekSelectionManual: boolean = false;
   @State @Watch('onSelectedWeekChanged') selectedWeek: number = 1;
   private nodesPerDay: number = 12;
-  @State showCourseDetail: boolean = false;
+  @State @Watch('syncBackLayers') showCourseDetail: boolean = false;
   @State detailCourse: CourseEntity | null = null;
   @State error: string = '';
   @State isLoading: boolean = true;
@@ -80,8 +81,8 @@ export struct SchedulePage {
   @State displayMode: string = 'node';
   @State showDate: boolean = false;
   @State visibleDays: Set<number> = new Set([1, 2, 3, 4, 5, 6, 7]);
-  @State menuOpen: boolean = false;
-  @State showTablePicker: boolean = false;
+  @State @Watch('syncBackLayers') menuOpen: boolean = false;
+  @State @Watch('syncBackLayers') showTablePicker: boolean = false;
   /** 顶栏周标签量测宽度 (完整形态 "第 N 周" 含 14×2 内边距) — 对齐 Android centerWidths Full 的 fullTextWidth */
   @State toolbarLabelWidth: number = 0;
   /** 顶栏周序号量测宽度 (纯数字文字宽) — 对齐 Android numberTextWidth */
@@ -121,9 +122,9 @@ export struct SchedulePage {
   }
 
   /** 分享弹窗是否展开 */
-  @State showShareSheet: boolean = false;
+  @State @Watch('syncBackLayers') showShareSheet: boolean = false;
   // ── 空白格长按快捷加课 (Android QuickAddCourseState) ──
-  @State quickAddActive: boolean = false;
+  @State @Watch('syncBackLayers') quickAddActive: boolean = false;
   @State quickAddDay: number = 1;
   @State quickAddStartNode: number = 1;
   @State quickAddEndNode: number = 1;
@@ -172,7 +173,18 @@ export struct SchedulePage {
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @StorageProp('sleepy_nav_dock') navDock: boolean = false;
 
+  /** 浮层开合时更新返回键登记 */
+  private syncBackLayers(): void {
+    syncBackLayer(this, 'quickAdd', this.quickAddActive, (): void => { this.closeQuickAdd(); });
+    syncBackLayer(this, 'detail', this.showCourseDetail, (): void => { this.dismissCourseDialog(); });
+    syncBackLayer(this, 'share', this.showShareSheet, (): void => { this.showShareSheet = false; });
+    syncBackLayer(this, 'occurrence', this.showOccurrenceEditor, (): void => { this.dismissOccurrenceEditor(); });
+    syncBackLayer(this, 'week', this.menuOpen, (): void => { this.menuOpen = false; });
+    syncBackLayer(this, 'table', this.showTablePicker, (): void => { this.showTablePicker = false; });
+  }
+
   aboutToDisappear(): void {
+    releaseBackLayers(this);
     if (this.unsubscribeTables) { this.unsubscribeTables(); this.unsubscribeTables = null; }
     if (this.unsubscribeCourses) { this.unsubscribeCourses(); this.unsubscribeCourses = null; }
     if (this.toolbarHistoryReleaseTimer !== 0) {
@@ -529,7 +541,7 @@ export struct SchedulePage {
   @State detailWeek: number = 1;
   /** 待编辑单次课 */
   @State occurrenceCourse: CourseOccurrence | null = null;
-  @State showOccurrenceEditor: boolean = false;
+  @State @Watch('syncBackLayers') showOccurrenceEditor: boolean = false;
   @State occurrenceEditorStartInEdit: boolean = false;
   @State occurrenceEditorStartDeleteConfirm: boolean = false;
   /** 各周网格的真实几何读取口, 拖拽层按当前周取用 */
@@ -1139,6 +1151,7 @@ export struct SchedulePage {
                 showDate: this.showDate,
                 startDate: this.currentTable()?.startDate ?? '',
                 currentWeek: pageIndex + 1,
+                pageActive: pageIndex + 1 === this.selectedWeek,
                 tableId: this.selectedTableId,
                 displayMode: this.displayMode,
                 // kt ScheduleScreen.kt:458 — CardsGridView timeJson = effectiveCurrentTable

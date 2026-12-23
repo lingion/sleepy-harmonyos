@@ -18,6 +18,7 @@
 import { CourseEntity, TimeSlotRow, pickCourseColorWithGroupRows } from '../model/ScheduleData';
 import { colors } from '../theme/Theme';
 import { courseDisplayName } from '../utils/CourseDisplayUtil';
+import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
 import {
   CourseHueStore, STORAGE_KEY_COURSE_HUE_VERSION, COURSE_COLOR_MODE_CLASSIC, textColorOnHex
 } from '../utils/CourseColorUtil';
@@ -113,7 +114,7 @@ export struct ScheduleGridGestureLayer {
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   // ── 拖拽视觉状态 (wrapper 坐标, vp) ──
-  @State lifted: CourseEntity | null = null;
+  @State @Watch('syncBackLayers') lifted: CourseEntity | null = null;
   @State dragging: boolean = false;
   @State floatX: number = 0;
   @State floatY: number = 0;
@@ -797,7 +798,17 @@ export struct ScheduleGridGestureLayer {
     return this.floatY;
   }
 
+  /** 浮起与收层时更新返回键登记; 等待确认落库期间吃掉返回键但不收层, 由确认结果收尾 */
+  private syncBackLayers(): void {
+    syncBackLayer(this, 'float', this.lifted !== null, (): void => {
+      if (!this.pendingCommit) {
+        this.clearFloat();
+      }
+    });
+  }
+
   aboutToDisappear(): void {
+    releaseBackLayers(this);
     this.stopEdgeDriver();
     if (this.onLiftChannelReady) {
       this.onLiftChannelReady(null);

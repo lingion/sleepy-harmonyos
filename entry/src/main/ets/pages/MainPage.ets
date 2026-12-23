@@ -21,6 +21,7 @@ import {
 } from '../entryability/CardDeepLink';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { withAlpha } from '../utils/HolidayGrey';
+import { closeTopBackLayer } from '../utils/BackLayers';
 import { PrivacyConsentDialog } from '../components/PrivacyConsentDialog';
 import {
   STORAGE_KEY_PRIVACY_CONSENT_PENDING, recordPrivacyConsent, runPostConsentStartup, openPrivacyPolicy
@@ -595,6 +596,10 @@ struct MainPage {
    * 宽屏双栏时默认主页恒为课表 (Android 宽屏分支 BackHandler: 非 Schedule → 回 Schedule)。
    */
   onBackPress(): boolean {
+    // 有浮层先关浮层 (Android 各浮层自己的 BackHandler)
+    if (closeTopBackLayer()) {
+      return true;
+    }
     const homeIndex: number = this.isWideScreen ? 0 : (this.startView === START_VIEW_TODAY ? 1 : 0);
     if (this.selectedIndex !== homeIndex) {
       this.selectedIndex = homeIndex;

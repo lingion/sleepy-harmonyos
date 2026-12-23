@@ -24,6 +24,7 @@ import { CourseDetailSheet } from '../components/CourseDetailSheet';
 import { WeekLaneFrame, courseKey, laneRowKey } from '../components/CourseTableView';
 import { STORAGE_KEY_HOME_SHOWN } from '../components/PillNavigationBar';
 import { withAlpha } from '../utils/HolidayGrey';
+import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
 import {
   STORAGE_KEY_COURSE_COLORLESS, STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED
 } from '../utils/AppPrefs';
@@ -59,7 +60,7 @@ export struct TodayPage {
   @State hasPeriodConflict: boolean = false;
   @State periodConflictMessage: string = '';
   @State laneRows: WeekLaneRow[] = [];
-  @State detailCourse: CourseEntity | null = null;
+  @State @Watch('syncBackLayers') detailCourse: CourseEntity | null = null;
   private allCourses: CourseEntity[] = [];
   private overrideKey: string = '';
   @State errorMessage: string = '';
@@ -115,7 +116,19 @@ export struct TodayPage {
     this.aboutToAppear();
   }
 
+  /** 课程详情开合时更新返回键登记 */
+  private syncBackLayers(): void {
+    syncBackLayer(this, 'detail', this.detailCourse !== null, (): void => { this.detailCourse = null; });
+  }
+
+  /** 进复用池时不走 aboutToDisappear, 弹层要在这里收掉 */
+  aboutToRecycle(): void {
+    this.detailCourse = null;
+    releaseBackLayers(this);
+  }
+
   aboutToDisappear(): void {
+    releaseBackLayers(this);
     if (this.unsubscribeTables) { this.unsubscribeTables(); this.unsubscribeTables = null; }
     if (this.unsubscribeCourses) { this.unsubscribeCourses(); this.unsubscribeCourses = null; }
   }
