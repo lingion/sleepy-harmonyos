@@ -23,6 +23,23 @@ function bucket(file: string): Map<string, preferences.ValueType> {
   return b;
 }
 
+/**
+ * 把偏好落盘。优先同步落盘: 写完紧接着就会通知小组件刷新, 小组件在另一个进程里
+ * 直接读文件, 异步落盘还没完成时它读到的是旧值。
+ * 同步接口不可用时退回异步落盘, 并接住失败, 避免未处理的 Promise 拒绝。
+ */
+export function persistPrefs(prefs: preferences.Preferences, owner: string): void {
+  try {
+    prefs.flushSync();
+    return;
+  } catch (e) {
+    console.warn(`${owner}: flushSync failed, fallback to flush`, e);
+  }
+  Promise.resolve(prefs.flush()).catch((e: Error): void => {
+    console.error(`${owner}: flush failed`, e);
+  });
+}
+
 export class PrefsMirror {
   static set(file: string, key: string, value: preferences.ValueType): void {
     bucket(file).set(key, value);

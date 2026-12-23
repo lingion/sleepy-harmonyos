@@ -15,10 +15,9 @@
  *     themeKey='system' 落回默认淡紫预设(与 AppearancePage 的既有说明一致)。
  */
 import { Context } from '@kit.AbilityKit';
-import abilityDelegatorRegistry from '@ohos.app.ability.abilityDelegatorRegistry';
 import { WakeUpColorScheme } from './ColorScheme';
 import { THEME_PRESETS, ThemePreset } from './ThemePresets';
-import { AppPrefs } from '../utils/AppPrefs';
+import { prefsContextOrNull } from '../utils/AppPrefs';
 import { CUSTOM_KEY_PREFIX, CustomTheme, deriveCustomScheme, getCustomThemeById } from '../utils/CustomTheme';
 
 /**
@@ -44,21 +43,11 @@ export function isCustomThemeKey(themeKey: string): boolean {
 }
 
 /**
- * 应用级 Context — 读自定义主题存储(preferences)用。
- * 小组件渲染进程没有页面 context, 用 AbilityDelegator 的 app context。
- * 取不到时返回 null, 调用方按"自定义主题读不到"回落默认淡紫。
+ * 读自定义主题存储用的 context, 取自 AppPrefs 的登记值。
+ * 还没登记时返回 null, 调用方按"自定义主题读不到"回落默认淡紫。
  */
 export function appContext(): Context | null {
-  // 优先用 AppPrefs.context(小组件扩展进程在 ScheduleWidget.onAddForm/onUpdateForm
-  // 里已落定), 没有才退到 AbilityDelegator — 后者只在测试工具下才非空,
-  // 生产环境必抛 TypeError, 不作为常规兜底路径。
-  if (AppPrefs.context !== null) return AppPrefs.context;
-  try {
-    return abilityDelegatorRegistry.getAbilityDelegator().getAppContext();
-  } catch (e) {
-    console.error('ThemeResolver: getAppContext failed', e);
-    return null;
-  }
+  return prefsContextOrNull();
 }
 
 /**

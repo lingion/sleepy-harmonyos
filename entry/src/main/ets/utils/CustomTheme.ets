@@ -16,7 +16,7 @@ import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { WakeUpColorScheme } from '../theme/ColorScheme';
 import { LightScheme, DarkScheme } from '../theme/DefaultScheme';
-import { PrefsMirror } from './PrefsMirror';
+import { persistPrefs, PrefsMirror } from './PrefsMirror';
 
 // ═══════════════════════════════════════════════════════════════
 //  模型
@@ -376,7 +376,7 @@ function writeCustomThemes(context: Context, themes: CustomTheme[]): void {
   if (!prefs) return;
   try {
     prefs.putSync(CUSTOM_PREFS_KEY, serializeCustomThemes(themes));
-    prefs.flush();
+    persistPrefs(prefs, 'CustomTheme');
   } catch (e) {
     console.error('CustomTheme: native write failed (mirror kept)', e);
   }

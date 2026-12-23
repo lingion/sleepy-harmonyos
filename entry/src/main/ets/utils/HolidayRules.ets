@@ -25,7 +25,7 @@ import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { AppPrefs } from './AppPrefs';
 import { HolidayTransferEntry } from './WeekDisplayResolver';
-import { PrefsMirror } from './PrefsMirror';
+import { persistPrefs, PrefsMirror } from './PrefsMirror';
 
 /**
  * 资源化取串兜底 — Context 未就绪或读取失败时返回空串, 不内置中文兜底字面量。
@@ -309,7 +309,7 @@ export function writeHolidayOverrides(context: Context, entries: HolidayOverride
       preferences.getPreferencesSync(context, { name: PREF_FILE });
     if (!prefs) return;
     prefs.putSync(KEY_HOLIDAY_OVERRIDES, encodeHolidayOverrides(entries));
-    prefs.flush();
+    persistPrefs(prefs, 'HolidayRules');
   } catch (e) {
     console.error('HolidayRules: writeHolidayOverrides failed', e);
   }
