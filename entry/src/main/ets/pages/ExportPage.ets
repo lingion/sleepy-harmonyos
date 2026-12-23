@@ -18,9 +18,9 @@
  * systemShare 文件分享面板, 失败回退分享文本(平台差异, 见 saveExportFile)。
  */
 import { router, promptAction } from '@kit.ArkUI';
-import { common, abilityAccessCtrl } from '@kit.AbilityKit';
-import { pasteboard } from '@kit.BasicServicesKit';
-import { picker, fileIo } from '@kit.CoreFileKit';
+import { common, abilityAccessCtrl, PermissionRequestResult } from '@kit.AbilityKit';
+import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
+import { picker } from '@kit.CoreFileKit';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { AppPrefs } from '../utils/AppPrefs';
@@ -60,6 +60,7 @@ import {
   PeriodTableExport as PeriodTableExportModel
 } from '../parser/SleepyNativeExporter';
 import { encodeScheduleLink } from '../parser/SleepyShareLinkCodec';
+import { safeExportFileName, writeTextToUri } from '../parser/TransferFile';
 import {
   buildXiaoaiPresetData,
   xiaoaiDeepLink,
@@ -86,22 +87,9 @@ function exportStamp(): string {
   return `${y}${mo}${da}_${h}${mi}${s}`;
 }
 
-/** 文件名安全化: 去掉路径分隔符与控制字符 */
-function safeFileName(raw: string): string {
-  let out: string = '';
-  for (let i = 0; i < raw.length; i++) {
-    const ch: string = raw.charAt(i);
-    if (ch === '/' || ch === '\\' || ch === ':' || ch === '*' || ch === '?' ||
-      ch === '"' || ch === '<' || ch === '>' || ch === '|') {
-      continue;
-    }
-    out += ch;
-  }
-  if (out.trim().length === 0) {
-    return 'sleepy';
-  }
-  return out.trim();
-}
+/** startAbility 找不到目标: 指定能力不存在 / 隐式匹配没有结果 (UIAbilityContext.d.ts) */
+const ABILITY_NOT_EXIST: number = 16000001;
+const ABILITY_NO_MATCH: number = 16000019;
 
 /** 选择行参数 — ArkTS 显式 interface */
 interface PickerRowParams {
@@ -168,17 +156,49 @@ struct ExportPage {
     } catch (e) {
       console.error('ExportPage: load failed', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);
+      this.loaded = true;
     }
   }
 
+  /** 返回键先关页内弹窗, 对齐 Android AlertDialog 的 onDismissRequest */
+  onBackPress(): boolean {
+    if (this.showTablePicker) {
+      this.showTablePicker = false;
+      return true;
+    }
+    if (this.showCalendarImport) {
+      this.showCalendarImport = false;
+      return true;
+    }
+    return false;
+  }
+
   private async loadCourses(): Promise<void> {
-    if (!this.repo || this.selectedTableId === 0) {
+    const tableId: number = this.selectedTableId;
+    if (!this.repo || tableId === 0) {
       this.courses = [];
       this.calendarCoursesPending = false;
       return;
     }
-    this.courses = await this.repo.getCourses(this.selectedTableId);
+    const rows: CourseEntity[] = await this.repo.getCourses(tableId);
+    // 读取期间又切了课表: 这批课程不属于当前所选, 丢弃, 由后一次读取写回
+    if (tableId !== this.selectedTableId) {
+      return;
+    }
+    this.courses = rows;
     this.calendarCoursesPending = false;
+  }
+
+  /** 导出前确认 courses 就是当前所选课表的课程; 读取失败给出提示并返回 false */
+  private async coursesReady(): Promise<boolean> {
+    try {
+      await this.loadCourses();
+      return !this.calendarCoursesPending;
+    } catch (e) {
+      console.error('ExportPage: load courses failed', e);
+      this.toastResource($r('app.string.export_failed'));
+      return false;
+    }
   }
 
   private currentTable(): TimeTableEntity | null {
@@ -263,6 +283,9 @@ struct ExportPage {
   }
 
   private async launchXiaoaiImport(): Promise<void> {
+    if (!await this.coursesReady()) {
+      return;
+    }
     const table: TimeTableEntity | null = this.currentTable();
     if (table === null || this.courses.length === 0) {
       this.toastResource($r('app.string.export_xiaoai_empty'));
@@ -287,7 +310,8 @@ struct ExportPage {
     } catch (error) {
       const caught: Object = error as Object;
       console.error('ExportPage: launch xiaoai failed', caught);
-      if (`${error}`.indexOf('not found') >= 0) {
+      const code: number = (error as BusinessError).code;
+      if (code === ABILITY_NOT_EXIST || code === ABILITY_NO_MATCH) {
         this.toastResource($r('app.string.export_xiaoai_not_installed'));
         return;
       }
@@ -309,13 +333,17 @@ struct ExportPage {
   private selectTable(id: number): void {
     this.selectedTableId = id;
     this.calendarCoursesPending = true;
-    this.loadCourses();
+    this.loadCourses().catch((e: Error): void => {
+      // 保持未就绪状态: 真正导出时 coursesReady 会重读, 仍失败再提示
+      console.error('ExportPage: load courses failed: ' + e.message);
+    });
   }
 
   private selectPeriodTable(id: number): void {
     this.selectedTableId = 0;
     this.selectedPeriodTableId = id;
     this.courses = [];
+    this.calendarCoursesPending = false;
   }
 
   /** 选回课表 — 清空作息表选择, 恢复课表模式 */
@@ -339,7 +367,13 @@ struct ExportPage {
     if (!hasCalendarPermissions(ctx)) {
       try {
         const atManager: abilityAccessCtrl.AtManager = abilityAccessCtrl.createAtManager();
-        await atManager.requestPermissionsFromUser(ctx, CALENDAR_PERMISSIONS);
+        const result: PermissionRequestResult =
+          await atManager.requestPermissionsFromUser(ctx, CALENDAR_PERMISSIONS);
+        // 用户拒绝过之后系统不再弹授权框, 再点此项会毫无反应; 改为打开系统的权限设置面板
+        const shown: boolean[] = result.dialogShownResults ?? [];
+        if (!hasCalendarPermissions(ctx) && shown.length > 0 && shown.indexOf(true) < 0) {
+          await atManager.requestPermissionOnSetting(ctx, CALENDAR_PERMISSIONS);
+        }
       } catch (e) {
         console.error('ExportPage: request calendar permission failed', e);
       }
@@ -350,7 +384,9 @@ struct ExportPage {
       }
     }
     // 载入当前课表的课程再打开(与 Android loadCoursesForCurrentTarget 一致)
-    await this.loadCourses();
+    if (!await this.coursesReady()) {
+      return;
+    }
     this.showCalendarImport = true;
   }
 
@@ -369,10 +405,7 @@ struct ExportPage {
       if (uris.length === 0) {
         return;
       }
-      const file: fileIo.File = fileIo.openSync(uris[0],
-        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      fileIo.writeSync(file.fd, content);
-      fileIo.closeSync(file.fd);
+      writeTextToUri(uris[0], content);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.export_saved_to').id, fileName) });
       // kt:637-670 exportAndShare — 落盘成功后拉起文件分享面板(ACTION_SEND + chooser)。
       // 鸿蒙对应 systemShare uri 分享; 面板失败回退分享文件文本, 文件已保存的事实不变。
@@ -455,54 +488,64 @@ struct ExportPage {
   // ── 具体导出动作 ────────────────────────────────────────────────────
 
   private async doExportNativeFile(): Promise<void> {
+    if (!await this.coursesReady()) return;
     const table: TimeTableEntity | null = this.currentTable();
     if (table === null) return;
     const content: string = exportNativeFile(table.name, table.startDate, table.maxWeek,
       table.nodesPerDay, table.timeJson, this.courses, this.currentBoundPeriodExport(),
       table.importSourceJson, table.jwSchoolSourceJson);
-    const fileName: string = `sleepy_${safeFileName(table.name)}_${exportStamp()}.sleepy`;
+    const fileName: string = `sleepy_${safeExportFileName(table.name)}_${exportStamp()}.sleepy`;
     await this.saveExportFile(fileName, content);
   }
 
-  private doShareNativeText(): void {
+  private async doShareNativeText(): Promise<void> {
+    if (!await this.coursesReady()) return;
     const table: TimeTableEntity | null = this.currentTable();
     if (table === null) return;
     const content: string = exportNativeShareText(table.name, table.startDate, table.maxWeek,
       table.nodesPerDay, table.timeJson, this.courses, null,
       table.importSourceJson, table.jwSchoolSourceJson);
-    this.copyExportText(content);
+    await this.copyExportText(content);
   }
 
   private async doShareWebLink(): Promise<void> {
+    if (!await this.coursesReady()) {
+      return;
+    }
     // kt:295-314 — target = hydratedTable ?: table, boundPeriod 仍取原始绑定
     const table: TimeTableEntity | null = this.hydratedTable();
     if (table === null) {
       return;
     }
+    let link: string;
     try {
       const boundPeriod: PeriodTableExportModel | null = this.currentBoundPeriodExport();
-      const link: string = await encodeScheduleLink(
+      link = await encodeScheduleLink(
         table.name, table.startDate, table.maxWeek, table.nodesPerDay,
         table.timeJson, this.courses, boundPeriod
       );
-      await this.copyLinkText(link);
     } catch (e) {
-      console.error('ExportPage: shareWebLink failed', e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_copy_failed')) });
+      console.error('ExportPage: encodeScheduleLink failed', e);
+      this.toastResource($r('app.string.share_link_generate_failed'));
+      return;
     }
+    // 写剪贴板的成败由 copyLinkText 自己提示
+    await this.copyLinkText(link);
   }
 
   private async doExportWakeUpFile(): Promise<void> {
+    if (!await this.coursesReady()) return;
     const table: TimeTableEntity | null = this.currentTable();
     if (table === null) return;
-    const fileName: string = `sleepy_${safeFileName(table.name)}_${exportStamp()}.json`;
+    const fileName: string = `sleepy_${safeExportFileName(table.name)}_${exportStamp()}.json`;
     await this.saveExportFile(fileName, exportWakeUpJson(table, this.courses));
   }
 
   private async doExportIcsFile(): Promise<void> {
+    if (!await this.coursesReady()) return;
     const table: TimeTableEntity | null = this.currentTable();
     if (table === null) return;
-    const fileName: string = `sleepy_${safeFileName(table.name)}_${exportStamp()}.ics`;
+    const fileName: string = `sleepy_${safeExportFileName(table.name)}_${exportStamp()}.ics`;
     await this.saveExportFile(fileName,
       exportIcs(table, this.courses, getHolidayTransfers(getContext(this), table.id)));
   }
@@ -517,7 +560,7 @@ struct ExportPage {
   private async doExportPeriodNativeFile(): Promise<void> {
     const model: PeriodTableExportModel | null = this.buildPeriodExport();
     if (model === null) return;
-    const fileName: string = `sleepy_${safeFileName(model.name)}_${exportStamp()}.sleepy`;
+    const fileName: string = `sleepy_${safeExportFileName(model.name)}_${exportStamp()}.sleepy`;
     await this.saveExportFile(fileName, exportPeriodTableShareText(model));
   }
 
@@ -526,7 +569,7 @@ struct ExportPage {
     if (model === null) return;
     const pt: PeriodTableEntity | null = this.currentPeriodTable();
     if (pt === null) return;
-    const fileName: string = `sleepy_${safeFileName(pt.name)}_${exportStamp()}.json`;
+    const fileName: string = `sleepy_${safeExportFileName(pt.name)}_${exportStamp()}.json`;
     await this.saveExportFile(fileName, exportPeriodTableJson(model));
   }
 
@@ -572,9 +615,10 @@ struct ExportPage {
       .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
     } else if (this.tables.length === 0 && this.periodTables.length === 0) {
       Column() {
-        Text($r('app.string.export_no_table')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+        Text(this.errorMessage.length > 0 ? this.errorMessage : $r('app.string.export_no_table'))
+          .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant).textAlign(TextAlign.Center);
       }
-      .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
+      .width('100%').padding({ left: 16, right: 16 }).layoutWeight(1).justifyContent(FlexAlign.Center);
     } else {
       Scroll(this.scroller) {
         Column({ space: 12 }) {
@@ -584,7 +628,11 @@ struct ExportPage {
               .borderRadius(16).backgroundColor(colors(this.isDark).errorContainer);
           }
 
-          this.InfoCard();
+          if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+            this.GlassInfoRow();
+          } else {
+            this.InfoCard();
+          }
 
           if (this.selectedPeriodTableId > 0) {
             this.PeriodTableSection();
@@ -602,24 +650,47 @@ struct ExportPage {
     }
   }
 
+  private infoTitle(): string {
+    return this.selectedPeriodTableId > 0 ? (this.currentPeriodTable()?.name ?? '') : this.currentTableName();
+  }
+
+  private infoSubtitle(): string {
+    const rm = getContext(this).resourceManager;
+    if (this.selectedPeriodTableId > 0) {
+      return rm.getStringSync($r('app.string.period_tables_title')) + ' · ' +
+        rm.getStringSync($r('app.string.period_table_nodes_count').id, this.currentPeriodTable()?.nodesPerDay ?? 0);
+    }
+    return rm.getStringSync($r('app.string.export_course_count').id, this.courses.length) + ' · ' +
+      rm.getStringSync($r('app.string.export_start_date').id, this.currentTableStartDate());
+  }
+
+  /** kt:192-207 — 液态玻璃样式的目标卡是分组列表里的一行; 行组件只在挂载时读文案, 用内容作键重挂 */
+  @Builder GlassInfoRow() {
+    SettingsGroupedList() {
+      ForEach([`${this.infoTitle()}\n${this.infoSubtitle()}`], (_key: string) => {
+        SettingsListRow({
+          title: this.infoTitle(),
+          subtitle: this.infoSubtitle(),
+          onActivated: (): void => { this.showTablePicker = true; },
+          hasOnClick: true,
+          showTopSeparator: false
+        });
+      }, (key: string) => key);
+    }
+  }
+
   @Builder InfoCard() {
     Column() {
       Row() {
-        Text(this.selectedPeriodTableId > 0
-          ? (this.currentPeriodTable()?.name ?? '')
-          : this.currentTableName())
+        Text(this.infoTitle())
+          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           .fontSize(16).fontWeight(FontWeight.Bold)
           .fontColor(colors(this.isDark).onPrimaryContainer)
           .layoutWeight(1);
         Image($r('app.media.ic_expand_more')).width(24).height(24)
           .fillColor(colors(this.isDark).onPrimaryContainer);
       }.width('100%').alignItems(VerticalAlign.Center);
-      Text(this.selectedPeriodTableId > 0
-        ? getContext(this).resourceManager.getStringSync($r('app.string.period_tables_title')) + ' · ' +
-          getContext(this).resourceManager.getStringSync($r('app.string.period_table_nodes_count').id,
-            this.currentPeriodTable()?.nodesPerDay ?? 0)
-        : getContext(this).resourceManager.getStringSync($r('app.string.export_course_count').id, this.courses.length) + ' · ' +
-          getContext(this).resourceManager.getStringSync($r('app.string.export_start_date').id, this.currentTableStartDate()))
+      Text(this.infoSubtitle())
         .fontSize(14).fontColor(colors(this.isDark).onPrimaryContainer)
         .margin({ top: 4 });
     }
@@ -661,10 +732,14 @@ struct ExportPage {
 
   @Builder CalendarAssistantsGroup() {
     SettingsGroupedList() {
-      this.ExportItem('calendar', $r('app.string.calendar_import_title'),
-        this.calendarCoursesPending && this.selectedTableId !== this.currentScheduleId
-          ? $r('app.string.calendar_import_loading') : $r('app.string.calendar_import_subtitle'),
-        false, (): void => { this.openCalendarImport(); });
+      // 行组件的副标题只在挂载时读取, 所以用分支重挂, 不能只换参数
+      if (this.calendarCoursesPending && this.selectedTableId !== this.currentScheduleId) {
+        this.ExportItem('calendar', $r('app.string.calendar_import_title'),
+          $r('app.string.calendar_import_loading'), false, (): void => { this.openCalendarImport(); });
+      } else {
+        this.ExportItem('calendar', $r('app.string.calendar_import_title'),
+          $r('app.string.calendar_import_subtitle'), false, (): void => { this.openCalendarImport(); });
+      }
       this.ExportItem('calendar', $r('app.string.export_ics_title'),
         $r('app.string.export_ics_subtitle'), true, (): void => { this.doExportIcsFile(); });
       this.ExportItem('smart_toy', $r('app.string.export_xiaoai_title'),
@@ -718,10 +793,10 @@ struct ExportPage {
             }, (pt: PeriodTableEntity) => `picker-period-${pt.id}`);
           }.width('100%');
         }
-      .align(Alignment.TopStart).constraintSize({ maxHeight: 360 }).width('100%').scrollBar(BarState.Off);
+        .align(Alignment.TopStart).constraintSize({ maxHeight: 360 }).width('100%').scrollBar(BarState.Off);
       }
       .width('92%').padding(24).borderRadius(28).backgroundColor(colors(this.isDark).surfaceContainerHigh)
-      .hitTestBehavior(HitTestMode.Transparent);
+      .onClick((): void => {});
     }
     .width('100%').height('100%').backgroundColor('#99000000').justifyContent(FlexAlign.Center)
     .onClick((): void => { this.showTablePicker = false; });

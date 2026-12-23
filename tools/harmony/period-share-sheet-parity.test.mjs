@@ -33,12 +33,12 @@ test('PS2 DragHandle 32×4 r28 onSurfaceVariant@0.4 上下22', () => {
   assert.match(sheet, /\.padding\(\{ top: 22, bottom: 22 \}\)/);
 });
 
-test('PS3 层序: 遮罩先渲染, 内容 Transparent — 关闭层不得盖住条目', () => {
+test('PS3 层序: 遮罩先渲染, 内容接住点击 — 关闭层不得盖住条目, 空白不穿透', () => {
   const build = sheet.slice(sheet.indexOf('build() {'));
   const scrimIdx = build.indexOf(".onClick(() => { this.hide(); });");
-  const blockIdx = build.indexOf('hitTestBehavior(HitTestMode.Transparent)');
+  const blockIdx = build.indexOf('.onClick((): void => {})');
   assert.ok(scrimIdx > 0, '遮罩点击层必须存在');
-  assert.ok(blockIdx > scrimIdx, '内容 Transparent 必须在遮罩之后渲染');
+  assert.ok(blockIdx > scrimIdx, '内容点击层必须在遮罩之后渲染');
 });
 
 // AGC 审核 1.1.0 问题5(1)「新增作息表: 界面无法操作」: Sheet 根 Stack 的全屏宽高与 #52000000 遮罩

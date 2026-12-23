@@ -5369,6 +5369,10 @@
       "value": "Puntuación vertical en widgets (experimental)"
     },
     {
+      "name": "share_link_generate_failed",
+      "value": "No se pudo crear el enlace para compartir. Inténtalo de nuevo."
+    },
+    {
       "name": "share_sheet_title",
       "value": "Compartir horario"
     },

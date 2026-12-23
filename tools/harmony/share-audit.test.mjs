@@ -177,3 +177,134 @@ test('标准实现生成的令牌能解码, 压缩后与解压后的上限都生
   await assert.rejects(codec.encodeToken('#sleepy-v1\n' + nodeCrypto.randomBytes(70000).toString('base64')),
     /exceeds share link limit/);
 });
+
+// ── 导出页与分享弹窗 ────────────────────────────────────────────────
+
+const LOCALES = ['base', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP'];
+const strings = (locale) => new Map(JSON.parse(fs.readFileSync(
+  path.join(ROOT, 'entry/src/main/resources', locale, 'element/string.json'), 'utf8')).string
+  .map((item) => [item.name, item.value]));
+
+/** 从签名处起按大括号配平取出方法体 */
+function body(source, signature) {
+  const start = source.indexOf(signature);
+  assert.ok(start >= 0, `缺少 ${signature}`);
+  let i = source.indexOf('{', source.indexOf(')', start));
+  let depth = 0;
+  for (let k = i; k < source.length; k++) {
+    if (source[k] === '{') depth++;
+    if (source[k] === '}' && --depth === 0) return source.slice(start, k + 1);
+  }
+  throw new Error(`${signature} 大括号不配平`);
+}
+
+test('生成链接失败与写剪贴板失败使用不同提示, 六种语言齐全', () => {
+  for (const locale of LOCALES) {
+    const map = strings(locale);
+    assert.ok(map.get('share_link_generate_failed'), `${locale} 缺少 share_link_generate_failed`);
+    assert.notEqual(map.get('share_link_generate_failed'), map.get('pg_copy_failed'));
+    assert.notEqual(map.get('share_link_generate_failed'), map.get('cmp_copy_failed'));
+  }
+  for (const [file, signature] of [['pages/ExportPage.ets', 'private async doShareWebLink()'],
+    ['components/ShareScheduleSheet.ets', 'private async shareWebLink()']]) {
+    const method = body(read(file), signature);
+    assert.match(method, /share_link_generate_failed/, file);
+    assert.doesNotMatch(method, /copy_failed/, file);
+  }
+});
+
+function loadTransferFile(limitPerCall) {
+  const files = new Map();
+  const state = { opened: 0, closed: 0, failWrite: false };
+  const fileIo = {
+    OpenMode: { READ_ONLY: 0, READ_WRITE: 2, CREATE: 64, TRUNC: 512 },
+    openSync: (uri, mode) => {
+      state.opened++;
+      if (mode & 512) files.set(uri, Buffer.alloc(0));
+      return { fd: { uri, pos: 0 } };
+    },
+    writeSync: (fd, buffer) => {
+      if (state.failWrite) return 0;
+      const part = Buffer.from(buffer).subarray(0, limitPerCall);
+      files.set(fd.uri, Buffer.concat([files.get(fd.uri), part]));
+      return part.length;
+    },
+    readSync: (fd, buffer) => {
+      const part = files.get(fd.uri).subarray(fd.pos, fd.pos + Math.min(limitPerCall, buffer.byteLength));
+      new Uint8Array(buffer).set(part);
+      fd.pos += part.length;
+      return part.length;
+    },
+    fsyncSync: () => {},
+    closeSync: () => { state.closed++; },
+  };
+  const load = makeLoader({ '@kit.CoreFileKit': { fileIo } });
+  return { api: load('parser/TransferFile.ets'), files, state };
+}
+
+test('文件读写在系统只处理部分字节时仍然完整, 出错也关闭句柄', () => {
+  const { api, files, state } = loadTransferFile(7);
+  const text = '高等数学 🎓\n'.repeat(50);
+  api.writeTextToUri('u', text);
+  assert.equal(files.get('u').toString('utf8'), text);
+  assert.equal(Buffer.from(api.readBytesFromUri('u', 1 << 20)).toString('utf8'), text);
+  assert.throws(() => api.readBytesFromUri('u', 10), /exceeds/);
+  state.failWrite = true;
+  assert.throws(() => api.writeTextToUri('u', text), /Unable to write/);
+  assert.equal(state.opened, state.closed);
+});
+
+test('导出文件名去掉分隔符、保留字符与控制字符', () => {
+  const { api } = loadTransferFile(7);
+  assert.equal(api.safeExportFileName(' 大一/上\\:*?"<>|\n\t '), '大一上');
+  assert.equal(api.safeExportFileName('///'), 'sleepy');
+  for (const file of ['pages/ExportPage.ets', 'components/ShareScheduleSheet.ets']) {
+    assert.doesNotMatch(read(file), /sleepy_\$\{(this\.tableName\(\)|table\.name)\}/, file);
+    assert.doesNotMatch(read(file), /fileIo\.(openSync|writeSync)/, file);
+  }
+});
+
+test('页内弹窗的卡片自己接住点击, 不把点空白的关闭动作穿透进来', () => {
+  for (const file of ['pages/ExportPage.ets', 'components/ShareScheduleSheet.ets',
+    'components/PeriodTableShareSheet.ets']) {
+    const source = read(file);
+    assert.doesNotMatch(source, /HitTestMode\.Transparent/, file);
+    assert.match(source, /\.onClick\(\(\): void => \{\}\)/, file);
+  }
+});
+
+test('底部分享弹窗不可见时不画遮罩', () => {
+  for (const file of ['components/ShareScheduleSheet.ets', 'components/PeriodTableShareSheet.ets']) {
+    const build = body(read(file), 'build()');
+    assert.ok(build.indexOf("backgroundColor('#52000000')") < build.indexOf('this.hide()'), file);
+    assert.match(build, /visible \? HitTestMode\.Default : HitTestMode\.None/, file);
+  }
+});
+
+test('导出页读取失败会结束加载态, 导出前确认课程属于当前所选课表', () => {
+  const page = read('pages/ExportPage.ets');
+  const appear = body(page, 'async aboutToAppear()');
+  assert.match(appear.slice(appear.indexOf('catch')), /this\.loaded = true/);
+  assert.match(body(page, 'private async loadCourses()'), /tableId !== this\.selectedTableId/);
+  for (const name of ['doExportNativeFile', 'doShareNativeText', 'doShareWebLink', 'doExportWakeUpFile',
+    'doExportIcsFile', 'launchXiaoaiImport', 'openCalendarImport']) {
+    assert.match(body(page, `private async ${name}()`), /await this\.coursesReady\(\)/, name);
+  }
+  const group = body(page, '@Builder CalendarAssistantsGroup()');
+  // 行组件的副标题不是装饰变量, 文案变化只能靠重新挂载
+  assert.doesNotMatch(group, /\? \$r\('app\.string\.calendar_import_loading'\)/);
+  assert.match(group, /if \(this\.calendarCoursesPending/);
+});
+
+test('拉起小爱失败按系统错误码判断未安装; 返回键先关页内弹窗; 系统不再弹权限框时改走设置', () => {
+  const page = read('pages/ExportPage.ets');
+  const launch = body(page, 'private async launchXiaoaiImport()');
+  assert.doesNotMatch(launch, /not found/);
+  assert.match(page, /ABILITY_NOT_EXIST: number = 16000001/);
+  assert.match(page, /ABILITY_NO_MATCH: number = 16000019/);
+  assert.match(launch, /code === ABILITY_NOT_EXIST \|\| code === ABILITY_NO_MATCH/);
+  assert.match(body(page, 'onBackPress()'), /this\.showTablePicker = false/);
+  const calendar = body(page, 'private async openCalendarImport()');
+  assert.match(calendar, /dialogShownResults/);
+  assert.match(calendar, /requestPermissionOnSetting/);
+});

@@ -5401,6 +5401,10 @@
       "value": "Vertical punctuation in widgets (experimental)"
     },
     {
+      "name": "share_link_generate_failed",
+      "value": "生成分享链接失败，请重试"
+    },
+    {
       "name": "share_sheet_title",
       "value": "分享课表"
     },

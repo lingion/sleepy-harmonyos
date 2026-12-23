@@ -114,10 +114,14 @@ test('E3 InfoCard = primaryContainer large16 padding20, 标题16Bold + ExpandMor
   assert.match(card, /\.fontSize\(16\)\.fontWeight\(FontWeight\.Bold\)/);
   assert.match(card, /ic_expand_more'\)\)\.width\(24\)\.height\(24\)/);
   assert.match(card, /\.margin\(\{ top: 4 \}\)/);
-  assert.match(card, /export_course_count/);
-  assert.match(card, /export_start_date/);
-  assert.match(card, /period_tables_title/);
-  assert.match(card, /period_table_nodes_count/);
+  // 副标题由经典卡片与液态玻璃行共用
+  assert.match(card, /this\.infoSubtitle\(\)/);
+  assert.match(fn(exp, '@Builder GlassInfoRow()'), /this\.infoSubtitle\(\)/);
+  const subtitle = fn(exp, 'private infoSubtitle()');
+  assert.match(subtitle, /export_course_count/);
+  assert.match(subtitle, /export_start_date/);
+  assert.match(subtitle, /period_tables_title/);
+  assert.match(subtitle, /period_table_nodes_count/);
   assert.match(card, /this\.showTablePicker = true/);
 });
 
@@ -167,7 +171,7 @@ test('E5 hydratedTable: web link 与 CalendarImportDialog 用水合表, 其余�
   assert.match(exp, /if \(this\.showCalendarImport && this\.hydratedTable\(\) !== null\)/);
   assert.match(exp, /table: this\.hydratedTable\(\) as TimeTableEntity/);
   // 原生文件/分享文本/JSON/ICS/小爱仍用原始表 (kt:324-455)
-  for (const sig of ['private async doExportNativeFile()', 'private doShareNativeText()',
+  for (const sig of ['private async doExportNativeFile()', 'private async doShareNativeText()',
     'private async doExportWakeUpFile()', 'private async doExportIcsFile()',
     'private async launchXiaoaiImport()']) {
     assert.match(fn(exp, sig), /this\.currentTable\(\)/);

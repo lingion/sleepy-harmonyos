@@ -5369,6 +5369,10 @@
       "value": "Vertical punctuation in widgets (experimental)"
     },
     {
+      "name": "share_link_generate_failed",
+      "value": "Could not create the share link. Please try again."
+    },
+    {
       "name": "share_sheet_title",
       "value": "Share Schedule"
     },

@@ -5369,6 +5369,10 @@
       "value": "小工具直排標點最佳化（實驗）"
     },
     {
+      "name": "share_link_generate_failed",
+      "value": "產生分享連結失敗，請重試"
+    },
+    {
       "name": "share_sheet_title",
       "value": "分享課表"
     },

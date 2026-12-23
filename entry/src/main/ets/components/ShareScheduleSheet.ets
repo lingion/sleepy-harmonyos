@@ -17,7 +17,7 @@
  */
 import { promptAction } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { fileIo, picker } from '@kit.CoreFileKit';
+import { picker } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { colors, SleepyTypography } from '../theme/Theme';
@@ -28,6 +28,7 @@ import { exportWakeUpJson, exportIcs } from '../parser/ScheduleExporter';
 import { getHolidayTransfers } from '../utils/AppPrefs';
 import { exportNativeShareTextFromTable } from '../parser/SleepyNativeExporter';
 import { encodeScheduleLink } from '../parser/SleepyShareLinkCodec';
+import { safeExportFileName, writeTextToUri } from '../parser/TransferFile';
 
 @Component
 export struct ShareScheduleSheet {
@@ -87,9 +88,7 @@ export struct ShareScheduleSheet {
         promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.cmp_save_cancelled')) });
         return;
       }
-      const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
-      fileIo.writeSync(file.fd, content);
-      fileIo.closeSync(file.fd);
+      writeTextToUri(uris[0], content);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.cmp_saved_file').id, fileName) });
     } catch (e) {
       console.error('[ShareScheduleSheet] saveFile failed', e);
@@ -129,7 +128,7 @@ export struct ShareScheduleSheet {
       return;
     }
     const content: string = exportWakeUpJson(this.table, this.courses);
-    await this.saveFile(`sleepy_${this.tableName()}_${this.stamp()}.json`, content);
+    await this.saveFile(`sleepy_${safeExportFileName(this.tableName())}_${this.stamp()}.json`, content);
   }
 
   /** 4. ICS 日历文件 */
@@ -139,7 +138,7 @@ export struct ShareScheduleSheet {
     }
     const content: string = exportIcs(this.table, this.courses,
       getHolidayTransfers(getContext(this), this.table.id));
-    await this.saveFile(`sleepy_${this.tableName()}_${this.stamp()}.ics`, content);
+    await this.saveFile(`sleepy_${safeExportFileName(this.tableName())}_${this.stamp()}.ics`, content);
   }
 
   /** 分享网页预览链接 (#520) */
@@ -147,27 +146,29 @@ export struct ShareScheduleSheet {
     if (!this.table) {
       return;
     }
+    let link: string;
     try {
-      const link: string = await encodeScheduleLink(
+      link = await encodeScheduleLink(
         this.table.name, this.table.startDate, this.table.maxWeek,
         this.table.nodesPerDay, this.table.timeJson, this.courses
       );
-      await this.copyText(link,
-        getContext(this).resourceManager.getStringSync($r('app.string.cmp_web_link_copied')));
     } catch (e) {
-      console.error('[ShareScheduleSheet] shareWebLink failed', e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.cmp_copy_failed')) });
+      console.error('[ShareScheduleSheet] encodeScheduleLink failed', e);
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.share_link_generate_failed')) });
+      return;
     }
+    // 写剪贴板的成败由 copyText 自己提示
+    await this.copyText(link,
+      getContext(this).resourceManager.getStringSync($r('app.string.cmp_web_link_copied')));
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      if (!this.visible) {
-        Blank();
-      } else {
-        // 遮罩在底层 (点击关闭); 内容层 Block 吞掉点击, 不再被全屏透明层盖住条目
+      if (this.visible) {
+        // 遮罩在底层 (点击关闭); 内容层接住点击, 不再被全屏透明层盖住条目
         Column()
           .width('100%').height('100%')
+          .backgroundColor('#52000000')
           .onClick(() => { this.hide(); });
         Column() {
           // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22
@@ -205,11 +206,12 @@ export struct ShareScheduleSheet {
         .backgroundColor(colors(this.isDark).surfaceContainerLow)
         .borderRadius({ topLeft: 28, topRight: 28 })
         .padding({ bottom: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        // 卡片空白处的点击停在卡片上, 不落到遮罩去关闭弹窗
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
-    .backgroundColor('#52000000');
+    .hitTestBehavior(this.visible ? HitTestMode.Default : HitTestMode.None);
   }
 
   @Builder

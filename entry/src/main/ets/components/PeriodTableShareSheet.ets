@@ -110,13 +110,12 @@ export struct PeriodTableShareSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      if (!this.visible) {
-        Blank();
-      } else {
-        // 遮罩在底层 (点击关闭); 内容层 Block 吞掉点击 — 与 ShareScheduleSheet 同构,
+      if (this.visible) {
+        // 遮罩在底层 (点击关闭); 内容层接住点击 — 与 ShareScheduleSheet 同构,
         // 全屏透明关闭层不得盖住条目 (kt ModalBottomSheet scrim 在内容之下)。
         Column()
           .width('100%').height('100%')
+          .backgroundColor('#52000000')
           .onClick(() => { this.hide(); });
         Column() {
           // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22
@@ -147,11 +146,12 @@ export struct PeriodTableShareSheet {
         .backgroundColor(colors(this.isDark).surfaceContainerLow)
         .borderRadius({ topLeft: 28, topRight: 28 })
         .padding({ bottom: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        // 卡片空白处的点击停在卡片上, 不落到遮罩去关闭弹窗
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
-    .backgroundColor('#52000000');
+    .hitTestBehavior(this.visible ? HitTestMode.Default : HitTestMode.None);
   }
 
   @Builder

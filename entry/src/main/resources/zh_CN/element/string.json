@@ -5369,6 +5369,10 @@
       "value": "小组件竖排标点优化（实验）"
     },
     {
+      "name": "share_link_generate_failed",
+      "value": "生成分享链接失败，请重试"
+    },
+    {
       "name": "share_sheet_title",
       "value": "分享课表"
     },

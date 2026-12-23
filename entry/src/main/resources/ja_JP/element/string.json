@@ -5369,6 +5369,10 @@
       "value": "ウィジェットの縦書き句読点（試験的）"
     },
     {
+      "name": "share_link_generate_failed",
+      "value": "共有リンクを作成できませんでした。もう一度お試しください。"
+    },
+    {
       "name": "share_sheet_title",
       "value": "時間割を共有"
     },
