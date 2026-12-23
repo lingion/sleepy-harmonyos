@@ -23,20 +23,6 @@ import { MaterialCalendarDialog } from './MaterialCalendarDialog';
 import { MaterialTimePickerDialog } from './MaterialTimePickerDialog';
 import { tpFieldInitialHour, tpFieldInitialMinute, tpPad2 } from './TimePickerGeometry';
 
-/** 把 yyyy-MM-dd 解析为 Date;无效则返回当前日期。 */
-function parseDateValue(value: string): Date {
-  const parts = value.split('-');
-  if (parts.length === 3) {
-    const y = parseInt(parts[0], 10);
-    const m = parseInt(parts[1], 10);
-    const d = parseInt(parts[2], 10);
-    if (!Number.isNaN(y) && !Number.isNaN(m) && !Number.isNaN(d)) {
-      return new Date(y, m - 1, d);
-    }
-  }
-  return new Date();
-}
-
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
 }
@@ -52,6 +38,10 @@ export struct DatePickerField {
   onValueChange?: (value: string) => void;
   /** 日历弹窗控制器 (JwImportPage:210 同款; 不需要改宿主页面) */
   private calendarController: CustomDialogController | null = null;
+
+  aboutToDisappear(): void {
+    this.closeCalendar();
+  }
 
   /** 标签解析: 调用方传空时回退到默认资源文案。 */
   private resolvedLabel(): string | Resource {
@@ -181,6 +171,10 @@ export struct TimePickerField {
   /** 时间弹窗控制器 (DatePickerField.calendarController 同款) */
   private timeController: CustomDialogController | null = null;
 
+  aboutToDisappear(): void {
+    this.closeTimePicker();
+  }
+
   /** kt TextField 浮动标签: 聚焦或有值时浮起 */
   private floated(): boolean {
     return this.focused || this.value !== '';
@@ -294,6 +288,7 @@ export struct TimePickerField {
         },
         onDismiss: () => { this.closeTimePicker(); }
       }),
+      cancel: () => { this.focused = false; },
       customStyle: true,
       alignment: DialogAlignment.Center,
       autoCancel: true
@@ -301,7 +296,9 @@ export struct TimePickerField {
     this.timeController.open();
   }
 
+  /** 弹窗关闭 (确认、取消、遮罩、返回键) 后标签回到未聚焦态 */
   private closeTimePicker(): void {
+    this.focused = false;
     if (this.timeController) {
       this.timeController.close();
       this.timeController = null;

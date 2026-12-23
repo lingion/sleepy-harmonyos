@@ -166,7 +166,8 @@ test('O10 conflictLines 不截断: 无 slice(0,6), ConflictDialog 单 Text join 
 
 test('O11 无效日期键 = occurrence_invalid_date, cmp_date_out_of_semester 清零 (kt:86/:275)', () => {
   const hits = occ.match(/app\.string\.occurrence_invalid_date/g) ?? [];
-  assert.equal(hits.length, 2, 'requestSave + openDatePicker 两处');
+  assert.equal(hits.length, 1, '保存前校验一处; 日历里学期外日期直接不可选');
+  assert.match(occ, /isSelectable: \(y: number, m0: number, d: number\): boolean => this\.dateSelectable\(y, m0, d\)/);
   assert.doesNotMatch(occ, /cmp_date_out_of_semester/);
 });
 

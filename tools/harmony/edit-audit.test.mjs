@@ -707,3 +707,87 @@ test('导入弹窗: 卡片空白不关闭弹窗, 预览内容可滚动且卡片�
   const dlg = body(s, '  PreviewDialog()');
   assert.equal(dlg.match(/Scroll\(\) \{/g)?.length, 2);
 });
+
+// ── 单次课编辑与日期、时间选择器 ──
+const OEP = 'components/OccurrenceEditorSheet.ets';
+const MCP = 'components/MaterialCalendarDialog.ets';
+const MTP = 'components/MaterialTimePickerDialog.ets';
+const CARD_CLICK = /\.onClick\(\(\): void => \{\}\)\s*\.hitTestBehavior\(HitTestMode\.Transparent\)/g;
+const CARD_ALL = /\.hitTestBehavior\(HitTestMode\.Transparent\)/g;
+
+test('单次课: 时间必须两位小时, 否则后续按固定位置截取会得到非数字', () => {
+  const fn = runnable(body(src(OEP), 'function isValidHm('), 'value', {});
+  assert.equal(fn.call({}, '08:00'), true);
+  assert.equal(fn.call({}, '23:59'), true);
+  for (const bad of ['8:00', '24:00', '08:60', '', '08:0', '0a:00', '1.:00']) assert.equal(fn.call({}, bad), false, bad);
+});
+
+test('单次课: 日期走应用内日历且越界日期不可选, 表单左对齐, 开关不因回写重算', () => {
+  const s = src(OEP);
+  assert.doesNotMatch(s, /DatePickerDialog\.show/);
+  const open = body(s, 'private openDatePicker(');
+  assert.match(open, /builder: MaterialCalendarDialog\(\{/);
+  assert.match(open, /isSelectable:/);
+  assert.match(open, /this\.error = ''/);
+  assert.match(s, /\.onChange\(\(on: boolean\) => \{\s*if \(on === this\.custom\) \{\s*return;/);
+  assert.match(s, /Row\(\)\.height\(16\);\s*\}\s*\.width\('100%'\)\s*\.alignItems\(HorizontalAlign\.Start\)/);
+});
+
+test('日历: 语言标签自带地区时不再重复拼接, 格式化失败有兜底', () => {
+  const s = src(MCP);
+  const tag = (lang, region) => runnable(body(s, 'private localeTag('), '', { i18n: { System: {
+    getAppPreferredLanguage: () => lang, getSystemRegion: () => region } } }).call({});
+  assert.equal(tag('zh-Hans', 'CN'), 'zh-Hans-CN');
+  assert.equal(tag('zh-Hans-CN', 'CN'), 'zh-Hans-CN');
+  assert.equal(tag('en-Latn-US', 'CN'), 'en-Latn-US');
+  assert.equal(tag('ja', ''), 'ja');
+  const fmt = runnable(body(s, 'private formatDate('), 'options, date, fallback', { intl: { DateTimeFormat: class { constructor() { throw new RangeError('bad'); } } } });
+  assert.equal(fmt.call({ localeTag: () => 'x' }, {}, new Date(), '2026-09'), '2026-09');
+  assert.equal(s.match(/new intl\.DateTimeFormat\(/g).length, 1);
+});
+
+test('日历: 年份网格出现后才定位, 内容可滚动不挤出按钮, 不可选日期点了不生效', () => {
+  const s = src(MCP);
+  assert.doesNotMatch(body(s, 'private toggleYears('), /scrollToIndex/);
+  assert.match(body(s, '  YearGrid()'), /\.onAppear\(\(\): void => \{ this\.scrollToViewYear\(\); \}\)/);
+  assert.equal(s.match(/maxHeight: this\.contentMaxHeight\(\)/g)?.length, 1);
+  const pick = runnable(body(s, 'private pickDay('), 'd', {});
+  const self = { viewY: 2026, viewM: 8, selY: 1, selM: 1, selD: 1, selectable: (y, m, d) => d < 10 };
+  pick.call(self, 20); assert.equal(self.selD, 1);
+  pick.call(self, 5); assert.deepEqual([self.selY, self.selM, self.selD], [2026, 8, 5]);
+});
+
+test('表盘: 拖动不当成点击, 轻微抖动仍算点击', () => {
+  const s = src(MTP);
+  const run = (events) => {
+    const log = [];
+    const st = { hour: 8, rotateTo: () => log.push('rotate'), onGestureEnd: () => log.push('end') };
+    const fn = runnable(body(s, 'private handleTouch('), 'event', { TouchType: { Down: 0, Up: 1, Move: 2, Cancel: 3 },
+      TP_SELECTION_HOUR: 0, TP_SELECTION_MINUTE: 1, TP_TOUCH_SLOP: 8, tpAtan: () => 0, tpDist: () => 0,
+      tpMoveSelectorHour: (h) => h, tpMaxDistOf: () => 1, Math });
+    const self = { faceSize: 256, selection: 0, dragging: false, dragMoved: false, dragX: 0, dragY: 0, state: () => st,
+      syncMirror() {}, draw() {}, onTapAt: () => log.push('tap'), setSelection: () => log.push('minute') };
+    for (const [type, x, y] of events) fn.call(self, { type, touches: type === 1 ? [] : [{ x, y }], changedTouches: [{ x, y }] });
+    return log.join();
+  };
+  assert.equal(run([[0, 10, 10], [2, 60, 10], [2, 90, 10], [1, 90, 10]]), 'rotate,rotate,minute,end');
+  assert.equal(run([[0, 10, 10], [2, 12, 11], [1, 12, 11]]), 'tap');
+});
+
+test('表盘: 数字只由画布绘制一遍, 触摸由画布统一处理, 透明度读实时状态', () => {
+  const s = src(MTP);
+  assert.doesNotMatch(s, /OffscreenCanvas\(/);
+  assert.match(body(s, 'private drawFaceDigits('), /vp2px\(16\)/);
+  const num = body(s, '  ClockNumber(');
+  assert.match(num, /\.fontColor\(Color\.Transparent\)/);
+  assert.equal(num.match(/hitTestBehavior\(HitTestMode\.None\)/g)?.length, 2);
+  assert.match(num, /hourFaceAlpha/);
+  assert.match(num, /minuteFaceAlpha/);
+});
+
+test('编辑弹窗: 点卡片空白不关闭', () => {
+  for (const p of [OEP, MCP, MTP]) {
+    const s = src(p);
+    assert.equal(s.match(CARD_CLICK)?.length, s.match(CARD_ALL)?.length, p);
+  }
+});

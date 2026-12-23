@@ -57,6 +57,7 @@
  *   - glass 载体透明+COMPONENT_THICK (PillNavigationBar 既有口径), 实时折射/按压 scale 不接。
  */
 import { i18n, intl } from '@kit.LocalizationKit';
+import { display } from '@kit.ArkUI';
 import { colors, SleepyTypography } from '../theme/Theme';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
 import { DialogActionButtons } from './DialogActionButtons';
@@ -101,6 +102,8 @@ export struct MaterialCalendarDialog {
   /** 确认 → DatePickerResult (month 0-based, 沿用系统弹窗 onAccept 语义, 调用方 pad2 写回 yyyy-MM-dd); 取消/遮罩 → onDismiss */
   onConfirm?: (result: DatePickerResult) => void;
   onDismiss?: () => void;
+  /** 可选日期过滤 (m0 为 0 起算月份); 不传则全部可选。对齐安卓 SelectableDates */
+  isSelectable?: (y: number, m0: number, d: number) => boolean;
 
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
@@ -147,7 +150,43 @@ export struct MaterialCalendarDialog {
     } catch (e) {
       region = 'CN';
     }
+    // 首选语言可能已带地区 (zh-Hans-CN、en-Latn-US), 再拼一次是无效标签, 会让格式化抛错
+    const parts: string[] = lang.split('-');
+    const last: string = parts[parts.length - 1];
+    if (parts.length > 1 && last.length === 2 || region.length !== 2) {
+      return lang;
+    }
     return `${lang}-${region}`;
+  }
+
+  /** 按应用语言格式化; 标签不被系统接受时退回数字日期, 不让弹窗崩掉 */
+  private formatDate(options: intl.DateTimeOptions, date: Date, fallback: string): string {
+    try {
+      return new intl.DateTimeFormat(this.localeTag(), options).format(date);
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  private isoDate(y: number, m: number, d: number): string {
+    return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+
+  private selectable(y: number, m: number, d: number): boolean {
+    return this.isSelectable === undefined || this.isSelectable(y, m, d);
+  }
+
+  /** 屏幕放不下整张日历时, 头部与月历在卡片内滚动, 动作按钮始终可见 */
+  private contentMaxHeight(): number {
+    let limit: number = 568;
+    try {
+      const d = display.getDefaultDisplaySync();
+      limit = Math.min(limit, d.height / d.densityPixels - 96);
+    } catch (e) {
+      limit = 568;
+    }
+    // 动作区: 玻璃为上下各 16 留白加 48 高按钮, 经典为 48 高按钮加底部 8
+    return Math.max(limit - (this.glass() ? 80 : 56), 160);
   }
 
   /**
@@ -177,8 +216,8 @@ export struct MaterialCalendarDialog {
 
   /** yMMMM 骨架 → 月份文本 (DatePickerDefaults :654) */
   private monthLabel(): string {
-    const fmt = new intl.DateTimeFormat(this.localeTag(), { year: 'numeric', month: 'long' });
-    return fmt.format(new Date(this.viewY, this.viewM, 1));
+    return this.formatDate({ year: 'numeric', month: 'long' }, new Date(this.viewY, this.viewM, 1),
+      this.isoDate(this.viewY, this.viewM, 1).substring(0, 7));
   }
 
   /** yMMMd 骨架 → 大字标题 (DatePickerDefaults :660); 无选中回退 select_date */
@@ -186,15 +225,14 @@ export struct MaterialCalendarDialog {
     if (this.selY < 0) {
       return $r('app.string.select_date');
     }
-    const fmt = new intl.DateTimeFormat(this.localeTag(), { month: 'short', day: 'numeric', weekday: 'short' });
-    return fmt.format(new Date(this.selY, this.selM, this.selD));
+    return this.formatDate({ month: 'short', day: 'numeric', weekday: 'short' },
+      new Date(this.selY, this.selM, this.selD), this.isoDate(this.selY, this.selM, this.selD));
   }
 
   /** yMMMMEEEEd 骨架 → 日期格无障碍全名 (DatePickerDefaults :666) */
   private dayDescription(y: number, m: number, d: number): string {
-    const fmt = new intl.DateTimeFormat(this.localeTag(),
-      { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
-    return fmt.format(new Date(y, m, d));
+    return this.formatDate({ year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' },
+      new Date(y, m, d), this.isoDate(y, m, d));
   }
 
   /** NARROW_STANDALONE 短名: day_short_1..7 (周一=1..周日=7), 按首日OfWeek 旋转 */
@@ -290,6 +328,9 @@ export struct MaterialCalendarDialog {
   }
 
   private pickDay(d: number): void {
+    if (!this.selectable(this.viewY, this.viewM, d)) {
+      return;
+    }
     this.selY = this.viewY;
     this.selM = this.viewM;
     this.selD = d;
@@ -327,11 +368,17 @@ export struct MaterialCalendarDialog {
 
   private toggleYears(): void {
     this.yearsVisible = !this.yearsVisible;
-    if (this.yearsVisible) {
-      // initialFirstVisibleItemIndex = (selectedYear - first - 3).coerceAtLeast(0) (kt:396)
-      const idx: number = Math.max(this.viewY - CALENDAR_YEAR_MIN - 3, 0);
+  }
+
+  /**
+   * initialFirstVisibleItemIndex = (selectedYear - first - 3).coerceAtLeast(0) (kt:396)。
+   * 滚动控制器要等网格挂载后才有对象可滚, 因此由网格出现时触发, 不能在切换开关时直接调用。
+   */
+  private scrollToViewYear(): void {
+    const idx: number = Math.max(this.viewY - CALENDAR_YEAR_MIN - 3, 0);
+    setTimeout((): void => {
       this.yearScroller.scrollToIndex(idx, false, ScrollAlign.START);
-    }
+    }, 0);
   }
 
   private years(): number[] {
@@ -375,12 +422,7 @@ export struct MaterialCalendarDialog {
       if (this.glass()) {
         // glass 壳 = GlassDatePickerDialog (kt:304 r34 / kt:334 max360 / kt:336 壳底动作组)
         Column() {
-          Column() {
-            this.Header();
-            this.CalendarBody();
-          }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start);
+          this.CalendarContent();
           // confirm 槽 — NativeGlassAlertActionGroup; DialogActionButtons 自带 glass 分支与 inset16
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
@@ -397,13 +439,13 @@ export struct MaterialCalendarDialog {
         .backgroundColor(dialogShellBackground(this.glass(), this.isDark))
         .backgroundBlurStyle(dialogShellBlur(this.glass()))
         .margin({ left: 24, right: 24 })
+        .onClick((): void => {})
         .hitTestBehavior(HitTestMode.Transparent);
       } else {
         // classic 壳 = M3 DatePickerDialog: surfaceContainerHigh / CornerExtraLarge 28 /
         // requiredWidth(360)+heightIn(max=568); 宽走既有口径 84% (dialogShellWidth(false))
         Column() {
-          this.Header();
-          this.CalendarBody();
+          this.CalendarContent();
           // 动作区 = DialogButtonsPadding(0,0,6,8) (DatePickerDialog static{} :1809-1832)
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
@@ -420,10 +462,27 @@ export struct MaterialCalendarDialog {
         .borderRadius(dialogShellRadius(this.glass()))
         .backgroundColor(dialogShellBackground(this.glass(), this.isDark))
         .backgroundBlurStyle(dialogShellBlur(this.glass()))
+        .onClick((): void => {})
         .hitTestBehavior(HitTestMode.Transparent);
       }
     }
     .width('100%').height('100%');
+  }
+
+  @Builder
+  CalendarContent() {
+    Scroll() {
+      Column() {
+        this.Header();
+        this.CalendarBody();
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start);
+    }
+    .width('100%')
+    .constraintSize({ maxHeight: this.contentMaxHeight() })
+    .scrollBar(BarState.Off)
+    .align(Alignment.TopStart);
   }
 
   /** 头部: title(labelLarge) + headline(headlineLarge) + mode toggle + divider; min120 */
@@ -594,6 +653,7 @@ export struct MaterialCalendarDialog {
     .borderRadius(20)
     .backgroundColor(this.dayBg(this.viewY, this.viewM, n))
     .border(this.dayBorder(this.viewY, this.viewM, n))
+    .opacity(this.selectable(this.viewY, this.viewM, n) ? 1 : 0.38)
     .accessibilityText(this.dayDescription(this.viewY, this.viewM, n))
     .onClick((): void => { this.pickDay(n); });
   }
@@ -625,6 +685,7 @@ export struct MaterialCalendarDialog {
     .rowsGap(16)
     .width('100%')
     .height(335)
+    .onAppear((): void => { this.scrollToViewYear(); })
     .padding({ left: 12, right: 12 })
     .scrollBar(BarState.Off);
   }

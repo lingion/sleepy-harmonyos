@@ -39,6 +39,7 @@ import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { colors, SleepyTypography, SleepyShapes } from '../theme/Theme';
 import { DialogActionButtons } from './DialogActionButtons';
 import { IntRangeSlider } from './IntRangeSlider';
+import { MaterialCalendarDialog } from './MaterialCalendarDialog';
 import { withAlpha } from '../utils/HolidayGrey';
 import { SleepyFilledTextField } from './SleepyFilledTextField';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
@@ -52,12 +53,17 @@ import {
 /** 无效 HH:mm 判定 (手工解析, 禁 regex)。 */
 function isValidHm(value: string): boolean {
   const parts: string[] = value.trim().split(':');
-  if (parts.length !== 2 || parts[0].length === 0 || parts[1].length !== 2) {
+  // 小时必须两位 (安卓 LocalTime.parse 同口径), 调用处按固定位置截取时与分
+  if (parts.length !== 2 || parts[0].length !== 2 || parts[1].length !== 2) {
     return false;
   }
   const h: number = Number(parts[0]);
   const m: number = Number(parts[1]);
-  return !Number.isNaN(h) && !Number.isNaN(m) && h >= 0 && h <= 23 && m >= 0 && m <= 59;
+  return Number.isInteger(h) && Number.isInteger(m) && parts[0].indexOf('.') < 0 && parts[1].indexOf('.') < 0 && h >= 0 && h <= 23 && m >= 0 && m <= 59;
+}
+
+function formatYmd(y: number, m0: number, d: number): string {
+  return `${y}-${String(m0 + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
 /** [n, n+count-1] 每个节点都存在于作息表 (对齐 Kotlin rows.any/all 检查)。 */
@@ -134,11 +140,14 @@ export struct OccurrenceEditorSheet {
   private stagedTransfers: HolidayTransferEntry[] = [];
   private stagedPeriod: PeriodTableEntity | null = null;
 
+  private dateController: CustomDialogController | null = null;
+
   aboutToAppear(): void {
     this.resetForm();
   }
 
   aboutToDisappear(): void {
+    this.closeDatePicker();
     releaseBackLayers(this);
   }
 
@@ -540,6 +549,9 @@ export struct OccurrenceEditorSheet {
                 Row() {
                   Toggle({ type: ToggleType.Checkbox, isOn: this.custom })
                     .onChange((on: boolean) => {
+                      if (on === this.custom) {
+                        return;
+                      }
                       const occ: CourseOccurrence | null = this.occurrence;
                       const table2: TimeTableEntity | null = this.table;
                       if (on && occ !== null && table2 !== null) {
@@ -561,7 +573,8 @@ export struct OccurrenceEditorSheet {
                   Text($r('app.string.occurrence_custom_time'))
                     .fontSize(SleepyTypography.bodyLarge.fontSize)
                     .lineHeight(SleepyTypography.bodyLarge.lineHeight)
-                    .fontColor(colors(this.isDark).onSurface);
+                    .fontColor(colors(this.isDark).onSurface)
+                    .layoutWeight(1);
                 }
                 .width('100%');
                 if (this.custom) {
@@ -641,6 +654,7 @@ export struct OccurrenceEditorSheet {
               Row().height(16);
             }
             .width('100%')
+            .alignItems(HorizontalAlign.Start)
             .padding(16)
           }
           .width('100%')
@@ -670,7 +684,7 @@ export struct OccurrenceEditorSheet {
     .alignContent(Alignment.Bottom);
   }
 
-  /** 上课日期行 — 点击弹原生日期选择器, 只收展示日原样或学期范围内日期。 */
+  /** 上课日期行 — 点击弹应用内日历, 只收展示日原样或学期范围内日期。 */
   @Builder
   DateRow() {
     // kt Surface(shape=groupShape()=large16, color=surfaceContainer)
@@ -715,32 +729,43 @@ export struct OccurrenceEditorSheet {
     if (occ === null || table === null || this.busy) {
       return;
     }
-    const parts: string[] = this.date.split('-');
-    const initDate: Date = parts.length === 3
-      ? new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
-      : new Date();
-    DatePickerDialog.show({
-      start: new Date(2000, 0, 1),
-      end: new Date(2100, 11, 31),
-      selected: initDate,
-      onAccept: (result: DatePickerResult) => {
-        const now: Date = new Date();
-        const y: number = result.year ?? now.getFullYear();
-        const m0: number = result.month ?? now.getMonth();
-        const d: number = result.day ?? now.getDate();
-        const picked: string = `${y}-${String(m0 + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        if (picked === occ.displayDate) {
-          this.date = picked;
-          return;
-        }
-        const candidate: Date = new Date(y, m0, d);
-        if (semesterStatus(table.startDate, table.maxWeek, candidate) === SemesterStatus.IN_RANGE) {
-          this.date = picked;
-        } else {
-          this.error = getContext(this).resourceManager.getStringSync($r('app.string.occurrence_invalid_date'));
-        }
-      }
+    this.closeDatePicker();
+    // 应用内日历 (随应用深浅色与底座主题); 学期外日期置灰, 对齐安卓 SelectableDates
+    this.dateController = new CustomDialogController({
+      builder: MaterialCalendarDialog({
+        value: this.date,
+        isDark: this.isDark,
+        isSelectable: (y: number, m0: number, d: number): boolean => this.dateSelectable(y, m0, d),
+        onConfirm: (result: DatePickerResult): void => {
+          const now: Date = new Date();
+          this.date = formatYmd(result.year ?? now.getFullYear(), result.month ?? now.getMonth(),
+            result.day ?? now.getDate());
+          this.error = '';
+        },
+        onDismiss: (): void => { this.closeDatePicker(); }
+      }),
+      customStyle: true,
+      alignment: DialogAlignment.Center,
+      autoCancel: true
     });
+    this.dateController.open();
+  }
+
+  private dateSelectable(y: number, m0: number, d: number): boolean {
+    const occ: CourseOccurrence | null = this.occurrence;
+    const table: TimeTableEntity | null = this.table;
+    if (occ === null || table === null) {
+      return false;
+    }
+    return formatYmd(y, m0, d) === occ.displayDate
+      || semesterStatus(table.startDate, table.maxWeek, new Date(y, m0, d)) === SemesterStatus.IN_RANGE;
+  }
+
+  private closeDatePicker(): void {
+    if (this.dateController !== null) {
+      this.dateController.close();
+      this.dateController = null;
+    }
   }
 
   /** 节次行: 标准域 = 步进器对 (SDK 无 RangeSlider); 越界/非常规 = 文本框对。 */
