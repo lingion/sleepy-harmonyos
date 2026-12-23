@@ -707,6 +707,15 @@ struct HolidaySettingsPage {
     return type;
   }
 
+  /** 系统返回键: 段编辑弹窗开着时先关弹窗 */
+  onBackPress(): boolean {
+    if (this.editTarget !== null) {
+      this.editTarget = null;
+      return true;
+    }
+    return false;
+  }
+
   build() {
     Stack() {
       Column() {
