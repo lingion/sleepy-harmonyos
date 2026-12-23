@@ -325,6 +325,11 @@ struct GeneralSettingsPage {
     if (code === this.language) { return; }
     this.language = code;
     AppPrefs.setLanguage(code);
-    i18n.System.setAppPreferredLanguage(code);
+    try {
+      i18n.System.setAppPreferredLanguage(code);
+    } catch (e) {
+      // 偏好已保存, 下次启动会再应用; 这里不能让点击处理中断
+      console.error('GeneralSettingsPage: setAppPreferredLanguage failed', e instanceof Error ? e.message : String(e));
+    }
   }
 }
