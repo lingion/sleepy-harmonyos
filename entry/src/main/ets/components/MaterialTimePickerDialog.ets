@@ -621,8 +621,7 @@ export struct MaterialTimePickerDialog {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .onClick((): void => {})
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         // Material 壳: surfaceContainerHigh / 28 / DialogPadding24 /
         // TitlePadding bottom16 / TextPadding(0,0,24,0); actions 在 text 尾 Spacer12
@@ -657,8 +656,7 @@ export struct MaterialTimePickerDialog {
         .borderRadius(dialogShellRadius(false))
         .backgroundColor(dialogShellBackground(false, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(false))
-        .onClick((): void => {})
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%');

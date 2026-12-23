@@ -233,11 +233,11 @@ test('ID1 壳 = M3 ModalBottomSheet 三件套: scrim #52000000 / surfaceContaine
   assert.ok(!id.includes("width('92%')"), 'M3 sheet is full-width');
 });
 
-test('ID2 层序: scrim 先渲染 onClick=dismiss, 内容 hitTestBehavior Transparent (ShareScheduleSheet 同款, 防透明层盖住条目)', () => {
+test('ID2 层序: scrim 先渲染 onClick=dismiss, 内容后渲染并自己接住点击', () => {
   const scrim = id.indexOf('.onClick(() => { if (this.onDismiss) this.onDismiss(); });');
-  const block = id.indexOf('.hitTestBehavior(HitTestMode.Transparent)');
+  const block = id.indexOf('.onClick((): void => {})');
   assert.ok(scrim > 0, 'dismiss layer must exist');
-  assert.ok(block > scrim, 'content Transparent layer must render after the scrim');
+  assert.ok(block > scrim, 'content layer must render after the scrim');
 });
 
 test('ID3 排版 token: 标题 titleMedium 600 / 行 bodyLarge+bodySmall / 空态 bodyMedium / 图标钮 48 盒 24 图标 + 无障碍', () => {

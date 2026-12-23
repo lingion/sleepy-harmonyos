@@ -185,8 +185,7 @@ export struct CopyNameDialog {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .onClick((): void => {})
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         // Material 壳 (既有几何): 标题 headlineSmall24 padding24, actions 在 text 尾 spacedBy20
         Column() {

@@ -1443,8 +1443,7 @@ struct JwImportPage {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
-        .onClick((): void => {})
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
       Column() {
       // 标题区域
@@ -2014,8 +2013,7 @@ struct JwImportPage {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
-            .onClick((): void => {})
-            .hitTestBehavior(HitTestMode.Transparent);
+            .onClick((): void => {});
           } else {
             Column() {
               Text($r('app.string.jw_error_dialog_title'))
@@ -2040,8 +2038,7 @@ struct JwImportPage {
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
             .width('86%')
-            .onClick((): void => {})
-            .hitTestBehavior(HitTestMode.Transparent);
+            .onClick((): void => {});
           }
         }
         .width('100%')
@@ -2112,8 +2109,7 @@ struct JwImportPage {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
-            .onClick((): void => {})
-            .hitTestBehavior(HitTestMode.Transparent);
+            .onClick((): void => {});
           } else {
             Column() {
               Text($r('app.string.jw_import_report_title'))
@@ -2143,8 +2139,7 @@ struct JwImportPage {
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
             .width('86%')
-            .onClick((): void => {})
-            .hitTestBehavior(HitTestMode.Transparent);
+            .onClick((): void => {});
           }
         }
         .width('100%')
@@ -2218,8 +2213,7 @@ struct JwImportPage {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
-            .onClick((): void => {})
-            .hitTestBehavior(HitTestMode.Transparent);
+            .onClick((): void => {});
           } else {
           Column() {
             Text(this.catalogNoticeSchool.name)
@@ -2337,8 +2331,7 @@ struct JwImportPage {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
-            .onClick((): void => {})
-            .hitTestBehavior(HitTestMode.Transparent);
+            .onClick((): void => {});
           } else {
           Column({ space: 12 }) {
             Text($r('app.string.import_week_start'))
@@ -2428,8 +2421,7 @@ struct JwImportPage {
           .backgroundColor(dialogShellBackground(true, this.isDark))
           .backgroundBlurStyle(dialogShellBlur(true))
           .margin({ left: 24, right: 24 })
-          .onClick((): void => {})
-          .hitTestBehavior(HitTestMode.Transparent);
+          .onClick((): void => {});
           } else {
           Column() {
             Text($r('app.string.jw_import_exit_title'))
@@ -2543,8 +2535,7 @@ struct JwImportPage {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
-            .onClick((): void => {})
-            .hitTestBehavior(HitTestMode.Transparent);
+            .onClick((): void => {});
           } else {
             // classic — M3 AlertDialog 既有口径: 86% / extraLarge28 / surfaceContainerHigh /
             // headlineSmall24 标题 + bodyMedium 正文, TextButton 双键尾对齐

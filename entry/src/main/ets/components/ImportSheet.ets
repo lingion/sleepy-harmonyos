@@ -1509,7 +1509,7 @@ export struct ImportSheet {
           .backgroundColor(Color.Transparent)
           .fontColor(colors(this.isDark).primary)
           .onClick(() => { this.detailFormat = null; });
-      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
        .onClick((): void => {});
       }
     }
@@ -1727,7 +1727,7 @@ export struct ImportSheet {
               .onClick((): void => { this.onPreviewConfirm(); });
           }.width('100%');
         }.padding(16);
-      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
        .onClick((): void => {});
       }
     }
@@ -1976,7 +1976,7 @@ export struct ImportSheet {
         }
         .align(Alignment.TopStart).width('100%').constraintSize({ maxHeight: this.scrollMax(420, 200) });
         this.ConfirmActions();
-      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
        .onClick((): void => {});
       }
     }
@@ -2221,7 +2221,7 @@ export struct ImportSheet {
         Column() {
           this.PurePeriodActions();
         }.width('100%').padding(16);
-      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
        .onClick((): void => {});
       }
     }
@@ -2374,7 +2374,7 @@ export struct ImportSheet {
             .fontColor(colors(this.isDark).primary)
             .onClick((): void => { this.showExistingTables = false; });
         }.width('100%').padding(16).alignItems(HorizontalAlign.End);
-      }.backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
        .onClick((): void => {});
       }
     }

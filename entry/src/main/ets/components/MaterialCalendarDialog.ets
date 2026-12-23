@@ -439,8 +439,7 @@ export struct MaterialCalendarDialog {
         .backgroundColor(dialogShellBackground(this.glass(), this.isDark))
         .backgroundBlurStyle(dialogShellBlur(this.glass()))
         .margin({ left: 24, right: 24 })
-        .onClick((): void => {})
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         // classic 壳 = M3 DatePickerDialog: surfaceContainerHigh / CornerExtraLarge 28 /
         // requiredWidth(360)+heightIn(max=568); 宽走既有口径 84% (dialogShellWidth(false))
@@ -462,8 +461,7 @@ export struct MaterialCalendarDialog {
         .borderRadius(dialogShellRadius(this.glass()))
         .backgroundColor(dialogShellBackground(this.glass(), this.isDark))
         .backgroundBlurStyle(dialogShellBlur(this.glass()))
-        .onClick((): void => {})
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%');

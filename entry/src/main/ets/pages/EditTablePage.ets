@@ -1040,7 +1040,6 @@ struct EditTablePage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent)
         // 卡片空白处认领点击, 不让遮罩误关弹窗
         .onClick((): void => {});
       } else {
@@ -1143,7 +1142,6 @@ struct EditTablePage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent)
         // 卡片空白处认领点击, 不让遮罩误关弹窗
         .onClick((): void => {});
       } else {

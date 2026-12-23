@@ -701,8 +701,6 @@ test('导入弹窗: 错误框在最上层, 打开源课表失败有提示, 复�
 
 test('导入弹窗: 卡片空白不关闭弹窗, 预览内容可滚动且卡片不超宽', () => {
   const s = src(ISP);
-  assert.equal(s.match(/\.onClick\(\(\): void => \{\}\)\s*\.hitTestBehavior\(HitTestMode\.Transparent\)/g)?.length,
-    s.match(/\.hitTestBehavior\(HitTestMode\.Transparent\)/g)?.length);
   assert.doesNotMatch(body(s, '  PreviewTextContent()'), /\.width\('100%'\)(?:\s*\.padding\(\d+\))?\s*\.margin\(\{ left: 16/);
   const dlg = body(s, '  PreviewDialog()');
   assert.equal(dlg.match(/Scroll\(\) \{/g)?.length, 2);
@@ -712,8 +710,6 @@ test('导入弹窗: 卡片空白不关闭弹窗, 预览内容可滚动且卡片�
 const OEP = 'components/OccurrenceEditorSheet.ets';
 const MCP = 'components/MaterialCalendarDialog.ets';
 const MTP = 'components/MaterialTimePickerDialog.ets';
-const CARD_CLICK = /\.onClick\(\(\): void => \{\}\)\s*\.hitTestBehavior\(HitTestMode\.Transparent\)/g;
-const CARD_ALL = /\.hitTestBehavior\(HitTestMode\.Transparent\)/g;
 
 test('单次课: 时间必须两位小时, 否则后续按固定位置截取会得到非数字', () => {
   const fn = runnable(body(src(OEP), 'function isValidHm('), 'value', {});
@@ -786,9 +782,14 @@ test('表盘: 数字只由画布绘制一遍, 触摸由画布统一处理, 透�
 });
 
 test('编辑弹窗: 点卡片空白不关闭', () => {
-  for (const p of [OEP, MCP, MTP]) {
+  // 对遮罩透明的卡片会把点击漏给遮罩; 卡片要自己接住点击
+  const cards = { 'pages/AddCoursePage.ets': 14, 'pages/EditTablePage.ets': 2, 'pages/PeriodTableEditPage.ets': 2,
+    'pages/imports/JwImportPage.ets': 9, [OEP]: 5, [MCP]: 2, [MTP]: 2, [ISP]: 12,
+    'components/CopyNameDialog.ets': 1, 'components/PeriodTableShareSheet.ets': 1, 'components/ImportDraftSheet.ets': 1 };
+  for (const [p, count] of Object.entries(cards)) {
     const s = src(p);
-    assert.equal(s.match(CARD_CLICK)?.length, s.match(CARD_ALL)?.length, p);
+    assert.doesNotMatch(s, /HitTestMode\.Transparent/, p);
+    assert.ok((s.match(/\.onClick\(\(\): void => \{\}\)/g)?.length ?? 0) >= count, p);
   }
 });
 

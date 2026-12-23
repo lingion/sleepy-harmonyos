@@ -2758,7 +2758,7 @@ struct AddCoursePage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           // M3 AlertDialog: 标题 headlineSmall24/32 + TitlePadding 底16;
@@ -2828,7 +2828,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
@@ -2909,7 +2909,7 @@ struct AddCoursePage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24 (kt:2043-2085)
@@ -2978,7 +2978,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
@@ -3054,7 +3054,7 @@ struct AddCoursePage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24 (kt:2087-2133)
@@ -3119,7 +3119,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
@@ -3543,7 +3543,7 @@ struct AddCoursePage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           // Android ColorPickerDialog title = course_color, M3 AlertDialog 标题
@@ -3609,7 +3609,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%')
@@ -3812,7 +3812,7 @@ struct AddCoursePage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24
@@ -3851,7 +3851,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%')
@@ -3899,7 +3899,7 @@ struct AddCoursePage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24
@@ -3926,7 +3926,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%')
@@ -3997,7 +3997,7 @@ struct AddCoursePage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24 (kt:605-629)
@@ -4048,7 +4048,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%')

@@ -1027,8 +1027,7 @@ struct PeriodTableEditPage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .onClick((): void => {})
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           Text($r('app.string.period_table_save_preview_title'))
@@ -1147,8 +1146,7 @@ struct PeriodTableEditPage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .onClick((): void => {})
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       } else {
         Column() {
           Text($r('app.string.period_table_delete_confirm'))

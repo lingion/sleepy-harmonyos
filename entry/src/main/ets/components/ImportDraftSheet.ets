@@ -119,7 +119,7 @@ export struct ImportDraftSheet {
         .backgroundColor(colors(this.isDark).surfaceContainerLow)
         .borderRadius({ topLeft: 28, topRight: 28 })
         .padding({ bottom: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
