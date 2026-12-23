@@ -495,3 +495,7 @@ test('当前课表卡的日期说明用满整行, "查看全部"叠在右上角�
 test('提醒可靠性各行高度一致: 只有可点的行才留最小点击高度', () => {
   assert.doesNotMatch(read('pages/ReminderPage.ets').split('reminderTransportText())')[1].slice(0, 2500), /minHeight: 44 \}/);
 });
+
+test('外观页"界面风格"标题与其他分组标题左边对齐', () => {
+  assert.match(read('components/DockThemeSelector.ets'), /appearance_section_dock_theme'\)\)[\s\S]{0,260}\.padding\(\{ left: SettingsLayout\.cardInset/);
+});

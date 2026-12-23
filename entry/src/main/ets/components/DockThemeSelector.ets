@@ -41,6 +41,7 @@ export struct DockThemeSelector {
         .lineHeight(SettingsLayout.headingStyle.lineHeight)
         .fontWeight(SettingsLayout.headingStyle.fontWeight)
         .fontColor(colors(this.isDark).onSurface)
+        .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset })
       SegmentedSwitcher({
         labels: [
           getContext(this).resourceManager.getStringSync($r('app.string.dock_theme_classic')),
