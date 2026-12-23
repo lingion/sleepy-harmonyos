@@ -538,7 +538,7 @@
     },
     {
       "name": "cmp_conflict_line_full",
-      "value": "%5$s 与「%4$s」冲突: %1$s 第%2$s节 %3$s, 重叠 %6$s 至 %7$s, 共 %8$s 分钟"
+      "value": "%5$s 与「%4$s」冲突：%1$s 第%2$s节 %3$s，重叠 %6$s 至 %7$s，共 %8$s 分钟"
     },
     {
       "name": "cmp_consecutive_count",
@@ -1530,7 +1530,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "未配置的法定节假日仍按法定节假日处理；映射仅对当前课表生效，补班日以数据为准。映射会影响课程来源和四种提醒路径（每日摘要、课前提醒、流体云、自动勿扰）。普通用户无需设置，除非学校有特殊安排。"
+      "value": "未配置的法定节假日仍按法定节假日处理；映射仅对当前课表生效，补班日以数据为准。映射会影响课程来源和四种提醒路径（每日摘要、课前提醒、实况窗、自动勿扰）。普通用户无需设置，除非学校有特殊安排。"
     },
     {
       "name": "holiday_name_label",
@@ -2166,7 +2166,7 @@
     },
     {
       "name": "jwb_json_missing_field",
-      "value": "缺少字段: "
+      "value": "缺少字段："
     },
     {
       "name": "jwb_json_not_array",
@@ -2178,7 +2178,7 @@
     },
     {
       "name": "jwx_ucas_unsupported_charset",
-      "value": "不支持的响应字符集: %s"
+      "value": "不支持的响应字符集：%s"
     },
     {
       "name": "jwx_wakeup_segment_json_invalid",
@@ -3154,7 +3154,7 @@
     },
     {
       "name": "pg_fluid_sub_hm",
-      "value": "流体云 / 超级岛"
+      "value": "实况窗"
     },
     {
       "name": "pg_follow_current_table",
@@ -3390,7 +3390,7 @@
     },
     {
       "name": "pg_init_failed",
-      "value": "初始化失败: %1$s"
+      "value": "初始化失败：%1$s"
     },
     {
       "name": "pg_js_failed",
@@ -3406,7 +3406,7 @@
     },
     {
       "name": "pg_load_failed",
-      "value": "加载失败: %1$s"
+      "value": "加载失败：%1$s"
     },
     {
       "name": "pg_loading",
@@ -3542,7 +3542,7 @@
     },
     {
       "name": "pg_no_shiguang_script",
-      "value": "抓取失败: 该校暂无拾光适配脚本"
+      "value": "抓取失败：该校暂无拾光适配脚本"
     },
     {
       "name": "pg_no_start_date",
@@ -4434,7 +4434,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "关闭时所有日期照常发送提醒；开启后可分别设置日期类型，同时影响每日摘要、课前提醒、流体云提醒和上课自动勿扰。"
+      "value": "关闭时所有日期照常发送提醒；开启后可分别设置日期类型，同时影响每日摘要、课前提醒、实况窗提醒和上课自动勿扰。"
     },
     {
       "name": "reminder_date_rules_title",
@@ -4478,7 +4478,7 @@
     },
     {
       "name": "reminder_fluid_gate_message",
-      "value": "以下条件未满足，直接投放可能看不到流体云："
+      "value": "以下条件未满足，直接投放可能看不到实况窗："
     },
     {
       "name": "reminder_fluid_gate_notification",
@@ -4498,11 +4498,11 @@
     },
     {
       "name": "reminder_fluid_note",
-      "value": "点击通知后可展开课程详情。具体是否显示为流体云/超级岛由手机系统、通知权限和厂商服务资格决定。"
+      "value": "点击通知后可展开课程详情。具体是否显示为实况窗由手机系统、通知权限和厂商服务资格决定。"
     },
     {
       "name": "reminder_fluid_test_button",
-      "value": "流体云测试"
+      "value": "实况窗测试"
     },
     {
       "name": "reminder_fluid_test_course",
@@ -4518,11 +4518,11 @@
     },
     {
       "name": "reminder_fluid_test_start_failed",
-      "value": "流体云测试启动失败，请重试"
+      "value": "实况窗测试启动失败，请重试"
     },
     {
       "name": "reminder_fluid_test_started",
-      "value": "流体云测试已发送, 查看通知栏顶部卡片"
+      "value": "实况窗测试已发送，查看通知栏顶部卡片"
     },
     {
       "name": "reminder_fluid_test_status_casting",
@@ -4534,11 +4534,11 @@
     },
     {
       "name": "reminder_fluid_test_stop_failed",
-      "value": "流体云测试停止失败，请重试"
+      "value": "实况窗测试停止失败，请重试"
     },
     {
       "name": "reminder_fluid_title",
-      "value": "流体云 / 超级岛"
+      "value": "实况窗"
     },
     {
       "name": "reminder_master_sub",
@@ -4558,11 +4558,11 @@
     },
     {
       "name": "reminder_mode_fluid",
-      "value": "流体云"
+      "value": "实况窗"
     },
     {
       "name": "reminder_mode_fluid_sub",
-      "value": "在支持的小米 / vivo / 三星 / 魅族手机上显示实时课程卡片;系统不支持时可能不显示"
+      "value": "系统支持时以实况窗显示实时课程卡片；不支持时改用普通通知"
     },
     {
       "name": "reminder_mode_label",
@@ -5958,11 +5958,11 @@
     },
     {
       "name": "wc_ext_import_too_large",
-      "value": "文件超过 5MB, 不像课表文件"
+      "value": "文件超过 5MB，不像课表文件"
     },
     {
       "name": "wc_ext_import_unreadable",
-      "value": "读不了这个文件, 可能没有访问权限"
+      "value": "读不了这个文件，可能没有访问权限"
     },
     {
       "name": "wc_generic_no_table",
@@ -5986,7 +5986,7 @@
     },
     {
       "name": "wc_repo_update_group_failed",
-      "value": "更新课程组失败: %s"
+      "value": "更新课程组失败：%s"
     },
     {
       "name": "wc_today_day_title",
@@ -6202,7 +6202,7 @@
     },
     {
       "name": "widget_add_unsupported_hint",
-      "value": "当前桌面不支持快捷添加,请长按桌面 → 小组件 → 选 Sleepy。"
+      "value": "当前桌面不支持快捷添加，请长按桌面 → 小组件 → 选 Sleepy。"
     },
     {
       "name": "widget_create_schedule",
@@ -6250,7 +6250,7 @@
     },
     {
       "name": "widget_manage_empty_v2",
-      "value": "点右上角 ＋ 添加小组件;桌面不支持快捷添加时,长按桌面 → 小组件 → 选 Sleepy。"
+      "value": "点右上角 ＋ 添加小组件；桌面不支持快捷添加时，长按桌面 → 小组件 → 选 Sleepy。"
     },
     {
       "name": "widget_manage_entry",
@@ -6266,7 +6266,7 @@
     },
     {
       "name": "widget_scroll_dialog_body",
-      "value": "滚动依赖系统小组件服务，部分厂商 ROM（小米、vivo 等）上可能空白、卡顿或无法刷新；出现异常请关闭本开关回到固定窗口。"
+      "value": "滚动依赖系统小组件服务，部分厂商 ROM上可能空白、卡顿或无法刷新；出现异常请关闭本开关回到固定窗口。"
     },
     {
       "name": "widget_scroll_dialog_cancel",
@@ -6562,7 +6562,7 @@
     },
     {
       "name": "reminder_fluid_status_unknown",
-      "value": "无法直接读取流体云 / 超级岛的授权状态。点击下方按钮跳转到通知设置，确认系统权限。"
+      "value": "无法直接读取实况窗的授权状态。点击下方按钮跳转到通知设置，确认系统权限。"
     },
     {
       "name": "reminder_fluid_status_notification_required",

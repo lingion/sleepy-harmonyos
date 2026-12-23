@@ -126,3 +126,14 @@ test('子组件字段收到会变的值时必须能刷新 (不能是普通字段
   }
   assert.deepEqual(bad, []);
 });
+
+test('界面文案不出现其他手机品牌和它们的功能名', () => {
+  const bad = [];
+  for (const lang of ['base', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP']) {
+    const file = path.join(ROOT, `entry/src/main/resources/${lang}/element/string.json`);
+    for (const e of JSON.parse(fs.readFileSync(file, 'utf8')).string) {
+      if (/小米|三星|魅族|(?<!en )vivo|OPPO|Xiaomi|Samsung|Meizu|流体云|流體雲|超级岛|超級島|Fluid Cloud|Super Island|Nube [Ff]luida/.test(e.value)) bad.push(`${lang}:${e.name}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});

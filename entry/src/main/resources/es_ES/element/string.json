@@ -1530,7 +1530,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "Un festivo oficial sin configurar sigue siendo festivo legal. Las asignaciones solo se aplican al horario actual y los días de recuperación proceden de los datos. Una asignación afecta al origen de los cursos y a las cuatro vías de recordatorio: resumen diario, aviso previo, Fluid Cloud y DND automático. Los usuarios normales no necesitan asignarla salvo que su centro tenga una disposición especial."
+      "value": "Un festivo oficial sin configurar sigue siendo festivo legal. Las asignaciones solo se aplican al horario actual y los días de recuperación proceden de los datos. Una asignación afecta al origen de los cursos y a las cuatro vías de recordatorio: resumen diario, aviso previo, Vista en vivo y DND automático. Los usuarios normales no necesitan asignarla salvo que su centro tenga una disposición especial."
     },
     {
       "name": "holiday_name_label",
@@ -3154,7 +3154,7 @@
     },
     {
       "name": "pg_fluid_sub_hm",
-      "value": "Fluid Cloud / Super Island"
+      "value": "Vista en vivo"
     },
     {
       "name": "pg_follow_current_table",
@@ -4434,7 +4434,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "Desactivado, todas las fechas siguen enviando recordatorios. Activado, puedes configurar cada tipo. Afecta resúmenes diarios, avisos antes de clase, Nube Fluida y No molestar en clase."
+      "value": "Desactivado, todas las fechas siguen enviando recordatorios. Activado, puedes configurar cada tipo. Afecta resúmenes diarios, avisos antes de clase, Vista en vivo y No molestar en clase."
     },
     {
       "name": "reminder_date_rules_title",
@@ -4498,7 +4498,7 @@
     },
     {
       "name": "reminder_fluid_note",
-      "value": "Toca la notificación para expandir los detalles del curso. Si se muestra como Nube Fluida / Súper Isla depende del sistema del teléfono, los permisos de notificación y la elegibilidad del servicio del fabricante."
+      "value": "Toca la notificación para expandir los detalles del curso. Si se muestra como Vista en vivo depende del sistema del teléfono, los permisos de notificación y la elegibilidad del servicio del fabricante."
     },
     {
       "name": "reminder_fluid_test_button",
@@ -4538,7 +4538,7 @@
     },
     {
       "name": "reminder_fluid_title",
-      "value": "Nube Fluida / Súper Isla"
+      "value": "Vista en vivo"
     },
     {
       "name": "reminder_master_sub",
@@ -4558,11 +4558,11 @@
     },
     {
       "name": "reminder_mode_fluid",
-      "value": "Nube fluida"
+      "value": "Vista en vivo"
     },
     {
       "name": "reminder_mode_fluid_sub",
-      "value": "Tarjetas de curso en tiempo real en teléfonos Xiaomi, vivo, Samsung y Meizu compatibles; puede no mostrarse si no es compatible"
+      "value": "Muestra una tarjeta de curso en tiempo real como Vista en vivo si el sistema lo admite; si no, usa una notificación normal"
     },
     {
       "name": "reminder_mode_label",
@@ -6266,7 +6266,7 @@
     },
     {
       "name": "widget_scroll_dialog_body",
-      "value": "El desplazamiento depende del servicio de widgets del sistema. En algunas ROM de fabricantes (Xiaomi, vivo, etc.) puede mostrar un espacio en blanco, ir con retardo o no actualizarse. Si algo va mal, desactiva este interruptor para volver a la ventana fija."
+      "value": "El desplazamiento depende del servicio de widgets del sistema. En algunas ROM de fabricantes puede mostrar un espacio en blanco, ir con retardo o no actualizarse. Si algo va mal, desactiva este interruptor para volver a la ventana fija."
     },
     {
       "name": "widget_scroll_dialog_cancel",
@@ -6562,7 +6562,7 @@
     },
     {
       "name": "reminder_fluid_status_unknown",
-      "value": "No se puede leer directamente el estado de autorización de Nube Fluida / Súper Isla. Use el botón para abrir la configuración de notificaciones y confirmar el permiso del sistema."
+      "value": "No se puede leer directamente el estado de autorización de Vista en vivo. Use el botón para abrir la configuración de notificaciones y confirmar el permiso del sistema."
     },
     {
       "name": "reminder_fluid_status_notification_required",

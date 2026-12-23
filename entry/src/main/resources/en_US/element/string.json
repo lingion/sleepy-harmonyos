@@ -1530,7 +1530,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "An unconfigured public holiday remains a legal holiday. Mappings are scoped to the current timetable, and make-up workdays come from the data. A mapping affects the course source and all four reminder paths: daily summary, before-class reminder, Fluid Cloud, and automatic DND. Ordinary users do not need a mapping unless their school has a special arrangement."
+      "value": "An unconfigured public holiday remains a legal holiday. Mappings are scoped to the current timetable, and make-up workdays come from the data. A mapping affects the course source and all four reminder paths: daily summary, before-class reminder, Live View, and automatic DND. Ordinary users do not need a mapping unless their school has a special arrangement."
     },
     {
       "name": "holiday_name_label",
@@ -3154,7 +3154,7 @@
     },
     {
       "name": "pg_fluid_sub_hm",
-      "value": "Fluid Cloud / Super Island"
+      "value": "Live View"
     },
     {
       "name": "pg_follow_current_table",
@@ -4434,7 +4434,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "When off, every date still sends reminders. When on, configure date types separately. This affects daily summaries, before-class reminders, Fluid Cloud, and class DND."
+      "value": "When off, every date still sends reminders. When on, configure date types separately. This affects daily summaries, before-class reminders, Live View, and class DND."
     },
     {
       "name": "reminder_date_rules_title",
@@ -4498,7 +4498,7 @@
     },
     {
       "name": "reminder_fluid_note",
-      "value": "Tap the notification to expand course details. Whether it appears as Fluid Cloud / Super Island depends on the phone system, notification permissions, and manufacturer service eligibility."
+      "value": "Tap the notification to expand course details. Whether it appears as Live View depends on the phone system, notification permissions, and manufacturer service eligibility."
     },
     {
       "name": "reminder_fluid_test_button",
@@ -4538,7 +4538,7 @@
     },
     {
       "name": "reminder_fluid_title",
-      "value": "Fluid Cloud / Super Island"
+      "value": "Live View"
     },
     {
       "name": "reminder_master_sub",
@@ -4558,11 +4558,11 @@
     },
     {
       "name": "reminder_mode_fluid",
-      "value": "Fluid Cloud"
+      "value": "Live View"
     },
     {
       "name": "reminder_mode_fluid_sub",
-      "value": "Real-time course cards on supported Xiaomi, vivo, Samsung, and Meizu phones; may not appear if unsupported"
+      "value": "Shows a real-time course card as a Live View when the system supports it; otherwise uses a regular notification"
     },
     {
       "name": "reminder_mode_label",
@@ -6266,7 +6266,7 @@
     },
     {
       "name": "widget_scroll_dialog_body",
-      "value": "Scrolling relies on the system widget service. On some vendor ROMs (Xiaomi, vivo, etc.) it may render blank, lag, or fail to refresh. If anything looks wrong, turn this off to return to the fixed window."
+      "value": "Scrolling relies on the system widget service. On some vendor ROMs it may render blank, lag, or fail to refresh. If anything looks wrong, turn this off to return to the fixed window."
     },
     {
       "name": "widget_scroll_dialog_cancel",
@@ -6562,7 +6562,7 @@
     },
     {
       "name": "reminder_fluid_status_unknown",
-      "value": "The Fluid Cloud / Super Island authorization status cannot be read directly. Use the button below to open notification settings and confirm the system permission."
+      "value": "The Live View authorization status cannot be read directly. Use the button below to open notification settings and confirm the system permission."
     },
     {
       "name": "reminder_fluid_status_notification_required",

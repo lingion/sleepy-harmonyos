@@ -1530,7 +1530,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "未設定の法定祝日は法定祝日として扱われます。振替設定は現在の時間割だけに適用され、振替出勤日はデータに基づきます。設定は授業の参照元と4つの通知経路（毎日の概要、授業前通知、Fluid Cloud、自動DND）に反映されます。特別な学校行事がなければ、通常は設定不要です。"
+      "value": "未設定の法定祝日は法定祝日として扱われます。振替設定は現在の時間割だけに適用され、振替出勤日はデータに基づきます。設定は授業の参照元と4つの通知経路（毎日の概要、授業前通知、ライブビュー、自動DND）に反映されます。特別な学校行事がなければ、通常は設定不要です。"
     },
     {
       "name": "holiday_name_label",
@@ -3154,7 +3154,7 @@
     },
     {
       "name": "pg_fluid_sub_hm",
-      "value": "Fluid Cloud / スーパー島"
+      "value": "ライブビュー"
     },
     {
       "name": "pg_follow_current_table",
@@ -4434,7 +4434,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "オフではすべての日に通知します。オンにすると日付の種類ごとに設定できます。日次概要、授業前通知、フローティング通知、授業中のおやすみモードに適用されます。"
+      "value": "オフではすべての日に通知します。オンにすると日付の種類ごとに設定できます。日次概要、授業前通知、ライブビュー、授業中のおやすみモードに適用されます。"
     },
     {
       "name": "reminder_date_rules_title",
@@ -4498,7 +4498,7 @@
     },
     {
       "name": "reminder_fluid_note",
-      "value": "通知をタップすると授業詳細を展開できます。Fluid Cloud / Super Island として表示されるかどうかは、スマホのシステム、通知権限、メーカーのサービス資格によって決まります。"
+      "value": "通知をタップすると授業詳細を展開できます。ライブビュー として表示されるかどうかは、スマホのシステム、通知権限、メーカーのサービス資格によって決まります。"
     },
     {
       "name": "reminder_fluid_test_button",
@@ -4538,7 +4538,7 @@
     },
     {
       "name": "reminder_fluid_title",
-      "value": "Fluid Cloud / Super Island"
+      "value": "ライブビュー"
     },
     {
       "name": "reminder_master_sub",
@@ -4558,11 +4558,11 @@
     },
     {
       "name": "reminder_mode_fluid",
-      "value": "リアルタイムカード"
+      "value": "ライブビュー"
     },
     {
       "name": "reminder_mode_fluid_sub",
-      "value": "対応する Xiaomi・vivo・Samsung・Meizu スマホでリアルタイム授業カードを表示。非対応の場合は表示されないことがあります"
+      "value": "システムが対応している場合はライブビューで授業カードをリアルタイム表示し、非対応の場合は通常の通知を使います"
     },
     {
       "name": "reminder_mode_label",
@@ -6266,7 +6266,7 @@
     },
     {
       "name": "widget_scroll_dialog_body",
-      "value": "スクロールはシステムのウィジェットサービスに依存するため、一部のメーカー ROM（Xiaomi、vivo など）では空白表示・動作の重さ・更新不能が起こる可能性があります。異常が起きたらこのスイッチをオフにして固定ウィンドウに戻してください。"
+      "value": "スクロールはシステムのウィジェットサービスに依存するため、一部のメーカー ROMでは空白表示・動作の重さ・更新不能が起こる可能性があります。異常が起きたらこのスイッチをオフにして固定ウィンドウに戻してください。"
     },
     {
       "name": "widget_scroll_dialog_cancel",
@@ -6562,7 +6562,7 @@
     },
     {
       "name": "reminder_fluid_status_unknown",
-      "value": "Fluid Cloud / Super Island の認可状態を直接読み取ることはできません。下のボタンから通知設定を開き、システムの権限を確認してください。"
+      "value": "ライブビュー の認可状態を直接読み取ることはできません。下のボタンから通知設定を開き、システムの権限を確認してください。"
     },
     {
       "name": "reminder_fluid_status_notification_required",
