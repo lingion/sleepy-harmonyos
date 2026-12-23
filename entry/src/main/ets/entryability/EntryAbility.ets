@@ -9,6 +9,7 @@ import { isDarkMode, getThemeKey, publishViewPrefs, publishCourseColorPrefs, pub
 import { publishScheduleDisplayPrefs } from '../utils/ScheduleDisplayPrefs';
 import { applyHighRefreshRate } from '../utils/HighRefreshRate';
 import { initThemeStorage } from '../theme/Theme';
+import { startSystemBarSync, stopSystemBarSync } from '../utils/SystemBarSync';
 import { publishDockThemePref } from '../components/DockThemeSelector';
 import { readDeepLink, publishDeepLink } from './CardDeepLink';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
@@ -201,6 +202,11 @@ export default class EntryAbility extends UIAbility {
         console.error(`Failed to load: ${JSON.stringify(err)}`);
         return;
       }
+      try {
+        startSystemBarSync(windowStage.getMainWindowSync());
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, `startSystemBarSync failed: ${e}`);
+      }
       // 外部导入: 首页挂载后若在途提取有内容则推导入页 (extimport 代理接线说明)
       // 隐私同意前不推 (同意后由 MainPage 补推)
       if (hasPrivacyConsent(this.context)) {
@@ -209,7 +215,9 @@ export default class EntryAbility extends UIAbility {
     });
   }
 
-  onWindowStageDestroy(): void {}
+  onWindowStageDestroy(): void {
+    stopSystemBarSync();
+  }
 
   onForeground(): void {
     hilog.info(DOMAIN, TAG, 'onForeground — triggering widget refresh');

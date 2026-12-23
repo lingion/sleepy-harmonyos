@@ -167,6 +167,13 @@ export function colors(isDark: boolean): WakeUpColorScheme {
 export const STORAGE_KEY_IS_DARK = 'sleepy_is_dark';
 export const STORAGE_KEY_THEME = 'sleepy_theme_key';
 
+/** 主题套用后的回调, 由主进程登记; 卡片进程不登记 */
+let themeAppliedListener: (() => void) | null = null;
+
+export function setThemeAppliedListener(listener: (() => void) | null): void {
+  themeAppliedListener = listener;
+}
+
 // ═══════════════════════════════════════════════════════════════
 // SleepyThemeContext — 全局主题上下文
 // 同时维护静态字段（供 widget/非组件代码读）+ AppStorage（驱动组件响应式）
@@ -195,12 +202,18 @@ export class SleepyThemeContext {
     // 同步到 AppStorage，触发所有 @StorageProp 订阅页面重渲染
     AppStorage.setOrCreate<boolean>(STORAGE_KEY_IS_DARK, isDark);
     AppStorage.setOrCreate<string>(STORAGE_KEY_THEME, themeKey);
+    if (themeAppliedListener !== null) {
+      themeAppliedListener();
+    }
   }
 
   /** 自定义主题内容被编辑后调用: 主题键没变, 需要主动通知界面重新取色 */
   static customThemeEdited(): void {
     if (isCustomThemeKey(SleepyThemeContext.themeKey)) {
       bumpThemeRevision();
+      if (themeAppliedListener !== null) {
+        themeAppliedListener();
+      }
     }
   }
 }
