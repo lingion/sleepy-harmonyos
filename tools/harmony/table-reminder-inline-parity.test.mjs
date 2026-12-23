@@ -211,7 +211,7 @@ test('TR-H11 dockTheme 初值回退链 = ui_style → dock_theme → classic (Ap
   // aboutToAppear readPref(KEY_UI_STYLE, readPref(KEY_DOCK_THEME))) 同步进 AppStorage,
   // 与 Android getUiStyle 的 contains(KEY_UI_STYLE)?KEY_UI_STYLE:KEY_DOCK_THEME 一致。
   const pill = read('entry/src/main/ets/components/PillNavigationBar.ets');
-  assert.match(pill, /readPref<string>\(getContext\(this\), KEY_UI_STYLE, readPref<string>\(getContext\(this\), KEY_DOCK_THEME, DOCK_THEME_CLASSIC\)\)/);
+  assert.match(pill, /readPref<string>\(this\.getUIContext\(\)\.getHostContext\(\)!, KEY_UI_STYLE, readPref<string>\(this\.getUIContext\(\)\.getHostContext\(\)!, KEY_DOCK_THEME, DOCK_THEME_CLASSIC\)\)/);
   const ktPrefs = kt('app/src/main/java/com/lingion/sleepy/util/AppPrefs.kt');
   assert.match(ktPrefs, /val key = if \(prefs\.contains\(KEY_UI_STYLE\)\) KEY_UI_STYLE else KEY_DOCK_THEME/);
 });

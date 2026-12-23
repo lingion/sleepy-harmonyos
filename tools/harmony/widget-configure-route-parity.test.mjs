@@ -63,7 +63,7 @@ test('MainPage routes configure deep links to WidgetEditPage before course handl
   assert.ok(configureAt >= 0 && courseAt >= 0 && configureAt < courseAt);
   assert.match(mainPage, /private openWidgetConfigure\(formId: string\): void \{\s*if \(!this\.pageShown\) \{\s*this\.pendingWidgetConfigureFormId = formId;/);
   assert.match(mainPage, /onPageShow\(\): void \{[\s\S]*?pendingWidgetConfigureFormId[\s\S]*?this\.pushWidgetConfigure\(formId\);/);
-  assert.match(mainPage, /params\['formId'\] = formId;\s*router\.pushUrl\(\{\s*url: 'pages\/WidgetEditPage',/);
+  assert.match(mainPage, /params\['formId'\] = formId;\s*this\.getUIContext\(\)\.getRouter\(\)\.pushUrl\(\{\s*url: 'pages\/WidgetEditPage',/);
 });
 
 test('WidgetEditPage consumes the routed formId parameter', () => {

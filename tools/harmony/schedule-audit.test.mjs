@@ -278,3 +278,27 @@ test('拖拽层与网格共用真实几何, 边缘翻页看手指位置', () => 
   assert.match(schedule, /gridMetrics: \(\): FloatGridMetrics \| null =>/);
   assert.match(schedule, /onMetricsReady: \(read/);
 });
+
+test('系统已避让过手势条, 底栏与课表不再叠加一次, 底色延伸进安全区', () => {
+  const main = read('pages/MainPage.ets');
+  const pill = read('components/PillNavigationBar.ets');
+  for (const source of [main, pill, schedule]) {
+    assert.doesNotMatch(source, /bottomInset/);
+    assert.doesNotMatch(source, /getWindowAvoidArea/);
+  }
+  const build = main.slice(main.lastIndexOf('  build() {'));
+  assert.match(build, /\.backgroundColor\(colors\(this\.isDark\)\.background\)\s*\.expandSafeArea\(\[SafeAreaType\.SYSTEM\], \[SafeAreaEdge\.TOP, SafeAreaEdge\.BOTTOM\]\);\s*\}\s*\}\s*$/);
+  assert.match(member(pill, 'FixedBody() {'), /\.expandSafeArea\(\[SafeAreaType\.SYSTEM\], \[SafeAreaEdge\.BOTTOM\]\)/);
+});
+
+test('底栏选中态随外部切换, 徽标变化能重绘, 首帧选中项就着色', () => {
+  const pill = read('components/PillNavigationBar.ets');
+  assert.match(pill, /@Prop @Watch\('onSelectedIndexChanged'\) selectedIndex/);
+  assert.match(member(pill, 'private onSelectedIndexChanged('), /this\.startSweep\(/);
+  assert.match(pill, /nav-\$\{index\}-\$\{item\.route\}-\$\{item\.badge\}/);
+  assert.doesNotMatch(member(pill, 'private dockIconCoverageFor('), /this\.sweepProgress/);
+  const main = read('pages/MainPage.ets');
+  assert.doesNotMatch(main, /this\.navItems\[i\]\.label = /);
+  assert.doesNotMatch(main, /railPlain\(slot: number, showDot/);
+  assert.match(member(main, 'onPageShow('), /STORAGE_KEY_HOME_SHOWN/);
+});

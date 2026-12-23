@@ -23,6 +23,9 @@ import { NavIconMotionKey } from './NavIconMotion';
 import { readPref, KEY_UI_STYLE, KEY_DOCK_THEME } from '../utils/AppPrefs';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 
+/** 主页面每次显示时自增, 常驻的课表页与今日页据此重读设置和日期 */
+export const STORAGE_KEY_HOME_SHOWN: string = 'sleepy_home_shown_version';
+
 export class NavItem {
   icon: ResourceStr = '';
   label: ResourceStr = '';
@@ -75,11 +78,6 @@ export class MaterialNavSpec {
   static readonly rowHorizontalPadding: number = 8;
 }
 
-/** Android 贴底栏通过 WindowInsets.navigationBars 自动避开系统手势区 */
-export class FixedNavInsets {
-  static bottomInset: number = 0;
-}
-
 /** 悬浮 Dock 几何常量 — NavDockSpec.kt:107-113 同值翻译 */
 export class NavDockSpec {
   static readonly horizontalMargin: number = 16;  // 左右距屏幕边缘
@@ -93,8 +91,7 @@ export class NavDockSpec {
 @Component
 export struct PillNavigationBar {
   @StorageLink(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
-  @Prop bottomInset: number = FixedNavInsets.bottomInset;
-  @Prop selectedIndex: number = 0;
+  @Prop @Watch('onSelectedIndexChanged') selectedIndex: number = 0;
   @Prop items: NavItem[] = [];
   @Prop isDark: boolean = false;
   /** 悬浮药丸形态 — 对齐 Android PillNavigationBar dock 参数 (false=贴底通栏) */
@@ -106,7 +103,8 @@ export struct PillNavigationBar {
   @State private sweepProgress: number = -1;
   /** 底栏实测宽度 — Material NavigationBar 每项等分屏宽，指示器不能按固定 56vp 推算 */
   @State private barWidth: number = 0;
-  private sweepStartProgress: number = -1;
+  /** 上一次选中的下标 — 外部切换 (返回键、深链) 时扫动的起点 */
+  private lastSelectedIndex: number = 0;
   private sweepStartTime: number = 0;
   private sweepTimerId: number = -1;
   private readonly sweepDurationMs: number = 300;
@@ -118,7 +116,24 @@ export struct PillNavigationBar {
   }
 
   aboutToAppear(): void {
-    this.dockTheme = readPref<string>(getContext(this), KEY_UI_STYLE, readPref<string>(getContext(this), KEY_DOCK_THEME, DOCK_THEME_CLASSIC));
+    this.lastSelectedIndex = this.selectedIndex;
+    this.dockTheme = readPref<string>(this.getUIContext().getHostContext()!, KEY_UI_STYLE, readPref<string>(this.getUIContext().getHostContext()!, KEY_DOCK_THEME, DOCK_THEME_CLASSIC));
+  }
+
+  /** 选中项变化统一在这里起扫动: 点击、返回键、深链、启动视图设置都走同一条路 */
+  private onSelectedIndexChanged(): void {
+    const last: number = this.lastSelectedIndex;
+    this.lastSelectedIndex = this.selectedIndex;
+    if (last === this.selectedIndex || (!this.dock && this.barWidth <= 0)) {
+      return;
+    }
+    const from: number = this.sweepProgress < 0 ? this.restCenter(last) : this.sweepProgress;
+    this.startSweep(from, this.restCenter(this.selectedIndex));
+  }
+
+  /** 静止时指示器中心 */
+  private restCenter(index: number): number {
+    return this.dock ? this.seatX(index) + NavDockSpec.itemSeat / 2 : this.slotCenter(index);
   }
 
   private selection(): SelectionColors {
@@ -138,7 +153,7 @@ export struct PillNavigationBar {
 
   /** 当前连续指示器中心；首次渲染无动画时直接落在选中槽中心 */
   private currentSweepCenter(): number {
-    return this.sweepProgress < 0 ? this.slotCenter(this.selectedIndex) : this.sweepProgress;
+    return this.sweepProgress < 0 ? this.restCenter(this.selectedIndex) : this.sweepProgress;
   }
 
   /** 座位左缘 x — Dock 定宽几何: innerPad + (seat+gap)*i (DockNavigationBar.kt:395-401) */
@@ -162,7 +177,6 @@ export struct PillNavigationBar {
     this.clearSweepTimer();
     const displacement: number = toProgress - fromProgress;
     const initialVelocity: number = displacement * this.sweepStiffness / this.sweepDamping;
-    this.sweepStartProgress = fromProgress;
     this.sweepStartTime = Date.now();
     this.sweepProgress = fromProgress;
     this.sweepTimerId = setInterval((): void => {
@@ -172,21 +186,11 @@ export struct PillNavigationBar {
       this.sweepProgress = fromProgress + displacement * capped +
         initialVelocity * (1 - capped) * capped * this.sweepDurationMs / 1000;
       if (u >= 1) {
-        this.sweepProgress = toProgress;
+        // 回到静止态, 之后宽度变化时指示器按新槽位重算
+        this.sweepProgress = -1;
         this.clearSweepTimer();
       }
     }, 16);
-  }
-
-  /** 图标 20dp 区间与连续 thumbCenter 的覆盖率 (Android kt:263-269) */
-  private iconCoverageFor(index: number): number {
-    const iconCenter: number = FixedNavSpec.pillWidth * index + FixedNavSpec.iconHalf;
-    return intervalCoverage(
-      this.sweepProgress - FixedNavSpec.iconHalf,
-      this.sweepProgress + FixedNavSpec.iconHalf,
-      iconCenter - FixedNavSpec.iconHalf,
-      iconCenter + FixedNavSpec.iconHalf
-    );
   }
 
   /**
@@ -213,23 +217,12 @@ export struct PillNavigationBar {
     );
   }
 
-  /** label 中心与连续 thumbCenter 的覆盖率 (Android 字形矩形映射, kt:270-276) */
-  private labelCoverageFor(index: number, count: number): number {
-    const labelCenter: number = FixedNavSpec.pillWidth * index + FixedNavSpec.pillWidth / 2;
-    return intervalCoverage(
-      this.sweepProgress - FixedNavSpec.pillWidth / 2,
-      this.sweepProgress + FixedNavSpec.pillWidth / 2,
-      labelCenter - FixedNavSpec.pillWidth / 4,
-      labelCenter + FixedNavSpec.pillWidth / 4
-    );
-  }
-
   /** Dock 24dp 图标区间与连续座位中心的覆盖率 (Android kt:457-461) */
   private dockIconCoverageFor(index: number): number {
     const iconCenter: number = this.seatX(index) + NavDockSpec.itemSeat / 2;
     return intervalCoverage(
-      this.sweepProgress - NavDockSpec.itemSeat / 2,
-      this.sweepProgress + NavDockSpec.itemSeat / 2,
+      this.currentSweepCenter() - NavDockSpec.itemSeat / 2,
+      this.currentSweepCenter() + NavDockSpec.itemSeat / 2,
       iconCenter - 12,
       iconCenter + 12
     );
@@ -292,6 +285,8 @@ export struct PillNavigationBar {
             Text(item.label)
               .fontSize(MaterialNavSpec.labelFontSize)
               .height(MaterialNavSpec.labelBoxHeight)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
               .fontWeight(this.selectedIndex === index ? 600 : FontWeight.Medium)
               // Android NavigationBarItem label 走 selectionColors 同一套扫色
               // (NavigationBarItemDefaults.colors: unselected=onSurfaceVariant, selected=onSecondaryContainer),
@@ -323,14 +318,10 @@ export struct PillNavigationBar {
           })
           .onClick(() => {
             if (this.onSelect) {
-              const fromProgress: number = this.sweepProgress < 0 ?
-                this.slotCenter(this.selectedIndex) :
-                this.sweepProgress;
-              this.startSweep(fromProgress, this.slotCenter(index));
               this.onSelect(index);
             }
           });
-        }, (item: NavItem, index: number) => `nav-${index}`);
+        }, (item: NavItem, index: number) => `nav-${index}-${item.route}-${item.badge}`);
       }
       .width('100%')
       .height(MaterialNavSpec.barHeight)
@@ -343,107 +334,17 @@ export struct PillNavigationBar {
       const width: number = newArea.width as number;
       if (width > 0 && width !== this.barWidth) {
         this.barWidth = width;
+        this.clearSweepTimer();
+        this.sweepProgress = -1;
       }
     })
     .backgroundColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? Color.Transparent : colors(this.isDark).surfaceContainer)
     .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
     }
     .width('100%')
-    .padding({ bottom: this.bottomInset })
     .backgroundColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? Color.Transparent : colors(this.isDark).surfaceContainer)
-  }
-
-  /**
-   * 兼容保留: 自研固定栏本体现在由 Material3 分流覆盖, 旧调用仍走 FixedBody。
-   */
-  @Builder
-  LegacyFixedBody() {
-    Column() {
-      Stack({ alignContent: Alignment.TopStart }) {
-        Column()
-          .width(FixedNavSpec.pillWidth)
-          .height(FixedNavSpec.pillHeight)
-          .borderRadius(16)
-          .backgroundColor(this.selection().selectedContainer)
-          .offset({
-            x: this.sweepProgress < 0 ?
-              FixedNavSpec.pillWidth * this.selectedIndex :
-              this.sweepProgress - FixedNavSpec.pillWidth / 2,
-            y: 24
-          })
-          .animation({ curve: sleepyThumbSpring() })
-        Row() {
-          ForEach(this.items, (item: NavItem, index: number) => {
-            Column({ space: 4 }) {
-              Stack({ alignContent: Alignment.Center }) {
-                Image(item.icon)
-                  .width(20)
-                  .height(20)
-                  .fillColor(sleepyColorLerp(
-                    this.selection().unselectedContent,
-                    this.selection().selectedContent,
-                    this.iconCoverageFor(index)
-                  ))
-                if (item.badge) {
-                  Row()
-                    .width(7)
-                    .height(7)
-                    .borderRadius(4)
-                    .backgroundColor(this.selection().accent)
-                    .offset({ x: 11, y: -11 })
-                    .transition(sleepyPopupTransition())
-                }
-              }
-              .width(FixedNavSpec.pillWidth)
-              .height(FixedNavSpec.pillHeight)
-              Text(item.label)
-                .fontSize(11)
-                .fontWeight(this.selectedIndex === index ? 600 : FontWeight.Medium)
-                .fontColor(sleepyColorLerp(
-                  colors(this.isDark).onSurfaceVariant,
-                  colors(this.isDark).onSurface,
-                  this.labelCoverageFor(index, this.items.length)
-                ))
-            }
-            .padding({ top: 4, bottom: 4 })
-            .scale({
-              x: this.pressedIndex === index ? SLEEPY_PRESS_SCALE : 1,
-              y: this.pressedIndex === index ? SLEEPY_PRESS_SCALE : 1
-            })
-            .animation({ curve: sleepyThumbSpring() })
-            .onTouch((e: TouchEvent): void => {
-              if (e.type === TouchType.Down) {
-                this.pressedIndex = index;
-              } else if (e.type === TouchType.Up || e.type === TouchType.Cancel) {
-                if (this.pressedIndex === index) {
-                  this.pressedIndex = -1;
-                }
-              }
-            })
-            .onClick(() => {
-              if (this.onSelect) {
-                const fromProgress: number = this.sweepProgress < 0 ?
-                  FixedNavSpec.pillWidth * this.selectedIndex + FixedNavSpec.pillWidth / 2 :
-                  this.sweepProgress;
-                this.startSweep(fromProgress, FixedNavSpec.pillWidth * index + FixedNavSpec.pillWidth / 2);
-                this.onSelect(index);
-              }
-            });
-          }, (item: NavItem, index: number) => `nav-${index}`);
-        }
-        .width('100%')
-        .height(76)
-        .justifyContent(FlexAlign.SpaceEvenly)
-        .alignItems(VerticalAlign.Center)
-        .padding({ left: 6, right: 6 })
-      }
-      .width('100%')
-      .height(76)
-    }
-    .width('100%')
-    .backgroundColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? Color.Transparent : colors(this.isDark).surfaceContainer)
-    .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
-    .padding({ top: 6, bottom: 8 });
+    // 手势条区域铺底栏同色; 系统已把页面排在手势条之上, 不再加内边距
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
   }
 
   /**
@@ -470,8 +371,7 @@ export struct PillNavigationBar {
         .borderRadius(28)
         .backgroundColor(this.selection().selectedContainer)
         .offset({
-          x: this.sweepProgress < 0 ? this.seatX(this.selectedIndex) :
-            this.sweepProgress - NavDockSpec.itemSeat / 2,
+          x: this.currentSweepCenter() - NavDockSpec.itemSeat / 2,
           y: 7
         })
         .animation({ curve: sleepyThumbSpring() })
@@ -509,6 +409,7 @@ export struct PillNavigationBar {
                 this.dockIconCoverageFor(index)
               ))
               .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .width(NavDockSpec.itemSeat)
           .height(NavDockSpec.capsuleHeight)
@@ -531,14 +432,10 @@ export struct PillNavigationBar {
           })
           .onClick(() => {
             if (this.onSelect) {
-              const fromProgress: number = this.sweepProgress < 0 ?
-                this.seatX(this.selectedIndex) + NavDockSpec.itemSeat / 2 :
-                this.sweepProgress;
-              this.startSweep(fromProgress, this.seatX(index) + NavDockSpec.itemSeat / 2);
               this.onSelect(index);
             }
           });
-        }, (item: NavItem, index: number) => `nav-${index}`);
+        }, (item: NavItem, index: number) => `nav-${index}-${item.route}-${item.badge}`);
       }
       .width('100%')
       .height('100%')

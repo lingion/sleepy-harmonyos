@@ -25,7 +25,7 @@ import { ScheduleGridGestureLayer } from '../components/FloatDragLayer';
 import { floatPageEasing } from '../components/EdgePeek';
 import { SegmentedSwitcher } from '../components/NavigationComponents';
 import { STORAGE_KEY_UNDO_CAN_UNDO, STORAGE_KEY_UNDO_CAN_REDO } from '../model/UndoManager';
-import { router, promptAction, window, LengthMetrics } from '@kit.ArkUI';
+import { router, promptAction, LengthMetrics } from '@kit.ArkUI';
 import { getGridRowScale, setGridRowScale, STORAGE_KEY_GRID_ROW_SCALE } from '../utils/ScheduleDisplayPrefs';
 import { sleepyPopupTransition, sleepyThumbSpring } from '../components/SleepyMotion';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
@@ -148,7 +148,6 @@ export struct SchedulePage {
   @StorageProp(STORAGE_KEY_HOLIDAY_TRANSFERS) @Watch('onTransfersChanged') transfersVersion: number = 0;
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @StorageProp('sleepy_nav_dock') navDock: boolean = false;
-  @State bottomInset: number = 0;
 
   aboutToDisappear(): void {
     if (this.unsubscribeTables) { this.unsubscribeTables(); this.unsubscribeTables = null; }
@@ -164,14 +163,6 @@ export struct SchedulePage {
   }
 
   async aboutToAppear(): Promise<void> {
-    // Previewer 二次 push 页面时 getWindowAvoidArea 可能抛 UI execution context not found,
-    // 真机正常; 失败回落 0 (Android 无手势条时 navigationBars inset=0 同语义)。
-    try {
-      const currentWindow = await window.getLastWindow(getContext(this));
-      this.bottomInset = px2vp(currentWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR).bottomRect.height);
-    } catch (e) {
-      this.bottomInset = 0;
-    }
     this.savedRowScale = getGridRowScale(getContext(this));
     this.toolbarHistoryShown = this.canUndo || this.canRedo;
     this.toolbarHistoryPresent = this.toolbarHistoryShown;
@@ -1582,8 +1573,8 @@ export struct SchedulePage {
   }
 
   private scheduleBottomInset(): number {
-    if (!this.navDock) return this.bottomInset;
-    return NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat + this.bottomInset;
+    if (!this.navDock) return 0;
+    return NavDockSpec.capsuleHeight + NavDockSpec.bottomFloat;
   }
 
   /** 保留缩放 — 对齐 Android onScaleCommit: 落盘会话行高并清除未确认状态 */
