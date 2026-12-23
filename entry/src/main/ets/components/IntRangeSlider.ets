@@ -10,7 +10,7 @@
  *   - 端点: stop indicator 4dp 圆 secondaryContainer, 圆心 = 轨道端 ±6
  *   - 档位: steps=max-min-1; 中间 tick 4dp 圆, 选中区间内 primary 否则
  *     secondaryContainer (与 inactive 轨同色, 视觉不可见 — 与 M3 一致)
- *   - 手势: 按下吸附最近拇指 (compareOffsets, 平局取 downX>startOffset 端);
+ *   - 手势: 按下吸附最近拇指 (compareOffsets, 平局取手指所在一侧能移动的端);
  *     拖动为相对位移 (rawOffset+dx, captureThumb), 非绝对跳变; 纯竖向拖不改值
  *     (sliderFrameDecision |dy|>|dx| 拦); 轻点 (无横向拖) 不吸附 (detectTapGestures
  *     只 onPress, 无 onTap)
@@ -53,6 +53,20 @@ export function materialSliderGhostX(nodeWidth: number, frac: number, steps: num
   return thumbWidth / 2 + offset;
 }
 
+/**
+ * 按下时抓哪个拇指 (1=起点 2=终点) — 抓近的; 两拇指等距 (含重叠) 时,
+ * 手指在起点左侧抓起点, 否则抓终点。反过来取会抓到不能朝手指方向移动的那一个,
+ * 两拇指重叠后就再也拖不开。
+ */
+export function pickRangeThumb(startOffset: number, endOffset: number, x: number): number {
+  const ds: number = Math.abs(startOffset - x);
+  const de: number = Math.abs(endOffset - x);
+  if (ds !== de) {
+    return ds < de ? 1 : 2;
+  }
+  return x < startOffset ? 1 : 2;
+}
+
 /** sliderFrameDecision (IntRangeSlider.kt:158-160): 纵向占优帧拦, 其余放行 */
 export function sliderFrameVeto(deltaX: number, deltaY: number): boolean {
   return Math.abs(deltaY) > Math.abs(deltaX);
@@ -70,7 +84,8 @@ export struct IntRangeSlider {
   /** Android initialStart/initialEnd; zero means a new card with no baseline. */
   @Prop @Watch('syncValues') initialStart: number = 0;
   @Prop @Watch('syncValues') initialEnd: number = 0;
-  @Prop isDark: boolean = false;
+  /** 画布内容不参与状态重绘, 深浅色切换后要主动重画 */
+  @Prop @Watch('redrawAll') isDark: boolean = false;
   @State internalStart: number = 1;
   @State internalEnd: number = 1;
   @State trackWidth: number = 0;
@@ -99,6 +114,11 @@ export struct IntRangeSlider {
     this.internalEnd = shownEnd;
     this.syncGhostVisibility();
     this.draw();
+  }
+
+  private redrawAll(): void {
+    this.draw();
+    this.drawGhost();
   }
 
   private steps(): number {
@@ -179,12 +199,10 @@ export struct IntRangeSlider {
       return;
     }
     if (event.type === TouchType.Down) {
-      // compareOffsets: 距哪个 rawOffset 近抓哪个; 平局取 downX > startOffset 端
+      // compareOffsets: 距哪个 rawOffset 近抓哪个; 平局见 pickRangeThumb
       const startOffset: number = this.valueToOffset(this.internalStart);
       const endOffset: number = this.valueToOffset(this.internalEnd);
-      const ds: number = Math.abs(startOffset - touch.x);
-      const de: number = Math.abs(endOffset - touch.x);
-      this.activeThumb = ds < de ? 1 : (ds > de ? 2 : (touch.x > startOffset ? 1 : 2));
+      this.activeThumb = pickRangeThumb(startOffset, endOffset, touch.x);
       this.dragAnchorX = touch.x;
       this.dragAnchorOffset = this.activeThumb === 1 ? startOffset : endOffset;
       this.lastTouchX = touch.x;

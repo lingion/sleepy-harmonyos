@@ -39,14 +39,14 @@ test('IntRangeSlider 单档退化: hasTwoStops = max >= min + 1 才画轨道', (
     '单档 (max<=min) 必须退化静态读数 (IntRangeSlider.kt:70)');
 });
 
-test('ScheduleDisplayPage 缩放系截断量化 (it*20).toInt()/20f, 非四舍五入', () => {
+test('ScheduleDisplayPage 缩放系按 0.05 取最近档位 (双精度截断会把 1.15 存成 1.10)', () => {
   const page = read('entry/src/main/ets/pages/ScheduleDisplayPage.ets');
   for (const fn of ['moveGridScale', 'commitGridScale', 'moveWeekScale', 'commitWeekScale',
     'moveCornerRatio', 'commitCornerRatio']) {
     const body = page.slice(page.indexOf(`private ${fn}(`));
     const fnBody = body.slice(0, body.indexOf('\n  }'));
-    assert.ok(fnBody.includes('Math.trunc(v * 20) / 20'),
-      `${fn} 必须截断量化到 1/20 (ScheduleDisplayScreen.kt:73/85/97 非玻璃路径)`);
+    assert.ok(fnBody.includes('Math.round(v * 20) / 20'),
+      `${fn} 必须取最近的 1/20 档位`);
   }
   // dp 档保持 roundToInt
   assert.match(page, /private moveConflictStackInset\(v: number\): void \{\s*this\.conflictStackInset = Math\.round\(v\);/,
@@ -101,7 +101,9 @@ test('IRS-M3 手势 = compareOffsets 最近拇指 + captureThumb 相对拖动 + 
   const comp = read('entry/src/main/ets/components/IntRangeSlider.ets');
   assert.match(comp, /export function sliderFrameVeto/);
   assert.match(comp, /Math\.abs\(deltaY\) > Math\.abs\(deltaX\)/);
-  assert.match(comp, /ds < de \? 1 : \(ds > de \? 2 : \(touch\.x > startOffset \? 1 : 2\)\)/);
+  // 平局时抓能朝手指方向移动的那一个, 否则两拇指重叠后拖不开
+  assert.match(comp, /this\.activeThumb = pickRangeThumb\(startOffset, endOffset, touch\.x\)/);
+  assert.match(comp, /return x < startOffset \? 1 : 2;/);
   assert.match(comp, /dragAnchorOffset \+ \(x - this\.dragAnchorX\)/);
   assert.match(comp, /sliderFrameVeto\(dx, dy\)/);
   assert.match(comp, /this\.activeThumb = 0/);
