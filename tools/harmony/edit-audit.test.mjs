@@ -437,3 +437,27 @@ test('复制命名框: 点卡片空白不关闭', () => {
   assert.equal(src('components/CopyNameDialog.ets').match(/\.onClick\(\(\): void => \{\}\)/g)?.length, 2);
   assert.match(src('components/PeriodTableShareSheet.ets'), /\.onClick\(\(\): void => \{\}\)\s*\n\s*\.hitTestBehavior/);
 });
+
+// ── 教务导入页 ──
+test('导入报告复制: 写入成功才提示已复制, 异步失败与同步异常都提示复制失败', async () => {
+  const code = body(src('pages/imports/JwImportPage.ets'), 'private copyReportText(');
+  const js = ts.transpileModule(`function copyReportText() ${code}`, { compilerOptions: { target: ts.ScriptTarget.ES2021 } }).outputText;
+  const run = async (setData, school = {}) => {
+    const toasts = [];
+    const sandbox = {
+      console: { error() {} },
+      $r: (k) => ({ id: k }),
+      getContext: () => ({ resourceManager: { getStringSync: (r) => r.id } }),
+      promptAction: { showToast: (o) => toasts.push(o.message.id ?? o.message) },
+      pasteboard: { createPlainTextData: (t) => t, getSystemPasteboard: () => ({ setData }) },
+    };
+    vm.runInNewContext(`${js}; globalThis.fn = copyReportText;`, sandbox);
+    sandbox.fn.call({ reportDialogSchool: school, reportText: () => '报告' });
+    await new Promise((r) => setImmediate(r));
+    return toasts;
+  };
+  assert.deepEqual(await run(() => Promise.resolve()), ['app.string.copied']);
+  assert.deepEqual(await run(() => Promise.reject(new Error('x'))), ['app.string.pg_copy_failed']);
+  assert.deepEqual(await run(() => { throw new Error('x'); }), ['app.string.pg_copy_failed']);
+  assert.deepEqual(await run(() => Promise.resolve(), null), []);
+});

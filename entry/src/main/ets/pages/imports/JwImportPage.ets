@@ -613,11 +613,15 @@ struct JwImportPage {
     if (school === null) { return; }
     try {
       const data: pasteboard.PasteData = pasteboard.createPlainTextData(this.reportText(school));
-      pasteboard.getSystemPasteboard().setData(data).catch((e: Error): void => {
+      pasteboard.getSystemPasteboard().setData(data).then((): void => {
+        promptAction.showToast({ message: $r('app.string.copied') });
+      }).catch((e: Error): void => {
         console.error(`[JwImport] copy report failed: ${e.message}`);
+        promptAction.showToast({ message: $r('app.string.pg_copy_failed') });
       });
     } catch (e) {
       console.error(`[JwImport] copy report failed: ${e}`);
+      promptAction.showToast({ message: $r('app.string.pg_copy_failed') });
     }
   }
 
