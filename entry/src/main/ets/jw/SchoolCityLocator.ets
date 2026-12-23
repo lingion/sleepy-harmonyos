@@ -98,12 +98,13 @@ export class SchoolCityLocator {
     if (typeof accuracyValue === 'number' && Number.isFinite(accuracyValue as number)) {
       accuracy = accuracyValue as number;
     }
-    // Android: elapsedRealtimeNanos 差值。HarmonyOS 不暴露位置龄期, 按新鲜样本处理。
+    // 系统缓存的位置可能是几天前在另一个城市留下的, 必须按时间戳算出龄期交给质量检查
+    const ageMillis: number = Math.max(0, Date.now() - location.timeStamp);
     const fix: SchoolLocationFix = {
       latitude: location.latitude,
       longitude: location.longitude,
       accuracyMeters: accuracy,
-      ageNanos: 0,
+      ageNanos: ageMillis * 1000000,
     };
     return fix;
   }

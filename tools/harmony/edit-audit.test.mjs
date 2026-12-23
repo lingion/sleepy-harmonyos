@@ -791,3 +791,62 @@ test('编辑弹窗: 点卡片空白不关闭', () => {
     assert.equal(s.match(CARD_CLICK)?.length, s.match(CARD_ALL)?.length, p);
   }
 });
+
+// ── 选学校页 ──
+const SSP = 'pages/imports/SchoolSelectScreen.ets';
+
+test('SC1 选校页拿到的是同一个 ViewModel, 且带上下文与城市数据', () => {
+  const s = src(SSP);
+  assert.doesNotMatch(s, /@Prop viewModel/);
+  const page = src(JWP);
+  assert.match(page, /this\.jwViewModel = new JwImportViewModel\(getContext\(this\)\);[\s\S]*?this\.initDatabaseAndSchools\(\);/);
+  assert.match(page, /getRawFileContent\('school_cities\.json'\)/);
+  assert.match(page, /loadSchoolsFromJson\(jsonText, cityText\)/);
+  assert.match(body(s, '  aboutToDisappear('), /offSchoolsChanged[\s\S]*offSchoolLocationChanged/);
+});
+
+test('SC2 搜索后列表行按新结果重建, 行号与列表项一一对应', () => {
+  const s = src(SSP);
+  assert.doesNotMatch(s, /ForEach\(this\.sections\(\)/, '按字母作键的外层 ForEach 会留住旧结果');
+  assert.match(s, /LazyForEach\(this\.rowsSource, \(row: SchoolListRow\)/);
+  const from = s.indexOf('class SchoolListRow');
+  const js = ts.transpileModule(s.slice(from, s.indexOf('// ─── 主组件', from)), {
+    compilerOptions: { target: ts.ScriptTarget.ES2021 },
+  }).outputText;
+  const { flatten, source } = vm.runInNewContext(
+    `const schoolStableKey = (x) => x.name; ${js}; ({ flatten: flattenSections, source: new SchoolRowsDataSource() })`);
+  let reloads = 0;
+  source.registerDataChangeListener({ onDataReloaded: () => { reloads++; } });
+  source.setRows(flatten([{ letter: 'A', schools: [{ name: 'a1' }, { name: 'a2' }] }, { letter: 'B', schools: [{ name: 'b1' }] }]));
+  assert.equal(source.totalCount(), 5);
+  assert.equal(source.getData(3).key, 'header_B');
+  source.setRows(flatten([{ letter: 'A', schools: [{ name: 'a2' }] }]));
+  assert.equal(source.totalCount(), 2);
+  assert.equal(source.getData(1).school.name, 'a2');
+  assert.equal(reloads, 2);
+  assert.match(body(s, '  private onQueryChange(value: string)'), /this\.query = value;[\s\S]*this\.syncRows\(\);/);
+});
+
+test('SC3 网址行与空态直接读状态, 不靠按值传参', () => {
+  const s = src(SSP);
+  for (const name of ['UrlDirectRowBuilder', 'EmptyStateBuilder', 'AlphabetIndexBarBuilder']) {
+    assert.match(s, new RegExp(`\\n  ${name}\\(\\) \\{`), name);
+  }
+});
+
+test('SC4 定位开关与权限走系统面板接口, 失败有提示, 缓存位置按时间戳算龄期', () => {
+  const s = src(SSP);
+  assert.match(s, /requestGlobalSwitch\(/);
+  assert.match(s, /requestPermissionOnSetting\(/);
+  assert.doesNotMatch(s, /action\.locationSetting|action\.appdetails/);
+  assert.match(s, /pg_open_settings_failed/);
+  const toFix = runnable(body(src('jw/SchoolCityLocator.ets'), '  private static toFix(location'), 'location', {});
+  const fix = toFix.call(null, { latitude: 1, longitude: 2, accuracy: 10, timeStamp: Date.now() - 86400000 });
+  assert.ok(fix.ageNanos > 30e9, '一天前的位置不能当作新鲜样本');
+});
+
+test('SC5 学校名、网址与入口说明靠左, 长校名不把行撑出屏幕', () => {
+  const s = src(SSP);
+  const texts = s.match(/\.alignItems\(HorizontalAlign\.Start\)\n      \.layoutWeight\(1\)\n      \.margin\(\{ left: 12 \}\)/g) ?? [];
+  assert.equal(texts.length, 3);
+});

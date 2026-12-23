@@ -148,7 +148,8 @@ struct JwImportPage {
   /** Android LocalSettingsRowsAlreadyInset 根默认 false (SettingsLayout.kt:59),
    * SettingsGroupedContent @Provide true — SettingsListRow(Glasmio)/SettingsPreferenceEntry 消费 */
   @Provide({allowOverride: 'settingsRowsAlreadyInset'}) rowsAlreadyInset: boolean = false;
-  @State jwViewModel: JwImportViewModel = new JwImportViewModel();
+  /** 带上下文的实例在 aboutToAppear 里创建, 没有上下文时定位永远返回不可用 */
+  private jwViewModel: JwImportViewModel = new JwImportViewModel();
   @State selectedSchool: JwSchoolInfo | null = null;
   @State stage: Stage = Stage.SelectSchool;
   @State errorMsg: string = "";
@@ -266,6 +267,7 @@ struct JwImportPage {
     this.targetTableId = params !== undefined && params !== null && typeof params['targetTableId'] === 'number'
       ? params['targetTableId'] as number : 0;
     this.updateTable = params !== undefined && params !== null && params['updateTable'] === true;
+    this.jwViewModel = new JwImportViewModel(getContext(this));
     this.initDatabaseAndSchools();
     // 恢复草稿入口 — 对齐 Android JwImportActivity LaunchedEffect(incomingDraftId)
     const incomingDraftId: string = params !== undefined && params !== null
@@ -385,7 +387,19 @@ struct JwImportPage {
       } catch (resourceError) {
         console.warn(`[JwImport] rawfile unavailable; using embedded catalog: ${resourceError}`);
       }
-      this.jwViewModel.loadSchoolsFromJson(jsonText);
+      let cityText: string = '';
+      try {
+        const cityData: Uint8Array =
+          await getContext(this).resourceManager.getRawFileContent('school_cities.json');
+        cityText = new util.TextDecoder('utf-8').decode(cityData);
+      } catch (cityError) {
+        // 城市数据只影响同城推荐, 读不到也要能选学校
+        console.warn(`[JwImport] school_cities.json unavailable: ${cityError}`);
+      }
+      this.jwViewModel.loadSchoolsFromJson(jsonText, cityText);
+      if (this.jwViewModel.schools.length === 0) {
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.pg_schools_init_failed'));
+      }
       console.info(`[JwImport] schools loaded: ${this.jwViewModel.schools.length}`);
       if (this.updateTable) {
         await this.prepareUpdateTarget();

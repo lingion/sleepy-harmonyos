@@ -3869,6 +3869,10 @@
       "value": "学校情報が失われました"
     },
     {
+      "name": "pg_open_settings_failed",
+      "value": "システム設定を開けませんでした"
+    },
+    {
       "name": "pg_schools_init_failed",
       "value": "初期化に失敗しました。schools.json リソースファイルを確認してください"
     },

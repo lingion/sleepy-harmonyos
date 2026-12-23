@@ -3869,6 +3869,10 @@
       "value": "学校信息丢失"
     },
     {
+      "name": "pg_open_settings_failed",
+      "value": "无法打开系统设置"
+    },
+    {
       "name": "pg_schools_init_failed",
       "value": "初始化失败，请检查 schools.json 资源文件"
     },

@@ -156,6 +156,8 @@ export class JwImportViewModel {
   /** Android locationJob?.cancel(): 迟到的定位结果按代数丢弃。 */
   private locationRunId: number = 0;
   private readonly context?: common.Context;
+  /** 选校页的搜索词: 进登录页再返回时页面会重建, 由这里保存 */
+  schoolQuery: string = '';
 
   constructor(context?: common.Context) {
     this.context = context;
@@ -263,6 +265,15 @@ export class JwImportViewModel {
     // 立即回调当前快照，避免 listener 注册后错过 schools.json 的加载通知，
     // 导入页最终停留在“空白学校列表”。
     listener([...this._schools]);
+  }
+
+  offSchoolsChanged(listener: SchoolsListener): void {
+    this.schoolsListeners = this.schoolsListeners.filter((l: SchoolsListener): boolean => l !== listener);
+  }
+
+  offSchoolLocationChanged(listener: SchoolLocationListener): void {
+    this.schoolLocationListeners =
+      this.schoolLocationListeners.filter((l: SchoolLocationListener): boolean => l !== listener);
   }
 
   onImportStateChanged(listener: ImportStateListener): void {
