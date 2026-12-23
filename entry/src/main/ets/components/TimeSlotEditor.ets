@@ -103,7 +103,7 @@ export interface PeriodTableOption {
 @Component
 export struct TimeSlotEditor {
   @Link rows: TimeSlotRow[];
-  @Prop smartConfig: SmartPeriodConfig = new SmartPeriodConfig();
+  @Prop @Watch('syncConfig') smartConfig: SmartPeriodConfig = new SmartPeriodConfig();
   @Prop isDark: boolean = false;
   onRowsChange?: (rows: TimeSlotRow[]) => void;
   onSmartConfigChange?: (config: SmartPeriodConfig) => void;
@@ -111,12 +111,12 @@ export struct TimeSlotEditor {
   /** Local mutable copy of smartConfig — kept in sync for Auto mode persistence */
   @State private localConfig: SmartPeriodConfig = new SmartPeriodConfig();
   /** 绑定选择 — 对齐 Android TimeSlotEditor 第三 Tab「作息表」(可选, 缺省不渲染) */
-  periodTableOptions: PeriodTableOption[] = [];
-  selectedPeriodTableId: number | null = null;
+  @Prop periodTableOptions: PeriodTableOption[] = [];
+  @Prop @Watch('syncSelected') selectedPeriodTableId: number | null = null;
   onSelectPeriodTable?: (id: number | null) => void;
   /** Android excludePeriodTableId — 作息表编辑页排除自己(禁自引用) */
   excludePeriodTableId: number | null = null;
-  /** 选中态本地镜像 — plain 传值仅挂载时生效, 点选后本地流转并回调父层 */
+  /** 选中态本地镜像 — 点选后先本地更新再回调父层; 父层改值时由 syncSelected 同步回来 */
   @State private selectedLocal: number | null = null;
 
   aboutToAppear(): void {
@@ -135,6 +135,26 @@ export struct TimeSlotEditor {
     } catch (e) {
       console.error(`[TimeSlotEditor] aboutToAppear failed: ${e}`);
     }
+  }
+
+  /** 父层异步载入或切换作息表后同步自动模式配置 */
+  private syncConfig(): void {
+    this.localConfig = this.smartConfig;
+  }
+
+  /** 父层改变绑定目标 (异步载入、取消换绑) 后同步选中态 */
+  private syncSelected(): void {
+    this.selectedLocal = this.selectedPeriodTableId;
+  }
+
+  /** 按节次号取最新行: 列表键只有节次号, 直接用闭包里的旧行会停在改动前的时间 */
+  private rowOf(node: number): TimeSlotRow {
+    for (const row of this.rows) {
+      if (row.node === node) {
+        return row;
+      }
+    }
+    return new TimeSlotRow(node, '', '');
   }
 
   /** 当前主题色 */
@@ -181,14 +201,14 @@ export struct TimeSlotEditor {
   }
 
   /** 行内起止时间编辑 — 生成新的行数组回传 */
-  private updateRowStart(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
+  private updateRowStart(node: number, value: string): void {
     // Android TimeTableUtils.kt:640-667: 边缘行保身份 + 空白卡完成入序
     const updated = TimeTableUtils.updateManualRowTime(this.rows, node, value, null);
     this.rows = updated;
     if (this.onRowsChange) this.onRowsChange(updated);
   }
 
-  private updateRowEnd(index: number, node: number, currentStart: string, currentEnd: string, value: string): void {
+  private updateRowEnd(node: number, value: string): void {
     const updated = TimeTableUtils.updateManualRowTime(this.rows, node, null, value);
     this.rows = updated;
     if (this.onRowsChange) this.onRowsChange(updated);
@@ -217,9 +237,8 @@ export struct TimeSlotEditor {
           const target: Mode = idx === 0 ? Mode.Manual : (idx === 1 ? Mode.Auto : Mode.Bind);
           this.onModeChange(target);
         }
-      });
-
-      Blank().height(8);
+      })
+        .margin({ bottom: 8 });
 
       // ── Mode content ──
       if (this.mode === Mode.Manual) {
@@ -268,45 +287,40 @@ export struct TimeSlotEditor {
   BindTabBuilder() {
     Scroll() {
       Column({ space: 6 }) {
-        this.BindChoiceRow(
-          getContext(this).resourceManager.getStringSync($r('app.string.period_table_unbound')),
-          '',
-          this.selectedLocal === null,
-          (): void => { this.selectBind(null); });
+        this.BindChoiceRow(null,
+          getContext(this).resourceManager.getStringSync($r('app.string.period_table_unbound')), '');
         ForEach(this.bindOptions(), (opt: PeriodTableOption) => {
-          this.BindChoiceRow(
-            opt.name,
-            getContext(this).resourceManager.getStringByNameSync('period_table_nodes_count', opt.nodesPerDay),
-            this.selectedLocal === opt.id,
-            (): void => { this.selectBind(opt.id); });
-        }, (opt: PeriodTableOption) => `bind-${opt.id}`);
+          this.BindChoiceRow(opt.id, opt.name,
+            getContext(this).resourceManager.getStringByNameSync('period_table_nodes_count', opt.nodesPerDay));
+        }, (opt: PeriodTableOption) => `bind-${opt.id}-${opt.name}-${opt.nodesPerDay}`);
       }.width('100%')
     }
     .align(Alignment.TopStart)
     .width('100%').constraintSize({ maxHeight: 240 }).scrollBar(BarState.Off);
   }
 
-  /** 绑定选择行 — 选中 primaryContainer+对勾, 未选 surface (对齐 Android BindChoiceRow) */
+  /** 绑定选择行 — 选中 primaryContainer+对勾, 未选 surface (对齐 Android BindChoiceRow)。
+   *  选中态在内部读取状态: 按值传进来的布尔只在首次渲染时求值, 点选后不会刷新。 */
   @Builder
-  BindChoiceRow(label: string, subtitle: string, selected: boolean, onTap: () => void) {
+  BindChoiceRow(id: number | null, label: string, subtitle: string) {
     Row() {
       Column() {
-        Text(label).fontSize(14).fontColor(selected ? this.palette().onPrimaryContainer : this.palette().onSurface);
+        Text(label).fontSize(14).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).fontColor(this.selectedLocal === id ? this.palette().onPrimaryContainer : this.palette().onSurface);
         if (subtitle.length > 0) {
           Text(subtitle).fontSize(12).fontColor(this.palette().onSurfaceVariant);
         }
       }.alignItems(HorizontalAlign.Start).layoutWeight(1);
-      if (selected) {
-        Blank().width(8);
-        Image($r('app.media.ic_check')).width(18).height(18).fillColor(this.palette().onPrimaryContainer);
+      if (this.selectedLocal === id) {
+        Image($r('app.media.ic_check')).width(18).height(18).fillColor(this.palette().onPrimaryContainer)
+          .margin({ left: 8 });
       }
     }
     .width('100%')
     .padding({ left: 12, right: 12, top: 10, bottom: 10 })
     .borderRadius(12)
-    .backgroundColor(selected ? this.palette().primaryContainer : this.palette().surface)
+    .backgroundColor(this.selectedLocal === id ? this.palette().primaryContainer : this.palette().surface)
     .alignItems(VerticalAlign.Center)
-    .onClick((): void => { onTap(); });
+    .onClick((): void => { this.selectBind(id); });
   }
 
   @Builder
@@ -341,8 +355,8 @@ export struct TimeSlotEditor {
 
       // Rows
       Column({ space: 10 }) {
-        ForEach(this.rows, (row: TimeSlotRow, index: number) => {
-          this.ManualRowBuilder(row, index);
+        ForEach(this.rows, (row: TimeSlotRow) => {
+          this.ManualRowBuilder(row.node);
         }, (row: TimeSlotRow) => row.node.toString());
       }
       .width('100%')
@@ -356,11 +370,11 @@ export struct TimeSlotEditor {
    *  +padding(h10,v8)+spacedBy8; 节次标签 width44 bodyMedium; TimePickerField compact weight1;
    *  删除 IconButton size48 内 icon20(不可删 Spacer width48); 空白注脚/冲突文案 padding(start12,end12,bottom4) bodySmall */
   @Builder
-  ManualRowBuilder(row: TimeSlotRow, index: number) {
+  ManualRowBuilder(node: number) {
     Column() {
       Row({ space: 8 }) {
         // 节次标签 — bodyMedium, width44
-        Text(getContext(this).resourceManager.getStringSync($r('app.string.course_node_format').id, String(row.node)))
+        Text(getContext(this).resourceManager.getStringSync($r('app.string.course_node_format').id, String(node)))
           .fontSize(14)
           .fontColor(this.palette().onSurface)
           .width(44);
@@ -368,12 +382,12 @@ export struct TimeSlotEditor {
         // 开始时间 — TimePickerField(compact) weight1, 禁手输
         Column() {
           TimePickerField({
-            value: row.start,
+            value: this.rowOf(node).start,
             label: getContext(this).resourceManager.getStringSync($r('app.string.start_label')),
             isDark: this.isDark,
             compact: true,
             onValueChange: (v: string) => {
-              this.updateRowStart(index, row.node, row.start, row.end, v);
+              this.updateRowStart(node, v);
             }
           });
         }.layoutWeight(1);
@@ -381,12 +395,12 @@ export struct TimeSlotEditor {
         // 结束时间
         Column() {
           TimePickerField({
-            value: row.end,
+            value: this.rowOf(node).end,
             label: getContext(this).resourceManager.getStringSync($r('app.string.end_label')),
             isDark: this.isDark,
             compact: true,
             onValueChange: (v: string) => {
-              this.updateRowEnd(index, row.node, row.start, row.end, v);
+              this.updateRowEnd(node, v);
             }
           });
         }.layoutWeight(1);
@@ -401,19 +415,19 @@ export struct TimeSlotEditor {
           }
           .width(48).height(48)
           .justifyContent(FlexAlign.Center)
-          .onClick(() => { this.removeRow(row.node); });
+          .onClick(() => { this.removeRow(node); });
         } else {
-          Blank().width(48);
+          Row().width(48);
         }
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
       .padding({ left: 10, right: 10, top: 8, bottom: 8 })
       .borderRadius(12)
-      .backgroundColor(this.rowContainerColor(row));
+      .backgroundColor(this.rowContainerColor(this.rowOf(node)));
 
       // 空白行注脚 — padding(start12,end12,bottom4) bodySmall onSurfaceVariant
-      if (this.isBlankRow(row)) {
+      if (this.isBlankRow(this.rowOf(node))) {
         Text($r('app.string.timeslot_row_blank_hint'))
           .fontSize(12)
           .fontColor(this.palette().onSurfaceVariant)
@@ -421,8 +435,8 @@ export struct TimeSlotEditor {
           .padding({ left: 12, right: 12, bottom: 4 });
       }
       // 冲突文案 — bodySmall error, 同注脚几何
-      if (this.rowConflictMessage(row).length > 0) {
-        Text(this.rowConflictMessage(row))
+      if (this.rowConflictMessage(this.rowOf(node)).length > 0) {
+        Text(this.rowConflictMessage(this.rowOf(node)))
           .fontSize(12)
           .fontColor(this.palette().error)
           .width('100%')

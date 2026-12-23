@@ -125,7 +125,11 @@ export struct SmartPeriodEditor {
 
   /** 网格列模板 */
   private gridTemplate(): string {
-    return `repeat(${this.cardsPerRow()}, 1fr)`;
+    const tracks: string[] = [];
+    for (let i = 0; i < this.cardsPerRow(); i++) {
+      tracks.push('1fr');
+    }
+    return tracks.join(' ');
   }
 
   /** 0..slotCount-1 索引数组 — Grid ForEach 用 */
@@ -329,10 +333,10 @@ export struct SmartPeriodEditor {
 
       // ── 添加课时 chips (kt:161-179) ──
       Row({ space: 8 }) {
-        this.AddBreakChipBuilder(getContext(this).resourceManager.getStringSync($r('app.string.short_duration')), this.palette().tertiary, () => {
+        this.AddBreakChipBuilder(getContext(this).resourceManager.getStringSync($r('app.string.short_duration')), false, () => {
           this.addDuration(false);
         });
-        this.AddBreakChipBuilder(getContext(this).resourceManager.getStringSync($r('app.string.long_duration')), this.palette().primary, () => {
+        this.AddBreakChipBuilder(getContext(this).resourceManager.getStringSync($r('app.string.long_duration')), true, () => {
           this.addDuration(true);
         });
       }
@@ -349,15 +353,15 @@ export struct SmartPeriodEditor {
 
         ForEach(this.config.durations, (d: DurationOption, groupIdx: number) => {
           this.AssignmentGroupSectionBuilder(false, groupIdx);
-        }, (d: DurationOption, idx: number) => `dur-${idx}-${d.minutes}-${d.isLong}`);
+        }, (d: DurationOption, idx: number) => `dur-${idx}-${d.isLong}-${d.label ?? 'none'}`);
       }
 
       // ── 添加 break 按钮 ──
       Row({ space: 8 }) {
-        this.AddBreakChipBuilder(getContext(this).resourceManager.getStringSync($r('app.string.short_break')), this.palette().tertiary, () => {
+        this.AddBreakChipBuilder(getContext(this).resourceManager.getStringSync($r('app.string.short_break')), false, () => {
           this.addBreak(false);
         });
-        this.AddBreakChipBuilder(getContext(this).resourceManager.getStringSync($r('app.string.long_break')), this.palette().primary, () => {
+        this.AddBreakChipBuilder(getContext(this).resourceManager.getStringSync($r('app.string.long_break')), true, () => {
           this.addBreak(true);
         });
       }
@@ -374,20 +378,21 @@ export struct SmartPeriodEditor {
 
         ForEach(this.config.breaks, (br: BreakOption, groupIdx: number) => {
           this.AssignmentGroupSectionBuilder(true, groupIdx);
-        }, (br: BreakOption, idx: number) => `brk-${idx}-${br.minutes}-${br.isLong}-${br.label ?? 'none'}`);
+        }, (br: BreakOption, idx: number) => `brk-${idx}-${br.isLong}-${br.label ?? 'none'}`);
       }
 
       // ── 预览 ──
-      Blank().height(16);
       Text($r('app.string.preview'))
         .fontSize(SleepyTypography.titleSmall.fontSize)
         .fontWeight(FontWeight.Medium)
         .fontColor(this.palette().onSurface)
-        .padding({ left: 4, bottom: 6 });
+        .padding({ left: 4, bottom: 6 })
+        .margin({ top: 16 });
 
       this.PreviewListBuilder();
     }
     .width('100%')
+    .alignItems(HorizontalAlign.Start)
     .onAreaChange((_oldArea: Area, newArea: Area) => { this.editorWidth = newArea.width as number; });
   }
 
@@ -396,7 +401,7 @@ export struct SmartPeriodEditor {
   AssignmentGroupSectionBuilder(isBreak: boolean, groupIdx: number) {
     Column() {
       this.GroupHeaderBuilder(isBreak, groupIdx);
-      this.AssignmentGridBuilder(isBreak, groupIdx, this.slotCountFor(isBreak));
+      this.AssignmentGridBuilder(isBreak, groupIdx);
     }
     .width('100%')
     .borderRadius(SleepyShapes.medium)
@@ -447,10 +452,10 @@ export struct SmartPeriodEditor {
 
   /** 位置卡片网格: Grid 原生控件, 列数按宽自适应 (kt:441-481) */
   @Builder
-  AssignmentGridBuilder(isBreak: boolean, groupIdx: number, slotCount: number) {
-    if (slotCount > 0) {
+  AssignmentGridBuilder(isBreak: boolean, groupIdx: number) {
+    if (this.slotCountFor(isBreak) > 0) {
       Grid() {
-        ForEach(this.slotIndexes(slotCount), (posIdx: number) => {
+        ForEach(this.slotIndexes(this.slotCountFor(isBreak)), (posIdx: number) => {
           GridItem() {
             // kt:490-521 PositionCard: heightIn(min48) + small8 + padding(h4,v8)
             // + labelMedium12, 选中 Bold, fg = tertiary组 onTertiary / 其余 onPrimary
@@ -526,9 +531,10 @@ export struct SmartPeriodEditor {
       Column({ space: 2 }) {
         ForEach(this.config.derive(), (slot: TimeSlotRow, i: number) => {
           this.PreviewRowBuilder(slot, i);
-        }, (slot: TimeSlotRow) => slot.node.toString());
+        }, (slot: TimeSlotRow) => `${slot.node}-${slot.start}-${slot.end}`);
       }
       .width('100%')
+      .alignItems(HorizontalAlign.Start)
       .borderRadius(SleepyShapes.medium)
       .backgroundColor(this.palette().surfaceContainerLow)
       .padding(12);
@@ -550,6 +556,7 @@ export struct SmartPeriodEditor {
           .fontWeight(this.transitionWeight(i));
       }
     }
+    .alignItems(HorizontalAlign.Start)
   }
 
   /** 行尾课时后缀 " · N 分钟 短/长课时" (kt:543-550) */
@@ -590,8 +597,8 @@ export struct SmartPeriodEditor {
   }
 
   @Builder
-  AddBreakChipBuilder(label: string, color: string, onAdd: () => void) {
-    SmartAddBreakChip({ label: label, color: color, isDark: this.isDark, onAdd: onAdd })
+  AddBreakChipBuilder(label: string, isLong: boolean, onAdd: () => void) {
+    SmartAddBreakChip({ label: label, color: isLong ? this.palette().primary : this.palette().tertiary, isDark: this.isDark, onAdd: onAdd })
       .layoutWeight(1);
   }
 }
@@ -683,25 +690,32 @@ struct SmartPeriodNumberField {
 
   /** kt:579-636 输入验收: 纯数字最长 4 位, 回调返回 true 才接受, 否则恢复旧文本 */
   private accept(newText: string): void {
-    const isDigits: boolean = /^[0-9]{1,4}$/.test(newText);
-    if (!isDigits) {
-      this.restoreLater();
+    // 程序改值也会触发 onChange, 与当前值相同就不再回调
+    if (newText === String(this.value)) {
+      this.text = newText;
       return;
     }
-    const n: number = parseInt(newText, 10);
-    if (Number.isNaN(n)) {
-      this.restoreLater();
-      return;
-    }
-    if (this.onValueChange) {
-      if (this.onValueChange(n)) {
-        this.text = newText;
-        return;
-      }
-      this.restoreLater();
-      return;
-    }
+    // 先记录输入框里的真实文本: 恢复旧值时状态才会发生变化, 输入框才会重绘
     this.text = newText;
+    if (newText.length === 0) {
+      // 清空后继续输入新数字 (kt:589 number == null 接受空串); 失焦时仍为空再恢复
+      return;
+    }
+    if (!/^[0-9]{1,4}$/.test(newText)) {
+      this.restoreLater();
+      return;
+    }
+    if (this.onValueChange && !this.onValueChange(parseInt(newText, 10))) {
+      this.restoreLater();
+    }
+  }
+
+  /** 失焦时空文本恢复为当前值 */
+  private onFieldBlur(): void {
+    this.focused = false;
+    if (this.text.length === 0) {
+      this.text = String(this.value);
+    }
   }
 
   /** 非法/拒绝 → 下一帧恢复外部 value 文本 (kt:588-593) */
@@ -731,6 +745,8 @@ struct SmartPeriodNumberField {
             .padding(0)
             .height(24)
             .layoutWeight(1)
+            .onFocus(() => { this.focused = true; })
+            .onBlur(() => { this.onFieldBlur(); })
             .onChange((v: string) => { this.accept(v); });
           Text(this.unit)
             .fontSize(SleepyTypography.labelSmall.fontSize)
@@ -761,7 +777,7 @@ struct SmartPeriodNumberField {
             .height(24)
             .layoutWeight(1)
             .onFocus(() => { this.focused = true; })
-            .onBlur(() => { this.focused = false; })
+            .onBlur(() => { this.onFieldBlur(); })
             .onChange((v: string) => { this.accept(v); });
           if (this.unit !== '') {
             Text(this.unit)

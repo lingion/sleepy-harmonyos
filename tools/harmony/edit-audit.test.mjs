@@ -271,3 +271,58 @@ test('普通课表写入后重排课程提醒, 连续写入合并为一次', asy
   await new Promise((r) => setTimeout(r, 700));
   assert.equal(env.rescheduled.count, 1);
 });
+
+// ── 界面层: 节次编辑器 ──
+test('作息表选择行按当前选中值刷新, 不接收按值传入的选中态', () => {
+  const s = src('components/TimeSlotEditor.ets');
+  assert.doesNotMatch(s, /BindChoiceRow\([^)]*selected: boolean/);
+  assert.match(body(s, 'BindChoiceRow(id: number | null'), /this\.selectedLocal === id/);
+  assert.match(s, /@Prop periodTableOptions: PeriodTableOption\[\]/);
+  assert.match(s, /@Prop @Watch\('syncSelected'\) selectedPeriodTableId/);
+  assert.match(s, /@Prop @Watch\('syncConfig'\) smartConfig/);
+});
+
+test('手动节次行按节次号从最新行数组取值, 改时间后立即显示', () => {
+  const s = src('components/TimeSlotEditor.ets');
+  const row = body(s, 'ManualRowBuilder(node: number)');
+  assert.match(row, /value: this\.rowOf\(node\)\.start/);
+  assert.match(row, /value: this\.rowOf\(node\)\.end/);
+});
+
+test('自动作息分组输入分钟数时不重建输入框, 位置卡片数随总节数变化', () => {
+  const s = src('components/SmartPeriodEditor.ets');
+  assert.doesNotMatch(s, /`(dur|brk)-\$\{idx\}-[^`]*minutes/);
+  assert.doesNotMatch(s, /AssignmentGridBuilder\([^)]*slotCount: number/);
+  assert.match(body(s, 'AssignmentGridBuilder(isBreak: boolean, groupIdx: number)'), /this\.slotIndexes\(this\.slotCountFor\(isBreak\)\)/);
+  assert.match(s, /\(slot: TimeSlotRow\) => `\$\{slot\.node\}-\$\{slot\.start\}-\$\{slot\.end\}`/);
+  assert.doesNotMatch(s, /`repeat\(/);
+});
+
+test('数字输入框: 清空可继续输入, 被拒绝的文本恢复, 程序改值不回调', () => {
+  const s = src('components/SmartPeriodEditor.ets');
+  const accept = body(s, 'private accept(newText: string)').slice(1, -1);
+  const run = new Function('ctx', 'newText', `return (function(){${ts.transpileModule(accept, {
+    compilerOptions: { target: ts.ScriptTarget.ES2021 } }).outputText}}).call(ctx);`);
+  const calls = [];
+  const ctx = {
+    text: '45', value: 45, restored: 0,
+    onValueChange(n) { calls.push(n); return n < 200; },
+    restoreLater() { this.restored++; },
+  };
+  run(ctx, '45');
+  assert.deepEqual(calls, []);
+  run(ctx, '');
+  assert.equal(ctx.restored, 0);
+  assert.equal(ctx.text, '');
+  run(ctx, '50');
+  assert.deepEqual(calls, [50]);
+  run(ctx, '999');
+  assert.equal(ctx.text, '999', '先同步输入框真实文本, 恢复时状态才会变化');
+  assert.equal(ctx.restored, 1);
+});
+
+test('负责文件里不再用 Blank 加固定尺寸当间距', () => {
+  const files = ['components/TimeSlotEditor.ets', 'components/SmartPeriodEditor.ets', 'components/OccurrenceEditorSheet.ets',
+    'components/MaterialTimePickerDialog.ets', 'components/ImportSheet.ets', 'pages/AddCoursePage.ets', 'pages/PeriodTableEditPage.ets'];
+  for (const f of files) assert.doesNotMatch(src(f), /Blank\(\)\.(height|width)\(/, f);
+});
