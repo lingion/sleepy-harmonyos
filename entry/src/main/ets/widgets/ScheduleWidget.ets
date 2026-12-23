@@ -20,6 +20,8 @@ import { FormLoadingData, WidgetPublisher } from './WidgetPublisher';
 
 const TAG = 'ScheduleWidget';
 const DOMAIN = 0x0001;
+/** 除主偏好、自定义主题、小组件外观外, 卡片还要读的偏好文件 */
+const INSTANCE_PREFS_FILES: string[] = ['widget_instance_prefs'];
 /** 刚添加的卡片立即取数: 最多 3 次, 间隔递增; 都失败时由 WidgetPublisher 安排系统重试 */
 const FIRST_PUBLISH_DELAYS_MS: number[] = [0, 800, 2500];
 
@@ -40,11 +42,20 @@ export default class ScheduleWidget extends FormExtensionAbility {
     return formBindingData.createFormBindingData(new FormLoadingData());
   }
 
+  /**
+   * 扩展进程常驻时偏好停在它启动那一刻的副本, 主 App 之后改的主题、当前课表、
+   * 显示设置都读不到。每次取数前让下一次读取直接来自磁盘。
+   */
+  private readFreshPrefs(): void {
+    GlobalAppPrefs.reloadFromDisk(this.context, INSTANCE_PREFS_FILES);
+  }
+
   private async publishNewForm(formId: string, formName: string, dimension: string): Promise<void> {
     for (const delay of FIRST_PUBLISH_DELAYS_MS) {
       // 首次也让出一轮: onAddForm 返回后系统才登记这张卡片
       await new Promise<void>((resolve: () => void) => setTimeout(resolve, delay));
       try {
+        this.readFreshPrefs();
         await new WidgetPublisher(this.context).publish(formId, formName, dimension);
         return;
       } catch (e) {
@@ -59,6 +70,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
     // 这里再落一次保证 context 就绪, 幂等。
     GlobalAppPrefs.init(this.context);
     try {
+      this.readFreshPrefs();
       await new WidgetPublisher(this.context).publish(formId);
     } catch (e) {
       hilog.error(DOMAIN, TAG, `onUpdateForm failed: ${e}`);
@@ -81,6 +93,7 @@ export default class ScheduleWidget extends FormExtensionAbility {
       // 今日卡日期导航 (Android handleNav): prev/next/reset 就地重推数据, 不拉起 App
       if (parsed.target === TODAY_NAV_PREV || parsed.target === TODAY_NAV_NEXT
         || parsed.target === TODAY_NAV_RESET) {
+        this.readFreshPrefs();
         new WidgetPublisher(this.context).handleTodayNav(formId, parsed.target);
         return;
       }

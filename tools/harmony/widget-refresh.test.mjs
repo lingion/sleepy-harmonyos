@@ -123,27 +123,46 @@ test('生产代码里没有任何地方向卡片推空对象', () => {
 });
 
 // ── 添加卡片 ──
-test('添加卡片后立即取数推送, 首次失败会再试', async () => {
-  const calls = [];
-  let failures = 1;
-  const { default: Ability } = loadWith('widgets/ScheduleWidget.ets', {
+function widgetAbility({ log = [], failures = 0 }) {
+  return loadWith('widgets/ScheduleWidget.ets', {
     '@kit.AbilityKit': {}, '@kit.PerformanceAnalysisKit': { hilog },
     '@kit.FormKit': {
       FormExtensionAbility: class { context = {}; }, formBindingData: { createFormBindingData: (d) => d },
       formInfo: { FormParam: { IDENTITY_KEY: 'id', NAME_KEY: 'name', DIMENSION_KEY: 'dim' } },
     },
-    './WidgetData': { initStr() {} }, '../utils/AppPrefs': { AppPrefs: { init() {} } },
-    './WidgetCards': { parseCardEvent: () => null }, '../utils/WidgetDateNavPrefs': {}, './WidgetBindingPrefs': {},
+    './WidgetData': { initStr() {} }, 
+    '../utils/AppPrefs': { AppPrefs: { init() {}, reloadFromDisk: (_c, files) => log.push(['reload', ...files]) } },
+    './WidgetCards': {
+      parseCardEvent: (m) => ({ target: m }), TODAY_NAV_PREV: 'prev', TODAY_NAV_NEXT: 'next', TODAY_NAV_RESET: 'reset',
+    }, '../utils/WidgetDateNavPrefs': {}, './WidgetBindingPrefs': {},
     './TodayWidgetAppearance': {},
     './WidgetPublisher': {
       FormLoadingData: class { loading = 1; },
-      WidgetPublisher: class { async publish(...a) { calls.push(a); if (failures-- > 0) throw new Error('locked'); } },
+      WidgetPublisher: class {
+        async publish(...a) { log.push(a); if (failures-- > 0) throw new Error('locked'); }
+        handleTodayNav(...a) { log.push(a); }
+      },
     },
-  });
+  }).default;
+}
+const RELOAD = ['reload', 'widget_instance_prefs'];
+
+test('添加卡片后立即取数推送, 首次失败会再试', async () => {
+  const log = [];
+  const Ability = widgetAbility({ log, failures: 1 });
   const first = new Ability().onAddForm({ parameters: { id: '42', name: 'TodayWidgetCard', dim: 2 } });
   assert.equal(first.loading, 1);
   await new Promise((r) => setTimeout(r, 1100));
-  assert.deepEqual(calls, [['42', 'TodayWidgetCard', '2'], ['42', 'TodayWidgetCard', '2']]);
+  const card = ['42', 'TodayWidgetCard', '2'];
+  assert.deepEqual(log, [RELOAD, card, RELOAD, card]);
+});
+
+test('卡片进程常驻时, 定时刷新和今日翻页都先从磁盘重读设置再取数', async () => {
+  const log = [];
+  const ability = new (widgetAbility({ log }))();
+  await ability.onUpdateForm('7');
+  ability.onFormEvent('7', 'next');
+  assert.deepEqual(log, [RELOAD, ['7'], RELOAD, ['7', 'next']]);
 });
 
 // ── 点击卡片 ──
