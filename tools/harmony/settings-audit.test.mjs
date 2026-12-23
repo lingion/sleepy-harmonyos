@@ -9,6 +9,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import test from 'node:test';
 import { createRequire } from 'node:module';
+import { scan } from './column-align-scan.mjs';
 
 const here = new URL('../../', import.meta.url).pathname;
 const ROOT = (process.env.SETTINGS_AUDIT_ROOT ?? here).replace(/\/$/, '');
@@ -319,5 +320,82 @@ test('外链与复制失败有提示, 文案六种语言齐全', () => {
     const s = new Map(JSON.parse(fs.readFileSync(path.join(ROOT, `entry/src/main/resources/${l}/element/string.json`), 'utf8')).string.map((x) => [x.name, x.value]));
     for (const k of ['open_link_failed', 'about_qq_copy_failed', 'reminder_schedule_failed', 'reminder_permission_denied']) assert.ok(s.get(k), `${l} ${k}`);
     assert.match(s.get('about_qq_copy_failed'), /%1\$s/);
+  }
+});
+
+test('直接放在分组列表里的开关行与单选行显式给出左右内边距', () => {
+  // 尾随闭包里的子组件挂在页面名下, 取不到 SettingsGroupedList 提供的内缩值
+  const cards = read('components/SettingsCards.ets');
+  for (const n of ['DisplayModeOption', 'SettingToggleRow']) {
+    const s = cards.match(new RegExp(`^export struct ${n} \\{[\\s\\S]*?^\\}`, 'm'))[0];
+    assert.match(s, /@Prop rowInset: number = -1;/, n);
+    assert.match(s, /return this\.rowInset >= 0 \? this\.rowInset : this\.materialOptionRowInset;/, n);
+    assert.match(s, /left: this\.horizontalInset\(\), right: this\.horizontalInset\(\)/, n);
+    assert.match(s, /hasLeadingInset: this\.hasLeadingInset/, n);
+  }
+  for (const [f, count] of [['pages/GeneralSettingsPage.ets', 1], ['pages/WidgetEditPage.ets', 10]]) {
+    const calls = code(f).match(/(?:SettingToggleRow|DisplayModeOption)\(\{[\s\S]*?\n\s*\}\)/g) ?? [];
+    assert.equal(calls.length, count, f);
+    for (const c of calls) assert.match(c, /rowInset: SettingsLayout\.cardInset/, `${f}\n${c}`);
+  }
+  assert.match(read('pages/WidgetSettingsPage.ets'), /SettingsGroupedList\(\) \{\s*SettingToggleRow\(\{\s*rowInset: SettingsLayout\.cardInset/);
+  // 液态玻璃的富内容分组已经内缩 20, 行不能再叠加一层
+  const display = read('pages/ScheduleDisplayPage.ets');
+  assert.equal((display.match(/hasLeadingInset: \$\$\.hasLeadingInset \?\? true/g) ?? []).length, 2);
+  assert.match(display, /hasLeadingInset: false, showTopSeparator: day > 1/);
+});
+
+test('说明文字左对齐, 不落到默认居中', () => {
+  const files = ['pages/ReminderPage.ets', 'pages/TableReminderPage.ets', 'pages/HolidaySettingsPage.ets',
+    'pages/AppearancePage.ets', 'pages/CustomThemeEditorPage.ets', 'pages/ScheduleDisplayPage.ets',
+    'pages/PeriodHeaderSettingsPage.ets', 'pages/GeneralSettingsPage.ets', 'pages/AboutPage.ets', 'pages/MinePage.ets',
+    'pages/WidgetGalleryPage.ets', 'pages/WidgetEditPage.ets', 'pages/WidgetSettingsPage.ets',
+    'pages/WidgetManagementPage.ets', 'components/SettingsCards.ets', 'components/SettingsLayout.ets',
+    'components/PrivacyConsentDialog.ets', 'components/UpdateChangelogDialog.ets'];
+  // 表头样式预览里的时间与说明本来就居中
+  const centered = [/^Text\('08:(00|45)'\)/, /^Text\(this\.previewLabelFor/, /^Text\(STYLE_CAPTIONS/];
+  const bad = [];
+  for (const f of files) {
+    for (const [line, kind, text] of scan(read(f))) {
+      if (kind !== 'Column' && !centered.some((r) => r.test(text))) bad.push(`${f}:${line} ${text}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+  // 内容由外部传入的卡片外壳, 扫描看不到子项, 由外壳统一左对齐
+  for (const [f, names] of [['components/SettingsLayout.ets', ['SettingsGroupedList', 'SettingsGroupedContent']],
+    ['components/SettingsCards.ets', ['SettingsCard', 'SettingsFlatCard']], ['pages/ReminderPage.ets', ['ReminderCardShell']],
+    ['pages/ScheduleDisplayPage.ets', ['DisplayGroupShell']], ['pages/PeriodHeaderSettingsPage.ets', ['DisplayGroupShell']]]) {
+    for (const n of names) {
+      const s = read(f).match(new RegExp(`^(?:export )?struct ${n} \\{[\\s\\S]*?^\\}`, 'm'))[0];
+      const holders = [...s.matchAll(/^( *)Column\([^)]*\) \{\n(?:(?!^\1\}).*\n)*?\s*this\.content\(\)\n\1\}((?:\n\1 *\..*)*)/gm)];
+      assert.ok(holders.length > 0, n);
+      for (const h of holders) assert.match(h[2], /\.alignItems\(HorizontalAlign\.Start\)/, `${f} ${n}`);
+    }
+  }
+  assert.match(read('pages/GeneralSettingsPage.ets'), /this\.UndoEditorContent\(\)\s*\}\s*\.width\('100%'\)\s*\.alignItems\(HorizontalAlign\.Start\)/);
+});
+
+test('可靠性文案按资源编号取值, 没有空的点击处理', () => {
+  const page = code('pages/ReminderPage.ets');
+  assert.doesNotMatch(page, /getStringByNameSync\(\s*(name|'reminder_reliability|value \?|nullIs|this\.masterEnabled)/);
+  assert.match(page, /private reliabilityText\(name: Resource,/);
+  assert.doesNotMatch(page, /\.onClick\(\(\): void => \{\s*\}\)/);
+});
+
+test('图标内边距不会吃掉整个图标', () => {
+  for (const f of fs.readdirSync(path.join(ROOT, ETS, 'pages')).filter((x) => /^(Reminder|TableReminder|Holiday|Appearance|CustomTheme|ScheduleDisplay|PeriodHeader|General|About|Mine|Widget)/.test(x))) {
+    for (const m of code(`pages/${f}`).matchAll(/\.width\((\d+)\)\.height\(\1\)\.padding\((\d+)\)/g)) {
+      assert.ok(Number(m[1]) > Number(m[2]) * 2, `${f} ${m[0]}`);
+    }
+  }
+  const holiday = code('pages/HolidaySettingsPage.ets');
+  assert.equal((holiday.match(/\.width\(YEAR_BUTTON_SIZE\)\.height\(YEAR_BUTTON_SIZE\)/g) ?? []).length, 2);
+});
+
+test('面向用户的在用文案不写安卓专有能力', () => {
+  for (const l of ['base', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP']) {
+    const s = new Map(JSON.parse(fs.readFileSync(path.join(ROOT, `entry/src/main/resources/${l}/element/string.json`), 'utf8')).string.map((x) => [x.name, x.value]));
+    for (const k of ['theme_system_desc', 'webdav_privacy_notice']) assert.doesNotMatch(s.get(k), /Android|Material You/, `${l} ${k}`);
+    assert.match(s.get('webdav_privacy_notice'), /HUKS/, l);
   }
 });
