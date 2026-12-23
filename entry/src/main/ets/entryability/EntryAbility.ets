@@ -2,7 +2,6 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { i18n } from '@kit.LocalizationKit';
 import { window } from '@kit.ArkUI';
-import { formBindingData, formProvider } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { UndoManager } from '../model/UndoManager';
@@ -11,6 +10,7 @@ import { publishScheduleDisplayPrefs } from '../utils/ScheduleDisplayPrefs';
 import { applyHighRefreshRate } from '../utils/HighRefreshRate';
 import { initThemeStorage } from '../theme/Theme';
 import { readDeepLink, publishDeepLink } from './CardDeepLink';
+import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { ensureNotificationPermission, reconcileLiveCard as reconcileCourseLiveCard } from '../utils/LiveCard';
 import { publishPeriodHeaderPrefs } from '../utils/PeriodHeaderFormatter';
 import { publishViewportPolicyPrefs } from '../utils/TimetableViewportPolicy';
@@ -230,25 +230,12 @@ export default class EntryAbility extends UIAbility {
   }
 
   /**
-   * Trigger update for all active form widgets.
-   * Similar to Android AppWidgetManager.notifyAppWidgetViewDataChanged().
+   * 用当前数据重推全部小组件 — 对应 Android notifyAppWidgetViewDataChanged()。
+   * 必须推完整数据: updateForm 不会触发扩展进程重新取数。
    */
   private async refreshAllWidgets(): Promise<void> {
     try {
-      // getFormsInfo() only returns this app's declared form *definitions* (no real formId,
-      // matches form_config.json) — that is why fid was always '' and every updateForm() call
-      // failed with "the formId is invalid". getPublishedRunningFormInfos() returns the actual
-      // instances currently added to a home screen / Assistant, each with a real formId.
-      const forms = await formProvider.getPublishedRunningFormInfos();
-      for (const form of forms) {
-        const fid = form.formId;
-        try {
-          await formProvider.updateForm(fid, formBindingData.createFormBindingData({}));
-        } catch (e) {
-          hilog.warn(DOMAIN, TAG, `Failed to trigger refresh for form ${fid}: ${e}`);
-        }
-      }
-      hilog.info(DOMAIN, TAG, `Triggered refresh for ${forms.length} widgets`);
+      await WidgetUpdater.refreshAll(this.context);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `refreshAllWidgets failed: ${e}`);
     }

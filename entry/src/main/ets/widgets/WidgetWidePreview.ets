@@ -13,7 +13,6 @@
 
 import { Context } from '@kit.AbilityKit';
 import { CourseEntity, DEFAULT_TIME_JSON } from '../model/ScheduleData';
-import { SleepyDatabase } from '../database/SleepyDatabase';
 import { GLOBAL_TABLE_KEY } from '../model/CourseColorData';
 import {
   AppPrefs, WidgetColorContext, widgetCourseColor, resolveSchemePublic,
@@ -158,10 +157,9 @@ export class WidgetWidePreview {
       snapshot.strike = isStrikethroughStyle(context) ? 1 : 0;
       snapshot.showDate = AppPrefs.isShowDate(context) ? 1 : 0;
 
-      const table = await WidgetTableResolver.resolveTableForForm(context, formId);
+      const table = await WidgetTableResolver.requireTableForForm(context, formId);
       if (!table) { snapshot.status = WIDE_PREVIEW_NO_TABLE; return snapshot; }
-      const db = SleepyDatabase.getInstance();
-      if (!db) { snapshot.status = WIDE_PREVIEW_NO_TABLE; return snapshot; }
+      const db = await WidgetTableResolver.requireDatabase(context);
       snapshot.hasTable = 1;
       const rows: CourseEntity[] = await db.courseDao.getByTable(table.id);
       const transfers: HolidayTransferEntry[] = getHolidayTransfers(context, table.id);
