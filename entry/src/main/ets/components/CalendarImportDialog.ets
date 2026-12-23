@@ -728,7 +728,7 @@ export struct CalendarImportDialog {
       .width('86%')
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-      .shadow({ radius: 16, color: '#00000020' });
+      .shadow({ radius: 16, color: '#20000000' });
       }
     }
     .width('100%').height('100%');
@@ -1084,7 +1084,7 @@ export struct CalendarImportDialog {
       .width('84%')
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-      .shadow({ radius: 16, color: '#00000020' });
+      .shadow({ radius: 16, color: '#20000000' });
       }
     }
     .width('100%').height('100%');
@@ -1180,7 +1180,7 @@ export struct CalendarImportDialog {
       .width('84%')
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-      .shadow({ radius: 16, color: '#00000020' });
+      .shadow({ radius: 16, color: '#20000000' });
       }
     }
     .width('100%').height('100%');
