@@ -68,6 +68,8 @@ import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 const PREF_FILE: string = 'sleepy_prefs';
 
 /** 年份导航边界 — 对齐 Android HolidaySettingsScreen.kt:95-96 (MIN_YEAR=2005 / MAX_YEAR=2049) */
+/** 年份箭头热区 — 对齐 Android IconButton 48dp */
+const YEAR_BUTTON_SIZE: number = 48;
 const MIN_YEAR: number = 2005;
 const MAX_YEAR: number = 2049;
 
@@ -731,9 +733,12 @@ struct HolidaySettingsPage {
           // ── 年份导航 — 对齐 Android item 1 (:273-305): MIN_YEAR/MAX_YEAR 钳制,
           //    切年即重新拉取该年数据 (loadYearData(false), 缓存优先) ──
           Row() {
-            Image($r('app.media.ic_chevron_left'))
-              .width(24).height(24).padding(12)
-              .fillColor(colors(this.isDark).onSurface)
+            Row() {
+              Image($r('app.media.ic_chevron_left')).width(24).height(24)
+                .fillColor(colors(this.isDark).onSurface);
+            }
+              .width(YEAR_BUTTON_SIZE).height(YEAR_BUTTON_SIZE)
+              .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
               .opacity(this.year > MIN_YEAR ? 1 : 0.38)
               .accessibilityText($r('app.string.holiday_year_prev'))
               .enabled(this.year > MIN_YEAR)
@@ -749,9 +754,12 @@ struct HolidaySettingsPage {
               .fontWeight(SettingsLayout.headingStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface)
               .margin({ left: 16, right: 16 });
-            Image($r('app.media.ic_chevron_right'))
-              .width(24).height(24).padding(12)
-              .fillColor(colors(this.isDark).onSurface)
+            Row() {
+              Image($r('app.media.ic_chevron_right')).width(24).height(24)
+                .fillColor(colors(this.isDark).onSurface);
+            }
+              .width(YEAR_BUTTON_SIZE).height(YEAR_BUTTON_SIZE)
+              .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
               .opacity(this.year < MAX_YEAR ? 1 : 0.38)
               .accessibilityText($r('app.string.holiday_year_next'))
               .enabled(this.year < MAX_YEAR)
@@ -761,7 +769,7 @@ struct HolidaySettingsPage {
                   this.loadYearData(false);
                 }
               });
-          }.width('100%').justifyContent(FlexAlign.Center)
+          }.width('100%').justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
            .padding({ left: 8, right: 8, top: 4, bottom: 4 })
            .borderRadius(this.cardRadius()).backgroundColor(colors(this.isDark).surfaceContainer);
 
