@@ -20,7 +20,7 @@ const ROOT = process.env.DIALOG_SHELL_SHEETS_ROOT ?? repoRoot;
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const readWork = (p) => fs.readFileSync(path.join(repoRoot, p), 'utf8');
 const androidRoot = '/Users/lingion_k/sleepy';
-const revision = execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
+const revision = process.env.SLEEPY_ANDROID_REVISION || execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const kt = (p) => execFileSync('git', ['-C', androidRoot, 'show', `${revision}:${p}`],
   { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 const KT_UI = 'app/src/main/java/com/lingion/sleepy/ui';
