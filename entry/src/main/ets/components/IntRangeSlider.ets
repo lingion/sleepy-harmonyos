@@ -352,8 +352,8 @@ export struct IntRangeSlider {
             .fontSize(SleepyTypography.labelLarge.fontSize)
             .lineHeight(SleepyTypography.labelLarge.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant);
+          Blank();
         }
-        Blank();
         Text(this.summary)
           .fontSize(SleepyTypography.labelLarge.fontSize)
           .lineHeight(SleepyTypography.labelLarge.lineHeight)
