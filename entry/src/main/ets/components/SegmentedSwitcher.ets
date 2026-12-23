@@ -26,7 +26,7 @@ import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } f
 @Component
 export struct SegmentedSwitcher {
   @Prop labels: string[] = [];
-  @Prop selectedIndex: number = 0;
+  @Prop @Watch('syncThumb') selectedIndex: number = 0;
   @Prop isDark: boolean = false;
   onSelect?: (index: number) => void;
 
@@ -52,6 +52,13 @@ export struct SegmentedSwitcher {
   aboutToAppear(): void {
     this.thumbPos = this.selectedIndex;
     this.appeared = true;
+  }
+
+  /** 选中项由外部改变 (恢复默认、返回页面重读) 时滑块跟着走, 不等尺寸变化 */
+  private syncThumb(): void {
+    if (this.thumbPos !== this.selectedIndex) {
+      this.thumbPos = this.selectedIndex;
+    }
   }
 
   private badgeAt(index: number): string {

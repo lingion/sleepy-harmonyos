@@ -74,7 +74,7 @@ test('P6 classic mine rows keep the 52dp Material minimum, 68 only for glass wit
   // SettingsLayout.kt:72 minRowHeight=52; :405 Material 分支 heightIn(min=52);
   // :469/:491 Glasmio 分支 (hasDescription || content != null) ? 68 : 52
   assert.match(mine, /private mineRowMinHeight\(detail: ResourceStr\): number \{\s*if \(this\.dockTheme !== DOCK_THEME_LIQUID_GLASS\) \{\s*return SettingsLayout\.minRowHeight;\s*\}\s*return this\.hasDetail\(detail\) \? 68 : SettingsLayout\.minRowHeight;\s*\}/);
-  assert.match(mine, /\.constraintSize\(\{ minHeight: this\.mineRowMinHeight\(detail\) \}\)/);
+  assert.match(mine, /\.constraintSize\(\{ minHeight: this\.mineRowMinHeight\(\$\$\.detail\) \}\)/);
   assert.doesNotMatch(mine, /minHeight: this\.dockTheme === DOCK_THEME_LIQUID_GLASS \? 68 : 52/);
 });
 

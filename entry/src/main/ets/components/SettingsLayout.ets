@@ -207,10 +207,10 @@ function settingsEmptyRowScopeBuilder(): void {
 // ═══════════════════════════════════════════════════════════════
 @Component
 struct SettingsRowGlassTrailing {
-  detail: ResourceStr = '';
+  @Prop detail: ResourceStr = '';
   @BuilderParam trailing: () => void = settingsEmptyRowScopeBuilder;
-  hasTrailing: boolean = false;
-  showDisclosure: boolean = false;
+  @Prop hasTrailing: boolean = false;
+  @Prop showDisclosure: boolean = false;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -255,7 +255,7 @@ struct SettingsRowGlassTrailing {
 @Component
 export struct SettingsGroupedList {
   /** 对应 Android allowOverflow — Material 分支下无视觉差异 */
-  allowOverflow: boolean = false;
+  @Prop allowOverflow: boolean = false;
   @BuilderParam content: () => void = settingsEmptyBuilder;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
@@ -283,7 +283,7 @@ export struct SettingsGroupedList {
 @Component
 export struct SettingsGroupedRowSurface {
   /** 圆角 — Android shape: Shape 参数; 传 0 表示直角 */
-  radius: number = SettingsLayout.groupShapeRadius();
+  @Prop radius: number = SettingsLayout.groupShapeRadius();
   @BuilderParam content: () => void = settingsEmptyBuilder;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
@@ -334,7 +334,7 @@ export struct SettingsGlassBackplate {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsSectionTitle {
-  title: ResourceStr = '';
+  @Prop title: ResourceStr = '';
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -353,8 +353,7 @@ export struct SettingsSectionTitle {
       }
       .width('100%')
       .height(39)
-      .padding({ left: 16, right: 16 })
-      .padding({ bottom: 9 })
+      .padding({ left: 16, right: 16, bottom: 9 })
       .justifyContent(FlexAlign.End)
       .alignItems(HorizontalAlign.Start)
     } else {
@@ -366,8 +365,7 @@ export struct SettingsSectionTitle {
           .fontColor(colors(this.isDark).onBackground)
       }
       .width('100%')
-      .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset })
-      .padding({ bottom: SettingsLayout.headerGap })
+      .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset, bottom: SettingsLayout.headerGap })
       .alignItems(HorizontalAlign.Start)
     }
   }
@@ -383,7 +381,7 @@ export struct SettingsSectionTitle {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsFooter {
-  text: ResourceStr = '';
+  @Prop text: ResourceStr = '';
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -429,10 +427,10 @@ export struct SettingsFooter {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsGroupedContent {
-  horizontalInset: number = SettingsLayout.cardInset;
-  verticalInset: number = SettingsLayout.cardInset;
+  @Prop horizontalInset: number = SettingsLayout.cardInset;
+  @Prop verticalInset: number = SettingsLayout.cardInset;
   /** 子项垂直间距 — Android verticalArrangement: Arrangement.Vertical */
-  verticalSpace: number = SettingsLayout.cardGap;
+  @Prop verticalSpace: number = SettingsLayout.cardGap;
   @BuilderParam content: () => void = settingsEmptyBuilder;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
@@ -474,45 +472,45 @@ export struct SettingsGroupedContent {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsListRow {
-  title: ResourceStr = '';
+  @Prop title: ResourceStr = '';
   /** 副标题 — 空串视为无 (Android subtitle.isNullOrBlank()) */
-  subtitle: ResourceStr = '';
+  @Prop subtitle: ResourceStr = '';
   /** 右侧详情文案 — 空串视为无 */
-  detail: ResourceStr = '';
+  @Prop detail: ResourceStr = '';
   /** 左侧图标 — 对应 Android leading: (@Composable () -> Unit)? */
   @BuilderParam leading: () => void = settingsEmptyBuilder;
   /** 右侧控件 — 对应 Android trailing: (@Composable () -> Unit)? */
   @BuilderParam trailing: () => void = settingsEmptyRowScopeBuilder;
   /** 是否传了 leading — ArkTS 无法用 null 表达「未传」, 必须显式声明 */
-  hasLeading: boolean = false;
+  @Prop hasLeading: boolean = false;
   /** 是否传了 trailing — 同上, 且参与 showDisclosure 默认值判定 */
-  hasTrailing: boolean = false;
+  @Prop hasTrailing: boolean = false;
   /** 点击回调 — 对应 Android onClick: (() -> Unit)?; 未传 = 不可点 */
   onActivated?: () => void;
   /** 是否有 onClick — 显式声明, 供 showDisclosure 默认值与点击区域判定使用 */
-  hasOnClick: boolean = false;
-  isInteractive: boolean = true;
-  showTopSeparator: boolean = true;
+  @Prop hasOnClick: boolean = false;
+  @Prop isInteractive: boolean = true;
+  @Prop showTopSeparator: boolean = true;
   /**
    * 右侧箭头 — Android showDisclosure 默认 onClick != null && trailing == null。
    * 这里无法在运行时求默认, 故用 -1 表示「按 Android 默认规则推导」。
    */
-  showDisclosure: number = -1;
+  @Prop showDisclosure: number = -1;
   /** 标题色 — 空串表示用 onSurface (Android Color.Unspecified) */
-  titleColor: string = '';
+  @Prop titleColor: string = '';
   /** 标题字重 — 0 表示沿用 itemStyle 默认字重 */
-  titleFontWeight: number = 0;
+  @Prop titleFontWeight: number = 0;
   /** 行垂直内边距 — -1 表示沿用 rowVerticalPadding */
-  verticalPadding: number = -1;
+  @Prop verticalPadding: number = -1;
   /** 无障碍角色 — 对应 Android onClickRole: Role */
-  interactionRole: AccessibilityRoleType = AccessibilityRoleType.BUTTON;
+  @Prop interactionRole: AccessibilityRoleType = AccessibilityRoleType.BUTTON;
   /**
    * 开关态 — 对应 Android toggleableState: ToggleableState?。
    * 0 = 未声明 / 1 = Off / 2 = On / 3 = Indeterminate
    */
-  toggleableState: number = 0;
+  @Prop toggleableState: number = 0;
   /** 是否已被外层 SettingsGroupedContent 内缩 — 对应 Android LocalSettingsRowsAlreadyInset */
-  hasLeadingInset: boolean = false;
+  @Prop hasLeadingInset: boolean = false;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -576,11 +574,15 @@ export struct SettingsListRow {
       Column() {
       // 顶部分隔线 — Android HorizontalDivider(padding(horizontal = dividerInset))
       if (this.showTopSeparator) {
-        Row()
+        Row() {
+          Row()
+            .width('100%')
+            .height(SettingsLayout.dividerThickness)
+            .backgroundColor(SettingsLayout.separatorColor(this.isDark))
+        }
           .width('100%')
           .height(SettingsLayout.dividerThickness)
-          .margin({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
-          .backgroundColor(SettingsLayout.separatorColor(this.isDark))
+          .padding({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
       }
 
       Row({ space: SettingsLayout.controlGap }) {
@@ -666,24 +668,24 @@ export struct SettingsListRow {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsPreferenceEntry {
-  title: ResourceStr = '';
+  @Prop title: ResourceStr = '';
   /** 说明文案 — 对应 Android description: String? */
-  description: ResourceStr = '';
+  @Prop description: ResourceStr = '';
   @BuilderParam leading: () => void = settingsEmptyBuilder;
   @BuilderParam trailing: () => void = settingsEmptyRowScopeBuilder;
   /** 行内附加内容 — 对应 Android content: (@Composable () -> Unit)? */
   @BuilderParam content: () => void = settingsEmptyBuilder;
-  hasLeading: boolean = false;
-  hasTrailing: boolean = false;
-  hasContent: boolean = false;
+  @Prop hasLeading: boolean = false;
+  @Prop hasTrailing: boolean = false;
+  @Prop hasContent: boolean = false;
   onActivated?: () => void;
-  hasOnClick: boolean = false;
-  isInteractive: boolean = true;
-  showTopSeparator: boolean = true;
-  titleColor: string = '';
-  interactionRole: AccessibilityRoleType = AccessibilityRoleType.BUTTON;
-  toggleableState: number = 0;
-  hasLeadingInset: boolean = false;
+  @Prop hasOnClick: boolean = false;
+  @Prop isInteractive: boolean = true;
+  @Prop showTopSeparator: boolean = true;
+  @Prop titleColor: string = '';
+  @Prop interactionRole: AccessibilityRoleType = AccessibilityRoleType.BUTTON;
+  @Prop toggleableState: number = 0;
+  @Prop hasLeadingInset: boolean = false;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -720,7 +722,7 @@ export struct SettingsPreferenceEntry {
           }
           .padding({ left: 4, right: 4 })
           .opacity(this.isInteractive ? 1 : 0.5)
-          Blank().width(12)
+          Column().width(12)
         }
         Row() {
           Column({ space: SettingsLayout.descriptionGap }) {
@@ -744,7 +746,7 @@ export struct SettingsPreferenceEntry {
           .alignItems(HorizontalAlign.Start)
 
           if (this.hasTrailing) {
-            Blank().width(12)
+            Column().width(12)
             this.trailing()
           }
         }
@@ -803,9 +805,9 @@ export struct SettingsPreferenceEntry {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsSection {
-  title: ResourceStr = '';
+  @Prop title: ResourceStr = '';
   /** 页面首个分区 — 首区不补顶部间距 */
-  first: boolean = false;
+  @Prop first: boolean = false;
   @BuilderParam content: () => void = settingsEmptyBuilder;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;

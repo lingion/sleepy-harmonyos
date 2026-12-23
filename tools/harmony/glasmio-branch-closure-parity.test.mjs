@@ -266,9 +266,9 @@ test('GBB1 三动作区双分支: Glasmio GroupedList{3 ActionEntry}+AccordionCo
   assert.match(act, /\.width\(22\)\.height\(22\)\.fillColor\(colors\(this\.isDark\)\.primary\)/);
   assert.match(act, /\.width\(17\)\.height\(17\)/);
   assert.match(act, /SettingsLayout\.tertiaryContentColor\(this\.isDark\)/);
-  const role = theme.slice(theme.indexOf('GlassRoleRow(title: ResourceStr'), theme.indexOf('GlassRoleSwatch(swatchHex: string)'));
+  const role = theme.slice(theme.indexOf('GlassRoleRow(title: ResourceStr'), theme.indexOf('GlassRoleSwatch(role: string)'));
   assert.match(role, /showDisclosure: 0/);
-  const swatch = theme.slice(theme.indexOf('GlassRoleSwatch(swatchHex: string)'), theme.indexOf('// ═', theme.indexOf('GlassRoleSwatch(swatchHex: string)')));
+  const swatch = theme.slice(theme.indexOf('GlassRoleSwatch(role: string)'), theme.indexOf('// ═', theme.indexOf('GlassRoleSwatch(role: string)')));
   assert.match(swatch, /\.width\(32\)\.height\(32\)\.borderRadius\(16\)/);
 });
 

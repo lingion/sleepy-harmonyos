@@ -90,9 +90,9 @@ function settingsCardsEmptyBuilder(): void {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct GlasmioPlainDisclosureButton {
-  expanded: boolean = false;
-  contentDesc: Resource = $r('app.string.expand');
-  isInteractive: boolean = true;
+  @Prop expanded: boolean = false;
+  @Prop contentDesc: Resource = $r('app.string.expand');
+  @Prop isInteractive: boolean = true;
   onToggle?: () => void;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
@@ -123,8 +123,8 @@ export struct GlasmioPlainDisclosureButton {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct GlasmioPlainInfoButton {
-  contentDesc: Resource = $r('app.string.expand');
-  isInteractive: boolean = true;
+  @Prop contentDesc: Resource = $r('app.string.expand');
+  @Prop isInteractive: boolean = true;
   onActivated?: () => void;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
@@ -156,13 +156,13 @@ export struct GlasmioPlainInfoButton {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct GlasmioIsolatedIconButton {
-  icon: Resource | null = null;
-  contentDesc: Resource = $r('app.string.expand');
-  boxSize: number = GLASMIO_ISOLATED_ICON_BOX;
-  iconSize: number = GLASMIO_ISOLATED_ICON_SIZE;
+  @Prop icon: Resource | null = null;
+  @Prop contentDesc: Resource = $r('app.string.expand');
+  @Prop boxSize: number = GLASMIO_ISOLATED_ICON_BOX;
+  @Prop iconSize: number = GLASMIO_ISOLATED_ICON_SIZE;
   /** 空串 = onSurfaceVariant (Android 默认 tint) */
-  tint: string = '';
-  isInteractive: boolean = true;
+  @Prop tint: string = '';
+  @Prop isInteractive: boolean = true;
   onActivated?: () => void;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
@@ -197,11 +197,11 @@ export struct GlasmioIsolatedIconButton {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct AccordionHeaderRow {
-  expanded: boolean = false;
+  @Prop expanded: boolean = false;
   onToggle?: () => void;
-  isInteractive: boolean = true;
-  horizontalPadding: number = ACCORDION_HEADER_HORIZONTAL_PADDING;
-  verticalPadding: number = ACCORDION_HEADER_VERTICAL_PADDING;
+  @Prop isInteractive: boolean = true;
+  @Prop horizontalPadding: number = ACCORDION_HEADER_HORIZONTAL_PADDING;
+  @Prop verticalPadding: number = ACCORDION_HEADER_VERTICAL_PADDING;
   @BuilderParam content: () => void = settingsCardsEmptyBuilder;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
@@ -265,9 +265,9 @@ export struct AccordionHeaderRow {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SectionHeader {
-  title: ResourceStr = '';
+  @Prop title: ResourceStr = '';
   /** 副标题 — 空串视为无 (Android subtitle.isNullOrBlank()) */
-  subtitle: ResourceStr = '';
+  @Prop subtitle: ResourceStr = '';
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -315,9 +315,9 @@ export struct SectionHeader {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsCard {
-  title: ResourceStr = '';
+  @Prop title: ResourceStr = '';
   /** 展开态 — 对应 Android expanded: Boolean */
-  expanded: boolean = false;
+  @Prop expanded: boolean = false;
   /** 标题行点击 — 对应 Android onToggle: () -> Unit */
   onToggle?: () => void;
   @BuilderParam content: () => void = settingsCardsEmptyBuilder;
@@ -432,12 +432,12 @@ export struct SettingsCard {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct DisplayModeOption {
-  label: ResourceStr = '';
-  subtitle: ResourceStr = '';
+  @Prop label: ResourceStr = '';
+  @Prop subtitle: ResourceStr = '';
   /** @Prop — 普通字段不随父重渲染更新, 单选高亮会冻结 (2026-12-14 同类根因) */
   @Prop selected: boolean = false;
   onSelect?: () => void;
-  showTopSeparator: boolean = true;
+  @Prop showTopSeparator: boolean = true;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -468,11 +468,15 @@ export struct DisplayModeOption {
     } else {
       Column() {
         if (this.showTopSeparator) {
-          Row()
+          Row() {
+            Row()
+              .width('100%')
+              .height(SettingsLayout.dividerThickness)
+              .backgroundColor(SettingsLayout.separatorColor(this.isDark))
+          }
             .width('100%')
             .height(SettingsLayout.dividerThickness)
-            .margin({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
-            .backgroundColor(SettingsLayout.separatorColor(this.isDark))
+            .padding({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
         }
 
         Row({ space: SettingsLayout.controlGap }) {
@@ -544,13 +548,13 @@ export struct DisplayModeOption {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingToggleRow {
-  label: ResourceStr = '';
+  @Prop label: ResourceStr = '';
   /** @Prop+$$ — ArkUI 按值传参的 @Builder/普通字段在父状态变化后不刷新 Toggle 视觉;
    * Android Switch(checked=...) 是重组语义, 此处用双向绑定对齐 (2026-12-14 运行时实测修复) */
   @Prop checked: boolean = false;
   onCheckedChange?: (value: boolean) => void;
-  subtitle: ResourceStr = '';
-  showTopSeparator: boolean = true;
+  @Prop subtitle: ResourceStr = '';
+  @Prop showTopSeparator: boolean = true;
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -581,11 +585,15 @@ export struct SettingToggleRow {
     } else {
       Column() {
         if (this.showTopSeparator) {
-          Row()
+          Row() {
+            Row()
+              .width('100%')
+              .height(SettingsLayout.dividerThickness)
+              .backgroundColor(SettingsLayout.separatorColor(this.isDark))
+          }
             .width('100%')
             .height(SettingsLayout.dividerThickness)
-            .margin({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
-            .backgroundColor(SettingsLayout.separatorColor(this.isDark))
+            .padding({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
         }
 
         Row({ space: SettingsLayout.controlGap }) {
@@ -671,11 +679,11 @@ export struct SettingToggleRow {
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsFlatCard {
-  title: ResourceStr = '';
-  subtitle: ResourceStr = '';
+  @Prop title: ResourceStr = '';
+  @Prop subtitle: ResourceStr = '';
   /** 选项文案 — 空数组 = 单开关卡, 由 content 自行露出开关 */
-  options: string[] = [];
-  selectedKey: number = 0;
+  @Prop options: string[] = [];
+  @Prop selectedKey: number = 0;
   onSelect?: (index: number) => void;
   @BuilderParam content: () => void = settingsCardsEmptyBuilder;
 
@@ -867,7 +875,8 @@ export struct SettingsFlatCard {
       .backgroundColor(SettingsLayout.groupColor(this.isDark))
       .clip(true)
       .onAreaChange((_oldValue: Area, newValue: Area) => {
-        const width: number = Number(newValue.width);
+        // Area 报的是含内边距的外宽, 标题与选项能用的只有扣掉左右 cardInset 之后的宽度
+        const width: number = Number(newValue.width) - SettingsLayout.cardInset * 2;
         if (width > 0 && Math.abs(width - this.containerWidth) > 1) {
           this.containerWidth = width;
         }
