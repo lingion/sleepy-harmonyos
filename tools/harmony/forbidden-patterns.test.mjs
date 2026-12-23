@@ -111,3 +111,30 @@ test('半透明黑的透明度写在最前面: 写在末尾会变成全透明', 
   const hits = files.flatMap(({ name, text }) => [...text.matchAll(/'#000000(?!00)[0-9A-Fa-f]{2}'/g)].map((m) => `${name}:${lineOf(text, m.index)} ${m[0]}`));
   assert.deepEqual(hits, []);
 });
+
+test('子组件字段收到会变的值时必须能刷新 (不能是普通字段)', () => {
+  // 仓库对象和视图模型只在创建时交付一次, 不需要刷新
+  const once = new Set(['repo', 'viewModel']);
+  const plain = new Map();
+  for (const { text: s } of files) {
+    for (const m of s.matchAll(/@Component\n(?:export )?(?:default )?struct (\w+)[^{]*\{([\s\S]*?)\n\}/g)) {
+      plain.set(m[1], [...m[2].matchAll(/\n  (?:public )?(\w+)\??: ([^=;\n]+)/g)].filter((x) => !x[2].includes('=>') && !/^on[A-Z]/.test(x[1]) && !once.has(x[1])).map((x) => x[1]));
+    }
+  }
+  assert.ok(plain.size > 50, `只找到 ${plain.size} 个组件`);
+  const bad = [];
+  for (const { name: f, text: s } of files) {
+    for (const m of s.matchAll(/(?<![\w.])(\w+)\(\{/g)) {
+      const fields = plain.get(m[1]);
+      if (!fields?.length) continue;
+      let depth = 0; let end = m.index + m[0].length - 1;
+      do { if ('({['.includes(s[end])) depth++; else if (')}]'.includes(s[end])) depth--; end++; } while (depth > 0);
+      const args = s.slice(m.index, end);
+      for (const k of fields) {
+        const v = args.match(new RegExp(`[{,\\s]${k}:\\s*([^\\n]*)`));
+        if (v && !/^\(.*=>/.test(v[1]) && /this\.|colors\(|\$\$/.test(v[1])) bad.push(`${f}: ${m[1]}.${k} <- ${v[1]}`);
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+});
