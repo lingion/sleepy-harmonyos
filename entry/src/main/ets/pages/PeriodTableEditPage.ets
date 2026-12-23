@@ -13,7 +13,7 @@
  *
  * 路由参数: periodTableId (有则是编辑, 无则是新建)
  */
-import { router } from '@kit.ArkUI';
+import { promptAction, router } from '@kit.ArkUI';
 import { Context } from '@kit.AbilityKit';
 import { TimeSlotRow, SmartPeriodConfig, DEFAULT_TIME_JSON } from '../model/ScheduleData';
 import { PeriodTableEntity } from '../model/PeriodTableData';
@@ -253,6 +253,8 @@ struct PeriodTableEditPage {
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   private periodTableId: number = 0;
+  /** 已开始退场 (删行是异步的), 期间吞掉再次返回 */
+  private leaving: boolean = false;
   @State private isNew: boolean = true;
   /** issue#40: 新建行是否仍未保存 — 确认保存后翻 false, 返回不再清行 (Android unsavedNew) */
   @State private unsavedNew: boolean = false;
@@ -418,7 +420,8 @@ struct PeriodTableEditPage {
     if (this.saving) return;
     this.saving = true;
     try {
-      if (!this.repo) {
+      // 行未载入时 id 为 0, 更新语句命中零行却不报错, 不能当成保存成功
+      if (!this.repo || this.periodTable === null) {
         throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_period_data_not_loaded')));
       }
       const validation = validatePeriodRows(this.slotRows);
@@ -488,6 +491,8 @@ struct PeriodTableEditPage {
 
   /** 统一退场 — 未保存的新建行先删 (onlyIfUnbound), 已保存/编辑态直接返回 */
   private finishAndBack(): void {
+    if (this.leaving) return;
+    this.leaving = true;
     if (this.unsavedNew && this.repo !== null && this.periodTableId > 0) {
       this.unsavedNew = false;
       const repo = this.repo;
@@ -513,7 +518,17 @@ struct PeriodTableEditPage {
   }
 
   onBackPress(): boolean {
+    // 丢弃新建行期间已经在退场, 再放行系统返回会多退一页
+    if (this.leaving) return true;
     if (this.saving) return true;
+    if (this.showShareSheet) { this.showShareSheet = false; return true; }
+    if (this.showCopyDialog) { this.showCopyDialog = false; return true; }
+    if (this.showDeleteConfirm) { this.showDeleteConfirm = false; return true; }
+    if (this.pendingPreview !== null) {
+      this.pendingPreview = null;
+      this.pendingSave = null;
+      return true;
+    }
     // 新建未保存 — 接管系统返回, 走丢弃路径 (Android PeriodEdit BackHandler(unsavedNew))
     if (this.unsavedNew) {
       this.finishAndBack();
@@ -555,16 +570,24 @@ struct PeriodTableEditPage {
 
   /** 删除确认 — 绑定课表的作息在仓库事务内保留 */
   private async deletePeriodTable(): Promise<void> {
+    if (this.saving) return;
+    this.saving = true;
     try {
       if (!this.repo || this.periodTable === null) {
         throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_period_not_deletable')));
       }
-      await this.repo.deletePeriodTable(this.periodTable.id);
+      const deleted = await this.repo.deletePeriodTable(this.periodTable.id);
       this.showDeleteConfirm = false;
+      this.saving = false;
+      if (!deleted) {
+        this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_delete_failed'));
+        return;
+      }
       this.unsavedNew = false;
       this.finishAndBack();
     } catch (e) {
       console.error('PeriodTableEditPage: deletePeriodTable failed', e);
+      this.saving = false;
       this.showDeleteConfirm = false;
       this.error = e instanceof Error ? e.message : String(e);
     }
@@ -572,6 +595,7 @@ struct PeriodTableEditPage {
 
   /** 复制 — 先命名, 确认后才落库; 成功后回管理页 */
   private async confirmCopy(): Promise<void> {
+    if (this.saving) return;
     try {
       if (!this.repo || this.periodTable === null) {
         throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_period_not_copyable')));
@@ -581,7 +605,13 @@ struct PeriodTableEditPage {
       if (this.copyNameTaken()) {
         return;
       }
+      this.saving = true;
       const newId = await this.repo.copyPeriodTableAs(this.periodTable.id, candidate);
+      this.saving = false;
+      if (newId <= 0) {
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_period_copy_failed')) });
+        return;
+      }
       if (newId > 0) {
         this.showCopyDialog = false;
         // Android onCopied: 新建未保存源表先丢弃再回管理页, 不留空壳 (SleepyNavHost.kt:548-551)
@@ -589,7 +619,9 @@ struct PeriodTableEditPage {
       }
     } catch (e) {
       console.error('PeriodTableEditPage: confirmCopy failed', e);
-      this.error = e instanceof Error ? e.message : String(e);
+      this.saving = false;
+      // 命名框仍盖着页面, 页内错误文字看不见, 改用浮层提示
+      promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
     }
   }
 
@@ -777,7 +809,8 @@ struct PeriodTableEditPage {
               Text(this.error)
                 .fontSize(14)
                 .fontColor(colors(this.isDark).error)
-                .padding({ left: 4 });
+                .width('100%')
+                .padding({ left: 4, right: 4 });
             }
 
             // ── 保存按钮 (kt:284-317 SleepyGlassActionButton → Material Button 默认
@@ -790,12 +823,14 @@ struct PeriodTableEditPage {
             if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
               Button() {
                 Row({ space: 4 }) {
-                  Path()
-                    .width(20).height(20)
-                    .commands(GLASMIO_ROUNDED_CHECK_PATH)
-                    .fill(this.saving
-                      ? withAlpha(colors(this.isDark).onSurface, 0.38)
-                      : glasmioProminentContent(colors(this.isDark).primary));
+                  Shape() {
+                    Path().commands(GLASMIO_ROUNDED_CHECK_PATH)
+                      .fill(this.saving
+                        ? withAlpha(colors(this.isDark).onSurface, 0.38)
+                        : glasmioProminentContent(colors(this.isDark).primary));
+                  }
+                  .viewPort({ x: 0, y: 0, width: 24, height: 24 })
+                  .width(20).height(20);
                   Text($r('app.string.edit_table_save'))
                     .fontSize(17)
                     .lineHeight(18)
@@ -849,10 +884,12 @@ struct PeriodTableEditPage {
               if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
                 Button() {
                   Row({ space: 4 }) {
-                    Path()
-                      .width(20).height(20)
-                      .commands(GLASMIO_ROUNDED_DELETE_PATH)
-                      .fill(glasmioProminentContent(colors(this.isDark).error));
+                    Shape() {
+                      Path().commands(GLASMIO_ROUNDED_DELETE_PATH)
+                        .fill(glasmioProminentContent(colors(this.isDark).error));
+                    }
+                    .viewPort({ x: 0, y: 0, width: 24, height: 24 })
+                    .width(20).height(20);
                     Text($r('app.string.period_table_delete_confirm'))
                       .fontSize(17)
                       .lineHeight(18)
@@ -957,8 +994,10 @@ struct PeriodTableEditPage {
                   Text(`${change.courseName}(${nodesTag(change.changedNodes, getContext(this))}): ${change.oldTime.length > 0 ? change.oldTime : '?'} → ${change.newTime.length > 0 ? change.newTime : '?'}`)
                     .fontSize(12)
                     .fontColor(colors(this.isDark).onSurface)
+                    .maxLines(2)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .width('100%');
-                }, (change: PeriodCourseChange) => `${change.courseName}-${nodesTag(change.changedNodes, getContext(this))}`);
+                }, (change: PeriodCourseChange, index: number) => `${index}-${change.courseName}-${nodesTag(change.changedNodes, getContext(this))}`);
 
               if ((this.pendingPreview?.changedCourses.length ?? 0) > 8) {
                 Text(getContext(this).resourceManager.getStringSync($r('app.string.period_table_preview_more').id, (this.pendingPreview?.changedCourses.length ?? 0) - 8))
@@ -988,6 +1027,7 @@ struct PeriodTableEditPage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
+        .onClick((): void => {})
         .hitTestBehavior(HitTestMode.Transparent);
       } else {
         Column() {
@@ -1010,9 +1050,11 @@ struct PeriodTableEditPage {
                 Text(`${change.courseName}(${nodesTag(change.changedNodes, getContext(this))}): ${change.oldTime.length > 0 ? change.oldTime : '?'} → ${change.newTime.length > 0 ? change.newTime : '?'}`)
                   .fontSize(12)
                   .fontColor(colors(this.isDark).onSurface)
+                  .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .width('100%')
                   .margin({ top: 8 });
-              }, (change: PeriodCourseChange) => `${change.courseName}-${nodesTag(change.changedNodes, getContext(this))}`);
+              }, (change: PeriodCourseChange, index: number) => `${index}-${change.courseName}-${nodesTag(change.changedNodes, getContext(this))}`);
 
             if ((this.pendingPreview?.changedCourses.length ?? 0) > 8) {
               Text(getContext(this).resourceManager.getStringSync($r('app.string.period_table_preview_more').id, (this.pendingPreview?.changedCourses.length ?? 0) - 8))
@@ -1040,7 +1082,8 @@ struct PeriodTableEditPage {
         .width('84%')
         .borderRadius(SleepyShapes.extraLarge)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-        .shadow({ radius: 16, color: '#00000020' });
+        .shadow({ radius: 16, color: '#00000020' })
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%');
@@ -1104,6 +1147,7 @@ struct PeriodTableEditPage {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
+        .onClick((): void => {})
         .hitTestBehavior(HitTestMode.Transparent);
       } else {
         Column() {
@@ -1146,7 +1190,8 @@ struct PeriodTableEditPage {
         .width('84%')
         .borderRadius(SleepyShapes.extraLarge)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-        .shadow({ radius: 16, color: '#00000020' });
+        .shadow({ radius: 16, color: '#00000020' })
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%');

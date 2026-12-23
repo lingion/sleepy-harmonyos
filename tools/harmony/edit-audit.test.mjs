@@ -375,3 +375,65 @@ test('编辑课表: 名称和总周数输入框带标签', () => {
   assert.doesNotMatch(s, /TextInput\(/);
   assert.match(s, /label: \$r\('app\.string\.edit_table_max_week'\)/);
 });
+
+// ── 课表列表、作息表列表、管理页、课程列表、作息表编辑页 ──
+test('课表列表: 行键带可见内容, 改名改日期返回后文字更新', () => {
+  const s = src('pages/AllTablesPage.ets');
+  assert.match(s, /`at-\$\{table\.id\}-\$\{table\.name\}-\$\{table\.startDate\}/);
+  assert.match(src('pages/PeriodTablesPage.ets'), /`pt-\$\{periodTable\.id\}-\$\{periodTable\.name\}-\$\{this\.boundCount\(periodTable\.id\)\}`/);
+});
+
+test('课表列表: 切换当前课表先写持久选择再改默认, 观察者读到新值', () => {
+  const fn = body(src('pages/AllTablesPage.ets'), 'async selectTable(');
+  assert.ok(fn.indexOf('setCurrentTableId(getContext(this), id)') < fn.indexOf('await this.repo.setDefault(id)'));
+  assert.match(fn, /setCurrentTableId\(getContext\(this\), previousId\)/);
+});
+
+test('课表列表: 学校清单读取失败不影响列表, 新建防连点, 返回键先关命名框', () => {
+  const s = src('pages/AllTablesPage.ets');
+  assert.match(body(s, 'private async loadCatalog('), /catch \(e\)/);
+  assert.match(body(s, 'async createAndEdit('), /if \(this\.creating\) return;/);
+  assert.match(body(s, 'onBackPress('), /this\.copyTarget = null/);
+  assert.match(body(src('pages/PeriodTablesPage.ets'), 'onBackPress('), /this\.copyTargetId = 0/);
+  assert.match(body(src('pages/PeriodTablesPage.ets'), 'private async confirmCopy('), /if \(this\.copying\) return;/);
+});
+
+test('管理页: 课程数订阅当前课表, 组件复用时重新计算周次', () => {
+  const s = src('pages/ManagementPage.ets');
+  assert.match(s, /observeCourses\(/);
+  assert.match(body(s, 'aboutToReuse('), /reloadCurrent\(\)/);
+  assert.match(body(s, 'aboutToDisappear('), /this\.unsubscribeCourses/);
+});
+
+test('课程列表: 载入失败显示错误, 长教室名在行内折行, 不覆写深色状态', () => {
+  const s = src('pages/CourseListPage.ets');
+  assert.doesNotMatch(s, /this\.isDark = /);
+  assert.match(body(s, '@Builder PageBody('), /if \(!this\.loaded\) \{[\s\S]*?this\.errorMessage\.length > 0/);
+  for (const b of ['@Builder MetaRow(', '@Builder ArrangementRow(']) assert.match(body(s, b), /\.layoutWeight\(1\)/);
+});
+
+test('作息表编辑: 图标坐标系、返回键、卡片空白点击、预览键', () => {
+  const s = src('pages/PeriodTableEditPage.ets');
+  assert.equal(s.match(/\.viewPort\(\{ x: 0, y: 0, width: 24, height: 24 \}\)/g)?.length, 2);
+  assert.doesNotMatch(s, /Path\(\)\s*\n\s*\.width/);
+  const back = body(s, 'onBackPress(');
+  for (const k of ['showShareSheet', 'showCopyDialog', 'showDeleteConfirm', 'pendingPreview']) {
+    assert.ok(back.indexOf(k) >= 0 && back.indexOf(k) < back.indexOf('unsavedNew'), k);
+  }
+  assert.equal(s.match(/\.onClick\(\(\): void => \{\}\)/g)?.length, 4);
+  assert.equal(s.match(/\(change: PeriodCourseChange, index: number\) => `\$\{index\}-/g)?.length, 2);
+});
+
+test('作息表编辑: 数据未载入不假装保存成功, 删除与复制失败有提示', () => {
+  const s = src('pages/PeriodTableEditPage.ets');
+  assert.match(body(s, 'private async prepareSave('), /!this\.repo \|\| this\.periodTable === null/);
+  const del = body(s, 'private async deletePeriodTable(');
+  assert.match(del, /if \(this\.saving\) return;/);
+  assert.match(del, /const deleted = await/);
+  assert.match(body(s, 'private async confirmCopy('), /showToast/);
+});
+
+test('复制命名框: 点卡片空白不关闭', () => {
+  assert.equal(src('components/CopyNameDialog.ets').match(/\.onClick\(\(\): void => \{\}\)/g)?.length, 2);
+  assert.match(src('components/PeriodTableShareSheet.ets'), /\.onClick\(\(\): void => \{\}\)\s*\n\s*\.hitTestBehavior/);
+});

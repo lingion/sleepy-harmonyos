@@ -41,6 +41,8 @@ struct AllTablesPage {
   @State copyTarget: TimeTableEntity | null = null;
   @State copyName: string = '';
   @State copying: boolean = false;
+  /** 新建进行中, 防止连点建出多张课表 */
+  private creating: boolean = false;
 
   private editParams(id: number, previousDefaultId: number = 0, pendingNew: boolean = false): Record<string, Object> {
     const params: Record<string, Object> = {};
@@ -67,13 +69,25 @@ struct AllTablesPage {
   }
 
   private async loadCatalog(): Promise<void> {
-    const rawfileData = getContext(this).resourceManager.getRawFileContentSync('schools.json');
-    const jsonText = new util.TextDecoder('utf-8').decode(rawfileData);
-    this.catalog = JwImportViewModel.parseSchoolsJson(jsonText);
+    try {
+      const rawfileData = getContext(this).resourceManager.getRawFileContentSync('schools.json');
+      const jsonText = new util.TextDecoder('utf-8').decode(rawfileData);
+      this.catalog = JwImportViewModel.parseSchoolsJson(jsonText);
+    } catch (e) {
+      // 清单只决定「从教务更新」入口是否显示, 读取失败不得连累课表列表
+      console.error('AllTablesPage: loadCatalog failed', e);
+    }
   }
 
   private showError(e: Object): void {
     promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
+  }
+
+  /** 返回键先关复制命名框, 复制进行中不离开 */
+  onBackPress(): boolean {
+    if (this.copyTarget === null) return false;
+    if (!this.copying) { this.copyTarget = null; }
+    return true;
   }
 
   onPageShow(): void {
@@ -115,10 +129,17 @@ struct AllTablesPage {
   async selectTable(id: number): Promise<void> {
     try {
       if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
-      await this.repo.setDefault(id);
-      this.selectedTableId = id;
-      // 持久化选中 — 对齐 Android AllTablesScreen → ScheduleViewModel.selectTable 写盘口径
+      // 持久化选中 — 对齐 Android AllTablesScreen → ScheduleViewModel.selectTable 写盘口径。
+      // 必须早于 setDefault: 后者同步通知课表页观察者, 观察者此时就会读持久选择。
+      const previousId = this.selectedTableId;
       setCurrentTableId(getContext(this), id);
+      try {
+        await this.repo.setDefault(id);
+      } catch (e) {
+        if (previousId > 0) { setCurrentTableId(getContext(this), previousId); }
+        throw new Error(e instanceof Error ? e.message : String(e));
+      }
+      this.selectedTableId = id;
       const t = this.tables.find(tbl => tbl.id === id);
       if (t) this.activeWeek = currentWeek(t.startDate);
     } catch (e) {
@@ -128,6 +149,8 @@ struct AllTablesPage {
   }
 
   async createAndEdit(): Promise<void> {
+    if (this.creating) return;
+    this.creating = true;
     try {
       if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
       // 避免名称冲突 — 等同 Android createEmptyTable 中的 while 循环
@@ -150,6 +173,8 @@ struct AllTablesPage {
     } catch (e) {
       console.error('AllTablesPage: error', e);
       this.showError(e);
+    } finally {
+      this.creating = false;
     }
   }
 
@@ -182,7 +207,11 @@ struct AllTablesPage {
     try {
       if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
       const newId = await this.repo.duplicateTable(target.id, this.copyName.trim());
-      if (newId > 0) { this.copyTarget = null; }
+      if (newId > 0) {
+        this.copyTarget = null;
+      } else {
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.cmp_copy_failed')) });
+      }
       await this.loadTables();
     } catch (e) {
       console.error('AllTablesPage: duplicateTable failed', e);
@@ -232,7 +261,7 @@ struct AllTablesPage {
           ListItem() {
             this.TableRow(table);
           };
-        }, (table: TimeTableEntity) => `at-${table.id}`);
+        }, (table: TimeTableEntity) => `at-${table.id}-${table.name}-${table.startDate}-${table.createdAt}-${table.jwSchoolSourceVerified}-${table.jwSchoolSourceJson}`);
 
         // 新建按钮
         ListItem() {
@@ -246,7 +275,7 @@ struct AllTablesPage {
           }
           // FilledTonalButton 默认: ButtonDefaults.MinHeight = ButtonSmallTokens 40dp
           // (非 precision-pointer 分支, javap 实测), contentPadding 垂直 8dp → 高恒 40
-          .width('100%').height(40)
+          .width('100%').constraintSize({ minHeight: 40 })
           .justifyContent(FlexAlign.Center)
           .borderRadius(SleepyShapes.large)
           .backgroundColor(colors(this.isDark).secondaryContainer)

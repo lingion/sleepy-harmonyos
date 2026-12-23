@@ -83,7 +83,7 @@ test('P7 new-table tonal button uses the bare Icon 24dp default and 40dp MinHeig
   const btn = allTables.match(/\/\/ 新建按钮[\s\S]*?createAndEdit\(\)\);/)?.[0] ?? '';
   assert.ok(btn.length > 0);
   assert.match(btn, /\.width\(24\)\.height\(24\)/);
-  assert.match(btn, /\.width\('100%'\)\.height\(40\)/);
+  assert.match(btn, /\.width\('100%'\)\.constraintSize\(\{ minHeight: 40 \}\)/);
   assert.match(btn, /\.borderRadius\(SleepyShapes\.large\)/);
   assert.doesNotMatch(btn, /\.width\(20\)\.height\(20\)/);
   assert.doesNotMatch(btn, /\.height\(48\)/);

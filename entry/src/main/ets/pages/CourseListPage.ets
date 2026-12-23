@@ -68,7 +68,6 @@ struct CourseListPage {
   async aboutToAppear(): Promise<void> {
     try {
       await AppPrefs.init(getContext(this));
-      this.isDark = AppPrefs.isDarkMode();
       SleepyThemeContext.fromPrefs(this.isDark, AppPrefs.getThemeKey());
       const db: SleepyDatabase = await SleepyDatabase.init(getContext(this));
       this.repo = new ScheduleRepository(db);
@@ -192,7 +191,12 @@ struct CourseListPage {
 
       if (!this.loaded) {
         Column() {
-          Text($r('app.string.pg_loading')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+          if (this.errorMessage.length > 0) {
+            Text(this.errorMessage).fontSize(14).fontColor(colors(this.isDark).error)
+              .textAlign(TextAlign.Center).padding({ left: 24, right: 24 });
+          } else {
+            Text($r('app.string.pg_loading')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+          }
         }
         .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
       } else if (this.groups.length === 0) {
@@ -275,8 +279,9 @@ struct CourseListPage {
       Image(icon)
         .width(14).height(14).fillColor(colors(this.isDark).onSurfaceVariant);
       Text(text).fontSize(12).lineHeight(16)
-        .fontColor(colors(this.isDark).onSurface).margin({ left: 6 });
+        .fontColor(colors(this.isDark).onSurface).margin({ left: 6 }).layoutWeight(1);
     }
+    .width('100%').alignItems(VerticalAlign.Top)
   }
 
   @Builder ArrangementRow(row: CourseEntity) {
@@ -285,7 +290,8 @@ struct CourseListPage {
         .width(12).height(12).fillColor(colors(this.isDark).onSurfaceVariant);
       Text(`${this.dayLabel(row.day)} · ${this.weekLabel(row)}`)
         .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-        .margin({ left: 4 });
+        .margin({ left: 4 }).layoutWeight(1);
     }
+    .width('100%')
   }
 }

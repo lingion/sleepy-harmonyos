@@ -185,6 +185,7 @@ export struct CopyNameDialog {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
+        .onClick((): void => {})
         .hitTestBehavior(HitTestMode.Transparent);
       } else {
         // Material 壳 (既有几何): 标题 headlineSmall24 padding24, actions 在 text 尾 spacedBy20
@@ -210,7 +211,8 @@ export struct CopyNameDialog {
         .width(dialogShellWidth(false))
         .borderRadius(SleepyShapes.extraLarge)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-        .shadow({ radius: 16, color: '#00000020' });
+        .shadow({ radius: 16, color: '#00000020' })
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%');

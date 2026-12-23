@@ -34,6 +34,7 @@ struct PeriodTablesPage {
   /** 复制目标 id, 0 = 当前没有复制目标 */
   @State copyTargetId: number = 0;
   @State copyName: string = '';
+  @State copying: boolean = false;
   @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -66,6 +67,16 @@ struct PeriodTablesPage {
       console.error('PeriodTablesPage: error', e);
       this.showError(e);
     }
+  }
+
+  /** 返回键先关复制命名框 */
+  onBackPress(): boolean {
+    if (this.copyTargetId <= 0) return false;
+    if (!this.copying) {
+      this.copyTargetId = 0;
+      this.copyName = '';
+    }
+    return true;
   }
 
   /** 从编辑页返回时刷新列表 (ArkUI 页面再次显示触发) */
@@ -137,6 +148,7 @@ struct PeriodTablesPage {
   }
 
   private async confirmCopy(): Promise<void> {
+    if (this.copying) return;
     try {
       if (!this.repo) {
         throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_period_data_not_loaded')));
@@ -147,15 +159,20 @@ struct PeriodTablesPage {
       if (this.copyNameTaken()) {
         return;
       }
+      this.copying = true;
       const newId = await this.repo.copyPeriodTableAs(this.copyTargetId, candidate);
       if (newId > 0) {
         this.copyTargetId = 0;
         this.copyName = '';
         await this.loadAll();
+      } else {
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_period_copy_failed')) });
       }
     } catch (e) {
       console.error('PeriodTablesPage: error', e);
       this.showError(e);
+    } finally {
+      this.copying = false;
     }
   }
 
@@ -184,6 +201,7 @@ struct PeriodTablesPage {
           nameLabel: getContext(this).resourceManager.getStringSync($r('app.string.period_table_name_label')),
           nameTaken: this.copyNameTaken(),
           isDark: this.isDark,
+          confirmEnabled: !this.copying,
           onNameChange: (value: string) => { this.copyName = value; },
           onConfirm: () => { this.confirmCopy(); },
           onDismiss: () => {
@@ -205,7 +223,7 @@ struct PeriodTablesPage {
             ListItem() {
               this.PeriodTableRow(periodTable);
             };
-          }, (periodTable: PeriodTableEntity) => `pt-${periodTable.id}`);
+          }, (periodTable: PeriodTableEntity) => `pt-${periodTable.id}-${periodTable.name}-${this.boundCount(periodTable.id)}`);
 
         }
         .layoutWeight(1)

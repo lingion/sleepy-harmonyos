@@ -56,14 +56,14 @@ test('PT2 列表行 = 名称Medium + bound_count副文案 + 编辑/复制48盒, 
   assert.match(tables, /app\.string\.period_table_new/);
 });
 
-test('PT3 复制确认 = 撞名静默拦截 + newId>0 关弹窗刷新, 无成功/失败 toast (kt:236-243)', () => {
+test('PT3 复制确认 = 撞名静默拦截 + newId>0 关弹窗刷新, 成功无提示, 失败必须提示 (kt:236-243)', () => {
   const fn = tables.match(/private async confirmCopy\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(fn.length > 0);
   assert.match(fn, /if \(this\.copyNameTaken\(\)\) \{\s*return;\s*\}/);
   assert.match(fn, /if \(newId > 0\)/);
-  assert.doesNotMatch(fn, /showToast/);
+  assert.equal(fn.match(/showToast/g)?.length, 1);
+  assert.match(fn, /\} else \{\s*promptAction\.showToast\([^;]*pg_period_copy_failed/);
   assert.doesNotMatch(tables, /pg_period_table_copied/);
-  assert.doesNotMatch(tables, /pg_period_copy_failed/);
   // 复制先命名 (T8): suggestUniqueName 预填 + CopyNameDialog
   assert.match(tables, /suggestUniqueName\(/);
   assert.match(tables, /CopyNameDialog\(\{/);
@@ -261,7 +261,8 @@ test('PE11 复制 = 撞名静默 + onCopied 丢弃未保存源表; 分享传已�
   const fn = edit.match(/private async confirmCopy\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(fn, /if \(this\.copyNameTaken\(\)\) \{\s*return;\s*\}/);
   assert.match(fn, /this\.finishAndBack\(\);/);
-  assert.doesNotMatch(fn, /showToast/);
+  assert.match(fn, /if \(newId <= 0\) \{\s*promptAction\.showToast\([^;]*pg_period_copy_failed/);
+  assert.doesNotMatch(fn, /pg_period_table_copied/);
   const share = edit.match(/private shareExportModel\(\): PeriodTableExport \| null \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(share, /if \(pt === null\) \{\s*return null;/);
   assert.match(share, /pt\.name,\s*pt\.nodesPerDay,\s*pt\.timeJson/);
