@@ -40,22 +40,22 @@ function load({ check, show, enabled = true, dismissed = '' }) {
 const NOTICE = 'sleepy_update_notice_visible';
 
 test('应用市场有新版才提醒, 忽略过的版本不再提醒', async () => {
-  const has = load({ check: () => ({ updateAvailable: 1, versionName: '1.1.0.3' }) });
+  const has = load({ check: () => ({ updateAvailable: 1, versionName: '1.1.0.4' }) });
   await has.api.maybeCheckOnStart(has.ctx);
-  assert.equal(has.store.get('sleepy_update_available_version'), '1.1.0.3');
+  assert.equal(has.store.get('sleepy_update_available_version'), '1.1.0.4');
   assert.equal(has.store.get(NOTICE), true);
-  has.api.dismissUpdateNotice(has.ctx, '1.1.0.3');
+  has.api.dismissUpdateNotice(has.ctx, '1.1.0.4');
   await has.api.maybeCheckOnStart(has.ctx);
   assert.equal(has.store.get(NOTICE), false);
 
-  const none = load({ check: () => ({ updateAvailable: 0, versionName: '1.1.0.2' }) });
+  const none = load({ check: () => ({ updateAvailable: 0, versionName: '1.1.0.3' }) });
   await none.api.maybeCheckOnStart(none.ctx);
   assert.equal(none.store.size, 0);
 });
 
 test('新版没带版本名时仍算有新版', async () => {
-  const t = load({ check: () => ({ updateAvailable: 1, versionCode: 10104 }) });
-  assert.equal(await t.api.checkStoreUpdate(t.ctx), '10104');
+  const t = load({ check: () => ({ updateAvailable: 1, versionCode: 10105 }) });
+  assert.equal(await t.api.checkStoreUpdate(t.ctx), '10105');
 });
 
 test('关掉自动检查后不查应用市场', async () => {

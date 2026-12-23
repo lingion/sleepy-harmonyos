@@ -121,13 +121,13 @@ test('UC9 EMBEDDED_CHANGELOG = v1.1.0 原文逐行一致 (docs/release-notes-v1.
   assert.deepEqual(lines, truth, '内嵌更新日志必须与 Android github/main v1.1.0 release notes 逐行一致');
 });
 
-test('UC10 版本真值 = 1.1.0.2 / 10103 (app.json5 + VersionUtils 回落同值)', () => {
+test('UC10 版本真值 = 1.1.0.3 / 10104 (app.json5 + VersionUtils 回落同值)', () => {
   const app = JSON.parse(readShared('AppScope/app.json5').replace(/^\s*\/\/.*$/gm, ''));
-  assert.equal(app.app.versionName, '1.1.0.2');
-  assert.equal(app.app.versionCode, 10103);
+  assert.equal(app.app.versionName, '1.1.0.3');
+  assert.equal(app.app.versionCode, 10104);
   const vu = read('entry/src/main/ets/utils/VersionUtils.ets');
-  const nameHits = vu.match(/return '1\.1\.0\.2';/g) ?? [];
-  const codeHits = vu.match(/return 10103;/g) ?? [];
+  const nameHits = vu.match(/return '1\.1\.0\.3';/g) ?? [];
+  const codeHits = vu.match(/return 10104;/g) ?? [];
   assert.equal(nameHits.length, 2, 'getVersionName 两处回落');
   assert.equal(codeHits.length, 2, 'getVersionCode 两处回落');
 });
