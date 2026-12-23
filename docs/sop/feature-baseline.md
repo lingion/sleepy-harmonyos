@@ -1,6 +1,6 @@
-# Sleepy HarmonyOS 功能基线 — v1.1.0.1 (2026-12-18)
+# Sleepy HarmonyOS 功能基线 — v1.1.0.3 (2026-12-24)
 
-## 1.1.0.2 复审反馈修复 (分支 fix/appgallery-review, 2026-12-23)
+## 1.1.0.3 复审反馈修复 (versionName 1.1.0.3 / versionCode 10104, 2026-12-24)
 
 - **小组件**: 15 张卡片全部为动态卡, 点击可打开应用; 数据库读取失败保留原内容并重试, 不再显示「请先创建课表」; 应用内课表或设置变化后向每张卡片推送完整数据; 卡片进程取数前重读磁盘设置; 翻页和回今天按钮用 SVG 图标。
 - **分享与复制**: 网页预览链接改用纯 ArkTS 压缩, 不再恒定失败; 导出页、分享弹窗、关于页、教务报告的复制都区分成功和失败提示。
@@ -13,6 +13,12 @@
 - **自动检查**: tools/harmony/forbidden-patterns.test.mjs 全仓拦截已造成故障的写法。
 - **验证范围**: 契约测试和预览器画面在本机完成; 桌面添加、点击、刷新小组件, 系统剪贴板, 通知和闹钟只能在真机确认, 步骤见 docs/appgallery-device-checklist.md。
 - **检查更新**: 启动检查与「获取更新」改走应用市场 updateManager (checkAppUpdate / showUpdateDialog), 不再查 Android 仓库 Releases; 自动检查开关、关于页横幅、按版本忽略、同意隐私政策后才查, 均不变。
+- **版本号**: AppScope/app.json5 = 1.1.0.3 / 10104; VersionUtils 四处回落值同步; 契约测试 UC10 断言同步。
+- **发布说明**: docs/release-notes-v1.1.0.3.md (英前中后, 恰好两个 H1)。
+- **构建**: 清掉旧产物后 assembleApp release BUILD SUCCESSFUL in 13 min 6 s (提交 d567e86); verify-app 通过; signed .app 8,337,884 B, SHA-256 fd48f7eee98a4d694e62a4a7215bca15518580b313feb1909d120c125556186c; signed HAP 22,187,057 B, SHA-256 b445eb8ae86dc2b32c3ac6b71c8f1630f277bc8907a6d1edf259b946af2da833。
+- **门禁**: 855/855 契约测试 (对照 Android v1.1.0); ArkTS 静态检查 EXIT 0; struct-getter 363 文件; resource-keys 152 键六语言; key-closure 1691 string + 8 strarray + 2 plural; route 26 页 / 7 form 页覆盖 33 @Entry; icon 76 媒体 / 67 SVG; theme 19 令牌; 小组件 15 变体。
+- **尚未跟进的安卓主线改动**: 金智教务节次时间提取、南宁师范大学登录入口。
+- **核对**: 线上 Release 最新为 v1.1.0.1, 无 v1.1.0.3 标签; 1.1.0.2 之后合入的 PR 为 2 和 3, 作者均为仓库所有者, 无外部贡献者。baseline synced。
 
 ## 1.1.0.2 AGC 升级审核不通过后重提 (versionName 1.1.0.2 / versionCode 10103, 2026-12-18)
 
