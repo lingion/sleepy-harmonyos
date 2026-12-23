@@ -6226,7 +6226,7 @@
     },
     {
       "name": "widget_edit_scroll_subtitle",
-      "value": "Ventana fija de forma predeterminada, compatible con todos los launchers. Al activarla, el contenido excedente se puede desplazar (experimental)."
+      "value": "De forma predeterminada solo muestra las clases que caben. Al activarla, el contenido excedente se puede desplazar (experimental)."
     },
     {
       "name": "widget_edit_section_alias",
@@ -6266,7 +6266,7 @@
     },
     {
       "name": "widget_scroll_dialog_body",
-      "value": "El desplazamiento depende del servicio de widgets del sistema. En algunas ROM de fabricantes puede mostrar un espacio en blanco, ir con retardo o no actualizarse. Si algo va mal, desactiva este interruptor para volver a la ventana fija."
+      "value": "El desplazamiento depende del servicio de widgets del sistema. En algunos dispositivos el widget puede aparecer en blanco, ir lento o no actualizarse; si ocurre, desactiva esta opción."
     },
     {
       "name": "widget_scroll_dialog_cancel",

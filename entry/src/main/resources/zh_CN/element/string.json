@@ -6226,7 +6226,7 @@
     },
     {
       "name": "widget_edit_scroll_subtitle",
-      "value": "默认固定窗口，全部厂商桌面可用；开启后课程超出时可滚动（实验）"
+      "value": "默认只显示放得下的课程；开启后课程超出时可滚动（实验）"
     },
     {
       "name": "widget_edit_section_alias",
@@ -6266,7 +6266,7 @@
     },
     {
       "name": "widget_scroll_dialog_body",
-      "value": "滚动依赖系统小组件服务，部分厂商 ROM上可能空白、卡顿或无法刷新；出现异常请关闭本开关回到固定窗口。"
+      "value": "滚动依赖系统小组件服务，个别机型上可能空白、卡顿或无法刷新；出现异常请关闭本开关。"
     },
     {
       "name": "widget_scroll_dialog_cancel",

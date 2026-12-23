@@ -6226,7 +6226,7 @@
     },
     {
       "name": "widget_edit_scroll_subtitle",
-      "value": "Fixed window by default, works on every launcher. When on, overflowing lists become scrollable (experimental, this widget only)."
+      "value": "Shows only the courses that fit by default. When on, overflowing lists become scrollable (experimental, this widget only)."
     },
     {
       "name": "widget_edit_section_alias",
@@ -6266,7 +6266,7 @@
     },
     {
       "name": "widget_scroll_dialog_body",
-      "value": "Scrolling relies on the system widget service. On some vendor ROMs it may render blank, lag, or fail to refresh. If anything looks wrong, turn this off to return to the fixed window."
+      "value": "Scrolling relies on the system widget service. On some devices the widget may appear blank, lag, or fail to refresh; if that happens, turn this off."
     },
     {
       "name": "widget_scroll_dialog_cancel",
