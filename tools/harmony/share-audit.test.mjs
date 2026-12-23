@@ -473,10 +473,21 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
       }
     },
   };
+  const clearHolidayTransfers = (_c, id) => {
+    state.transfers.delete(id); fileOf('sleepy_prefs').delete(`holiday_transfer_${id}`);
+  };
+  // 删表走仓库真实源码, 才能看出它在事务里动了哪些回滚不了的东西
+  const realDeleteTable = new Function('prefsContextOrNull', 'clearHolidayTransfers', ts.transpileModule(
+    `class R {${method(read('model/ScheduleRepository.ets'), '  async deleteTable(')}\n  }\n}`,
+    { compilerOptions: { target: 'ES2022' } }).outputText + '\nreturn R.prototype.deleteTable;')(() => ({}), clearHolidayTransfers);
   class ScheduleRepository {
     async getAllTables() { return [...state.tables]; }
     async getAllPeriodTables() { return [...state.periods]; }
-    async deleteTable(id, cancelAlarms) { state.deleteArgs.push([id, cancelAlarms]); state.tables = state.tables.filter((t) => t.id !== id); }
+    constructor() { this.tableDao = { deleteById: async (id) => { state.tables = state.tables.filter((t) => t.id !== id); } }; }
+    async captureForUndo() {}
+    async cancelCalendarAlarms(id) { state.cancelled.push([id]); }
+    notifyAllTables() {} notifyTable() {} notifyWidget() {}
+    async deleteTable(...args) { state.deleteArgs.push(args); return realDeleteTable.apply(this, args); }
     async deletePeriodTable(id) { state.periods = state.periods.filter((t) => t.id !== id); }
     async insertTable(t) { t.id = state.next++; state.tables.push(t); return t.id; }
     async insertPeriodTable(t) { t.id = state.next++; state.periods.push(t); return t.id; }
@@ -496,11 +507,11 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
     '../model/ImportDraftData': { ImportDraftEntity: class { constructor(o) { Object.assign(this, o); } } },
     '../utils/HolidayTransferOps': { HolidayTransferOps: { decodeTransfers: (s) => JSON.parse(s) } },
     '../utils/CalendarAlarmScheduler': { CalendarAlarmScheduler: class { async cancelForTables(ids) { state.cancelled.push(ids); } } },
-    '../utils/AppPrefs': { KEY_CURRENT_TABLE_ID: 'current_selected_table_id', setHolidayTransfers: (_c, id, v) => {
+    '../utils/AppPrefs': { KEY_CURRENT_TABLE_ID: 'current_selected_table_id', clearHolidayTransfers, setHolidayTransfers: (_c, id, v) => {
       state.transfers.set(id, v); fileOf('sleepy_prefs').set(`holiday_transfer_${id}`, JSON.stringify(v));
     } },
   });
-  return { api: load('pages/BackupArchive.ets'), codec: load('utils/MigrationPackage.ets'), state, fileOf };
+  return { api: load('pages/BackupArchive.ets'), codec: load('utils/MigrationPackage.ets'), state, fileOf, ScheduleRepository };
 }
 
 const backupContext = { resourceManager: { getStringByNameSync: (k) => k } };
@@ -922,6 +933,31 @@ test('第一节闹钟: 旧的数组账本能读能撤, 坏账本不影响重排,
   assert.equal(await bad.scheduler.schedule(1, [alarmRow(mon)], 20), 1);
 });
 
+test('覆盖恢复中途失败时本机调休安排原样保留, 提交成功后才清掉', async () => {
+  const seed = (env) => {
+    env.fileOf('sleepy_prefs').set('holiday_transfer_5', TRANSFER);
+    env.state.transfers.set(5, JSON.parse(TRANSFER));
+  };
+  const failed = loadBackupArchive({ local: [{ id: 5, name: '旧' }], failAt: 'courses' });
+  seed(failed);
+  await assert.rejects(failed.api.BackupArchive.importFrom(backupContext, packTwoTables(failed.codec), failed.api.BackupImportMode.OVERWRITE), /disk full/);
+  assert.deepEqual(failed.state.tx, ['begin', 'rollback']);
+  assert.equal(failed.fileOf('sleepy_prefs').get('holiday_transfer_5'), TRANSFER, '偏好里的调休安排不能丢');
+  assert.equal(failed.state.transfers.get(5)?.length, 1, '进程内缓存也不能丢');
+  const ok = loadBackupArchive({ local: [{ id: 5, name: '旧' }] });
+  seed(ok);
+  await ok.api.BackupArchive.importFrom(backupContext, packTwoTables(ok.codec), ok.api.BackupImportMode.OVERWRITE);
+  assert.ok(!ok.fileOf('sleepy_prefs').has('holiday_transfer_5') && !ok.state.transfers.has(5), '旧课表的安排不能残留');
+});
+
+test('普通删除课表仍然同时清掉调休安排与闹钟', async () => {
+  const env = loadBackupArchive({ local: [{ id: 5, name: '旧' }] });
+  env.fileOf('sleepy_prefs').set('holiday_transfer_5', TRANSFER);
+  await new env.ScheduleRepository().deleteTable(5);
+  assert.ok(!env.fileOf('sleepy_prefs').has('holiday_transfer_5'));
+  assert.deepEqual(env.state.cancelled, [[5]]);
+});
+
 test('覆盖恢复: 提交成功后才撤旧课表的闹钟, 中途失败则保留', async () => {
   const ok = loadBackupArchive({ local: [{ id: 5, name: '旧' }, { id: 6, name: '旧二' }] });
   await ok.api.BackupArchive.importFrom(backupContext, packTwoTables(ok.codec), ok.api.BackupImportMode.OVERWRITE);
@@ -934,7 +970,7 @@ test('覆盖恢复: 提交成功后才撤旧课表的闹钟, 中途失败则保�
 
 test('删除课表、弃置新表、删除日程与关闭闹钟选项都撤掉该课表的闹钟', () => {
   const repo = read('model/ScheduleRepository.ets');
-  assert.match(method(repo, '  async deleteTable('), /deleteById\(id\)[\s\S]*if \(cancelAlarms\) await this\.cancelCalendarAlarms\(id\)/);
+  assert.match(method(repo, '  async deleteTable('), /deleteById\(id\)[\s\S]*if \(purgeOutsideDb\)[\s\S]*await this\.cancelCalendarAlarms\(id\)/);
   assert.match(method(repo, '  async discardNewTable('), /runInTransaction[\s\S]*await this\.cancelCalendarAlarms\(id\)/);
   assert.match(method(repo, '  private async cancelCalendarAlarms('), /new CalendarAlarmScheduler\(ctx\)\.cancelForTables\(\[id\]\)/);
   const dialog = read('components/CalendarImportDialog.ets');

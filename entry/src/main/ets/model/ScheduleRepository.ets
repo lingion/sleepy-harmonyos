@@ -615,22 +615,25 @@ export class ScheduleRepository {
 
   /**
    * 等同 Kotlin: suspend fun deleteTable(id: Long)
-   * @param cancelAlarms 覆盖恢复在事务里删表, 回滚后课表还在, 传 false 由它提交后再撤闹钟
+   * @param purgeOutsideDb 是否同时清掉不在数据库里的调休安排与闹钟。覆盖恢复在事务里删表,
+   *   回滚救不回这两样, 所以传 false, 由它在提交成功后自己清
    */
-  async deleteTable(id: number, cancelAlarms: boolean = true): Promise<void> {
+  async deleteTable(id: number, purgeOutsideDb: boolean = true): Promise<void> {
     // 删表前拍快照 — 撤回后这张表连同它的课一起回来(对齐 Android deleteTable)
     await this.captureForUndo();
     await this.tableDao.deleteById(id);
-    // issue#44: 同步清该表调休映射(SharedPreferences 孤儿 key 防残留) — Android :500 同款
-    try {
-      const ctx: Context | null = prefsContextOrNull();
-      if (ctx !== null) {
-        clearHolidayTransfers(ctx, id);
+    if (purgeOutsideDb) {
+      // issue#44: 同步清该表调休映射(SharedPreferences 孤儿 key 防残留) — Android :500 同款
+      try {
+        const ctx: Context | null = prefsContextOrNull();
+        if (ctx !== null) {
+          clearHolidayTransfers(ctx, id);
+        }
+      } catch (e) {
+        console.error('ScheduleRepository: clearHolidayTransfers failed', e);
       }
-    } catch (e) {
-      console.error('ScheduleRepository: clearHolidayTransfers failed', e);
+      await this.cancelCalendarAlarms(id);
     }
-    if (cancelAlarms) await this.cancelCalendarAlarms(id);
     this.notifyAllTables();
     this.notifyTable(id);
     this.notifyWidget();

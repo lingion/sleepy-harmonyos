@@ -32,7 +32,7 @@ import {
 } from '../utils/MigrationPackage';
 import { utf8Decode } from '../utils/MigrationZip';
 import { PrefsMirror } from '../utils/PrefsMirror';
-import { KEY_CURRENT_TABLE_ID, setHolidayTransfers } from '../utils/AppPrefs';
+import { KEY_CURRENT_TABLE_ID, clearHolidayTransfers, setHolidayTransfers } from '../utils/AppPrefs';
 import { CalendarAlarmScheduler } from '../utils/CalendarAlarmScheduler';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { UndoManager } from '../model/UndoManager';
@@ -415,6 +415,10 @@ export class BackupArchive {
       UndoManager.endBatch();
     }
     if (replacedTableIds.length > 0) {
+      // 数据库已提交, 这时才清旧课表的调休安排; 放在事务里清, 恢复失败时就找不回来了
+      for (const id of replacedTableIds) {
+        clearHolidayTransfers(context, id);
+      }
       try {
         await new CalendarAlarmScheduler(context).cancelForTables(replacedTableIds);
       } catch (e) {
