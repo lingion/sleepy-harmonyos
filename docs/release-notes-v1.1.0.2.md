@@ -1,6 +1,6 @@
 # Sleepy for HarmonyOS v1.1.0.2
 
-> Fixes home-screen widgets not refreshing and not showing timetable data, plus web-preview link copying, the Mine page counts, and time and date fields that did not respond to taps.
+> Fixes home-screen widgets not refreshing after an upgrade, plus the Mine page counts, and time and date fields that did not respond to taps.
 
 ## What's New
 
@@ -12,9 +12,8 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 
 ## Improvements and Fixes
 
-- Fixed home-screen widgets showing a blank card after upgrading. The card itself read its text through the rendering service's context, which is empty there, so every draw threw and the card stayed blank. The text is now prepared by the widget process and handed to the card, so cards show the timetable, week, theme and course colours again.
+- Fixed home-screen widgets showing a blank card after upgrading. The card itself read its text through the rendering service's context, which is empty there, so every draw threw and the card stayed blank. The text is now prepared by the widget process and handed to the card, so the card draws again.
 - Fixed the widget edit button not opening the editor for the card you tapped. The card now carries its own instance id, so the editor opens for that card.
-- Fixed web-preview link copying: creating a link from the share sheet or the export page showed a copy-failed message. The link is now created and copied.
 - Fixed the Schedules, Courses and Bell schedules counts on the Mine page, which stayed at 0. They now show the real numbers, and on wide screens they refresh when you switch to the Mine tab from the side bar. The About row shows the version number instead of a bare "v".
 - Fixed the time fields in the bell schedule editor's Manual mode, which did nothing when tapped, so period times could not be filled in. They now open the time picker.
 - Fixed the weekday buttons in Add Course not showing as selected after you tap them. The buttons now update as soon as you tap one.
@@ -29,6 +28,9 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 
 ## Known Limitations
 
+- Creating a web-preview link still shows a copy-failed message on a device. Other share and export formats can be used instead.
+- Home-screen widgets can keep asking you to create a timetable when one already exists, and tapping a widget may not open the app.
+- The Week view leaves large blank areas and breaks lines in the wrong places, and the controls in the Schedule top bar can overlap.
 - The fixes and the privacy prompt in this release were checked with contract tests and a signed release build. They have not been run on a physical HarmonyOS device on this machine; the AppGallery review run is the first device execution.
 - Widget appearance has not been verified on a physical-device matrix covering different wallpapers, launchers, and screen sizes. Actual rendering can vary by launcher.
 - Opening a web-preview link requires a browser and an internet connection.
@@ -45,7 +47,7 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 
 # Sleepy for HarmonyOS v1.1.0.2
 
-> 修复桌面小组件不刷新、不显示课表数据，以及网页预览链接无法复制、「我的」页统计一直显示 0、时间和日期字段点了没反应的问题。
+> 修复升级后桌面小组件显示空白，以及「我的」页统计一直显示 0、时间和日期字段点了没反应的问题。
 
 ## 新增功能
 
@@ -57,9 +59,8 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 
 ## 改进与修复
 
-- 修复升级后桌面小组件显示空白卡片：卡片自己通过渲染服务的上下文读取文案，而那里没有上下文，每次绘制都抛异常，卡片因此一直空白。现在文案由小组件进程准备好再交给卡片，课表、周次、主题和课程配色都能正常显示。
+- 修复升级后桌面小组件显示空白卡片：卡片自己通过渲染服务的上下文读取文案，而那里没有上下文，每次绘制都抛异常，卡片因此一直空白。现在文案由小组件进程准备好再交给卡片，卡片可以正常绘制。
 - 修复点卡片上的编辑按钮打不开对应那张卡片的编辑页：卡片现在带上自己的实例编号，编辑页会打开你点的那一张。
-- 修复网页预览链接无法复制：在分享弹窗或导出页生成链接时会提示复制失败，现在可以生成并复制。
 - 修复「我的」页「课表数」「课程数」「作息表数」一直显示 0：现在显示真实数字，宽屏下从侧栏切到「我的」时也会刷新。「关于」行不再只显示一个「v」，会带上版本号。
 - 修复作息表编辑页手动模式下时间字段点了没反应、无法填写节次时间的问题，现在会弹出时间选择器。
 - 修复添加课表时点星期按钮（周二、周三等）后按钮不显示为选中：现在点一下立刻更新。
@@ -74,6 +75,9 @@ Until you agree, the app does not start the AppGallery Connect SDK, check for up
 
 ## 已知限制
 
+- 在设备上生成网页预览链接仍会提示复制失败，可以先用其他分享和导出方式。
+- 已有课表时，桌面小组件可能一直提示先创建课表，点击小组件也可能打不开应用。
+- 周视图有大片空白和不该出现的换行，课表页顶栏的控件会挤在一起。
 - 本版本的修复和隐私政策提示通过了契约测试和签名的 release 构建，本机没有真机可跑，首次设备端运行即华为应用市场的审核测试。
 - 小组件外观尚未完成覆盖不同壁纸、启动器和屏幕尺寸的真机矩阵验收，实际显示效果可能因启动器而异。
 - 打开网页预览链接需要浏览器和网络连接。
