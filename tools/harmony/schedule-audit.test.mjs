@@ -545,3 +545,25 @@ test('返回键: 主页面先问浮层, 各组件离场注销, 回首页时底�
   assert.equal(main.match(/selectedIndex: this\.selectedOrderedIndex\(\)/g).length, 2);
   assert.match(read('components/PillNavigationBar.ets'), /@Prop @Watch\('onSelectedIndexChanged'\) selectedIndex/);
 });
+
+test('单次课编辑: 点弹层内容不关弹层, 返回键先关确认弹层', () => {
+  const sheet = read('components/OccurrenceEditorSheet.ets');
+  assert.doesNotMatch(sheet, /HitTestMode\.Transparent/);
+  assert.equal(sheet.match(/\.onClick\(\(\): void => \{\}\)/g).length, 5);
+  assert.match(member(sheet, 'aboutToDisappear(): void'), /releaseBackLayers\(this\)/);
+  const back = makeLoader()('utils/BackLayers.ets');
+  const host = { showDeleteConfirm: true, showConflictConfirm: false, cancelConflict() { this.showConflictConfirm = false; } };
+  let editorOpen = true;
+  back.syncBackLayer({}, '编辑弹层', true, () => { editorOpen = false; });
+  for (const name of ['showDeleteConfirm', 'showConflictConfirm']) {
+    host[name] = true;
+    runSync(back, 'components/OccurrenceEditorSheet.ets', host);
+    assert.equal(back.closeTopBackLayer(), true);
+    assert.equal(host[name], false, name);
+    assert.equal(editorOpen, true, '确认弹层开着时编辑弹层不能先关');
+    runSync(back, 'components/OccurrenceEditorSheet.ets', host);
+    assert.match(sheet, new RegExp(`@State @Watch\\('syncBackLayers'\\) ${name}: boolean`));
+  }
+  back.closeTopBackLayer();
+  assert.equal(editorOpen, false);
+});

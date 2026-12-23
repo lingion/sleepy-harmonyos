@@ -34,6 +34,7 @@ import { semesterStatus, SemesterStatus } from '../utils/DateUtils';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { getHolidayTransfers } from '../utils/AppPrefs';
+import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { colors, SleepyTypography, SleepyShapes } from '../theme/Theme';
 import { DialogActionButtons } from './DialogActionButtons';
@@ -118,8 +119,8 @@ export struct OccurrenceEditorSheet {
   @State start: string = '08:00';
   @State end: string = '09:40';
   // ── 决策弹层状态 (对齐 OccurrenceSaveDialogs.ask 的两处挂起点) ──
-  @State showDeleteConfirm: boolean = false;
-  @State showConflictConfirm: boolean = false;
+  @State @Watch('syncBackLayers') showDeleteConfirm: boolean = false;
+  @State @Watch('syncBackLayers') showConflictConfirm: boolean = false;
   @State conflictLines: string[] = [];
   /** 双头滑杆本地显示值: 起点/终点均在 1..maxStandardNode */
   @State nodeSliderStart: number = 1;
@@ -135,6 +136,16 @@ export struct OccurrenceEditorSheet {
 
   aboutToAppear(): void {
     this.resetForm();
+  }
+
+  aboutToDisappear(): void {
+    releaseBackLayers(this);
+  }
+
+  /** 返回键先关确认弹层, 再轮到编辑弹层本身 */
+  private syncBackLayers(): void {
+    syncBackLayer(this, 'delete', this.showDeleteConfirm, (): void => { this.showDeleteConfirm = false; });
+    syncBackLayer(this, 'conflict', this.showConflictConfirm, (): void => { this.cancelConflict(); });
   }
 
   /** 按打开时刻的 occurrence 重算表单初值 (对齐 remember 初始块)。 */
@@ -640,7 +651,8 @@ export struct OccurrenceEditorSheet {
         .width('100%')
         .backgroundColor(colors(this.isDark).surfaceContainerLow)
         .borderRadius({ topLeft: 28, topRight: 28 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
+        .onClick((): void => {});
       }
       // ── 删除确认弹层 (对齐 dialogs.ask destructive) ──
       if (this.showDeleteConfirm && this.occurrence !== null) {
@@ -846,7 +858,8 @@ export struct OccurrenceEditorSheet {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
+        .onClick((): void => {});
       } else {
         Column() {
           Text(title)
@@ -886,7 +899,8 @@ export struct OccurrenceEditorSheet {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(28)
         .width(dialogShellWidth(false))
-        .hitTestBehavior(HitTestMode.Transparent);
+        // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
@@ -948,7 +962,8 @@ export struct OccurrenceEditorSheet {
         .backgroundBlurStyle(dialogShellBlur(true))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
-        .hitTestBehavior(HitTestMode.Transparent);
+        // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
+        .onClick((): void => {});
       } else {
         Column() {
           Text($r('app.string.conflict_detail_title'))
@@ -988,7 +1003,8 @@ export struct OccurrenceEditorSheet {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(28)
         .width(dialogShellWidth(false))
-        .hitTestBehavior(HitTestMode.Transparent);
+        // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
+        .onClick((): void => {});
       }
     }
     .width('100%').height('100%')
