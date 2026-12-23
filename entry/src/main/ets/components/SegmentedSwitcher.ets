@@ -120,6 +120,12 @@ export struct SegmentedSwitcher {
     return this.labels.length > 0 ? this.trackWidth / this.labels.length : 0;
   }
 
+  /** 单段文字可用宽: 两侧各留 4, 有徽标时再让出徽标的位置 */
+  private labelMaxWidth(index: number): number | string {
+    const seat: number = this.seatWidth();
+    return seat > 0 ? Math.max(0, seat - 8 - (this.badgeAt(index) !== '' ? 40 : 0)) : '100%';
+  }
+
   private thumbLeft(): number {
     return this.hInset() + this.lensInset() + this.thumbPos * this.seatWidth();
   }
@@ -200,6 +206,12 @@ export struct SegmentedSwitcher {
               .fontSize(SleepyTypography.labelLarge.fontSize)
               .fontWeight(this.selectedIndex === index ? 600 : FontWeight.Medium)
               .fontColor(this.labelColor(index))
+              // 段放不下时缩小字号, 文字始终留在色块里
+              .maxLines(1)
+              .minFontSize(10)
+              .maxFontSize(SleepyTypography.labelLarge.fontSize)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .constraintSize({ maxWidth: this.labelMaxWidth(index) })
               .textAlign(TextAlign.Center);
             if (this.badgeAt(index) !== '') {
               Text(this.badgeAt(index))

@@ -481,3 +481,8 @@ test('节假日数据在同意隐私政策后的启动动作里预取', () => {
   // 同意之前不许联网: 入口里只能经由这个闸门触发
   assert.doesNotMatch(code('entryability/EntryAbility.ets'), /preloadHolidayData/);
 });
+
+test('分段选项的文字限一行并随段宽缩小, 不会伸出选中色块', () => {
+  const s = read('components/SegmentedSwitcher.ets');
+  assert.match(s, /\.maxLines\(1\)\s*\.minFontSize\(10\)\s*\.maxFontSize\([^)]*\)[\s\S]{0,120}\.constraintSize\(\{ maxWidth: this\.labelMaxWidth\(index\) \}\)/);
+});
