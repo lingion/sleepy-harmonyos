@@ -507,7 +507,7 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     const untilMatch: RegExpExecArray | null = /UNTIL=(\d{8})/.exec(rrule);
     const untilDate: Date = untilMatch === null ? firstDate :
       (parseIcsCalendarDate(untilMatch[1]) ?? firstDate);
-    const deltaDays: number = Math.floor((untilDate.getTime() - firstDate.getTime()) / 86400000);
+    const deltaDays: number = Math.round((untilDate.getTime() - firstDate.getTime()) / 86400000);
     const lastDate: Date = addLocalDays(firstDate, deltaDays - deltaDays % 7);
     harvestIcsNodeTimes(block, startNode, step, nodeTimes);
 

@@ -795,3 +795,22 @@ test('日历弹窗: 写入期间不可关闭, 返回键先关内层确认框, �
   assert.doesNotMatch(s, /Blank\(\)\.height/);
   assert.match(s, /MinutesField\(\$\$: MinutesFieldParams\)/);
 });
+
+// ───────────── ICS 导入与夏令时 ─────────────
+
+test('ICS 导入: 学期跨过夏令时切换日时, 截止周次不少算一周', () => {
+  const previous = process.env.TZ;
+  const ics = (start, until) => ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'SUMMARY:高等数学',
+    `DTSTART:${start}T080000`, `DTEND:${start}T094000`, `RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=${until}T235959Z`,
+    'DESCRIPTION:第1 - 2节\\n教一101\\n张老师', 'LOCATION:教一101 张老师', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  try {
+    for (const zone of ['Asia/Shanghai', 'America/New_York', 'Europe/Madrid']) {
+      process.env.TZ = zone;
+      const parser = makeLoader({ '@kit.AbilityKit': {}, '../utils/AppPrefs': { prefsContextOrNull: () => null } })('parser/ScheduleParser');
+      const result = parser.parseSchedule(ics('20260302', '20260615'), 1, '#FF0000');
+      assert.deepEqual(result.courses.map((c) => [c.startWeek, c.endWeek]), [[1, 16]], zone);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.TZ; else process.env.TZ = previous;
+  }
+});
