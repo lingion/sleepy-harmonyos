@@ -326,3 +326,52 @@ test('负责文件里不再用 Blank 加固定尺寸当间距', () => {
     'components/MaterialTimePickerDialog.ets', 'components/ImportSheet.ets', 'pages/AddCoursePage.ets', 'pages/PeriodTableEditPage.ets'];
   for (const f of files) assert.doesNotMatch(src(f), /Blank\(\)\.(height|width)\(/, f);
 });
+
+// ── EditTablePage ──
+const editTable = () => src('pages/EditTablePage.ets');
+
+test('编辑课表: 主操作图标用带 viewPort 的 Shape, 不按 px 直接画 Path', () => {
+  const s = editTable();
+  assert.doesNotMatch(s, /Path\(\)\s*\n\s*\.width/);
+  assert.equal(s.match(/\.viewPort\(\{ x: 0, y: 0, width: 24, height: 24 \}\)/g)?.length, 2);
+});
+
+test('编辑课表: 选作息表立即载入它的节次并重设基线, 过期结果丢弃', () => {
+  const s = editTable();
+  assert.match(body(s, 'private onPeriodTableSelect('), /this\.loadSelectedSchedule\(id\)/);
+  const load = body(s, 'private async loadSelectedSchedule(');
+  assert.match(load, /if \(this\.pendingBind !== id\) return;/);
+  assert.match(load, /this\.showScheduleOf\(period\)/);
+  const show = body(s, 'private showScheduleOf(');
+  assert.match(show, /this\.originalSmartConfigJson = this\.encodeMatchingSmartPeriodConfig/);
+  assert.match(show, /this\.pendingPolicy = SchedulePolicy\.NONE/);
+});
+
+test('编辑课表: 解绑直接保存, 换绑确认沿用目标作息表的组合作息与创建时间', () => {
+  const s = editTable();
+  assert.match(body(s, 'async save('), /if \(bindChanged && this\.pendingBind === null\) \{[\s\S]*?updateTableMetadataAndBind\(updated, null\)/);
+  const confirm = body(s, 'private async confirmRebind(');
+  assert.match(confirm, /comboScheduleJson: stored\.comboScheduleJson/);
+  assert.match(confirm, /createdAt: stored\.createdAt/);
+});
+
+test('编辑课表: 没有课表 id 时先建临时课表, 换绑和节假日设置都有真实 id', () => {
+  const s = editTable();
+  assert.match(body(s, 'async aboutToAppear('), /if \(this\.tableId <= 0\) \{\s*await this\.createProvisionalTable\(\)/);
+  assert.match(body(s, 'private async createProvisionalTable('), /this\.pendingNewTable = true/);
+});
+
+test('编辑课表: 返回键先关弹窗, 弹窗卡片认领点击, 删除防连点', () => {
+  const s = editTable();
+  const back = body(s, 'onBackPress(');
+  for (const k of ['showConflictSheet', 'showRebindConfirm', 'showDeleteConfirm']) assert.match(back, new RegExp(k));
+  assert.equal(s.match(/\.onClick\(\(\): void => \{\}\)/g)?.length, 4);
+  assert.match(body(s, 'async deleteTable('), /if \(this\.deleting\) return;/);
+  assert.match(body(s, 'private cancelPolicy('), /this\.smartConfig = /);
+});
+
+test('编辑课表: 名称和总周数输入框带标签', () => {
+  const s = editTable();
+  assert.doesNotMatch(s, /TextInput\(/);
+  assert.match(s, /label: \$r\('app\.string\.edit_table_max_week'\)/);
+});

@@ -5,10 +5,11 @@ import test from 'node:test';
 const page = readFileSync(new URL('../../entry/src/main/ets/pages/EditTablePage.ets', import.meta.url), 'utf8');
 const tablesPage = readFileSync(new URL('../../entry/src/main/ets/pages/AllTablesPage.ets', import.meta.url), 'utf8');
 
-test('new timetable save locks re-entry before the first asynchronous write', () => {
+test('new timetable without an id is created once as a provisional row, save never inserts another', () => {
   const save = page.match(/async save\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
-  assert.ok(save.indexOf('this.saving = true;') < save.indexOf('await this.repo.tableCount()'));
-  assert.ok(save.indexOf('this.saving = true;') < save.indexOf('await this.repo.insertTable(newTable)'));
+  assert.ok(save.length > 0);
+  assert.doesNotMatch(save, /insertTable\(/);
+  assert.match(page, /if \(this\.tableId <= 0\) \{\s*await this\.createProvisionalTable\(\);/);
 });
 
 test('every timetable save acquires the lock before repository access or other awaits', () => {
