@@ -1294,7 +1294,7 @@
     },
     {
       "name": "export_saved_to",
-      "value": "Download/Sleepy/%1$s に保存しました"
+      "value": "保存しました：%1$s"
     },
     {
       "name": "export_share_subtitle",
@@ -1906,7 +1906,7 @@
     },
     {
       "name": "jw_diag_export_saved",
-      "value": "Download/Sleepy/教务日志/%1$s に保存しました"
+      "value": "診断パッケージを保存しました：%1$s"
     },
     {
       "name": "jw_diag_header_no_node",

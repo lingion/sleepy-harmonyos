@@ -1294,7 +1294,7 @@
     },
     {
       "name": "export_saved_to",
-      "value": "已儲存到 Download/Sleepy/%1$s"
+      "value": "已儲存：%1$s"
     },
     {
       "name": "export_share_subtitle",
@@ -1906,7 +1906,7 @@
     },
     {
       "name": "jw_diag_export_saved",
-      "value": "排查包已存到 Download/Sleepy/教务日志/%1$s"
+      "value": "排查包已儲存：%1$s"
     },
     {
       "name": "jw_diag_header_no_node",
@@ -6398,7 +6398,7 @@
     },
     {
       "name": "jw_diag_stage_save_share",
-      "value": "存到下載目錄並開啟分享面板…"
+      "value": "選擇儲存位置，然後開啟分享面板…"
     },
     {
       "name": "course_color",

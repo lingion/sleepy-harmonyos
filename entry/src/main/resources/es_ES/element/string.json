@@ -1294,7 +1294,7 @@
     },
     {
       "name": "export_saved_to",
-      "value": "Guardado en Download/Sleepy/%1$s"
+      "value": "Guardado: %1$s"
     },
     {
       "name": "export_share_subtitle",
@@ -1906,7 +1906,7 @@
     },
     {
       "name": "jw_diag_export_saved",
-      "value": "Guardado en Download/Sleepy/教务日志/%1$s"
+      "value": "Paquete de diagnóstico guardado: %1$s"
     },
     {
       "name": "jw_diag_header_no_node",

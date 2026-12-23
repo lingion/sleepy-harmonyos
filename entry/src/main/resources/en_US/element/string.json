@@ -1294,7 +1294,7 @@
     },
     {
       "name": "export_saved_to",
-      "value": "Saved to Download/Sleepy/%1$s"
+      "value": "Saved: %1$s"
     },
     {
       "name": "export_share_subtitle",
@@ -1906,7 +1906,7 @@
     },
     {
       "name": "jw_diag_export_saved",
-      "value": "Saved to Download/Sleepy/教务日志/%1$s"
+      "value": "Diagnostic package saved: %1$s"
     },
     {
       "name": "jw_diag_header_no_node",
@@ -6398,7 +6398,7 @@
     },
     {
       "name": "jw_diag_stage_save_share",
-      "value": "Saving to Downloads and opening share sheet…"
+      "value": "Choose where to save, then share…"
     },
     {
       "name": "course_color",

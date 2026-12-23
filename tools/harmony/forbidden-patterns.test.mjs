@@ -206,3 +206,14 @@ test('中文说明用全角逗号和分号, 导入格式示例除外', () => {
   }
   assert.deepEqual(bad, []);
 });
+
+test('保存成功提示不写固定目录: 位置由系统选择器里的用户选择决定', () => {
+  const bad = [];
+  for (const lang of ['base', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP']) {
+    const file = path.join(ROOT, `entry/src/main/resources/${lang}/element/string.json`);
+    for (const e of JSON.parse(fs.readFileSync(file, 'utf8')).string) {
+      if (/Download\/|to Downloads|下载目录|下載目錄/.test(e.value)) bad.push(`${lang}:${e.name}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
