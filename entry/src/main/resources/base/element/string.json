@@ -6647,6 +6647,42 @@
     {
       "name": "conflict_week_even",
       "value": "双周 第%1$s周"
+    },
+    {
+      "name": "holiday_name_new_year",
+      "value": "元旦"
+    },
+    {
+      "name": "holiday_name_spring_festival",
+      "value": "春节"
+    },
+    {
+      "name": "holiday_name_qingming",
+      "value": "清明节"
+    },
+    {
+      "name": "holiday_name_labor_day",
+      "value": "劳动节"
+    },
+    {
+      "name": "holiday_name_dragon_boat",
+      "value": "端午节"
+    },
+    {
+      "name": "holiday_name_mid_autumn",
+      "value": "中秋节"
+    },
+    {
+      "name": "holiday_name_national_day",
+      "value": "国庆节"
+    },
+    {
+      "name": "holiday_name_makeup",
+      "value": "%1$s补班"
+    },
+    {
+      "name": "holiday_name_pair",
+      "value": "%1$s、%2$s"
     }
   ]
 }

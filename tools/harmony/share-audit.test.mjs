@@ -1120,3 +1120,27 @@ test('冲突周次的键六种语言齐全且参数一致', () => {
     assert.match(strings(loc).get(k) ?? '', /%1\$s/, `${loc} ${k}`);
   }
 });
+
+test('内置节假日名称按语言显示, 未改名保存时写回原值', () => {
+  const of = (ctx) => textLoader(ctx)('utils/HolidayNameText.ets');
+  const en = of(localeContext('en_US'));
+  assert.equal(en.holidayDisplayName('国庆节、中秋节'), 'National Day & Mid-Autumn Festival');
+  assert.equal(en.holidayDisplayName('劳动节补班'), 'Labor Day (make-up workday)');
+  assert.equal(en.holidayDisplayName('校庆补班'), '校庆补班', '不认识的名字整段原样');
+  assert.equal(en.holidayDisplayName('春节、校庆'), '春节、校庆');
+  assert.equal(en.holidayDisplayName(''), '');
+  assert.equal(en.holidayNameToStore('国庆节', ' National Day '), '国庆节', '没改名就存原值');
+  assert.equal(en.holidayNameToStore('国庆节', 'Trip'), 'Trip');
+  assert.equal(en.holidayNameToStore('国庆节', ''), '');
+  // 内置表里出现的每个名字: 简体与取不到资源时一字不变, 西语无汉字
+  const names = new Set([...read('utils/HolidayRules.ets').matchAll(/\d{4}-\d\d-\d\d:([^|']+)/g)].map((m) => m[1]));
+  assert.ok(names.size >= 10);
+  for (const n of names) {
+    for (const ctx of [localeContext('zh_CN'), null, brokenContext]) assert.equal(of(ctx).holidayDisplayName(n), n);
+    for (const loc of ['en_US', 'es_ES']) assert.doesNotMatch(of(localeContext(loc)).holidayDisplayName(n), HAN, n);
+  }
+  const page = read('pages/HolidaySettingsPage.ets');
+  assert.equal((page.match(/Text\((?:g|row\.seg|seg)\.name\.length > 0 \? holidayDisplayName\(/g) ?? []).length, 3);
+  assert.match(page, /this\.editName = holidayDisplayName\(seg\.name\)/);
+  assert.match(method(page, '  private saveRange('), /holidayNameToStore\(target\.name, this\.editName\)/);
+});

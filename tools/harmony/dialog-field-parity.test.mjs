@@ -171,7 +171,7 @@ test('H2 transfer clear / restore buttons labelLarge14 Medium h48 r16; removed r
   // kt:769-777 / :899-917
   assert.match(holiday, /Button\(\$r\('app\.string\.holiday_transfer_clear'\)\)\s*\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.match(holiday, /Button\(\$r\('app\.string\.holiday_restore'\)\)\s*\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
-  assert.match(holiday, /Text\(seg\.name\.length > 0 \? seg\.name : this\.slash\(seg\.start\)\)\s*\.fontSize\(16\)/);
+  assert.match(holiday, /Text\(seg\.name\.length > 0 \? holidayDisplayName\(seg\.name\) : this\.slash\(seg\.start\)\)\s*\.fontSize\(16\)/);
 });
 
 test('D1 CopyNameDialog = DialogActionButtons + 双分支壳 (glass max320/r34/scrim0.2|0.48/confirm槽; classic headlineSmall24/shell28 High/scrim0.6/text尾20)', () => {

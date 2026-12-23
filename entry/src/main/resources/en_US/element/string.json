@@ -6615,6 +6615,42 @@
     {
       "name": "conflict_week_even",
       "value": "even weeks: %1$s"
+    },
+    {
+      "name": "holiday_name_new_year",
+      "value": "New Year's Day"
+    },
+    {
+      "name": "holiday_name_spring_festival",
+      "value": "Spring Festival"
+    },
+    {
+      "name": "holiday_name_qingming",
+      "value": "Qingming Festival"
+    },
+    {
+      "name": "holiday_name_labor_day",
+      "value": "Labor Day"
+    },
+    {
+      "name": "holiday_name_dragon_boat",
+      "value": "Dragon Boat Festival"
+    },
+    {
+      "name": "holiday_name_mid_autumn",
+      "value": "Mid-Autumn Festival"
+    },
+    {
+      "name": "holiday_name_national_day",
+      "value": "National Day"
+    },
+    {
+      "name": "holiday_name_makeup",
+      "value": "%1$s (make-up workday)"
+    },
+    {
+      "name": "holiday_name_pair",
+      "value": "%1$s & %2$s"
     }
   ]
 }

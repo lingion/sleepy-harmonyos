@@ -6615,6 +6615,42 @@
     {
       "name": "conflict_week_even",
       "value": "偶数週 第%1$s週"
+    },
+    {
+      "name": "holiday_name_new_year",
+      "value": "元日"
+    },
+    {
+      "name": "holiday_name_spring_festival",
+      "value": "春節"
+    },
+    {
+      "name": "holiday_name_qingming",
+      "value": "清明節"
+    },
+    {
+      "name": "holiday_name_labor_day",
+      "value": "労働節"
+    },
+    {
+      "name": "holiday_name_dragon_boat",
+      "value": "端午節"
+    },
+    {
+      "name": "holiday_name_mid_autumn",
+      "value": "中秋節"
+    },
+    {
+      "name": "holiday_name_national_day",
+      "value": "国慶節"
+    },
+    {
+      "name": "holiday_name_makeup",
+      "value": "%1$s（振替出勤日）"
+    },
+    {
+      "name": "holiday_name_pair",
+      "value": "%1$s・%2$s"
     }
   ]
 }

@@ -51,6 +51,7 @@ import {
   newHolidaySegmentId
 } from '../utils/HolidayManager';
 import { shortDateSlash } from '../utils/DateUtils';
+import { holidayDisplayName, holidayNameToStore } from '../utils/HolidayNameText';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { TimeTableEntity } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
@@ -536,7 +537,7 @@ struct HolidaySettingsPage {
       if (e.id !== target.id) next.push(e);
     }
     const entry: HolidayOverrideEntry = new HolidayOverrideEntry(
-      target.id, this.editName.trim(), this.editStart, this.editEnd, this.editType);
+      target.id, holidayNameToStore(target.name, this.editName), this.editStart, this.editEnd, this.editType);
     entry.sourceKey = target.sourceKey;
     next.push(entry);
     this.persistOverrides(next);
@@ -664,7 +665,7 @@ struct HolidaySettingsPage {
       this.editTarget = copy;
     }
     this.editIsNew = false;
-    this.editName = seg.name;
+    this.editName = holidayDisplayName(seg.name);
     this.editStart = seg.start;
     this.editEnd = seg.end;
     this.editType = seg.type;
@@ -883,7 +884,7 @@ struct HolidaySettingsPage {
             Column() {
               Row() {
                 Column({ space: SettingsLayout.descriptionGap }) {
-                  Text(g.name.length > 0 ? g.name : this.slash(g.dates[0]))
+                  Text(g.name.length > 0 ? holidayDisplayName(g.name) : this.slash(g.dates[0]))
                     .fontSize(SettingsLayout.headingStyle.fontSize)
                     .lineHeight(SettingsLayout.headingStyle.lineHeight)
                     .fontWeight(SettingsLayout.headingStyle.fontWeight)
@@ -922,7 +923,7 @@ struct HolidaySettingsPage {
               ForEach(this.dateManagementRows(), (row: HolidayDateRow) => {
                 Row() {
                   Column({ space: SettingsLayout.descriptionGap }) {
-                    Text(row.seg.name.length > 0 ? row.seg.name : this.segmentDateLabel(row.seg))
+                    Text(row.seg.name.length > 0 ? holidayDisplayName(row.seg.name) : this.segmentDateLabel(row.seg))
                       .fontSize(SettingsLayout.headingStyle.fontSize)
                       .lineHeight(SettingsLayout.headingStyle.lineHeight)
                       .fontWeight(SettingsLayout.headingStyle.fontWeight)
@@ -1006,7 +1007,7 @@ struct HolidaySettingsPage {
                       ForEach(this.removedSegments(), (seg: HolidayOverrideEntry, index: number) => {
                         Column() {
                           Row() {
-                            Text(seg.name.length > 0 ? seg.name : this.slash(seg.start))
+                            Text(seg.name.length > 0 ? holidayDisplayName(seg.name) : this.slash(seg.start))
                               .fontSize(16).lineHeight(24)
                               .fontColor(colors(this.isDark).onSurfaceVariant)
                               .layoutWeight(1);

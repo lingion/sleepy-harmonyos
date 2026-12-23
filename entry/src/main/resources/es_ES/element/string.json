@@ -6615,6 +6615,42 @@
     {
       "name": "conflict_week_even",
       "value": "semanas pares: %1$s"
+    },
+    {
+      "name": "holiday_name_new_year",
+      "value": "Año Nuevo"
+    },
+    {
+      "name": "holiday_name_spring_festival",
+      "value": "Año Nuevo Chino"
+    },
+    {
+      "name": "holiday_name_qingming",
+      "value": "Festival de Qingming"
+    },
+    {
+      "name": "holiday_name_labor_day",
+      "value": "Día del Trabajo"
+    },
+    {
+      "name": "holiday_name_dragon_boat",
+      "value": "Festival del Bote del Dragón"
+    },
+    {
+      "name": "holiday_name_mid_autumn",
+      "value": "Festival del Medio Otoño"
+    },
+    {
+      "name": "holiday_name_national_day",
+      "value": "Día Nacional"
+    },
+    {
+      "name": "holiday_name_makeup",
+      "value": "%1$s (día de recuperación)"
+    },
+    {
+      "name": "holiday_name_pair",
+      "value": "%1$s y %2$s"
     }
   ]
 }
