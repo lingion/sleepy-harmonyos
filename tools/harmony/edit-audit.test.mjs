@@ -918,3 +918,57 @@ test('BK3 导入面板按返回键逐层关闭, 三个宿主页都接上', () =>
     assert.match(body(src(p), '  onBackPress()'), /this\.sheetBackHandler/, p);
   }
 });
+
+// ── 加课页保存链路 ──
+function saveHarness(patch = {}, deps = {}) {
+  const strings = { getStringSync: (r) => r.id ?? String(r), getStringByNameSync: (n) => n };
+  const box = { validateCourseDraft: () => deps.issues ?? [], getContext: () => ({ resourceManager: strings }), $r: (n) => ({ id: n }),
+    buildCourseEntity: (tableId, groupId, courseName, day) => ({ tableId, groupId, courseName, day }), DateUtils: {},
+    applyGroupColorDraft() {}, applySavedGroupColorToUncoloredRows() {}, hasCustomColorHex: () => false, getHolidayTransfers: () => [],
+    OccurrenceSaveDialogs: { destinations: async (_c, d) => d, ask: async (...a) => { log.push(['ask', a[3].length]); return deps.answer ?? null; } },
+    CourseOccurrences: { conflictDetails: () => deps.conflicts ?? [] },
+    promptAction: { showDialog: async () => { throw new Error('cancel'); } }, colors: () => ({}), console: { error() {} } };
+  const log = [];
+  const self = { saving: false, leaving: false, saveErrorMessage: '', courseName: '高数', courseAlias: '', startWeek: 1, endWeek: 16,
+    meetingBlocks: [{ id: 1, days: [1], fixedDate: null }], initialSlotTableId: 0, tableId: 3, editingCourse: null, showFullEditor: true,
+    table: { id: 3 }, draftGroupColorHex: null, savedGroupColorHex: '', expectedPeriod: null,
+    listScroller: { scrollToIndex: (i) => log.push(['scroll', i]) },
+    effectiveTimeJson: () => '[]', tableCopyWithTimeJson() { return this.table; }, async loadTable() {}, leavePage() { log.push(['leave']); },
+    async createFirstTable() { this.tableId = 9; this.table = { id: 9 }; },
+    repo: { getCourses: async () => [], saveCourseDraft: async (rows) => { log.push(['save', rows[0].tableId]); return true; } }, ...patch };
+  const run = asyncRunnable(body(src(ACP), '  async save()'), '', box);
+  return { self, log, run: () => run.call(self) };
+}
+
+test('SV1 冲突框按返回键等于返回修改, 不报保存失败; 选仍然保存才写库', async () => {
+  const cancel = saveHarness({}, { conflicts: ['撞课'] });
+  await cancel.run();
+  assert.deepEqual(cancel.log, [['ask', 2]]);
+  assert.equal(cancel.self.saveErrorMessage, '');
+  const go = saveHarness({}, { conflicts: ['撞课'], answer: 1 });
+  await go.run();
+  assert.deepEqual(go.log, [['ask', 2], ['save', 3], ['leave']]);
+});
+
+test('SV2 校验不过时滚回顶部提示卡', async () => {
+  const h = saveHarness({}, { issues: [{ blockId: null, message: 'x' }] });
+  await h.run();
+  assert.deepEqual(h.log, [['scroll', 0]]);
+});
+
+test('SV3 没有课表时先建课表再存课; 课表已不在时有提示', async () => {
+  const fresh = saveHarness({ tableId: 0, table: null });
+  await fresh.run();
+  assert.deepEqual(fresh.log, [['save', 9], ['leave']]);
+  const gone = saveHarness({ table: null });
+  await gone.run();
+  assert.equal(gone.self.saveErrorMessage, 'app.string.edit_table_not_found');
+});
+
+test('SV4 六位色值按不透明颜色解析', () => {
+  const s = src(ACP);
+  const at = s.indexOf('function hexToHsv(');
+  const js = ts.transpileModule(s.slice(at, s.indexOf('\n}\n', at) + 3), { compilerOptions: { target: ts.ScriptTarget.ES2021 } }).outputText;
+  const hsv = vm.runInNewContext(`${js}; hexToHsv`);
+  assert.deepEqual([...hsv('#FF0000')], [...hsv('#FFFF0000')]);
+});

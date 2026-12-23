@@ -6,7 +6,7 @@
  *   MultiDayPicker / NumberField / TimeField / AutoColorDot / CustomColorDot /
  *   ColorPickerDialog / SVPanel / HueSlider
  */
-import { router, promptAction } from '@kit.ArkUI';
+import { router } from '@kit.ArkUI';
 import { CourseEntity, TimeTableEntity, encodeSelectedWeeks } from '../model/ScheduleData';
 import { PeriodTableEntity, hydrateTable } from '../model/PeriodTableData';
 import { hasCustomColorHex, COURSE_COLOR_MODE_GROUP, COURSE_COLOR_MODE_AUTO,
@@ -672,7 +672,9 @@ function hsvToHex(h: number, s: number, v: number): string {
 
 /** "#AARRGGBB" 8-digit hex → [h, s, v] */
 function hexToHsv(hex: string): [number, number, number] {
-  const clean: string = hex.replace('#', '');
+  // 旧数据与导入数据里有不带透明度的六位色值, 补成八位再拆
+  const raw: string = hex.replace('#', '');
+  const clean: string = raw.length === 6 ? 'FF' + raw : raw;
   // Parse as ARGB (Kotlin: android.graphics.Color.parseColor)
   const a: number = parseInt(clean.substring(0, 2), 16) / 255;
   const r: number = parseInt(clean.substring(2, 4), 16) / 255;
@@ -1227,6 +1229,10 @@ struct AddCoursePage {
     );
     this.validationIssues = issues;
     if (issues.length > 0) {
+      // 提示卡在列表最上面, 保存按钮在最下面: 不滚回去就像点了没反应
+      if (this.showFullEditor) {
+        this.listScroller.scrollToIndex(0, true);
+      }
       return;
     }
     // Android AddCourseScreen.kt:503-506 — a quick-add slot cannot be
@@ -1235,6 +1241,16 @@ struct AddCoursePage {
       this.saveErrorMessage =
         getContext(this).resourceManager.getStringSync($r('app.string.occurrence_table_changed'));
       return;
+    }
+
+    if (!this.repo) {
+      this.saveErrorMessage =
+        getContext(this).resourceManager.getStringSync($r('app.string.pg_db_not_init'));
+      return;
+    }
+    // 还没有任何课表时先建一张再落课 (Android createEmptyTable)
+    if (this.tableId <= 0) {
+      await this.createFirstTable(this.repo);
     }
 
     // issue#22: 周次随卡走 — 页面级 startWeek/endWeek 只作「应用到所有时段」的源
@@ -1274,12 +1290,6 @@ struct AddCoursePage {
         ? this.savedGroupColorHex
         : null);
 
-    if (!this.repo) {
-      this.saveErrorMessage =
-        getContext(this).resourceManager.getStringSync($r('app.string.pg_db_not_init'));
-      return;
-    }
-
     // 冲突闸门 — 对齐 Android AddCourseScreen.kt:536-541: 保存前 CourseOccurrences.conflictDetails
     // (整学期日历口径), 有冲突先弹「仍然保存 / 返回修改」, 返回修改即中断。
     // 组编辑沿用既有映射语义; 新建课才走调休询问链 — 对齐 Android :531/:535。
@@ -1292,6 +1302,8 @@ struct AddCoursePage {
     }
     const base: TimeTableEntity | null = this.table;
     if (base === null) {
+      this.saveErrorMessage =
+        getContext(this).resourceManager.getStringSync($r('app.string.edit_table_not_found'));
       return;
     }
     const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), this.tableId);
@@ -1313,15 +1325,15 @@ struct AddCoursePage {
         snapshot.filter((c: CourseEntity): boolean => c.groupId !== editingGid);
       const lines: string[] = CourseOccurrences.conflictDetails(resolved, existing, tableCopy, transfers);
       if (lines.length > 0) {
-        const res: promptAction.ShowDialogSuccessResponse = await promptAction.showDialog({
-          title: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_title')),
-          message: lines.join('\n'),
-          buttons: [
-            { text: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_go_back')), color: colors(this.isDark).primary },
-            { text: getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway')), color: colors(this.isDark).primary }
-          ]
-        });
-        if (res.index !== 1) {
+        // 按返回键或点弹窗外面等于「返回修改」, 不能当成保存失败报错
+        const choice: number | null = await OccurrenceSaveDialogs.ask(getContext(this),
+          getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_title')),
+          lines.join('\n'),
+          [
+            getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_go_back')),
+            getContext(this).resourceManager.getStringSync($r('app.string.conflict_detail_save_anyway'))
+          ]);
+        if (choice !== 1) {
           return;
         }
       }
@@ -1348,6 +1360,25 @@ struct AddCoursePage {
       // Android AddCourseScreen.kt:546 finally { saving = false }
       this.saving = false;
     }
+  }
+
+  /** 没有课表 id 时新建一张空课表并载入, 名称与起始日同安卓 createEmptyTable */
+  private async createFirstTable(repo: ScheduleRepository): Promise<void> {
+    const tables: TimeTableEntity[] = await repo.getAllTables();
+    const names: string[] = tables.map((t: TimeTableEntity): string => t.name);
+    let index: number = tables.length + 1;
+    let name: string = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num').id, index);
+    while (names.includes(name)) {
+      index++;
+      name = getContext(this).resourceManager.getStringSync($r('app.string.default_table_with_num').id, index);
+    }
+    this.tableId = await repo.insertTable(new TimeTableEntity({
+      name: name,
+      startDate: DateUtils.fullDate(DateUtils.lastMonday()),
+      isDefault: tables.length === 0,
+      timeJson: DEFAULT_TIME_JSON
+    }));
+    await this.loadTable(repo);
   }
 
   // ── Kotlin delete logic (lines 452-489) ──
