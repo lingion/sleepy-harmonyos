@@ -688,7 +688,7 @@ test('导入弹窗: 新建课表落库成功后关闭确认框并通知外层, �
 test('导入弹窗: 选择器返回的是文件地址, 必须经支持地址的读取函数打开', () => {
   const s = src(ISP);
   assert.doesNotMatch(s, /readTextSync/);
-  assert.match(body(s, 'async importFile('), /await readExternalImportText\(uris\[0\]\)/);
+  assert.match(body(s, 'async importFile('), /readBytesFromUri\(uris\[0\], MAX_IMPORT_FILE_BYTES\)/);
 });
 
 test('导入弹窗: 错误框在最上层, 打开源课表失败有提示, 复制提示词都有反馈', () => {
@@ -696,7 +696,7 @@ test('导入弹窗: 错误框在最上层, 打开源课表失败有提示, 复�
   assert.ok(s.indexOf('this.ErrorDialog()') > s.indexOf('CourseSelectionSheet({'));
   assert.match(body(s, 'private async openExistingTables('), /catch \(e\) \{[\s\S]*this\.errorMsg = /);
   assert.equal(s.match(/this\.copyAiPrompt\(\)/g)?.length, 1);
-  assert.match(body(s, 'private async onAiRowTap('), /pg_copy_failed/);
+  assert.match(body(s, 'private async onAiRowTap('), /cmp_copy_failed/);
 });
 
 test('导入弹窗: 卡片空白不关闭弹窗, 预览内容可滚动且卡片不超宽', () => {
@@ -1012,7 +1012,10 @@ test('FL1 备注是真正的多行输入, 且不用已废弃的编辑态回调',
 
 test('FL2 两个拇指重叠时向右按抓右端、向左按抓左端, 单节课可以拉长', () => {
   const s = src('components/IntRangeSlider.ets');
-  const fn = runnable(body(s, '  private handleTouch('), 'event', { TouchType: { Down: 0, Move: 1, Up: 2, Cancel: 3 } });
+  const fn = runnable(body(s, '  private handleTouch('), 'event', {
+    TouchType: { Down: 0, Move: 1, Up: 2, Cancel: 3 },
+    pickRangeThumb: runnable(body(s, 'export function pickRangeThumb('), 'startOffset, endOffset, x', {}),
+  });
   const press = (x) => {
     const self = { internalStart: 3, internalEnd: 3, valueToOffset: () => 50, applyDrag() {}, draw() {} };
     fn.call(self, { type: 0, touches: [{ x, y: 0 }], changedTouches: [] });
@@ -1024,8 +1027,8 @@ test('FL2 两个拇指重叠时向右按抓右端、向左按抓左端, 单节�
 
 test('FL3 滑杆画布跟随深浅色重画, 没有标签时读数靠左', () => {
   const s = src('components/IntRangeSlider.ets');
-  assert.match(s, /@Prop @Watch\('redraw'\) isDark/);
-  assert.match(body(s, '  private redraw()'), /this\.draw\(\);[\s\S]*this\.drawGhost\(\);/);
+  assert.match(s, /@Prop @Watch\('redrawAll'\) isDark/);
+  assert.match(body(s, '  private redrawAll()'), /this\.draw\(\);[\s\S]*this\.drawGhost\(\);/);
   assert.match(s, /this\.label\.length > 0[\s\S]{0,400}Blank\(\);\s*\}\s*Text\(this\.summary\)/);
 });
 
