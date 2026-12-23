@@ -23,7 +23,6 @@
  *   2. 周次/学期限定统一由 HolidayTransferOps.coursesForDate 内部 DateUtils 口径完成,
  *      与全仓其他取课路径同源。
  */
-import { router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { CourseEntity, TimeTableEntity, parseNodes, NodeTime } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
@@ -290,10 +289,14 @@ struct DailyAgendaPage {
    * 每次回前台(STARTED)都重新拉一遍; 首拉在 aboutToAppear, 回前台走 onPageShow */
   private firstShowConsumed: boolean = false;
 
+  private hostContext(): common.Context {
+    return this.getUIContext().getHostContext()!;
+  }
+
   async aboutToAppear(): Promise<void> {
     // 路由参数/context 必须在首个 await 前同步捕获 (await 后 UI context 可能失效, 100001)
-    const pageContext: Context = getContext(this);
-    const params: Record<string, Object> = router.getParams() as Record<string, Object>;
+    const pageContext: Context = this.hostContext();
+    const params: Record<string, Object> = this.getUIContext().getRouter().getParams() as Record<string, Object>;
     try {
       await AppPrefs.init(pageContext);
       this.isDark = AppPrefs.isDarkMode();
@@ -305,13 +308,11 @@ struct DailyAgendaPage {
       if (parsed === null) {
         console.error('DailyAgendaPage: invalid agenda_date param, closing page');
         this.invalidDate = true;
-        router.back();
+        this.getUIContext().getRouter().back();
         return;
       }
       this.agendaDate = parsed;
 
-      const db: SleepyDatabase = await SleepyDatabase.init(pageContext);
-      this.repo = new ScheduleRepository(db);
       await this.refresh();
       this.firstShowConsumed = true;
     } catch (e) {
@@ -332,6 +333,10 @@ struct DailyAgendaPage {
   async refresh(): Promise<void> {
     this.failed = false;
     try {
+      if (this.repo === null) {
+        // 首次打开数据库失败后, 重试要能重新打开
+        this.repo = new ScheduleRepository(await SleepyDatabase.init(this.hostContext()));
+      }
       this.agenda = await this.loadAgenda(this.agendaDate);
     } catch (e) {
       console.error('DailyAgendaPage: Unable to load agenda', e);
@@ -348,7 +353,7 @@ struct DailyAgendaPage {
 
     // 节假日年数据预热 — 同步判定(HolidayReminderPolicy)前 await 取数,
     // 预热后与 Android suspend 链路同值(两级取数口径见 HolidayManager 头注释)。
-    const ctx0: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+    const ctx0: common.UIAbilityContext = this.hostContext() as common.UIAbilityContext;
     try {
       await ensureYearLoaded(ctx0, [target.getFullYear()]);
     } catch (e) {
@@ -369,7 +374,7 @@ struct DailyAgendaPage {
         enabledTables.push(t);
       }
     }
-    const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+    const ctx: common.UIAbilityContext = this.hostContext() as common.UIAbilityContext;
 
     // 节假日提醒闸门 — 对齐 Android activeTables 过滤(按表传 tableId, 调休放假日规则按表判定)
     const activeTables: TimeTableEntity[] = [];
@@ -390,7 +395,7 @@ struct DailyAgendaPage {
         }
       }
       const all: CourseEntity[] = await this.repo.getCourses(table.id);
-      const transfers: HolidayTransferEntry[] = getHolidayTransfers(getContext(this), table.id);
+      const transfers: HolidayTransferEntry[] = getHolidayTransfers(this.hostContext(), table.id);
       const courses: CourseEntity[] = coursesForDate(dateText, table, all, transfers);
 
       // 开始/结束时间 — 对齐 Android buildDailyScheduleSummary + buildDailyAgenda 的 end 计算
@@ -450,7 +455,7 @@ struct DailyAgendaPage {
   @Builder
   AgendaCard(item: AgendaItem) {
     Column({ space: 4 }) {
-      Text(item.timeText(getContext(this).resourceManager.getStringSync($r('app.string.agenda_time_unknown'))))
+      Text(item.timeText(this.hostContext().resourceManager.getStringSync($r('app.string.agenda_time_unknown'))))
         .fontSize(14)
         .fontWeight(FontWeight.Medium)
         .fontColor(colors(this.isDark).primary);
@@ -461,7 +466,7 @@ struct DailyAgendaPage {
       Text(item.room.trim() === '' ? $r('app.string.notif_room_unknown') : item.room)
         .fontSize(14)
         .fontColor(colors(this.isDark).onSurfaceVariant);
-      Text(item.sourceNames(getContext(this).resourceManager.getStringSync($r('app.string.agenda_table_unknown'))))
+      Text(item.sourceNames(this.hostContext().resourceManager.getStringSync($r('app.string.agenda_table_unknown'))))
         .fontSize(12)
         .fontColor(colors(this.isDark).onSurfaceVariant);
     }
@@ -476,7 +481,7 @@ struct DailyAgendaPage {
     Column() {
       SleepySubpageScaffold({
         title: $r('app.string.agenda_title'),
-        onBack: (): void => { router.back(); },
+        onBack: (): void => { this.getUIContext().getRouter().back(); },
         contentOffsetY: this.scrollY,
         content: (): void => { this.PageBody(); }
       })
@@ -490,7 +495,7 @@ struct DailyAgendaPage {
     Column() {
       Scroll(this.scroller) {
         Column({ space: 12 }) {
-          Text(fullLocalizedDate(this.agendaDate, getContext(this)))
+          Text(fullLocalizedDate(this.agendaDate, this.hostContext()))
             .fontSize(16)
             .fontWeight(FontWeight.Medium)
             .fontColor(colors(this.isDark).onSurface)
@@ -520,13 +525,13 @@ struct DailyAgendaPage {
               .fontColor(colors(this.isDark).onSurface)
               .width('100%');
           } else {
-            Text(getContext(this).resourceManager.getStringSync($r('app.string.agenda_count').id, this.agenda.items.length, this.agenda.tableCount))
+            Text(this.hostContext().resourceManager.getStringSync($r('app.string.agenda_count').id, this.agenda.items.length, this.agenda.tableCount))
               .fontSize(16)
               .fontColor(colors(this.isDark).onSurface)
               .width('100%');
             ForEach(this.agenda.items, (item: AgendaItem, index: number) => {
               this.AgendaCard(item);
-            }, (item: AgendaItem, index: number) => `agenda-${index}`);
+            }, (item: AgendaItem, index: number) => `${index}-${item.courseName}-${item.room}-${item.timeText('')}-${item.sourceNames('')}`);
           }
 
           Blank().height(16);

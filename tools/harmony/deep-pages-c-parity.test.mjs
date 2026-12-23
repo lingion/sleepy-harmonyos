@@ -228,7 +228,7 @@ test('RC14 SubDivider = 1vp + outline30%; 页面内容 top16 (kt:1500-1506, 574-
 test('DA1 深链参数: agenda_date 键 + yyyy-MM-dd 严格解析 + 非法退页 (Route.kt:7-11, Activity:66-68)', () => {
   assert.match(agenda, /export const AGENDA_EXTRA_DATE: string = 'agenda_date'/);
   assert.match(agenda, /\^\(\\\\d\{4\}\)-\(\\\\d\{2\}\)-\(\\\\d\{2\}\)\$/);
-  assert.match(agenda, /this\.invalidDate = true;\s*\n\s*router\.back\(\)/);
+  assert.match(agenda, /this\.invalidDate = true;\s*\n\s*this\.getUIContext\(\)\.getRouter\(\)\.back\(\)/);
 });
 
 test('DA2 回前台重读: repeatOnLifecycle(STARTED) 等价 onPageShow→refresh (Activity:83-91)', () => {
