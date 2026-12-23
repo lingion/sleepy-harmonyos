@@ -110,7 +110,7 @@ test('J3 confirmImport: STRICT date, rebase-before-close with confirmError, comb
   assert.match(fn, /this\.confirmError = \(e as Error\)\.message;/);
   assert.match(fn, /jw_combo_schedule_bind_conflict/);
   assert.match(fn, /const invalidRows = effectiveRows\.filter/);
-  assert.match(fn, /'组合作息无效：'/);
+  assert.match(fn, /app\.string\.jw_combo_invalid/);
   // rebase 在关弹窗之后 = 旧崩溃路径, 禁止回潮
   const closeIdx = fn.indexOf('dialogController.close()');
   const rebaseIdx = fn.indexOf('JwShsmuCaptureCalendar.rebase');

@@ -340,7 +340,7 @@ test('RD13 错误弹窗: 双键(确定只关弹窗/导出) + 同弹窗进度卡;
 test('RD14 dump 管线: 防重入/无记录报错/宣布-再执行/九段顺序/30s+16s 超时/快照单段', () => {
   const fn = page.match(/private exportDiagnosticDump\(school: JwSchoolInfo \| null\): void \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(fn, /if \(this\.dumpProgress !== null\) \{ return; \}/);
-  assert.match(fn, /jw_diag_export_failed'\)\.id, '无抓取记录'/);
+  assert.match(fn, /jw_diag_export_failed'\)\.id,\s*getContext\(this\)\.resourceManager\.getStringSync\(\$r\('app\.string\.jw_dump_no_record'\)\)/);
   const run = page.match(/private async runDiagnosticDump[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(run.length > 0);
   // 快照单段分支先行 — live 段序只在 live 管线内断言

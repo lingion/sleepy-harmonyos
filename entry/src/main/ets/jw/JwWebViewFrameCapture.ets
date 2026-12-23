@@ -16,6 +16,10 @@ import { JwNewUrpSuperParser } from './JwNewUrpSuperParser';
 import { JwParserRegistry } from './JwParserRegistry';
 import { JwCourse } from './JwCourse';
 
+/** 没找到课表页时的原因, 诊断包保留原文, 显示前经 jwErrorText 换成当前语言 */
+export const NO_FRAME_HINT: string = '页面无可读 frame';
+export const WRONG_PAGE_HINT: string = '当前页面未检测到课表容器';
+
 /** Android FrameCaptureStatus — 8 态。 */
 export enum FrameCaptureStatus {
   /** 命中含锚点 frame 且(调用方喂 parser 后)课程数 > 0 */
@@ -620,7 +624,7 @@ export class FrameTraversalTree {
       [],
       FrameCaptureStatus.WRONG_PAGE,
       0, blocked, 0, maxDepthReached, skipped,
-      reachable.length === 0 ? '页面无可读 frame' : '当前页面未检测到课表容器',
+      reachable.length === 0 ? NO_FRAME_HINT : WRONG_PAGE_HINT,
       allFrames,
     );
   }

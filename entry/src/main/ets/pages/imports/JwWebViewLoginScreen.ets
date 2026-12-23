@@ -46,10 +46,11 @@ import { CF_NEW_FETCH_JS } from '../../jw/JwCfNewFetchJs';
 import { FETCH_JS as AHU_FETCH_JS } from '../../jw/JwAhuCapture';
 import { eams5PathPrefixFor, EAMS5_PREFIX_PLACEHOLDER } from '../../jw/Eams5PathPrefix';
 import { CAPTURE_FRAMES_JS } from '../../jw/JwFrameCaptureJs';
-import { FrameCaptureStatus, FrameCaptureResult, FrameSnapshotList, FrameTraversalTree, RenderReadinessChecker, Readiness } from '../../jw/JwWebViewFrameCapture';
+import { FrameCaptureStatus, NO_FRAME_HINT, WRONG_PAGE_HINT, FrameCaptureResult, FrameSnapshotList, FrameTraversalTree, RenderReadinessChecker, Readiness } from '../../jw/JwWebViewFrameCapture';
 import { LIVE_HTML_JS, JwThuSemesterCapture } from '../../jw/JwThuSemesterCapture';
 import { DIAGNOSTIC_NETWORK_INSTALL_JS } from '../../jw/JwDiagnosticJs';
 import { JwThuCapturePayload } from '../../jw/JwThuparser';
+import { jwErrorText } from '../../jw/JwErrorText';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../../components/DockThemeSelector';
 import { withAlpha } from '../../utils/HolidayGrey';
 
@@ -893,7 +894,7 @@ export struct JwWebViewLoginScreen {
       const err = (obj['err'] as string) || "";
       this.cancelCapture();
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_failed').id,
-        err !== '' ? err : getContext(this).resourceManager.getStringSync($r('app.string.jw_page_not_loaded'))) });
+        err !== '' ? jwErrorText(err) : getContext(this).resourceManager.getStringSync($r('app.string.jw_page_not_loaded'))) });
     }
   }
 
@@ -1025,6 +1026,9 @@ export struct JwWebViewLoginScreen {
       // #18: UCAS 入口是 SEP 门户, 学生登录后常停在 SEP 应用列表页点导入
       // (还没跳到 xkgo 课表页) → hint 换成精确动线指引, WRONG_PAGE 且 hint 非空时优先展示
       let hint: string = r.diagnosticHint;
+      if (hint === WRONG_PAGE_HINT || hint === NO_FRAME_HINT) {
+        hint = jwErrorText(hint);
+      }
       if (r.status === FrameCaptureStatus.WRONG_PAGE && this.school.type === JwProtocol.TYPE_THU) {
         hint = getContext(this).resourceManager.getStringSync($r('app.string.jw_err_thu_course_page'));
       } else if (r.status === FrameCaptureStatus.WRONG_PAGE && this.school.type === JwProtocol.TYPE_UCAS
@@ -1082,7 +1086,8 @@ export struct JwWebViewLoginScreen {
         .then((raw: string) => {
           if (!raw || raw.length === 0 || raw === 'null') {
             onResult(new FrameCaptureResult(null, '', [], FrameCaptureStatus.WRONG_PAGE,
-              0, [], 0, 0, [], 'WebView 未返回响应', []));
+              0, [], 0, 0, [], 
+              getContext(this).resourceManager.getStringSync($r('app.string.jw_fetch_failed_no_response')), []));
             return;
           }
           try {
@@ -1164,7 +1169,7 @@ export struct JwWebViewLoginScreen {
     const token: number = this.thuCaptureToken;
     const fail = (message: string): void => {
       this.onCaptureError(new FrameCaptureResult(null, '', [], FrameCaptureStatus.UNKNOWN,
-        0, [], 0, 0, [], message, []), message);
+        0, [], 0, 0, [], message, []), jwErrorText(message));
     };
     JwThuSemesterCapture.capture(html).then((payload: string) => {
       if (token !== this.thuCaptureToken) {

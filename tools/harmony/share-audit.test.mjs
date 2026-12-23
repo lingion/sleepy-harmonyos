@@ -1245,3 +1245,20 @@ test('教务失败原因与导入页待接入的键六种语言齐全', () => {
     assert.equal(args(v), args(strings('en_US').get(k)), `${loc} ${k}`);
   }
 });
+
+test('教务导入两页: 提示不写死中文, 采集失败原因经多语言转换后显示', () => {
+  for (const f of ['pages/imports/JwImportPage.ets', 'pages/imports/JwWebViewLoginScreen.ets']) {
+    // 只有诊断结果里的原文可以保留中文, 界面不显示它
+    const bad = read(f).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && !/console\.|解析抓取结果失败|fail\('采集期间/.test(l) && /'[^']*[\u4e00-\u9fff][^']*'/.test(l.replace(/\/\/.*$/, '')));
+    assert.deepEqual(bad, [], f);
+  }
+  const login = read('pages/imports/JwWebViewLoginScreen.ets');
+  assert.match(login, /err !== '' \? jwErrorText\(err\)/);
+  assert.match(login, /hint === WRONG_PAGE_HINT \|\| hint === NO_FRAME_HINT\) \{\s*hint = jwErrorText\(hint\)/);
+  const capture = read('jw/JwWebViewFrameCapture.ets');
+  const en = textLoader(localeContext('en_US'))('jw/JwErrorText.ets');
+  for (const k of ['NO_FRAME_HINT', 'WRONG_PAGE_HINT']) {
+    const raw = capture.match(new RegExp(`${k}: string = '([^']+)'`))[1];
+    assert.equal(en.jwErrorText(raw), strings('en_US').get('jw_reason_open_page'));
+  }
+});

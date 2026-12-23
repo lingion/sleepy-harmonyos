@@ -420,7 +420,7 @@ struct JwImportPage {
     this.updateSourceChecked = false;
     try {
       if (this.targetTableId <= 0 || !this.db) {
-        throw new Error('invalid target timetable');
+        throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.cmp_target_table_missing')));
       }
       this.repo = new ScheduleRepository(this.db);
       const table: TimeTableEntity | null = await this.repo.getTable(this.targetTableId);
@@ -867,7 +867,8 @@ struct JwImportPage {
     const result: FrameCaptureResult | null = snapshot !== null ? snapshot.result : this.lastCaptureResult;
     if (result === null) {
       this.statusMsg = getContext(this).resourceManager.getStringSync(
-        $r('app.string.jw_diag_export_failed').id, '无抓取记录');
+        $r('app.string.jw_diag_export_failed').id,
+        getContext(this).resourceManager.getStringSync($r('app.string.jw_dump_no_record')));
       return;
     }
     this.dumpStepsDone = 0;
@@ -886,7 +887,8 @@ struct JwImportPage {
       this.enterDumpStage(DumpStage.ZipAssembly);
       if (school === null) {
         this.dumpProgress = null;
-        this.statusMsg = rm.getStringSync($r('app.string.jw_diag_export_failed').id, '未选择学校');
+        this.statusMsg = rm.getStringSync($r('app.string.jw_diag_export_failed').id,
+          rm.getStringSync($r('app.string.jw_dump_no_school')));
         return;
       }
       const zip: Uint8Array = JwCaptureDump.buildZip(school, snapshot.result, this.dumpSessionTexts(),
@@ -932,7 +934,8 @@ struct JwImportPage {
     this.enterDumpStage(DumpStage.ZipAssembly);
     if (school === null) {
       this.dumpProgress = null;
-      this.statusMsg = rm.getStringSync($r('app.string.jw_diag_export_failed').id, '未选择学校');
+      this.statusMsg = rm.getStringSync($r('app.string.jw_diag_export_failed').id,
+          rm.getStringSync($r('app.string.jw_dump_no_school')));
       return;
     }
     const zip: Uint8Array = JwCaptureDump.buildZip(school, result, this.dumpSessionTexts(),
@@ -1055,7 +1058,7 @@ struct JwImportPage {
         if (this.targetTableId > 0 && this.db !== null) {
           this.repo = this.repo ?? new ScheduleRepository(this.db);
           const target: TimeTableEntity | null = await this.repo.getTable(this.targetTableId);
-          if (target === null) throw new Error('Target timetable was not found');
+          if (target === null) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.cmp_target_table_missing')));
           existingStart = target.startDate;
         }
         const selectedStart: string = existingStart.length > 0 ? existingStart :
@@ -1252,10 +1255,10 @@ struct JwImportPage {
   }
 
   private async buildJwPreview(courses: JwCourse[]): Promise<JwBuiltPreview> {
-    if (!this.db || this.targetTableId <= 0) throw new Error('invalid target timetable');
+    if (!this.db || this.targetTableId <= 0) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.cmp_target_table_missing')));
     this.repo = this.repo ?? new ScheduleRepository(this.db);
     const target: TimeTableEntity | null = await this.repo.getTable(this.targetTableId);
-    if (target === null) throw new Error('Target timetable was not found');
+    if (target === null) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.cmp_target_table_missing')));
     const bound: PeriodTableEntity | null = await this.repo.effectivePeriodTable(this.targetTableId);
     const targetTimeJson: string = bound !== null ? bound.timeJson : target.timeJson;
     const completeRows: ImportTimeSlotRow[] = this.configRows.filter((r: ImportTimeSlotRow): boolean =>
@@ -1727,8 +1730,9 @@ struct JwImportPage {
     if (this.configComboScheduleJson.trim().length > 0) {
       try { validateSchedule(this.configTimeJson, this.configComboScheduleJson); }
       catch (e) {
-        // kt:1015 Kotlin 硬编码前缀 "组合作息无效：" (非资源键)
-        this.confirmError = '组合作息无效：' + ((e as Error).message || '请重新导入');
+        const rm = getContext(this).resourceManager;
+        const reason: string = (e as Error).message || rm.getStringSync($r('app.string.jw_combo_reimport'));
+        this.confirmError = rm.getStringSync($r('app.string.jw_combo_invalid').id, reason);
         return;
       }
     }
