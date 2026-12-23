@@ -75,8 +75,10 @@ function assertGlassShell(dlg, label) {
   assert.match(dlg, /lineHeight\(dialogTitleLineHeight\(true\)\)/, label);
   assert.match(dlg, /fontWeight\(dialogTitleWeight\(true\)\)/, label);
   assert.match(dlg, /margin\(\{ bottom: dialogTitleGap\(true\) \}\)/, label);
-  assert.match(dlg, /\.margin\(\{ left: 24, right: 24 \}\)/, label);
-  assert.match(dlg, /hitTestBehavior\(HitTestMode\.Transparent\)/, label);
+  // 两侧留白由外层或面板提供; 点击由面板的空 onClick 接住 (设置域由 settings-audit 锁定),
+  // 其余页面仍保留 Transparent 写法, 两种都接受
+  assert.match(dlg, /\.(margin|padding)\(\{ left: 24, right: 24 \}\)/, label);
+  assert.match(dlg, /HitTestMode\.Transparent|\.onClick\(\(\)(: void)? => \{\s*\}\)/, label);
   // scrim helper (classic 分支返回原值)
   assert.match(dlg, /dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)/, label);
   // glass 分支正文 helper (caller 显式 style 覆盖的正文允许保留 caller 字号)
@@ -254,7 +256,7 @@ test('P4 CustomThemeEditor 2 弹窗 glass confirm 槽 + classic 保留 (picker 8
   });
   assertConfirmSlotDialog(theme, 'DeleteConfirmDialog', '84%', (c, label) => {
     assert.match(c, /\.borderRadius\(28\)/, label);
-    assert.match(c, /Blank\(\)\.height\(12\)/, label + ' classic Spacer12 保留');
+    assert.match(c, /Column\(\)\.height\(12\)/, label + ' classic Spacer12 保留');
     assert.match(c, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 24 \}\)/, label + ' classic actions padding 保留');
   });
   const del = builder(theme, 'DeleteConfirmDialog');

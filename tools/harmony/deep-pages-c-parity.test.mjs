@@ -34,7 +34,7 @@ test('RC1 可靠性探测真实化: 代理提醒发布能力 + 已发布卡片�
   const fn = reminder.match(/private async refreshReliability\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(fn.length > 0);
   assert.match(fn, /reminderAgentManager\.getValidReminders\(\)/);
-  assert.match(fn, /schedulerAvailable = published\.length > 0/);
+  assert.match(fn, /if \(published\.length > 0\) \{\s*schedulerAvailable = true;/);
   assert.match(fn, /formProvider\.getPublishedRunningFormInfos\(\)/);
   assert.match(fn, /widgetBound = forms\.length > 0/);
   // 旧版恒 null 的假降级禁止回潮
@@ -120,9 +120,9 @@ test('RC6 单选择器双目标: openDailyTimePicker(target), 今日兜底7 明�
 
 test('RC7 时间行 bodyLarge16+Medium; 分钟输入 120 宽 min56 Highest medium12 (kt:1368-1372, 691-714)', () => {
   // 2026-12-13 时间行改 ReminderTimeRow 委托(双分支); Material 值面 16 Medium primary 在 builder 内
-  assert.match(reminder, /this\.ReminderTimeRow\(\$r\('app\.string\.reminder_daily_time_label'\), this\.dailyTime,/);
-  assert.match(reminder, /this\.ReminderTimeRow\(\$r\('app\.string\.reminder_tomorrow_time_label'\), this\.tomorrowTime,/);
-  assert.match(reminder, /Text\(time\)\.fontSize\(16\)\.fontWeight\(FontWeight\.Medium\)\.fontColor\(colors\(this\.isDark\)\.primary\)/);
+  assert.match(reminder, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_daily_time_label'\), time: this\.dailyTime,/);
+  assert.match(reminder, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_tomorrow_time_label'\), time: this\.tomorrowTime,/);
+  assert.match(reminder, /Text\(\$\$\.time\)\.fontSize\(16\)\.fontWeight\(FontWeight\.Medium\)\.fontColor\(colors\(this\.isDark\)\.primary\)/);
   assert.doesNotMatch(reminder, /Text\(this\.dailyTime\)\.fontSize\(15\)/);
   assert.match(reminder, /\.width\(120\)\s*\n\s*\.constraintSize\(\{ minHeight: 56 \}\)/);
   assert.match(reminder, /this\.onMinutesInput\(value\)/);

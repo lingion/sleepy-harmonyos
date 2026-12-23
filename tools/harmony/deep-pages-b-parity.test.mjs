@@ -446,7 +446,7 @@ test('CT4 三动作区 = seed/random/manual 顺序 + manual AccordionHeader + �
   // 角色行 = 32 圆色块 + medium12 + h16v10 (kt:520-540)
   // 2026-12-13 双分支后 Material RoleRow 签名带 showTopSeparator 前置的 GlassRoleRow,
   // 用行首两空格锚定 Material 版 @Builder RoleRow( 而非 GlassRoleRow(
-  const role = theme.match(/\n  RoleRow\(title: ResourceStr, desc: ResourceStr, swatchHex: string, onClick[\s\S]*?\n  \}/)?.[0] ?? '';
+  const role = theme.match(/\n  RoleRow\(title: ResourceStr, desc: ResourceStr, role: string, onClick[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(role, /\.width\(32\)\.height\(32\)\.borderRadius\(16\)/);
   assert.match(role, /\.padding\(\{ left: 16, right: 16, top: 10, bottom: 10 \}\)/);
   assert.match(role, /\.borderRadius\(SleepyShapes\.medium\)/);
@@ -529,11 +529,13 @@ test('CT7 保存/删除按钮 = min40 h24v8 large16; save titleMedium16; delete 
 test('CT8 保存即应用无 toast; 删除仅命中当前主题才刷组件 (AppearanceScreen.kt:385-407)', () => {
   const save = theme.match(/private async saveTheme\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(save, /AppPrefs\.setThemeKey\(`\$\{CUSTOM_KEY_PREFIX\}\$\{id\}`\)/);
-  assert.match(save, /await WidgetUpdater\.refreshAll\(\);/);
+  // 刷新桌面卡片不阻断返回; 失败由 refreshWidgets 自己接住
+  assert.match(save, /this\.refreshWidgets\(\);/);
+  assert.match(theme, /private refreshWidgets\(\): void \{[\s\S]*?WidgetUpdater\.refreshAll\(\)\.catch/);
   assert.doesNotMatch(save, /pg_saved/);
   const del = theme.match(/private async deleteTheme\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(del, /const hitCurrent: boolean = this\.appThemeKey === `\$\{CUSTOM_KEY_PREFIX\}\$\{id\}`;/);
-  assert.match(del, /if \(hitCurrent\) \{[\s\S]*?await WidgetUpdater\.refreshAll\(\);/);
+  assert.match(del, /if \(hitCurrent\) \{[\s\S]*?this\.refreshWidgets\(\);/);
   assert.doesNotMatch(del, /pg_deleted/);
 });
 
