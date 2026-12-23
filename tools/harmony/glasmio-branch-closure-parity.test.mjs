@@ -148,8 +148,8 @@ test('GBG1 ImportSheet 双分支: Glasmio GroupedList 方法组 + 组外标题�
   assert.match(material, /this\.MaterialFormatRow\(ImportFormat\.PLAIN\)/);
   assert.match(material, /this\.MaterialFormatRow\(ImportFormat\.HTML\)/);
   // Spacer(20) 两分支共用
-  assert.match(glass, /Blank\(\)\.height\(20\)/);
-  assert.match(material, /Blank\(\)\.height\(20\)/);
+  assert.match(glass, /Column\(\)\.height\(20\)/);
+  assert.match(material, /Column\(\)\.height\(20\)/);
 });
 
 test('GBG2 ImportFormatRow 三档排布 = kt FormatRow 度量式 (bullet+48+24)*.45 / compact +48+12 / desc 上限 fontSize*4 / v3', () => {

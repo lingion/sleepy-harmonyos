@@ -400,7 +400,7 @@ test('RD16 ImportSheet 顶层错误弹窗: 状态驱动双分支壳单键; promp
   assert.ok(dlg.length > 0);
   assert.match(dlg, /dialogShellMaxWidth\(true\)/);
   assert.match(dlg, /dialogShellScrim\(this\.glass\(\), this\.isDark\)/);
-  assert.match(dlg, /constraintSize\(\{ maxHeight: 320 \}\)/);
+  assert.match(dlg, /constraintSize\(\{ maxHeight: this\.scrollMax\(320, 200\) \}\)/);
   assert.match(dlg, /ImportGlassAction\(\{/);
   assert.match(dlg, /this\.str\('jw_err_dismiss'\)/);
   // kt:1641 — 导出钮 enabled = !isApplying

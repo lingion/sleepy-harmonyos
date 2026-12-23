@@ -640,3 +640,24 @@ test('外部导入: 新内容顶替旧内容, 不留下另一个槽里的旧文�
   assert.equal(api.takePendingExternalImportText(), '新文本');
   assert.equal(api.hasPendingExternalImport(), false);
 });
+
+// ───────────── 导入面板 ─────────────
+
+test('导入面板: 新建课表成功后关掉预览并通知页面, 复制提示词有成败反馈', () => {
+  const s = read('components/ImportSheet.ets');
+  const confirm = method(s, 'private async confirmOnConfirm(');
+  const done = confirm.slice(confirm.indexOf('await applyNewTableImport('), confirm.indexOf('} catch (e)', confirm.indexOf('await applyNewTableImport(')));
+  assert.match(done, /this\.preview = null;[\s\S]*this\.onImported\(\)[\s\S]*import_success/);
+  assert.match(method(s, 'private async onAiRowTap('), /catch[\s\S]*cmp_copy_failed/);
+  assert.equal((s.match(/this\.copyAiPrompt\(\)/g) ?? []).length, 1, '只有带提示的入口可以调用复制');
+});
+
+test('导入面板: 弹窗卡片接住点击, 矮屏限高, 可用状态变化会重建行', () => {
+  const s = read('components/ImportSheet.ets');
+  assert.doesNotMatch(s, /HitTestMode\.Transparent|Blank\(\)\.height|fileIo\.readTextSync/);
+  assert.equal((s.match(/\.onClick\(\(\): void => \{\}\)/g) ?? []).length, 12, '六个弹窗各有两种外观');
+  assert.match(s, /this\.hostHeight - reserve/);
+  assert.match(s, /ForEach\(\[this\.canImport\(\)\]/);
+  assert.match(s, /ForEach\(\[`\$\{this\.textExpanded\}-\$\{this\.canImport\(\)\}`\]/);
+  assert.doesNotMatch(method(s, '  ConfirmTextContent() {'), /Scroll\(\)/, '外层已滚动, 内层再嵌套会卡住手势');
+});
