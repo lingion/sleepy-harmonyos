@@ -186,3 +186,23 @@ test('星期表头在窄列里缩小字号, 不能把后一个字裁掉', () => 
     assert.match(head, /\.maxLines\(1\)\s*\.minFontSize\(.*\)\s*\.maxFontSize\(/);
   }
 });
+
+test('繁体中文界面不混入简体文案', () => {
+  const list = JSON.parse(fs.readFileSync(path.join(ROOT, 'entry/src/main/resources/zh_TW/element/string.json'), 'utf8')).string;
+  // 两项例外: 致谢里的项目原名; CSV 报错引用的是文件里可能出现的简体列名。
+  const skip = new Set(['about_license_body', 'parse_err_csv_no_node']);
+  const bad = list.filter((e) => !skip.has(e.name) && /[个为开关课时间们导张书师认现无发录进这还应该显图择颜会]/.test(e.value));
+  assert.deepEqual(bad.map((e) => e.name), []);
+});
+
+test('中文说明用全角逗号和分号, 导入格式示例除外', () => {
+  const bad = [];
+  for (const lang of ['base', 'zh_CN', 'zh_TW']) {
+    const file = path.join(ROOT, `entry/src/main/resources/${lang}/element/string.json`);
+    for (const e of JSON.parse(fs.readFileSync(file, 'utf8')).string) {
+      if (e.name === 'about_license_body' || /课程名,|課程名,|\{|startDate/.test(e.value)) continue;
+      if (/[一-龥」][,;][一-龥「]/.test(e.value)) bad.push(`${lang}:${e.name}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
