@@ -584,3 +584,13 @@ test('显示哪张课表: 在别的页面切换过就跟着换, 即使首页之�
   assert.equal(page.pickTableId([{ id: 5 }]), 5);
   assert.equal(schedule.match(/this\.pickTableId\(/g).length, 2);
 });
+
+test('调休换到别的星期显示时, 自选周跟着课程走', () => {
+  const load = makeLoader({ anySystem: new Proxy({}, { get: () => ({}) }) });
+  const { HolidayTransferOps } = load('utils/HolidayTransferOps.ets');
+  const { CourseEntity } = load('model/ScheduleData.ets');
+  const c = new CourseEntity({ id: 1, tableId: 1, courseName: 'A', day: 1, startWeek: 1, endWeek: 9, selectedWeeks: '1,4,9' });
+  const [moved] = HolidayTransferOps.applyDaySwap([c], new Map([[1, 6]]));
+  assert.equal(moved.day, 6);
+  for (const k of Object.keys(c)) if (k !== 'day') assert.deepEqual(moved[k], c[k], k);
+});

@@ -108,7 +108,7 @@ export class HolidayTransferOps {
           color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
           isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
           startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
-          fixedDate: c.fixedDate
+          fixedDate: c.fixedDate, selectedWeeks: c.selectedWeeks
         });
         return copy;
       });
