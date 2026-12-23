@@ -93,12 +93,10 @@ struct ExternalImportPage {
 
   /** 弹窗里点了「教务直连」 — 关掉本页, 去教务直连页 */
   private onJwImport(): void {
-    this.goBack();
-    setTimeout(() => {
-      router.pushUrl({ url: JW_IMPORT_PAGE_URL }).catch((e: Error): void => {
-        console.error('[ExternalImportPage] open jw import page failed: ' + e.message);
-      });
-    }, 100);
+    // 先退页再延时推页会赶在退场动画里, 有时两步都落空; 直接替换当前页
+    router.replaceUrl({ url: JW_IMPORT_PAGE_URL }).catch((e: Error): void => {
+      console.error('[ExternalImportPage] open jw import page failed: ' + e.message);
+    });
   }
 
   build() {
@@ -113,7 +111,7 @@ struct ExternalImportPage {
         Column({ space: 16 }) {
           Text($r('app.string.pg_cannot_open_file')).fontSize(17).fontWeight(FontWeight.Bold)
             .fontColor(colors(this.isDark).onSurface);
-          Text(this.errorMsg).fontSize(13)
+          Text(this.errorMsg).fontSize(13).textAlign(TextAlign.Center)
             .fontColor(colors(this.isDark).onSurfaceVariant);
           Button($r('app.string.back')).backgroundColor(colors(this.isDark).primary).fontColor(colors(this.isDark).onPrimary)
             .onClick(() => { this.goBack(); });
@@ -124,7 +122,8 @@ struct ExternalImportPage {
             Image($r('app.media.ic_arrow_back')).width(24).height(24).fillColor(colors(this.isDark).onBackground);
           }.width(48).height(48).onClick((): void => { this.goBack(); });
           Text($r('app.string.create_table_title')).fontSize(22).fontWeight(FontWeight.Normal)
-            .fontColor(colors(this.isDark).onBackground).layoutWeight(1).margin({ left: 8 });
+            .fontColor(colors(this.isDark).onBackground).layoutWeight(1).margin({ left: 8 })
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
         }.width('100%').height(64).padding({ left: 4, right: 4 });
         // 文本交给 ImportSheet — 它读到 externalText 变化就自动弹导入预览
         ImportSheet({
@@ -135,7 +134,11 @@ struct ExternalImportPage {
           addingCourses: false,
           registerBackHandler: (handler: () => boolean): void => { this.sheetBackHandler = handler; },
           onDismiss: () => { this.goBack(); },
-          onCreateNewTable: () => { router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: 0 } }); },
+          onCreateNewTable: () => {
+            router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: 0 } }).catch((e: Error): void => {
+              console.error('[ExternalImportPage] open table page failed: ' + e.message);
+            });
+          },
           onJwImport: () => { this.onJwImport(); },
           onImported: () => { this.onImported(); }
         }).layoutWeight(1);

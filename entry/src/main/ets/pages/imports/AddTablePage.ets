@@ -120,9 +120,13 @@ struct AddTablePage {
           onDismiss: (): void => { this.goBack(); },
           onCreateNewTable: (): void => {
             if (this.addingCourses) {
-              router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: this.targetTableId } });
+              router.pushUrl({ url: 'pages/AddCoursePage', params: { tableId: this.targetTableId } }).catch((e: Error): void => {
+                console.error('[AddTablePage] open course page failed: ' + e.message);
+              });
             } else {
-              router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: 0 } });
+              router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: 0 } }).catch((e: Error): void => {
+                console.error('[AddTablePage] open table page failed: ' + e.message);
+              });
             }
           },
           onJwImport: (): void => { this.onJwImport(); },
