@@ -83,20 +83,11 @@ export const TODAY_NAV_RESET: string = 'today_nav_reset';
 export const WIDGET_CONFIGURE: string = 'widgetConfigure';
 
 // ── 导航按钮矢量几何 (Android WidgetBitmapRenderers.renderNavTriangle/renderNavRefresh 同源) ──
-// 路径坐标按像素解释, 必须放进 Shape + 像素单位 viewPort 才会按按钮大小等比缩放。
+// 图形用 SVG 资源: Path 按像素解释且不随 Shape 的 fill 上色, 深色下会变成看不见的黑色。
 const NAV_BUTTON_W: string = '40vp';
 const NAV_BUTTON_H: string = '28vp';
 const NAV_BUTTON_INNER_W: string = '32vp';
 const NAV_BUTTON_INNER_H: string = '22vp';
-const NAV_PREV_TRIANGLE: string = 'M16.5 14 L23.5 10 L23.5 18 Z';
-const NAV_NEXT_TRIANGLE: string = 'M23.5 14 L16.5 10 L16.5 18 Z';
-const NAV_REFRESH_ARC: string = 'M20 8.5 A5.5 5.5 0 1 1 14.5 14';
-const NAV_REFRESH_ARROW: string = 'M23.5 7.5 L17.5 7.5 L20 11.5 Z';
-/** 紧凑档三角 (32×24 视图, 中心 16,12) — Android widget_today_nav_static_compact 同几何 */
-const NAV_PREV_TRIANGLE_COMPACT: string = 'M12.5 12 L19.5 8 L19.5 16 Z';
-const NAV_NEXT_TRIANGLE_COMPACT: string = 'M19.5 12 L12.5 8 L12.5 16 Z';
-const NAV_REFRESH_ARC_COMPACT: string = 'M16 6.5 A5.5 5.5 0 1 1 10.5 12';
-const NAV_REFRESH_ARROW_COMPACT: string = 'M19.5 5.5 L13.5 5.5 L16 9.5 Z';
 
 /** 拉起 app 用的 Ability 标识 — 对齐 module.json5 / AppScope/app.json5 */
 export const FORM_BUNDLE_NAME: string = 'com.lingion.sleepy';
@@ -576,16 +567,10 @@ export struct TodayWidgetCard {
   @Builder NavTriangleButton($$: NavTriangleParams) {
     Column() {
       Column() {
-        Shape() {
-          Path()
-            .commands($$.compact
-              ? ($$.pointLeft ? NAV_PREV_TRIANGLE_COMPACT : NAV_NEXT_TRIANGLE_COMPACT)
-              : ($$.pointLeft ? NAV_PREV_TRIANGLE : NAV_NEXT_TRIANGLE))
-        }
-        .viewPort({ x: 0, y: 0, width: $$.compact ? '32px' : '40px', height: $$.compact ? '24px' : '28px' })
-        .width($$.compact ? '32vp' : '40vp')
-        .height($$.compact ? '24vp' : '28vp')
-        .fill(this.schemeOnSurfaceVariant)
+        Image($$.pointLeft ? $r('app.media.ic_nav_prev_day') : $r('app.media.ic_nav_next_day'))
+          .width('16vp')
+          .height('16vp')
+          .fillColor(this.schemeOnSurfaceVariant)
       }
       .width($$.compact ? '28vp' : NAV_BUTTON_INNER_W)
       .height($$.compact ? '20vp' : NAV_BUTTON_INNER_H)
@@ -614,20 +599,10 @@ export struct TodayWidgetCard {
   @Builder NavRefreshButton($$: NavRefreshParams) {
     Column() {
       Column() {
-        Shape() {
-          Path()
-            .commands($$.compact ? NAV_REFRESH_ARC_COMPACT : NAV_REFRESH_ARC)
-            .fill(Color.Transparent)
-            .stroke(this.schemeOnSurfaceVariant)
-            .strokeWidth('2px')
-            .strokeLineCap(LineCapStyle.Round)
-          Path()
-            .commands($$.compact ? NAV_REFRESH_ARROW_COMPACT : NAV_REFRESH_ARROW)
-            .fill(this.schemeOnSurfaceVariant)
-        }
-        .viewPort({ x: 0, y: 0, width: $$.compact ? '32px' : '40px', height: $$.compact ? '24px' : '28px' })
-        .width($$.compact ? '32vp' : '40vp')
-        .height($$.compact ? '24vp' : '28vp')
+        Image($r('app.media.ic_nav_back_today'))
+          .width('16vp')
+          .height('16vp')
+          .fillColor(this.schemeOnSurfaceVariant)
       }
       .width($$.compact ? '28vp' : NAV_BUTTON_INNER_W)
       .height($$.compact ? '20vp' : NAV_BUTTON_INNER_H)

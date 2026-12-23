@@ -331,7 +331,7 @@ function assertGlasmioLarge(block, label, tint, contentExpr) {
   assert.match(block, /\.fontSize\(17\)/, label + ' 17sp');
   assert.match(block, /\.lineHeight\(18\)/, label + ' 18lh');
   assert.match(block, /\.fontWeight\(510\)/, label + ' W510');
-  assert.match(block, new RegExp('GLASMIO_ROUNDED_' + (tint === 'check' ? 'CHECK' : 'DELETE') + '_PATH'), label + ' Rounded 图标');
+  assert.match(block, new RegExp('app\\.media\\.ic_' + (tint === 'check' ? 'check' : 'delete') + '_rounded'), label + ' Rounded 图标');
   assert.match(block, /\.width\(20\)\.height\(20\)/, label + ' Icon20');
   assert.match(block, contentExpr, label + ' prominent 容器');
 }

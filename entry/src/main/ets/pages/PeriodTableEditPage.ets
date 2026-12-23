@@ -41,14 +41,6 @@ import {
   dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
 } from '../components/GlassDialogShell';
 
-// ── Glasmio Large 动作键图标/配色 (glass 分支专用, classic 分支仍用 Outlined svg 资源) ──
-// PeriodTableEditScreen.kt:334/:355 glasmioChromeEnabled → Icons.Rounded.Check / Rounded.Delete;
-// resources 属主代理属地, glass 用矢量 Path 承载 Rounded 几何 (先例 AppearancePage.ets:517)。
-const GLASMIO_ROUNDED_CHECK_PATH: string =
-  'M9 16.17 L5.53 12.7 c-0.39,-0.39 -1.02,-0.39 -1.41,0 c-0.39,0.39 -0.39,1.02 0,1.41 l4.18,4.18 c0.39,0.39 1.02,0.39 1.41,0 L20.29 7.71 c0.39,-0.39 0.39,-1.02 0,-1.41 c-0.39,-0.39 -1.02,-0.39 -1.41,0 L9 16.17 Z';
-const GLASMIO_ROUNDED_DELETE_PATH: string =
-  'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v10zM18 4h-2.5l-.71-.71c-.18-.18-.44-.29-.7-.29H9.91c-.26 0-.52.11-.7.29l-.71.71H6c-.55 0-1 .45-1 1s.45 1 1 1h12c.55 0 1-.45 1-1s-.45-1-1-1z';
-
 /**
  * prominent 容器 tint 档 — GlasmioChromeBridge.kt:433-441 tintColor≠Unspecified →
  * defaultGlassColors(isDark, tint) 覆盖 LocalGlassColors; GlassTokensKt.defaultGlassColors
@@ -823,14 +815,11 @@ struct PeriodTableEditPage {
             if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
               Button() {
                 Row({ space: 4 }) {
-                  Shape() {
-                    Path().commands(GLASMIO_ROUNDED_CHECK_PATH);
-                  }
-                  .viewPort({ x: 0, y: 0, width: '24px', height: '24px' })
-                  .fill(this.saving
-                    ? withAlpha(colors(this.isDark).onSurface, 0.38)
-                    : glasmioProminentContent(colors(this.isDark).primary))
-                  .width(20).height(20);
+                  Image($r('app.media.ic_check_rounded'))
+                    .fillColor(this.saving
+                      ? withAlpha(colors(this.isDark).onSurface, 0.38)
+                      : glasmioProminentContent(colors(this.isDark).primary))
+                    .width(20).height(20);
                   Text($r('app.string.edit_table_save'))
                     .fontSize(17)
                     .lineHeight(18)
@@ -855,8 +844,8 @@ struct PeriodTableEditPage {
                 Image($r('app.media.ic_check'))
                   .width(24).height(24)
                   .fillColor(this.saving
-                    ? withAlpha(colors(this.isDark).onSurface, 0.38)
-                    : colors(this.isDark).onPrimary);
+                      ? withAlpha(colors(this.isDark).onSurface, 0.38)
+                      : colors(this.isDark).onPrimary);
                 Text($r('app.string.edit_table_save'))
                   .fontSize(SleepyTypography.labelLarge.fontSize)
                   .lineHeight(SleepyTypography.labelLarge.lineHeight)
@@ -884,12 +873,9 @@ struct PeriodTableEditPage {
               if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
                 Button() {
                   Row({ space: 4 }) {
-                    Shape() {
-                      Path().commands(GLASMIO_ROUNDED_DELETE_PATH);
-                    }
-                    .viewPort({ x: 0, y: 0, width: '24px', height: '24px' })
-                    .fill(glasmioProminentContent(colors(this.isDark).error))
-                    .width(20).height(20);
+                    Image($r('app.media.ic_delete_rounded'))
+                      .fillColor(glasmioProminentContent(colors(this.isDark).error))
+                      .width(20).height(20);
                     Text($r('app.string.period_table_delete_confirm'))
                       .fontSize(17)
                       .lineHeight(18)

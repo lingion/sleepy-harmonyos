@@ -32,37 +32,16 @@ test('间隔不用带数字的 Blank: 它会吃掉主轴全部剩余空间', () 
   assert.doesNotMatch(cards, /\bBlank\(\s*[\d.'"]/);
 });
 
-test('图标路径都放在带 viewPort 的 Shape 里, 不受屏幕密度影响', () => {
-  const paths = cards.match(/\bPath\(\)/g) ?? [];
-  const shapes = cards.match(/\bShape\(\)/g) ?? [];
-  const ports = cards.match(/\.viewPort\(/g) ?? [];
-  assert.ok(paths.length > 0);
-  assert.equal(shapes.length, ports.length);
-  // 每个 Path 之前最近的容器必须是 Shape
-  let at = -1;
-  while ((at = cards.indexOf('Path()', at + 1)) >= 0) {
-    const before = cards.slice(0, at);
-    assert.ok(before.lastIndexOf('Shape()') > before.lastIndexOf('Column()'), 'Path 不在 Shape 里');
-  }
-});
-
 test('翻页三角朝向正确: 前一天尖角在左, 后一天尖角在右, 且位于按钮中央', () => {
-  const pts = (name) => {
-    const d = new RegExp(`const ${name}: string = '([^']+)'`).exec(cards)[1];
-    return [...d.matchAll(/([\d.]+) ([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
-  };
-  for (const [prev, next, w, h] of [
-    ['NAV_PREV_TRIANGLE', 'NAV_NEXT_TRIANGLE', 40, 28],
-    ['NAV_PREV_TRIANGLE_COMPACT', 'NAV_NEXT_TRIANGLE_COMPACT', 32, 24],
-  ]) {
-    const p = pts(prev); const n = pts(next);
-    assert.ok(p[0][0] < p[1][0] && p[0][0] < p[2][0], prev);
-    assert.ok(n[0][0] > n[1][0] && n[0][0] > n[2][0], next);
-    for (const tri of [p, n]) {
-      const xs = tri.map((q) => q[0]); const ys = tri.map((q) => q[1]);
-      assert.equal((Math.min(...xs) + Math.max(...xs)) / 2, w / 2);
-      assert.equal((Math.min(...ys) + Math.max(...ys)) / 2, h / 2);
-    }
+  assert.match(cards, /\$\$\.pointLeft \? \$r\('app\.media\.ic_nav_prev_day'\) : \$r\('app\.media\.ic_nav_next_day'\)/);
+  const pts = (n) => [...read(`entry/src/main/resources/base/media/${n}.svg`)
+    .match(/ d="([^"]+)"/)[1].matchAll(/([\d.]+) ([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  const p = pts('ic_nav_prev_day'); const n = pts('ic_nav_next_day');
+  assert.ok(p[0][0] < p[1][0] && p[0][0] < p[2][0]);
+  assert.ok(n[0][0] > n[1][0] && n[0][0] > n[2][0]);
+  for (const tri of [p, n]) for (const k of [0, 1]) {
+    const v = tri.map((q) => q[k]);
+    assert.equal((Math.min(...v) + Math.max(...v)) / 2, 8);
   }
 });
 

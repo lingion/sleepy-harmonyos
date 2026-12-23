@@ -20,24 +20,8 @@ test('间隔不用带数字的 Blank: 参数是最小值, 实际会占满主轴�
   assert.deepEqual(find(/\bBlank\(\s*[\d.'"]/g), []);
 });
 
-test('Path 的坐标单位是 px: 必须放在带 viewPort 的 Shape 里', () => {
-  const hits = find(/\bPath\(/g, (text, m) => {
-    // 向外找最近的未闭合代码块, 其组件必须是 Shape
-    let depth = 0; let i = m.index;
-    while (i-- > 0) {
-      if (text[i] === '}') depth++;
-      if (text[i] === '{') { if (depth === 0) break; depth--; }
-    }
-    if (!/Shape\(\)\s*$/.test(text.slice(0, i))) return true;
-    let end = i; depth = 0;
-    do { if (text[end] === '{') depth++; if (text[end] === '}') depth--; end++; } while (depth > 0 && end < text.length);
-    return !/^\s*(\.\w+\([^\n]*\)\s*)*\.viewPort\(/.test(text.slice(end));
-  });
-  assert.deepEqual(hits, []);
-});
-
-test('Shape 的 viewPort 必须写 px: 不写单位是 vp, 图标会缩成角落里的小点', () => {
-  assert.deepEqual(find(/\.viewPort\(\{[^}]*\}\)/g, (t, m) => !/width:[^,]*px'.*height:[^,}]*px'/s.test(m[0])), []);
+test('图标一律用 SVG 资源, 不用 Path: Path 按 px 画且上色不生效', () => {
+  assert.deepEqual(find(/\b(Path|Shape)\(/g), []);
 });
 
 test('不用测试框架的 AbilityDelegator 取上下文: 正式环境取不到', () => {

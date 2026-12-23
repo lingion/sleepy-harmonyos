@@ -254,12 +254,11 @@ const FILES = ['components/SettingsCards.ets', 'components/SettingsLayout.ets', 
   'pages/GeneralSettingsPage.ets', 'pages/AboutPage.ets', 'pages/MinePage.ets', 'pages/WidgetSettingsPage.ets',
   'pages/WidgetManagementPage.ets', 'pages/WidgetGalleryPage.ets', 'pages/WidgetEditPage.ets'];
 
-test('负责范围内没有像素坐标的 Path、带尺寸的 Blank、测试框架接口', () => {
+test('负责范围内没有带尺寸的 Blank、测试框架接口', () => {
   for (const f of [...FILES, 'utils/AppPrefs.ets', 'theme/ThemeResolver.ets']) {
     const s = code(f);
     assert.doesNotMatch(s, /abilityDelegatorRegistry/, f);
     assert.doesNotMatch(s, /Blank\(\s*\d|Blank\(\)\s*\.(width|height)\(/, f);
-    if (/\bPath\(\)/.test(s)) assert.ok((s.match(/\.viewPort\(/g) ?? []).length >= 1, f);
   }
 });
 

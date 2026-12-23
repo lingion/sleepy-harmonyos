@@ -172,7 +172,7 @@ test('PE8 保存/删除按钮 = classic min40 h24v8 large16 + glass Glasmio Larg
   assert.match(saveGlass, /\.fontSize\(17\)/);
   assert.match(saveGlass, /\.lineHeight\(18\)/);
   assert.match(saveGlass, /\.fontWeight\(510\)/);
-  assert.match(saveGlass, /GLASMIO_ROUNDED_CHECK_PATH/);
+  assert.match(saveGlass, /app\.media\.ic_check_rounded/);
   assert.match(saveGlass, /glasmioProminentContainer\(colors\(this\.isDark\)\.primary, this\.isDark\)/);
   assert.match(saveGlass, /withAlpha\(colors\(this\.isDark\)\.onSurface, 0\.12\)/);
   assert.match(saveGlass, /withAlpha\(colors\(this\.isDark\)\.onSurface, 0\.38\)/);
@@ -190,7 +190,7 @@ test('PE8 保存/删除按钮 = classic min40 h24v8 large16 + glass Glasmio Larg
   // glass 删除 = tintColor error 档 (kt:348 tint=colors.error, kt:354-355 deleteTint=Unspecified 继承)
   assert.match(delGlass, /\.type\(ButtonType\.Capsule\)/);
   assert.match(delGlass, /\.constraintSize\(\{ minHeight: 50 \}\)/);
-  assert.match(delGlass, /GLASMIO_ROUNDED_DELETE_PATH/);
+  assert.match(delGlass, /app\.media\.ic_delete_rounded/);
   assert.match(delGlass, /glasmioProminentContainer\(colors\(this\.isDark\)\.error, this\.isDark\)/);
   assert.match(delGlass, /glasmioProminentContent\(colors\(this\.isDark\)\.error\)/);
   // glass 内容继承 prominent 亮度色, 不再用 onErrorContainer 调用 (注释除外)
