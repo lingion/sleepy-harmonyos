@@ -6599,6 +6599,22 @@
     {
       "name": "calendar_permission_reason",
       "value": "用於將你選定的課程寫入系統行事曆，並在你需要時讀取可寫入的行事曆清單。"
+    },
+    {
+      "name": "conflict_week_single",
+      "value": "第%1$s週"
+    },
+    {
+      "name": "conflict_week_multi",
+      "value": "第%1$s週"
+    },
+    {
+      "name": "conflict_week_odd",
+      "value": "單週 第%1$s週"
+    },
+    {
+      "name": "conflict_week_even",
+      "value": "雙週 第%1$s週"
     }
   ]
 }

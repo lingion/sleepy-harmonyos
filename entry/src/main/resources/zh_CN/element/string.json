@@ -6599,6 +6599,22 @@
     {
       "name": "calendar_permission_reason",
       "value": "用于把你选定的课程写入系统日历，并在你需要时读取可写日历列表。"
+    },
+    {
+      "name": "conflict_week_single",
+      "value": "第%1$s周"
+    },
+    {
+      "name": "conflict_week_multi",
+      "value": "第%1$s周"
+    },
+    {
+      "name": "conflict_week_odd",
+      "value": "单周 第%1$s周"
+    },
+    {
+      "name": "conflict_week_even",
+      "value": "双周 第%1$s周"
     }
   ]
 }

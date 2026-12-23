@@ -26,6 +26,7 @@ import { promptAction } from '@kit.ArkUI';
 import { WakeUpColorScheme, SleepyTypography, colors, SleepyShapes } from '../theme/Theme';
 import { TimePickerField } from './DateTimePickers';
 import { withAlpha } from '../utils/HolidayGrey';
+import { localizedText } from '../utils/LocalizedText';
 
 /** 分组卡片网格间距 (Android GlassButtons.kt:65 controlGap = 8.dp) */
 const GRID_GAP: number = 8;
@@ -157,12 +158,22 @@ export struct SmartPeriodEditor {
     return opt !== undefined && opt.isLong ? p.primary : p.tertiary;
   }
 
-  /** 分组标题 (Kotlin displayLabel) */
+  /** 分组标题 (Kotlin displayLabel): 用户起的名字优先, 否则按语言拼类别与分钟数 */
   private headerTextAt(isBreak: boolean, idx: number): string {
     const opt: BreakOption | DurationOption | undefined = isBreak
       ? this.config.breaks[idx]
       : this.config.durations[idx];
-    return opt !== undefined ? opt.displayLabel(idx) : '';
+    return opt !== undefined ? this.groupTitle(isBreak, opt.isLong, opt.minutes, opt.label) : '';
+  }
+
+  private groupTitle(isBreak: boolean, isLong: boolean, minutes: number, label: string | null): string {
+    if (label !== null && label.trim() !== '') {
+      return label;
+    }
+    const kind: string = isBreak
+      ? (isLong ? localizedText('long_break', '大课间') : localizedText('short_break', '小课间'))
+      : (isLong ? localizedText('long_duration', '长课时') : localizedText('short_duration', '短课时'));
+    return `${kind} ${localizedText('time_picker_minute_suffix', `${minutes} 分钟`, minutes)}`;
   }
 
   /** 卡片标签: break = N.5 / duration = N (kt:336/:364) */

@@ -6599,6 +6599,22 @@
     {
       "name": "calendar_permission_reason",
       "value": "Used to add the classes you select to your system calendar and to list your writable calendars when needed."
+    },
+    {
+      "name": "conflict_week_single",
+      "value": "week %1$s"
+    },
+    {
+      "name": "conflict_week_multi",
+      "value": "weeks %1$s"
+    },
+    {
+      "name": "conflict_week_odd",
+      "value": "odd weeks: %1$s"
+    },
+    {
+      "name": "conflict_week_even",
+      "value": "even weeks: %1$s"
     }
   ]
 }

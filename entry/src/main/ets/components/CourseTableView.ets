@@ -39,6 +39,7 @@ import { STORAGE_KEY_PERIOD_HEADER_STYLE,
   STORAGE_KEY_PERIOD_HEADER_LAYOUT, STORAGE_KEY_PERIOD_HEADER_HANGING,
   STORAGE_KEY_PERIOD_HEADER_SHOW_X, STORAGE_KEY_PERIOD_HEADER_HIDE_TIME,
   STORAGE_KEY_PERIOD_HEADER_TIME_ALIGNMENT } from '../utils/PeriodHeaderFormatter';
+import { localizedText } from '../utils/LocalizedText';
 import { HeaderSlotInput, HeaderMeasureFn, LegacyDashRowInk, LegacyDashColumn, LegacyDashColumnVertical,
   PeriodHeaderMetrics, PeriodHeaderPlacement, PeriodHeaderAdaptiveFont, HeaderRowConstraint,
   PERIOD_HEADER_CARD_PAD_DP, HEADER_BASE_LABEL_SP, HEADER_BASE_TIME_SP, HEADER_MAX_LABEL_SP,
@@ -109,9 +110,11 @@ function periodRangeLabel(ctx: Context, a: number, b: number): string {
   return ctx.resourceManager.getStringSync($r('app.string.course_period_range').id, a, b);
 }
 
-/** 日卡头部日期, 与安卓 DateUtils.shortDateChinese 同格式 */
+/** 日卡头部日期, 简体与安卓 DateUtils.shortDateChinese 同格式, 其他语言跟随资源 */
 function shortDateChinese(date: Date): string {
-  return `${date.getMonth() + 1}月${date.getDate()}日`;
+  const month: number = date.getMonth() + 1;
+  const day: number = date.getDate();
+  return localizedText('month_day_format', `${month}月${day}日`, month, day);
 }
 
 /** dateOfWeek short label for a given visible-day; '' if unavailable */

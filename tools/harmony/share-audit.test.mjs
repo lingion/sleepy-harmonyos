@@ -28,6 +28,8 @@ function makeLoader(nativeStubs) {
     }).outputText;
     const requireLocal = (specifier) => {
       if (Object.prototype.hasOwnProperty.call(nativeStubs, specifier)) return nativeStubs[specifier];
+      // utils 目录内部以 ./AppPrefs 引用同一模块
+      if (specifier === './AppPrefs' && nativeStubs['../utils/AppPrefs']) return nativeStubs['../utils/AppPrefs'];
       assert.ok(specifier.startsWith('.'), `Native dependency without stub: ${specifier} (from ${filename})`);
       return load(path.resolve(path.dirname(filename), specifier));
     };
@@ -1013,5 +1015,108 @@ test('解析、导入写库与导入面板里没有写死的中文报错或警�
     'components/CalendarImportDialog.ets', 'components/ShareScheduleSheet.ets', 'components/PeriodTableShareSheet.ets', 'pages/ExportPage.ets', 'pages/BackupPage.ets', 'pages/BackupArchive.ets']) {
     const hits = read(f).split('\n').filter((l) => /(new Error|warnings\.push|showToast|tableName:|errorM\w*\s*=)/.test(l.replace(/\/\/.*/, '')) && /['"`][^'"`]*[\u4e00-\u9fff]/.test(l.replace(/\/\/.*/, '')));
     assert.deepEqual(hits.filter((l) => !l.includes('内部错误')), [], f);
+  }
+});
+
+/** 按真实 string.json 取文字的上下文; 缺键时像系统接口一样抛错 */
+function localeContext(locale) {
+  const table = strings(locale);
+  const days = JSON.parse(fs.readFileSync(path.join(ROOT, 'entry/src/main/resources', locale, 'element/strarray.json'), 'utf8'))
+    .strarray.find((a) => a.name === 'day_names').value.map((v) => v.value);
+  return { resourceManager: {
+    getStringByNameSync: (k, ...a) => {
+      if (!table.has(k)) throw new Error(`9001003 ${k}`);
+      return table.get(k).replace(/%(\d)\$[ds]/g, (_m, i) => String(a[i - 1])).replace(/%d/, () => String(a[0]));
+    },
+    getStringArrayByNameSync: (k) => { assert.equal(k, 'day_names'); return days; },
+  } };
+}
+const brokenContext = { resourceManager: {
+  getStringByNameSync: () => { throw new Error('9001003'); }, getStringArrayByNameSync: () => { throw new Error('9001003'); },
+} };
+const anything = new Proxy(function () {}, {
+  get: (_t, p) => (p === Symbol.toPrimitive ? () => '' : p === 'then' ? undefined : anything), apply: () => anything, construct: () => anything,
+});
+const textLoader = (ctx) => makeLoader({ '@kit.AbilityKit': {}, '@kit.ArkData': {}, '@kit.BasicServicesKit': {}, '@kit.ArkUI': {}, '@kit.ArkTS': anything,
+  '../utils/AppPrefs': { prefsContextOrNull: () => ctx } });
+
+function conflictLines(ctx, type, weeks = '') {
+  const load = textLoader(ctx);
+  const { CourseEntity, TimeTableEntity } = load('model/ScheduleData.ets');
+  const { CourseOccurrences } = load('model/CourseOccurrence.ets');
+  const make = (name) => new CourseEntity({ courseName: name, day: 1, startNode: 1, step: 2, startWeek: 1, endWeek: 5, type, selectedWeeks: weeks });
+  const table = new TimeTableEntity({ name: 'T', startDate: '2026-09-07', maxWeek: 5, nodesPerDay: 4,
+    timeJson: '[{"node":1,"start":"08:00","end":"08:45"},{"node":2,"start":"08:55","end":"09:40"}]' });
+  return CourseOccurrences.conflictDetails([make('A')], [make('B')], table, []);
+}
+
+test('冲突明细整行跟随语言, 简体与安卓逐字一致, 取不到资源时仍可读', () => {
+  assert.equal(conflictLines(localeContext('zh_CN'), 0)[0], '2026-09-07 · 周一 第1-2节 第1周 与「B」冲突');
+  for (const loc of ['en_US', 'es_ES']) assert.doesNotMatch(conflictLines(localeContext(loc), 0)[0], HAN);
+  assert.match(conflictLines(localeContext('en_US'), 0)[0], /Conflicts with B.*week 1$/);
+  for (const ctx of [null, brokenContext]) assert.equal(conflictLines(ctx, 0)[0], '2026-09-07 · 周一 第1-2节 第1周 与「B」冲突');
+});
+
+test('周次文字的单双周、范围、逐周写法', () => {
+  const of = (ctx) => textLoader(ctx)('utils/LocalizedText.ets').commonWeeksText;
+  const zh = of(localeContext('zh_CN'));
+  assert.deepEqual([zh('1-16', false, 0), zh('5', true, 0), zh('1-15', false, 1), zh('2-14', false, 2), zh('1,3,5', false, 0)],
+    ['第1-16周', '第5周', '单周 第1-15周', '双周 第2-14周', '第1,3,5周']);
+  const en = of(localeContext('en_US'));
+  assert.deepEqual([en('1-16', false, 0), en('5', true, 0), en('1-15', false, 1), en('2-14', false, 2)],
+    ['weeks 1-16', 'week 5', 'odd weeks: 1-15', 'even weeks: 2-14']);
+  const bad = of(brokenContext);
+  assert.equal(bad('1-15', false, 1), '单周 第1-15周');
+  assert.doesNotMatch(method(read('components/ConflictDetailReport.ets').replace(/\n}\n/g, '\n  }\n'), 'function weekTextOf('), /['"`][^'"`]*[\u4e00-\u9fff]/);
+});
+
+test('节次表头跟随语言, 简体不变, 取不到资源时用原来的中文格式', () => {
+  const of = (ctx) => textLoader(ctx)('utils/PeriodHeaderFormatter.ets').PeriodHeaderFormatter;
+  for (const ctx of [localeContext('zh_CN'), null, brokenContext]) {
+    const f = of(ctx);
+    assert.deepEqual([f.fullLabel(3, 'arabic'), f.fullLabel(3, 'chinese'), f.range(1, 2, 'arabic'), f.range(1, 2, 'roman'), f.range(4, 4, 'arabic')],
+      ['第3节', '第三节', '1-2节', 'Ⅰ-Ⅱ', '4']);
+  }
+  const en = of(localeContext('en_US'));
+  assert.deepEqual([en.fullLabel(3, 'arabic'), en.range(1, 2, 'arabic')], ['Period 3', '1-2']);
+  assert.equal(of(localeContext('zh_TW')).range(1, 2, 'arabic'), '1-2節');
+});
+
+test('日卡日期与智能作息分组标题不写死中文', () => {
+  const src = read('components/CourseTableView.ets');
+  const at = src.indexOf('function shortDateChinese(');
+  const run = (ctx) => new Function('localizedText', `${ts.transpile(src.slice(at, src.indexOf('\n}\n', at) + 3))}; return shortDateChinese(new Date(2026, 8, 7));`)(
+    textLoader(ctx)('utils/LocalizedText.ets').localizedText);
+  assert.equal(run(localeContext('zh_CN')), '9月7日');
+  assert.equal(run(localeContext('en_US')), '9/7');
+  assert.equal(run(brokenContext), '9月7日');
+  const head = (ctx, isBreak, opt) => {
+    const src = read('components/SmartPeriodEditor.ets');
+    const m = ts.transpileModule(`class R {${['headerTextAt', 'groupTitle'].map((n) => `${method(src, `  private ${n}(`)}\n  }\n`).join('')}}`, { compilerOptions: { target: 'ES2022' } }).outputText;
+    const text = textLoader(ctx)('utils/LocalizedText.ets');
+    const R = new Function('localizedText', `${m}; return R;`)(text.localizedText);
+    return Object.assign(new R(), { config: { breaks: [opt], durations: [opt] } }).headerTextAt(isBreak, 0);
+  };
+  const opt = { minutes: 20, isLong: true, label: null };
+  assert.equal(head(localeContext('zh_CN'), true, opt), '大课间 20 分钟');
+  assert.equal(head(localeContext('en_US'), true, opt), 'Long break 20 minutes');
+  assert.equal(head(localeContext('en_US'), false, { ...opt, isLong: false }), 'Short duration 20 minutes');
+  assert.equal(head(brokenContext, false, opt), '长课时 20 分钟');
+  assert.equal(head(localeContext('en_US'), true, { ...opt, label: '午休' }), '午休', '用户自己起的名字原样显示');
+});
+
+test('解析说明取不到资源时给可读文字, 不露出键名', () => {
+  for (const ctx of [null, brokenContext]) {
+    const { parserText } = textLoader(ctx)('parser/ParserText.ets');
+    for (const args of [['parse_err_empty'], ['parse_err_csv_rows', 'x'], ['parse_unnamed_course'], ['pg_imported_table']]) {
+      const text = parserText(...args);
+      assert.ok(text.length > 0 && !/[a-z]+_[a-z]+/.test(text), text);
+    }
+  }
+});
+
+test('冲突周次的键六种语言齐全且参数一致', () => {
+  for (const loc of LOCALES) for (const k of ['conflict_week_single', 'conflict_week_multi', 'conflict_week_odd', 'conflict_week_even']) {
+    assert.match(strings(loc).get(k) ?? '', /%1\$s/, `${loc} ${k}`);
   }
 });

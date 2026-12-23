@@ -6599,6 +6599,22 @@
     {
       "name": "calendar_permission_reason",
       "value": "Se usa para añadir las clases que elijas al calendario del sistema y para mostrar los calendarios editables cuando haga falta."
+    },
+    {
+      "name": "conflict_week_single",
+      "value": "semana %1$s"
+    },
+    {
+      "name": "conflict_week_multi",
+      "value": "semanas %1$s"
+    },
+    {
+      "name": "conflict_week_odd",
+      "value": "semanas impares: %1$s"
+    },
+    {
+      "name": "conflict_week_even",
+      "value": "semanas pares: %1$s"
     }
   ]
 }

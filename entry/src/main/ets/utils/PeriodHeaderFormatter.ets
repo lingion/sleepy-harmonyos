@@ -17,6 +17,7 @@ import { KEY_PERIOD_HEADER_LAYOUT, KEY_PERIOD_HEADER_STYLE, KEY_PERIOD_HEADER_HA
   KEY_PERIOD_HEADER_SHOW_X, KEY_PERIOD_HEADER_HIDE_TIME, KEY_PERIOD_HEADER_TIME_ALIGNMENT
 } from './AppPrefs';
 import { PrefsMirror } from './PrefsMirror';
+import { localizedText } from './LocalizedText';
 
 // ─── 纯格式化 (Android PeriodHeaderFormatter.kt:5-38) ─────
 
@@ -44,19 +45,21 @@ export function label(node: number, style: string): string {
   return String(node);
 }
 
-/** range — Android PeriodHeaderFormatter.kt:17-22。separator 两分支同值 "-", 仅 arabic 带 "节" 后缀 */
+/** range — Android PeriodHeaderFormatter.kt:17-22。separator 两分支同值 "-", 仅 arabic 带后缀, 后缀跟随语言 */
 export function range(start: number, end: number, style: string): string {
   if (start === end) {
     return label(start, style);
   }
-  const separator: string = '-';
-  const suffix: string = style === 'arabic' ? '节' : '';
-  return `${label(start, style)}${separator}${label(end, style)}${suffix}`;
+  if (style === 'arabic') {
+    return localizedText('course_period_range', `${start}-${end}节`, start, end);
+  }
+  return `${label(start, style)}-${label(end, style)}`;
 }
 
-/** fullLabel — Android PeriodHeaderFormatter.kt:24 */
+/** fullLabel — Android PeriodHeaderFormatter.kt:24, 格式跟随语言 */
 export function fullLabel(node: number, style: string): string {
-  return `第${label(node, style)}节`;
+  const text: string = label(node, style);
+  return localizedText('period_format_node', `第${text}节`, text);
 }
 
 /** roman — Android PeriodHeaderFormatter.kt:26-38 (Android private, 鸿蒙侧文件内私有) */

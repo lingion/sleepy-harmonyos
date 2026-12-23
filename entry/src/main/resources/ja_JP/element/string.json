@@ -6599,6 +6599,22 @@
     {
       "name": "calendar_permission_reason",
       "value": "選択した授業をシステムのカレンダーに追加し、必要に応じて書き込み可能なカレンダーを一覧表示するために使用します。"
+    },
+    {
+      "name": "conflict_week_single",
+      "value": "第%1$s週"
+    },
+    {
+      "name": "conflict_week_multi",
+      "value": "第%1$s週"
+    },
+    {
+      "name": "conflict_week_odd",
+      "value": "奇数週 第%1$s週"
+    },
+    {
+      "name": "conflict_week_even",
+      "value": "偶数週 第%1$s週"
     }
   ]
 }

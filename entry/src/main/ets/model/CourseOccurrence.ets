@@ -18,11 +18,10 @@
  * 解构参数, 无索引签名 (用 Map), 无未类型化对象字面量, catch 走 BusinessError。
  */
 import { BusinessError } from '@kit.BasicServicesKit';
-import { Context } from '@kit.AbilityKit';
 import { CourseEntity, TimeTableEntity, NodeTime } from './ScheduleData';
 import { currentWeek, semesterStatus, SemesterStatus, dateOfWeek } from '../utils/DateUtils';
 import { effectiveCourseTime } from '../utils/TimeTableUtils';
-import { prefsContextOrNull } from '../utils/AppPrefs';
+import { commonWeeksText, localizedDayName, localizedText } from '../utils/LocalizedText';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 
@@ -341,19 +340,14 @@ function commonWeeksOf(a: CourseEntity, b: CourseEntity): CommonWeeks | null {
 
 /** 周文案: 「第1-16周」/「第5周」/「单周 第1-15周」/「双周 第2-14周」/显式周集「第1,3,5周」。 */
 function weekTextOf(common: CommonWeeks): string {
+  const single: boolean = common.weeks.length === 1;
   if (common.hasExplicitSelection) {
-    return `第${common.weeks.join(',')}周`;
+    return commonWeeksText(common.weeks.join(','), single, 0);
   }
-  const range: string = common.weeks.length === 1
+  const range: string = single
     ? `${common.weeks[0]}`
     : `${common.weeks[0]}-${common.weeks[common.weeks.length - 1]}`;
-  let prefix: string = '';
-  if (common.parity === 1) {
-    prefix = '单周 ';
-  } else if (common.parity === 2) {
-    prefix = '双周 ';
-  }
-  return `${prefix}第${range}周`;
+  return commonWeeksText(range, single, common.parity);
 }
 
 /** ownTime 课比对前按 timeJson 归一化到真实节点号 (对齐 normalizedForCompare)。 */
@@ -395,37 +389,17 @@ function draftConflictDetails(drafts: CourseEntity[], stored: CourseEntity[],
       }
       out.push(new ConflictDetail(
         s.courseName, draft.courseName, draft.day,
-        chineseDayText(draft.day), nodeRangeTextOf(nDraft, s), weekTextOf(common)));
+        localizedDayName(draft.day), nodeRangeTextOf(nDraft, s), weekTextOf(common)));
     }
   }
   return out;
 }
 
-/** 星期文案 (1=周一..7=周日) — 经 day_names 数组资源按当前语言取。 */
-function chineseDayText(day: number): string {
-  if (day < 1 || day > 7) {
-    return '';
-  }
-  const ctx: Context | null = prefsContextOrNull();
-  if (ctx === null) {
-    return '';
-  }
-  try {
-    const names: string[] = ctx.resourceManager.getStringArrayByNameSync('day_names');
-    return names.length >= 7 ? names[day - 1] : '';
-  } catch (e) {
-    return '';
-  }
-}
-
 /** 模板拼行: 对齐 Android conflict_detail_line (资源四参数格式化)。 */
 function formatDetail(d: ConflictDetail): string {
-  const ctx: Context | null = prefsContextOrNull();
-  if (ctx === null) {
-    return '';
-  }
-  return ctx.resourceManager.getStringByNameSync(
-    'conflict_detail_line', d.dayText, d.nodeRangeText, d.weekText, d.existingName);
+  return localizedText('conflict_detail_line',
+    `${d.dayText} 第${d.nodeRangeText}节 ${d.weekText} 与「${d.existingName}」冲突`,
+    d.dayText, d.nodeRangeText, d.weekText, d.existingName);
 }
 
 // ─── CourseOccurrences ──────────────────────────────────────────

@@ -6631,6 +6631,22 @@
     {
       "name": "time_picker_minute_suffix",
       "value": "%1$d 分钟"
+    },
+    {
+      "name": "conflict_week_single",
+      "value": "第%1$s周"
+    },
+    {
+      "name": "conflict_week_multi",
+      "value": "第%1$s周"
+    },
+    {
+      "name": "conflict_week_odd",
+      "value": "单周 第%1$s周"
+    },
+    {
+      "name": "conflict_week_even",
+      "value": "双周 第%1$s周"
     }
   ]
 }
