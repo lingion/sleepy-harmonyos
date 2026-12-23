@@ -856,3 +856,15 @@ test('IN1 窗口不是全屏布局, 编辑页面不再给手势条重复留白',
     assert.doesNotMatch(src(p), /bottomInset|getWindowAvoidArea/, p);
   }
 });
+
+/** 编辑分工负责的全部界面文件 */
+const EDIT_UI = ['pages/AddCoursePage.ets', 'pages/EditTablePage.ets', 'pages/PeriodTableEditPage.ets', 'pages/AllTablesPage.ets',
+  'pages/ManagementPage.ets', 'pages/PeriodTablesPage.ets', 'pages/CourseListPage.ets', ISP, OEP, MCP, MTP, SSP, JWP,
+  'pages/imports/AddTablePage.ets', 'pages/imports/ExternalImportPage.ets', 'pages/imports/JwWebViewLoginScreen.ets',
+  'components/CopyNameDialog.ets', 'components/PeriodTableShareSheet.ets', 'components/CourseSelectionSheet.ets',
+  'components/ImportDraftSheet.ets', 'components/ScheduleConflictBottomSheet.ets', 'components/DateTimePickers.ets',
+  'components/TimeSlotEditor.ets', 'components/SmartPeriodEditor.ets', 'components/DialogActionButtons.ets'];
+
+test('SH1 阴影颜色串是透明度在前, 不能写成全透明', () => {
+  for (const p of EDIT_UI) assert.doesNotMatch(src(p), /'#00[0-9A-Fa-f]{6}'/, p);
+});

@@ -1082,7 +1082,7 @@ struct PeriodTableEditPage {
         .width('84%')
         .borderRadius(SleepyShapes.extraLarge)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-        .shadow({ radius: 16, color: '#00000020' })
+        .shadow({ radius: 16, color: '#20000000' })
         .onClick((): void => {});
       }
     }
@@ -1190,7 +1190,7 @@ struct PeriodTableEditPage {
         .width('84%')
         .borderRadius(SleepyShapes.extraLarge)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-        .shadow({ radius: 16, color: '#00000020' })
+        .shadow({ radius: 16, color: '#20000000' })
         .onClick((): void => {});
       }
     }

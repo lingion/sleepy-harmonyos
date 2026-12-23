@@ -282,7 +282,7 @@ test('P6 EditTable 2 弹窗 glass confirm 槽 + classic 80%/28/High/shadow16 保
   for (const name of ['RebindConfirmDialog', 'DeleteConfirmDialog']) {
     const dlg = assertConfirmSlotDialog(editTable, name, '80%', (c, label) => {
       assert.match(c, /\.borderRadius\(28\)/, label);
-      assert.match(c, /\.shadow\(\{ radius: 16, color: '#00000020' \}\)/, label + ' classic shadow 保留');
+      assert.match(c, /\.shadow\(\{ radius: 16, color: '#20000000' \}\)/, label + ' classic shadow 保留');
       assert.match(c, /\.padding\(\{ left: 24, right: 24, top: 12, bottom: 24 \}\)/, label + ' classic actions padding 保留');
     });
     assert.match(glassSlice(dlg), /fontSize\(dialogBodyFontSize\(true\)\)/, name);
@@ -300,7 +300,7 @@ test('P7 PeriodEdit 2 弹窗 glass confirm 槽 + classic 84%/extraLarge/High/sha
   for (const name of ['SavePreviewDialog', 'DeleteConfirmDialog']) {
     const dlg = assertConfirmSlotDialog(periodEdit, name, '84%', (c, label) => {
       assert.match(c, /\.borderRadius\(SleepyShapes\.extraLarge\)/, label);
-      assert.match(c, /\.shadow\(\{ radius: 16, color: '#00000020' \}\)/, label);
+      assert.match(c, /\.shadow\(\{ radius: 16, color: '#20000000' \}\)/, label);
       assert.match(c, /Row\(\)\.height\(12\)/, label + ' classic Spacer12 保留');
       assert.match(c, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 24 \}\)/, label + ' classic actions padding 保留');
     });
