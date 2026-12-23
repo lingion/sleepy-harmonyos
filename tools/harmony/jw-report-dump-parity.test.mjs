@@ -294,7 +294,7 @@ test('RD11 报告弹窗: 标题/hint/三键/展开切换/报告正文 surfaceVar
   const close = page.match(/private closeReportDialog\(\): void \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(close, /this\.reportDialogSchool = null/);
   assert.match(close, /this\.completeImport\(\)/);
-  assert.match(close, /router\.back\(\)/);
+  assert.match(close, /this\.scheduleLeave\(\)/);
   // 报告正文 = JwImportReport.build(school, parsedCourses.length, versionName, versionCode, date)
   assert.match(page, /JwImportReport\.build\(school, this\.parsedCourses\.length,/);
   assert.match(page, /getVersionName\(\), getVersionCode\(\), fullDate\(new Date\(\)\)/);
@@ -332,7 +332,7 @@ test('RD13 错误弹窗: 双键(确定只关弹窗/导出) + 同弹窗进度卡;
   // 确定只关弹窗 (kt #27), 导出走 exportDiagnosticDump(parsedSchool ?: selectedSchool)
   const at = page.indexOf('if (this.errorMsg) {');
   const block = page.slice(at, page.indexOf('// ── 状态提示条', at));
-  assert.match(block, /onConfirm: \(\): void => \{ this\.errorMsg = ''; \}/);
+  assert.match(block, /onConfirm: \(\): void => \{ this\.dismissError\(\); \}/);
   assert.match(block, /this\.exportDiagnosticDump\(this\.parsedSchool \?\? this\.selectedSchool\)/);
   assert.doesNotMatch(block, /router\.back/);
 });

@@ -339,7 +339,7 @@ test('J2 catalogNotice 双分支: glass 壳 helper + mayTry 双键/pending 单�
 });
 
 test('J3 shsmuStartDialog 双分支: glass 壳 helper + DatePickerField(isError) + 双键 equalCells; classic 86% 原样', () => {
-  const at = jw.indexOf('if (this.shsmuStartDialog) {');
+  const at = jw.lastIndexOf('if (this.shsmuStartDialog) {'); // 返回键处理里也有同名判断, 取 build 里的那处
   assert.ok(at >= 0);
   const block = jw.slice(at, jw.indexOf('if (this.showExitConfirm) {', at));
   const glass = glassBranch(block);
@@ -354,7 +354,7 @@ test('J3 shsmuStartDialog 双分支: glass 壳 helper + DatePickerField(isError)
 });
 
 test('J4 showExitConfirm 双分支: glass 壳 helper + confirm 槽三键 DAB(delete destructive/continue/keep) 裸挂; classic Spacer20(margin top20) 原样 (ExitDraftState.kt:83-113)', () => {
-  const at = jw.indexOf('if (this.showExitConfirm) {');
+  const at = jw.lastIndexOf('if (this.showExitConfirm) {');
   assert.ok(at >= 0);
   const block = jw.slice(at, jw.indexOf('// ── 逐组勾选弹窗', at));
   const glass = glassBranch(block);

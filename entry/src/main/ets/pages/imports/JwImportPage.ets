@@ -24,10 +24,11 @@ import { PeriodTableEntity } from '../../model/PeriodTableData';
 import { SleepyDatabase } from '../../database/SleepyDatabase';
 import { ScheduleRepository } from '../../model/ScheduleRepository';
 import { applyNewTableImport } from '../../utils/ImportApplier';
+import { importCourseGroupKey } from '../../utils/ImportSelectionGroup';
 import { inferSmartPeriodConfig, firstMissingCourseNode } from '../../utils/TimeTableUtils';
 import { timeJsonForAppend } from '../../utils/CourseImportPolicy';
 import { validateSchedule } from '../../model/EffectivePeriodResolver';
-import { TimeSlotEditor, PeriodTableOption } from '../../components/TimeSlotEditor';
+import { TimeSlotEditor, PeriodTableOption, resolveAutoPeriodConfig } from '../../components/TimeSlotEditor';
 import { DatePickerField } from '../../components/DateTimePickers';
 import { DialogActionButtons } from '../../components/DialogActionButtons';
 import { BuilderDialogHost } from '../../components/BuilderDialogHost';
@@ -163,6 +164,11 @@ struct JwImportPage {
   private diagnosticCollector: JwDiagnosticCollector | null = null;
   private webViewAlive: boolean = false;
   private statusTimer: number = -1;
+  private leaveTimer: number = -1;
+  /** 已经开始返回上一页, 之后的返回请求不再重复出栈 */
+  private leaving: boolean = false;
+  /** 抓课页登记的返回处理: 先关页内弹窗、再退网页历史, 都没有时返回 false */
+  private webBackHandler: (() => boolean) | null = null;
   private dumpStepsDone: number = 0;
   /** WebView 销毁后 collector 置空 — 会话 id 保留供 zip 命名 (Android JwDiagnosticSession 是全局 object) */
   private lastSessionId: string = '';
@@ -276,10 +282,91 @@ struct JwImportPage {
       this.dialogController.close();
       this.dialogController = null;
     }
+    // 还在等学期起始日的抓取流程按取消收尾, 不留挂起的异步任务
+    this.replyShsmuStart(false);
+    this.leaving = true;
+    if (this.leaveTimer !== -1) {
+      clearTimeout(this.leaveTimer);
+      this.leaveTimer = -1;
+    }
     if (this.statusTimer !== -1) {
       clearTimeout(this.statusTimer);
       this.statusTimer = -1;
     }
+  }
+
+  /** 返回上一页, 重复调用只出栈一次 */
+  private leavePage(): void {
+    if (this.leaving) { return; }
+    this.leaving = true;
+    if (this.leaveTimer !== -1) {
+      clearTimeout(this.leaveTimer);
+      this.leaveTimer = -1;
+    }
+    router.back();
+  }
+
+  /** 完成页停留片刻后自动返回 */
+  private scheduleLeave(): void {
+    if (this.leaving || this.leaveTimer !== -1) { return; }
+    this.leaveTimer = setTimeout((): void => {
+      this.leaveTimer = -1;
+      this.leavePage();
+    }, 1500);
+  }
+
+  /** 系统返回键: 从最上层弹窗开始逐层处理, 与各自的取消按钮同一收口 */
+  onBackPress(): boolean {
+    if (this.leaving || this.isApplying) { return true; }
+    if (this.errorMsg.length > 0) { this.dismissError(); return true; }
+    if (this.showExitConfirm) { this.continueImport(); return true; }
+    if (this.reportDialogSchool !== null) { this.closeReportDialog(); return true; }
+    if (this.importFinished) { this.leavePage(); return true; }
+    if (this.catalogNoticeSchool !== null) { this.catalogNoticeSchool = null; return true; }
+    if (this.shsmuStartDialog) { this.replyShsmuStart(false); return true; }
+    if (this.showUpdateConfirm) { this.dismissUpdateConfirm(); return true; }
+    if (this.jwImportPreview !== null) { this.requestExit(); return true; }
+    if (this.showCourseSelection) { this.onCourseSelectionDismissed(); return true; }
+    if (this.stage === Stage.WebViewLogin) {
+      if (this.webBackHandler === null || !this.webBackHandler()) {
+        this.stage = Stage.SelectSchool;
+      }
+      return true;
+    }
+    this.requestExit();
+    return true;
+  }
+
+  /**
+   * 导入确认阶段的界面全在弹窗里, 底下没有页面。错误框或退出确认关掉后,
+   * 把用户原先所在的那个弹窗重新打开, 否则只剩一片空白。
+   */
+  private resumePendingStage(): void {
+    if (this.leaving || this.importFinished || this.isApplying || this.reportDialogSchool !== null ||
+      this.errorMsg.length > 0 || this.showExitConfirm || this.showCourseSelection || this.jwImportPreview !== null) {
+      return;
+    }
+    if (this.updateTable) {
+      if (this.updateDiff !== null) { this.showUpdateConfirmation(); }
+      return;
+    }
+    if (this.stage !== Stage.ConfigureConfirm) { return; }
+    if (this.targetTableId > 0 || this.selectedCourses.length === 0) {
+      this.openCourseSelection();
+      return;
+    }
+    this.showConfigDialog();
+  }
+
+  private dismissError(): void {
+    this.errorMsg = '';
+    this.resumePendingStage();
+  }
+
+  /** 退出确认选「继续导入」或点遮罩 */
+  private continueImport(): void {
+    this.showExitConfirm = false;
+    this.resumePendingStage();
   }
 
   // 初始化数据库 + 加载学校列表 JSON（从 rawfile 资源）
@@ -394,7 +481,7 @@ struct JwImportPage {
       const p: JwImportDraftPeriod = { node: r.node, start: r.start, end: r.end };
       periods.push(p);
     }
-    const school: JwSchoolInfo | null = this.parsedSchool ?? this.selectedSchool;
+    const school: JwSchoolInfo | null = this.selectedSchool ?? this.parsedSchool;
     if (school === null) {
       return null;
     }
@@ -405,8 +492,9 @@ struct JwImportPage {
       termStartDate: this.configStartDate,
       tableName: this.configTableName,
       smartConfigJson: JSON.stringify(this.configSmartConfig),
-      phase: this.stage === Stage.ConfigureConfirm ? DRAFT_PHASE_CONFIGURE_CONFIRM : DRAFT_PHASE_WEBVIEW_LOGIN,
-      termWeekCount: this.configTermWeekCount,
+      phase: this.parsedCourses.length > 0 ? DRAFT_PHASE_CONFIGURE_CONFIRM : DRAFT_PHASE_WEBVIEW_LOGIN,
+      // 越界周数写进草稿会让整份草稿读不回来, 原文另存在 termWeekText
+      termWeekCount: this.configTermWeekCount >= 0 && this.configTermWeekCount <= 366 ? this.configTermWeekCount : 0,
       termWeekText: this.configTermWeekText,
       datedCourseOrigin: this.parsedDatedCourseOrigin,
       importSourceJson: this.importSourceJson,
@@ -440,6 +528,7 @@ struct JwImportPage {
       }
       const snapshot = this.buildSnapshot();
       if (snapshot === null) {
+        ok = true;
         return;
       }
       const repo = new ScheduleRepository(this.db);
@@ -463,11 +552,15 @@ struct JwImportPage {
       console.error(`[JwImport] persistSnapshot failed: ${e}`);
     } finally {
       if (keep) {
-        router.back();
+        this.showExitConfirm = false;
+        if (ok) {
+          this.leavePage();
+        } else {
+          // 草稿没存上就返回等于丢进度, 留在页面让用户重试
+          this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.cmp_save_failed_retry').id);
+        }
       }
-      this.showExitConfirm = false;
     }
-    void ok;
   }
 
   /** Android handleExitChoice(DeleteDraft): 有草稿先删, 然后返回 */
@@ -482,17 +575,17 @@ struct JwImportPage {
       console.error(`[JwImport] deleteDraftAndExit failed: ${e}`);
     }
     this.showExitConfirm = false;
-    router.back();
+    this.leavePage();
   }
 
   /** Android requestExit: 活跃导入 → 三选确认; 否则直接返回 */
   private requestExit(): void {
     if (this.isApplying) return;
-    if (this.incomingDraftId.length === 0) router.back();
+    if (this.incomingDraftId.length === 0) this.leavePage();
     else if (this.activeImport) {
       this.showExitConfirm = true;
     } else {
-      router.back();
+      this.leavePage();
     }
   }
 
@@ -521,7 +614,8 @@ struct JwImportPage {
         $r('app.string.jw_import_title').id, snapshot.school.name);
       this.configTermWeekCount = snapshot.termWeekCount;
       this.configTermWeekText = snapshot.termWeekText ??
-        (snapshot.termWeekCount > 0 ? String(snapshot.termWeekCount) : '');
+        (snapshot.termWeekCount > 0 ? String(snapshot.termWeekCount) : JwImportPage.maxEndWeekText(snapshot.courses));
+      this.configTermWeekCount = /^\d+$/.test(this.configTermWeekText) ? parseInt(this.configTermWeekText, 10) : 0;
       this.parsedDatedCourseOrigin = snapshot.datedCourseOrigin;
       this.importSourceJson = snapshot.importSourceJson;
       this.configComboScheduleJson = snapshot.comboScheduleJson;
@@ -534,9 +628,9 @@ struct JwImportPage {
         row.end = p.end;
         rows.push(row);
       }
-      this.configSmartConfig = SmartPeriodConfig.fromJson(snapshot.smartConfigJson) ??
-        inferSmartPeriodConfig(rows.map((r: ImportTimeSlotRow): TimeSlotRow =>
-          new TimeSlotRow(r.node, r.start, r.end, '')), null) ?? new SmartPeriodConfig();
+      this.configSmartConfig = resolveAutoPeriodConfig(rows.map((r: ImportTimeSlotRow): TimeSlotRow =>
+        new TimeSlotRow(r.node, r.start, r.end, '')), SmartPeriodConfig.fromJson(snapshot.smartConfigJson)) ??
+        new SmartPeriodConfig({ totalPeriods: Math.max(1, rows.length), startTime: rows[0]?.start || '08:00' });
       this.configRows = rows;
       this.configBindPeriodTableId = -1;
       this.configTimeJson = buildTimeJsonFromRows(this.configRows);
@@ -555,6 +649,12 @@ struct JwImportPage {
       console.error(`[JwImport] restoreDraft failed: ${e}`);
       this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_drafts_empty'));
     }
+  }
+
+  private static maxEndWeekText(courses: JwCourse[]): string {
+    let last: number = 0;
+    for (const c of courses) { last = Math.max(last, c.endWeek); }
+    return last > 0 ? String(last) : '';
   }
 
   /** Android completeImport: 导入成功即删草稿 */
@@ -586,7 +686,7 @@ struct JwImportPage {
     await this.completeImport();
     this.activeImport = false;
     this.importFinished = true;
-    setTimeout((): void => { router.back(); }, 1500);
+    this.scheduleLeave();
   }
 
   /** 报告正文 — JwImportReport.build, 日期由调用方供 (Android LocalDate.now(AppClock)) */
@@ -601,7 +701,7 @@ struct JwImportPage {
     this.completeImport().then((): void => {
       this.activeImport = false;
       this.importFinished = true;
-      setTimeout((): void => { router.back(); }, 1500);
+      this.scheduleLeave();
     }).catch((e: Error): void => {
       console.error(`[JwImport] closeReportDialog failed: ${e.message}`);
     });
@@ -839,16 +939,19 @@ struct JwImportPage {
       const options: picker.DocumentSaveOptions = { newFileNames: [zipName] };
       const uris: string[] = await documentPicker.save(options);
       if (uris.length === 0) {
+        // 用户在系统选择器里点了取消, 不算失败
         this.dumpProgress = null;
-        this.statusMsg = rm.getStringSync($r('app.string.jw_diag_export_failed').id, '存储失败');
         return;
       }
       const buffer: ArrayBuffer = new ArrayBuffer(zip.length);
       new Uint8Array(buffer).set(zip);
       const file: fileIo.File = fileIo.openSync(uris[0],
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      fileIo.writeSync(file.fd, buffer);
-      fileIo.closeSync(file.fd);
+      try {
+        fileIo.writeSync(file.fd, buffer);
+      } finally {
+        fileIo.closeSync(file.fd);
+      }
       this.dumpProgress = null;
       this.statusMsg = rm.getStringSync($r('app.string.jw_diag_export_saved').id, zipName);
       // 成功即拉系统分享面板 (kt JwCaptureDump.share, ACTION_SEND + chooser)
@@ -1164,10 +1267,13 @@ struct JwImportPage {
     this.loadPeriodTableOptions().catch((e: Error): void => {
       console.error(`[JwImport] period table options failed: ${e.message}`);
     });
+    if (this.dialogController !== null) { this.dialogController.close(); }
     this.dialogController = new CustomDialogController({
       // builder 必须直接是 @CustomDialog 组件调用: 页面内 @Builder 经 BuilderDialogHost 承载。
       // 写成 this.ConfigDialogBuilder() 会在构造时当场执行并得到 undefined, 配置确认弹窗永远打不开
       builder: BuilderDialogHost({ content: (): void => { this.ConfigDialogBuilder(); } }),
+      // 点外或返回键关闭等同取消按钮 (Android onDismissRequest = requestExit)
+      cancel: (): void => { this.requestExit(); },
       autoCancel: true,
       alignment: DialogAlignment.Center,
       customStyle: true
@@ -1323,6 +1429,7 @@ struct JwImportPage {
         .backgroundColor(dialogShellBackground(true, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(true))
         .margin({ left: 24, right: 24 })
+        .onClick((): void => {})
         .hitTestBehavior(HitTestMode.Transparent);
       } else {
       Column() {
@@ -1643,6 +1750,13 @@ struct JwImportPage {
       });
       return;
     }
+    // selectionCourses 由 parsedCourses 逐条转换而来, 下标一一对应。确认导入时按 parsedCourses
+    // 重建落库课程, 这里必须同步收窄, 否则没勾选的课也会进课表。
+    const kept: JwCourse[] = [];
+    this.selectionCourses.forEach((course: CourseEntity, index: number): void => {
+      if (result.selectedKeys.indexOf(importCourseGroupKey(course)) >= 0) { kept.push(this.parsedCourses[index]); }
+    });
+    this.parsedCourses = kept;
     this.showConfigDialog();
   }
 
@@ -1654,6 +1768,7 @@ struct JwImportPage {
   }
 
   private finishTargetTableImport(): void {
+    this.jwImportPreview = null;
     // kt:352-357 applySharedImport — imported 才收口; finishOrReport(selectedSchool ?: parsedSchool)
     this.finishOrReport(this.selectedSchool ?? this.parsedSchool).catch((e: Error): void => {
       this.errorMsg = getContext(this).resourceManager.getStringSync(
@@ -1775,9 +1890,12 @@ struct JwImportPage {
       } else if (this.updateTable && this.updateSourceError.length > 0) {
         Column({ space: 16 }) {
           Text(this.updateSourceError)
+            .width('100%')
+            .padding({ left: 24, right: 24 })
+            .textAlign(TextAlign.Center)
             .fontSize(SleepyTypography.bodyLarge.fontSize)
             .fontColor(this.colors().error)
-          Button($r('app.string.back')).onClick((): void => { router.back(); })
+          Button($r('app.string.back')).onClick((): void => { this.leavePage(); })
         }
         .width('100%').height('100%').justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center).backgroundColor(this.colors().background)
@@ -1807,6 +1925,7 @@ struct JwImportPage {
               this.lastDiagnosticSnapshot = null;
               this.statusMsg = '';
             },
+            registerBackHandler: (handler: () => boolean): void => { this.webBackHandler = handler; },
             registerDiagnosticCollector: (collector: JwDiagnosticCollector): void => {
               this.diagnosticCollector = collector;
               this.lastSessionId = collector.diagnosticSessionId();
@@ -1868,7 +1987,7 @@ struct JwImportPage {
               .padding(dialogContentPadding(true));
               DialogActionButtons({
                 confirmText: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_dismiss')),
-                onConfirm: (): void => { this.errorMsg = ''; },
+                onConfirm: (): void => { this.dismissError(); },
                 thirdText: getContext(this).resourceManager.getStringSync($r('app.string.jw_diag_export_btn')),
                 onThird: (): void => { this.exportDiagnosticDump(this.parsedSchool ?? this.selectedSchool); },
                 isDark: this.isDark
@@ -1881,6 +2000,7 @@ struct JwImportPage {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
+            .onClick((): void => {})
             .hitTestBehavior(HitTestMode.Transparent);
           } else {
             Column() {
@@ -1893,7 +2013,7 @@ struct JwImportPage {
               // kt:1502-1505 — classic 时 actions 在 text 尾, Spacer20
               DialogActionButtons({
                 confirmText: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_dismiss')),
-                onConfirm: (): void => { this.errorMsg = ''; },
+                onConfirm: (): void => { this.dismissError(); },
                 thirdText: getContext(this).resourceManager.getStringSync($r('app.string.jw_diag_export_btn')),
                 onThird: (): void => { this.exportDiagnosticDump(this.parsedSchool ?? this.selectedSchool); },
                 isDark: this.isDark
@@ -1906,6 +2026,7 @@ struct JwImportPage {
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
             .width('86%')
+            .onClick((): void => {})
             .hitTestBehavior(HitTestMode.Transparent);
           }
         }
@@ -1914,7 +2035,8 @@ struct JwImportPage {
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
         .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
-        .onClick(() => { this.errorMsg = ''; })
+        .onClick(() => { this.dismissError(); })
+        .zIndex(3)
       }
 
       // ── 状态提示条（完整保留 Kotlin statusMsg Snackbar）───
@@ -1930,6 +2052,8 @@ struct JwImportPage {
         .width('100%')
         .padding({ left: 16, right: 16 })
         .position({ bottom: 16, left: 0 })
+        .hitTestBehavior(HitTestMode.None)
+        .zIndex(4)
       }
 
       // ── 导入成功报告弹窗 (kt:1356-1470) — 离线回路: unverified 学校成功 = 一次真人验证;
@@ -1974,6 +2098,7 @@ struct JwImportPage {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
+            .onClick((): void => {})
             .hitTestBehavior(HitTestMode.Transparent);
           } else {
             Column() {
@@ -2004,6 +2129,7 @@ struct JwImportPage {
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
             .width('86%')
+            .onClick((): void => {})
             .hitTestBehavior(HitTestMode.Transparent);
           }
         }
@@ -2013,6 +2139,7 @@ struct JwImportPage {
         .alignItems(HorizontalAlign.Center)
         .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
         .onClick(() => { this.closeReportDialog(); })
+        .zIndex(1)
       }
 
       // ── 目录门控提示（对齐 Android catalogNotice AlertDialog kt:1325-1350）────
@@ -2077,6 +2204,7 @@ struct JwImportPage {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
+            .onClick((): void => {})
             .hitTestBehavior(HitTestMode.Transparent);
           } else {
           Column() {
@@ -2125,6 +2253,7 @@ struct JwImportPage {
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
           .width('86%')
+          .onClick((): void => {})
           }
         }
         .width('100%')
@@ -2194,6 +2323,7 @@ struct JwImportPage {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
+            .onClick((): void => {})
             .hitTestBehavior(HitTestMode.Transparent);
           } else {
           Column({ space: 12 }) {
@@ -2234,6 +2364,7 @@ struct JwImportPage {
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
           .width('86%')
+          .onClick((): void => {})
           }
         }.width('100%').height('100%').justifyContent(FlexAlign.Center)
         .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
@@ -2268,7 +2399,7 @@ struct JwImportPage {
                 confirmText: getContext(this).resourceManager.getStringSync($r('app.string.jw_import_exit_delete_draft')),
                 onConfirm: (): void => { this.deleteDraftAndExit(); },
                 dismissText: getContext(this).resourceManager.getStringSync($r('app.string.jw_import_exit_continue')),
-                onDismiss: (): void => { this.showExitConfirm = false; },
+                onDismiss: (): void => { this.continueImport(); },
                 thirdText: getContext(this).resourceManager.getStringSync($r('app.string.jw_import_exit_keep_draft')),
                 onThird: (): void => { this.keepDraftAndExit(); },
                 thirdDestructive: false,
@@ -2283,6 +2414,7 @@ struct JwImportPage {
           .backgroundColor(dialogShellBackground(true, this.isDark))
           .backgroundBlurStyle(dialogShellBlur(true))
           .margin({ left: 24, right: 24 })
+          .onClick((): void => {})
           .hitTestBehavior(HitTestMode.Transparent);
           } else {
           Column() {
@@ -2298,7 +2430,7 @@ struct JwImportPage {
               confirmText: getContext(this).resourceManager.getStringSync($r('app.string.jw_import_exit_delete_draft')),
               onConfirm: (): void => { this.deleteDraftAndExit(); },
               dismissText: getContext(this).resourceManager.getStringSync($r('app.string.jw_import_exit_continue')),
-              onDismiss: (): void => { this.showExitConfirm = false; },
+              onDismiss: (): void => { this.continueImport(); },
               thirdText: getContext(this).resourceManager.getStringSync($r('app.string.jw_import_exit_keep_draft')),
               onThird: (): void => { this.keepDraftAndExit(); },
               thirdDestructive: false,
@@ -2313,13 +2445,15 @@ struct JwImportPage {
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
           .width('86%')
+          .onClick((): void => {})
           }
         }
         .width('100%').height('100%')
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
         .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
-        .onClick(() => { this.showExitConfirm = false; })
+        .onClick(() => { this.continueImport(); })
+        .zIndex(2)
       }
 
       // ── 逐组勾选弹窗 (对齐 Android JwImportActivity.kt CourseSelectionSheet 分支) ──
@@ -2395,6 +2529,7 @@ struct JwImportPage {
             .backgroundColor(dialogShellBackground(true, this.isDark))
             .backgroundBlurStyle(dialogShellBlur(true))
             .margin({ left: 24, right: 24 })
+            .onClick((): void => {})
             .hitTestBehavior(HitTestMode.Transparent);
           } else {
             // classic — M3 AlertDialog 既有口径: 86% / extraLarge28 / surfaceContainerHigh /
@@ -2445,6 +2580,7 @@ struct JwImportPage {
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
             .width('86%')
+            .onClick((): void => {})
           }
         }
         .width('100%').height('100%')
@@ -2473,10 +2609,8 @@ struct JwImportPage {
             this.exportDiagnosticDump(this.parsedSchool ?? this.selectedSchool);
           },
           onImported: (): void => { this.finishTargetTableImport(); },
-          onDismiss: (): void => {
-            this.jwImportPreview = null;
-            this.selectedCourses = [];
-          }
+          // kt:823 — 关闭预览等同请求退出; 选「继续导入」时预览仍在原处
+          onDismiss: (): void => { this.requestExit(); }
         });
       }
     }
@@ -2676,9 +2810,11 @@ struct JwConfigTextField {
         .height(24)
         .maxLines(1)
         .width('100%')
+        .id(this.fieldId())
         .onFocus(() => { this.focused = true; })
         .onBlur(() => { this.focused = false; })
         .onChange((v: string): void => {
+          if (v === this.text) { return; }
           this.text = v;
           if (this.onValueChange) { this.onValueChange(v); }
         });
@@ -2689,6 +2825,11 @@ struct JwConfigTextField {
     .justifyContent(FlexAlign.Center)
     .padding({ left: 16, right: 16, top: 8, bottom: 8 })
     .borderRadius(SleepyShapes.medium)
-    .backgroundColor(colors(this.isDark).surfaceContainerHighest);
+    .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+    .onClick((): void => { focusControl.requestFocus(this.fieldId()); });
+  }
+
+  private fieldId(): string {
+    return 'jw_config_' + this.label;
   }
 }

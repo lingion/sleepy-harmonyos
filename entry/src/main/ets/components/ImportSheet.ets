@@ -416,7 +416,8 @@ export struct ImportSheet {
 
   private async onExternalResultChanged(): Promise<void> {
     if (this.externalResult !== null) {
-      await this.acceptPreview(this.externalResult);
+      // 外部结果来自教务导入页, 课程已在那边逐组勾选过, 直接进预览
+      await this.commitPreview(this.externalResult);
     }
   }
 

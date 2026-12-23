@@ -543,3 +543,120 @@ test('抓课页: 工具条贴顶、抓取条贴底, 长按拖动用顺序手势�
   assert.equal(body(s, 'private captureWithRetry(').match(/seq !== this\.captureSeq/g)?.length, 2);
   assert.match(body(s, 'private onBudgetTimeout('), /this\.onCaptureFailed\(timeoutMessage/);
 });
+
+// ── 教务导入页: 弹窗关闭后不留空白页 ──
+const JWP = 'pages/imports/JwImportPage.ets';
+const jwStage = { SelectSchool: 0, WebViewLogin: 1, ConfigureConfirm: 2 };
+
+test('教务导入: 确认阶段的提示关掉后重新打开对应弹窗, 完成或离开后不再打开', () => {
+  const fn = runnable(body(src(JWP), 'private resumePendingStage('), '', { Stage: jwStage });
+  const run = (patch) => {
+    const log = [];
+    fn.call({ leaving: false, importFinished: false, isApplying: false, reportDialogSchool: null, errorMsg: '',
+      showExitConfirm: false, showCourseSelection: false, jwImportPreview: null, updateTable: false, updateDiff: null,
+      stage: 2, selectedCourses: [{}], targetTableId: 0,
+      showConfigDialog: () => log.push('config'), openCourseSelection: () => log.push('select'),
+      showUpdateConfirmation: () => log.push('update'), ...patch });
+    return log.join();
+  };
+  assert.equal(run({}), 'config');
+  assert.equal(run({ selectedCourses: [] }), 'select');
+  assert.equal(run({ targetTableId: 3 }), 'select');
+  assert.equal(run({ targetTableId: 3, updateTable: true, updateDiff: {}, stage: 1 }), 'update');
+  assert.equal(run({ stage: 1 }), '');
+  for (const p of [{ leaving: true }, { importFinished: true }, { isApplying: true }, { reportDialogSchool: {} },
+    { errorMsg: 'x' }, { showExitConfirm: true }, { showCourseSelection: true }, { jwImportPreview: {} }]) {
+    assert.equal(run(p), '', JSON.stringify(p));
+  }
+});
+
+test('教务导入: 配置弹窗点外或返回键关闭走退出流程, 错误框与退出确认关闭后恢复原弹窗', () => {
+  const s = src(JWP);
+  assert.match(body(s, 'private showConfigDialog('), /cancel: \(\): void => \{\s*this\.requestExit\(\);\s*\}/);
+  assert.match(body(s, 'private dismissError('), /this\.errorMsg = '';\s*this\.resumePendingStage\(\);/);
+  assert.match(body(s, 'private continueImport('), /this\.showExitConfirm = false;\s*this\.resumePendingStage\(\);/);
+  assert.doesNotMatch(s, /=> \{ this\.errorMsg = ''; \}/);
+  assert.doesNotMatch(s, /=> \{ this\.showExitConfirm = false; \}/);
+});
+
+test('教务导入: 勾选后只导入勾选到的课程, 未勾选的不落库', () => {
+  const s = src(JWP);
+  const fn = runnable(body(s, 'private onCourseSelectionConfirmed('), 'result', { importCourseGroupKey: (c) => c.groupId });
+  const a = { groupId: 'a' }, b = { groupId: 'b' }, c = { groupId: 'a' };
+  const self = { selectionCourses: [a, b, c], parsedCourses: ['A', 'B', 'C'], targetTableId: 0, updateTable: false,
+    shown: 0, showConfigDialog() { self.shown++; } };
+  fn.call(self, { selectedKeys: ['a'], courses: [a, c] });
+  assert.deepEqual([...self.parsedCourses], ['A', 'C']);
+  assert.equal(self.shown, 1);
+  // 目标课表追加流的勾选已在本页完成, 预览页不再要求勾选第二遍
+  const sheet = src('components/ImportSheet.ets');
+  assert.match(body(sheet, 'private async onExternalResultChanged('), /await this\.commitPreview\(this\.externalResult\)/);
+});
+
+test('教务导入: 系统返回键逐层处理弹窗、网页与选校', () => {
+  const fn = runnable(body(src(JWP), '  onBackPress('), '', { Stage: jwStage });
+  const run = (patch) => {
+    const log = [];
+    const self = { leaving: false, isApplying: false, importFinished: false, errorMsg: '', reportDialogSchool: null,
+      catalogNoticeSchool: null, shsmuStartDialog: false, showExitConfirm: false, showCourseSelection: false,
+      jwImportPreview: null, showUpdateConfirm: false, stage: 0, webBackHandler: null };
+    for (const m of ['dismissError', 'closeReportDialog', 'replyShsmuStart', 'continueImport', 'onCourseSelectionDismissed',
+      'requestExit', 'dismissUpdateConfirm', 'leavePage']) self[m] = () => log.push(m);
+    Object.assign(self, patch);
+    const handled = fn.call(self);
+    return [handled, log.join(), self.stage];
+  };
+  assert.deepEqual(run({}), [true, 'requestExit', 0]);
+  assert.deepEqual(run({ isApplying: true }), [true, '', 0]);
+  assert.deepEqual(run({ errorMsg: 'x', stage: 2 }), [true, 'dismissError', 2]);
+  assert.deepEqual(run({ reportDialogSchool: {} }), [true, 'closeReportDialog', 0]);
+  assert.deepEqual(run({ shsmuStartDialog: true, stage: 1 }), [true, 'replyShsmuStart', 1]);
+  assert.deepEqual(run({ showExitConfirm: true }), [true, 'continueImport', 0]);
+  assert.deepEqual(run({ showCourseSelection: true, stage: 2 }), [true, 'onCourseSelectionDismissed', 2]);
+  assert.deepEqual(run({ jwImportPreview: {}, stage: 2 }), [true, 'requestExit', 2]);
+  assert.deepEqual(run({ showUpdateConfirm: true, stage: 1 }), [true, 'dismissUpdateConfirm', 1]);
+  assert.deepEqual(run({ importFinished: true }), [true, 'leavePage', 0]);
+  assert.deepEqual(run({ stage: 1, webBackHandler: () => true }), [true, '', 1]);
+  assert.deepEqual(run({ stage: 1, webBackHandler: () => false }), [true, '', 0]);
+  assert.match(src(JWP), /registerBackHandler: \(handler: \(\) => boolean\): void => \{ this\.webBackHandler = handler; \}/);
+});
+
+test('教务导入: 保留草稿保存失败时提示并留在页面, 成功才返回', async () => {
+  const code = body(src(JWP), 'private async persistSnapshot(');
+  const run = async (snapshot, save) => {
+    const log = [];
+    const sandbox = { console: { error() {} }, $r: (k) => ({ id: k }), Date,
+      getContext: () => ({ resourceManager: { getStringSync: (r) => r.id } }),
+      JwImportDraftCodec: { toJson: () => '{}' }, ImportDraftEntity: class {},
+      ScheduleRepository: class { async getImportDraft() { return null; } async saveImportDraft() { return save(); } } };
+    const js = ts.transpileModule(`async function fn(id, keep) ${code}`, { compilerOptions: { target: ts.ScriptTarget.ES2021 } }).outputText;
+    vm.runInNewContext(`${js}; globalThis.fn = fn;`, sandbox);
+    const self = { db: {}, showExitConfirm: true, errorMsg: '', buildSnapshot: () => snapshot, leavePage: () => log.push('leave') };
+    await sandbox.fn.call(self, 'id', true);
+    return [log.join(), self.errorMsg !== ''];
+  };
+  assert.deepEqual(await run({ school: { url: '' } }, async () => {}), ['leave', false]);
+  assert.deepEqual(await run(null, async () => {}), ['leave', false]);
+  assert.deepEqual(await run({ school: { url: '' } }, async () => { throw new Error('x'); }), ['', true]);
+});
+
+test('教务导入: 草稿快照阶段按是否已解析出课程判断, 周数越界存零', () => {
+  const fn = runnable(body(src(JWP), 'private buildSnapshot('), '', { DRAFT_PHASE_CONFIGURE_CONFIRM: 'c', DRAFT_PHASE_WEBVIEW_LOGIN: 'w' });
+  const base = { configRows: [], parsedSchool: { name: '旧' }, selectedSchool: { name: '新' }, parsedCourses: [{}], configTermWeekCount: 999, configSmartConfig: {} };
+  const snap = fn.call(base);
+  assert.equal(snap.school.name, '新');
+  assert.equal(snap.phase, 'c');
+  assert.equal(snap.termWeekCount, 0);
+  assert.equal(fn.call({ ...base, parsedCourses: [] }).phase, 'w');
+});
+
+test('教务导入: 离开页面只执行一次并清掉延时, 弹窗层级高于预览页', () => {
+  const s = src(JWP);
+  assert.match(body(s, 'private leavePage('), /if \(this\.leaving\)/);
+  assert.match(body(s, '  aboutToDisappear('), /clearTimeout\(this\.leaveTimer\)/);
+  assert.match(body(s, '  aboutToDisappear('), /this\.replyShsmuStart\(false\)/);
+  assert.equal(s.match(/router\.back\(\)/g)?.length, 1);
+  assert.equal(s.match(/\.zIndex\(/g)?.length, 4);
+  assert.match(body(s, 'private finishTargetTableImport('), /this\.jwImportPreview = null;/);
+  assert.match(body(s, 'private async saveAndShareDump('), /finally \{\s*fileIo\.closeSync\(file\.fd\);/);
+});
