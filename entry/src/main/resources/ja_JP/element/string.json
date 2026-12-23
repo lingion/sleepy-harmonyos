@@ -6447,6 +6447,14 @@
     {
       "name": "time_picker_minute_suffix",
       "value": "%1$d 分"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Sleepy 時間割"
+    },
+    {
+      "name": "calendar_permission_reason",
+      "value": "選択した授業をシステムのカレンダーに追加し、必要に応じて書き込み可能なカレンダーを一覧表示するために使用します。"
     }
   ]
 }

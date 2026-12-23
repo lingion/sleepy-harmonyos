@@ -6447,6 +6447,14 @@
     {
       "name": "time_picker_minute_suffix",
       "value": "%1$d 分钟"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Sleepy 课程表"
+    },
+    {
+      "name": "calendar_permission_reason",
+      "value": "用于把你选定的课程写入系统日历，并在你需要时读取可写日历列表。"
     }
   ]
 }

@@ -6447,6 +6447,14 @@
     {
       "name": "time_picker_minute_suffix",
       "value": "%1$d minutos"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Sleepy Horario"
+    },
+    {
+      "name": "calendar_permission_reason",
+      "value": "Se usa para añadir las clases que elijas al calendario del sistema y para mostrar los calendarios editables cuando haga falta."
     }
   ]
 }

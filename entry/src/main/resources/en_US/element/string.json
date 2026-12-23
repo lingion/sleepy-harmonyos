@@ -6447,6 +6447,14 @@
     {
       "name": "time_picker_minute_suffix",
       "value": "%1$d minutes"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Sleepy Schedule"
+    },
+    {
+      "name": "calendar_permission_reason",
+      "value": "Used to add the classes you select to your system calendar and to list your writable calendars when needed."
     }
   ]
 }
