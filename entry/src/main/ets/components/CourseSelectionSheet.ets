@@ -190,6 +190,8 @@ export struct CourseSelectionSheet {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis });
         Text(this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.select_courses_count').id, this.selectedKeys.length, this.groups.length))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .fontSize(SleepyTypography.labelSmall.fontSize)
           .lineHeight(SleepyTypography.labelSmall.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant);

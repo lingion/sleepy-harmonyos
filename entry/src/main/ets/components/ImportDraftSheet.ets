@@ -39,6 +39,7 @@ export struct ImportDraftSheet {
         // 遮罩在底层 (点击关闭); 内容层 Block 吞掉点击, 全屏透明层不会盖住条目
         Column()
           .width('100%').height('100%')
+          .backgroundColor('#52000000')
           .onClick(() => { if (this.onDismiss) this.onDismiss(); });
         Column() {
           // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22
@@ -78,6 +79,8 @@ export struct ImportDraftSheet {
                       Text(draft.name)
                         .fontSize(SleepyTypography.bodyLarge.fontSize)
                         .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+                        .maxLines(1)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
                         .fontColor(colors(this.isDark).onSurface);
                       Text(draft.details)
                         .fontSize(SleepyTypography.bodySmall.fontSize)
@@ -108,7 +111,7 @@ export struct ImportDraftSheet {
                   .borderRadius(16)
                   .backgroundColor(colors(this.isDark).surfaceContainer);
                 }
-              }, (draft: ImportDraftItem) => draft.id)
+              }, (draft: ImportDraftItem) => `${draft.id}|${draft.name}|${draft.details}`)
             }
             .width('100%').constraintSize({ maxHeight: 420 })
             .padding({ left: 16, right: 16 })
@@ -122,7 +125,6 @@ export struct ImportDraftSheet {
         .onClick((): void => {});
       }
     }
-    .width('100%').height('100%')
-    .backgroundColor('#52000000');
+    .width('100%').height('100%');
   }
 }

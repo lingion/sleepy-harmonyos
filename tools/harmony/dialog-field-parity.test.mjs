@@ -209,7 +209,7 @@ test('D2 ModalBottomSheet surfaces 双分支: classic (scrim0.32/Low/顶28/DragH
   }
   // ConflictOption title = bodyLarge16; sheet title = titleMedium16 SemiBold; classic cancel labelLarge14 v14
   assert.match(conflict, /\.fontSize\(16\)\.fontWeight\(600\)/);
-  assert.match(conflict, /Text\(title\)\s*\.fontSize\(16\)/);
+  assert.match(conflict, /Text\(\$\$\.title\)\s*\.fontSize\(16\)/);
   assert.match(conflict, /\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.match(conflict, /\.padding\(\{ top: 14, bottom: 14 \}\)/);
   // kt:120-127 glass 取消 = DialogActionButtons 单键; ConflictOption glass 26 (kt:158)
