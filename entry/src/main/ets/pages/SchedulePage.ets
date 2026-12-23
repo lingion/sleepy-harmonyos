@@ -237,16 +237,10 @@ export struct SchedulePage {
           this.effectivePeriod = null;
           return;
         }
-        let targetId: number = this.selectedTableId;
-        if (!(this.manualSelectDone && targetId !== 0 && tables.find(t => t.id === targetId))) {
-          // 持久化选中读回 — 对齐 Android ScheduleViewModel.kt:352-354
-          // (!manualSelectDone && prefId 命中现存表 → 用 prefId), 否则回退默认表/首表。
-          const prefId = getCurrentTableId(this.hostContext());
-          const prefHit = prefId !== null ? tables.find(t => t.id === prefId) : undefined;
-          targetId = (prefId !== null && prefHit !== undefined) ? prefId
-            : (tables.find(t => t.isDefault)?.id ?? tables[0].id);
-        }
+        const targetId: number = this.pickTableId(tables);
         if (targetId !== this.selectedTableId) {
+          // 换了课表就回到它自己的当前周, 与 selectTable 一致
+          this.weekSelectionManual = false;
           this.selectedTableId = targetId;
         }
         this.observeCourses(targetId);
@@ -261,6 +255,21 @@ export struct SchedulePage {
 
   // ── ViewModel 方法 (100% 保留 Kotlin ScheduleViewModel 所有函数) ──
 
+  /**
+   * 该显示哪张课表: 已保存的当前课表优先 (首页和"所有课表"页切换时都会写它),
+   * 它不在了才沿用手动选过的, 最后回退默认表或第一张。tables 不能为空。
+   */
+  private pickTableId(tables: TimeTableEntity[]): number {
+    const prefId: number | null = getCurrentTableId(this.hostContext());
+    if (prefId !== null && tables.some(t => t.id === prefId)) {
+      return prefId;
+    }
+    if (this.manualSelectDone && tables.some(t => t.id === this.selectedTableId)) {
+      return this.selectedTableId;
+    }
+    return tables.find(t => t.isDefault)?.id ?? tables[0].id;
+  }
+
   /** loadTables — 对应 Kotlin loadTables() */
   async loadTables(): Promise<void> {
     this.tables = await this.repo!.getAllTables();
@@ -271,13 +280,7 @@ export struct SchedulePage {
       this.courses = [];
       return;
     }
-    // 没有手动选择时: 持久化选中读回 (Android :352-354), 未命中再回退默认表或第一张表
-    if (!(this.manualSelectDone && this.selectedTableId && this.tables.find(t => t.id === this.selectedTableId))) {
-      const prefId = getCurrentTableId(this.hostContext());
-      const prefHit = prefId !== null ? this.tables.find(t => t.id === prefId) : undefined;
-      this.selectedTableId = (prefId !== null && prefHit !== undefined) ? prefId
-        : (this.tables.find(t => t.isDefault)?.id ?? this.tables[0].id);
-    }
+    this.selectedTableId = this.pickTableId(this.tables);
     await this.loadCourses();
   }
 

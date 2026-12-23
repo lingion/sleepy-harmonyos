@@ -567,3 +567,20 @@ test('单次课编辑: 点弹层内容不关弹层, 返回键先关确认弹层'
   back.closeTopBackLayer();
   assert.equal(editorOpen, false);
 });
+
+test('显示哪张课表: 在别的页面切换过就跟着换, 即使首页之前手动选过', () => {
+  const src = member(schedule, 'private pickTableId(').replace('private pickTableId', 'pickTableId');
+  const js = ts.transpileModule(`class P { ${src} }; P`, { compilerOptions: { target: ts.ScriptTarget.ES2021 } }).outputText;
+  let saved = null;
+  const P = vm.runInNewContext(js, { getCurrentTableId: () => saved });
+  const page = Object.assign(new P(), { manualSelectDone: true, selectedTableId: 1, hostContext: () => null });
+  const tables = [{ id: 1 }, { id: 2, isDefault: true }, { id: 3 }];
+  saved = 3;
+  assert.equal(page.pickTableId(tables), 3);
+  saved = 9; // 已删除
+  assert.equal(page.pickTableId(tables), 1);
+  page.manualSelectDone = false;
+  assert.equal(page.pickTableId(tables), 2);
+  assert.equal(page.pickTableId([{ id: 5 }]), 5);
+  assert.equal(schedule.match(/this\.pickTableId\(/g).length, 2);
+});
