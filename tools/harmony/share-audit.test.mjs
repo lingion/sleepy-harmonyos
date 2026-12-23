@@ -592,3 +592,51 @@ test('备份页: 弹窗接住点击且不超高, 按钮可换行, 返回键先�
   assert.match(dialogs, /\.width\(40\)\.height\(40\)\.padding\(8\)/);
   assert.match(src, /ForEach\(\[this\.glassRowsKey\(\)\]/);
 });
+
+// ───────────── 外部导入 ─────────────
+
+function loadExternalImport(content, { chunk = 7 } = {}) {
+  const pushed = [];
+  let offset = 0;
+  const fileIo = {
+    OpenMode: { READ_ONLY: 0 },
+    openSync: (uri) => { if (uri.includes('missing')) throw new Error('No such file'); offset = 0; return { fd: 3 }; },
+    // 每次只给出一小段, 与真机读云盘或管道的行为一致
+    readSync: (_fd, buf) => {
+      const n = Math.min(chunk, buf.byteLength, content.length - offset);
+      new Uint8Array(buf).set(content.subarray(offset, offset + n));
+      offset += n;
+      return n;
+    },
+    statSync: () => ({ size: content.length }), closeSync: () => {}, readTextSync: () => { throw new Error('No such file'); },
+  };
+  const api = makeLoader({
+    '@kit.AbilityKit': {}, '@kit.CoreFileKit': { fileIo }, '@kit.ArkTS': { util: { TextDecoder } },
+    '@kit.ArkUI': { router: { pushUrl: async (o) => pushed.push(o.url) } },
+    '@kit.ShareKit': { systemShare: { getSharedData: async (want) => ({ getRecords: () => want.records }) } },
+    '../utils/AppPrefs': { prefsContextOrNull: () => null },
+  })('entryability/ExternalImport.ets');
+  return { api, pushed };
+}
+
+test('外部导入: 分段返回的文件读完整, 出错时按当前语言说明原因', async () => {
+  const text = '{"课程":"高等数学"}'.repeat(20);
+  const { api, pushed } = loadExternalImport(new TextEncoder().encode('\uFEFF' + text));
+  const context = { resourceManager: { getStringByNameSync: (k) => `[${k}]` } };
+  api.handleExternalImportWant({ action: 'ohos.want.action.viewData', uri: 'file://docs/a.json' });
+  await api.openExternalImportPage(context);
+  assert.deepEqual(pushed, ['pages/imports/ExternalImportPage']);
+  assert.equal(await api.readExternalImportText(api.takePendingExternalImportUri()), text);
+  await assert.rejects(api.readExternalImportText('file://missing'), /\[wc_ext_import_unreadable\]/);
+  const big = loadExternalImport(new Uint8Array(5 * 1024 * 1024 + 1), { chunk: 1 << 20 });
+  await big.api.openExternalImportPage(context);
+  await assert.rejects(big.api.readExternalImportText('file://docs/big'), /\[wc_ext_import_too_large\]/);
+});
+
+test('外部导入: 新内容顶替旧内容, 不留下另一个槽里的旧文件', async () => {
+  const { api } = loadExternalImport(new Uint8Array(0));
+  await api.handleExternalImportWant({ action: 'ohos.want.action.viewData', uri: 'file://docs/old.json' });
+  await api.handleExternalImportWant({ action: 'ohos.want.action.sendData', records: [{ content: '新文本' }] });
+  assert.equal(api.takePendingExternalImportText(), '新文本');
+  assert.equal(api.hasPendingExternalImport(), false);
+});

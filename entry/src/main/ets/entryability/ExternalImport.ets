@@ -34,7 +34,7 @@
  *
  * 竞态设计: openExternalImportPage 先排空在途的 handleExternalImportWant 再查待消费槽 ——
  * getSharedData 是跨进程 IPC, 完成时机可能晚于 loadContent 回调, 不排空会丢冷启动链路。
- * 非 import want 会清空待消费槽: 正常启动绝不误弹导入页(对齐 Android 正常启动无 import extra)。
+ * 非 import want 不动待消费槽: 隐私同意前收到的内容要留到同意之后再推页; 槽只由页面取走或被新内容顶替。
  *
  * Android 侧 file:// 与 content:// 要分开处理(Scoped Storage 会 EACCES);
  * 鸿蒙侧文件 URI 直接交给 fileIo 打开即可, fileIo.openSync 的文档明确写了
@@ -42,14 +42,17 @@
  */
 import { common, Want, Context } from '@kit.AbilityKit';
 import { router } from '@kit.ArkUI';
-import { fileIo } from '@kit.CoreFileKit';
-import { util } from '@kit.ArkTS';
 import { systemShare } from '@kit.ShareKit';
 import { prefsContextOrNull } from '../utils/AppPrefs';
+import { utf8Decode } from '../utils/MigrationZip';
+import { FILE_TOO_LARGE_MESSAGE, readBytesFromUri } from '../parser/TransferFile';
+
+/** 推导入页时拿到的上下文, 取错误文案用 */
+let importContext: Context | null = null;
 
 /** 用户可见的导入错误文案 — 经资源系统按当前语言取; 资源不可用时返回空串 */
 function impError(name: string): string {
-  const ctx: Context | null = prefsContextOrNull();
+  const ctx: Context | null = importContext !== null ? importContext : prefsContextOrNull();
   if (ctx === null) {
     return '';
   }
@@ -89,6 +92,7 @@ let inflightExtraction: Promise<boolean> | null = null;
  */
 export function publishExternalImportUri(uri: string): void {
   pendingUri = uri.trim();
+  pendingText = '';
 }
 
 /** 有没有待消费的外部导入 URI */
@@ -106,6 +110,7 @@ export function takePendingExternalImportUri(): string {
 /** 发布外部导入文本(分享面板 general.text 记录的 content) */
 export function publishExternalImportText(text: string): void {
   pendingText = text.trim();
+  pendingUri = '';
 }
 
 /** 有没有待消费的外部导入文本 */
@@ -123,10 +128,7 @@ export function takePendingExternalImportText(): string {
 /**
  * 读外部文件的文本内容。
  *
- * 读取顺序:
- *   1. openSync — 文件管理器给的是文件 URI(file://docs/...、datashare://...),
- *      fileIo.openSync 的文档写明支持 URI 与应用沙箱路径。
- *   2. readTextSync — openSync 失败时的退路, 适合应用沙箱里的普通路径。
+ * 文件管理器给的是文件 URI, fileIo.openSync 的声明写明同时支持 URI 与应用沙箱路径。
  *
  * 读到的文本会去掉 UTF-8 BOM, 否则 JSON 解析器会因首字符是 BOM 而失败。
  */
@@ -145,36 +147,14 @@ export async function readExternalImportText(uri: string): Promise<string> {
 
 // ══════════════(文件读取实现)══════════════
 
-/** 按 URI 或路径读出文本 — 优先 openSync, 失败再退回 readTextSync */
+/** 按 URI 或沙箱路径读出文本, 循环读到文件末尾 */
 function readTextFromUri(uri: string): string {
-  let opened: fileIo.File | null = null;
   try {
-    opened = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
+    return stripBom(utf8Decode(readBytesFromUri(uri, MAX_IMPORT_BYTES)));
   } catch (e) {
-    console.warn('[ExternalImport] openSync failed: ' + String(e));
-  }
-  if (opened !== null) {
-    const file: fileIo.File = opened;
-    try {
-      const stat: fileIo.Stat = fileIo.statSync(file.fd);
-      if (stat.size > MAX_IMPORT_BYTES) {
-        throw new Error(impError('wc_ext_import_too_large'));
-      }
-      const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
-      fileIo.readSync(file.fd, buffer);
-      const bytes: Uint8Array = new Uint8Array(buffer);
-      const decoder: util.TextDecoder = new util.TextDecoder('utf-8');
-      return stripBom(decoder.decode(bytes));
-    } finally {
-      fileIo.closeSync(file.fd);
-    }
-  }
-  // 退路: 直接按文本读(应用沙箱路径)
-  try {
-    return stripBom(fileIo.readTextSync(uri));
-  } catch (e) {
-    console.error('[ExternalImport] readTextSync failed: ' + String(e));
-    throw new Error(impError('wc_ext_import_unreadable'));
+    console.error('[ExternalImport] read failed: ' + String(e));
+    const tooLarge: boolean = e instanceof Error && e.message === FILE_TOO_LARGE_MESSAGE;
+    throw new Error(impError(tooLarge ? 'wc_ext_import_too_large' : 'wc_ext_import_unreadable'));
   }
 }
 
@@ -259,7 +239,6 @@ async function extractAndPublish(want: Want): Promise<boolean> {
  * 是则异步提取内容发布到待消费槽。
  *
  * 返回值: 发布了内容 = true; 不是导入 want / 没提取到内容 = false。
- * 非导入 want 顺带清空两个待消费槽: 正常启动绝不误弹导入页。
  */
 export function handleExternalImportWant(want: Want): Promise<boolean> {
   if (!isImportWant(want)) {
@@ -278,6 +257,7 @@ export function handleExternalImportWant(want: Want): Promise<boolean> {
  * 再查两个待消费槽, 有任一非空才推页。
  */
 export async function openExternalImportPage(context: common.Context): Promise<void> {
+  importContext = context;
   if (inflightExtraction !== null) {
     const inflight: Promise<boolean> = inflightExtraction;
     inflightExtraction = null;
