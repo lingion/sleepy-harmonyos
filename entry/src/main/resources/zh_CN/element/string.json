@@ -3281,6 +3281,110 @@
       "value": "导入的作息表"
     },
     {
+      "name": "import_combo_needs_new_period_table",
+      "value": "组合时段不能绑定已有共享作息表，请选择新建作息表"
+    },
+    {
+      "name": "parse_err_empty",
+      "value": "内容为空"
+    },
+    {
+      "name": "parse_err_no_json",
+      "value": "没有找到课表数据"
+    },
+    {
+      "name": "parse_err_no_course_list",
+      "value": "课表数据里没有课程列表"
+    },
+    {
+      "name": "parse_err_no_course",
+      "value": "未能解析任何课程"
+    },
+    {
+      "name": "parse_err_html_no_table",
+      "value": "网页中未找到表格"
+    },
+    {
+      "name": "parse_err_csv_rows",
+      "value": "CSV 至少需要一行表头和一行数据"
+    },
+    {
+      "name": "parse_err_csv_no_name",
+      "value": "找不到课程名列"
+    },
+    {
+      "name": "parse_err_csv_no_day",
+      "value": "找不到星期列"
+    },
+    {
+      "name": "parse_err_csv_no_week",
+      "value": "找不到周次列"
+    },
+    {
+      "name": "parse_err_csv_no_node",
+      "value": "找不到节次列（需要“节次”，或“开始节数”和“结束节数”）"
+    },
+    {
+      "name": "parse_err_excel_webpage",
+      "value": "这是 Excel 导出的网页，无法直接解析。请在 Excel 中另存为 CSV 文件或普通网页（不要选“单个文件网页”或“网页-筛选”格式）后重新导入"
+    },
+    {
+      "name": "parse_err_excel_webpage_ref",
+      "value": "这是 Excel 导出的网页，课表在附属文件 %1$s 里，本应用无法读取。请在 Excel 中另存为 CSV 文件或普通网页（不要选“单个文件网页”或“网页-筛选”格式）后重新导入"
+    },
+    {
+      "name": "parse_err_all_dropped",
+      "value": "未能解析任何课程（%1$d 行无法识别）：%2$s"
+    },
+    {
+      "name": "parse_imported_format_table",
+      "value": "导入的 %1$s 课表"
+    },
+    {
+      "name": "parse_unnamed_course",
+      "value": "未命名"
+    },
+    {
+      "name": "parse_label_nodes_per_day",
+      "value": "每天节数"
+    },
+    {
+      "name": "parse_warn_too_low",
+      "value": "%1$s %2$d 低于下限，已调整为 %3$d"
+    },
+    {
+      "name": "parse_warn_too_high",
+      "value": "%1$s %2$d 超过上限，已调整为 %3$d"
+    },
+    {
+      "name": "parse_warn_start_date",
+      "value": "开始日期“%1$s”无法解析，已改用本周一"
+    },
+    {
+      "name": "parse_warn_checksum",
+      "value": "完整性校验不符，文件可能被截断或修改"
+    },
+    {
+      "name": "parse_warn_checksum_unknown",
+      "value": "未知校验算法 %1$s，已跳过校验"
+    },
+    {
+      "name": "parse_warn_course_count",
+      "value": "文件注明有 %1$d 行课程，实际读到 %2$d 行，文件可能被截断"
+    },
+    {
+      "name": "parse_warn_second_header",
+      "value": "检测到第二张表头，其课程已并入当前课表"
+    },
+    {
+      "name": "parse_warn_nodes_extended",
+      "value": "课程到达第 %1$d 节，超过声明的每天节数，已自动扩展"
+    },
+    {
+      "name": "parse_warn_period_block",
+      "value": "作息表部分无法解析，已改用课表自带的作息"
+    },
+    {
       "name": "pg_imported_table",
       "value": "导入的课表"
     },

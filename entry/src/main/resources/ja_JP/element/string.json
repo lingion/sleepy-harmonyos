@@ -3281,6 +3281,110 @@
       "value": "インポートした時限表"
     },
     {
+      "name": "import_combo_needs_new_period_table",
+      "value": "組み合わせ時限は既存の共有時程表に紐付けできません。新しい時程表の作成を選んでください。"
+    },
+    {
+      "name": "parse_err_empty",
+      "value": "内容が空です"
+    },
+    {
+      "name": "parse_err_no_json",
+      "value": "時間割データが見つかりません"
+    },
+    {
+      "name": "parse_err_no_course_list",
+      "value": "時間割データに授業の一覧がありません"
+    },
+    {
+      "name": "parse_err_no_course",
+      "value": "授業を読み取れませんでした"
+    },
+    {
+      "name": "parse_err_html_no_table",
+      "value": "ウェブページに表が見つかりません"
+    },
+    {
+      "name": "parse_err_csv_rows",
+      "value": "CSV には見出し行と 1 行以上のデータが必要です"
+    },
+    {
+      "name": "parse_err_csv_no_name",
+      "value": "授業名の列が見つかりません"
+    },
+    {
+      "name": "parse_err_csv_no_day",
+      "value": "曜日の列が見つかりません"
+    },
+    {
+      "name": "parse_err_csv_no_week",
+      "value": "週の列が見つかりません"
+    },
+    {
+      "name": "parse_err_csv_no_node",
+      "value": "時限の列が見つかりません（「node」、または「start node」と「end node」が必要です）"
+    },
+    {
+      "name": "parse_err_excel_webpage",
+      "value": "Excel から書き出したウェブページのため直接読み取れません。Excel で CSV ファイルまたは通常のウェブページとして保存し（「単一ファイル Web ページ」や「フィルター後」は選ばない）、もう一度インポートしてください。"
+    },
+    {
+      "name": "parse_err_excel_webpage_ref",
+      "value": "Excel から書き出したウェブページで、時間割は付属ファイル %1$s にあるため読み取れません。Excel で CSV ファイルまたは通常のウェブページとして保存し（「単一ファイル Web ページ」や「フィルター後」は選ばない）、もう一度インポートしてください。"
+    },
+    {
+      "name": "parse_err_all_dropped",
+      "value": "授業を読み取れませんでした（認識できない行：%1$d）：%2$s"
+    },
+    {
+      "name": "parse_imported_format_table",
+      "value": "インポートした %1$s 時間割"
+    },
+    {
+      "name": "parse_unnamed_course",
+      "value": "名称未設定"
+    },
+    {
+      "name": "parse_label_nodes_per_day",
+      "value": "1 日の時限数"
+    },
+    {
+      "name": "parse_warn_too_low",
+      "value": "%1$s：%2$d は下限を下回るため %3$d に変更しました"
+    },
+    {
+      "name": "parse_warn_too_high",
+      "value": "%1$s：%2$d は上限を超えるため %3$d に変更しました"
+    },
+    {
+      "name": "parse_warn_start_date",
+      "value": "開始日「%1$s」を読み取れないため、今週の月曜日を使用しました"
+    },
+    {
+      "name": "parse_warn_checksum",
+      "value": "整合性チェックが一致しません。ファイルが途中で切れているか変更された可能性があります"
+    },
+    {
+      "name": "parse_warn_checksum_unknown",
+      "value": "不明なチェック方式 %1$s のため、確認を省略しました"
+    },
+    {
+      "name": "parse_warn_course_count",
+      "value": "ファイルには授業が %1$d 行とありますが、読み取れたのは %2$d 行です。途中で切れている可能性があります"
+    },
+    {
+      "name": "parse_warn_second_header",
+      "value": "2 つ目の時間割が見つかり、その授業を現在の時間割に統合しました"
+    },
+    {
+      "name": "parse_warn_nodes_extended",
+      "value": "授業が %1$d 時限まであり、指定の 1 日の時限数を超えるため自動で拡張しました"
+    },
+    {
+      "name": "parse_warn_period_block",
+      "value": "時程表の部分を読み取れないため、時間割内の時刻を使用しました"
+    },
+    {
       "name": "pg_imported_table",
       "value": "インポートした時間割"
     },

@@ -941,3 +941,41 @@ test('删除课表、弃置新表、删除日程与关闭闹钟选项都撤掉�
   assert.match(method(dialog, '  private async deleteManaged('), /deleteManagedForTable\([\s\S]*alarmScheduler\.cancelForTables\(\[this\.table\.id\]\)/);
   assert.match(method(dialog, '  private async doImport('), /else \{\s*await this\.alarmScheduler\.cancelForTables\(\[this\.table\.id\]\)/);
 });
+
+// ───────────── 给用户看的文字按语言取 ─────────────
+
+const HAN = /[\u4e00-\u9fff]/;
+
+test('导入报错与警告跟随系统语言, 六种语言都有且参数一致', () => {
+  const en = strings('en_US');
+  const ctx = { resourceManager: { getStringByNameSync: (k, ...a) => {
+    assert.ok(en.has(k), `缺少 ${k}`);
+    return en.get(k).replace(/%(\d)\$[ds]/g, (_m, i) => String(a[i - 1])).replace(/%d/, () => String(a[0]));
+  } } };
+  const load = makeLoader({ '@kit.AbilityKit': {}, '../utils/AppPrefs': { prefsContextOrNull: () => ctx } });
+  const { parseSchedule } = load('parser/ScheduleParser.ets');
+  const bad = ['', '#sleepy-v9\nT|x', '{"courses":[]', 'a,b\n1,2', 'course,x\na,b', 'course,day\na,1', 'course,day,weeks\na,1,1-2',
+    '<html><body>x</body></html>', '<html><table><tr><td>1</td></tr></table></html>', '#sleepy-v1\nC|x'];
+  let failed = 0;
+  for (const text of bad) {
+    try { parseSchedule(text, 1); } catch (e) { failed++; assert.doesNotMatch(e.message, HAN, text); assert.doesNotMatch(e.message, /%\d/); }
+  }
+  assert.ok(failed >= 7, `应有多数样例报错, 实际 ${failed}`);
+  const { warnings, tableName } = parseSchedule('#sleepy-v1 n=5\nTA|坏日期|99|40\nCMath|1|1-2|1-16||||||\nZ|foo|00', 1);
+  assert.equal(tableName, 'A');
+  assert.ok(warnings.length >= 3, JSON.stringify(warnings));
+  for (const w of warnings) assert.doesNotMatch(w.replace('坏日期', ''), HAN);
+  const base = strings('base');
+  const keys = [...base.keys()].filter((k) => /^(parse_(err|warn|label|imported|unnamed)_|import_combo_needs)/.test(k));
+  assert.ok(keys.length >= 24);
+  const spec = (s) => (s.match(/%\d\$[ds]/g) ?? []).sort().join();
+  for (const loc of LOCALES) for (const k of keys) assert.equal(spec(strings(loc).get(k) ?? '缺'), spec(base.get(k)), `${loc} ${k}`);
+});
+
+test('解析、导入写库与导入面板里没有写死的中文报错或警告', () => {
+  for (const f of ['parser/ScheduleParser.ets', 'parser/SleepyNativeParser.ets', 'utils/ImportApplier.ets', 'components/ImportSheet.ets',
+    'components/CalendarImportDialog.ets', 'components/ShareScheduleSheet.ets', 'components/PeriodTableShareSheet.ets', 'pages/ExportPage.ets', 'pages/BackupPage.ets', 'pages/BackupArchive.ets']) {
+    const hits = read(f).split('\n').filter((l) => /(new Error|warnings\.push|showToast|tableName:|errorM\w*\s*=)/.test(l.replace(/\/\/.*/, '')) && /['"`][^'"`]*[\u4e00-\u9fff]/.test(l.replace(/\/\/.*/, '')));
+    assert.deepEqual(hits.filter((l) => !l.includes('内部错误')), [], f);
+  }
+});

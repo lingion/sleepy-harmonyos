@@ -3281,6 +3281,110 @@
       "value": "導入的作息表"
     },
     {
+      "name": "import_combo_needs_new_period_table",
+      "value": "組合時段無法綁定現有的共用作息表，請選擇新建作息表"
+    },
+    {
+      "name": "parse_err_empty",
+      "value": "內容為空"
+    },
+    {
+      "name": "parse_err_no_json",
+      "value": "找不到課表資料"
+    },
+    {
+      "name": "parse_err_no_course_list",
+      "value": "課表資料中沒有課程列表"
+    },
+    {
+      "name": "parse_err_no_course",
+      "value": "未能解析任何課程"
+    },
+    {
+      "name": "parse_err_html_no_table",
+      "value": "網頁中找不到表格"
+    },
+    {
+      "name": "parse_err_csv_rows",
+      "value": "CSV 至少需要一列標題和一列資料"
+    },
+    {
+      "name": "parse_err_csv_no_name",
+      "value": "找不到課程名稱欄"
+    },
+    {
+      "name": "parse_err_csv_no_day",
+      "value": "找不到星期欄"
+    },
+    {
+      "name": "parse_err_csv_no_week",
+      "value": "找不到週次欄"
+    },
+    {
+      "name": "parse_err_csv_no_node",
+      "value": "找不到節次欄（需要「节次」，或「开始节数」和「结束节数」）"
+    },
+    {
+      "name": "parse_err_excel_webpage",
+      "value": "這是 Excel 匯出的網頁，無法直接解析。請在 Excel 中另存為 CSV 檔案或一般網頁（不要選「單一檔案網頁」或「網頁-已篩選」格式）後重新匯入"
+    },
+    {
+      "name": "parse_err_excel_webpage_ref",
+      "value": "這是 Excel 匯出的網頁，課表在附屬檔案 %1$s 裡，本應用程式無法讀取。請在 Excel 中另存為 CSV 檔案或一般網頁（不要選「單一檔案網頁」或「網頁-已篩選」格式）後重新匯入"
+    },
+    {
+      "name": "parse_err_all_dropped",
+      "value": "未能解析任何課程（%1$d 行無法辨識）：%2$s"
+    },
+    {
+      "name": "parse_imported_format_table",
+      "value": "匯入的 %1$s 課表"
+    },
+    {
+      "name": "parse_unnamed_course",
+      "value": "未命名"
+    },
+    {
+      "name": "parse_label_nodes_per_day",
+      "value": "每天節數"
+    },
+    {
+      "name": "parse_warn_too_low",
+      "value": "%1$s %2$d 低於下限，已調整為 %3$d"
+    },
+    {
+      "name": "parse_warn_too_high",
+      "value": "%1$s %2$d 超過上限，已調整為 %3$d"
+    },
+    {
+      "name": "parse_warn_start_date",
+      "value": "開始日期「%1$s」無法解析，已改用本週一"
+    },
+    {
+      "name": "parse_warn_checksum",
+      "value": "完整性檢查不符，檔案可能被截斷或修改"
+    },
+    {
+      "name": "parse_warn_checksum_unknown",
+      "value": "未知的檢查演算法 %1$s，已略過檢查"
+    },
+    {
+      "name": "parse_warn_course_count",
+      "value": "檔案註明有 %1$d 行課程，實際讀到 %2$d 行，檔案可能被截斷"
+    },
+    {
+      "name": "parse_warn_second_header",
+      "value": "偵測到第二個表頭，其課程已併入目前課表"
+    },
+    {
+      "name": "parse_warn_nodes_extended",
+      "value": "課程到達第 %1$d 節，超過宣告的每天節數，已自動擴充"
+    },
+    {
+      "name": "parse_warn_period_block",
+      "value": "作息表部分無法解析，已改用課表內的作息"
+    },
+    {
       "name": "pg_imported_table",
       "value": "導入的課表"
     },

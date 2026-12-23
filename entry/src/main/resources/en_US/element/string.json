@@ -3281,6 +3281,110 @@
       "value": "Imported period table"
     },
     {
+      "name": "import_combo_needs_new_period_table",
+      "value": "Combined periods can’t be linked to an existing shared period table. Choose to create a new one."
+    },
+    {
+      "name": "parse_err_empty",
+      "value": "The content is empty"
+    },
+    {
+      "name": "parse_err_no_json",
+      "value": "No schedule data found"
+    },
+    {
+      "name": "parse_err_no_course_list",
+      "value": "The schedule data has no course list"
+    },
+    {
+      "name": "parse_err_no_course",
+      "value": "No courses could be read"
+    },
+    {
+      "name": "parse_err_html_no_table",
+      "value": "No table found in the web page"
+    },
+    {
+      "name": "parse_err_csv_rows",
+      "value": "The CSV needs a header row and at least one data row"
+    },
+    {
+      "name": "parse_err_csv_no_name",
+      "value": "Course name column not found"
+    },
+    {
+      "name": "parse_err_csv_no_day",
+      "value": "Weekday column not found"
+    },
+    {
+      "name": "parse_err_csv_no_week",
+      "value": "Weeks column not found"
+    },
+    {
+      "name": "parse_err_csv_no_node",
+      "value": "Period column not found (use “node”, or both “start node” and “end node”)"
+    },
+    {
+      "name": "parse_err_excel_webpage",
+      "value": "This web page was exported from Excel and can’t be read directly. In Excel, save it as a CSV file or a regular web page (not “Single File Web Page” or “Web Page, Filtered”) and import it again."
+    },
+    {
+      "name": "parse_err_excel_webpage_ref",
+      "value": "This web page was exported from Excel and the schedule is in a separate file, %1$s, which the app can’t read. In Excel, save it as a CSV file or a regular web page (not “Single File Web Page” or “Web Page, Filtered”) and import it again."
+    },
+    {
+      "name": "parse_err_all_dropped",
+      "value": "No courses could be read (%1$d lines not recognized): %2$s"
+    },
+    {
+      "name": "parse_imported_format_table",
+      "value": "Imported %1$s schedule"
+    },
+    {
+      "name": "parse_unnamed_course",
+      "value": "Untitled"
+    },
+    {
+      "name": "parse_label_nodes_per_day",
+      "value": "Periods per day"
+    },
+    {
+      "name": "parse_warn_too_low",
+      "value": "%1$s: %2$d is below the minimum and was changed to %3$d"
+    },
+    {
+      "name": "parse_warn_too_high",
+      "value": "%1$s: %2$d is above the maximum and was changed to %3$d"
+    },
+    {
+      "name": "parse_warn_start_date",
+      "value": "Start date “%1$s” could not be read. This week’s Monday is used instead"
+    },
+    {
+      "name": "parse_warn_checksum",
+      "value": "Integrity check failed. The file may be cut off or modified"
+    },
+    {
+      "name": "parse_warn_checksum_unknown",
+      "value": "Unknown checksum type %1$s. The check was skipped"
+    },
+    {
+      "name": "parse_warn_course_count",
+      "value": "The file lists %1$d course lines but %2$d were read. It may be cut off"
+    },
+    {
+      "name": "parse_warn_second_header",
+      "value": "A second schedule was found. Its courses were merged into this one"
+    },
+    {
+      "name": "parse_warn_nodes_extended",
+      "value": "Courses run to period %1$d, beyond the stated periods per day, so more periods were added"
+    },
+    {
+      "name": "parse_warn_period_block",
+      "value": "The period table could not be read. The times in the schedule are used instead"
+    },
+    {
       "name": "pg_imported_table",
       "value": "Imported timetable"
     },

@@ -3281,6 +3281,110 @@
       "value": "Tabla de períodos importada"
     },
     {
+      "name": "import_combo_needs_new_period_table",
+      "value": "Los períodos combinados no se pueden vincular a una tabla de horarios compartida existente. Elige crear una nueva."
+    },
+    {
+      "name": "parse_err_empty",
+      "value": "El contenido está vacío"
+    },
+    {
+      "name": "parse_err_no_json",
+      "value": "No se encontraron datos de horario"
+    },
+    {
+      "name": "parse_err_no_course_list",
+      "value": "Los datos del horario no incluyen la lista de clases"
+    },
+    {
+      "name": "parse_err_no_course",
+      "value": "No se pudo leer ninguna clase"
+    },
+    {
+      "name": "parse_err_html_no_table",
+      "value": "No se encontró ninguna tabla en la página web"
+    },
+    {
+      "name": "parse_err_csv_rows",
+      "value": "El CSV necesita una fila de encabezado y al menos una fila de datos"
+    },
+    {
+      "name": "parse_err_csv_no_name",
+      "value": "No se encontró la columna del nombre de la clase"
+    },
+    {
+      "name": "parse_err_csv_no_day",
+      "value": "No se encontró la columna del día de la semana"
+    },
+    {
+      "name": "parse_err_csv_no_week",
+      "value": "No se encontró la columna de semanas"
+    },
+    {
+      "name": "parse_err_csv_no_node",
+      "value": "No se encontró la columna de períodos (usa «node», o «start node» y «end node»)"
+    },
+    {
+      "name": "parse_err_excel_webpage",
+      "value": "Esta página web se exportó desde Excel y no se puede leer directamente. En Excel, guárdala como archivo CSV o página web normal (no como «Página web de un solo archivo» ni «Página web filtrada») e impórtala de nuevo."
+    },
+    {
+      "name": "parse_err_excel_webpage_ref",
+      "value": "Esta página web se exportó desde Excel y el horario está en un archivo aparte, %1$s, que la app no puede leer. En Excel, guárdala como archivo CSV o página web normal (no como «Página web de un solo archivo» ni «Página web filtrada») e impórtala de nuevo."
+    },
+    {
+      "name": "parse_err_all_dropped",
+      "value": "No se pudo leer ninguna clase (%1$d líneas no reconocidas): %2$s"
+    },
+    {
+      "name": "parse_imported_format_table",
+      "value": "Horario %1$s importado"
+    },
+    {
+      "name": "parse_unnamed_course",
+      "value": "Sin nombre"
+    },
+    {
+      "name": "parse_label_nodes_per_day",
+      "value": "Períodos por día"
+    },
+    {
+      "name": "parse_warn_too_low",
+      "value": "%1$s: %2$d está por debajo del mínimo y se cambió a %3$d"
+    },
+    {
+      "name": "parse_warn_too_high",
+      "value": "%1$s: %2$d supera el máximo y se cambió a %3$d"
+    },
+    {
+      "name": "parse_warn_start_date",
+      "value": "No se pudo leer la fecha de inicio «%1$s». Se usa el lunes de esta semana"
+    },
+    {
+      "name": "parse_warn_checksum",
+      "value": "La comprobación de integridad falló. El archivo puede estar incompleto o modificado"
+    },
+    {
+      "name": "parse_warn_checksum_unknown",
+      "value": "Tipo de suma de comprobación desconocido: %1$s. Se omitió la comprobación"
+    },
+    {
+      "name": "parse_warn_course_count",
+      "value": "El archivo indica %1$d líneas de clases, pero se leyeron %2$d. Puede estar incompleto"
+    },
+    {
+      "name": "parse_warn_second_header",
+      "value": "Se encontró un segundo horario. Sus clases se combinaron con este"
+    },
+    {
+      "name": "parse_warn_nodes_extended",
+      "value": "Las clases llegan al período %1$d, más de los períodos por día indicados, así que se añadieron más"
+    },
+    {
+      "name": "parse_warn_period_block",
+      "value": "No se pudo leer la tabla de horarios. Se usan las horas incluidas en el horario"
+    },
+    {
       "name": "pg_imported_table",
       "value": "Horario importado"
     },

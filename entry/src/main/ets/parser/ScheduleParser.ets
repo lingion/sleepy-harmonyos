@@ -28,8 +28,7 @@ import { CourseEntity, decodeSelectedWeeks, encodeSelectedWeeks, TimeSlotRow } f
 import { DateUtils } from '../utils/DateUtils';
 import { buildTimeJsonFromRows } from '../utils/TimeTableUtils';
 import { detectVersion, parseNative, NativeParseResult, ParsedPeriodTable } from './SleepyNativeParser';
-import { Context } from '@kit.AbilityKit';
-import { prefsContextOrNull } from '../utils/AppPrefs';
+import { parserText } from './ParserText';
 
 interface ParsedCourse {
   name?: string;
@@ -106,7 +105,7 @@ export function parseSchedule(
 ): ParseResult {
   const raw = text.trim();
   if (raw.length === 0) {
-    throw new Error('空内容');
+    throw new Error(parserText('parse_err_empty'));
   }
 
   // 防呆: 先统一全角字符(AI 常输出 １－２ / ～), 再提取标识, 再分派 — 对齐 Android ScheduleParser.parse
@@ -127,10 +126,7 @@ export function parseSchedule(
   const nativeVersion: number = detectVersion(trimmed);
   if (nativeVersion > 1) {
     // 用户可见错误走资源 (wc_native_version_too_new); Android 同位有近似文案但标点不同, 不复用其键
-    const ctx: Context | null = prefsContextOrNull();
-    throw new Error(ctx !== null
-      ? ctx.resourceManager.getStringByNameSync('wc_native_version_too_new', nativeVersion)
-      : 'nativeVersion=' + nativeVersion);
+    throw new Error(parserText('wc_native_version_too_new', nativeVersion));
   }
   if (nativeVersion === 1) {
     const native: NativeParseResult = parseNative(trimmed, defaultTableId, defaultColor, original);
@@ -224,8 +220,8 @@ function excelSheetRef(html: string): string {
 /** Frameset 识别后的用户指引报错 — 点名 Excel 结构和可行出路。对齐 Android excelFramesetError。 */
 function excelFramesetError(html: string): string {
   const ref: string = excelSheetRef(html);
-  const extra: string = ref.length > 0 ? `（课表在附属文件 ${ref} 里，本应用无法读取）` : '';
-  return `这是 Excel 导出的网页${extra}，无法直接解析。请在 Excel 中另存为 CSV 文件或普通网页（不要选「单个文件网页/网页-筛选」格式）后重新导入`;
+  return ref.length > 0
+    ? parserText('parse_err_excel_webpage_ref', ref) : parserText('parse_err_excel_webpage');
 }
 
 // ─── 格式检测 ─────────────────────────────────────────────
@@ -309,12 +305,12 @@ function isLikelyCsv(s: string): boolean {
 function parseWakeUpShareText(text: string, defaultTableId: number, sourceText: string = text): ParseResult {
   const jsonStart = text.indexOf('{');
   if (jsonStart < 0) {
-    throw new Error('找不到 JSON');
+    throw new Error(parserText('parse_err_no_json'));
   }
   const jsonStr = text.substring(jsonStart);
   const root: ParsedRoot = JSON.parse(jsonStr) as ParsedRoot;
 
-  const name: string = root.name ?? '导入的课表';
+  const name: string = root.name ?? parserText('pg_imported_table');
   const startDate: string = root.startDate
     ?? root.tableInfo?.startDate
     ?? DateUtils.fullDate(new Date());
@@ -329,7 +325,7 @@ function parseWakeUpShareText(text: string, defaultTableId: number, sourceText: 
   } else {
     const arr: ParsedCourse[] = root.courses ?? root.tableInfo?.courses ?? [];
     if (!arr || !Array.isArray(arr)) {
-      throw new Error('找不到 courses 字段');
+      throw new Error(parserText('parse_err_no_course_list'));
     }
     courses = parseCourseJsonArrayRaw(arr, defaultTableId);
   }
@@ -343,12 +339,12 @@ function parseWakeUpShareText(text: string, defaultTableId: number, sourceText: 
 function parseWakeUpJson(text: string, defaultTableId: number, defaultColor: string,
   sourceText: string = text): ParseResult {
   const root: ParsedRoot = JSON.parse(text) as ParsedRoot;
-  const name: string = root.name ?? '导入的课表';
+  const name: string = root.name ?? parserText('pg_imported_table');
   const startDate: string = root.startDate ?? DateUtils.fullDate(new Date());
   const timeList: ParsedTimeListEntry[] | undefined = root.tableInfo?.timeList;
   const arr: ParsedCourse[] = root.courses ?? (timeList !== undefined && timeList.length > 0 ? [] : []);
   if (root.courses === undefined && (timeList === undefined || timeList.length === 0)) {
-    throw new Error('找不到 courses 数组');
+    throw new Error(parserText('parse_err_no_course_list'));
   }
   const courses: CourseEntity[] = parseCourseJsonArrayRaw(arr, defaultTableId, defaultColor);
   const harvested: HarvestedTime = harvestTimeFromTableInfo(root, name);
@@ -359,7 +355,7 @@ function parseWakeUpJson(text: string, defaultTableId: number, defaultColor: str
 function parseCourseJsonArray(jsonStr: string, tableId: number): CourseEntity[] {
   const arr: ParsedCourse[] = JSON.parse(jsonStr) as ParsedCourse[];
   if (!Array.isArray(arr)) {
-    throw new Error('courseDetailJson 不是数组');
+    throw new Error(parserText('parse_err_no_course_list'));
   }
   return parseCourseJsonArrayRaw(arr, tableId);
 }
@@ -375,7 +371,7 @@ function parseCourseJsonArrayRaw(arr: ParsedCourse[], tableId: number,
       groupId: '',
       tableId: tableId,
       fixedDate: parseFixedDate(el.fixedDate),
-      courseName: el.name ?? el.courseName ?? '未命名',
+      courseName: el.name ?? el.courseName ?? parserText('parse_unnamed_course'),
       teacher: el.teacher ?? '',
       room: el.position ?? el.room ?? '',
       note: el.note ?? '',
@@ -531,7 +527,7 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
       ownStart: ownMatch !== null ? ownMatch[1] : '', ownEnd: ownMatch !== null ? ownMatch[2] : '' });
   }
   if (events.length === 0) {
-    return { tableName: '导入的 ICS 课表', startDate: DateUtils.fullDate(new Date()), courses: [] };
+    return { tableName: parserText('parse_imported_format_table', 'ICS'), startDate: DateUtils.fullDate(new Date()), courses: [] };
   }
   let earliest: Date = events[0].firstDate;
   for (const event of events) if (event.firstDate.getTime() < earliest.getTime()) earliest = event.firstDate;
@@ -594,7 +590,7 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
   let courseReach: number = 0;
   for (const course of courses) courseReach = Math.max(courseReach, course.startNode + course.step - 1);
   return {
-    tableName: '导入的 ICS 课表',
+    tableName: parserText('parse_imported_format_table', 'ICS'),
     startDate: localDateText(anchor),
     courses: courses,
     timeJson: buildTimeJsonFromRows(timeRows),
@@ -1134,7 +1130,7 @@ function parseSimpleText(text: string, defaultTableId: number, defaultColor: str
   }
 
   if (courses.length === 0) {
-    throw new Error('未能解析任何课程');
+    throw new Error(parserText('parse_err_no_course'));
   }
 
   // 无损收尾: 节次数 = max(作息声明, 课程到达), 对齐 Android lossless()
@@ -1155,7 +1151,7 @@ function parseSimpleText(text: string, defaultTableId: number, defaultColor: str
   }
 
   return {
-    tableName: '导入的课表',
+    tableName: parserText('pg_imported_table'),
     startDate: DateUtils.fullDate(new Date()),
     courses: courses,
     timeJson: rows.length > 0 ? buildTimeJsonFromRows(rows) : '',
@@ -1203,7 +1199,7 @@ function parseRange(s: string): [number, number] | null {
 function parseCsv(text: string, defaultTableId: number, defaultColor: string): ParseResult {
   const rows = parseCsvRows(text);
   if (rows.length < 2) {
-    throw new Error('CSV 至少需要表头 + 1 行数据');
+    throw new Error(parserText('parse_err_csv_rows'));
   }
 
   const header = rows[0].map(s => s.trim().toLowerCase());
@@ -1219,13 +1215,13 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
 
   const nameIdx = findCol('课程名', '课程', '名称', 'course', 'name');
   if (nameIdx === undefined) {
-    throw new Error('找不到课程名列');
+    throw new Error(parserText('parse_err_csv_no_name'));
   }
   const teacherIdx = findCol('教师', '老师', 'teacher');
   const roomIdx = findCol('教室', '位置', '地点', 'room', 'position');
   const dayIdx = findCol('星期', '周几', 'day');
   if (dayIdx === undefined) {
-    throw new Error('找不到星期列');
+    throw new Error(parserText('parse_err_csv_no_day'));
   }
   // 节次列三种兼容模式
   const nodeStartIdx = findCol('开始节数', '开始节次', '起节', '节次起', 'start node');
@@ -1235,13 +1231,13 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
     : undefined;
   const weekIdx = findCol('周次', '周数', 'weeks', 'week');
   if (weekIdx === undefined) {
-    throw new Error('找不到周次列');
+    throw new Error(parserText('parse_err_csv_no_week'));
   }
   const typeIdx = findCol('类型', 'type', '周类型');
   const noteIdx = findCol('备注', 'note', 'remark');
 
   if (nodeStartIdx === undefined && nodeEndIdx === undefined && nodeIdx === undefined) {
-    throw new Error("找不到节次列（需要 '节次' 或 '开始节数'+'结束节数'）");
+    throw new Error(parserText('parse_err_csv_no_node'));
   }
 
   const courses: CourseEntity[] = [];
@@ -1311,11 +1307,11 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
   }
 
   if (courses.length === 0) {
-    throw new Error('未能解析任何课程');
+    throw new Error(parserText('parse_err_no_course'));
   }
 
   return {
-    tableName: '导入的 CSV 课表',
+    tableName: parserText('parse_imported_format_table', 'CSV'),
     startDate: DateUtils.fullDate(new Date()),
     courses: courses
   };
@@ -1477,7 +1473,7 @@ function parseType(s: string): number {
 function parseHtml(text: string, defaultTableId: number, defaultColor: string): ParseResult {
   const tables = extractHtmlTables(text);
   if (tables.length === 0) {
-    throw new Error('HTML 中未找到表格');
+    throw new Error(parserText('parse_err_html_no_table'));
   }
 
   const courses: CourseEntity[] = [];
@@ -1487,11 +1483,11 @@ function parseHtml(text: string, defaultTableId: number, defaultColor: string): 
   }
 
   if (courses.length === 0) {
-    throw new Error('HTML 中未能解析出任何课程');
+    throw new Error(parserText('parse_err_no_course'));
   }
 
   return {
-    tableName: '导入的 HTML 课表',
+    tableName: parserText('parse_imported_format_table', 'HTML'),
     startDate: DateUtils.fullDate(new Date()),
     courses: courses
   };
