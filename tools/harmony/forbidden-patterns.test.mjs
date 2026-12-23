@@ -176,3 +176,13 @@ test('左对齐的内层 Column 要写宽度: 否则整组会被外层 Column �
   }
   assert.deepEqual(hits, []);
 });
+
+test('星期表头在窄列里缩小字号, 不能把后一个字裁掉', () => {
+  const src = files.find((f) => f.name === 'components/CourseTableView.ets').text;
+  const heads = src.split(/Text\(dayName\(/).slice(1).map((part) => part.slice(0, 500));
+  assert.equal(heads.length, 2);
+  for (const head of heads) {
+    assert.match(head, /\.width\('100%'\)/);
+    assert.match(head, /\.maxLines\(1\)\s*\.minFontSize\(.*\)\s*\.maxFontSize\(/);
+  }
+});

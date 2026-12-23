@@ -1526,9 +1526,12 @@ export struct CardsGridView {
     Column() {
       Column() {
         Text(dayName(this.hostContext(), day))
-          .fontSize(14 * this.effScale())
           .fontWeight(FontWeight.Bold)
+          .width('100%')
+          .textAlign(TextAlign.Center)
           .maxLines(1)
+          .minFontSize(8 * this.effScale())
+          .maxFontSize(14 * this.effScale())
           .fontColor(this.isGreyDay(day) ? greyedForeground(colors(this.isDark).onSurfaceVariant, true)
             : (this.isTodayCol(day) ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface));
         if (this.headDate(day) !== '') {
@@ -2272,10 +2275,12 @@ export struct FullWeekView {
     Column() {
       Column() {
         Text(dayName(this.ctx(), day))
-          .fontSize(13 * this.effScaleW())
           .lineHeight(18 * this.effScaleW())
           .fontWeight(600)
+          .width('100%')
           .maxLines(1)
+          .minFontSize(8 * this.effScaleW())
+          .maxFontSize(13 * this.effScaleW())
           .textAlign(TextAlign.Center)
           .fontColor(this.stripTitleColor(day));
 
