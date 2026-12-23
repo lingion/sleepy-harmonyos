@@ -7,13 +7,23 @@ export const STORAGE_KEY_DOCK_THEME: string = 'sleepy_dock_theme';
 export const DOCK_THEME_CLASSIC: string = 'classic';
 export const DOCK_THEME_LIQUID_GLASS: string = 'liquid_glass';
 
+/** 读取界面风格; 新键缺省时回退旧键 dock_theme, 与安卓 AppPrefs.getUiStyle 一致 */
+function storedDockTheme(context: Context): string {
+  return readPref<string>(context, KEY_UI_STYLE, readPref<string>(context, KEY_DOCK_THEME, DOCK_THEME_CLASSIC));
+}
+
+/** 把已保存的界面风格发布到 AppStorage。冷启动和恢复备份后都要调, 各页面只认 AppStorage。 */
+export function publishDockThemePref(context: Context): void {
+  AppStorage.setOrCreate<string>(STORAGE_KEY_DOCK_THEME, storedDockTheme(context));
+}
+
 @Component
 export struct DockThemeSelector {
   @StorageLink(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
 
   aboutToAppear(): void {
-    this.dockTheme = readPref<string>(getContext(this), KEY_UI_STYLE, readPref<string>(getContext(this), KEY_DOCK_THEME, DOCK_THEME_CLASSIC));
+    this.dockTheme = storedDockTheme(getContext(this));
   }
 
   private selectTheme(index: number): void {

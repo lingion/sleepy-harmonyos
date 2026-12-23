@@ -85,3 +85,18 @@ test('代码引用的文案、图片、颜色资源都存在', () => {
   ].filter(([type, key]) => !(names[type]?.has(key) || names.plural?.has(key))).map(([type, key, at]) => `${name}:${lineOf(text, at)} ${type}.${key}`));
   assert.deepEqual(missing, []);
 });
+
+test('页面订阅的已保存设置在冷启动时都会发布到 AppStorage', () => {
+  const ability = files.find((f) => f.name === 'entryability/EntryAbility.ets').text;
+  const onCreate = ability.slice(ability.indexOf('onCreate('), ability.indexOf('onDestroy('));
+  const defs = files.flatMap(({ text }) => [...text.matchAll(/export function (publish\w+Prefs?)\(context: Context\)[^{]*\{([\s\S]*?)\n\}/g)]);
+  assert.ok(defs.length >= 9);
+  // 发布函数一个都不能漏调
+  assert.deepEqual(defs.map((d) => d[1]).filter((n) => !onCreate.includes(`${n}(this.context)`)), []);
+  // 订阅的键要么由发布函数写入, 要么是不落盘的运行期状态
+  const runtime = new Set(['IS_DARK', 'THEME', 'COURSE_HUE_VERSION', 'CONFLICT_TOP_LAST', 'CONFLICT_TOP_VERSION',
+    'HOLIDAY_TRANSFERS', 'PRIVACY_CONSENT_PENDING', 'UNDO_CAN_REDO', 'UNDO_CAN_UNDO'].map((k) => `STORAGE_KEY_${k}`));
+  const bodies = defs.map((d) => d[2]).join('\n');
+  const keys = new Set(files.flatMap(({ text }) => [...text.matchAll(/@Storage(?:Prop|Link)\((STORAGE_KEY_\w+)\)/g)].map((m) => m[1])));
+  assert.deepEqual([...keys].filter((k) => !runtime.has(k) && !new RegExp(`\\b${k}\\b`).test(bodies)), []);
+});

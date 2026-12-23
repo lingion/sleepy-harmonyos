@@ -5,10 +5,11 @@ import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { UndoManager } from '../model/UndoManager';
-import { isDarkMode, getThemeKey, publishViewPrefs, publishCourseColorPrefs, publishAliasPrefs, isHighRefresh, getLanguage, publishNavDockPref, isReminderEnabled, STORAGE_KEY_REMINDER_ENABLED } from '../utils/AppPrefs';
+import { isDarkMode, getThemeKey, publishViewPrefs, publishCourseColorPrefs, publishAliasPrefs, publishHolidayGreyPrefs, isHighRefresh, getLanguage, publishNavDockPref, isReminderEnabled, STORAGE_KEY_REMINDER_ENABLED } from '../utils/AppPrefs';
 import { publishScheduleDisplayPrefs } from '../utils/ScheduleDisplayPrefs';
 import { applyHighRefreshRate } from '../utils/HighRefreshRate';
 import { initThemeStorage } from '../theme/Theme';
+import { publishDockThemePref } from '../components/DockThemeSelector';
 import { readDeepLink, publishDeepLink } from './CardDeepLink';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { ensureNotificationPermission, reconcileLiveCard as reconcileCourseLiveCard } from '../utils/LiveCard';
@@ -54,6 +55,12 @@ export default class EntryAbility extends UIAbility {
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `publishViewPrefs failed: ${e}`);
     }
+    // 界面风格 (经典 / 液态玻璃) 冷启动发布, 否则进外观页之前全部页面都按经典渲染。
+    try {
+      publishDockThemePref(this.context);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `publishDockThemePref failed: ${e}`);
+    }
     // 底栏形态偏好冷启动发布 (nav_dock) — 对齐 Android MainActivity navDockFlow 收集下发布,
     // 让 MainPage @StorageProp 首帧拿到正确初值 (悬浮 Dock / 贴底通栏)。
     try {
@@ -75,6 +82,12 @@ export default class EntryAbility extends UIAbility {
       publishAliasPrefs(this.context);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `publishAliasPrefs failed: ${e}`);
+    }
+    // 节假日灰显四项 (放假 / 周末 / 样式 / 忽略调休) 冷启动发布, 否则课表按默认值灰显。
+    try {
+      publishHolidayGreyPrefs(this.context);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `publishHolidayGreyPrefs failed: ${e}`);
     }
     // 课表显示设置 12 项 (缩放/圆角/副信息/行高系/分隔线/长课间/两栏/隐藏无课日)
     // 发布到 AppStorage, 让 CardsGridView / FullWeekView 的 @StorageProp

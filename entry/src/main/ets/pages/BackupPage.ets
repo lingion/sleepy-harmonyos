@@ -18,8 +18,8 @@ import { common } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import {
   AppPrefs, getSystemDarkSnapshot, getThemeKey, isDarkMode, isHighRefresh, isReminderEnabled, publishAliasPrefs,
-  publishCourseColorPrefs, publishHolidayGreyPrefs, publishNavDockPref, publishViewPrefs, readPref,
-  KEY_DOCK_THEME, KEY_UI_STYLE, STORAGE_KEY_REMINDER_ENABLED
+  publishCourseColorPrefs, publishHolidayGreyPrefs, publishNavDockPref, publishViewPrefs,
+  STORAGE_KEY_REMINDER_ENABLED
 } from '../utils/AppPrefs';
 import { publishScheduleDisplayPrefs } from '../utils/ScheduleDisplayPrefs';
 import { publishPeriodHeaderPrefs } from '../utils/PeriodHeaderFormatter';
@@ -34,7 +34,9 @@ import { BackupArchive, BackupImportMode, BackupImportReport } from './BackupArc
 import { BackupCredentialStore, SavedWebDavSettings } from './BackupCredentialStore';
 import { BackupWebDavClient, WebDavConfig, WebDavFailure, WebDavFailureKind, WebDavRemoteBackup } from './BackupWebDavClient';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
-import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
+import {
+  DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME, publishDockThemePref
+} from '../components/DockThemeSelector';
 
 const BACKUP_SUFFIX: string = '.sleepybackup';
 
@@ -47,8 +49,7 @@ const MAX_BACKUP_BYTES: number = 100 * 1024 * 1024;
  */
 function republishRestoredPrefs(context: Context): void {
   SleepyThemeContext.fromPrefs(isDarkMode(context, getSystemDarkSnapshot(context)), getThemeKey(context));
-  AppStorage.setOrCreate<string>(STORAGE_KEY_DOCK_THEME,
-    readPref<string>(context, KEY_UI_STYLE, readPref<string>(context, KEY_DOCK_THEME, DOCK_THEME_CLASSIC)));
+  publishDockThemePref(context);
   AppStorage.setOrCreate<boolean>(STORAGE_KEY_REMINDER_ENABLED, isReminderEnabled(context));
   publishViewPrefs(context);
   publishNavDockPref(context);
