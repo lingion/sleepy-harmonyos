@@ -3,7 +3,7 @@
  *
  * 线缆协议 (v1):
  *   1. 明文: 原始 sleepy-v1 正文 (UTF-8, 无 marker, 无 chk, 不含私有教务来源元数据)
- *   2. 压缩: raw DEFLATE (RFC 1951, BEST_COMPRESSION, windowBits = -15 即 nowrap)
+ *   2. 压缩: raw DEFLATE (RFC 1951, 无 zlib 头尾), 用 MigrationZip 的纯 ArkTS 实现
  *   3. 加密: AES-128-GCM (12 字节随机 IV, 128-bit 认证标签, AAD = "sleepy-share-v1")
  *      密钥 = SHA-256("sleepy-web-share-v1-key")[0..15]
  *   4. 封装: [version=0x01] || [12-byte IV] || [ciphertext || 16-byte GCM tag]
@@ -11,10 +11,10 @@
  *   6. 链接形态: https://sleepy.is-my.app/preview/#share=<token>
  */
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
-import { zlib } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { CourseEntity } from '../model/ScheduleData';
 import { exportRawBody, PeriodTableExport } from './SleepyNativeExporter';
+import { deflateRaw, inflateRawBounded, utf8Decode, utf8Encode } from '../utils/MigrationZip';
 
 export const SHARE_LINK_BASE_URL: string = 'https://sleepy.is-my.app/preview/';
 export const SHARE_HASH_PREFIX: string = '#share=';
@@ -25,9 +25,6 @@ const GCM_TAG_BYTES: number = 16;
 const MIN_ENVELOPE_BYTES: number = 1 + IV_LENGTH + GCM_TAG_BYTES;
 const MAX_COMPRESSED_BYTES: number = 65536;
 const MAX_DECOMPRESSED_BYTES: number = 524288;
-
-/** raw DEFLATE 窗口位数 — 负值等价于 Android Deflater(nowrap = true) */
-const RAW_DEFLATE_WINDOW_BITS: number = -15;
 
 /** SHA-256("sleepy-web-share-v1-key")[0..15] */
 const SHARE_KEY_BYTES: Uint8Array = new Uint8Array([
@@ -44,97 +41,13 @@ const SHARE_AAD_BYTES: Uint8Array = new Uint8Array([
 
 const HASH_TOKEN_REGEX: RegExp = new RegExp('^#/?share=([A-Za-z0-9_-]+={0,2})(?:&.*)?$', 'i');
 
-/** raw DEFLATE 压缩 — 对齐 Android Deflater(BEST_COMPRESSION, nowrap = true) */
-async function deflateRaw(input: Uint8Array): Promise<Uint8Array> {
-  const zip: zlib.Zip = await zlib.createZip();
-  const strm: zlib.ZStream = await zip.getZStream();
-  strm.nextIn = input.buffer as ArrayBuffer;
-  strm.availableIn = input.byteLength;
-
-  const initStatus: zlib.ReturnStatus = await zip.deflateInit2(
-    strm,
-    zlib.CompressLevel.COMPRESS_LEVEL_BEST_COMPRESSION,
-    zlib.CompressMethod.DEFLATED,
-    RAW_DEFLATE_WINDOW_BITS,
-    zlib.MemLevel.MEM_LEVEL_DEFAULT,
-    zlib.CompressStrategy.COMPRESS_STRATEGY_DEFAULT_STRATEGY
-  );
-  if (initStatus !== zlib.ReturnStatus.OK) {
-    throw new Error(`deflateInit2 failed with status ${initStatus}`);
-  }
-
-  const chunks: Uint8Array[] = [];
-  let total: number = 0;
-  try {
-    let status: zlib.ReturnStatus = zlib.ReturnStatus.OK;
-    while (status !== zlib.ReturnStatus.STREAM_END) {
-      const chunk: ArrayBuffer = new ArrayBuffer(4096);
-      strm.nextOut = chunk;
-      strm.availableOut = 4096;
-      status = await zip.deflate(strm, zlib.CompressFlushMode.FINISH);
-      const produced: number = 4096 - (strm.availableOut ?? 0);
-      if (produced > 0) {
-        chunks.push(new Uint8Array(chunk.slice(0, produced)));
-        total += produced;
-      } else if (status !== zlib.ReturnStatus.STREAM_END) {
-        break;
-      }
-    }
-  } finally {
-    await zip.deflateEnd(strm);
-  }
-
-  const out: Uint8Array = new Uint8Array(total);
-  let offset: number = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.byteLength;
-  }
-  return out;
-}
-
-/** raw DEFLATE 解压 — 对齐 Android Inflater(nowrap = true)，带安全上限 */
-async function inflateRaw(input: Uint8Array): Promise<Uint8Array> {
-  const zip: zlib.Zip = await zlib.createZip();
-  const strm: zlib.ZStream = await zip.getZStream();
-  strm.nextIn = input.buffer as ArrayBuffer;
-  strm.availableIn = input.byteLength;
-
-  const initStatus: zlib.ReturnStatus = await zip.inflateInit2(strm, RAW_DEFLATE_WINDOW_BITS);
-  if (initStatus !== zlib.ReturnStatus.OK) {
-    throw new Error(`inflateInit2 failed with status ${initStatus}`);
-  }
-
-  const chunks: Uint8Array[] = [];
-  let total: number = 0;
-  try {
-    let status: zlib.ReturnStatus = zlib.ReturnStatus.OK;
-    while (status !== zlib.ReturnStatus.STREAM_END) {
-      const chunk: ArrayBuffer = new ArrayBuffer(4096);
-      strm.nextOut = chunk;
-      strm.availableOut = 4096;
-      status = await zip.inflate(strm, zlib.CompressFlushMode.NO_FLUSH);
-      const produced: number = 4096 - (strm.availableOut ?? 0);
-      if (produced > 0) {
-        if (total + produced > MAX_DECOMPRESSED_BYTES) {
-          throw new Error('Decompressed payload exceeds safety limit.');
-        }
-        chunks.push(new Uint8Array(chunk.slice(0, produced)));
-        total += produced;
-      } else if (status !== zlib.ReturnStatus.STREAM_END) {
-        break;
-      }
-    }
-  } finally {
-    await zip.inflateEnd(strm);
-  }
-
-  const out: Uint8Array = new Uint8Array(total);
-  let offset: number = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.byteLength;
-  }
+/** 按顺序拼接 update 与 doFinal 的产出; 声明允许某一段为空 */
+function joinBlobs(first: cryptoFramework.DataBlob | null, second: cryptoFramework.DataBlob | null): Uint8Array {
+  const head: Uint8Array = first ? first.data : new Uint8Array(0);
+  const tail: Uint8Array = second ? second.data : new Uint8Array(0);
+  const out: Uint8Array = new Uint8Array(head.length + tail.length);
+  out.set(head);
+  out.set(tail, head.length);
   return out;
 }
 
@@ -157,16 +70,6 @@ function base64UrlDecode(token: string): Uint8Array {
   return new Uint8Array(decoder.decodeSync(normalized));
 }
 
-function utf8Encode(text: string): Uint8Array {
-  const encoder: util.TextEncoder = new util.TextEncoder();
-  return new Uint8Array(encoder.encodeInto(text).buffer);
-}
-
-function utf8Decode(bytes: Uint8Array): string {
-  const decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
-  return decoder.decodeToString(bytes);
-}
-
 /** 将 sleepy-v1 原始正文压缩加密为 Base64URL token */
 export async function encodeToken(
   sleepyV1Body: string,
@@ -176,7 +79,7 @@ export async function encodeToken(
   if (!trimmed.startsWith('#sleepy-v1')) {
     throw new Error('Only #sleepy-v1 body can be encoded into a share token.');
   }
-  const compressed: Uint8Array = await deflateRaw(utf8Encode(trimmed));
+  const compressed: Uint8Array = deflateRaw(utf8Encode(trimmed));
   if (compressed.byteLength > MAX_COMPRESSED_BYTES) {
     throw new Error('Schedule payload exceeds share link limit.');
   }
@@ -213,14 +116,16 @@ export async function encodeToken(
 
   const encrypted: cryptoFramework.DataBlob = await cipher.update({ data: compressed });
   const tag: cryptoFramework.DataBlob = await cipher.doFinal(null);
-  const cipherBytes: Uint8Array = encrypted.data;
-  const tagBytes: Uint8Array = tag.data;
+  // 密文后紧跟 16 字节标签; update 与 doFinal 各自吐出多少由驱动决定, 只依赖拼接后的顺序
+  const sealed: Uint8Array = joinBlobs(encrypted, tag);
+  if (sealed.length !== compressed.length + GCM_TAG_BYTES) {
+    throw new Error('Unexpected AES-GCM output length.');
+  }
 
-  const envelope: Uint8Array = new Uint8Array(1 + IV_LENGTH + cipherBytes.byteLength + tagBytes.byteLength);
+  const envelope: Uint8Array = new Uint8Array(1 + IV_LENGTH + sealed.length);
   envelope[0] = SHARE_FORMAT_VERSION;
   envelope.set(nonce, 1);
-  envelope.set(cipherBytes, 1 + IV_LENGTH);
-  envelope.set(tagBytes, 1 + IV_LENGTH + cipherBytes.byteLength);
+  envelope.set(sealed, 1 + IV_LENGTH);
 
   return base64UrlEncode(envelope);
 }
@@ -292,10 +197,17 @@ export async function decodeToken(token: string): Promise<string> {
   await cipher.init(cryptoFramework.CryptoMode.DECRYPT_MODE, key, params);
 
   const decrypted: cryptoFramework.DataBlob = await cipher.update({ data: bodyBytes });
-  await cipher.doFinal(null);
-  const compressed: Uint8Array = decrypted.data;
+  // 认证失败时 doFinal 抛错
+  const rest: cryptoFramework.DataBlob = await cipher.doFinal(null);
+  const compressed: Uint8Array = joinBlobs(decrypted, rest);
 
-  const decompressed: Uint8Array = await inflateRaw(compressed);
+  let decompressed: Uint8Array;
+  try {
+    decompressed = inflateRawBounded(compressed, MAX_DECOMPRESSED_BYTES);
+  } catch (e) {
+    const reason: string = (e as Error).message;
+    throw new Error(reason.indexOf('exceeds') >= 0 ? 'Decompressed payload exceeds safety limit.' : reason);
+  }
   const body: string = utf8Decode(decompressed);
   if (!body.trimStart().startsWith('#sleepy-v1')) {
     throw new Error('Decoded payload is not valid #sleepy-v1.');
