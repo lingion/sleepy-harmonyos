@@ -660,3 +660,50 @@ test('教务导入: 离开页面只执行一次并清掉延时, 弹窗层级高�
   assert.match(body(s, 'private finishTargetTableImport('), /this\.jwImportPreview = null;/);
   assert.match(body(s, 'private async saveAndShareDump('), /finally \{\s*fileIo\.closeSync\(file\.fd\);/);
 });
+
+// ── 导入弹窗 (粘贴、文件、现有课表) ──
+const ISP = 'components/ImportSheet.ets';
+function asyncRunnable(code, params, sandbox) {
+  const js = ts.transpileModule(`async function fn(${params}) ${code}`, { compilerOptions: { target: ts.ScriptTarget.ES2021 } }).outputText;
+  vm.runInNewContext(`${js}; globalThis.fn = fn;`, sandbox);
+  return sandbox.fn;
+}
+
+test('导入弹窗: 新建课表落库成功后关闭确认框并通知外层, 失败保留确认框', async () => {
+  const run = async (apply) => {
+    const log = [];
+    const fn = asyncRunnable(body(src(ISP), 'private async confirmOnConfirm('), '', {
+      console: { error() {} }, $r: (k) => ({ id: k }), getContext: () => ({ resourceManager: { getStringSync: (r) => r.id } }),
+      firstMissingCourseNode: () => null, validatePeriodRows: () => ({ kind: 'valid' }), buildTimeJsonFromRows: () => '[]',
+      parseTimeSlotRows: () => [], applyNewTableImport: apply });
+    const self = { loading: false, preview: { courses: [] }, confirmedStartDate: '2026-09-07', confirmRows: [], errorMsg: '',
+      confirmedBindPeriodTableId: null, onImported: () => log.push('imported'), showToast: () => log.push('toast') };
+    await fn.call(self);
+    return [self.preview === null, log.join(), self.errorMsg !== '', self.loading];
+  };
+  assert.deepEqual(await run(async () => 5), [true, 'imported,toast', false, false]);
+  assert.deepEqual(await run(async () => { throw new Error('x'); }), [false, '', true, false]);
+});
+
+test('导入弹窗: 选择器返回的是文件地址, 必须经支持地址的读取函数打开', () => {
+  const s = src(ISP);
+  assert.doesNotMatch(s, /readTextSync/);
+  assert.match(body(s, 'async importFile('), /await readExternalImportText\(uris\[0\]\)/);
+});
+
+test('导入弹窗: 错误框在最上层, 打开源课表失败有提示, 复制提示词都有反馈', () => {
+  const s = src(ISP);
+  assert.ok(s.indexOf('this.ErrorDialog()') > s.indexOf('CourseSelectionSheet({'));
+  assert.match(body(s, 'private async openExistingTables('), /catch \(e\) \{[\s\S]*this\.errorMsg = /);
+  assert.equal(s.match(/this\.copyAiPrompt\(\)/g)?.length, 1);
+  assert.match(body(s, 'private async onAiRowTap('), /pg_copy_failed/);
+});
+
+test('导入弹窗: 卡片空白不关闭弹窗, 预览内容可滚动且卡片不超宽', () => {
+  const s = src(ISP);
+  assert.equal(s.match(/\.onClick\(\(\): void => \{\}\)\s*\.hitTestBehavior\(HitTestMode\.Transparent\)/g)?.length,
+    s.match(/\.hitTestBehavior\(HitTestMode\.Transparent\)/g)?.length);
+  assert.doesNotMatch(body(s, '  PreviewTextContent()'), /\.width\('100%'\)(?:\s*\.padding\(\d+\))?\s*\.margin\(\{ left: 16/);
+  const dlg = body(s, '  PreviewDialog()');
+  assert.equal(dlg.match(/Scroll\(\) \{/g)?.length, 2);
+});

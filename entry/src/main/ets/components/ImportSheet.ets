@@ -928,8 +928,6 @@ export struct ImportSheet {
         if (this.showExistingTables) { this.ExistingTablesDialog(); }
         // 格式详情弹窗 — 对齐 Android detailFormat 非空时挂载 FormatDetailDialog
         if (this.detailFormat !== null) { this.FormatDetailDialog(); }
-        // 顶层错误弹窗 — kt:286-307 errorMsg != null → AlertDialog(jw_error_dialog_title + 单确定键)
-        if (this.errorMsg !== '') { this.ErrorDialog(); }
         // 逐组勾选弹窗 — 对齐 Android ImportSheet.kt 663-681 的 pendingSelection 分支
         if (this.showCourseSelection) {
           CourseSelectionSheet({
@@ -940,6 +938,9 @@ export struct ImportSheet {
             onDismiss: () => { this.onCourseSelectionDismissed(); }
           });
         }
+        // 顶层错误弹窗 — kt:286-307 errorMsg != null → AlertDialog(jw_error_dialog_title + 单确定键)
+        // 后声明者在上层: 勾选界面里的错误也要看得见, 所以放在最后
+        if (this.errorMsg !== '') { this.ErrorDialog(); }
       }
     }
     .width('100%').height('100%').backgroundColor(colors(this.isDark).background)
@@ -1504,6 +1505,7 @@ export struct ImportSheet {
           .constraintSize({ minHeight: 40 })
           .padding({ left: 12, right: 12 })
           .margin(16)
+          .alignSelf(ItemAlign.End)
           .backgroundColor(Color.Transparent)
           .fontColor(colors(this.isDark).primary)
           .onClick(() => { this.detailFormat = null; });
