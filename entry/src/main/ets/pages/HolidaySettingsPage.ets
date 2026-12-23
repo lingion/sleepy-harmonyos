@@ -359,7 +359,9 @@ struct HolidaySettingsPage {
     this.reloadTransfers();
     // 前台视图由 SchedulePage 经 AppStorage 广播刷新; 绑定小组件与提醒重排
     // — 对齐 Android :159-164 WidgetUpdater.notifyDataChanged + ReminderRescheduler
-    WidgetUpdater.refreshAll().catch((e: Error): void => {});
+    WidgetUpdater.refreshAll().catch((e: Error): void => {
+      console.error('HolidaySettingsPage: refreshAll failed', e.message);
+    });
     this.rescheduleReminders(getContext(this));
   }
 
