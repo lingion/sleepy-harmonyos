@@ -52,3 +52,21 @@ export function weekStripMinHeight(scale: number, naturalHeights: number[], days
   }
   return Math.max(STRIP_MIN_H * scale, content + 16 * scale);
 }
+
+/** 定高卡片里一段文字最多能放几行: 扣掉预留高度后按行高取整, 至少一行 */
+export function linesThatFit(innerH: number, lineH: number, reservedH: number, maxLines: number): number {
+  const lines: number = Math.floor((innerH - reservedH) / lineH);
+  return Math.max(1, Math.min(maxLines, lines));
+}
+
+/** 按字宽估算一段文字的行数: 全角按一个字号宽, 半角按 0.56 个字号宽 */
+export function estimatedLines(text: string, fontSize: number, width: number, maxLines: number): number {
+  if (width <= 0) {
+    return 1;
+  }
+  let w: number = 0;
+  for (let i = 0; i < text.length; i++) {
+    w += text.charCodeAt(i) > 0xFF ? fontSize : fontSize * 0.56;
+  }
+  return Math.max(1, Math.min(maxLines, Math.ceil(w / width)));
+}

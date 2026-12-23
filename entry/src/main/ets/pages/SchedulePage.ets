@@ -3,6 +3,8 @@
  * 保留所有函数：EmptyState / NoCourseState / TopBar / WeekNavButton /
  * SegmentedSwitcher / Swiper 周切换 / FullWeekView / CardsGridView / CourseDetailSheet
  */
+import { FloatGridMetrics } from '../components/FloatDragGeometry';
+import { withAlpha } from '../utils/HolidayGrey';
 import { CourseEntity, TimeTableEntity, TimeSlotRow } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
@@ -495,6 +497,8 @@ export struct SchedulePage {
   @State occurrenceEditorStartInEdit: boolean = false;
   @State occurrenceEditorStartDeleteConfirm: boolean = false;
   /** 冲突簇真卡长按浮起通道 — 手势层注册 (kt:1212 floatAware liftCourse); null = 周视图无浮起 */
+  /** 各周网格的真实几何读取口, 拖拽层按当前周取用 */
+  private gridMetricReaders: Map<number, () => FloatGridMetrics> = new Map<number, () => FloatGridMetrics>();
   private clusterLift: ((course: CourseEntity) => void) | null = null;
 
   /** 「改这一次」入口 — 从点课弹层进入, resolve 库中原行 */
@@ -1019,6 +1023,10 @@ export struct SchedulePage {
           gestureEnabled: this.viewMode === ViewMode.Cards,
           week: this.selectedWeek,
           maxWeek: this.displayMaxWeek(),
+          gridMetrics: (): FloatGridMetrics | null => {
+            const read: (() => FloatGridMetrics) | undefined = this.gridMetricReaders.get(this.selectedWeek);
+            return read !== undefined ? read() : null;
+          },
           onEdgePageBump: (dir: number): void => {
             // 驻留满 → 平滑翻页 (Android ScheduleScreen.kt:502-510 animateScrollToPage
             // + tween 300ms): 不走 changeWeek — 边缘翻页不算手动选周
@@ -1075,6 +1083,14 @@ export struct SchedulePage {
             } else {
               CardsGridView({
                 courses: this.getWeekCourses(pageIndex + 1),
+                allCourses: this.courses,
+                onMetricsReady: (read: () => FloatGridMetrics, active: boolean): void => {
+                  if (active) {
+                    this.gridMetricReaders.set(pageIndex + 1, read);
+                  } else if (this.gridMetricReaders.get(pageIndex + 1) === read) {
+                    this.gridMetricReaders.delete(pageIndex + 1);
+                  }
+                },
                 slots: TimeTableUtils.parseTimeSlotRows(this.displayTable()?.timeJson ?? ''),
                 visibleDays: this.getVisibleDays(),
                 showDate: this.showDate,
@@ -1279,7 +1295,7 @@ export struct SchedulePage {
         .padding({ left: 14, right: 14, top: 4, bottom: 4 })
         // ScheduleScreen.kt:791-792 — clip(SleepyTheme.shapes.medium)=12dp (Theme.kt:343), 非 14
         .borderRadius(SleepyShapes.medium)
-        .backgroundColor(this.selectedWeek === this.actualWeek() ? colors(this.isDark).primaryContainer : colors(this.isDark).primaryContainer + '99')
+        .backgroundColor(this.selectedWeek === this.actualWeek() ? colors(this.isDark).primaryContainer : withAlpha(colors(this.isDark).primaryContainer, 0.6))
         .accessibilityText(getContext(this).resourceManager.getStringSync($r('app.string.schedule_current_week').id, this.selectedWeek))
         .onClick(() => {
           this.onWeekLabelTap();

@@ -158,3 +158,123 @@ test('周视图列表键随课程内容变化', () => {
   assert.equal(keys.length, 3);
   for (const key of keys) assert.match(key, /courseKey\(|laneRowKey\(/, key);
 });
+
+const conflictCards = read('components/ConflictCards.ets');
+const cardsGrid = tableView.slice(tableView.indexOf('export struct CardsGridView'), tableView.indexOf('export struct FullWeekView'));
+
+test('冲突卡列表键含几何尺寸与内容, 列宽从 0 变为真实值时重建子卡', () => {
+  const body = conflictCards.slice(conflictCards.indexOf('export struct ConflictClusterCard'), conflictCards.indexOf('struct ConflictCourseCardView'));
+  assert.doesNotMatch(body, /=> `(lane|card|mark|flap|flaps|dash)-\$\{[^`]*\.(id|courseId|y)\}`\)/, '键不能只含编号或坐标');
+  const card = member(conflictCards, 'private cardKey(');
+  for (const part of ['w', 'h', 'x', 'y', 'JSON.stringify(course)', 'this.isGrey', 'this.useAlias', 'this.courseBgOf(course)', 'this.subTextOf(course)']) {
+    assert.ok(card.includes(part), `卡片键缺少 ${part}`);
+  }
+  assert.match(body, /\.width\(this\.colW\)\s*\n\s*\.height\(this\.clusterHeight\(\)\)\s*\n\s*\.hitTestBehavior\(HitTestMode\.Transparent\)/, '簇根容器只占簇本身, 不能遮住同列其他课');
+  assert.doesNotMatch(body, /Blank\(\)/);
+});
+
+test('卡片文字行数不超出卡高', () => {
+  const geo = makeLoader()('utils/WeekViewGeometry.ets');
+  for (let h = 20; h <= 400; h += 7) {
+    for (const reserved of [0, 11, 22]) {
+      const lines = geo.linesThatFit(h, 13, reserved, 6);
+      assert.ok(lines >= 1 && lines <= 6);
+      if (lines > 1) assert.ok(lines * 13 + reserved <= h, `${h}/${reserved}`);
+    }
+  }
+  assert.equal(geo.estimatedLines('文化素质教育基地', 9, 40, 2), 2);
+  assert.equal(geo.estimatedLines('A101', 9, 40, 2), 1);
+});
+
+test('冲突卡在各样式与列宽下都占满列宽 (最多让出露边量), 且不越出本列', () => {
+  const L = makeLoader({ '@kit.ArkData': {}, '@kit.AbilityKit': {}, '@ohos.app.ability.abilityDelegatorRegistry': {} })('components/ConflictLayout.ets');
+  const cards = read('components/ConflictCards.ets');
+  const forms = [...cards.matchAll(/CONFLICT_VARIANT_(\w+)/g)].map((m) => L[`CONFLICT_VARIANT_${m[1]}`]);
+  assert.ok(new Set(forms).size >= 4 && !forms.includes(undefined));
+  for (const form of new Set(forms)) for (const colW of [34, 44, 60, 120]) for (const inset of [4, 12, 20]) for (const top of [true, false]) {
+    const r = L.conflictCardRectFrac(2, 2, top, form, colW, 70, 4, 1, inset, null, null);
+    assert.ok(r.x >= 0 && r.x + r.width <= colW, `越界 ${form}/${colW}`);
+    assert.ok(r.width >= colW - inset, `过窄 ${form}/${colW}/${inset}: ${r.width}`);
+  }
+});
+
+test('网格宿主量到列宽后才渲染冲突簇, 键含列宽与行几何', () => {
+  assert.match(cardsGrid, /ForEach\(this\.dayColW > 0 \? this\.renderableClustersFor\(day\) : \[\]/);
+  const key = member(cardsGrid, 'private clusterHostKey(');
+  for (const part of ['this.dayColW', 'this.rowYs()', 'this.pitch()', 'this.clusterAnchorY(cluster)', 'this.topOverrideFor(cluster)', 'this.rotationStepOf(cluster)', 'courseKey(']) {
+    assert.ok(key.includes(part), `簇键缺少 ${part}`);
+  }
+  assert.match(cardsGrid, /contentSpanDpOf: \(fromRow: number, toRow: number\): number =>/);
+  assert.match(member(cardsGrid, 'private gridTimeSlots('), /this\.renderRows\(\)/, '簇卡槽位表必须与网格行表同一份, 含占位行');
+});
+
+test('网格方案缓存随课程与作息内容失效, 不再只看数量', () => {
+  assert.doesNotMatch(cardsGrid, /planCacheKey|courses\.length\}#/);
+  for (const prop of ['courses: CourseEntity[]', 'slots: TimeSlotRow[]', 'visibleDays: number[]', 'timeJson: string']) {
+    assert.ok(cardsGrid.includes(`@Prop @Watch('onLayoutInput') ${prop}`), `${prop} 变化要让方案失效`);
+  }
+  assert.match(member(cardsGrid, 'private renderPlan('), /this\.planVersion !== this\.layoutVersion/);
+  assert.match(member(cardsGrid, 'private displayedRows('), /this\.allCourses/, '晚间收起按整学期课程判定');
+});
+
+test('网格表头、时间栏与课程卡的键和取值都跟随内容更新', () => {
+  assert.doesNotMatch(cardsGrid, /=> `head-\$\{day\}`|=> `course-\$\{day\}-\$\{course\.id\}`/);
+  assert.match(cardsGrid, /this\.SingleTimeHead\(row, idx\)/);
+  assert.match(cardsGrid, /this\.CourseOverlayCard\(course\)/);
+  assert.match(cardsGrid, /this\.DayHeadCell\(day\)/);
+});
+
+test('长课间带只计一次, 分隔线贴在带的上下边', () => {
+  const lines = member(cardsGrid, 'private horizontalLineYs(');
+  assert.doesNotMatch(lines, /rowExtentAt\([^)]*\) \+ this\.bandH\(\)/);
+  assert.match(lines, /this\.renderRows\(\)/);
+  assert.match(member(cardsGrid, 'private bandSpans('), /new Span\(ys\[idx\] \+ this\.rowHeightAt\(idx\), ys\[idx\] \+ this\.rowExtentAt\(idx\)\)/);
+  assert.match(member(cardsGrid, 'private bandAfterIndex('), /this\.renderRows\(\)/);
+});
+
+test('颜色透明度不再接在颜色串末尾', () => {
+  for (const p of ['pages/SchedulePage.ets', 'pages/MainPage.ets', 'pages/TodayPage.ets', 'pages/DailyAgendaPage.ets',
+    'components/CourseTableView.ets', 'components/ConflictCards.ets', 'components/PillNavigationBar.ets',
+    'components/FloatDragLayer.ets', 'components/CourseSelectionSheet.ets', 'components/CourseDetailSheet.ets']) {
+    assert.doesNotMatch(read(p), /\)\.[a-zA-Z]+ \+ '[0-9A-Fa-f]{2}'/, p);
+  }
+});
+
+test('拖拽几何使用网格真实行表与列宽', () => {
+  const load = makeLoader({ '@kit.ArkData': {}, '@kit.AbilityKit': {} });
+  const g = load('components/FloatDragGeometry.ets');
+  const m = new g.FloatGridMetrics();
+  m.gridTop = 80; m.dayLeft = 60; m.dayColW = 40; m.viewportH = 300; m.contentH = 700; m.scrollY = 120;
+  // 第 2 与第 3 节之间有长课间带, 第 4 节较高
+  m.rowNodes = [1, 2, 3, 4, 5]; m.rowTops = [0, 70, 164, 234, 340]; m.rowHeights = [66, 66, 66, 102, 66];
+  const geo = new g.GridGeometry(340, 400, 7, 12, false, m);
+  assert.equal(geo.gridTop(), 80);
+  assert.equal(geo.dayColLeft(3), 180);
+  assert.equal(geo.maxNode(), 5);
+  assert.equal(geo.maxScroll(), 400);
+  assert.equal(geo.rowTopContentY(3), 164);
+  assert.equal(geo.snapNodeAtContentY(150, 1), 3);
+  assert.equal(geo.nodeAtContentY(250), 4);
+  const lite = new g.CourseEntityLite(); lite.id = 1; lite.day = 2; lite.startNode = 2; lite.step = 2;
+  const rect = geo.courseTopLeft(lite, 1, 120);
+  assert.equal(rect.y, 80 + 70 - 120);
+  assert.equal(rect.h, 164 + 66 - 70);
+  const cell = g.snapDropTarget(geo, [lite], 9, [1, 2, 3], 0, 232, 2);
+  assert.equal(cell.node, 4);
+  assert.equal(g.snapDropTarget(geo, [lite], 9, [1, 2, 3], 1, 70, 1), null, '目标格已有课');
+});
+
+test('跟随系统切换深浅色时, 小组件刷新失败要被接住', () => {
+  const main = read('pages/MainPage.ets');
+  assert.match(main, /WidgetUpdater\.refreshAll\(\)\.catch\(/);
+  assert.doesNotMatch(main, /WidgetUpdater\.refreshAll\(\);/);
+});
+
+test('拖拽层与网格共用真实几何, 边缘翻页看手指位置', () => {
+  const layer = read('components/FloatDragLayer.ets');
+  const start = member(layer, 'private onPanStart(');
+  assert.ok(start.indexOf('this.edgePointerValid =') > start.indexOf('this.startEdgeDriver()'), '起表会清掉指针有效位');
+  assert.match(member(layer, 'private geo('), /this\.liveMetrics\(\)/);
+  assert.match(schedule, /gridMetrics: \(\): FloatGridMetrics \| null =>/);
+  assert.match(schedule, /onMetricsReady: \(read/);
+});

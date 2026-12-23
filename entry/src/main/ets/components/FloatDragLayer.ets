@@ -26,9 +26,9 @@ import {
   STORAGE_KEY_COURSE_COLOR_SEED, STORAGE_KEY_GRID_USE_ALIAS
 } from '../utils/AppPrefs';
 import {
-  GridGeometry, FloatDropCell, FloatPoint, CourseEntityLite,
+  GridGeometry, FloatGridMetrics, floatRectContains, FloatDropCell, FloatPoint, CourseEntityLite,
   snapDropTarget, matchCourseByTargetRect, matchRowByTargetRect,
-  FLOAT_CARD_INSET_RATIO, FLOAT_CARD_WIDTH_RATIO, FloatTargetMatch,
+  FLOAT_CARD_INSET_RATIO, FloatTargetMatch,
   FLOAT_POPUP_OFFSET, floatMenuStackedEdge, floatStackedPopupFrame, floatRectsContain
 } from './FloatDragGeometry';
 import {
@@ -87,6 +87,8 @@ export struct ScheduleGridGestureLayer {
   @Prop @Watch('onExternalChange') week: number = 1;
   /** 内容插槽 — 页面把 Swiper 放进来 */
   @BuilderParam content: () => void = emptyLayerContent;
+  /** 当前页网格的真实几何; 未提供或网格未就绪时按默认尺寸推算 */
+  gridMetrics?: () => FloatGridMetrics | null;
   /** 空格长按 → 快捷加课 (day/startNode 预填) */
   onQuickAddAt?: QuickAddCallback;
   /** 松手落点提交 — onDone(saved) 决定收层或弹回 (Android FloatOccurrenceHandler 口径) */
@@ -303,9 +305,20 @@ export struct ScheduleGridGestureLayer {
     return this.slots.length > 0 ? this.slots[this.slots.length - 1].node : 12;
   }
 
+  /** 取当前页真实几何, 顺带把滚动偏移对齐到网格实际值 */
+  private liveMetrics(): FloatGridMetrics | null {
+    const read: (() => FloatGridMetrics | null) | undefined = this.gridMetrics;
+    const m: FloatGridMetrics | null = read !== undefined ? read() : null;
+    if (m === null || m.dayColW <= 0 || m.rowNodes.length === 0) {
+      return null;
+    }
+    this.scrollHat = m.scrollY;
+    return m;
+  }
+
   private geo(): GridGeometry {
     return new GridGeometry(this.gridW, this.gridH, this.visibleDays.length,
-      this.maxNode(), this.showDate);
+      this.maxNode(), this.showDate, this.liveMetrics());
   }
 
   private lites(): CourseEntityLite[] {
@@ -333,18 +346,16 @@ export struct ScheduleGridGestureLayer {
   /** 手指位置命中课程 (scrollHat 坐标系兜底判定) */
   private courseAtLocal(x: number, y: number): CourseEntity | null {
     const geo: GridGeometry = this.geo();
-    const contentY: number = y - geo.gridTop() + this.scrollHat;
     for (let i = 0; i < this.courses.length; i++) {
       const c: CourseEntity = this.courses[i];
       const dayIdx: number = geo.dayIndexOf(c.day, this.visibleDays);
       if (dayIdx < 0) continue;
-      const steps: number = geo.clampedSteps(c.startNode, c.step);
-      const top: number = geo.rowTopContentY(c.startNode);
-      const bottom: number = top + geo.cardH(steps);
-      if (contentY < top || contentY > bottom) continue;
-      const left: number = geo.dayColLeft(dayIdx) + geo.dayColW() * FLOAT_CARD_INSET_RATIO;
-      const right: number = left + geo.dayColW() * FLOAT_CARD_WIDTH_RATIO;
-      if (x < left || x > right) continue;
+      const li: CourseEntityLite = new CourseEntityLite();
+      li.id = c.id;
+      li.day = c.day;
+      li.startNode = c.startNode;
+      li.step = c.step;
+      if (!floatRectContains(geo.courseTopLeft(li, dayIdx, this.scrollHat), x, y)) continue;
       return c;
     }
     return null;
@@ -405,7 +416,8 @@ export struct ScheduleGridGestureLayer {
     let targetW: number = 0;
     let targetH: number = 0;
     const area: Area | undefined = e.target.area;
-    if (area !== undefined) {
+    // 真实几何可用时手指坐标即可准确命中, 不必由触摸目标反推滚动偏移
+    if (area !== undefined && this.liveMetrics() === null) {
       const gp: Position = area.globalPosition;
       targetTop = numOr0(gp.y as number) - this.selfWinY;
       targetLeft = numOr0(gp.x as number) - this.selfWinX;
@@ -517,10 +529,11 @@ export struct ScheduleGridGestureLayer {
     if (e.fingerList.length > 0) {
       this.lastFingerX = e.fingerList[0].globalX;
       this.lastFingerY = e.fingerList[0].globalY;
-      this.edgePointerValid = true;
     }
     // 边缘翻页驱动器起表 (Android LaunchedEffect(floatState.dragging, ...) 口径)
     this.startEdgeDriver();
+    // 起表会清掉指针有效位, 所以放在起表之后置位
+    this.edgePointerValid = e.fingerList.length > 0;
   }
 
   private onPanUpdate(e: GestureEvent): void {
@@ -689,7 +702,7 @@ export struct ScheduleGridGestureLayer {
       return '';
     }
     const end: number = c.startNode + c.step - 1;
-    return getContext(this).resourceManager.getStringSync($r('app.string.course_period_range').id, c.startNode, end);
+    return this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.course_period_range').id, c.startNode, end);
   }
 
   private actionPopupX(): number {
@@ -855,7 +868,7 @@ export struct ScheduleGridGestureLayer {
             FloatEdgePeek({
               dir: -1,
               progress: this.peekProgress,
-              weekLabel: getContext(this).resourceManager.getStringSync($r('app.string.schedule_week_prefix').id, clampNum(this.week - 1, 1, this.maxWeek)),
+              weekLabel: this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.schedule_week_prefix').id, clampNum(this.week - 1, 1, this.maxWeek)),
               blocked: this.edgeBlocked === -1,
               peekScale: 1,
               isDark: this.isDark
@@ -870,7 +883,7 @@ export struct ScheduleGridGestureLayer {
             FloatEdgePeek({
               dir: 1,
               progress: this.peekProgress,
-              weekLabel: getContext(this).resourceManager.getStringSync($r('app.string.schedule_week_prefix').id, clampNum(this.week + 1, 1, this.maxWeek)),
+              weekLabel: this.getUIContext().getHostContext()!.resourceManager.getStringSync($r('app.string.schedule_week_prefix').id, clampNum(this.week + 1, 1, this.maxWeek)),
               blocked: this.edgeBlocked === 1,
               peekScale: 1,
               isDark: this.isDark
@@ -878,8 +891,7 @@ export struct ScheduleGridGestureLayer {
           }
           .width(56)
           .height('100%')
-          .markAnchor({ x: '100%', y: 0 })
-          .position({ x: '100%', y: 0 });
+          .position({ x: Math.max(0, this.gridW - 56), y: 0 });
         }
         // 捕获层: 浮起中拦截底层点击; 拖拽中纯拦截
         Column()
@@ -989,7 +1001,9 @@ export struct ScheduleGridGestureLayer {
         Column() {
           Text(this.floatName())
             .fontSize(10)
+            .lineHeight(13)
             .fontWeight(FontWeight.Medium)
+            .textAlign(TextAlign.Center)
             .fontColor(this.floatFg())
             .maxLines(6)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
