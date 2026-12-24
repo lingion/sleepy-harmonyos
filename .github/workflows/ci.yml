@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  push:
+    branches: [master]
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  test:
+    name: Node tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # 对齐测试从安卓仓库的 github/main 读取真源文件
+      - name: Fetch Android baseline
+        run: |
+          git clone --quiet --depth 1 --branch main --origin github https://github.com/lingion/sleepy.git "$RUNNER_TEMP/sleepy"
+          echo "SLEEPY_ANDROID_ROOT=$RUNNER_TEMP/sleepy" >> "$GITHUB_ENV"
+          echo "Android baseline: $(git -C "$RUNNER_TEMP/sleepy" rev-parse github/main)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run tests
+        env:
+          SLEEPY_SKIP_AGCONNECT_CONFIG: '1'
+        run: npm test
+
+  build:
+    name: Unsigned HAP
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install system libraries
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libgl1-mesa-dev
+      # 华为没有提供可匿名下载的命令行工具, 这里用第三方搬运包, 固定到提交并由其校验 sha256
+      - uses: ErBWs/setup-ohos@d32b6817db12370fe242ca767019d62c311347e4 # v2
+        with:
+          version: 6.1.0.818
+          cache: true
+      - name: Build
+        run: |
+          export DEVECO_SDK_HOME="$HOS_SDK_HOME"
+          node tools/ci/strip-signing.mjs
+          ohpm install --all
+          "$(type -P hvigorw)" assembleHap --mode module -p module=entry@default -p product=default -p buildMode=debug --no-daemon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sleepy-harmony-unsigned-hap
+          path: entry/build/default/outputs/default/*.hap
+          if-no-files-found: error
+          retention-days: 7
