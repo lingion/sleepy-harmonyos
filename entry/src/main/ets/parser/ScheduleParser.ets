@@ -583,14 +583,14 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
       let currentStart: number = 0;
       let currentEnd: number = 0;
       for (let i: number = 0; i < list.length; i++) {
-        if (currentRoom.length > 0 && list[i].room === currentRoom && spans[i][0] <= currentEnd + 1) {
+        if (currentStart > 0 && list[i].room === currentRoom && spans[i][0] <= currentEnd + 1) {
           currentEnd = Math.max(currentEnd, spans[i][1]);
         } else {
-          if (currentRoom.length > 0) emit(currentStart, currentEnd, 0, currentRoom, first);
+          if (currentStart > 0) emit(currentStart, currentEnd, 0, currentRoom, first);
           currentRoom = list[i].room; currentStart = spans[i][0]; currentEnd = spans[i][1];
         }
       }
-      if (currentRoom.length > 0) emit(currentStart, currentEnd, 0, currentRoom, first);
+      if (currentStart > 0) emit(currentStart, currentEnd, 0, currentRoom, first);
     }
   }
   const timeRows: TimeSlotRow[] = [];
