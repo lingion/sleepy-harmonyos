@@ -293,7 +293,6 @@ Sleepy/                                      # 仓库根目录
 │   │   └── rawfile/                         # 学校目录与城市边界数据
 │   └── module.json5                         # 权限 / 卡片注册 / 外部分享深链
 ├── bom.json5                                # 版本对齐清单（模块账目与源码统计）
-├── PLAN_code_alignment.md                   # 移植对齐计划（分批任务与验收标准）
 ├── hvigorfile.ts + hvigorw                  # 构建脚本与 wrapper
 └── LICENSE                                  # GPL-3.0
 ```
