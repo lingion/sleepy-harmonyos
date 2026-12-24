@@ -159,7 +159,7 @@ test('RC15 能力摘要 capLabel: 权限缺失→notification_required, 否则 u
 
 test('RC16 形态 tab 容器降一级 Highest + 闸门弹窗用 gate_go_settings 独立键 (kt:753/1244)', () => {
   assert.match(reminder, /containerHighest: true/);
-  const gate = reminder.match(/private async onTestClick\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
+  const gate = reminder.match(/FluidGateDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(gate, /reminder_fluid_gate_go_settings/);
   assert.doesNotMatch(gate, /reminder_fluid_go_to_settings/);
 });
