@@ -1417,3 +1417,13 @@ test('WakeUp JSON 与分享文本往返保留备注、简称和课程分组', ()
     assert.deepEqual([row.note, row.alias, row.groupId], ['带计算器', '高数', 'g-1']);
   }
 });
+
+test('教务网页主页面加载失败时给出可见提示, 开始加载新页面后清除', () => {
+  const src = read('pages/imports/JwWebViewLoginScreen.ets');
+  const handler = src.slice(src.indexOf('.onErrorReceive('), src.indexOf('.onInterceptRequest('));
+  assert.match(handler, /isMainFrame\(\)\)\s*\{\s*this\.webError = /);
+  const begin = src.slice(src.indexOf('.onPageBegin('), src.indexOf('.onPageEnd('));
+  assert.match(begin, /this\.webError = ''/);
+  assert.ok(src.indexOf('Text(this.webError)') < src.indexOf('.layoutWeight(1)', src.indexOf('.onErrorReceive(')), '提示要画在网页区域内');
+  for (const loc of LOCALES) assert.ok((strings(loc).get('jw_web_load_failed') ?? '').length > 0, loc);
+});

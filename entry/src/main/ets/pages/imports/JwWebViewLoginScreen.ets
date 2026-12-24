@@ -1452,6 +1452,7 @@ export struct JwWebViewLoginScreen {
             // cancelCapture(收预算/结束 sg 会话, 不关适配器选择框) + 重置 sgDocumentUsed。
             this.cancelCapture(false);
             this.sgDocumentUsed = false;
+            this.webError = '';
           })
           // SDK 验证: onPageEnd(callback: Callback<OnPageEndEvent>), event.url: string
           .onPageEnd((event) => {
@@ -1493,6 +1494,10 @@ export struct JwWebViewLoginScreen {
           .onErrorReceive((event) => {
             if (event) {
               console.error(`[JwWebView] error: ${event?.error?.getErrorInfo()}`);
+              // 子资源失败不影响页面使用, 只提示主页面打不开
+              if (event.request.isMainFrame()) {
+                this.webError = getContext(this).resourceManager.getStringSync($r('app.string.jw_web_load_failed'));
+              }
             }
           })
             .onInterceptRequest((event: OnInterceptRequestEvent): WebResourceResponse | undefined => {
@@ -1550,6 +1555,28 @@ export struct JwWebViewLoginScreen {
             .attributeModifier(new SslProceedWebModifier(this.isEmulator))
             .key('jw_web')
 
+        // ── 主页面加载失败: 盖在网页区域上, 带重试 ──
+        if (this.webError.length > 0) {
+          Column({ space: 12 }) {
+            Text(this.webError)
+              .fontSize(SleepyTypography.bodySmall.fontSize)
+              .fontColor(SleepyThemeContext.colors.error)
+              .textAlign(TextAlign.Center)
+            Button($r('app.string.pg_retry'))
+              .fontColor(SleepyThemeContext.colors.onPrimary)
+              .backgroundColor(SleepyThemeContext.colors.primary)
+              .onClick((): void => {
+                this.webError = '';
+                this.reloadPage();
+              })
+          }
+          .width('100%')
+          .height('100%')
+          .justifyContent(FlexAlign.Center)
+          .padding(24)
+          .backgroundColor(SleepyThemeContext.colors.background)
+        }
+
         // ── Progress Bar ───────────────────────────
         if (this.progress > 0 && this.progress < 100) {
           Row() {
@@ -1565,15 +1592,6 @@ export struct JwWebViewLoginScreen {
       }
       .layoutWeight(1)
       .width('100%');
-
-        if (this.webError) {
-          Text(this.webError)
-            .fontSize(SleepyTypography.bodySmall.fontSize)
-            .fontColor(SleepyThemeContext.colors.error)
-            .padding(12)
-            .margin({ top: 64 })
-            .width('100%');
-        }
       }
       .width('100%')
       .height('100%')

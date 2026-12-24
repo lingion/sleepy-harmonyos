@@ -2157,6 +2157,10 @@
       "value": "URLを入力"
     },
     {
+      "name": "jw_web_load_failed",
+      "value": "ページを読み込めませんでした。ネットワークまたはアドレスを確認して再試行してください。"
+    },
+    {
       "name": "jw_url_invalid",
       "value": "有効なHTTPまたはHTTPSのURLを入力してください"
     },

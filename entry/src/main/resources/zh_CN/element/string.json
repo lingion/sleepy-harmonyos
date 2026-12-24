@@ -2157,6 +2157,10 @@
       "value": "输入网址"
     },
     {
+      "name": "jw_web_load_failed",
+      "value": "网页加载失败，请检查网络或网址后重试"
+    },
+    {
       "name": "jw_url_invalid",
       "value": "请输入有效的 HTTP 或 HTTPS 网址"
     },

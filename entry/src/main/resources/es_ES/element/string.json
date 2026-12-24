@@ -2157,6 +2157,10 @@
       "value": "Introducir URL"
     },
     {
+      "name": "jw_web_load_failed",
+      "value": "No se pudo cargar la página. Revisa la red o la dirección e inténtalo de nuevo."
+    },
+    {
       "name": "jw_url_invalid",
       "value": "Introduce una URL HTTP o HTTPS válida"
     },

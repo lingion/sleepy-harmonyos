@@ -2157,6 +2157,10 @@
       "value": "輸入網址"
     },
     {
+      "name": "jw_web_load_failed",
+      "value": "網頁載入失敗，請檢查網路或網址後重試"
+    },
+    {
       "name": "jw_url_invalid",
       "value": "請輸入有效的 HTTP 或 HTTPS 網址"
     },

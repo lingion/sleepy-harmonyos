@@ -2157,6 +2157,10 @@
       "value": "Enter URL"
     },
     {
+      "name": "jw_web_load_failed",
+      "value": "Page failed to load. Check your network or the address, then retry."
+    },
+    {
       "name": "jw_url_invalid",
       "value": "Enter a valid HTTP or HTTPS URL"
     },
