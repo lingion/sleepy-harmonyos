@@ -1612,7 +1612,7 @@ export struct JwWebViewLoginScreen {
             Image($r('app.media.ic_arrow_back')).width(22).height(22).fillColor(SleepyThemeContext.colors.onSurface)
           }
           .width(48).height(48)
-          .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+          .backgroundColor(this.chromeBackground()).backgroundBlurStyle(this.chromeBlur())
           .onClick(() => {
             if (this.editingUrl) {
               this.editingUrl = false;
@@ -1626,6 +1626,8 @@ export struct JwWebViewLoginScreen {
             if (this.editingUrl) {
               TextInput({ text: this.urlDraft, placeholder: $r('app.string.jw_url_hint') })
                 .width('100%')
+                .fontColor(SleepyThemeContext.colors.onSurface)
+                .placeholderColor(SleepyThemeContext.colors.onSurfaceVariant)
                 .backgroundColor(SleepyThemeContext.colors.surfaceContainerHighest)
                 .borderRadius(SleepyShapes.medium)
                 .height(44)
@@ -1654,7 +1656,7 @@ export struct JwWebViewLoginScreen {
               : { left: 14, right: 14, top: 11, bottom: 11 }))
           .constraintSize({ minHeight: this.toolbarCollapsed && !this.editingUrl ? 40 : 44 })
           .borderRadius(24)
-          .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+          .backgroundColor(this.chromeBackground()).backgroundBlurStyle(this.chromeBlur())
           .onClick((): void => {
             if (!this.toolbarCollapsed && !this.editingUrl) {
               this.urlDraft = this.currentUrl.length > 0 ? this.currentUrl : this.school.url;
@@ -1671,7 +1673,7 @@ export struct JwWebViewLoginScreen {
           }
           .width(48)
           .height(48)
-          .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+          .backgroundColor(this.chromeBackground()).backgroundBlurStyle(this.chromeBlur())
           .enabled(this.isWebReady)
           .accessibilityText(this.editingUrl ? $r('app.string.jw_url_submit') : $r('app.string.jw_edit_url'))
           .accessibilityRole(AccessibilityRoleType.BUTTON)
@@ -1690,7 +1692,7 @@ export struct JwWebViewLoginScreen {
                 Image($r('app.media.ic_school')).width(22).height(22)
                   .fillColor(SleepyThemeContext.colors.onSurface);
               }.width(48).height(48).margin({ left: 8 })
-              .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+              .backgroundColor(this.chromeBackground()).backgroundBlurStyle(this.chromeBlur())
               .enabled(this.isWebReady)
               .onClick((): void => { this.chooseSgAdapter(); });
             }
@@ -1702,7 +1704,7 @@ export struct JwWebViewLoginScreen {
             }
             .width(48)
             .height(48)
-            .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+            .backgroundColor(this.chromeBackground()).backgroundBlurStyle(this.chromeBlur())
             .enabled(this.isWebReady)
             .margin({ left: 8 })
             .accessibilityText(this.desktopUa ? $r('app.string.jw_toggle_mobile_ua') : $r('app.string.jw_toggle_desktop_ua'))
@@ -1719,7 +1721,7 @@ export struct JwWebViewLoginScreen {
             }
             .width(48)
             .height(48)
-            .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+            .backgroundColor(this.chromeBackground()).backgroundBlurStyle(this.chromeBlur())
             .enabled(this.isWebReady)
             .margin({ left: 8 })
             .accessibilityText($r('app.string.jw_refresh'))
@@ -1733,7 +1735,7 @@ export struct JwWebViewLoginScreen {
             Button({ type: ButtonType.Circle }) {
               Image($r('app.media.ic_chevron_down')).width(22).height(22)
                 .fillColor(SleepyThemeContext.colors.onSurface);
-            }.width(48).height(48).backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+            }.width(48).height(48).backgroundColor(this.chromeBackground()).backgroundBlurStyle(this.chromeBlur())
             .onClick((): void => { this.toolbarCollapsed = false; });
           }
         }
@@ -1746,13 +1748,13 @@ export struct JwWebViewLoginScreen {
               .fontWeight(FontWeight.Medium).fontColor(SleepyThemeContext.colors.onSurface)
               .padding({ left: 12, right: 12, top: 8, bottom: 8 })
               .constraintSize({ minHeight: 40 }).borderRadius(24)
-              .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+              .backgroundColor(this.chromeBackground()).backgroundBlurStyle(this.chromeBlur())
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
             Blank();
             Button({ type: ButtonType.Circle }) {
               Image($r('app.media.ic_chevron_up')).width(22).height(22)
                 .fillColor(SleepyThemeContext.colors.onSurface);
-            }.width(48).height(48).backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+            }.width(48).height(48).backgroundColor(this.chromeBackground()).backgroundBlurStyle(this.chromeBlur())
             .onClick((): void => { this.toolbarCollapsed = true; this.editingUrl = false; });
           }.width('100%').height(48).margin({ top: 8 });
         }
@@ -1792,7 +1794,7 @@ export struct JwWebViewLoginScreen {
           .alignItems(HorizontalAlign.Start)
           .padding({ left: 14, right: 14, top: 10, bottom: 10 })
           .borderRadius(20)
-          .backgroundColor(SleepyThemeContext.colors.surfaceContainer)
+          .backgroundColor(this.chromeBackground()).backgroundBlurStyle(this.chromeBlur())
           .shadow({ radius: 12, color: '#33000000', offsetY: 4 })
 
           // kt JwImportGlassChrome.kt:836-861: glasmioChromeEnabled → GlasmioProminentActionButton
@@ -1884,6 +1886,15 @@ export struct JwWebViewLoginScreen {
   /** 单选列表覆盖层 — Android JwSgAdapterChooser.kt AlertDialog.setSingleChoiceItems 等价。 */
   private isGlass(): boolean {
     return this.dockTheme === DOCK_THEME_LIQUID_GLASS;
+  }
+
+  /** 浮动工具栏与提示卡的底色: 液态玻璃透明加背景模糊, 经典主题实色。 */
+  private chromeBackground(): ResourceColor {
+    return this.isGlass() ? Color.Transparent : SleepyThemeContext.colors.surfaceContainer;
+  }
+
+  private chromeBlur(): BlurStyle {
+    return dialogShellBlur(this.isGlass());
   }
 
   /** 两个自绘弹窗的内容区留白; 动作区由 DialogActionButtons 单独排在下面。 */
@@ -2012,6 +2023,8 @@ export struct JwWebViewLoginScreen {
             .margin({ top: 8 })
           TextInput({ text: this.sgInputText })
             .width('100%')
+            .fontColor(SleepyThemeContext.colors.onSurface)
+            .placeholderColor(SleepyThemeContext.colors.onSurfaceVariant)
             .backgroundColor(SleepyThemeContext.colors.surfaceContainerHighest)
             .borderRadius(SleepyShapes.medium)
             .height(56)
