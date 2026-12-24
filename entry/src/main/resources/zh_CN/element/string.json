@@ -4373,6 +4373,10 @@
       "value": "上课时段内本应用的课程提醒改到下课时发出, 不改变系统勿扰设置"
     },
     {
+      "name": "reminder_window_note",
+      "value": "提醒只提前排好未来几天 (最多 7 天), 打开应用时续排; 长时间不打开应用, 提醒会停止。"
+    },
+    {
       "name": "reminder_class_dnd_title",
       "value": "上课时暂缓提醒"
     },

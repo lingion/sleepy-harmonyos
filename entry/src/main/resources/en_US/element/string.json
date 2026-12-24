@@ -4373,6 +4373,10 @@
       "value": "Course reminders from this app that fall in class time are sent when class ends; system Do Not Disturb is not changed"
     },
     {
+      "name": "reminder_window_note",
+      "value": "Reminders are only scheduled a few days ahead (up to 7) and renewed when you open the app. If the app stays closed for long, reminders stop."
+    },
+    {
       "name": "reminder_class_dnd_title",
       "value": "Hold reminders during class"
     },

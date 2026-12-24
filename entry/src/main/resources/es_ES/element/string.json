@@ -4373,6 +4373,10 @@
       "value": "Los avisos de esta app que caen en horario de clase se envían al terminar; no cambia el modo No molestar del sistema"
     },
     {
+      "name": "reminder_window_note",
+      "value": "Los avisos solo se programan con unos días de antelación (7 como máximo) y se renuevan al abrir la app. Si no la abres durante mucho tiempo, dejan de llegar."
+    },
+    {
       "name": "reminder_class_dnd_title",
       "value": "Aplazar avisos en clase"
     },

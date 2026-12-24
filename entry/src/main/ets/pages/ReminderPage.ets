@@ -1272,6 +1272,12 @@ struct ReminderPage {
                   .padding({ left: 4, top: 4, bottom: 8, right: 4 });
               }
             }
+            // 系统代理提醒只能提前写好, 应用不启动就不会续排, 需要在页面上说明
+            if (this.beforeClassEnabled || this.dailyEnabled) {
+              Text($r('app.string.reminder_window_note'))
+                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%').padding({ left: 4, right: 4 });
+            }
           }
 
           // ── 假期规则卡 ──
