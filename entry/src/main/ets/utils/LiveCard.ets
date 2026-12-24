@@ -750,25 +750,16 @@ async function stopLiveViewQuietly(): Promise<void> {
 
 // ═══════════════ 通道二: 降级持续通知(notificationManager) ═══════════════
 
-/** 降级通知副文案 — Android fluid_coloros_countdown 同名键; Context 未就绪时退化为纯分钟数 */
-function countdownAdditionalText(): string {
-  const state: CourseLiveCardState = session.state;
-  if (primaryContext === null) {
-    return `${state.minutesLeft}`;
-  }
-  return primaryContext.resourceManager.getStringByNameSync('fluid_coloros_countdown', state.minutesLeft);
-}
-
 /**
  * 普通持续通知 — Android 实况卡的如实降级形态:
- * isOngoing 常驻, 15s 原地刷新(同 id 覆盖), 无进度条(平台通知不支持), 到点撤除。
+ * isOngoing 常驻, 无进度条(平台通知不支持), 到上课时刻自动删除。
+ * 只显示起止时间, 不显示倒计时: 应用挂起后无法刷新。
  */
 async function publishOngoingNotification(): Promise<boolean> {
   const state: CourseLiveCardState = session.state;
   const basicContent: notificationManager.NotificationBasicContent = {
     title: state.courseName,
-    text: state.colorOsDetailText,
-    additionalText: countdownAdditionalText()
+    text: state.colorOsDetailText
   };
   const content: notificationManager.NotificationContent = {
     notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
@@ -780,6 +771,8 @@ async function publishOngoingNotification(): Promise<boolean> {
     notificationSlotType: notificationManager.SlotType.CONTENT_INFORMATION,
     isOngoing: true,
     deliveryTime: Date.now(),
+    // 应用挂起后进程内计时器不再走, 到点撤除交给系统
+    autoDeletedTime: state.classEpoch,
     wantAgent: session.clickAgent !== null ? session.clickAgent : undefined
   };
   try {

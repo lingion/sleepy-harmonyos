@@ -62,3 +62,13 @@ test('新进程对账无需投放时, 按固定 id 撤掉上一个进程留下�
   await h.api.reconcileLiveCard(h.context);
   assert.equal(h.calls.cancelled.length, 1);
 });
+
+test('降级通知到上课时刻由系统删除, 不带会停在旧值的倒计时', async () => {
+  const h = makeLiveCard();
+  const before = Date.now();
+  assert.equal(await h.api.startTestCast(h.context), true);
+  h.api.stopLiveCard();
+  const [request] = h.calls.published;
+  assert.ok(request.autoDeletedTime >= before + 120000 && request.autoDeletedTime <= Date.now() + 120000);
+  assert.equal(request.content.normal.additionalText, undefined);
+});
