@@ -101,8 +101,10 @@ test('O6 Checkbox 行文本 bodyLarge(16/24), 无 left8 间距 (kt:213-222)', ()
 test('O7 非编辑态菜单双分支: dockTheme glass=DialogActionButtons, classic=tonal 双钮 (kt:150-170)', () => {
   assert.match(occ, /@StorageProp\(STORAGE_KEY_DOCK_THEME\) dockTheme: string/);
   assert.match(occ, /import \{ DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME \} from '\.\/DockThemeSelector'/);
-  const branches = occ.match(/this\.dockTheme === DOCK_THEME_LIQUID_GLASS/g) ?? [];
-  assert.equal(branches.length, 6, '菜单 + 保存 + 两弹窗(槽位/遮罩) 六处分支');
+  // 底部面板外观与弹窗遮罩走共享令牌, 只有内容结构不同的四处自己分支。
+  assert.equal((occ.match(/if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/g) ?? []).length, 2, '菜单 + 保存');
+  assert.equal((occ.match(/if \(dialogActionsInConfirmSlot\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)\)/g) ?? []).length, 2, '两弹窗槽位');
+  assert.equal((occ.match(/dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)/g) ?? []).length, 2, '两弹窗遮罩');
   // classic 菜单: adjust=secondaryContainer, delete=errorContainer, 全宽 min40 tonal
   const adjust = occ.indexOf("Button($r('app.string.occurrence_adjust'))");
   assert.ok(adjust > 0);

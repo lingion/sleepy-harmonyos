@@ -23,6 +23,8 @@ function makeLoader(nativeStubs) {
     }).outputText;
     const requireLocal = (specifier) => {
       if (Object.prototype.hasOwnProperty.call(nativeStubs, specifier)) return nativeStubs[specifier];
+      // utils 目录内部以 ./AppPrefs 引用同一模块
+      if (specifier === './AppPrefs' && nativeStubs['../utils/AppPrefs']) return nativeStubs['../utils/AppPrefs'];
       assert.ok(specifier.startsWith('.'), `Native dependency without stub: ${specifier} (from ${filename})`);
       return load(path.resolve(path.dirname(filename), specifier));
     };

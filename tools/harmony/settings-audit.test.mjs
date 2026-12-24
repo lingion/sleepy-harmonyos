@@ -374,7 +374,9 @@ test('可靠性文案按资源编号取值, 没有空的点击处理', () => {
   const page = code('pages/ReminderPage.ets');
   assert.doesNotMatch(page, /getStringByNameSync\(\s*(name|'reminder_reliability|value \?|nullIs|this\.masterEnabled)/);
   assert.match(page, /private reliabilityText\(name: Resource,/);
-  assert.doesNotMatch(page, /\.onClick\(\(\): void => \{\s*\}\)/);
+  // 弹窗卡片靠空处理拦住点击, 避免点内容时关掉弹窗; 除此之外不允许空处理。
+  const withoutShell = page.replace(/(\.backgroundBlurStyle\(dialogShellBlur\([^\n]*\n\s*)\.onClick\(\(\): void => \{\s*\}\)/g, '$1');
+  assert.doesNotMatch(withoutShell, /\.onClick\(\(\): void => \{\s*\}\)/);
 });
 
 test('图标内边距不会吃掉整个图标', () => {

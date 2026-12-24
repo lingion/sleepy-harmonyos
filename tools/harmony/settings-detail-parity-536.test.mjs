@@ -89,7 +89,7 @@ test('S1 ReminderPage 上课自动勿扰行 showTopSeparator=false (2026-12-13 �
   // ReminderToggleRow(title, subtitle, checked, onCheckedChange, showTopSeparator) 位置参数尾 false
   const block = src.slice(src.lastIndexOf('this.ReminderToggleRow(', i), src.indexOf('\n            }', i));
   assert.match(block, /this\.ReminderToggleRow\(/);
-  assert.match(block, /ClassDndScheduler\.setEnabled\(getContext\(this\), on\);\s*\}, showTopSeparator: false \}\)/);
+  assert.match(block, /ClassDndScheduler\.setEnabled\(getContext\(this\), on\);\s*this\.applyNotifications\(\);\s*\}, showTopSeparator: false \}\)/);
 });
 
 test('S2 WidgetSettingsPage separator 行 showTopSeparator: false, 页内无独立分隔线', () => {
