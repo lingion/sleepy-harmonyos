@@ -181,7 +181,7 @@ test('D1 CopyNameDialog = DialogActionButtons + 双分支壳 (glass max320/r34/s
   assert.match(copyName, /growWithContent: true/);
   // classic 分支几何保留
   const classic = copyName.slice(copyName.indexOf('} else {'));
-  assert.match(classic, /\.fontSize\(24\)/);
+  assert.match(classic, /\.fontSize\(dialogTitleFontSize\(false\)\)/);
   assert.match(classic, /\.borderRadius\(SleepyShapes\.extraLarge\)/);
   assert.match(classic, /surfaceContainerHigh\)/);
   assert.match(classic, /margin\(\{ top: 20 \}\)/);
