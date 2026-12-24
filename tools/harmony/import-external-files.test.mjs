@@ -61,6 +61,15 @@ test('ICS 只给 COUNT 时按次数和间隔推出结束周', () => {
   assert.deepEqual(rows, [['一周两次', 1, 8, 0], ['每周', 1, 16, 0], ['隔周', 1, 15, 1]].sort());
 });
 
+test('ICS 间隔三周及以上时只生成实际发生的周', () => {
+  const { parseSchedule } = parser();
+  const event = (name, rule) => [`SUMMARY:${name}`, 'DTSTART:20260302T080000', 'DTEND:20260302T094000', `RRULE:${rule}`];
+  const weeks = (rule) => parseSchedule(calendar(event('实验', rule)), 1, '#FF0000').courses
+    .map((c) => [c.startWeek, c.endWeek, c.type]).sort((a, b) => a[0] - b[0]);
+  assert.deepEqual(weeks('FREQ=WEEKLY;INTERVAL=4;COUNT=5'), [1, 5, 9, 13, 17].map((w) => [w, w, 0]));
+  assert.deepEqual(weeks('FREQ=WEEKLY;INTERVAL=3;UNTIL=20260420T235959'), [1, 4, 7].map((w) => [w, w, 0]));
+});
+
 test('ICS 的 UTC 时间换算成本地时间, 实际起止时间保留为自定义时间', () => {
   inZone('Asia/Shanghai', () => {
     const [row] = parser().parseSchedule(calendar(['SUMMARY:晚课', 'DTSTART:20260301T230000Z',

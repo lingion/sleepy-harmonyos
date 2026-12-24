@@ -471,7 +471,7 @@ function parseFixedDate(value: string | undefined): string | null {
  *
  * ICS week 解析完全实现（非 stub）：
  *   - 从 DTSTART 获取第一节课日期
- *   - 从 RRULE INTERVAL 推断周类型（单周/双周/每周）
+ *   - 从 RRULE INTERVAL 推断周类型（单周/双周/每周）, 三周及以上逐周成行
  *   - 从 RRULE UNTIL 计算结束周
  *   - 从 RRULE COUNT 计算结束周
  */
@@ -503,7 +503,7 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     const firstDate: Date | null = extractIcsCalendarDate(block);
     if (firstDate === null) continue;
     const rrule: string = extractIcsField(block, 'RRULE') ?? '';
-    const interval: number = /INTERVAL=2(?!\d)/.test(rrule) ? 2 : 1;
+    const interval: number = icsInterval(rrule);
     // 只有起始时间本身是 UTC 时才换算 UNTIL; 本地起始时间配的 UNTIL 日期按字面取
     const utcStart: boolean = (extractIcsField(block, 'DTSTART') ?? '').endsWith('Z');
     const untilMatch: RegExpExecArray | null = /UNTIL=(\d{8}(?:T\d{6}Z?)?)/.exec(rrule);
@@ -579,6 +579,11 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
       const endWeek: number = icsWeekOf(anchor, event.lastDate);
       if (event.interval === 2 && endWeek > startWeek) {
         emit(startWeek, endWeek, startWeek % 2 === 1 ? 1 : 2, event.room, event);
+      } else if (event.interval > 2 && endWeek > startWeek) {
+        // 周类型表达不了三周及以上的间隔, 逐个发生周成行
+        for (let week: number = startWeek; week <= endWeek; week += event.interval) {
+          emit(week, week, 0, event.room, event);
+        }
       } else {
         list.push(event);
       }
@@ -649,17 +654,22 @@ function extractIcsCalendarDate(block: string): Date | null {
   return value === null ? null : parseIcsCalendarDate(value.split('T')[0].substring(0, 8));
 }
 
+/** RRULE 的重复间隔, 缺省或无效时为 1 */
+function icsInterval(rrule: string): number {
+  const match: RegExpExecArray | null = /(?:^|;)INTERVAL=(\d+)/.exec(rrule);
+  return match === null ? 1 : Math.max(1, parseInt(match[1], 10));
+}
+
 /** 每周重复且只给 COUNT 时, 推出最后一次所在周的同一星期几; 没有 COUNT 返回首日 */
 function icsCountEndDate(rrule: string, firstDate: Date): Date {
   const count: RegExpExecArray | null = /(?:^|;)COUNT=(\d+)/.exec(rrule);
   if (count === null || !/FREQ=WEEKLY/.test(rrule)) return firstDate;
-  const interval: RegExpExecArray | null = /(?:^|;)INTERVAL=(\d+)/.exec(rrule);
   const byDay: RegExpExecArray | null = /(?:^|;)BYDAY=([^;]+)/.exec(rrule);
   // BYDAY 列多天时 COUNT 按次数计, 要先折算成周数
   const perWeek: number = byDay === null ? 1 : byDay[1].split(',').length;
   const weeks: number = Math.ceil(parseInt(count[1], 10) / perWeek);
   if (weeks < 1) return firstDate;
-  return addLocalDays(firstDate, (weeks - 1) * (interval === null ? 1 : parseInt(interval[1], 10)) * 7);
+  return addLocalDays(firstDate, (weeks - 1) * icsInterval(rrule) * 7);
 }
 
 /** 带 Z 的 UTC 时间换算成本地 yyyyMMddTHHmmss; 其余原样返回 */
