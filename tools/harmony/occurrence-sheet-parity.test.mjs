@@ -57,15 +57,20 @@ test('O3 副标题 bodyMedium(14/20), error 文本 bodyLarge(16/24) 无 margin (
   assert.doesNotMatch(occ, /\.fontSize\(13\)/);
 });
 
-test('O4 五字段全部 SleepyFilledTextField: node/step/start/end/room, fieldEnabled=!busy, node/step numeric', () => {
+test('O4 node/step/room 用 SleepyFilledTextField, start/end 用时间选择器, busy 时都停用', () => {
   assert.match(occ, /import \{ SleepyFilledTextField \} from '\.\/SleepyFilledTextField'/);
   const fields = occ.match(/SleepyFilledTextField\(\{/g) ?? [];
-  assert.equal(fields.length, 5, 'node/step/start/end/room 共 5 处');
-  for (const key of ['occurrence_node', 'occurrence_step', 'occurrence_start', 'occurrence_end', 'course_room']) {
+  assert.equal(fields.length, 3, 'node/step/room 共 3 处');
+  for (const key of ['occurrence_node', 'occurrence_step', 'course_room']) {
     assert.ok(occ.includes(`label: $r('app.string.${key}')`), `缺字段 label ${key}`);
   }
   const enabled = occ.match(/fieldEnabled: !this\.busy/g) ?? [];
-  assert.equal(enabled.length, 5);
+  assert.equal(enabled.length, 3);
+  assert.match(occ, /import \{ TimePickerField \} from '\.\/DateTimePickers'/);
+  for (const field of ['start', 'end']) {
+    assert.match(occ, new RegExp(
+      `TimePickerField\\(\\{\\s*value: this\\.${field},[^]*?occurrence_${field}[^]*?this\\.${field} = v;[^]*?\\.enabled\\(!this\\.busy\\)`));
+  }
   const numeric = occ.match(/numeric: true/g) ?? [];
   assert.equal(numeric.length, 2, 'node/step 数字键盘');
   // 旧「裸 TextInput + 11sp 外挂标签」形态必须移除

@@ -42,6 +42,7 @@ import { IntRangeSlider } from './IntRangeSlider';
 import { MaterialCalendarDialog } from './MaterialCalendarDialog';
 import { withAlpha } from '../utils/HolidayGrey';
 import { SleepyFilledTextField } from './SleepyFilledTextField';
+import { TimePickerField } from './DateTimePickers';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
 import {
   dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim, sheetScrim,
@@ -580,27 +581,31 @@ export struct OccurrenceEditorSheet {
                 .width('100%');
                 if (this.custom) {
                   Row({ space: 12 }) {
-                    // kt TextField(label, fieldShape, fieldColors) — 共享填充字段
-                    SleepyFilledTextField({
-                      value: this.start,
-                      label: $r('app.string.occurrence_start'),
-                      isDark: this.isDark,
-                      fieldEnabled: !this.busy,
-                      onValueChange: (v: string): void => {
-                        this.start = v;
-                      }
-                    })
-                      .layoutWeight(1)
-                    SleepyFilledTextField({
-                      value: this.end,
-                      label: $r('app.string.occurrence_end'),
-                      isDark: this.isDark,
-                      fieldEnabled: !this.busy,
-                      onValueChange: (v: string): void => {
-                        this.end = v;
-                      }
-                    })
-                      .layoutWeight(1)
+                    // 起止时间只能走选择器, 与添加课程页同一控件, 不接受手输
+                    Column() {
+                      TimePickerField({
+                        value: this.start,
+                        label: getContext(this).resourceManager.getStringSync($r('app.string.occurrence_start')),
+                        isDark: this.isDark,
+                        onValueChange: (v: string): void => {
+                          this.start = v;
+                        }
+                      });
+                    }
+                    .layoutWeight(1)
+                    .enabled(!this.busy);
+                    Column() {
+                      TimePickerField({
+                        value: this.end,
+                        label: getContext(this).resourceManager.getStringSync($r('app.string.occurrence_end')),
+                        isDark: this.isDark,
+                        onValueChange: (v: string): void => {
+                          this.end = v;
+                        }
+                      });
+                    }
+                    .layoutWeight(1)
+                    .enabled(!this.busy);
                   }
                   .width('100%');
                 }
