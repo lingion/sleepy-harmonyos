@@ -445,7 +445,7 @@ export struct SchedulePage {
     } catch (e) {
       const message: string = e instanceof Error ? e.message : String(e);
       console.error('[SchedulePage] selectTable failed:', message);
-      this.toast(message);
+      this.toast(this.str($r('app.string.pg_table_load_failed')));
     }
   }
 
@@ -528,7 +528,7 @@ export struct SchedulePage {
       this.getUIContext().getRouter().pushUrl({ url: 'pages/AddCoursePage', params: { tableId: this.selectedTableId } }).catch(this.onPushFailed);
     } catch (e) {
       console.error('[SchedulePage] manualAddCourse failed', e);
-      this.toast(e instanceof Error ? e.message : String(e));
+      this.toast(this.str($r('app.string.pg_retry_or_log')));
     }
   }
 
@@ -1834,7 +1834,7 @@ export struct SchedulePage {
     Column() {
       PageStateView({
         message: $r('app.string.pg_table_load_failed'),
-        detail: this.error !== '' ? this.error : $r('app.string.pg_retry_or_log'),
+        detail: $r('app.string.pg_retry_or_log'),
         retryable: true,
         onRetry: (): void => { this.aboutToAppear(); }
       });
