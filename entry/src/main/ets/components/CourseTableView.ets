@@ -532,10 +532,11 @@ export struct CardsGridView {
     this.pickerOccurrenceMode = false;
   }
 
-  /** 簇员 id 集 (findClusters 全量) — 普通卡层过滤掉簇员课, 簇员课由簇层渲染, 避免双重渲染 */
-  private clusteredIds(): Set<number> {
+  /** 某列簇员 id 集 — 普通卡层过滤掉簇员课, 簇员课由簇层渲染, 避免双重渲染。
+   *  按列取: 跨周补班时同一课程 id 会同周出现在两列, 只有成簇的那一列要过滤 */
+  private clusteredIds(day: number): Set<number> {
     const out: Set<number> = new Set<number>();
-    const clusters: ConflictCluster[] = findClusters(this.courses, this.timeJson);
+    const clusters: ConflictCluster[] = this.conflictClustersFor(day);
     for (let i = 0; i < clusters.length; i++) {
       const members: CourseEntity[] = clusters[i].courses;
       for (let j = 0; j < members.length; j++) {
@@ -547,7 +548,7 @@ export struct CardsGridView {
 
   /** 某天非簇员课 — 普通卡层 ForEach 的数据源 */
   private dayNormalCourses(day: number): CourseEntity[] {
-    const clustered: Set<number> = this.clusteredIds();
+    const clustered: Set<number> = this.clusteredIds(day);
     const all: CourseEntity[] = this.dayCourses(day);
     const out: CourseEntity[] = [];
     for (let i = 0; i < all.length; i++) {

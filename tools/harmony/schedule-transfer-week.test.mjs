@@ -91,3 +91,31 @@ test('取不到这一次课时给出提示', () => {
   assert.equal(self.showOccurrenceEditor, false);
   assert.deepEqual(toasts, ['app.string.occurrence_stale']);
 });
+
+const table = fs.readFileSync(path.join(ETS, 'components/CourseTableView.ets'), 'utf8');
+const { findClusters } = at('components/ConflictLayout.ets');
+function normalCards(courses) {
+  const method = (head) => {
+    const from = table.indexOf(`  private ${head}(`);
+    assert.ok(from >= 0, head);
+    return table.slice(from, table.indexOf('\n  }\n', from) + 4);
+  };
+  const body = ['conflictClustersFor', 'clusteredIds', 'dayNormalCourses', 'dayCourses'].map(method).join('');
+  const js = ts.transpileModule(`class V { ${body} }; V`, { compilerOptions: { target: ts.ScriptTarget.ES2021 } }).outputText;
+  const V = vm.runInNewContext(js, { findClusters });
+  const view = Object.assign(new V(), { courses, timeJson: '' });
+  return (day) => Array.from(view.dayNormalCourses(day), (c) => c.id);
+}
+const week5 = (list) => normalCards(HolidayTransferOps.coursesForWeek(5, START, 18, list, transfers));
+
+test('原列成簇时, 补班列的同一门课仍显示普通卡', () => {
+  const cards = week5([course(1, 4), course(4, 4, { startWeek: 5 })]);
+  assert.deepEqual(cards(4), []);
+  assert.deepEqual(cards(6), [1]);
+});
+
+test('补班列成簇时, 原列的同一门课仍显示普通卡', () => {
+  const cards = week5([course(1, 4), course(5, 4, { endWeek: 4 })]);
+  assert.deepEqual(cards(4), [1]);
+  assert.deepEqual(cards(6), []);
+});
