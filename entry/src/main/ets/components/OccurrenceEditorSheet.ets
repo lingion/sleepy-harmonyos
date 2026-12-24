@@ -548,6 +548,7 @@ export struct OccurrenceEditorSheet {
                 // ── 自定义本次起止时间 ──
                 Row() {
                   Toggle({ type: ToggleType.Checkbox, isOn: this.custom })
+                    .selectedColor(colors(this.isDark).primary)
                     .onChange((on: boolean) => {
                       if (on === this.custom) {
                         return;

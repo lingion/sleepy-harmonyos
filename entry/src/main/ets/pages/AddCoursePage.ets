@@ -1516,9 +1516,6 @@ struct AddCoursePage {
         this.SingleOccurrenceLayout();
       } else {
       Column() {
-      if (this.errorMessage) {
-        Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
-      }
       // ── Kotlin TopAppBar (kt:701-719) — M3 默认: h64 + 返回48盒/24图标 +
       // 标题 titleLarge22/28 Normal; 删除入口在列表底部按钮 (kt:940-957), 顶栏无动作 ──
       Row() {
@@ -1529,6 +1526,8 @@ struct AddCoursePage {
             .accessibilityText($r('app.string.back'))
         }
         .width(48).height(48)
+        .enabled(!this.saving)
+        .opacity(this.saving ? 0.38 : 1)
         .onClick(() => { this.requestLeave(); });
 
         Text(this.editingCourse ? $r('app.string.edit_course') : $r('app.string.create_course'))
@@ -1544,6 +1543,10 @@ struct AddCoursePage {
       .height(64)
       .padding({ left: 4, right: 4 })
       .backgroundColor(colors(this.isDark).background);
+
+      if (this.errorMessage) {
+        Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
+      }
 
       // ── Kotlin LazyColumn (lines 200-492) — ArkUI List 等价 (落地跳转 scrollToIndex) ──
       List({ scroller: this.listScroller, space: 14 }) {
@@ -1665,20 +1668,23 @@ struct AddCoursePage {
           Row({ space: 8 }) {
             Image($r('app.media.ic_check'))
               .width(24).height(24)
-              .fillColor(colors(this.isDark).onPrimary);
+              .fillColor(this.canSave() && !this.saving
+              ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface);
             Text(this.editingCourse ? $r('app.string.save_course') : $r('app.string.create_course_btn'))
               .fontSize(SleepyTypography.labelLarge.fontSize)
               .fontWeight(FontWeight.Medium)
-              .fontColor(colors(this.isDark).onPrimary);
+              .fontColor(this.canSave() && !this.saving
+              ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface);
           }
           .width('100%')
           .constraintSize({ minHeight: 40 })
           .justifyContent(FlexAlign.Center)
           .padding({ left: 24, right: 24, top: 8, bottom: 8 })
           .borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).primary)
+          .backgroundColor(this.canSave() && !this.saving
+            ? colors(this.isDark).primary : colors(this.isDark).onSurface)
           .enabled(this.canSave() && !this.saving)
-          .opacity(this.canSave() && !this.saving ? 1 : 0.5)
+          .opacity(this.canSave() && !this.saving ? 1 : 0.38)
           .onClick(() => { this.save(); });
         }
 
@@ -2692,6 +2698,7 @@ struct AddCoursePage {
       .alignItems(HorizontalAlign.Start);
 
       Toggle({ type: ToggleType.Switch, isOn: $$.checked })
+        .selectedColor(colors(this.isDark).primary)
         .onChange((on: boolean): void => { $$.onChange(on); });
     }
     .width('100%')
