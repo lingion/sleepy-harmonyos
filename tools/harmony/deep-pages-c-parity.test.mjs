@@ -243,7 +243,7 @@ test('DA2 回前台重读: repeatOnLifecycle(STARTED) 等价 onPageShow→refres
 test('DA3 列表结构: 日期头→failed/loading/empty/count 分支→卡片→底部16 (Activity:101-147)', () => {
   const body = agenda.match(/PageBody\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(body.length > 0);
-  const order = ['fullLocalizedDate', 'this.failed', 'agenda_load_error', 'holiday_data_retry',
+  const order = ['fullLocalizedDate', 'this.failed', 'agenda_load_error', 'retryable: true',
     'this.agenda === null', 'app.string.loading', 'items.length === 0', 'agenda_empty',
     'agenda_count', 'this.AgendaCard(item)', 'Blank().height(16)'];
   let last = -1;

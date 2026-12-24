@@ -10,6 +10,7 @@ import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { DateUtils, SemesterStatus } from '../utils/DateUtils';
 import { WakeUpColorScheme, SleepyThemeContext, colors, SleepyShapes, SleepyTypography, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { PageStateView } from '../components/PageStateView';
 import { AppPrefs } from '../utils/AppPrefs';
 import { KEY_NEAREST_BUSY_DAY, readPrefWithoutContext } from '../utils/AppPrefs';
 import { getHolidayTransfers, STORAGE_KEY_HOLIDAY_TRANSFERS } from '../utils/AppPrefs';
@@ -403,19 +404,12 @@ export struct TodayPage {
   }
 
   @Builder LoadError() {
-    Column({ space: 12 }) {
-      Text($r('app.string.pg_table_load_failed'))
-        .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
-        .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
-      Text($r('app.string.pg_retry_or_log'))
-        .fontSize(SleepyTypography.bodyMedium.fontSize).lineHeight(SleepyTypography.bodyMedium.lineHeight)
-        .fontColor(colors(this.isDark).onSurfaceVariant).textAlign(TextAlign.Center);
-      Button($r('app.string.pg_retry')).onClick(() => { this.retryLoad(); });
-    }
-    .width('100%')
-    .padding(32)
-    .borderRadius(SleepyShapes.large)
-    .backgroundColor(colors(this.isDark).surfaceContainer);
+    PageStateView({
+      message: $r('app.string.pg_table_load_failed'),
+      detail: $r('app.string.pg_retry_or_log'),
+      retryable: true,
+      onRetry: (): void => { this.retryLoad(); }
+    });
   }
 
   /** 今日头部卡 — 对齐 Android TodayHeader: 「今天」标签 + 日期 + 星期 + 周次/学期状态 chip + 课程数 chip */

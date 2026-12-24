@@ -29,6 +29,7 @@ import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+import { PageStateView } from '../components/PageStateView';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
 
 /** 一门课(按课程名聚合) */
@@ -66,6 +67,11 @@ struct CourseListPage {
   private scroller: Scroller = new Scroller();
 
   async aboutToAppear(): Promise<void> {
+    await this.load();
+  }
+
+  private async load(): Promise<void> {
+    this.errorMessage = '';
     try {
       await AppPrefs.init(getContext(this));
       SleepyThemeContext.fromPrefs(this.isDark, AppPrefs.getThemeKey());
@@ -192,17 +198,15 @@ struct CourseListPage {
       if (!this.loaded) {
         Column() {
           if (this.errorMessage.length > 0) {
-            Text(this.errorMessage).fontSize(14).fontColor(colors(this.isDark).error)
-              .textAlign(TextAlign.Center).padding({ left: 24, right: 24 });
+            PageStateView({ message: this.errorMessage, retryable: true, onRetry: (): void => { this.load(); } });
           } else {
-            Text($r('app.string.pg_loading')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+            PageStateView({ loading: true, message: $r('app.string.pg_loading') });
           }
         }
         .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
       } else if (this.groups.length === 0) {
         Column() {
-          Text($r('app.string.course_list_empty')).fontSize(16).lineHeight(24)
-            .fontColor(colors(this.isDark).onSurfaceVariant);
+          PageStateView({ message: $r('app.string.course_list_empty') });
         }
         .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
       } else {

@@ -520,7 +520,9 @@ test('C4 MetaRow/ArrangementRow = Person/LocationOn 14 gap6 bodySmall12; Class 1
 
 test('C5 空态 bodyLarge16/24 + 列表 h16 top8 bottom24 spacedBy12 + 无副标题行 (kt:64-90)', () => {
   const body = fn(course, '@Builder PageBody()');
-  assert.match(body, /course_list_empty'\)\)\.fontSize\(16\)\.lineHeight\(24\)/);
+  // 空态走 PageStateView, 字号 16/24 由组件给出
+  assert.match(body, /PageStateView\(\{ message: \$r\('app\.string\.course_list_empty'\) \}\)/);
+  assert.match(read('entry/src/main/ets/components/PageStateView.ets'), /Text\(this\.message\)\s*\.fontSize\(16\)\s*\.lineHeight\(24\)/);
   assert.match(body, /Column\(\{ space: 12 \}\)/);
   assert.match(body, /\.padding\(\{ left: 16, right: 16, top: 8, bottom: 24 \}\)/);
   // kt:87-90 用户定令: course_list_subtitle 键保留但 UI 不渲染

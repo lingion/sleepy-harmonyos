@@ -41,6 +41,7 @@ import {
   dialogActionsPadding
 } from '../components/GlassDialogShell';
 import { DialogActionButtons } from '../components/DialogActionButtons';
+import { PageStateView } from '../components/PageStateView';
 
 // ─── ViewMode enum (对应 Kotlin ViewMode) ────────────────
 enum ViewMode { Full = 0, Cards = 1 }
@@ -1841,16 +1842,15 @@ export struct SchedulePage {
 
   @Builder
   DatabaseErrorState() {
-    Column({ space: 12 }) {
-      Text($r('app.string.pg_table_load_failed')).fontSize(18).fontWeight(FontWeight.Bold)
-        .fontColor(colors(this.isDark).onSurface);
-      Text(this.error !== '' ? this.error : $r('app.string.pg_retry_or_log'))
-        .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
-        .textAlign(TextAlign.Center);
-      Button($r('app.string.pg_retry'))
-        .onClick(() => { this.aboutToAppear(); });
+    Column() {
+      PageStateView({
+        message: $r('app.string.pg_table_load_failed'),
+        detail: this.error !== '' ? this.error : $r('app.string.pg_retry_or_log'),
+        retryable: true,
+        onRetry: (): void => { this.aboutToAppear(); }
+      });
     }
-    .width('100%').height('100%').padding(24)
+    .width('100%').height('100%')
     .justifyContent(FlexAlign.Center)
     .backgroundColor(colors(this.isDark).background);
   }
