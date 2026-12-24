@@ -75,6 +75,7 @@ import { SCHOOL_CATALOG_JSON } from '../../jw/SchoolCatalog';
 import { withAlpha } from '../../utils/HolidayGrey';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../../components/DockThemeSelector';
 import {
+  dialogShellWidth, dialogShellWideWidth,
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight,
@@ -1506,7 +1507,7 @@ struct JwImportPage {
         .width('100%')
         .padding({ left: 20, right: 20, bottom: 20, top: 12 })
       }
-      .width('90%')
+      .width(dialogShellWideWidth())
       .backgroundColor(this.colors().surface)
       .borderRadius(SleepyShapes.extraLarge)
       }
@@ -2048,7 +2049,7 @@ struct JwImportPage {
             .padding(24)
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
-            .width('86%')
+            .width(dialogShellWidth(false))
             .onClick((): void => {});
           }
         }
@@ -2149,7 +2150,7 @@ struct JwImportPage {
             .padding(24)
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
-            .width('86%')
+            .width(dialogShellWidth(false))
             .onClick((): void => {});
           }
         }
@@ -2263,7 +2264,7 @@ struct JwImportPage {
           .padding(24)
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
-          .width('86%')
+          .width(dialogShellWidth(false))
           .onClick((): void => {})
           }
         }
@@ -2367,7 +2368,7 @@ struct JwImportPage {
           .padding(24)
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
-          .width('86%')
+          .width(dialogShellWidth(false))
           .onClick((): void => {})
           }
         }.width('100%').height('100%').justifyContent(FlexAlign.Center)
@@ -2447,7 +2448,7 @@ struct JwImportPage {
           .padding(24)
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
-          .width('86%')
+          .width(dialogShellWidth(false))
           .onClick((): void => {})
           }
         }
@@ -2572,7 +2573,7 @@ struct JwImportPage {
             .padding(24)
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
-            .width('86%')
+            .width(dialogShellWidth(false))
             .onClick((): void => {})
           }
         }

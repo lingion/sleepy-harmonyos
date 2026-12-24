@@ -45,6 +45,7 @@ import { colors, SleepyShapes } from '../theme/Theme';
 import { DialogActionButtons } from './DialogActionButtons';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
 import {
+  dialogShellWidth,
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
@@ -732,7 +733,7 @@ export struct CalendarImportDialog {
         })
         .padding({ left: 20, right: 20, top: 8, bottom: 20 });
       }
-      .width('86%')
+      .width(dialogShellWidth(false))
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#20000000' });
@@ -1088,7 +1089,7 @@ export struct CalendarImportDialog {
         })
         .padding({ left: 20, right: 20, top: 16, bottom: 20 })
       }
-      .width('84%')
+      .width(dialogShellWidth(false))
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#20000000' });
@@ -1184,7 +1185,7 @@ export struct CalendarImportDialog {
         })
         .padding({ left: 20, right: 20, top: 16, bottom: 20 })
       }
-      .width('84%')
+      .width(dialogShellWidth(false))
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#20000000' });

@@ -26,6 +26,11 @@ export function dialogShellWidth(glass: boolean): Length {
   return glass ? '100%' : '84%';
 }
 
+/** Material 宽弹窗: 内容确需横向空间的预览/编辑框 */
+export function dialogShellWideWidth(): Length {
+  return '92%';
+}
+
 export function dialogShellMaxWidth(glass: boolean): number | undefined {
   return glass ? 320 : undefined;
 }
