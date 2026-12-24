@@ -1892,12 +1892,12 @@ struct JwImportPage {
         Column() {
           SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
             .fontSize(48)
-            .fontColor(['#4CAF50'])
+            .fontColor([this.colors().primary])
             .margin({ bottom: 12 })
           Text($r('app.string.pg_import_done'))
             .fontSize(SleepyTypography.titleLarge.fontSize)
             .fontWeight(FontWeight.Bold)
-            .fontColor('#4CAF50')
+            .fontColor(this.colors().primary)
         }
         .width('100%')
         .height('100%')
