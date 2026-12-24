@@ -109,7 +109,7 @@ test('K2 kt 锚: 4 文件全部弹窗 nativeActions confirm 槽存在', () => {
 });
 
 test('K3 共享 helper 真源: GlassDialogShell 几何值 (320/34/0.2|0.48/17-21-600/7/16-19/h30v22-4)', () => {
-  assert.match(shell, /return glass \? 320 : undefined;/);
+  assert.match(shell, /return glass \? 320 : 560;/);
   assert.match(shell, /return glass \? 34 : 28;/);
   assert.match(shell, /withAlpha\('#000000', isDark \? 0\.48 : 0\.2\)/);
   assert.match(shell, /return glass \? 17 : 24;/);

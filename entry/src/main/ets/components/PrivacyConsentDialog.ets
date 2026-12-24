@@ -121,6 +121,7 @@ export struct PrivacyConsentDialog {
           this.ActionsBlock();
         }
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .padding({ left: 24, right: 24, top: 20, bottom: 24 })
         .borderRadius(28)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh);

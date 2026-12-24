@@ -1206,7 +1206,7 @@ struct HolidaySettingsPage {
       }.width('100%').justifyContent(FlexAlign.End);
       }
       .width('84%')
-      .constraintSize({ maxHeight: '90%' })
+      .constraintSize({ maxWidth: dialogShellMaxWidth(false), maxHeight: '90%' })
       .onClick((): void => {})
       .padding(24)
       .borderRadius(28)

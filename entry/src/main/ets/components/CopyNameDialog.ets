@@ -208,6 +208,7 @@ export struct CopyNameDialog {
           .padding({ top: 14, left: 24, right: 24, bottom: 24 });
         }
         .width(dialogShellWidth(false))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .borderRadius(SleepyShapes.extraLarge)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .shadow({ radius: 16, color: '#20000000' })

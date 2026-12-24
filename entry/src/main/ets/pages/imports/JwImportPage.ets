@@ -1508,6 +1508,7 @@ struct JwImportPage {
         .padding({ left: 20, right: 20, bottom: 20, top: 12 })
       }
       .width(dialogShellWideWidth())
+      .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
       .backgroundColor(this.colors().surface)
       .borderRadius(SleepyShapes.extraLarge)
       }
@@ -2050,6 +2051,7 @@ struct JwImportPage {
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
             .width(dialogShellWidth(false))
+            .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
             .onClick((): void => {});
           }
         }
@@ -2151,6 +2153,7 @@ struct JwImportPage {
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
             .width(dialogShellWidth(false))
+            .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
             .onClick((): void => {});
           }
         }
@@ -2265,6 +2268,7 @@ struct JwImportPage {
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
           .width(dialogShellWidth(false))
+          .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
           .onClick((): void => {})
           }
         }
@@ -2369,6 +2373,7 @@ struct JwImportPage {
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
           .width(dialogShellWidth(false))
+          .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
           .onClick((): void => {})
           }
         }.width('100%').height('100%').justifyContent(FlexAlign.Center)
@@ -2449,6 +2454,7 @@ struct JwImportPage {
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
           .width(dialogShellWidth(false))
+          .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
           .onClick((): void => {})
           }
         }
@@ -2574,6 +2580,7 @@ struct JwImportPage {
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
             .width(dialogShellWidth(false))
+            .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
             .onClick((): void => {})
           }
         }

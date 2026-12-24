@@ -21,7 +21,7 @@
 import { colors } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 
-/** 弹窗宽度: glass max 320dp (kt widthIn(max=320)); Material 84% 既有口径 */
+/** 弹窗宽度: glass max 320dp (kt widthIn(max=320)); Material 84%, 横屏与平板上最宽 560 */
 export function dialogShellWidth(glass: boolean): Length {
   return glass ? '100%' : '84%';
 }
@@ -31,8 +31,8 @@ export function dialogShellWideWidth(): Length {
   return '92%';
 }
 
-export function dialogShellMaxWidth(glass: boolean): number | undefined {
-  return glass ? 320 : undefined;
+export function dialogShellMaxWidth(glass: boolean): number {
+  return glass ? 320 : 560;
 }
 
 /** 载体圆角: glass FlClashGlassShape(34); Material shapes.extraLarge 28 */

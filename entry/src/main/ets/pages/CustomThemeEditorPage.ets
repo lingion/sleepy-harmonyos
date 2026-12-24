@@ -818,6 +818,7 @@ struct CustomThemeEditorPage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .alignItems(HorizontalAlign.Start)
         .onClick((): void => {});
       }
@@ -1037,6 +1038,7 @@ struct CustomThemeEditorPage {
           .padding({ left: 24, right: 24, top: 8, bottom: 24 });
         }
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .alignItems(HorizontalAlign.Start)
         .borderRadius(28)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)

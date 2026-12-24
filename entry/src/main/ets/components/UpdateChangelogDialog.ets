@@ -190,6 +190,7 @@ export struct UpdateChangelogDialog {
             .padding({ left: 24, right: 24, top: 20, bottom: 24 });
           }
           .width('84%')
+          .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
           .borderRadius(28)
           .backgroundColor(colors(this.isDark).surfaceContainerHigh)
           .onClick((): void => {});

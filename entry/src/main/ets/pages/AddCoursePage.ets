@@ -2924,6 +2924,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -3074,6 +3075,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -3217,6 +3219,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -3722,6 +3725,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -3978,6 +3982,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -4056,6 +4061,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -4136,6 +4142,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -4260,6 +4267,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }

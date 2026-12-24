@@ -123,7 +123,7 @@ test('K1 glass 壳几何真源: GlassOverlays scrim 0.2/0.48 + FlClashGlassShape
   assert.match(content[205], /fontSize = 16\.sp, lineHeight = 19\.sp/);
   // 共享 helper 与真源一致
   assert.match(shellHelpers, /return glass \? 34 : 28;/);
-  assert.match(shellHelpers, /return glass \? 320 : undefined;/);
+  assert.match(shellHelpers, /return glass \? 320 : 560;/);
   assert.match(shellHelpers, /withAlpha\('#000000', isDark \? 0\.48 : 0\.2\)/);
   assert.match(shellHelpers, /return \{ left: 30, right: 30, top: 22, bottom: 4 \};/);
 });

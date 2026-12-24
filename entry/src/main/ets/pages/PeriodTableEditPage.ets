@@ -1065,6 +1065,7 @@ struct PeriodTableEditPage {
             .padding({ left: 24, right: 24, top: 8, bottom: 24 });
         }
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .borderRadius(SleepyShapes.extraLarge)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .shadow({ radius: 16, color: '#20000000' })
@@ -1186,6 +1187,7 @@ struct PeriodTableEditPage {
             .padding({ left: 24, right: 24, top: 8, bottom: 24 });
         }
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .borderRadius(SleepyShapes.extraLarge)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .shadow({ radius: 16, color: '#20000000' })

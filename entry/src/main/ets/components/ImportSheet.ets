@@ -1081,6 +1081,7 @@ export struct ImportSheet {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(28)
         .width(dialogShellWidth(false))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -1558,7 +1559,7 @@ export struct ImportSheet {
           .backgroundColor(Color.Transparent)
           .fontColor(colors(this.isDark).primary)
           .onClick(() => { this.detailFormat = null; });
-      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth())
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth()).constraintSize({ maxWidth: dialogShellMaxWidth(false) })
        .onClick((): void => {});
       }
     }
@@ -1766,7 +1767,7 @@ export struct ImportSheet {
           })
             .width('100%');
         }.padding(16);
-      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth())
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth()).constraintSize({ maxWidth: dialogShellMaxWidth(false) })
        .onClick((): void => {});
       }
     }
@@ -2016,7 +2017,7 @@ export struct ImportSheet {
         }
         .align(Alignment.TopStart).width('100%').constraintSize({ maxHeight: this.scrollMax(420, 200) });
         this.ConfirmActions();
-      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth())
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth()).constraintSize({ maxWidth: dialogShellMaxWidth(false) })
        .onClick((): void => {});
       }
     }
@@ -2260,7 +2261,7 @@ export struct ImportSheet {
         Column() {
           this.PurePeriodActions();
         }.width('100%').padding(16);
-      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth())
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth()).constraintSize({ maxWidth: dialogShellMaxWidth(false) })
        .onClick((): void => {});
       }
     }
@@ -2415,7 +2416,7 @@ export struct ImportSheet {
             .fontColor(colors(this.isDark).primary)
             .onClick((): void => { this.showExistingTables = false; });
         }.width('100%').padding(16).alignItems(HorizontalAlign.End);
-      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth())
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth()).constraintSize({ maxWidth: dialogShellMaxWidth(false) })
        .onClick((): void => {});
       }
     }

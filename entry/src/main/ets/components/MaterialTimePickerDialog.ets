@@ -677,6 +677,7 @@ export struct MaterialTimePickerDialog {
           .padding({ left: 24, right: 24, bottom: 24 });
         }
         .width(dialogShellWidth(false))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .borderRadius(dialogShellRadius(false))
         .backgroundColor(dialogShellBackground(false, this.isDark))
         .backgroundBlurStyle(dialogShellBlur(false))

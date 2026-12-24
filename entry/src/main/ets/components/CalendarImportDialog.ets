@@ -734,6 +734,7 @@ export struct CalendarImportDialog {
         .padding({ left: 20, right: 20, top: 8, bottom: 20 });
       }
       .width(dialogShellWidth(false))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#20000000' });
@@ -1090,6 +1091,7 @@ export struct CalendarImportDialog {
         .padding({ left: 20, right: 20, top: 16, bottom: 20 })
       }
       .width(dialogShellWidth(false))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#20000000' });
@@ -1186,6 +1188,7 @@ export struct CalendarImportDialog {
         .padding({ left: 20, right: 20, top: 16, bottom: 20 })
       }
       .width(dialogShellWidth(false))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#20000000' });

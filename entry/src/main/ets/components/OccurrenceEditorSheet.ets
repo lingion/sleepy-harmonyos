@@ -938,6 +938,7 @@ export struct OccurrenceEditorSheet {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(28)
         .width(dialogShellWidth(false))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
         .onClick((): void => {});
       }
@@ -1042,6 +1043,7 @@ export struct OccurrenceEditorSheet {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(28)
         .width(dialogShellWidth(false))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
         .onClick((): void => {});
       }
