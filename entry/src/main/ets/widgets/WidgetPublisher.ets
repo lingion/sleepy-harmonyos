@@ -895,8 +895,9 @@ export class WidgetPublisher {
     const binding = formBindingData.createFormBindingData(payload);
 
     await formProvider.updateForm(formId, binding);
-    // 无课程边界刷新 — Android WidgetBoundaryScheduler.BOUNDARY_FAMILIES
-    // 不含 WeekList (HEAD 列式窗口, 无边界语义), 这里同样只靠 updateDuration 周期兜底。
+    // 不随课程边界刷新 (Android BOUNDARY_FAMILIES 不含周族), 只排午夜换日:
+    // 今天高亮与周次按日期变化 (对齐 Android armMidnightRefresh)。
+    await this.scheduleNextBoundary(formId, [], '');
     const total = weekDays.reduce((s, d) => s + d.courses.length, 0);
     hilog.info(DOMAIN, TAG, `WeekList updated: hasTable=${data.hasTable}, days=${data.days.length}, courses=${total}`);
   }
@@ -966,8 +967,8 @@ export class WidgetPublisher {
     const binding = formBindingData.createFormBindingData(payload);
 
     await formProvider.updateForm(formId, binding);
-    // 无课程边界刷新 — Android WidgetBoundaryScheduler.BOUNDARY_FAMILIES
-    // 不含 WeekList (HEAD 列式窗口, 无边界语义), 这里同样只靠 updateDuration 周期兜底。
+    // 只排午夜换日, 同 WeekList
+    await this.scheduleNextBoundary(formId, [], '');
     const total = weekDays.reduce((s, d) => s + d.courses.length, 0);
     hilog.info(DOMAIN, TAG, `WeekView updated: hasTable=${data.hasTable}, days=${data.days.length}, courses=${total}`);
   }
@@ -1010,8 +1011,8 @@ export class WidgetPublisher {
     }
 
     await this.publishWeekGridFullFace(formId, formDimension, gridRect);
-    // 无课程边界刷新 — Android BOUNDARY_FAMILIES 不含普通 WeekGrid;
-    // 最小档(2x2)走 updateToday 管线, 由 Today 分支按族表排界。
+    // 只排午夜换日 (不含课程边界); 最小档(2x2)走 updateToday 管线, 由 Today 分支排界。
+    await this.scheduleNextBoundary(formId, [], '');
   }
 
   /**

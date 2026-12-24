@@ -36,11 +36,12 @@ test('Android boundary families are the window-anchor widgets only', () => {
   assert.ok(!list.includes('WeekViewWidgetReceiver'));
 });
 
-test('Today and TwoDay arm the next course boundary, WeekList/WeekView/WeekGrid do not', () => {
+test('Today and TwoDay arm the next course boundary, WeekList/WeekView/WeekGrid only arm midnight', () => {
   assert.match(body('updateToday'), /await this\.scheduleNextBoundary\(formId, data\.courses, data\.timeJson\);/);
   assert.match(body('updateTwoDay'), /await this\.scheduleNextBoundary\(formId, todayDay\.courses, todayDay\.timeJson\);/);
   for (const name of ['updateWeekList', 'updateWeekView', 'updateWeekGrid']) {
-    assert.doesNotMatch(body(name), /scheduleNextBoundary|scheduleWideVerticalBoundary/);
+    assert.match(body(name), /await this\.scheduleNextBoundary\(formId, \[\], ''\);/);
+    assert.doesNotMatch(body(name), /scheduleNextBoundary\(formId, (?!\[\])|scheduleWideVerticalBoundary/);
   }
 });
 
