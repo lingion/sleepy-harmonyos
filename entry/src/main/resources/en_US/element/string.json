@@ -4370,11 +4370,11 @@
     },
     {
       "name": "reminder_class_dnd_sub",
-      "value": "Automatically enable DND during class and restore afterwards"
+      "value": "Course reminders from this app that fall in class time are sent when class ends; system Do Not Disturb is not changed"
     },
     {
       "name": "reminder_class_dnd_title",
-      "value": "Class-time Do Not Disturb"
+      "value": "Hold reminders during class"
     },
     {
       "name": "reminder_daily_preview",

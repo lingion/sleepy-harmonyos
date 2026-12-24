@@ -4370,11 +4370,11 @@
     },
     {
       "name": "reminder_class_dnd_sub",
-      "value": "授業時間帯におやすみモードを自動で有効にし、終了後に復元します"
+      "value": "授業時間内のこのアプリの授業通知は授業終了時に送ります。システムのおやすみモードは変更しません"
     },
     {
       "name": "reminder_class_dnd_title",
-      "value": "授業中はおやすみモード"
+      "value": "授業中は通知を保留"
     },
     {
       "name": "reminder_daily_preview",

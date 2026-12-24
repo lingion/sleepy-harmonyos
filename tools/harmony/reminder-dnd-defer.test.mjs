@@ -50,3 +50,15 @@ test('课前提醒调度使用推迟后的时刻', () => {
   assert.match(src, /ClassDndScheduler\.deferredNotifyMs\(\s*intervals, slot\.notifyEpochMs, slot\.classEpochMs\)/);
   assert.match(src, /slot\.notifyEpochMs = fireMs;/);
 });
+
+const LANGS = ['base', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP'];
+const strings = (lang) => new Map(JSON.parse(readFileSync(
+  new URL(`../../entry/src/main/resources/${lang}/element/string.json`, import.meta.url), 'utf8'))
+  .string.map((s) => [s.name, s.value]));
+
+test('开关文案不再声称自动开启系统勿扰', () => {
+  const old = /自动开启勿扰|自動開啟勿擾|enable DND|Activa No molestar|自動で有効/;
+  for (const lang of LANGS) {
+    assert.doesNotMatch(strings(lang).get('reminder_class_dnd_sub'), old, lang);
+  }
+});

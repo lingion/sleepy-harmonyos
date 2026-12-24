@@ -4370,11 +4370,11 @@
     },
     {
       "name": "reminder_class_dnd_sub",
-      "value": "Activa No molestar durante las clases y lo restaura al terminar"
+      "value": "Los avisos de esta app que caen en horario de clase se envían al terminar; no cambia el modo No molestar del sistema"
     },
     {
       "name": "reminder_class_dnd_title",
-      "value": "No molestar en clase"
+      "value": "Aplazar avisos en clase"
     },
     {
       "name": "reminder_daily_preview",

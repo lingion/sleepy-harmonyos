@@ -4370,11 +4370,11 @@
     },
     {
       "name": "reminder_class_dnd_sub",
-      "value": "上课时段自动开启勿扰, 下课自动恢复"
+      "value": "上课时段内本应用的课程提醒改到下课时发出, 不改变系统勿扰设置"
     },
     {
       "name": "reminder_class_dnd_title",
-      "value": "上课自动勿扰"
+      "value": "上课时暂缓提醒"
     },
     {
       "name": "reminder_daily_preview",

@@ -4370,11 +4370,11 @@
     },
     {
       "name": "reminder_class_dnd_sub",
-      "value": "上課時段自動開啟勿擾, 下課自動恢復"
+      "value": "上課時段內本應用的課程提醒改到下課時發出, 不改變系統勿擾設定"
     },
     {
       "name": "reminder_class_dnd_title",
-      "value": "上課自動勿擾"
+      "value": "上課時暫緩提醒"
     },
     {
       "name": "reminder_daily_preview",
