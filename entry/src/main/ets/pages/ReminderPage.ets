@@ -58,6 +58,12 @@ import {
   buildDailyPreviewText, buildBeforeClassPreviewText
 } from '../widgets/ReminderPreview';
 import { SegmentedSwitcher } from '../components/SegmentedSwitcher';
+import {
+  dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap, dialogContentPadding,
+  dialogBodyFontSize, dialogBodyLineHeight, dialogActionsPadding
+} from '../components/GlassDialogShell';
+import { DialogActionButtons } from '../components/DialogActionButtons';
 import { MaterialTimePickerDialog } from '../components/MaterialTimePickerDialog';
 import { tpPad2 } from '../components/TimePickerGeometry';
 
@@ -186,6 +192,8 @@ struct ReminderPage {
   @State fluidTesting: boolean = false;
   private testPollTimer: number = -1;
   @State notificationError: string = '';
+  /** 投放闸门拦截弹窗正文; 空串 = 弹窗关闭 */
+  @State fluidGateMessage: string = '';
   /** 真实课表预览数据 — 对齐 Android 的 schedulePreview state */
   @State preview: ReminderSchedulePreview | null = null;
   @State dateRulesEnabled: boolean = false;
@@ -725,18 +733,7 @@ struct ReminderPage {
     for (const r of reasons) {
       message = `${message}\n• ${r}`;
     }
-    AlertDialog.show({
-      title: rm.getStringSync($r('app.string.reminder_fluid_gate_title')),
-      message: message,
-      primaryButton: {
-        value: rm.getStringSync($r('app.string.reminder_fluid_gate_go_settings')),
-        action: (): void => { this.openVendorSettings(); }
-      },
-      secondaryButton: {
-        value: rm.getStringSync($r('app.string.reminder_fluid_gate_cast_anyway')),
-        action: (): void => { this.beginTestCast(); }
-      }
-    });
+    this.fluidGateMessage = message;
   }
 
   /** 真正发起测试投放 — 闸门放行 / 用户明知降级仍要投放都走这里 */
@@ -829,16 +826,85 @@ struct ReminderPage {
     return getContext(this).resourceManager.getStringSync($r('app.string.reminder_fluid_field_room'));
   }
 
+  onBackPress(): boolean | void {
+    if (this.fluidGateMessage.length > 0) {
+      this.fluidGateMessage = '';
+      return true;
+    }
+    return false;
+  }
+
   build() {
-    Column() {
-      SleepySubpageScaffold({
-        title: $r('app.string.reminder_title'),
-        onBack: (): void => { router.back(); },
-        contentOffsetY: this.scrollY,
-        content: (): void => { this.PageBody(); }
-      })
+    Stack() {
+      Column() {
+        SleepySubpageScaffold({
+          title: $r('app.string.reminder_title'),
+          onBack: (): void => { router.back(); },
+          contentOffsetY: this.scrollY,
+          content: (): void => { this.PageBody(); }
+        })
+      }
+      .width('100%').height('100%');
+
+      if (this.fluidGateMessage.length > 0) {
+        this.FluidGateDialog();
+      }
     }
     .width('100%').height('100%');
+  }
+
+  /** 投放闸门拦截弹窗 — 列出缺失项, 可选仍要投放或去设置 */
+  @Builder
+  FluidGateDialog() {
+    Column() {
+      Column() {
+        Column() {
+          Text($r('app.string.reminder_fluid_gate_title'))
+            .fontSize(dialogTitleFontSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .lineHeight(dialogTitleLineHeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontWeight(dialogTitleWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: dialogTitleGap(this.dockTheme === DOCK_THEME_LIQUID_GLASS) });
+          Text(this.fluidGateMessage)
+            .fontSize(dialogBodyFontSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .lineHeight(dialogBodyLineHeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .width('100%');
+        }
+        .width('100%')
+        .padding(dialogContentPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS));
+        Column() {
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.reminder_fluid_gate_go_settings').id),
+            onConfirm: (): void => {
+              this.fluidGateMessage = '';
+              this.openVendorSettings();
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.reminder_fluid_gate_cast_anyway').id),
+            onDismiss: (): void => {
+              this.fluidGateMessage = '';
+              this.beginTestCast();
+            },
+            isDark: this.isDark
+          });
+        }
+        .width('100%')
+        .padding(dialogActionsPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS));
+      }
+      .width(dialogShellWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS), maxHeight: '90%' })
+      .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
+      .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .onClick((): void => {});
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+    .onClick((): void => { this.fluidGateMessage = ''; });
   }
 
   @Builder
