@@ -6751,6 +6751,10 @@
     {
       "name": "pg_backup_settings_failed",
       "value": "Los horarios se restauraron, pero algunos ajustes no se pudieron restaurar."
+    },
+    {
+      "name": "period_table_delete_seasonal_hint",
+      "value": "Al eliminarlo se pierde el cambio por temporada. Los horarios vinculados conservan las horas vigentes hoy."
     }
   ]
 }

@@ -6751,6 +6751,10 @@
     {
       "name": "pg_backup_settings_failed",
       "value": "課表已還原，但部分設定還原失敗"
+    },
+    {
+      "name": "period_table_delete_seasonal_hint",
+      "value": "刪除後季節切換失效，綁定的課表固定使用目前生效的節次時間。"
     }
   ]
 }

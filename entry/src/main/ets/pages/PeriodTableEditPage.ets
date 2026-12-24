@@ -1109,6 +1109,13 @@ struct PeriodTableEditPage {
                   .fontColor(colors(this.isDark).onSurfaceVariant)
                   .width('100%');
               }
+              if (this.boundCount() > 0 && (this.periodTable?.comboScheduleJson ?? '').trim() !== '') {
+                Text($r('app.string.period_table_delete_seasonal_hint'))
+                  .fontSize(dialogBodyFontSize(true))
+                  .lineHeight(dialogBodyLineHeight(true))
+                  .fontColor(colors(this.isDark).error)
+                  .width('100%');
+              }
             }
             .width('100%')
             .alignItems(HorizontalAlign.Start);
@@ -1151,6 +1158,13 @@ struct PeriodTableEditPage {
               Text(getContext(this).resourceManager.getStringSync($r('app.string.period_table_delete_bound_hint').id, this.boundCount()))
                 .fontSize(14)
                 .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%')
+                .margin({ top: 8 });
+            }
+            if (this.boundCount() > 0 && (this.periodTable?.comboScheduleJson ?? '').trim() !== '') {
+              Text($r('app.string.period_table_delete_seasonal_hint'))
+                .fontSize(14)
+                .fontColor(colors(this.isDark).error)
                 .width('100%')
                 .margin({ top: 8 });
             }
