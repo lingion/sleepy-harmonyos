@@ -1117,6 +1117,8 @@ export struct ImportSheet {
               // kt:896-925 SettingsGroupedContent(h20 v16) { TextField160 + Spacer12 + 解析按钮 }
               SettingsGroupedContent({ horizontalInset: 20, verticalInset: 16 }) {
                 TextArea({ text: this.inputText, placeholder: $r('app.string.import_paste_hint') })
+                  .fontColor(colors(this.isDark).onSurface)
+                  .placeholderColor(colors(this.isDark).onSurfaceVariant)
                   .height(160).fontSize(16)
                   .backgroundColor(colors(this.isDark).surfaceContainerHighest)
                   .borderRadius(SleepyShapes.medium)
@@ -1217,6 +1219,8 @@ export struct ImportSheet {
           if (this.textExpanded) {
             Column({ space: 8 }) {
               TextArea({ text: this.inputText, placeholder: $r('app.string.import_paste_hint') })
+                .fontColor(colors(this.isDark).onSurface)
+                .placeholderColor(colors(this.isDark).onSurfaceVariant)
                 .height(160).fontSize(16)
                 .backgroundColor(colors(this.isDark).surfaceContainerHighest)
                 .borderRadius(SleepyShapes.medium)
@@ -1526,6 +1530,7 @@ export struct ImportSheet {
         // 标题 — 格式名
         if (this.detailFormat !== null) {
           Text(this.formatNameRes(this.detailFormat)).fontSize(22).width('100%')
+            .fontColor(colors(this.isDark).onSurface)
             .padding({ left: 24, right: 24, top: 24, bottom: 16 });
         }
         Scroll() {
@@ -1717,7 +1722,7 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.import_preview_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.import_preview_title')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         if (this.preview!.targetTableId === 0) {
           Text($r('app.string.import_new_table_hint')).fontSize(12).fontColor(colors(this.isDark).primary).width('100%').padding({ left: 24, right: 24, bottom: 8 });
         } else {
@@ -1998,7 +2003,7 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.import_confirm_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.import_confirm_title')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         Scroll() {
           this.ConfirmTextContent();
         }
@@ -2078,6 +2083,8 @@ export struct ImportSheet {
           Text($r('app.string.import_table_name')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
             .padding({ top: 8 });
           TextInput({ text: this.confirmedTableName, placeholder: $r('app.string.edit_table_name') })
+            .fontColor(colors(this.isDark).onSurface)
+            .placeholderColor(colors(this.isDark).onSurfaceVariant)
             .width('100%').fontSize(13).margin({ top: 4 })
             .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
             .onChange((v: string) => { this.confirmedTableName = v; });
@@ -2244,7 +2251,7 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.period_table_import_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.period_table_import_title')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         this.PurePeriodTextContent();
         Column() {
           this.PurePeriodActions();
@@ -2266,6 +2273,8 @@ export struct ImportSheet {
         Text($r('app.string.period_table_import_body')).fontSize(12)
           .fontColor(colors(this.isDark).onSurfaceVariant);
         TextInput({ text: this.purePeriodName, placeholder: $r('app.string.period_table_name_label') })
+          .fontColor(colors(this.isDark).onSurface)
+          .placeholderColor(colors(this.isDark).onSurfaceVariant)
           .width('100%').fontSize(13).margin({ top: 12 })
           .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
           .onChange((v: string) => { this.purePeriodName = v; });
@@ -2372,7 +2381,7 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.add_course_from_existing')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.add_course_from_existing')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         Scroll() {
           Column() {
             if (this.existingSources.length === 0) {
