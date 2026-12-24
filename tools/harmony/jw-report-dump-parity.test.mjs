@@ -1,6 +1,7 @@
 // 教务导入报告/错误弹窗 + 排查全量包契约。
-// Android 真源: git show github/main JwImportActivity.kt (finishOrReport kt:302-311 /
-// exportDiagnosticDump kt:369-548 / 报告弹窗 kt:1356-1470 / 错误弹窗 kt:1476-1556) +
+// Android 真源: git show github/main JwImportSession.kt (finishOrReport) +
+// JwImportDiagnostics.kt (exportDiagnosticDump) + JwImportDialogs.kt (报告弹窗 / 错误弹窗 /
+// launchQqGroupJoin) +
 // JwCaptureDump.kt + JwDiagnosticSession.kt + ImportSheet.kt:286-307。
 // 纯逻辑模块 (JwCaptureDump / DiagDumpProgress / parseNetworkLiveRoot / 脱敏族) 走
 // ts.transpileModule 真跑, zip 用 MigrationZip.zipRead 回读逐文件断言; UI 结构断言读源码。
@@ -23,7 +24,8 @@ const ANDROID = process.env.SLEEPY_ANDROID_ROOT ?? '/Users/lingion_k/sleepy';
 const revision = process.env.SLEEPY_ANDROID_REVISION || execFileSync('git', ['-C', ANDROID, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const kt = (p) => execFileSync('git', ['-C', ANDROID, 'show', `${revision}:${p}`], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 
-const activity = kt('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportActivity.kt');
+const importSessionKt = kt('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportSession.kt');
+const dialogsKt = kt('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportDialogs.kt');
 const dumpKt = kt('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwCaptureDump.kt');
 const progressKt = kt('app/src/main/java/com/lingion/sleepy/ui/screen/imports/DiagDumpProgress.kt');
 const sessionKt = kt('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwDiagnosticSession.kt');
@@ -250,7 +252,7 @@ test('RD9 console 级别名 = Android MessageLevel.name; jsNetwork 增量桥 + 5
 // ─────────────────────────── 页面收口/弹窗结构 ───────────────────────────
 
 test('RD10 finishOrReport: 三条成功路径统一收口; unverified → 报告弹窗, supported → 静默完成', () => {
-  assert.match(activity, /suspend fun finishOrReport\(school: JwSchoolInfo\?\)[\s\S]*?school\.isUnverified[\s\S]*?reportDialogSchool = school/);
+  assert.match(importSessionKt, /suspend fun finishOrReport\(school: JwSchoolInfo\?\)[\s\S]*?school\.isUnverified[\s\S]*?reportDialogSchool = school/);
   assert.match(page, /private async finishOrReport\(school: JwSchoolInfo \| null\): Promise<void>/);
   const fn = page.match(/private async finishOrReport[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(fn, /touchRecentJwSchool\(school\)/);
@@ -274,7 +276,8 @@ test('RD10 finishOrReport: 三条成功路径统一收口; unverified → 报告
 });
 
 test('RD11 报告弹窗: 标题/hint/三键/展开切换/报告正文 surfaceVariant max220; 完成=收口', () => {
-  assert.match(activity, /reportDialogSchool\?\.let \{ school ->/);
+  assert.match(dialogsKt, /reportDialogSchool\?\.let \{ ReportDialog\(it, nativeActions\) \}/);
+  assert.match(dialogsKt, /fun JwImportSession\.ReportDialog\(school: JwSchoolInfo/);
   assert.match(page, /if \(this\.reportDialogSchool !== null\) \{/);
   assert.match(page, /app\.string\.jw_import_report_title/);
   assert.match(page, /app\.string\.jw_import_report_hint/);
@@ -301,7 +304,7 @@ test('RD11 报告弹窗: 标题/hint/三键/展开切换/报告正文 surfaceVar
 });
 
 test('RD12 QQ 回路: launchQq 不复制群号; 复制报告只写剪贴板; 降级链 mqqapi→web', () => {
-  assert.match(activity, /fun launchQqGroupJoin\(group: String\)/);
+  assert.match(dialogsKt, /fun JwImportSession\.launchQqGroupJoin\(group: String\)/);
   const launch = page.match(/private async launchQqGroupJoin[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(launch.length > 0);
   assert.doesNotMatch(launch, /pasteboard/, 'launchQq 覆盖剪贴板 = 回路断裂');
@@ -315,7 +318,8 @@ test('RD12 QQ 回路: launchQq 不复制群号; 复制报告只写剪贴板; 降
 });
 
 test('RD13 错误弹窗: 双键(确定只关弹窗/导出) + 同弹窗进度卡; 红条已移除', () => {
-  assert.match(activity, /errorMsg\?\.let \{ msg ->/);
+  assert.match(dialogsKt, /errorMsg\?\.let \{ ErrorDialog\(it, nativeActions\) \}/);
+  assert.match(dialogsKt, /fun JwImportSession\.ErrorDialog\(msg: String/);
   assert.match(page, /if \(this\.errorMsg\) \{/);
   assert.doesNotMatch(page, /position\(\{ bottom: 80/, '旧红条残留');
   assert.match(page, /app\.string\.jw_error_dialog_title/);

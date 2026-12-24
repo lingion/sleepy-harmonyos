@@ -1651,6 +1651,13 @@ export struct WeekGridWidgetCard {
   @State cardH: number = 0;
   /** 全周无课时的学期外空态；学期前有预习课时仍显示网格。 */
   @LocalStorageProp('semesterStatus') semesterStatus: number = 0;
+  /**
+   * 整周七天是否有课 — 1 = 有, 0 = 没有, -1 = 未下发。
+   * Android WeekGridWidgetProvider.renderBitmap 的占位判定看 data.days 七天全量, 可见星期
+   * 只收窄列; daysJson 只装可见列, 所以由下发端按七天全量算好这个标量。
+   * 缺省 -1 时退回按 daysJson 判定, 升级前留在桌面上的旧绑定数据显示不变。
+   */
+  @LocalStorageProp('weekHasCourses') weekHasCourses: number = -1;
   /** 灰显删除线样式 (Android getHolidayStyle==strikethrough) */
   @LocalStorageProp('strike') strike: number = 0;
   /** 外观 v110 — 课程小色标 / 全透明档 / 课程块填充 alpha (Android WeekGrid appearanceScheme 分支) */
@@ -1667,8 +1674,7 @@ export struct WeekGridWidgetCard {
           TodayWidgetCard({ navButtons: 0 })
         } else if (this.loading) {
           this.LoadingState()
-        } else if (!this.hasTable || this.parseDays().length === 0
-          || this.parseDays().every((day: WeekGridDayItem): boolean => day.courses.length === 0)) {
+        } else if (!this.hasTable || this.weekEmpty()) {
           this.EmptyTableState()
         } else {
           this.GridContent()
@@ -1692,6 +1698,17 @@ export struct WeekGridWidgetCard {
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Start)
+  }
+
+  /**
+   * 整周无课 → 占位文案; 整周有课 → 画网格, 哪怕可见列全空。
+   * Android: data.days.isEmpty() || data.days.all { it.courses.isEmpty() }, days 恒为七天。
+   */
+  private weekEmpty(): boolean {
+    if (this.weekHasCourses === 1) { return false; }
+    if (this.weekHasCourses === 0) { return true; }
+    const days: WeekGridDayItem[] = this.parseDays();
+    return days.length === 0 || days.every((day: WeekGridDayItem): boolean => day.courses.length === 0);
   }
 
   /**

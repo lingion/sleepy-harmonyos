@@ -6,15 +6,15 @@ import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 
 /**
- * 教务诊断文案映射契约测试 — 对齐 Android ui/screen/imports/JwImportActivity.kt
+ * 教务诊断文案映射契约测试 — 对齐 Android ui/screen/imports/JwImportDiagnostics.kt
  * 的 internal object DiagMapper。Android 基线固定为 github/main, 从 git 对象库直读,
  * 不受 Android 工作树漂移影响。
  */
 const androidRoot = process.env.SLEEPY_ANDROID_ROOT ?? '/Users/lingion_k/sleepy';
 const baseline = process.env.SLEEPY_ANDROID_REVISION ||
   execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
-const activitySource = execFileSync('git',
-  ['-C', androidRoot, 'show', `${baseline}:app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportActivity.kt`],
+const diagnosticsSource = execFileSync('git',
+  ['-C', androidRoot, 'show', `${baseline}:app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportDiagnostics.kt`],
   { encoding: 'utf8' });
 const protocolSource = execFileSync('git',
   ['-C', androidRoot, 'show', `${baseline}:app/src/main/java/com/lingion/sleepy/data/jw/JwProtocol.kt`],
@@ -52,9 +52,9 @@ const JwDiagMapper = mapper.JwDiagMapper;
 
 /** 从 Kotlin DiagMapper.mapImpl 抠出校园网 hint 分支里的 URL 条件 (按出现顺序)。 */
 function androidCampusConditions() {
-  const start = activitySource.indexOf('val schoolHint = when {');
+  const start = diagnosticsSource.indexOf('val schoolHint = when {');
   assert.ok(start > 0, 'Android DiagMapper schoolHint block not found');
-  const block = activitySource.slice(start, activitySource.indexOf('school.type in setOf', start));
+  const block = diagnosticsSource.slice(start, diagnosticsSource.indexOf('school.type in setOf', start));
   const conditions = [];
   for (const match of block.matchAll(/school\.url\.contains\("([^"]+)"\)/g)) {
     conditions.push({ op: 'contains', needle: match[1] });
@@ -87,9 +87,9 @@ test('campus-only school list matches Android DiagMapper exactly', () => {
 });
 
 test('QiangZhi family set matches Android setOf', () => {
-  const start = activitySource.indexOf('school.type in setOf(');
+  const start = diagnosticsSource.indexOf('school.type in setOf(');
   assert.ok(start > 0, 'Android QZ setOf block not found');
-  const block = activitySource.slice(start, activitySource.indexOf(')', activitySource.indexOf('QZ_OLD', start)));
+  const block = diagnosticsSource.slice(start, diagnosticsSource.indexOf(')', diagnosticsSource.indexOf('QZ_OLD', start)));
   const members = [...block.matchAll(/JwProtocol\.(TYPE_QZ[A-Z_]*)/g)].map(m => m[1]);
   assert.deepEqual(members, ['TYPE_QZ', 'TYPE_QZ_CRAZY', 'TYPE_QZ_BR', 'TYPE_QZ_WITH_NODE', 'TYPE_QZ_OLD']);
   const harmonyQz = ['qz', 'qz_crazy', 'qz_br', 'qz_with_node', 'qz_old'];
@@ -124,8 +124,8 @@ test('hint fallbacks and simplified resources both equal the Kotlin constants', 
     '该校教务系统仅校内可访问。若在校外，请先连接校园网或 VPN 后再试');
   assert.equal(JwDiagMapper.QZ_VPN_HINT,
     '若强智教务长时间无法加载，多为会话被踢或校外网络限制，请重新登录或换网络');
-  const campus = activitySource.match(/"该校教务系统[^"]*"/);
-  const qz = activitySource.match(/"若强智教务[^"]*"/);
+  const campus = diagnosticsSource.match(/"该校教务系统[^"]*"/);
+  const qz = diagnosticsSource.match(/"若强智教务[^"]*"/);
   assert.ok(campus && qz, 'Android hard-coded hint literals disappeared');
   assert.equal(campus[0].slice(1, -1), JwDiagMapper.CAMPUS_VPN_HINT);
   assert.equal(qz[0].slice(1, -1), JwDiagMapper.QZ_VPN_HINT);
@@ -148,7 +148,7 @@ test('category to resource key mapping is complete and one-to-one', () => {
     assert.ok(!seen.has(key));
     seen.add(key);
     const androidRes = new RegExp(`R\\.string\\.${key}\\b`);
-    assert.ok(androidRes.test(activitySource), `Android no longer maps ${category} to ${key}`);
+    assert.ok(androidRes.test(diagnosticsSource), `Android no longer maps ${category} to ${key}`);
   }
 });
 
