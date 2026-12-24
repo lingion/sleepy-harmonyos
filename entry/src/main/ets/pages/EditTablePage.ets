@@ -1057,7 +1057,7 @@ struct EditTablePage {
           .width('100%')
           .padding({ left: 24, right: 24, top: 12, bottom: 24 });
         }
-        .width('80%')
+        .width('84%')
         .borderRadius(28)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .shadow({ radius: 16, color: '#20000000' })
@@ -1160,7 +1160,7 @@ struct EditTablePage {
           .width('100%')
           .padding({ left: 24, right: 24, top: 12, bottom: 24 });
         }
-        .width('80%')
+        .width('84%')
         .borderRadius(28)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .shadow({ radius: 16, color: '#20000000' })

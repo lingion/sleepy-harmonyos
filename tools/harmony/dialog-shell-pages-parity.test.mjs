@@ -263,24 +263,24 @@ test('P4 CustomThemeEditor 2 弹窗 glass confirm 槽 + classic 保留 (picker 8
   assert.match(glassSlice(del), /destructive: true/);
 });
 
-test('P5 WidgetEdit 2 弹窗 glass confirm 槽; Confirm classic 66scrim/280-560 保留, picker classic 84%/24 保留', () => {
+test('P5 WidgetEdit 2 弹窗 glass confirm 槽; Confirm 遮罩走壳令牌, classic 280-560 保留, picker classic 84%/24 保留', () => {
   const confirm = assertConfirmSlotDialog(widgetEdit, 'ConfirmDialog', null, (c, label) => {
     assert.match(c, /\.padding\(24\)/, label);
     assert.match(c, /\.borderRadius\(28\)/, label);
     assert.match(c, /constraintSize\(\{ minWidth: 280, maxWidth: 560 \}\)/, label + ' classic 宽约束');
     assert.match(c, /\.margin\(\{ top: 4 \}\)/, label + ' classic actions margin 保留');
   });
-  // ConfirmDialog classic scrim '#66000000' 原值保留 (caller 特例, D5 不含 WidgetEdit)
-  assert.match(confirm, /\.backgroundColor\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\s*\n\s*\? dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\s*\n\s*: '#66000000'\)/);
+  assert.match(confirm, /\.backgroundColor\(dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
+  assert.doesNotMatch(confirm, /#66000000/);
   assertConfirmSlotDialog(widgetEdit, 'AppearanceColorPickerDialog', '84%', (c, label) => {
     assert.match(c, /\.padding\(24\)/, label);
     assert.match(c, /\.borderRadius\(SleepyShapes\.extraLarge\)/, label);
   });
 });
 
-test('P6 EditTable 2 弹窗 glass confirm 槽 + classic 80%/28/High/shadow16 保留', () => {
+test('P6 EditTable 2 弹窗 glass confirm 槽 + classic 84%/28/High/shadow16 保留', () => {
   for (const name of ['RebindConfirmDialog', 'DeleteConfirmDialog']) {
-    const dlg = assertConfirmSlotDialog(editTable, name, '80%', (c, label) => {
+    const dlg = assertConfirmSlotDialog(editTable, name, '84%', (c, label) => {
       assert.match(c, /\.borderRadius\(28\)/, label);
       assert.match(c, /\.shadow\(\{ radius: 16, color: '#20000000' \}\)/, label + ' classic shadow 保留');
       assert.match(c, /\.padding\(\{ left: 24, right: 24, top: 12, bottom: 24 \}\)/, label + ' classic actions padding 保留');

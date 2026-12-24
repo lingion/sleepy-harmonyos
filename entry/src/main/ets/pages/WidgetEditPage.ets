@@ -1151,9 +1151,7 @@ struct WidgetEditPage {
       .width('100%')
       .height('100%')
       .padding({ left: 24, right: 24 })
-      .backgroundColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS
-        ? dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark)
-        : '#66000000')
+      .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
       .onClick((): void => { this.cancelScroll(); })
