@@ -1424,7 +1424,7 @@ export struct SchedulePage {
                   .height(44)
                   .textAlign(TextAlign.Center)
                   .borderRadius(22)
-                  .backgroundColor(w === this.selectedWeek ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
+                  .backgroundColor(w === this.selectedWeek ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHighest)
                   .onClick(() => {
                     this.changeWeek(w);
                     this.menuOpen = false;
