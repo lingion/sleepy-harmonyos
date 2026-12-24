@@ -878,9 +878,10 @@ export struct CalendarImportDialog {
                 Button($r('app.string.calendar_preview_action'))
                   .fontSize(14)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor(colors(this.isDark).onPrimary)
+                  .fontColor(this.selectedCalendarId >= 0 && !this.busy
+                    ? colors(this.isDark).onPrimary : withAlpha(colors(this.isDark).onSurface, 0.38))
                   .backgroundColor(this.selectedCalendarId >= 0 && !this.busy
-                    ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
+                    ? colors(this.isDark).primary : withAlpha(colors(this.isDark).onSurface, 0.12))
                   .borderRadius(16)
                   .constraintSize({ minHeight: 40 })
                   .padding({ left: 24, right: 24, top: 8, bottom: 8 })
@@ -937,9 +938,10 @@ export struct CalendarImportDialog {
                     Button($r('app.string.calendar_confirm_import'))
                       .fontSize(14)
                       .fontWeight(FontWeight.Medium)
-                      .fontColor(colors(this.isDark).onPrimary)
+                      .fontColor(this.preview.rows.length > 0 && !this.busy
+                        ? colors(this.isDark).onPrimary : withAlpha(colors(this.isDark).onSurface, 0.38))
                       .backgroundColor(this.preview.rows.length > 0 && !this.busy
-                        ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
+                        ? colors(this.isDark).primary : withAlpha(colors(this.isDark).onSurface, 0.12))
                       .borderRadius(16)
                       .constraintSize({ minHeight: 40 })
                       .padding({ left: 24, right: 24, top: 8, bottom: 8 })
