@@ -254,7 +254,7 @@ export function parseWeekSpec(s: string): WeekSpec | null {
   }
   // 未知后缀判定: 形如 数字+区间+单字符后缀但后缀不在词表 → null(形状非法, 上报)
   const m: RegExpExecArray | null =
-    new RegExp('^(\\d+)(?:([-~–—〜至])(\\d+))?(单|双|定|散|奇|偶|o|odd|e|even)?$').exec(t);
+    new RegExp('^(\\d+)(?:([-~–—〜至])(\\d+))?(单|單|双|雙|定|散|奇|偶|o|odd|e|even)?$').exec(t);
   if (m === null) {
     return null;
   }
@@ -272,7 +272,7 @@ export function parseWeekSpec(s: string): WeekSpec | null {
   if (suffix.length === 0) {
     // 裸单数字=只上这周; 区间无后缀=每周
     type = hasRange ? 0 : 3;
-  } else if (suffix === '单' || suffix === '奇' || suffix === 'o' || suffix === 'odd') {
+  } else if (suffix === '单' || suffix === '單' || suffix === '奇' || suffix === 'o' || suffix === 'odd') {
     type = 1;
   } else if (suffix === '双' || suffix === '偶' || suffix === 'e' || suffix === 'even') {
     type = 2;
