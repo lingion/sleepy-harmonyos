@@ -11,8 +11,7 @@
  * 样式偏好: conflict_style / conflict_stack_inset / conflict_rail_inset /
  * conflict_fold_size — 经 utils/ScheduleDisplayPrefs.ets 发布的 AppStorage 快照读取
  * (@StorageProp, 其内部即读 utils/AppPrefs.ets 的 KEY_CONFLICT_* 同名键,
- * 含 conflict_top_inset 旧键一次性迁移); 接线阶段统一改走
- * utils/ConflictStyleOptions.ets。AppPrefs.ets 一行未改。
+ * 含 conflict_top_inset 旧键一次性迁移)。
  */
 import { estimatedLines, linesThatFit } from '../utils/WeekViewGeometry';
 import { CourseEntity, pickCourseColorWithGroupRows } from '../model/ScheduleData';
