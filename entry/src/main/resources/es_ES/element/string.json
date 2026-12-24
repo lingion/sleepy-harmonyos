@@ -1669,6 +1669,10 @@
       "value": "El contenido está vacío"
     },
     {
+      "name": "import_no_courses",
+      "value": "No se encontró ninguna asignatura"
+    },
+    {
       "name": "import_courses",
       "value": "Cursos"
     },

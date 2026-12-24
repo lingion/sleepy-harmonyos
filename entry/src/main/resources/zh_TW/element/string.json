@@ -1669,6 +1669,10 @@
       "value": "內容為空"
     },
     {
+      "name": "import_no_courses",
+      "value": "沒有辨識到課程"
+    },
+    {
       "name": "import_courses",
       "value": "匯入課程"
     },

@@ -1669,6 +1669,10 @@
       "value": "内容が空です"
     },
     {
+      "name": "import_no_courses",
+      "value": "授業が見つかりません"
+    },
+    {
       "name": "import_courses",
       "value": "授業数"
     },

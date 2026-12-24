@@ -1669,6 +1669,10 @@
       "value": "Content is empty"
     },
     {
+      "name": "import_no_courses",
+      "value": "No courses were found"
+    },
+    {
       "name": "import_courses",
       "value": "Courses"
     },

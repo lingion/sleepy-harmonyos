@@ -1689,6 +1689,10 @@
       "value": "内容为空"
     },
     {
+      "name": "import_no_courses",
+      "value": "没有识别到课程"
+    },
+    {
       "name": "import_courses",
       "value": "导入课程"
     },
