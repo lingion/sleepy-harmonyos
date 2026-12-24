@@ -785,29 +785,16 @@ export struct SchedulePage {
 
   /** 当前周课程（含 normalizeNode） */
   getWeekCourses(week: number): CourseEntity[] {
-    const base: CourseEntity[] = this.courses.filter(c => c.inWeek(week))
-      .map(c => {
-        // Android currentWeekCourses 用 effectiveRenderTimeJson (净化后) 归一化
-        const tj = this.renderTimeJson();
-        return tj ? c.normalizeNode(tj) : c;
-      });
-    // issue#44 调休改写 + issue#145 补班日屏蔽 (Android ScheduleScreen renderCourses 口径):
-    // 本周各天日期命中调休映射则该列改按映射目标星期渲染; 补班日列原本属于它的课屏蔽,
-    // 渲染期替身, 不写库; 未映射日期原样。
-    const start: string = this.currentTable()?.startDate ?? '';
-    if (start === '' || this.transfers.length === 0) {
-      return base;
-    }
-    const daySwap: Map<number, number> = new Map<number, number>();
-    for (let d = 1; d <= 7; d++) {
-      const date: Date = DateUtils.dateOfWeek(start, week, d);
-      const natural: number = date.getDay() === 0 ? 7 : date.getDay();
-      const display: number = HolidayTransferOps.effectiveDayOfWeek(DateUtils.fullDate(date), this.transfers);
-      if (display !== natural) {
-        daySwap.set(natural, display);
-      }
-    }
-    return HolidayTransferOps.applyDaySwap(base, daySwap);
+    const table: TimeTableEntity | undefined = this.currentTable();
+    // issue#44 调休: 每列按该列日期取课, 跨周补班取来源周; 渲染期替身, 不写库
+    const rows: CourseEntity[] = table !== undefined && table.startDate !== ''
+      ? HolidayTransferOps.coursesForWeek(week, table.startDate, table.maxWeek, this.courses, this.transfers)
+      : this.courses.filter(c => c.inWeek(week));
+    return rows.map(c => {
+      // Android currentWeekCourses 用 effectiveRenderTimeJson (净化后) 归一化
+      const tj = this.renderTimeJson();
+      return tj ? c.normalizeNode(tj) : c;
+    });
   }
 
   /** 实际周（当前日期所在周） */

@@ -48,6 +48,20 @@ function dowOf(date: Date): number {
   return js === 0 ? 7 : js;
 }
 
+/** 换一列显示用的副本 (保留类方法) */
+function withDay(c: CourseEntity, day: number): CourseEntity {
+  return new CourseEntity({
+    id: c.id, groupId: c.groupId, tableId: c.tableId,
+    courseName: c.courseName, teacher: c.teacher, room: c.room,
+    note: c.note, alias: c.alias, day: day, startNode: c.startNode, step: c.step,
+    startWeek: c.startWeek, endWeek: c.endWeek, type: c.type,
+    color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
+    isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
+    startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
+    fixedDate: c.fixedDate, selectedWeeks: c.selectedWeeks
+  });
+}
+
 // ─── HolidayTransferOps — 对齐 Android object HolidayTransferOps ──
 
 export class HolidayTransferOps {
@@ -79,39 +93,6 @@ export class HolidayTransferOps {
       }
     }
     return dowOf(d);
-  }
-
-  /**
-   * 渲染期 daySwap 应用层 — 对齐 Android HolidayRange.HolidayTransferOps.applyDaySwap
-   * (da553ed6, issue#145): daySwap 形如 {sourceDow -> targetDow}。源日课改写到目标日;
-   * 补班日(targetDow)原本属于它的课(day===targetDow 且不在 daySwap.keys 的)被屏蔽,
-   * 避免与调过去的课在同一列叠加显示。daySwap 为空 -> 原样返回(零成本快路径)。
-   */
-  static applyDaySwap(courses: CourseEntity[], daySwap: Map<number, number>): CourseEntity[] {
-    if (daySwap.size === 0) {
-      return courses;
-    }
-    const targetDays: Set<number> = new Set<number>(Array.from(daySwap.values()));
-    const sourceDays: Set<number> = new Set<number>(Array.from(daySwap.keys()));
-    return courses
-      .filter(c => !(targetDays.has(c.day) && !sourceDays.has(c.day)))
-      .map(c => {
-        const mapped: number | undefined = daySwap.get(c.day);
-        if (mapped === undefined || mapped === c.day) {
-          return c;
-        }
-        const copy = new CourseEntity({
-          id: c.id, groupId: c.groupId, tableId: c.tableId,
-          courseName: c.courseName, teacher: c.teacher, room: c.room,
-          note: c.note, alias: c.alias, day: mapped, startNode: c.startNode, step: c.step,
-          startWeek: c.startWeek, endWeek: c.endWeek, type: c.type,
-          color: c.color, colorMode: c.colorMode, ownTime: c.ownTime,
-          isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
-          startTime: c.startTime, endTime: c.endTime, credit: c.credit, level: c.level,
-          fixedDate: c.fixedDate, selectedWeeks: c.selectedWeeks
-        });
-        return copy;
-      });
   }
 
   /** Reverse one-step lookup — 对齐 Android courseDateForDate (:151-155) */
@@ -171,6 +152,32 @@ export class HolidayTransferOps {
       return c.day === sourceDow && c.inWeek(week);
     });
     return natural.concat(fixed);
+  }
+
+  /**
+   * 周视图一周的课: 每一列按该列实际日期取课, day 写成该列星期 — 对齐 Android
+   * ScheduleScreen renderCourses (逐日 coursesForDate, 跨周补班取来源周的课)。
+   * 没有调休涉及的日期沿用按周次过滤。只生成显示用副本, 不写库。
+   */
+  static coursesForWeek(week: number, startDate: string, maxWeek: number,
+    courses: CourseEntity[], transfers: HolidayTransferEntry[]): CourseEntity[] {
+    if (transfers.length === 0) {
+      return courses.filter((c: CourseEntity): boolean => c.inWeek(week));
+    }
+    let output: CourseEntity[] = [];
+    for (let day = 1; day <= 7; day++) {
+      const date: string = fmtTransferDate(DateUtils.dateOfWeek(startDate, week, day));
+      const touched: boolean = transfers.some((t: HolidayTransferEntry): boolean =>
+        t.sourceDate === date || t.targetDate === date);
+      if (!touched) {
+        output = output.concat(courses.filter((c: CourseEntity): boolean => c.day === day && c.inWeek(week)));
+        continue;
+      }
+      for (const course of HolidayTransferOps.coursesForDate(date, startDate, maxWeek, courses, transfers)) {
+        output.push(course.day === day ? course : withDay(course, day));
+      }
+    }
+    return output;
   }
 
   /** 互斥写入 — 对齐 Android withTargetExclusivity (:203-209), 按 sourceDate 升序 */

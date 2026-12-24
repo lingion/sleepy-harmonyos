@@ -590,7 +590,9 @@ test('调休换到别的星期显示时, 自选周跟着课程走', () => {
   const { HolidayTransferOps } = load('utils/HolidayTransferOps.ets');
   const { CourseEntity } = load('model/ScheduleData.ets');
   const c = new CourseEntity({ id: 1, tableId: 1, courseName: 'A', day: 1, startWeek: 1, endWeek: 9, selectedWeeks: '1,4,9' });
-  const [moved] = HolidayTransferOps.applyDaySwap([c], new Map([[1, 6]]));
+  // 2026-09-07 是第 1 周周一, 补到同周周六
+  const [moved] = HolidayTransferOps.coursesForWeek(1, '2026-09-07', 9, [c],
+    [{ sourceDate: '2026-09-07', targetDate: '2026-09-12', segmentId: '' }]);
   assert.equal(moved.day, 6);
   for (const k of Object.keys(c)) if (k !== 'day') assert.deepEqual(moved[k], c[k], k);
 });
