@@ -577,13 +577,15 @@ export struct SchedulePage {
       }
     }
     const row: CourseEntity = original !== null ? original : projected;
+    // 日期取点击的那一列 (投影行的 day); 调休挪来的课用原行星期会算成放假的来源日
     const date: string = DateUtils.fullDate(
-      DateUtils.dateOfWeek(table.startDate, this.detailWeek, row.day));
+      DateUtils.dateOfWeek(table.startDate, this.detailWeek, projected.day));
     // 调课映射取原单次 — 对齐 Android ScheduleViewModel.kt:744 (resolve 带 transfers;
     // 放假日该课已被移走 → resolve 返回 null, 不弹编辑层)
     this.showCourseDetail = false;
     this.occurrenceCourse = CourseOccurrences.resolve(row, date, this.transfers);
     if (this.occurrenceCourse === null) {
+      this.toast(this.str($r('app.string.occurrence_stale')));
       this.occurrenceEditorStartInEdit = false;
       this.occurrenceEditorStartDeleteConfirm = false;
       return;
