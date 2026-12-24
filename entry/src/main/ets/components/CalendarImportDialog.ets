@@ -705,7 +705,9 @@ export struct CalendarImportDialog {
       Column() {
         // 标题
         Text($r('app.string.calendar_import_title'))
-          .fontSize(24)
+          .fontSize(dialogTitleFontSize(false))
+          .lineHeight(dialogTitleLineHeight(false))
+          .fontWeight(dialogTitleWeight(false))
           .fontColor(colors(this.isDark).onSurface)
           .width('100%')
           .padding({ top: 20, left: 20, right: 20 });
@@ -1066,7 +1068,9 @@ export struct CalendarImportDialog {
       } else {
       Column() {
         Text($r('app.string.calendar_final_confirm_title'))
-          .fontSize(17).fontWeight(FontWeight.Bold)
+          .fontSize(dialogTitleFontSize(false))
+          .lineHeight(dialogTitleLineHeight(false))
+          .fontWeight(dialogTitleWeight(false))
           .fontColor(colors(this.isDark).onSurface)
           .width('100%')
           .padding({ top: 20, left: 20, right: 20 });
@@ -1162,7 +1166,9 @@ export struct CalendarImportDialog {
       } else {
       Column() {
         Text($r('app.string.calendar_delete_confirm_title'))
-          .fontSize(17).fontWeight(FontWeight.Bold)
+          .fontSize(dialogTitleFontSize(false))
+          .lineHeight(dialogTitleLineHeight(false))
+          .fontWeight(dialogTitleWeight(false))
           .fontColor(colors(this.isDark).onSurface)
           .width('100%')
           .padding({ top: 20, left: 20, right: 20 });

@@ -190,7 +190,9 @@ export struct CopyNameDialog {
         // Material 壳 (既有几何): 标题 headlineSmall24 padding24, actions 在 text 尾 spacedBy20
         Column() {
           Text(this.title)
-            .fontSize(24)
+            .fontSize(dialogTitleFontSize(false))
+            .lineHeight(dialogTitleLineHeight(false))
+            .fontWeight(dialogTitleWeight(false))
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ top: 24, left: 24, right: 24 });
