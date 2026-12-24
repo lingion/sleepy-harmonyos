@@ -1345,6 +1345,7 @@ struct ReminderPage {
               this.ReminderToggleRow({ title: $r('app.string.reminder_class_dnd_title'), subtitle: $r('app.string.reminder_class_dnd_sub'), checked: this.classDndEnabled, onCheckedChange: (on: boolean): void => {
                 this.classDndEnabled = on;
                 ClassDndScheduler.setEnabled(getContext(this), on);
+                this.applyNotifications();
               }, showTopSeparator: false })
             }
           }
