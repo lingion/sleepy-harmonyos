@@ -85,6 +85,16 @@ export function fullDate(date: Date): string {
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
+/** yyyy-MM-dd 且是日历上真实存在的日期; 2026-02-30 这类会被 Date 进位的写法不算 */
+export function isValidIsoDate(input: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input)) { return false; }
+  const parts = input.split('-');
+  const y = Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
 /**
  * yyyy-MM-dd -> snap to that week's Monday (previous-or-same day) -
  * 等同 Android DateUtils.normalizeStartDate。解析失败 -> 原样返回输入, 不猜。
@@ -182,6 +192,7 @@ export class DateUtils {
   static fullDate(date: Date): string { return fullDate(date); }
   static fullTimestamp(date: Date): string { return fullTimestamp(date); }
   static normalizeStartDate(input: string): string { return normalizeStartDate(input); }
+  static isValidIsoDate(input: string): boolean { return isValidIsoDate(input); }
   static chineseDay(day: number): string { return chineseDay(day); }
   static lastMonday(today?: Date): Date { return lastMondayDate(today); }
 }

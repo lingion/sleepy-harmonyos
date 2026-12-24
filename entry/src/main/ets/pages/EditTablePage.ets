@@ -283,9 +283,8 @@ struct EditTablePage {
         return;
       }
 
-      // 验证日期格式
-      const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-      if (!dateRegex.test(this.startDate)) {
+      // 验证日期格式, 并拒绝日历上不存在的日期
+      if (!DateUtils.isValidIsoDate(this.startDate)) {
         this.error = getContext(this).resourceManager.getStringSync($r('app.string.edit_table_validation_error'));
         return;
       }
