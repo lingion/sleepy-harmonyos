@@ -389,7 +389,7 @@ export struct TodayPage {
     if (this.detailCourse !== null) {
       CourseDetailSheet({
         course: this.detailCourse,
-        timeString: this.detailNodeText(),
+        timeString: '',
         timeJson: this.timeJson,
         allCourses: this.courses,
         isDark: this.isDark,
@@ -502,10 +502,6 @@ export struct TodayPage {
   /** 栏间竖线 — Android onSurface 乘 SleepyTheme.Alpha.hairline (0.3) */
   private hairlineColor(): string {
     return withAlpha(colors(this.isDark).onSurface, 0.3);
-  }
-
-  private detailNodeText(): string {
-    return this.detailCourse ? this.detailCourse.nodeString() : '';
   }
 
   /** 冲突行 — 栏间竖线随整行高度, 与周视图同一外框 */
