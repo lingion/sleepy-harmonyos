@@ -6217,6 +6217,10 @@
       "value": "請先建立課表"
     },
     {
+      "name": "widget_week_no_course",
+      "value": "本週無課"
+    },
+    {
       "name": "widget_edit_compact_title",
       "value": "三天視窗"
     },

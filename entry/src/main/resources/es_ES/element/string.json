@@ -6217,6 +6217,10 @@
       "value": "Por favor cree un horario primero"
     },
     {
+      "name": "widget_week_no_course",
+      "value": "Sin clases esta semana"
+    },
+    {
       "name": "widget_edit_compact_title",
       "value": "Ventana de 3 días"
     },

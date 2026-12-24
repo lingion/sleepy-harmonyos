@@ -6217,6 +6217,10 @@
       "value": "最初に時間割を作成してください"
     },
     {
+      "name": "widget_week_no_course",
+      "value": "今週は授業なし"
+    },
+    {
       "name": "widget_edit_compact_title",
       "value": "3日間ウィンドウ"
     },

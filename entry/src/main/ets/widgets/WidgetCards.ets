@@ -1758,16 +1758,19 @@ export struct WeekGridWidgetCard {
     Column() {
       Text(this.semesterStatus !== 0
         ? (this.semesterStatus === 1 ? $r('app.string.semester_not_started') : $r('app.string.semester_ended'))
-        : $r('app.string.widget_create_schedule'))
+        : (this.hasTable ? $r('app.string.widget_week_no_course') : $r('app.string.widget_create_schedule')))
         .fontSize('15fp')
         .fontWeight(FontWeight.Bold)
         .fontColor(this.schemeOnSurface())
-      Column().height('4vp')
-      Text(this.semesterStatus !== 0
-        ? $r('app.string.today_semester_out_hint')
-        : $r('app.string.widget_open_sleepy'))
-        .fontSize('11fp')
-        .fontColor(this.schemeOnSurfaceVariant())
+      // 有课表、本周无课时只留一行, 不再提示打开应用建课表
+      if (this.semesterStatus !== 0 || !this.hasTable) {
+        Column().height('4vp')
+        Text(this.semesterStatus !== 0
+          ? $r('app.string.today_semester_out_hint')
+          : $r('app.string.widget_open_sleepy'))
+          .fontSize('11fp')
+          .fontColor(this.schemeOnSurfaceVariant())
+      }
     }
     .width('100%')
     .layoutWeight(1)
