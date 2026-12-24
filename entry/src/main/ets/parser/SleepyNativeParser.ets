@@ -216,24 +216,12 @@ export function todayMonday(): string {
 
 /** `S` / `S-E` → (startNode, endNode); 形状非法 → null */
 export function parseNodeSpan(s: string): [number, number] | null {
-  const t: string = s.trim();
-  if (t.length === 0) {
+  const m: RegExpExecArray | null = new RegExp('^(\\d+)(?:[-\u2013](\\d+))?$').exec(s.trim());
+  if (m === null) {
     return null;
   }
-  const parts: string[] = t.split('-');
-  if (parts.length === 1) {
-    const a: number = parseInt(parts[0], 10);
-    return isNaN(a) ? null : [a, a];
-  }
-  if (parts.length === 2) {
-    const a: number = parseInt(parts[0], 10);
-    const b: number = parseInt(parts[1], 10);
-    if (isNaN(a) || isNaN(b)) {
-      return null;
-    }
-    return [a, b];
-  }
-  return null;
+  const a: number = parseInt(m[1], 10);
+  return [a, m[2] === undefined ? a : parseInt(m[2], 10)];
 }
 
 /** 周次五形态 + 容忍后缀 → WeekSpec; 形状非法 → null。反写区间 (E<S) 交调用方钳制。 */
