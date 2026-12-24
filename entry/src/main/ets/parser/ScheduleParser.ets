@@ -483,13 +483,14 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     const end = rawEvent.indexOf('END:VEVENT');
     const block = end > 0 ? rawEvent.substring(0, end) : rawEvent;
 
-    const summary = extractIcsField(block, 'SUMMARY');
+    const summary: string = unescapeIcsLines(extractIcsField(block, 'SUMMARY') ?? '').join(' ');
     if (!summary) continue;
 
-    const location = extractIcsField(block, 'LOCATION') ?? '';
+    const location: string = unescapeIcsLines(extractIcsField(block, 'LOCATION') ?? '').join(' ');
     const description = extractIcsField(block, 'DESCRIPTION') ?? '';
 
-    const descLines: string[] = description.split('\\n');
+    // 第 2/3/4 行分别是教室、教师、自定义时间
+    const descLines: string[] = unescapeIcsLines(description);
     const explicitNode: [number, number] | null = extractIcsExplicitNode(description);
     const timeInfo: [number, number] | null = explicitNode !== null ? explicitNode : extractIcsTime(block);
     if (!timeInfo) continue;
@@ -503,9 +504,11 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     if (firstDate === null) continue;
     const rrule: string = extractIcsField(block, 'RRULE') ?? '';
     const interval: number = /INTERVAL=2(?!\d)/.test(rrule) ? 2 : 1;
-    const untilMatch: RegExpExecArray | null = /UNTIL=(\d{8})/.exec(rrule);
-    const untilDate: Date = untilMatch === null ? firstDate :
-      (parseIcsCalendarDate(untilMatch[1]) ?? firstDate);
+    // 只有起始时间本身是 UTC 时才换算 UNTIL; 本地起始时间配的 UNTIL 日期按字面取
+    const utcStart: boolean = (extractIcsField(block, 'DTSTART') ?? '').endsWith('Z');
+    const untilMatch: RegExpExecArray | null = /UNTIL=(\d{8}(?:T\d{6}Z?)?)/.exec(rrule);
+    const untilDate: Date = untilMatch === null ? icsCountEndDate(rrule, firstDate) :
+      (parseIcsCalendarDate((utcStart ? localIcsStamp(untilMatch[1]) : untilMatch[1]).substring(0, 8)) ?? firstDate);
     const deltaDays: number = Math.round((untilDate.getTime() - firstDate.getTime()) / 86400000);
     const lastDate: Date = addLocalDays(firstDate, deltaDays - deltaDays % 7);
     harvestIcsNodeTimes(block, startNode, step, nodeTimes);
@@ -514,7 +517,7 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     if (descLines.length >= 3) {
       teacher = descLines[2].trim();
     } else if (description.startsWith('老师：') || description.startsWith('老师:')) {
-      teacher = description.substring(3).trim();
+      teacher = descLines.join(' ').substring(3).trim();
     }
     let room: string = location;
     if (descLines.length >= 2 && descLines[1].trim().length > 0) {
@@ -524,10 +527,21 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     }
     const ownMatch: RegExpExecArray | null = descLines.length > 3
       ? /(\d{1,2}:\d{2})-(\d{1,2}:\d{2})/.exec(descLines[3].trim()) : null;
+    let ownStart: string = ownMatch !== null ? ownMatch[1] : '';
+    let ownEnd: string = ownMatch !== null ? ownMatch[2] : '';
+    // 没写节次的外部日历: 节次只能估算, 实际起止时间按自定义时间保留
+    if (explicitNode === null) {
+      const start: string = normalizeIcsHm(extractIcsDateTime(block, 'DTSTART')?.split('T')[1]?.substring(0, 4) ?? '');
+      const end: string = normalizeIcsHm(extractIcsDateTime(block, 'DTEND')?.split('T')[1]?.substring(0, 4) ?? '');
+      if (start.length > 0 && end.length > 0 && start < end) {
+        ownStart = start;
+        ownEnd = end;
+      }
+    }
 
     events.push({ name: summary, day: day, startNode: startNode, step: step, teacher: teacher, room: room,
       firstDate: firstDate, lastDate: lastDate, interval: interval,
-      ownStart: ownMatch !== null ? ownMatch[1] : '', ownEnd: ownMatch !== null ? ownMatch[2] : '' });
+      ownStart: ownStart, ownEnd: ownEnd });
   }
   if (events.length === 0) {
     return { tableName: parserText('parse_imported_format_table', 'ICS'), startDate: DateUtils.fullDate(new Date()), courses: [] };
@@ -537,7 +551,8 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
   const anchor: Date = mondayOfDate(earliest);
   const groups: Map<string, IcsEvent[]> = new Map<string, IcsEvent[]>();
   for (const event of events) {
-    const key: string = JSON.stringify([event.name, event.day, event.startNode, event.step, event.teacher]);
+    const key: string = JSON.stringify([event.name, event.day, event.startNode, event.step, event.teacher,
+      event.ownStart, event.ownEnd]);
     const list: IcsEvent[] = groups.get(key) ?? [];
     list.push(event);
     groups.set(key, list);
@@ -630,8 +645,38 @@ function parseIcsCalendarDate(text: string): Date | null {
 }
 
 function extractIcsCalendarDate(block: string): Date | null {
-  const value: string | null = extractIcsField(block, 'DTSTART');
+  const value: string | null = extractIcsDateTime(block, 'DTSTART');
   return value === null ? null : parseIcsCalendarDate(value.split('T')[0].substring(0, 8));
+}
+
+/** 每周重复且只给 COUNT 时, 推出最后一次所在周的同一星期几; 没有 COUNT 返回首日 */
+function icsCountEndDate(rrule: string, firstDate: Date): Date {
+  const count: RegExpExecArray | null = /(?:^|;)COUNT=(\d+)/.exec(rrule);
+  if (count === null || !/FREQ=WEEKLY/.test(rrule)) return firstDate;
+  const interval: RegExpExecArray | null = /(?:^|;)INTERVAL=(\d+)/.exec(rrule);
+  const byDay: RegExpExecArray | null = /(?:^|;)BYDAY=([^;]+)/.exec(rrule);
+  // BYDAY 列多天时 COUNT 按次数计, 要先折算成周数
+  const perWeek: number = byDay === null ? 1 : byDay[1].split(',').length;
+  const weeks: number = Math.ceil(parseInt(count[1], 10) / perWeek);
+  if (weeks < 1) return firstDate;
+  return addLocalDays(firstDate, (weeks - 1) * (interval === null ? 1 : parseInt(interval[1], 10)) * 7);
+}
+
+/** 带 Z 的 UTC 时间换算成本地 yyyyMMddTHHmmss; 其余原样返回 */
+function localIcsStamp(value: string): string {
+  const m: RegExpExecArray | null = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?Z$/.exec(value);
+  if (m === null) return value;
+  const date: Date = new Date(Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10),
+    parseInt(m[4], 10), parseInt(m[5], 10)));
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${two(date.getMonth() + 1)}${two(date.getDate())}` +
+    `T${two(date.getHours())}${two(date.getMinutes())}00`;
+}
+
+/** DTSTART / DTEND 的本地时间文本 */
+function extractIcsDateTime(block: string, name: string): string | null {
+  const value: string | null = extractIcsField(block, name);
+  return value === null ? null : localIcsStamp(value);
 }
 
 function addLocalDays(date: Date, days: number): Date {
@@ -663,8 +708,8 @@ function normalizeIcsHm(value: string): string {
 
 function harvestIcsNodeTimes(block: string, startNode: number, step: number,
   out: Map<number, [string, string]>): void {
-  const dtstart: string | null = extractIcsField(block, 'DTSTART');
-  const dtend: string | null = extractIcsField(block, 'DTEND');
+  const dtstart: string | null = extractIcsDateTime(block, 'DTSTART');
+  const dtend: string | null = extractIcsDateTime(block, 'DTEND');
   if (dtstart === null || dtend === null) return;
   const start: string = normalizeIcsHm(dtstart.split('T')[1]?.substring(0, 6) ?? '');
   const end: string = normalizeIcsHm(dtend.split('T')[1]?.substring(0, 6) ?? '');
@@ -692,6 +737,28 @@ function extractIcsField(block: string, name: string): string | null {
   return match[1].replace(/\n /g, '').trim();
 }
 
+/** 按 ICS 文本规则还原转义 (反斜杠、逗号、分号), 按转义换行切成多行 */
+function unescapeIcsLines(value: string): string[] {
+  const lines: string[] = [];
+  let line: string = '';
+  for (let i: number = 0; i < value.length; i++) {
+    const c: string = value.charAt(i);
+    const next: string = value.charAt(i + 1);
+    if (c === '\\' && (next === 'n' || next === 'N')) {
+      lines.push(line);
+      line = '';
+      i++;
+    } else if (c === '\\' && (next === '\\' || next === ',' || next === ';')) {
+      line += next;
+      i++;
+    } else {
+      line += c;
+    }
+  }
+  lines.push(line);
+  return lines;
+}
+
 /** DESCRIPTION 里的「第X - Y节」显式节次 (对齐 Android extractIcsNode, 导出端 exportIcs 写入) */
 function extractIcsExplicitNode(description: string): [number, number] | null {
   const m: RegExpExecArray | null = /第\s*(\d+)\s*[-~－–]\s*(\d+)\s*节/.exec(description);
@@ -708,9 +775,9 @@ function extractIcsExplicitNode(description: string): [number, number] | null {
 
 /** 从 DTSTART 提取节次（默认按 55min/节估算，8:00 对应第 1 节） */
 function extractIcsTime(block: string): [number, number] | null {
-  const dtstart = extractIcsField(block, 'DTSTART');
+  const dtstart = extractIcsDateTime(block, 'DTSTART');
   if (!dtstart) return null;
-  const dtend = extractIcsField(block, 'DTEND');
+  const dtend = extractIcsDateTime(block, 'DTEND');
   if (!dtend) return null;
   try {
     const start = parseIcsTimeOfDay(dtstart.split('T')[1]?.substring(0, 6) ?? '');
@@ -738,7 +805,7 @@ function parseIcsTimeOfDay(s: string): [number, number] {
 /** 从 DTSTART 或 BYDAY 提取星期几。优先从 DTSTART 推算（最可靠） */
 function extractIcsDayOfWeek(block: string): number | null {
   // 1) 优先从 DTSTART 的日期推算星期几
-  const dtstart = extractIcsField(block, 'DTSTART');
+  const dtstart = extractIcsDateTime(block, 'DTSTART');
   if (dtstart) {
     const dateStr = dtstart.split('T')[0]?.substring(0, 8) ?? ''; // yyyyMMdd
     if (dateStr.length === 8) {
@@ -783,7 +850,7 @@ function extractIcsDayOfWeek(block: string): number | null {
  * @returns [startWeek, endWeek, type] 或 null（使用默认值）
  */
 function extractIcsWeeks(block: string): [number, number, number] | null {
-  const dtstart = extractIcsField(block, 'DTSTART');
+  const dtstart = extractIcsDateTime(block, 'DTSTART');
   const rrule = extractIcsField(block, 'RRULE');
 
   let startWeek = 1;
