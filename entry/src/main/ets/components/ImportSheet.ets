@@ -1457,13 +1457,10 @@ export struct ImportSheet {
     return $r('app.string.format_plain_example');
   }
 
-  /** 复制 AI Prompt — 对齐 Android 复制按钮: 写剪贴板前做 HTML 实体反转义 */
+  /** 复制 AI Prompt — 资源文字原样写入剪贴板 */
   private async copyAiPrompt(): Promise<void> {
     const text: string = getContext(this).resourceManager.getStringSync($r('app.string.ai_prompt_text'));
-    const unescaped: string = text.split('&lt;').join('<')
-      .split('&gt;').join('>')
-      .split('&amp;').join('&');
-    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, unescaped);
+    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
     await pasteboard.getSystemPasteboard().setData(data);
   }
 

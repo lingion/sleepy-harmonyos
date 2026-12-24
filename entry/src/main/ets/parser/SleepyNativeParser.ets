@@ -2,6 +2,7 @@
  * sleepy-v1 原生格式解析器 — 移植自 Android
  *   app/src/main/java/com/lingion/sleepy/data/parser/SleepyNativeParser.kt (563L)
  *   app/src/main/java/com/lingion/sleepy/data/parser/SleepyNativeFormat.kt
+ * 格式规范见 lingion/sleepy 仓库的 docs/sleepy-v1.md。
  *
  * 三态处置: 空=默认(不上报) · 形状合法但越界=钳制+上报 · 形状非法=整行丢弃+上报。
  * 上报双通道: droppedLines(行级) + warnings(表级)。
@@ -214,7 +215,7 @@ export function todayMonday(): string {
   return mondayOf(new Date());
 }
 
-/** `S` / `S-E` → (startNode, endNode); 形状非法 → null */
+/** `S` / `S-E` → (startNode, endNode); 连接号也接受 U+2013; 形状非法 → null */
 export function parseNodeSpan(s: string): [number, number] | null {
   const m: RegExpExecArray | null = new RegExp('^(\\d+)(?:[-\u2013](\\d+))?$').exec(s.trim());
   if (m === null) {
@@ -262,7 +263,7 @@ export function parseWeekSpec(s: string): WeekSpec | null {
     type = hasRange ? 0 : 3;
   } else if (suffix === '单' || suffix === '單' || suffix === '奇' || suffix === 'o' || suffix === 'odd') {
     type = 1;
-  } else if (suffix === '双' || suffix === '偶' || suffix === 'e' || suffix === 'even') {
+  } else if (suffix === '双' || suffix === '雙' || suffix === '偶' || suffix === 'e' || suffix === 'even') {
     type = 2;
   } else if (suffix === '定' || suffix === '散') {
     type = 3;
