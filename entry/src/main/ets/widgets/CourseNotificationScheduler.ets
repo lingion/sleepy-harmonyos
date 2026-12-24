@@ -443,6 +443,11 @@ export class CourseNotificationScheduler {
     const label: string = isTomorrow ? 'tomorrow reminder' : 'daily reminder';
     try {
       const tables: TimeTableEntity[] = await this.resolveReminderTables();
+      // 没有开启提醒的课表时不发摘要, 否则每天收到一条「无课」
+      if (tables.length === 0) {
+        console.info(`${TAG}: no reminder-enabled table, skip ${label}`);
+        return;
+      }
       const now: Date = new Date();
       const days: number = isBeforeClassEnabled(this.context) ? SUMMARY_DAYS_SHARED : SUMMARY_DAYS_ALONE;
       let index: number = 0;
@@ -463,7 +468,7 @@ export class CourseNotificationScheduler {
             active.push(t);
           }
         }
-        if (tables.length > 0 && active.length === 0) {
+        if (active.length === 0) {
           console.info(`${TAG}: ${label} suppressed by holiday policy for ` +
             `${CourseReminderWindow.formatDate(targetDate)}`);
           continue;
