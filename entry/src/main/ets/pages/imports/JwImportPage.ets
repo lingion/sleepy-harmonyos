@@ -54,6 +54,7 @@ import { JwSourceCalendar } from '../../jw/JwSourceCalendar';
 import { JwSourceTableName } from '../../jw/JwSourceTableName';
 import { JwSgSourceMetadata } from '../../jw/JwSgSourceMetadata';
 import { JwImportReport } from '../../jw/JwImportReport';
+import { JwDiagnosticCapture, JwDiagnosticCourseRow, diagnosticCourseRows } from '../../jw/JwDiagnosticCapture';
 import { JwCaptureDump, DumpStage, DiagDumpProgress, JwDiagnosticSnapshot, JwDumpSessionTexts, dumpStageLabelKey } from '../../jw/JwCaptureDump';
 import { DOM_INVENTORY_JS, STORAGE_JS, LINKS_JS, DIAGNOSTIC_NETWORK_SNAPSHOT_JS,
   DIAGNOSTIC_NETWORK_EXPORT_JS, RESOURCE_REPLAY_JS } from '../../jw/JwDiagnosticJs';
@@ -161,6 +162,20 @@ struct JwImportPage {
   @State reportDialogSchool: JwSchoolInfo | null = null;
   @State reportDiagnosticsExpanded: boolean = false;
   @State dumpProgress: DiagDumpProgress | null = null;
+  /** 最近一次导出的结果, 显示在发起导出的弹窗内 */
+  @State dumpOutcome: string = '';
+  /** 导入确认页的排查包区域, 默认收起 */
+  @State confirmDiagnosticsExpanded: boolean = false;
+  /** 仅排错的学校, 与 selectedSchool 分开保存, 不影响正常导入 */
+  @State diagnosticSchool: JwSchoolInfo | null = null;
+  @State diagnosticCapture: JwDiagnosticCapture | null = null;
+  /** 当前的目录提示是由排错按钮打开的 */
+  private catalogNoticeForDiagnostics: boolean = false;
+  /** 抓取和导出的代次: 离开后加一, 迟到的结果据此作废 */
+  private captureGeneration: number = 0;
+  private dumpGeneration: number = 0;
+  /** 正在进行的导出仍要读取网页; 用快照打包或网页内容已读完时为 false */
+  private dumpNeedsWebView: boolean = false;
   private lastCaptureResult: FrameCaptureResult | null = null;
   private lastDiagnosticSnapshot: JwDiagnosticSnapshot | null = null;
   private diagnosticCollector: JwDiagnosticCollector | null = null;
@@ -294,6 +309,8 @@ struct JwImportPage {
     }
     // 还在等学期起始日的抓取流程按取消收尾, 不留挂起的异步任务
     this.replyShsmuStart(false);
+    this.captureGeneration++;
+    this.cancelDump();
     this.leaving = true;
     if (this.leaveTimer !== -1) {
       clearTimeout(this.leaveTimer);
@@ -337,6 +354,7 @@ struct JwImportPage {
     if (this.importFinished) { this.leavePage(); return true; }
     if (this.catalogNoticeSchool !== null) { this.catalogNoticeSchool = null; return true; }
     if (this.shsmuStartDialog) { this.replyShsmuStart(false); return true; }
+    if (this.diagnosticCapture !== null) { this.diagnosticCapture = null; return true; }
     if (this.showUpdateConfirm) { this.dismissUpdateConfirm(); return true; }
     if (this.jwImportPreview !== null) {
       if (this.sheetBackHandler === null || !this.sheetBackHandler()) { this.requestExit(); }
@@ -345,12 +363,27 @@ struct JwImportPage {
     if (this.showCourseSelection) { this.onCourseSelectionDismissed(); return true; }
     if (this.stage === Stage.WebViewLogin) {
       if (this.webBackHandler === null || !this.webBackHandler()) {
-        this.stage = Stage.SelectSchool;
+        this.leaveWebView();
       }
       return true;
     }
     this.requestExit();
     return true;
+  }
+
+  /** 从教务页面返回学校列表: 取消未完成的抓取和导出, 迟到的结果不再弹出 */
+  private leaveWebView(): void {
+    this.captureGeneration++;
+    this.cancelDump();
+    this.replyShsmuStart(false);
+    this.statusMsg = '';
+    if (this.diagnosticSchool !== null) {
+      this.diagnosticSchool = null;
+      this.diagnosticCapture = null;
+      this.lastCaptureResult = null;
+      this.lastDiagnosticSnapshot = null;
+    }
+    this.stage = Stage.SelectSchool;
   }
 
   /**
@@ -817,6 +850,37 @@ struct JwImportPage {
     this.dumpStepsDone++;
   }
 
+  /** 作废正在进行的导出 */
+  private cancelDump(): void {
+    this.dumpGeneration++;
+    this.dumpNeedsWebView = false;
+    this.dumpProgress = null;
+  }
+
+  /** 网页销毁后不会再有脚本回调, 仍要读取网页的导出一并取消, 否则进度会一直占着 */
+  private webViewDisposed(): void {
+    this.webViewAlive = false;
+    if (this.dumpNeedsWebView) { this.cancelDump(); }
+  }
+
+  /**
+   * 收尾并登记导出结果。排错结果和导入确认弹窗自己显示这段文字,
+   * 其他场合仍用页面底部的提示。
+   */
+  private reportDumpOutcome(message: string): void {
+    this.dumpProgress = null;
+    this.dumpOutcome = message;
+    const shownInDialog: boolean = this.diagnosticCapture !== null || (this.stage === Stage.ConfigureConfirm &&
+      this.reportDialogSchool === null && this.errorMsg.length === 0);
+    if (!shownInDialog) { this.statusMsg = message; }
+  }
+
+  /** 导入确认区域的导出: 开始导入后不再受理 */
+  private exportFromConfirmPage(school: JwSchoolInfo | null): void {
+    if (this.isApplying) { return; }
+    this.exportDiagnosticDump(school);
+  }
+
   /** 会话证据文本 — collector 供数; WebView 已销毁时用最后登记的会话 id 兜底 */
   private dumpSessionTexts(): JwDumpSessionTexts {
     const collector: JwDiagnosticCollector | null = this.diagnosticCollector;
@@ -871,61 +935,70 @@ struct JwImportPage {
   /** 导出入口 (kt:369-377): 防重入; 无抓取记录 → jw_diag_export_failed('无抓取记录') */
   private exportDiagnosticDump(school: JwSchoolInfo | null): void {
     if (this.dumpProgress !== null) { return; }
+    this.dumpOutcome = '';
     const snapshot: JwDiagnosticSnapshot | null = this.lastDiagnosticSnapshot;
     const result: FrameCaptureResult | null = snapshot !== null ? snapshot.result : this.lastCaptureResult;
     if (result === null) {
-      this.statusMsg = getContext(this).resourceManager.getStringSync(
+      this.reportDumpOutcome(getContext(this).resourceManager.getStringSync(
         $r('app.string.jw_diag_export_failed').id,
-        getContext(this).resourceManager.getStringSync($r('app.string.jw_dump_no_record')));
+        getContext(this).resourceManager.getStringSync($r('app.string.jw_dump_no_record'))));
       return;
     }
     this.dumpStepsDone = 0;
-    this.runDiagnosticDump(school, snapshot, result).catch((e: Error): void => {
-      this.dumpProgress = null;
-      this.statusMsg = getContext(this).resourceManager.getStringSync(
-        $r('app.string.jw_diag_export_failed').id, e.message);
+    this.dumpGeneration++;
+    this.dumpNeedsWebView = snapshot === null;
+    const generation: number = this.dumpGeneration;
+    this.runDiagnosticDump(school, snapshot, result, generation).catch((e: Error): void => {
+      if (generation !== this.dumpGeneration) { return; }
+      this.reportDumpOutcome(getContext(this).resourceManager.getStringSync(
+        $r('app.string.jw_diag_export_failed').id, e.message));
     });
   }
 
   /** dump 管线主体 — 快照单段 / live 九段, 顺序与 kt:387-548 逐段一致 */
   private async runDiagnosticDump(school: JwSchoolInfo | null,
-    snapshot: JwDiagnosticSnapshot | null, result: FrameCaptureResult): Promise<void> {
+    snapshot: JwDiagnosticSnapshot | null, result: FrameCaptureResult, generation: number): Promise<void> {
     const rm = getContext(this).resourceManager;
     if (snapshot !== null) {
       this.enterDumpStage(DumpStage.ZipAssembly);
       if (school === null) {
-        this.dumpProgress = null;
-        this.statusMsg = rm.getStringSync($r('app.string.jw_diag_export_failed').id,
-          rm.getStringSync($r('app.string.jw_dump_no_school')));
+        this.reportDumpOutcome(rm.getStringSync($r('app.string.jw_diag_export_failed').id,
+          rm.getStringSync($r('app.string.jw_dump_no_school'))));
         return;
       }
       const zip: Uint8Array = JwCaptureDump.buildZip(school, snapshot.result, this.dumpSessionTexts(),
         snapshot.domInventoryJson, snapshot.cookiesFull, snapshot.storageJson, snapshot.linksJson,
         snapshot.resourceReplayJson, snapshot.networkLiveJson);
       this.leaveDumpStage();
-      await this.saveAndShareDump(zip);
+      await this.saveAndShareDump(zip, generation);
       return;
     }
     // live 管线: DOM 清单 + Storage + Links 三段 JS 顺序跑 (kt:419-447)
     this.enterDumpStage(DumpStage.DomInventory);
     const inventoryJson: string | null = await this.dumpEvalJs(DOM_INVENTORY_JS);
+    if (generation !== this.dumpGeneration) { return; }
     this.leaveDumpStage();
     this.enterDumpStage(DumpStage.Storage);
     const storageJson: string | null = await this.dumpEvalJs(STORAGE_JS);
+    if (generation !== this.dumpGeneration) { return; }
     this.leaveDumpStage();
     this.enterDumpStage(DumpStage.Links);
     const linksJson: string | null = await this.dumpEvalJs(LINKS_JS);
+    if (generation !== this.dumpGeneration) { return; }
     this.leaveDumpStage();
     this.enterDumpStage(DumpStage.NetworkSnapshot);
     // 页面运行时真实 fetch/XHR 记录, 和资源重取分开保存 (kt:449-460)
     const networkLiveSnapshot: string | null = await this.dumpEvalJs(DIAGNOSTIC_NETWORK_SNAPSHOT_JS);
+    if (generation !== this.dumpGeneration) { return; }
     this.leaveDumpStage();
     this.enterDumpStage(DumpStage.NetworkReplay);
     const networkReplayJson: string | null = await this.dumpReplayJs(DIAGNOSTIC_NETWORK_EXPORT_JS, 30000);
+    if (generation !== this.dumpGeneration) { return; }
     this.leaveDumpStage();
     this.enterDumpStage(DumpStage.ResourceReplay);
     // runJavaScript 不等 Promise; 资源重取通过一次性 JS bridge 回传 (kt:478-503)
     const resourceReplayJson: string | null = await this.dumpReplayJs(RESOURCE_REPLAY_JS, 16000);
+    if (generation !== this.dumpGeneration) { return; }
     this.leaveDumpStage();
     this.enterDumpStage(DumpStage.Cookies);
     let cookiesFull: string | null = null;
@@ -938,19 +1011,21 @@ struct JwImportPage {
         cookiesFull = null;
       }
     }
+    if (generation !== this.dumpGeneration) { return; }
+    // 网页内容已经读完, 之后离开网页不影响打包
+    this.dumpNeedsWebView = false;
     this.leaveDumpStage();
     this.enterDumpStage(DumpStage.ZipAssembly);
     if (school === null) {
-      this.dumpProgress = null;
-      this.statusMsg = rm.getStringSync($r('app.string.jw_diag_export_failed').id,
-          rm.getStringSync($r('app.string.jw_dump_no_school')));
+      this.reportDumpOutcome(rm.getStringSync($r('app.string.jw_diag_export_failed').id,
+        rm.getStringSync($r('app.string.jw_dump_no_school'))));
       return;
     }
     const zip: Uint8Array = JwCaptureDump.buildZip(school, result, this.dumpSessionTexts(),
       inventoryJson, cookiesFull, storageJson, linksJson, resourceReplayJson,
       networkReplayJson !== null ? networkReplayJson : networkLiveSnapshot);
     this.leaveDumpStage();
-    await this.saveAndShareDump(zip);
+    await this.saveAndShareDump(zip, generation);
   }
 
   /**
@@ -958,7 +1033,7 @@ struct JwImportPage {
    * 平台差异: Android MediaStore 静默写 Download/Sleepy/教务日志/; 鸿蒙走
    * picker.DocumentViewPicker.save 用户选位置 (BackupPage.exportLocal 既有模式)。
    */
-  private async saveAndShareDump(zip: Uint8Array): Promise<void> {
+  private async saveAndShareDump(zip: Uint8Array, generation: number): Promise<void> {
     const rm = getContext(this).resourceManager;
     const collector: JwDiagnosticCollector | null = this.diagnosticCollector;
     const sessionId: string = collector !== null ? collector.diagnosticSessionId() : this.lastSessionId;
@@ -971,9 +1046,10 @@ struct JwImportPage {
       const uris: string[] = await documentPicker.save(options);
       if (uris.length === 0) {
         // 用户在系统选择器里点了取消, 不算失败
-        this.dumpProgress = null;
+        if (generation === this.dumpGeneration) { this.dumpProgress = null; }
         return;
       }
+      // 等待选位置时已经离开: 用户选好的文件照常写完, 但不再提示或拉起分享
       const buffer: ArrayBuffer = new ArrayBuffer(zip.length);
       new Uint8Array(buffer).set(zip);
       const file: fileIo.File = fileIo.openSync(uris[0],
@@ -983,8 +1059,8 @@ struct JwImportPage {
       } finally {
         fileIo.closeSync(file.fd);
       }
-      this.dumpProgress = null;
-      this.statusMsg = rm.getStringSync($r('app.string.jw_diag_export_saved').id, zipName);
+      if (generation !== this.dumpGeneration) { return; }
+      this.reportDumpOutcome(rm.getStringSync($r('app.string.jw_diag_export_saved').id, zipName));
       // 成功即拉系统分享面板 (kt JwCaptureDump.share, ACTION_SEND + chooser)
       try {
         const record: systemShare.SharedRecord = {
@@ -1003,8 +1079,8 @@ struct JwImportPage {
         console.error(`[JwImport] share dump failed: ${e}`);
       }
     } catch (e) {
-      this.dumpProgress = null;
-      this.statusMsg = rm.getStringSync($r('app.string.jw_diag_export_failed').id, (e as Error).message);
+      if (generation !== this.dumpGeneration) { return; }
+      this.reportDumpOutcome(rm.getStringSync($r('app.string.jw_diag_export_failed').id, (e as Error).message));
     }
   }
 
@@ -1012,9 +1088,11 @@ struct JwImportPage {
   private onSchoolSelected = (school: JwSchoolInfo): void => {
     const protocolSupported = this.jwViewModel.supportsProtocol(school.type);
     if (!schoolCanImport(school, protocolSupported) || isSchoolUnverified(school)) {
+      this.catalogNoticeForDiagnostics = false;
       this.catalogNoticeSchool = school;
       return;
     }
+    this.diagnosticSchool = null;
     this.selectedSchool = school;
     this.activeImport = this.incomingDraftId.length > 0;
     this.selectedSgAdapterId = '';
@@ -1023,6 +1101,23 @@ struct JwImportPage {
     this.errorMsg = "";
   };
 
+  /** 排错入口: 只登记排错学校, 不碰所选学校和导入来源 */
+  private onDiagnoseSchool = (school: JwSchoolInfo): void => {
+    if (!schoolCanImport(school, this.jwViewModel.supportsProtocol(school.type)) || isSchoolUnverified(school)) {
+      this.catalogNoticeForDiagnostics = true;
+      this.catalogNoticeSchool = school;
+      return;
+    }
+    this.openDiagnosticLogin(school);
+  };
+
+  private openDiagnosticLogin(school: JwSchoolInfo): void {
+    this.diagnosticSchool = school;
+    this.diagnosticCapture = null;
+    this.stage = Stage.WebViewLogin;
+    this.errorMsg = "";
+  }
+
   private confirmCatalogNotice(): void {
     const school = this.catalogNoticeSchool;
     if (!school) {
@@ -1030,6 +1125,11 @@ struct JwImportPage {
     }
     this.catalogNoticeSchool = null;
     if (isSchoolUnverified(school) && schoolCanImport(school, this.jwViewModel.supportsProtocol(school.type))) {
+      if (this.catalogNoticeForDiagnostics) {
+        this.openDiagnosticLogin(school);
+        return;
+      }
+      this.diagnosticSchool = null;
       this.selectedSchool = school;
       this.activeImport = this.incomingDraftId.length > 0;
       this.stage = Stage.WebViewLogin;
@@ -1040,11 +1140,22 @@ struct JwImportPage {
   // ─── WebView HTML 抓取回调（完整保留 Kotlin onHtmlCaptured）───
   private onHtmlCaptured = (html: string, school: JwSchoolInfo, periods: PeriodInfo[],
     termStartDate: string = ''): Promise<void> => {
+    // 已经离开教务页面, 迟到的网页内容不再处理
+    if (this.leaving || this.stage !== Stage.WebViewLogin) { return Promise.resolve(); }
     return this.captureAndParse(html, school, periods, termStartDate);
   };
 
+  private captureIsStale(generation: number): boolean {
+    return generation !== this.captureGeneration;
+  }
+
   private async captureAndParse(html: string, school: JwSchoolInfo, periods: PeriodInfo[],
     termStartDate: string): Promise<void> {
+    this.captureGeneration++;
+    const generation: number = this.captureGeneration;
+    const diagnosing: boolean = this.diagnosticSchool !== null;
+    this.dumpOutcome = '';
+    this.confirmDiagnosticsExpanded = false;
     const rawType: string = school.type ?? '';
     const effectiveType: string = rawType.trim().length > 0 ? rawType :
       (this.jwViewModel.detectProtocol(html, school.url.length > 0 ? school.url : null) ?? '');
@@ -1056,9 +1167,12 @@ struct JwImportPage {
       const captureResult: FrameCaptureResult =
         new FrameCaptureResult(['(top)'], html, [], FrameCaptureStatus.OK);
       this.lastCaptureResult = captureResult;
-      this.lastDiagnosticSnapshot = await this.captureSuccessfulDiagnosticSnapshot(captureResult);
+      const snapshot: JwDiagnosticSnapshot = await this.captureSuccessfulDiagnosticSnapshot(captureResult);
+      if (this.captureIsStale(generation)) { return; }
+      this.lastDiagnosticSnapshot = snapshot;
       let htmlForParse: string = effectiveType === JwProtocol.TYPE_UCAS ?
         await UcasDetailFetch.enrich(html) : html;
+      if (this.captureIsStale(generation)) { return; }
       const isDatedCapture: boolean = effectiveType === JwProtocol.TYPE_SHSMU &&
         JwShsmuCaptureCalendar.isDatedCapture(htmlForParse);
       if (isDatedCapture) {
@@ -1066,11 +1180,13 @@ struct JwImportPage {
         if (this.targetTableId > 0 && this.db !== null) {
           this.repo = this.repo ?? new ScheduleRepository(this.db);
           const target: TimeTableEntity | null = await this.repo.getTable(this.targetTableId);
+          if (this.captureIsStale(generation)) { return; }
           if (target === null) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.cmp_target_table_missing')));
           existingStart = target.startDate;
         }
         const selectedStart: string = existingStart.length > 0 ? existingStart :
           await this.requestShsmuStartDate();
+        if (this.captureIsStale(generation)) { return; }
         if (selectedStart.length === 0) { this.statusMsg = ''; return; }
         htmlForParse = JwShsmuCaptureCalendar.bind(htmlForParse, selectedStart,
           existingStart.length > 0 ? SHSMU_BASIS_EXISTING_TABLE : SHSMU_BASIS_USER_CONFIRMED);
@@ -1111,6 +1227,15 @@ struct JwImportPage {
       }
       // 不直接落库，进配置确认页（完整保留 Kotlin 逻辑）
       const capturedImportSourceJson: string = JwSgSourceMetadata.capture(htmlForParse, effectiveType);
+      const capturedRows: SourcePeriodRow[] = periods.map((p: PeriodInfo): SourcePeriodRow =>
+        ({ node: p.node, start: p.start, end: p.end }));
+      if (diagnosing) {
+        // 仅排错到此为止: 展示结果, 不写任何待导入状态, 页面仍停在教务系统
+        this.diagnosticCapture = new JwDiagnosticCapture(school, courses,
+          JwSourcePeriods.resolve(htmlForParse, effectiveType, school.name, capturedRows).length);
+        this.statusMsg = '';
+        return;
+      }
       this.parsedCourses = courses;
       this.parsedSchool = school;
       this.parsedDatedCourseOrigin = isDatedCapture ? this.configStartDate : '';
@@ -1132,8 +1257,6 @@ struct JwImportPage {
         if (maxVal > maxNode) maxNode = maxVal;
       }
 
-      const capturedRows: SourcePeriodRow[] = periods.map((p: PeriodInfo): SourcePeriodRow =>
-        ({ node: p.node, start: p.start, end: p.end }));
       const sourceRows: SourcePeriodRow[] = JwSourcePeriods.confirmationRows(maxNode,
         JwSourcePeriods.resolve(htmlForParse, effectiveType, school.name, capturedRows));
       this.configRows = sourceRows.map((r: SourcePeriodRow): ImportTimeSlotRow =>
@@ -1164,6 +1287,7 @@ struct JwImportPage {
       if (this.targetTableId > 0) {
         if (this.updateTable) await this.prepareUpdatePreview(courses);
         else { this.stage = Stage.ConfigureConfirm; this.openCourseSelection(); }
+        if (this.captureIsStale(generation)) { return; }
         this.statusMsg = '';
         return;
       }
@@ -1173,6 +1297,7 @@ struct JwImportPage {
       // 对齐 Android JwImportActivity.kt 的 courseSelectionDone 分支。
       this.openCourseSelection();
     } catch (e) {
+      if (this.captureIsStale(generation)) { return; }
       // Android JwImportActivity.kt:1249-1252 — 解析异常 = jw_parse_failed(message) 直拼
       // jw_parse_failed_hint (HEU 动线提示), 两段都要, 缺一段就和 Android 显示不一致。
       console.error(`[JwImport] parseHtml failed: ${e}`);
@@ -1255,7 +1380,9 @@ struct JwImportPage {
   }
 
   private async prepareUpdatePreview(courses: JwCourse[]): Promise<void> {
+    const generation: number = this.captureGeneration;
     const preview: JwBuiltPreview = await this.buildJwPreview(courses);
+    if (this.captureIsStale(generation)) { return; }
     this.configTimeJson = preview.timeJson;
     this.updateDiff = diffImportedCourses(preview.existingCourses, preview.parseResult.courses);
     this.showUpdateConfirmation();
@@ -1443,9 +1570,8 @@ struct JwImportPage {
             JwGlassAction({
               label: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
               actionColor: this.colors().primary,
-              btnEnabled: !this.isApplying,
+              btnEnabled: !this.isApplying && this.dumpProgress === null,
               onTap: (): void => {
-                if (this.isApplying) { return; }
                 this.confirmImport();
               }
             })
@@ -1490,7 +1616,7 @@ struct JwImportPage {
       // kt:1081-1090 动作区: dismiss=cancel(requestExit), confirm=import_confirm
       DialogActionButtons({
         confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
-        confirmEnabled: !this.isApplying,
+        confirmEnabled: !this.isApplying && this.dumpProgress === null,
         onConfirm: (): void => {
           if (this.isApplying) { return; }
           this.confirmImport();
@@ -1612,9 +1738,72 @@ struct JwImportPage {
           }
         })
 
+        this.ConfirmDiagnosticsBuilder()
       }
       .width('100%')
       .padding({ left: 20, right: 20 })
+  }
+
+  /** 导入前的排查包区域: 默认收起, 只导出不导入, 结果就地显示 */
+  @Builder
+  ConfirmDiagnosticsBuilder() {
+    Column() {
+      Button() {
+        Text(this.confirmDiagnosticsExpanded ? $r('app.string.collapse') : $r('app.string.jw_diag_success_expand'))
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.colors().primary)
+      }
+      .constraintSize({ minHeight: 40 })
+      .borderRadius(20)
+      .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+      .backgroundColor(Color.Transparent)
+      .width('100%')
+      .onClick((): void => { this.confirmDiagnosticsExpanded = !this.confirmDiagnosticsExpanded; })
+      if (this.confirmDiagnosticsExpanded) {
+        Button() {
+          Text($r('app.string.jw_diag_export_btn'))
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(!this.isApplying && this.dumpProgress === null ? this.colors().primary : this.colors().onSurfaceVariant)
+        }
+        .constraintSize({ minHeight: 40 })
+        .borderRadius(20)
+        .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+        .backgroundColor(Color.Transparent)
+        .width('100%')
+        .enabled(!this.isApplying && this.dumpProgress === null)
+        .onClick((): void => { this.exportFromConfirmPage(this.parsedSchool ?? this.selectedSchool); })
+      }
+      this.DumpStatusBuilder()
+    }
+    .width('100%')
+    .margin({ top: 12 })
+  }
+
+  /** 导出进度和结果 — 排错结果与导入确认共用; 进行中不受收起影响, 用户能看到确认键为何不可点 */
+  @Builder
+  DumpStatusBuilder() {
+    if (this.dumpProgress !== null) {
+      Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_diag_progress_step').id,
+        this.dumpProgress!.stepsDone + 1, this.dumpProgress!.totalCount))
+        .fontSize(SleepyTypography.labelSmall.fontSize)
+        .lineHeight(SleepyTypography.labelSmall.lineHeight)
+        .fontColor(this.colors().onSurfaceVariant)
+        .width('100%')
+        .margin({ top: 8 })
+      Progress({ value: this.dumpProgress!.percent, total: 100, type: ProgressType.Linear })
+        .width('100%')
+        .color(this.colors().primary)
+    }
+    if (this.dumpOutcome.length > 0) {
+      Text(this.dumpOutcome)
+        .fontSize(SleepyTypography.bodySmall.fontSize)
+        .lineHeight(SleepyTypography.bodySmall.lineHeight)
+        .fontColor(this.colors().onSurfaceVariant)
+        .width('100%')
+        .margin({ top: 8 })
+    }
   }
 
   /** kt JwSourceSuggestions.kt:14-32 — 配置页来源建议 (bodySmall, onSurface) */
@@ -1665,6 +1854,7 @@ struct JwImportPage {
 
   // ─── 确认导入（完整保留 Kotlin confirmButton onClick 验证逻辑）───
   private confirmImport(): void {
+    if (this.isApplying || this.dumpProgress !== null) { return; }
     let courseMaxEndWeek: number = 0;
     for (const course of this.parsedCourses) courseMaxEndWeek = Math.max(courseMaxEndWeek, course.endWeek);
     if (!/^\d+$/.test(this.configTermWeekText)) {
@@ -1930,6 +2120,7 @@ struct JwImportPage {
         SchoolSelectScreen({
           viewModel: this.jwViewModel,
           onSchoolSelected: this.onSchoolSelected,
+          onDiagnoseSchool: this.onDiagnoseSchool,
           onBack: () => {
             // Android onBackPressed → requestExit: 活跃导入走三选退出, 否则直接返回
             this.requestExit();
@@ -1937,16 +2128,18 @@ struct JwImportPage {
         })
       } else if (this.stage === Stage.WebViewLogin) {
         // WebView 登录阶段
-        if (this.selectedSchool) {
+        if ((this.diagnosticSchool ?? this.selectedSchool) !== null) {
           JwWebViewLoginScreen({
-            school: this.selectedSchool,
+            school: (this.diagnosticSchool ?? this.selectedSchool) as JwSchoolInfo,
+            diagnosticOnly: this.diagnosticSchool !== null,
             onHtmlCaptured: this.onHtmlCaptured,
             onBack: () => {
-              this.stage = Stage.SelectSchool;
+              this.leaveWebView();
             },
             // kt:1255-1273 onCaptureError — 消息已在子组件按分支选好;
             // 保留 FrameCaptureResult 给错误弹窗导出按钮, 清成功快照
             onCaptureFailed: (message: string, summary: JwCaptureDiagnosticSummary | null): void => {
+              if (this.leaving || this.stage !== Stage.WebViewLogin) { return; }
               this.errorMsg = message;
               this.lastDiagnosticSnapshot = null;
               this.statusMsg = '';
@@ -1968,7 +2161,7 @@ struct JwImportPage {
               }
             },
             onWebViewDisposed: (): void => {
-              this.webViewAlive = false;
+              this.webViewDisposed();
             }
           })
         } else {
@@ -2015,7 +2208,7 @@ struct JwImportPage {
                 confirmText: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_dismiss')),
                 onConfirm: (): void => { this.dismissError(); },
                 thirdText: getContext(this).resourceManager.getStringSync($r('app.string.jw_diag_export_btn')),
-                onThird: (): void => { this.exportDiagnosticDump(this.parsedSchool ?? this.selectedSchool); },
+                onThird: (): void => { this.exportDiagnosticDump(this.diagnosticSchool ?? this.parsedSchool ?? this.selectedSchool); },
                 isDark: this.isDark
               })
                 .width('100%');
@@ -2040,7 +2233,7 @@ struct JwImportPage {
                 confirmText: getContext(this).resourceManager.getStringSync($r('app.string.jw_err_dismiss')),
                 onConfirm: (): void => { this.dismissError(); },
                 thirdText: getContext(this).resourceManager.getStringSync($r('app.string.jw_diag_export_btn')),
-                onThird: (): void => { this.exportDiagnosticDump(this.parsedSchool ?? this.selectedSchool); },
+                onThird: (): void => { this.exportDiagnosticDump(this.diagnosticSchool ?? this.parsedSchool ?? this.selectedSchool); },
                 isDark: this.isDark
               })
                 .width('100%')
@@ -2062,6 +2255,52 @@ struct JwImportPage {
         .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
         .onClick(() => { this.dismissError(); })
         .zIndex(3)
+      }
+
+      // ── 仅排错的抓取结果: 逐条核对, 可导出排查包; 关闭后仍停在教务页面 ──
+      if (this.diagnosticCapture !== null) {
+        Column() {
+          Column() {
+            Column() {
+              Text($r('app.string.jw_diag_result_title'))
+                .fontSize(this.glass() ? dialogTitleFontSize(true) : SleepyTypography.headlineSmall.fontSize)
+                .fontWeight(this.glass() ? dialogTitleWeight(true) : FontWeight.Normal)
+                .fontColor(this.colors().onSurface)
+                .width('100%')
+                .margin({ bottom: this.glass() ? dialogTitleGap(true) : 16 })
+              this.DiagnosticResultContent()
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start)
+            .padding(this.glass() ? dialogContentPadding(true) : 0)
+            DialogActionButtons({
+              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.jw_diag_export_btn')),
+              onConfirm: (): void => { this.exportDiagnosticDump(this.diagnosticSchool); },
+              confirmEnabled: this.dumpProgress === null,
+              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.jw_pending_close')),
+              onDismiss: (): void => { this.diagnosticCapture = null; },
+              isDark: this.isDark
+            })
+              .width('100%')
+              .margin({ top: this.glass() ? 0 : 20 })
+          }
+          .width(this.glass() ? '100%' : '86%')
+          .constraintSize({ maxWidth: this.glass() ? dialogShellMaxWidth(true) : '100%' })
+          .alignItems(HorizontalAlign.Start)
+          .padding(this.glass() ? 0 : 24)
+          .borderRadius(this.glass() ? dialogShellRadius(true) : SleepyShapes.extraLarge)
+          .backgroundColor(this.glass() ? dialogShellBackground(true, this.isDark) : this.colors().surfaceContainerHigh)
+          .backgroundBlurStyle(this.glass() ? dialogShellBlur(true) : BlurStyle.NONE)
+          .margin(this.glass() ? { left: 24, right: 24 } : 0)
+          .onClick((): void => {})
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .alignItems(HorizontalAlign.Center)
+        .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
+        .onClick((): void => { this.diagnosticCapture = null; })
+        .zIndex(2)
       }
 
       // ── 状态提示条（完整保留 Kotlin statusMsg Snackbar）───
@@ -2607,8 +2846,10 @@ struct JwImportPage {
             : '',
           // kt:825-827 — 预览弹窗内导出排查全量包 (页面还在, 弹窗不关页)
           onExportDiagnostics: (): void => {
-            this.exportDiagnosticDump(this.parsedSchool ?? this.selectedSchool);
+            this.exportFromConfirmPage(this.parsedSchool ?? this.selectedSchool);
           },
+          diagnosticsExporting: this.dumpProgress !== null,
+          diagnosticsStatus: this.dumpOutcome,
           registerBackHandler: (handler: () => boolean): void => { this.sheetBackHandler = handler; },
           onImported: (): void => { this.finishTargetTableImport(); },
           // kt:823 — 关闭预览等同请求退出; 选「继续导入」时预览仍在原处
@@ -2710,6 +2951,44 @@ struct JwImportPage {
     .width('100%')
     .constraintSize({ maxHeight: this.scrollMax(420, 220) })
     .align(Alignment.TopStart)
+  }
+
+  /** 排错结果逐条文字: 课程名、星期、节次、周次、教师、教室 */
+  private diagnosticCourseTexts(): string[] {
+    if (this.diagnosticCapture === null) { return []; }
+    const rm = getContext(this).resourceManager;
+    return diagnosticCourseRows(this.diagnosticCapture.courses,
+      rm.getStringArrayValueSync($r('app.strarray.day_names').id),
+      rm.getStringSync($r('app.string.week_odd')), rm.getStringSync($r('app.string.week_even')),
+      rm.getStringSync($r('app.string.jw_diag_result_missing')))
+      .map((row: JwDiagnosticCourseRow): string => rm.getStringSync($r('app.string.jw_diag_result_course').id,
+        row.name, row.day, row.startNode, row.endNode, row.weeks, row.teacher, row.room));
+  }
+
+  @Builder
+  DiagnosticResultContent() {
+    Column({ space: 12 }) {
+      Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_diag_result_summary').id,
+        this.diagnosticCapture!.courses.length, this.diagnosticCapture!.periodCount))
+        .fontSize(dialogBodyFontSize(this.glass()))
+        .lineHeight(dialogBodyLineHeight(this.glass()))
+        .fontColor(this.colors().onSurfaceVariant)
+        .width('100%')
+      Scroll() {
+        Text(this.diagnosticCourseTexts().join('\n\n'))
+          .fontSize(SleepyTypography.bodySmall.fontSize)
+          .lineHeight(SleepyTypography.bodySmall.lineHeight)
+          .fontColor(this.colors().onSurfaceVariant)
+          .width('100%')
+      }
+      .width('100%')
+      .constraintSize({ maxHeight: 280 })
+      .scrollBar(BarState.Auto)
+      .align(Alignment.TopStart)
+      this.DumpStatusBuilder()
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
   }
 
   /**

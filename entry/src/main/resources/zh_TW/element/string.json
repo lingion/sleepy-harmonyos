@@ -1945,6 +1945,34 @@
       "value": "匯入成功但解析有問題？"
     },
     {
+      "name": "jw_diag_school_action",
+      "value": "排錯測試：%1$s（不儲存課表）"
+    },
+    {
+      "name": "jw_diag_capture",
+      "value": "抓取測試"
+    },
+    {
+      "name": "jw_diag_capture_hint",
+      "value": "僅排錯，不儲存課表"
+    },
+    {
+      "name": "jw_diag_result_title",
+      "value": "抓取測試結果"
+    },
+    {
+      "name": "jw_diag_result_summary",
+      "value": "抓到 %1$d 筆課程記錄，教務提供了 %2$d 個節次的時間。結果不會儲存為課表。請對照教務網頁，有誤就匯出排查包。"
+    },
+    {
+      "name": "jw_diag_result_course",
+      "value": "%1$s\n%2$s 第 %3$d-%4$d 節，第 %5$s 週\n教師：%6$s\n教室：%7$s"
+    },
+    {
+      "name": "jw_diag_result_missing",
+      "value": "未提供"
+    },
+    {
       "name": "jw_diag_unknown_empty",
       "value": "%1$s 解析結果為空，未找到明確原因。請重試或回報開發者。診斷特徵：%2$s"
     },

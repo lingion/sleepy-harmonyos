@@ -330,11 +330,11 @@ test('RD13 错误弹窗: 双键(确定只关弹窗/导出) + 同弹窗进度卡;
   assert.match(builder, /SleepyTypography\.titleSmall\.fontSize/);
   assert.match(builder, /SleepyTypography\.labelMedium\.fontSize/);
   assert.match(builder, /this\.colors\(\)\.surfaceContainer\b/);
-  // 确定只关弹窗 (kt #27), 导出走 exportDiagnosticDump(parsedSchool ?: selectedSchool)
+  // 确定只关弹窗 (kt #27), 导出走 exportDiagnosticDump; 仅排错时用排错学校
   const at = page.indexOf('if (this.errorMsg) {');
   const block = page.slice(at, page.indexOf('// ── 状态提示条', at));
   assert.match(block, /onConfirm: \(\): void => \{ this\.dismissError\(\); \}/);
-  assert.match(block, /this\.exportDiagnosticDump\(this\.parsedSchool \?\? this\.selectedSchool\)/);
+  assert.match(block, /this\.exportDiagnosticDump\(this\.diagnosticSchool \?\? this\.parsedSchool \?\? this\.selectedSchool\)/);
   assert.doesNotMatch(block, /router\.back/);
 });
 
@@ -374,7 +374,7 @@ test('RD14 dump 管线: 防重入/无记录报错/宣布-再执行/九段顺序/
 
 test('RD15 抓取回调登记: captureResult(top)/EMPTY_SEMESTER 改判/课程数回填/生命周期五回调', () => {
   assert.match(page, /new FrameCaptureResult\(\['\(top\)'\], html, \[\], FrameCaptureStatus\.OK\)/);
-  assert.match(page, /this\.lastDiagnosticSnapshot = await this\.captureSuccessfulDiagnosticSnapshot\(captureResult\)/);
+  assert.match(page, /const snapshot: JwDiagnosticSnapshot = await this\.captureSuccessfulDiagnosticSnapshot\(captureResult\);\s*if \(this\.captureIsStale\(generation\)\) \{ return; \}\s*this\.lastDiagnosticSnapshot = snapshot;/);
   assert.match(page, /FrameCaptureStatus\.EMPTY_SEMESTER\)/);
   assert.match(page, /FrameCaptureStatus\.OK, courses\.length\)/);
   // 五回调 (kt:1255-1282)
@@ -406,9 +406,9 @@ test('RD16 ImportSheet 顶层错误弹窗: 状态驱动双分支壳单键; promp
   assert.match(dlg, /this\.str\('jw_err_dismiss'\)/);
   // kt:1641 — 导出钮 enabled = !isApplying
   assert.match(sheet, /@Prop isApplying: boolean = false;/);
-  assert.match(sheet, /\.enabled\(!this\.loading && !this\.isApplying\)/);
+  assert.match(sheet, /\.enabled\(!this\.loading && !this\.isApplying && !this\.diagnosticsExporting\)/);
   assert.match(page, /isApplying: this\.isApplying,/);
-  assert.match(page, /onExportDiagnostics: \(\): void => \{\s*this\.exportDiagnosticDump\(this\.parsedSchool \?\? this\.selectedSchool\);/);
+  assert.match(page, /onExportDiagnostics: \(\): void => \{\s*this\.exportFromConfirmPage\(this\.parsedSchool \?\? this\.selectedSchool\);/);
 });
 
 test('RD17 statusMsg Snackbar 语义: Watch 定时自动清, 不永久占据底部 (kt:1559-1565)', () => {

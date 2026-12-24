@@ -1945,6 +1945,34 @@
       "value": "¿La importación terminó, pero el análisis parece incorrecto?"
     },
     {
+      "name": "jw_diag_school_action",
+      "value": "Prueba de captura de %1$s (no se guarda nada)"
+    },
+    {
+      "name": "jw_diag_capture",
+      "value": "Probar captura"
+    },
+    {
+      "name": "jw_diag_capture_hint",
+      "value": "Solo diagnóstico, no se guarda ningún horario"
+    },
+    {
+      "name": "jw_diag_result_title",
+      "value": "Resultado de la prueba"
+    },
+    {
+      "name": "jw_diag_result_summary",
+      "value": "Registros de cursos capturados: %1$d. Horas de clase proporcionadas por la escuela: %2$d. No se guarda ningún horario. Compáralo con la web de la escuela y exporta el paquete si hay algún error."
+    },
+    {
+      "name": "jw_diag_result_course",
+      "value": "%1$s\n%2$s, clases %3$d-%4$d, semanas %5$s\nProfesor: %6$s\nAula: %7$s"
+    },
+    {
+      "name": "jw_diag_result_missing",
+      "value": "No proporcionado"
+    },
+    {
       "name": "jw_diag_unknown_empty",
       "value": "%1$s no devolvió cursos por un motivo desconocido. Reintenta o informa del problema: %2$s"
     },

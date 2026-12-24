@@ -1945,6 +1945,34 @@
       "value": "Import succeeded but parsing looks wrong?"
     },
     {
+      "name": "jw_diag_school_action",
+      "value": "Test capture for %1$s (nothing is saved)"
+    },
+    {
+      "name": "jw_diag_capture",
+      "value": "Test Capture"
+    },
+    {
+      "name": "jw_diag_capture_hint",
+      "value": "Diagnostics only, no timetable is saved"
+    },
+    {
+      "name": "jw_diag_result_title",
+      "value": "Test Capture Result"
+    },
+    {
+      "name": "jw_diag_result_summary",
+      "value": "Course records captured: %1$d. Period times provided by the school: %2$d. Nothing is saved as a timetable. Compare this with the school website and export the package if something is wrong."
+    },
+    {
+      "name": "jw_diag_result_course",
+      "value": "%1$s\n%2$s, periods %3$d-%4$d, weeks %5$s\nTeacher: %6$s\nRoom: %7$s"
+    },
+    {
+      "name": "jw_diag_result_missing",
+      "value": "Not provided"
+    },
+    {
       "name": "jw_diag_unknown_empty",
       "value": "%1$s returned no courses for an unknown reason. Retry or report it. Features: %2$s"
     },
