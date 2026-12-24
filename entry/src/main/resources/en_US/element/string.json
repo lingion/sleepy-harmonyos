@@ -3385,6 +3385,18 @@
       "value": "The period table could not be read. The times in the schedule are used instead"
     },
     {
+      "name": "parse_warn_no_day",
+      "value": "“%1$s” has no day and was placed on Monday. Please check it"
+    },
+    {
+      "name": "parse_warn_no_node",
+      "value": "“%1$s” has no period and was placed in period 1. Please check it"
+    },
+    {
+      "name": "parse_warn_no_day_node",
+      "value": "“%1$s” has no day or period and was placed on Monday, period 1. Please check it"
+    },
+    {
       "name": "pg_imported_table",
       "value": "Imported timetable"
     },

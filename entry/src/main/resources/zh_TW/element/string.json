@@ -3385,6 +3385,18 @@
       "value": "作息表部分無法解析，已改用課表內的作息"
     },
     {
+      "name": "parse_warn_no_day",
+      "value": "課程「%1$s」沒有寫星期，已放到週一，請核對"
+    },
+    {
+      "name": "parse_warn_no_node",
+      "value": "課程「%1$s」沒有寫節次，已放到第 1 節，請核對"
+    },
+    {
+      "name": "parse_warn_no_day_node",
+      "value": "課程「%1$s」沒有寫星期和節次，已放到週一第 1 節，請核對"
+    },
+    {
       "name": "pg_imported_table",
       "value": "導入的課表"
     },

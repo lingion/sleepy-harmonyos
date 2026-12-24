@@ -3385,6 +3385,18 @@
       "value": "作息表部分无法解析，已改用课表自带的作息"
     },
     {
+      "name": "parse_warn_no_day",
+      "value": "课程「%1$s」没有写星期，已放到周一，请核对"
+    },
+    {
+      "name": "parse_warn_no_node",
+      "value": "课程「%1$s」没有写节次，已放到第 1 节，请核对"
+    },
+    {
+      "name": "parse_warn_no_day_node",
+      "value": "课程「%1$s」没有写星期和节次，已放到周一第 1 节，请核对"
+    },
+    {
       "name": "pg_imported_table",
       "value": "导入的课表"
     },

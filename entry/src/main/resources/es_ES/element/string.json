@@ -3385,6 +3385,18 @@
       "value": "No se pudo leer la tabla de horarios. Se usan las horas incluidas en el horario"
     },
     {
+      "name": "parse_warn_no_day",
+      "value": "«%1$s» no tiene día y se ha colocado el lunes. Compruébalo"
+    },
+    {
+      "name": "parse_warn_no_node",
+      "value": "«%1$s» no tiene clase y se ha colocado en la clase 1. Compruébalo"
+    },
+    {
+      "name": "parse_warn_no_day_node",
+      "value": "«%1$s» no tiene día ni clase y se ha colocado el lunes en la clase 1. Compruébalo"
+    },
+    {
       "name": "pg_imported_table",
       "value": "Horario importado"
     },

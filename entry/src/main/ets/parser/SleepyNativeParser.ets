@@ -556,7 +556,7 @@ export function parseNative(
     } else if (prefix === 'C') {
       seenCourseLines = true;
       seenExactLines.add(line);
-      parseCourseLine(line, defaultTableId, defaultColor, courses, tokenByIndex, dropped);
+      parseCourseLine(line, defaultTableId, defaultColor, courses, tokenByIndex, dropped, warnings);
     } else {
       // 未知行类型(v2 信号)或无前缀垃圾 → dropped(诚实上报)
       dropped.push(shorten(line));
@@ -741,7 +741,8 @@ function parseCourseLine(
   defaultColor: string,
   courses: CourseEntity[],
   tokenByIndex: Map<number, string>,
-  dropped: string[]
+  dropped: string[],
+  warnings: string[]
 ): void {
   let cols: string[] = splitRespectingEscape(line.substring(1));
   // 全角｜次级分隔符: 仅当半角切分列数 < 10 且全角重切恰好补齐到规范列数(10 或 11=带别名)时(§7.6)
@@ -924,6 +925,13 @@ function parseCourseLine(
   course.startTime = startTime;
   course.endTime = endTime;
   courses.push(course);
+  if (dayRaw.length === 0 && spanRaw.length === 0) {
+    warnings.push(parserText('parse_warn_no_day_node', name));
+  } else if (dayRaw.length === 0) {
+    warnings.push(parserText('parse_warn_no_day', name));
+  } else if (spanRaw.length === 0) {
+    warnings.push(parserText('parse_warn_no_node', name));
+  }
   // token 存到临时通道 — 见下方 tokenByIndex
   tokenByIndex.set(courses.length - 1, token);
 }
