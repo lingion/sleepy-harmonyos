@@ -43,7 +43,8 @@ import {
   SettingsLayout,
   SettingsAlpha,
   SettingsGroupedList,
-  SettingsPreferenceEntry
+  SettingsPreferenceEntry,
+  SettingsSectionTitle
 } from './SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 
@@ -271,28 +272,45 @@ export struct SectionHeader {
 
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   private hasSubtitle(): boolean {
     return this.subtitle !== '' && this.subtitle !== undefined && this.subtitle !== null;
   }
 
   build() {
-    Column({ space: SettingsLayout.descriptionGap }) {
-      Text(this.title)
-        .fontSize(SettingsLayout.headingStyle.fontSize)
-        .lineHeight(SettingsLayout.headingStyle.lineHeight)
-        .fontWeight(SettingsLayout.headingStyle.fontWeight)
-        .fontColor(colors(this.isDark).onBackground)
-      if (this.hasSubtitle()) {
-        Text(this.subtitle)
-          .fontSize(SettingsLayout.descriptionStyle.fontSize)
-          .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
-          .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
-          .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      // Glasmio 分支: 分组小标题, 副标题走分组脚注排版
+      Column() {
+        SettingsSectionTitle({ title: this.title })
+        if (this.hasSubtitle()) {
+          Text(this.subtitle)
+            .fontSize(13)
+            .lineHeight(18)
+            .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+            .width('100%')
+            .padding({ left: 16, top: 8, right: 16, bottom: 6 })
+        }
       }
+      .width('100%')
+    } else {
+      Column({ space: SettingsLayout.descriptionGap }) {
+        Text(this.title)
+          .fontSize(SettingsLayout.headingStyle.fontSize)
+          .lineHeight(SettingsLayout.headingStyle.lineHeight)
+          .fontWeight(SettingsLayout.headingStyle.fontWeight)
+          .fontColor(colors(this.isDark).onBackground)
+        if (this.hasSubtitle()) {
+          Text(this.subtitle)
+            .fontSize(SettingsLayout.descriptionStyle.fontSize)
+            .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+            .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
+            .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+        }
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
     }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
   }
 }
 
