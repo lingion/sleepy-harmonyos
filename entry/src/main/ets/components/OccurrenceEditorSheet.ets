@@ -46,6 +46,7 @@ import { TimePickerField } from './DateTimePickers';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
 import {
   dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim, sheetScrim,
+  sheetBackground, sheetBottomRadius, sheetGlassOuterInset, sheetTopRadius,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
   dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
@@ -668,9 +669,16 @@ export struct OccurrenceEditorSheet {
           .scrollBar(BarState.Off)
           .align(Alignment.TopStart);
         }
-        .width('100%')
-        .backgroundColor(colors(this.isDark).surfaceContainerLow)
-        .borderRadius({ topLeft: 28, topRight: 28 })
+        // 液态玻璃主题: 透明模糊载体、四周留边、顶 36 底 20; 经典主题保持 surfaceContainerLow 顶角 28
+        .width(`calc(100% - ${sheetGlassOuterInset(this.dockTheme === DOCK_THEME_LIQUID_GLASS) * 2}vp)`)
+        .margin({ bottom: sheetGlassOuterInset(this.dockTheme === DOCK_THEME_LIQUID_GLASS) })
+        .clip(true)
+        .backgroundColor(sheetBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+        .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
+        .borderRadius({
+          topLeft: sheetTopRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS), topRight: sheetTopRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS),
+          bottomLeft: sheetBottomRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS), bottomRight: sheetBottomRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS)
+        })
         // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
         .onClick((): void => {});
       }
