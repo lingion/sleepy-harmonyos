@@ -265,25 +265,6 @@ struct AllTablesPage {
           };
         }, (table: TimeTableEntity) => `at-${table.id}-${table.name}-${table.startDate}-${table.createdAt}-${table.jwSchoolSourceVerified}-${table.jwSchoolSourceJson}`);
 
-        // 新建按钮
-        ListItem() {
-          Row() {
-            // Android: Icon(Icons.Outlined.Add) 无 size 覆盖 → IconDefaults.Size = 24dp
-            Image($r('app.media.ic_add'))
-              .width(24).height(24)
-              .fillColor(colors(this.isDark).onSecondaryContainer)
-              .margin({ right: 8 });
-            Text($r('app.string.all_tables_new')).fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onSecondaryContainer).fontWeight(FontWeight.Medium);
-          }
-          // FilledTonalButton 默认: ButtonDefaults.MinHeight = ButtonSmallTokens 40dp
-          // (非 precision-pointer 分支, javap 实测), contentPadding 垂直 8dp → 高恒 40
-          .width('100%').constraintSize({ minHeight: 40 })
-          .justifyContent(FlexAlign.Center)
-          .borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).secondaryContainer)
-          .onClick(() => this.createAndEdit());
-        };
-
         ListItem() { Row().height(16); }
       }
       .layoutWeight(1)
@@ -291,6 +272,27 @@ struct AllTablesPage {
       .onDidScroll((): void => {
         this.scrollY = this.scroller.currentOffset().yOffset;
       });
+
+      // 新建按钮固定在底部用主色, 与节次表列表一致
+      Column() {
+        Row() {
+          // Android: Icon(Icons.Outlined.Add) 无 size 覆盖 → IconDefaults.Size = 24dp
+          Image($r('app.media.ic_add'))
+            .width(24).height(24)
+            .fillColor(colors(this.isDark).onPrimary)
+            .margin({ right: 8 });
+          Text($r('app.string.all_tables_new')).fontSize(14).lineHeight(20).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Medium);
+        }
+        // ButtonDefaults.MinHeight = ButtonSmallTokens 40dp, contentPadding h24 v8
+        .width('100%').constraintSize({ minHeight: 40 })
+        .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(SleepyShapes.large)
+        .backgroundColor(colors(this.isDark).primary)
+        .onClick(() => this.createAndEdit());
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 12, bottom: 12 });
     }
     .width('100%').height('100%');
   }
