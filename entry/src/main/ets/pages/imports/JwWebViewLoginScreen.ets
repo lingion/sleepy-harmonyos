@@ -226,6 +226,8 @@ export interface JwDiagnosticCollector {
 @Component
 export struct JwWebViewLoginScreen {
   @Prop school: JwSchoolInfo;
+  /** 仅排错模式：抓取条改用不保存课表的说明。 */
+  @Prop diagnosticOnly: boolean = false;
   /** Android LocalUiStyle == LiquidGlass 对位 (glasmioChromeEnabled: API31+ 且 LiquidGlass) */
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
@@ -269,6 +271,8 @@ export struct JwWebViewLoginScreen {
   /** THU 学期实况采集令牌 — deliverPageCapture 并发令牌闸 (Android thuCaptureToken)。 */
   private thuCaptureToken: number = 0;
   private isEmulator: boolean = false;
+  /** 页面已离开, 之后才到的脚本结果一律忽略。 */
+  private disposed: boolean = false;
   /** 系统默认浏览器标识, 切回手机版时还原。 */
   private defaultUserAgent: string = '';
   /** 页面抓取代次: 重新抓取、取消或离开页面后, 旧的延时重试结果作废。 */
@@ -420,6 +424,7 @@ export struct JwWebViewLoginScreen {
 
   aboutToDisappear(): void {
     // Android cancelCapture(dismissAdapter = true) + WebView 清理。
+    this.disposed = true;
     this.cancelCapture();
     this.onWebViewDisposed();
     this.replayBridgeReply = null;
@@ -778,6 +783,7 @@ export struct JwWebViewLoginScreen {
   // 对齐 Android handleWiseduResult (JwWebViewLoginScreen.kt:284-345):
   // 预算闸 → sg 会话收尾 → sg 载荷包裹 → 分发 onHtmlCaptured。
   private handleWiseduResult(json: string): void {
+    if (this.disposed) { return; }
     let obj: Record<string, Object> | null = null;
     try {
       obj = JSON.parse(json) as Record<string, Object>;
@@ -1754,7 +1760,7 @@ export struct JwWebViewLoginScreen {
       Column() {
         Row({ space: 12 }) {
           Column({ space: 2 }) {
-            Text($r('app.string.jw_after_login'))
+            Text(this.diagnosticOnly ? $r('app.string.jw_diag_capture_hint') : $r('app.string.jw_after_login'))
               .fontSize(SleepyTypography.bodySmall.fontSize)
               .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
             Text(this.captureNavigationHint())
@@ -1782,7 +1788,7 @@ export struct JwWebViewLoginScreen {
                   .width(20)
                   .height(20)
                   .fillColor(SleepyThemeContext.colors.onPrimary)
-                Text($r('app.string.jw_import_page'))
+                Text(this.diagnosticOnly ? $r('app.string.jw_diag_capture') : $r('app.string.jw_import_page'))
                   .fontSize(17)
                   .lineHeight(18)
                   .fontWeight(510)
@@ -1805,7 +1811,7 @@ export struct JwWebViewLoginScreen {
                   .height(20)
                   .fillColor(this.isWebReady ? SleepyThemeContext.colors.onPrimary
                     : withAlpha(SleepyThemeContext.colors.onSurface, 0.38))
-                Text($r('app.string.jw_import_page'))
+                Text(this.diagnosticOnly ? $r('app.string.jw_diag_capture') : $r('app.string.jw_import_page'))
                   .fontSize(16)
                   .fontWeight(FontWeight.Normal)
                   .fontColor(this.isWebReady ? SleepyThemeContext.colors.onPrimary

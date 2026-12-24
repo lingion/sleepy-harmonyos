@@ -1933,6 +1933,34 @@
       "value": "インポート成功後も解析結果に問題がありますか？"
     },
     {
+      "name": "jw_diag_school_action",
+      "value": "%1$sの取得テスト（保存しません）"
+    },
+    {
+      "name": "jw_diag_capture",
+      "value": "取得テスト"
+    },
+    {
+      "name": "jw_diag_capture_hint",
+      "value": "診断のみ。時間割は保存されません"
+    },
+    {
+      "name": "jw_diag_result_title",
+      "value": "取得テストの結果"
+    },
+    {
+      "name": "jw_diag_result_summary",
+      "value": "取得した授業記録：%1$d 件。学校が提供した時限の時刻：%2$d 件。時間割としては保存されません。学校のページと見比べ、誤りがあれば診断パッケージをエクスポートしてください。"
+    },
+    {
+      "name": "jw_diag_result_course",
+      "value": "%1$s\n%2$s %3$d-%4$d 限、第 %5$s 週\n教員：%6$s\n教室：%7$s"
+    },
+    {
+      "name": "jw_diag_result_missing",
+      "value": "未提供"
+    },
+    {
       "name": "jw_diag_unknown_empty",
       "value": "%1$sの解析結果が空です。再試行または報告してください。特徴：%2$s"
     },
