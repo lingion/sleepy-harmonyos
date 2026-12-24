@@ -24,7 +24,12 @@ import { DebugGate, DebugUnlockResult, UnlockTapCounter } from '../console/Debug
 import { SettingsGroupedList, SettingsGroupedContent } from '../components/SettingsLayout';
 import { GlasmioIsolatedIconButton } from '../components/SettingsCards';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
-import { dialogShellScrim } from '../components/GlassDialogShell';
+import {
+  dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap, dialogContentPadding,
+  dialogActionsPadding
+} from '../components/GlassDialogShell';
+import { DialogActionButtons } from '../components/DialogActionButtons';
 
 /**
  * AboutInfoCard — Android AboutScreen.kt:629-656 InfoCard 双分支:
@@ -719,48 +724,55 @@ struct AboutPage {
           .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
           .onClick(() => { this.dismissDebugUnlock(); });
 
-        Column({ space: 12 }) {
-          Text($r('app.string.debug_unlock_title'))
-            .fontSize(20).fontWeight(FontWeight.Bold).fontColor(colors(this.isDark).onSurface);
-          Text($r('app.string.debug_unlock_description'))
-            .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
-          TextInput({ text: this.debugPassphrase, placeholder: $r('app.string.debug_unlock_key') })
-            .type(InputType.Password)
-            .borderRadius(SleepyShapes.medium)
-            .width('100%')
-            .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-            .fontColor(colors(this.isDark).onSurface)
-            .placeholderColor(colors(this.isDark).onSurfaceVariant)
-            .onChange((value: string) => {
-              this.debugPassphrase = value;
-              this.debugError = null;
-            });
-          if (this.debugError !== null) {
-            Text(this.debugError)
-              .fontSize(12).fontColor(colors(this.isDark).error);
-          }
-          Row({ space: 8 }) {
-            Blank();
-            Button($r('app.string.cancel'))
-              .onClick(() => { this.dismissDebugUnlock(); })
-              .height(40).backgroundColor(Color.Transparent)
-              .fontColor(colors(this.isDark).primary);
-            Button($r('app.string.debug_unlock_action'))
-              .onClick(() => { this.unlockDebug(); })
-              .height(40)
-              .enabled(this.debugPassphrase.length > 0 && !this.debugBusy)
-              .backgroundColor(colors(this.isDark).primary)
-              .fontColor(colors(this.isDark).onPrimary);
+        Column() {
+          Column({ space: 12 }) {
+            Text($r('app.string.debug_unlock_title'))
+              .fontSize(dialogTitleFontSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+              .lineHeight(dialogTitleLineHeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+              .fontWeight(dialogTitleWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%');
+            Text($r('app.string.debug_unlock_description'))
+              .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+            TextInput({ text: this.debugPassphrase, placeholder: $r('app.string.debug_unlock_key') })
+              .type(InputType.Password)
+              .borderRadius(SleepyShapes.medium)
+              .width('100%')
+              .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+              .fontColor(colors(this.isDark).onSurface)
+              .placeholderColor(colors(this.isDark).onSurfaceVariant)
+              .onChange((value: string) => {
+                this.debugPassphrase = value;
+                this.debugError = null;
+              });
+            if (this.debugError !== null) {
+              Text(this.debugError)
+                .fontSize(12).fontColor(colors(this.isDark).error);
+            }
           }
           .width('100%')
-          .alignItems(VerticalAlign.Center);
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS));
+          Column() {
+            DialogActionButtons({
+              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.debug_unlock_action').id),
+              onConfirm: (): void => { this.unlockDebug(); },
+              confirmEnabled: this.debugPassphrase.length > 0 && !this.debugBusy,
+              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel').id),
+              onDismiss: (): void => { this.dismissDebugUnlock(); },
+              isDark: this.isDark
+            });
+          }
+          .width('100%')
+          .padding(dialogActionsPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS));
         }
-        .width('86%')
-        .constraintSize({ maxWidth: 560 })
-        .alignItems(HorizontalAlign.Start)
-        .padding(24)
-        .borderRadius(28)
-        .backgroundColor(colors(this.isDark).surfaceContainer);
+        .width(dialogShellWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS), maxHeight: '90%' })
+        .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
+        .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+        .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+        .onClick((): void => {});
       }
       .width('100%').height('100%');
     }

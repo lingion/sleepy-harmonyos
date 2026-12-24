@@ -35,7 +35,12 @@ import { FloatMovePlan, planFloatMove } from '../utils/FloatOccurrenceMove';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { ScheduleToolbarPlan, resolveScheduleToolbarPlan } from '../utils/ScheduleToolbarPlan';
 import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
-import { dialogShellScrim } from '../components/GlassDialogShell';
+import {
+  dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap, dialogContentPadding,
+  dialogActionsPadding
+} from '../components/GlassDialogShell';
+import { DialogActionButtons } from '../components/DialogActionButtons';
 
 // ─── ViewMode enum (对应 Kotlin ViewMode) ────────────────
 enum ViewMode { Full = 0, Cards = 1 }
@@ -1394,59 +1399,64 @@ export struct SchedulePage {
         .onClick(() => { this.menuOpen = false; });
 
       Column() {
-        Text($r('app.string.schedule_jump_week'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .width('100%')
-          .padding({ top: 20, left: 20, right: 20, bottom: 12 });
+        Column() {
+          Text($r('app.string.schedule_jump_week'))
+            .fontSize(dialogTitleFontSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .lineHeight(dialogTitleLineHeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontWeight(dialogTitleWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: dialogTitleGap(this.dockTheme === DOCK_THEME_LIQUID_GLASS) });
 
-        Scroll() {
-          Flex({
-            wrap: FlexWrap.Wrap,
-            justifyContent: FlexAlign.Center,
-            space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
-          }) {
-            ForEach(this.getWeekNumbers(), (w: number) => {
-              Text(w.toString())
-                .fontSize(14)
-                .fontWeight(w === this.selectedWeek ? FontWeight.Bold : FontWeight.Normal)
-                .fontColor(w === this.selectedWeek ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
-                .width(44)
-                .height(44)
-                .textAlign(TextAlign.Center)
-                .borderRadius(22)
-                .backgroundColor(w === this.selectedWeek ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
-                .onClick(() => {
-                  this.changeWeek(w);
-                  this.menuOpen = false;
-                });
-            }, (w: number) => `${w}-${w === this.selectedWeek}`);
+          Scroll() {
+            Flex({
+              wrap: FlexWrap.Wrap,
+              justifyContent: FlexAlign.Center,
+              space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
+            }) {
+              ForEach(this.getWeekNumbers(), (w: number) => {
+                Text(w.toString())
+                  .fontSize(14)
+                  .fontWeight(w === this.selectedWeek ? FontWeight.Bold : FontWeight.Normal)
+                  .fontColor(w === this.selectedWeek ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
+                  .width(44)
+                  .height(44)
+                  .textAlign(TextAlign.Center)
+                  .borderRadius(22)
+                  .backgroundColor(w === this.selectedWeek ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
+                  .onClick(() => {
+                    this.changeWeek(w);
+                    this.menuOpen = false;
+                  });
+              }, (w: number) => `${w}-${w === this.selectedWeek}`);
+            }
+            .width('100%');
           }
-          .width('100%')
-          .padding({ left: 12, right: 12 });
-        }
-        .align(Alignment.TopStart)
-        .constraintSize({ maxHeight: 400 })
-        .scrollBar(BarState.Off);
-
-        Row() {
-          Text($r('app.string.cancel'))
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).primary)
-            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-            .onClick(() => { this.menuOpen = false; });
+          .align(Alignment.TopStart)
+          .constraintSize({ maxHeight: 400 })
+          .scrollBar(BarState.Off)
+          .flexShrink(1);
         }
         .width('100%')
-        .justifyContent(FlexAlign.End)
-        .padding({ left: 8, right: 8, top: 4, bottom: 8 });
+        .padding(dialogContentPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+        .flexShrink(1);
+        Column() {
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.cancel').id),
+            onConfirm: (): void => { this.menuOpen = false; },
+            isDark: this.isDark
+          });
+        }
+        .width('100%')
+        .padding(dialogActionsPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS));
       }
-      .width(320)
-      .constraintSize({ maxWidth: '84%' })
-      .borderRadius(24)
-      .backgroundColor(colors(this.isDark).surface)
-      .shadow({ radius: 16, color: '#20000000' });
+      .width(dialogShellWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS), maxHeight: '90%' })
+      .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
+      .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .onClick((): void => {});
     }
     .width('100%')
     .height('100%')
@@ -1539,54 +1549,71 @@ export struct SchedulePage {
         .onClick(() => { this.showTablePicker = false; });
 
       Column() {
-        Text($r('app.string.schedule_switch_table'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .width('100%')
-          .padding({ top: 20, left: 20, right: 20, bottom: 12 });
+        Column() {
+          Text($r('app.string.schedule_switch_table'))
+            .fontSize(dialogTitleFontSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .lineHeight(dialogTitleLineHeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontWeight(dialogTitleWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: dialogTitleGap(this.dockTheme === DOCK_THEME_LIQUID_GLASS) });
 
-        Scroll() {
-          Column({ space: 4 }) {
-            ForEach(this.tables, (table: TimeTableEntity) => {
-              Row() {
-                Text(table.name)
-                  .layoutWeight(1)
-                  .maxLines(2)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .fontSize(14)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface);
-                if (table.id === this.selectedTableId) {
-                  Image($r('app.media.ic_check'))
-                    .width(18)
-                    .height(18)
-                    .fillColor(colors(this.isDark).primary)
-                    .margin({ left: 8 });
+          Scroll() {
+            Column({ space: 4 }) {
+              ForEach(this.tables, (table: TimeTableEntity) => {
+                Row() {
+                  Text(table.name)
+                    .layoutWeight(1)
+                    .maxLines(2)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface);
+                  if (table.id === this.selectedTableId) {
+                    Image($r('app.media.ic_check'))
+                      .width(18)
+                      .height(18)
+                      .fillColor(colors(this.isDark).primary)
+                      .margin({ left: 8 });
+                  }
                 }
-              }
-              .width('100%')
-              .padding({ left: 8, right: 8, top: 10, bottom: 10 })
-              .borderRadius(8)
-              .backgroundColor(table.id === this.selectedTableId ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
-              .onClick(() => {
-                this.selectTable(table.id);
-                this.showTablePicker = false;
-              });
-            }, (table: TimeTableEntity) => `${table.id}-${table.name}-${table.id === this.selectedTableId}`);
+                .width('100%')
+                .padding({ left: 8, right: 8, top: 10, bottom: 10 })
+                .borderRadius(SleepyShapes.small)
+                .backgroundColor(table.id === this.selectedTableId ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
+                .onClick(() => {
+                  this.selectTable(table.id);
+                  this.showTablePicker = false;
+                });
+              }, (table: TimeTableEntity) => `${table.id}-${table.name}-${table.id === this.selectedTableId}`);
+            }
+            .width('100%');
           }
-          .width('100%');
+          .align(Alignment.TopStart)
+          .constraintSize({ maxHeight: 360 })
+          .scrollBar(BarState.Off)
+          .flexShrink(1);
         }
-        .align(Alignment.TopStart)
-        .constraintSize({ maxHeight: 360 })
-        .scrollBar(BarState.Off)
-        .padding({ left: 20, right: 20, bottom: 20 });
+        .width('100%')
+        .padding(dialogContentPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+        .flexShrink(1);
+        Column() {
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.cancel').id),
+            onConfirm: (): void => { this.showTablePicker = false; },
+            isDark: this.isDark
+          });
+        }
+        .width('100%')
+        .padding(dialogActionsPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS));
       }
-      .width(320)
-      .constraintSize({ maxWidth: '84%' })
-      .borderRadius(24)
-      .backgroundColor(colors(this.isDark).surface)
-      .shadow({ radius: 16, color: '#20000000' });
+      .width(dialogShellWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS), maxHeight: '90%' })
+      .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
+      .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .onClick((): void => {});
     }
     .width('100%')
     .height('100%')
