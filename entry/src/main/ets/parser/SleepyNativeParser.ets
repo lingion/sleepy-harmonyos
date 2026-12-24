@@ -121,6 +121,9 @@ class TimePair {
 /** magic 必须位于前 32 个非空行之一(微信长转发头) */
 const MAGIC_WINDOW: number = 32;
 
+/** 代码围栏行: 三个以上反引号, 后面最多一个语言名 */
+const CODE_FENCE_REGEX: RegExp = new RegExp('^`{3,}\\s*[^\\s`|]*$');
+
 /**
  * 行首锚定: ≤4 字符引用/空白前缀 + 1-2 个井号(半/全角) + sleepy + 可选拼缝 + v + 数字。
  * 整模式大小写不敏感(#SLEEPY-V1 命中且版本=1)。
@@ -516,6 +519,9 @@ export function parseNative(
       // 二次 magic: 不硬拒, 整行上报 + warning(§6.3-P)
       dropped.push(shorten(line));
       secondTableHeader = true;
+      continue;
+    }
+    if (CODE_FENCE_REGEX.test(line)) {
       continue;
     }
     if (seenExactLines.has(line)) {
