@@ -829,6 +829,57 @@ test('ICS 导入: 学期跨过夏令时切换日时, 截止周次不少算一周
   }
 });
 
+// ───────────── ICS 隔周课程 ─────────────
+
+const icsStubs = () => ({ '@kit.AbilityKit': {}, '@kit.BasicServicesKit': {}, '../utils/AppPrefs': { prefsContextOrNull: () => null } });
+const weekRows = (courses) => courses
+  .map((c) => [c.courseName, c.day, c.startWeek, c.endWeek, c.type, c.room])
+  .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+
+test('ICS 导出再导入: 单周、双周、每周与单次课程的周次类型保持不变', () => {
+  const load = makeLoader(icsStubs());
+  const { CourseEntity, TimeTableEntity } = load('model/ScheduleData');
+  const { exportIcs } = load('parser/ScheduleExporter');
+  const { parseSchedule } = load('parser/ScheduleParser');
+  const table = new TimeTableEntity({
+    id: 1, name: '往返', startDate: '2026-03-02', maxWeek: 20, nodesPerDay: 4,
+    timeJson: JSON.stringify([1, 2, 3, 4].map((n) => ({ node: n, start: `0${7 + n}:00`, end: `0${7 + n}:45` })))
+  });
+  const course = (id, courseName, day, startWeek, endWeek, type, room) => new CourseEntity({
+    id, groupId: '', tableId: 1, courseName, teacher: '张老师', room, note: '', day,
+    startNode: 1, step: 2, startWeek, endWeek, type, color: '#FF0000'
+  });
+  const courses = [
+    course(1, '每周课', 1, 1, 16, 0, '教一101'),
+    course(2, '单周课', 2, 1, 15, 1, '教一102'),
+    course(3, '双周课', 3, 2, 16, 2, '教一103'),
+    course(4, '单次课', 4, 5, 5, 0, '教一104'),
+    // 同一门课单双周分处两个教室, 以及同奇偶的两段
+    course(5, '轮换课', 5, 1, 15, 1, '教二201'),
+    course(6, '轮换课', 5, 2, 16, 2, '教二202'),
+    course(7, '分段课', 6, 1, 7, 1, '教三301'),
+    course(8, '分段课', 6, 11, 15, 1, '教三302')
+  ];
+  const result = parseSchedule(exportIcs(table, courses), 1, '#FF0000');
+  assert.deepEqual(weekRows(result.courses), weekRows(courses));
+});
+
+test('ICS 导入: 单条 INTERVAL=2 事件按起始周奇偶定单双周, 只发生一次时按普通周次', () => {
+  const { parseSchedule } = makeLoader(icsStubs())('parser/ScheduleParser');
+  const event = (name, start, until) => ['BEGIN:VEVENT', `SUMMARY:${name}`, `DTSTART:${start}T080000`,
+    `DTEND:${start}T094000`, `RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;UNTIL=${until}T235959Z`,
+    'DESCRIPTION:第1 - 2节', 'END:VEVENT'];
+  const ics = ['BEGIN:VCALENDAR',
+    ...event('基准', '20260302', '20260302'),
+    // 第 2 周开始, 截止日落在不上课的周
+    ...event('双周', '20260309', '20260413'),
+    ...event('单周', '20260316', '20260413'),
+    'END:VCALENDAR'].join('\r\n');
+  const rows = parseSchedule(ics, 1, '#FF0000').courses
+    .map((c) => [c.courseName, c.startWeek, c.endWeek, c.type]).sort();
+  assert.deepEqual(rows, [['单周', 3, 7, 1], ['双周', 2, 7, 2], ['基准', 1, 1, 0]].sort());
+});
+
 // ───────────── 第一节闹钟 ─────────────
 
 const pad2 = (n) => String(n).padStart(2, '0');
