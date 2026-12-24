@@ -686,10 +686,8 @@ export struct CalendarImportDialog {
           // confirm 槽 — kt:357 confirmButton = { if (nativeActions) actions() };
           // DialogActionButtons 自带 glass 分支与 inset16, 外面不再包 padding
           DialogActionButtons({
-            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.action_close')),
             onConfirm: (): void => { this.dismiss(); },
-            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
-            onDismiss: (): void => { this.dismiss(); },
             isDark: this.isDark
           })
             .width('100%');
@@ -725,12 +723,10 @@ export struct CalendarImportDialog {
         .scrollBar(BarState.Off);
 
         Column().height(4);
-        // 底部按钮 — Android actions() = DialogActionButtons(ok/cancel), 两键都关弹窗
+        // 底部按钮 — 弹窗里的操作各有自己的按钮, 底部只负责关闭
         DialogActionButtons({
-          confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+          confirmText: getContext(this).resourceManager.getStringSync($r('app.string.action_close')),
           onConfirm: (): void => { this.dismiss(); },
-          dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
-          onDismiss: (): void => { this.dismiss(); },
           isDark: this.isDark
         })
         .padding({ left: 20, right: 20, top: 8, bottom: 20 });
