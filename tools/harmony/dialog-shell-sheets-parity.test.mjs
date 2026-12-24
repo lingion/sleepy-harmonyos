@@ -309,7 +309,7 @@ test('J1 ConfigDialogBuilder 双分支: glass 壳 helper + caller 标题列(17/2
   assertShellHelpers(glass);
   assert.match(glass, /dialogTitleFontSize\(true\)/);
   assert.match(glass, /margin\(\{ top: 4 \}\)/);
-  assert.match(glass, /constraintSize\(\{ maxHeight: 360 \}\)/);
+  assert.match(glass, /constraintSize\(\{ maxHeight: this\.scrollMax\(360, 220\) \}\)/);
   assert.match(glass, /Row\(\{ space: 8 \}\)/);
   assert.equal((glass.match(/\.layoutWeight\(1\)/g) ?? []).length, 2);
   assert.match(glass, /JwGlassAction\(\{/);

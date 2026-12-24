@@ -208,6 +208,8 @@ struct JwImportPage {
    * 'thu:skipped-unsupported=' 前缀值。0 课错误文案与配置页警示横幅都用它。
    */
   @State thuSkippedCount: number = 0;
+  /** 页面实测高度, 弹窗滚动区按它收窄 */
+  @State private hostHeight: number = 0;
   @State configStartDate: string = "";
   @State configTableName: string = '';
   @State configTermWeekCount: number = 0;
@@ -255,6 +257,11 @@ struct JwImportPage {
       console.warn(`[JwImport] theme lookup failed: ${e}`);
     }
     return this.isDark ? DarkScheme : LightScheme;
+  }
+
+  /** 弹窗滚动区高度: 屏幕矮时给标题和按钮留出 reserve, 避免按钮被挤出屏幕 */
+  private scrollMax(limit: number, reserve: number): number {
+    return this.hostHeight > 0 ? Math.max(96, Math.min(limit, this.hostHeight - reserve)) : limit;
   }
 
   /** 弹窗壳双分支 — kt nativeActions = uiStyle==LiquidGlass && GlassHost 恒在场 */
@@ -1414,7 +1421,7 @@ struct JwImportPage {
             }
             .align(Alignment.TopStart)
             .width('100%')
-            .constraintSize({ maxHeight: 360 })
+            .constraintSize({ maxHeight: this.scrollMax(360, 220) })
             .scrollBar(BarState.Off);
           }
           .width('100%')
@@ -1477,7 +1484,7 @@ struct JwImportPage {
       }
       .align(Alignment.TopStart)
       .width('100%')
-      .constraintSize({ maxHeight: 360 })
+      .constraintSize({ maxHeight: this.scrollMax(360, 220) })
 
       // kt:1081-1090 动作区: dismiss=cancel(requestExit), confirm=import_confirm
       DialogActionButtons({
@@ -2601,6 +2608,7 @@ struct JwImportPage {
         });
       }
     }
+    .onAreaChange((_oldArea: Area, newArea: Area): void => { this.hostHeight = Number(newArea.height); })
     .width('100%')
     .height('100%')
     .backgroundColor(this.colors().background)
@@ -2614,6 +2622,8 @@ struct JwImportPage {
    */
   @Builder
   ReportDialogContent() {
+    // 矮屏和横屏时整段可滚动, 标题和按钮留在屏内
+    Scroll() {
     Column() {
       Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_import_report_hint').id,
         getContext(this).resourceManager.getStringSync($r('app.string.about_qq_group_number'))))
@@ -2687,8 +2697,11 @@ struct JwImportPage {
       .margin({ top: 10 });
     }
     .width('100%')
-    .constraintSize({ maxHeight: 420 })
     .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .constraintSize({ maxHeight: this.scrollMax(420, 220) })
+    .align(Alignment.TopStart)
   }
 
   /**
@@ -2708,7 +2721,7 @@ struct JwImportPage {
           .width('100%')
       }
       .width('100%')
-      .constraintSize({ maxHeight: 320 })
+      .constraintSize({ maxHeight: this.scrollMax(320, 240) })
       .scrollBar(BarState.Auto)
       .align(Alignment.TopStart);
       if (this.dumpProgress !== null) {
