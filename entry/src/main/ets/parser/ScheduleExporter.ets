@@ -217,10 +217,15 @@ export function exportIcs(table: TimeTableEntity, courses: CourseEntity[],
     if (c.room.trim().length > 0) {
       lines.push(`LOCATION:${escapeIcs(c.room)}`);
     }
-    const ownTimeLine: string = hasOwnTime ? `\\n${c.startTime}-${c.endTime}` : '';
-    lines.push(`DESCRIPTION:第${c.startNode} - ${c.startNode + c.step - 1}节` +
-      (c.room.trim().length > 0 ? `\\n${escapeIcs(c.room)}` : '') +
-      (c.teacher.trim().length > 0 ? `\\n${escapeIcs(c.teacher)}` : '') + ownTimeLine);
+    // 导入端按行号读: 第 2 行教室、第 3 行教师、第 4 行自定义时间; 后面还有内容时空字段要占位
+    const detail: string[] = [`第${c.startNode} - ${c.startNode + c.step - 1}节`,
+      c.room.trim().length > 0 ? escapeIcs(c.room) : '',
+      c.teacher.trim().length > 0 ? escapeIcs(c.teacher) : '',
+      hasOwnTime ? `${c.startTime}-${c.endTime}` : ''];
+    while (detail.length > 1 && detail[detail.length - 1].length === 0) {
+      detail.pop();
+    }
+    lines.push(`DESCRIPTION:${detail.join('\\n')}`);
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');

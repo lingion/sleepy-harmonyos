@@ -1360,3 +1360,23 @@ test('ICS 导出按节次号取时间: 课前节次排在作息表最前时正�
   assert.match(ics, /DTSTART:20260302T080000/);
   assert.match(ics, /DTEND:20260302T094000/);
 });
+
+test('ICS 导出再导入: 教室或教师为空时其余字段不串行', () => {
+  const load = makeLoader(icsStubs());
+  const { CourseEntity, TimeTableEntity } = load('model/ScheduleData');
+  const { exportIcs } = load('parser/ScheduleExporter');
+  const { parseSchedule } = load('parser/ScheduleParser');
+  const table = new TimeTableEntity({ id: 1, name: 'T', startDate: '2026-03-02', maxWeek: 16, nodesPerDay: 2,
+    timeJson: '[{"node":1,"start":"08:00","end":"08:45"},{"node":2,"start":"08:55","end":"09:40"}]' });
+  const course = (id, courseName, extra) => new CourseEntity({ id, tableId: 1, courseName, day: id,
+    startNode: 1, step: 2, startWeek: 1, endWeek: 16, ...extra });
+  const courses = [
+    course(1, '无教室', { teacher: '张老师' }),
+    course(2, '无教师有时间', { room: '教一101', ownTime: true, startTime: '18:00', endTime: '19:30' }),
+    course(3, '只有时间', { ownTime: true, startTime: '20:00', endTime: '21:00' })
+  ];
+  const fields = (rows) => rows.map((c) => [c.courseName, c.room, c.teacher, c.ownTime, c.startTime, c.endTime])
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  const result = parseSchedule(exportIcs(table, courses), 1, '#FF0000');
+  assert.deepEqual(fields(result.courses), fields(courses));
+});
