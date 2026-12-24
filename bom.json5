@@ -37,7 +37,7 @@
       "WeekListFormAbility", "TwoDayFormAbility"
     ],
     "parsers": [
-      "JwCourse", "ScheduleParser", "ScheduleExporter", "DebugImportReceiver"
+      "JwCourse", "ScheduleParser", "ScheduleExporter"
     ],
     "data": [
       "ScheduleData", "SleepyDatabase", "ScheduleRepository", "EntryAbility"
