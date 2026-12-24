@@ -20,6 +20,9 @@
  *      1003500005 (The right of liveView is not enabled)。
  *      因此本文件实现双通道: isLiveViewEnabled() 可用 → 实况窗(SCHEDULE 场景, 进度胶囊);
  *      不可用/报错 → 降级为普通持续通知(notificationManager, isOngoing), 并在日志写明。
+ *      到点撤除: 降级通知带 autoDeletedTime 由系统删除; 实况窗数据结构没有过期时间字段,
+ *      撤除只靠进程内定时器。应用被挂起时实况窗的进度和文字停在旧值, 过了上课时刻仍残留,
+ *      直到应用回前台对账(按挂起机制推断, 未做真机验证)。
  *   3. 通知权限: 鸿蒙发布通知前必须用户授权(requestEnableNotification),
  *      这里补上 Android POST_NOTIFICATIONS 对应的真实申请(见 ensureNotificationPermission)。
  *
