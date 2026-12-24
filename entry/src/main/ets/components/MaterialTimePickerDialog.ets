@@ -578,6 +578,18 @@ export struct MaterialTimePickerDialog {
     }
   }
 
+  /** 屏幕放不下时标题与表盘在卡片内滚动, 动作按钮始终可见 */
+  private contentMaxHeight(reserved: number): number {
+    let limit: number = 568;
+    try {
+      const d = display.getDefaultDisplaySync();
+      limit = d.height / d.densityPixels - reserved;
+    } catch (e) {
+      limit = 568;
+    }
+    return Math.max(limit, 160);
+  }
+
   build() {
     Stack({ alignContent: Alignment.Center }) {
       // 遮罩 — 点击空白 = 取消 (autoCancel 语义)
@@ -589,23 +601,27 @@ export struct MaterialTimePickerDialog {
       if (this.glass()) {
         // glass 壳: 透明+COMPONENT_THICK, actions 在 confirm 槽 (kt nativeActions)
         Column() {
-          Column() {
-            Text(this.titleText())
-              .fontSize(dialogTitleFontSize(true))
-              .lineHeight(dialogTitleLineHeight(true))
-              .fontWeight(dialogTitleWeight(true))
-              .fontColor(colors(this.isDark).onSurface)
-              .width('100%');
+          Scroll() {
             Column() {
-              this.PickerBody();
+              Text(this.titleText())
+                .fontSize(dialogTitleFontSize(true))
+                .lineHeight(dialogTitleLineHeight(true))
+                .fontWeight(dialogTitleWeight(true))
+                .fontColor(colors(this.isDark).onSurface)
+                .width('100%');
+              Column() {
+                this.PickerBody();
+              }
+              .width('100%')
+              .alignItems(HorizontalAlign.Start)
+              .margin({ top: dialogTitleGap(true) });
             }
             .width('100%')
             .alignItems(HorizontalAlign.Start)
-            .margin({ top: dialogTitleGap(true) });
+            .padding(dialogContentPadding(true));
           }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start)
-          .padding(dialogContentPadding(true));
+          .constraintSize({ maxHeight: this.contentMaxHeight(128) })
+          .scrollBar(BarState.Off);
           DialogActionButtons({
             confirmText: this.confirmText(),
             onConfirm: (): void => { this.confirmPick(); },
@@ -626,30 +642,38 @@ export struct MaterialTimePickerDialog {
         // Material 壳: surfaceContainerHigh / 28 / DialogPadding24 /
         // TitlePadding bottom16 / TextPadding(0,0,24,0); actions 在 text 尾 Spacer12
         Column() {
-          Text(this.titleText())
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
-            .fontColor(colors(this.isDark).onSurface)
-            .width('100%')
-            .padding({ left: 24, right: 24, top: 24, bottom: 16 });
-          Column({ space: 8 }) {
-            this.PickerBody();
-            // kt: Spacer(12) + actions() (text 尾)
+          Scroll() {
             Column() {
-              DialogActionButtons({
-                confirmText: this.confirmText(),
-                onConfirm: (): void => { this.confirmPick(); },
-                dismissText: this.dismissText(),
-                onDismiss: (): void => { this.dismiss(); },
-                isDark: this.isDark
-              })
-                .width('100%');
+              Text(this.titleText())
+                .fontSize(SleepyTypography.headlineSmall.fontSize)
+                .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+                .fontColor(colors(this.isDark).onSurface)
+                .width('100%')
+                .padding({ left: 24, right: 24, top: 24, bottom: 16 });
+              Column({ space: 8 }) {
+                this.PickerBody();
+              }
+              .width('100%')
+              .alignItems(HorizontalAlign.Start)
+              .padding({ left: 24, right: 24 });
             }
-            .width('100%')
-            .margin({ top: 12 });
+            .width('100%');
+          }
+          .constraintSize({ maxHeight: this.contentMaxHeight(200) })
+          .scrollBar(BarState.Off);
+          // kt: Spacer(12) + actions() (text 尾)
+          Column() {
+            DialogActionButtons({
+              confirmText: this.confirmText(),
+              onConfirm: (): void => { this.confirmPick(); },
+              dismissText: this.dismissText(),
+              onDismiss: (): void => { this.dismiss(); },
+              isDark: this.isDark
+            })
+              .width('100%');
           }
           .width('100%')
-          .alignItems(HorizontalAlign.Start)
+          .margin({ top: 12 })
           .padding({ left: 24, right: 24, bottom: 24 });
         }
         .width(dialogShellWidth(false))
@@ -764,6 +788,7 @@ export struct MaterialTimePickerDialog {
           this.canvasReady = true;
           this.draw();
         })
+        .gesture(PanGesture({ distance: 1 }))
         .onTouch((event: TouchEvent): void => {
           this.handleTouch(event);
         });
