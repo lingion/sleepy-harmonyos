@@ -895,6 +895,9 @@ function parseCourseLine(
         fixedDate = raw;
       }
     }
+    if (fixedDate === null) {
+      markClamped(line, dropped);   // 日期非法: 课程仍按周次导入
+    }
   }
 
   const course: CourseEntity = new CourseEntity();
