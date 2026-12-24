@@ -2,6 +2,7 @@
  * sleepy-v1 原生格式解析器 — 移植自 Android
  *   app/src/main/java/com/lingion/sleepy/data/parser/SleepyNativeParser.kt (563L)
  *   app/src/main/java/com/lingion/sleepy/data/parser/SleepyNativeFormat.kt
+ * 格式规范见 lingion/sleepy 仓库的 docs/sleepy-v1.md。
  *
  * 三态处置: 空=默认(不上报) · 形状合法但越界=钳制+上报 · 形状非法=整行丢弃+上报。
  * 上报双通道: droppedLines(行级) + warnings(表级)。
@@ -121,6 +122,9 @@ class TimePair {
 /** magic 必须位于前 32 个非空行之一(微信长转发头) */
 const MAGIC_WINDOW: number = 32;
 
+/** 代码围栏行: 三个以上反引号, 后面最多一个语言名 */
+const CODE_FENCE_REGEX: RegExp = new RegExp('^`{3,}\\s*[^\\s`|]*$');
+
 /**
  * 行首锚定: ≤4 字符引用/空白前缀 + 1-2 个井号(半/全角) + sleepy + 可选拼缝 + v + 数字。
  * 整模式大小写不敏感(#SLEEPY-V1 命中且版本=1)。
@@ -211,26 +215,14 @@ export function todayMonday(): string {
   return mondayOf(new Date());
 }
 
-/** `S` / `S-E` → (startNode, endNode); 形状非法 → null */
+/** `S` / `S-E` → (startNode, endNode); 连接号也接受 U+2013; 形状非法 → null */
 export function parseNodeSpan(s: string): [number, number] | null {
-  const t: string = s.trim();
-  if (t.length === 0) {
+  const m: RegExpExecArray | null = new RegExp('^(\\d+)(?:[-\u2013](\\d+))?$').exec(s.trim());
+  if (m === null) {
     return null;
   }
-  const parts: string[] = t.split('-');
-  if (parts.length === 1) {
-    const a: number = parseInt(parts[0], 10);
-    return isNaN(a) ? null : [a, a];
-  }
-  if (parts.length === 2) {
-    const a: number = parseInt(parts[0], 10);
-    const b: number = parseInt(parts[1], 10);
-    if (isNaN(a) || isNaN(b)) {
-      return null;
-    }
-    return [a, b];
-  }
-  return null;
+  const a: number = parseInt(m[1], 10);
+  return [a, m[2] === undefined ? a : parseInt(m[2], 10)];
 }
 
 /** 周次五形态 + 容忍后缀 → WeekSpec; 形状非法 → null。反写区间 (E<S) 交调用方钳制。 */
@@ -251,7 +243,7 @@ export function parseWeekSpec(s: string): WeekSpec | null {
   }
   // 未知后缀判定: 形如 数字+区间+单字符后缀但后缀不在词表 → null(形状非法, 上报)
   const m: RegExpExecArray | null =
-    new RegExp('^(\\d+)(?:([-~–—〜至])(\\d+))?(单|双|定|散|奇|偶|o|odd|e|even)?$').exec(t);
+    new RegExp('^(\\d+)(?:([-~–—〜至])(\\d+))?(单|單|双|雙|定|散|奇|偶|o|odd|e|even)?$').exec(t);
   if (m === null) {
     return null;
   }
@@ -269,9 +261,9 @@ export function parseWeekSpec(s: string): WeekSpec | null {
   if (suffix.length === 0) {
     // 裸单数字=只上这周; 区间无后缀=每周
     type = hasRange ? 0 : 3;
-  } else if (suffix === '单' || suffix === '奇' || suffix === 'o' || suffix === 'odd') {
+  } else if (suffix === '单' || suffix === '單' || suffix === '奇' || suffix === 'o' || suffix === 'odd') {
     type = 1;
-  } else if (suffix === '双' || suffix === '偶' || suffix === 'e' || suffix === 'even') {
+  } else if (suffix === '双' || suffix === '雙' || suffix === '偶' || suffix === 'e' || suffix === 'even') {
     type = 2;
   } else if (suffix === '定' || suffix === '散') {
     type = 3;
@@ -518,6 +510,9 @@ export function parseNative(
       secondTableHeader = true;
       continue;
     }
+    if (CODE_FENCE_REGEX.test(line)) {
+      continue;
+    }
     if (seenExactLines.has(line)) {
       dropped.push(shorten(line));
       continue;   // 字节级重复(§7.9)
@@ -556,7 +551,7 @@ export function parseNative(
     } else if (prefix === 'C') {
       seenCourseLines = true;
       seenExactLines.add(line);
-      parseCourseLine(line, defaultTableId, defaultColor, courses, tokenByIndex, dropped);
+      parseCourseLine(line, defaultTableId, defaultColor, courses, tokenByIndex, dropped, warnings);
     } else {
       // 未知行类型(v2 信号)或无前缀垃圾 → dropped(诚实上报)
       dropped.push(shorten(line));
@@ -741,7 +736,8 @@ function parseCourseLine(
   defaultColor: string,
   courses: CourseEntity[],
   tokenByIndex: Map<number, string>,
-  dropped: string[]
+  dropped: string[],
+  warnings: string[]
 ): void {
   let cols: string[] = splitRespectingEscape(line.substring(1));
   // 全角｜次级分隔符: 仅当半角切分列数 < 10 且全角重切恰好补齐到规范列数(10 或 11=带别名)时(§7.6)
@@ -900,6 +896,9 @@ function parseCourseLine(
         fixedDate = raw;
       }
     }
+    if (fixedDate === null) {
+      markClamped(line, dropped);   // 日期非法: 课程仍按周次导入
+    }
   }
 
   const course: CourseEntity = new CourseEntity();
@@ -924,6 +923,13 @@ function parseCourseLine(
   course.startTime = startTime;
   course.endTime = endTime;
   courses.push(course);
+  if (dayRaw.length === 0 && spanRaw.length === 0) {
+    warnings.push(parserText('parse_warn_no_day_node', name));
+  } else if (dayRaw.length === 0) {
+    warnings.push(parserText('parse_warn_no_day', name));
+  } else if (spanRaw.length === 0) {
+    warnings.push(parserText('parse_warn_no_node', name));
+  }
   // token 存到临时通道 — 见下方 tokenByIndex
   tokenByIndex.set(courses.length - 1, token);
 }

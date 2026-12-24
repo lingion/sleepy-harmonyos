@@ -1457,17 +1457,14 @@ export struct ImportSheet {
     return $r('app.string.format_plain_example');
   }
 
-  /** 复制 AI Prompt — 对齐 Android 复制按钮: 写剪贴板前做 HTML 实体反转义 */
+  /** 复制 AI Prompt — 资源文字原样写入剪贴板 */
   private async copyAiPrompt(): Promise<void> {
     const text: string = getContext(this).resourceManager.getStringSync($r('app.string.ai_prompt_text'));
-    const unescaped: string = text.split('&lt;').join('<')
-      .split('&gt;').join('>')
-      .split('&amp;').join('&');
-    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, unescaped);
+    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
     await pasteboard.getSystemPasteboard().setData(data);
   }
 
-  /** AI 行点击 — 复制提示词 + toast import_ai_copied (对齐 Android AI 截图转换行) */
+  /** AI 行点击 — 复制提示词 + toast import_ai_copied (对齐 Android AI 转换课表行) */
   private async onAiRowTap(): Promise<void> {
     try {
       await this.copyAiPrompt();
@@ -1588,7 +1585,7 @@ export struct ImportSheet {
                 .padding(12).borderRadius(12)
                 .backgroundColor(colors(this.isDark).surfaceContainer);
             }
-            // 纯文本独有: AI 截图转换 Prompt (可复制) — 对齐 Android PLAIN 分支
+            // 纯文本独有: AI 转换课表 Prompt (可复制) — 对齐 Android PLAIN 分支
             if (this.detailFormat !== null && this.detailFormat === ImportFormat.PLAIN) {
               Column({ space: 10 }) {
                 Text($r('app.string.ai_prompt_title')).fontSize(14).fontWeight(600)

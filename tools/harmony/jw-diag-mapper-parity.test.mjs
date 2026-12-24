@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
  * 的 internal object DiagMapper。Android 基线固定为 github/main, 从 git 对象库直读,
  * 不受 Android 工作树漂移影响。
  */
-const androidRoot = '/Users/lingion_k/sleepy';
+const androidRoot = process.env.SLEEPY_ANDROID_ROOT ?? '/Users/lingion_k/sleepy';
 const baseline = process.env.SLEEPY_ANDROID_REVISION ||
   execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const activitySource = execFileSync('git',

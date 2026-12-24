@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import ts from 'typescript';
 import { execFileSync } from 'node:child_process';
 
-const androidRoot = '/Users/lingion_k/sleepy';
+const androidRoot = process.env.SLEEPY_ANDROID_ROOT ?? '/Users/lingion_k/sleepy';
 const baseline = process.env.SLEEPY_ANDROID_REVISION || execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const androidSource = relative => execFileSync('git', ['-C', androidRoot, 'show', `${baseline}:${relative}`], { encoding: 'utf8' });
 const source = relative => fs.readFileSync(`entry/src/main/ets/${relative}`, 'utf8');
@@ -171,7 +171,10 @@ const filteredNames = releaseNames.map(names => names.filter(name => !baseOnly.h
 for (const names of filteredNames.slice(1)) assert.deepEqual(names, filteredNames[0]);
 const packageConfig = JSON.parse(fs.readFileSync('AppScope/app.json5', 'utf8').replace(/^\s*\/\/.*$/gm, ''));
 assert.equal(packageConfig.app.bundleName, 'com.lingion.sleepy');
-{
+// 华为推送配置含密钥, 不入库。只有显式声明没有该文件的环境 (线上 CI) 才跳过比对, 其余断言照常执行。
+if (process.env.SLEEPY_SKIP_AGCONNECT_CONFIG === '1') {
+  console.log('SKIP: agconnect-services.json 未入库, 本环境不比对华为服务配置');
+} else {
   const sourceConfigPath = '/Users/lingion_k/Downloads/agconnect-services.json';
   const builtConfigPath = 'entry/src/main/resources/rawfile/agconnect-services.json';
   assert.ok(fs.existsSync(sourceConfigPath), 'missing Downloads agconnect-services.json');

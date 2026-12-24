@@ -59,7 +59,7 @@ function androidKt() {
   if (process.env.ANDROID_GLASS_SWITCH_KT) {
     return fs.readFileSync(process.env.ANDROID_GLASS_SWITCH_KT, 'utf8');
   }
-  const repo = path.join(os.homedir(), 'sleepy');
+  const repo = process.env.SLEEPY_ANDROID_ROOT ?? path.join(os.homedir(), 'sleepy');
   return execFileSync('git', ['-C', repo, 'show', `github/main:${KT_REL}`],
     { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
 }

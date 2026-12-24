@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  push:
+    branches: [master]
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  test:
+    name: Node tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # 对齐测试以 github/main 这个引用读取安卓真源。线上固定到 android-baseline.txt 记录的提交,
+      # 安卓主线的后续改动不会让本仓库突然失败; 跟进安卓新版本时更新该文件并同步调整测试
+      - name: Fetch Android baseline
+        run: |
+          repo="$RUNNER_TEMP/sleepy"
+          sha="$(cat tools/harmony/android-baseline.txt)"
+          git init --quiet "$repo"
+          git -C "$repo" remote add github https://github.com/lingion/sleepy.git
+          git -C "$repo" fetch --quiet --depth 1 github "$sha"
+          git -C "$repo" update-ref refs/remotes/github/main "$sha"
+          echo "SLEEPY_ANDROID_ROOT=$repo" >> "$GITHUB_ENV"
+          echo "Android baseline: $sha" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run tests
+        env:
+          SLEEPY_SKIP_AGCONNECT_CONFIG: '1'
+          TYPESCRIPT_PATH: ${{ github.workspace }}/node_modules/typescript
+        run: npm test
+
+  build:
+    name: Unsigned HAP
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install system libraries
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libgl1-mesa-dev
+      # 华为没有提供可匿名下载的命令行工具, 这里用第三方搬运包, 固定到提交并由其校验 sha256
+      - uses: ErBWs/setup-ohos@d32b6817db12370fe242ca767019d62c311347e4 # v2
+        with:
+          version: 6.1.0.818
+          cache: true
+      - name: Build
+        run: |
+          export DEVECO_SDK_HOME="$HOS_SDK_HOME"
+          node tools/ci/strip-signing.mjs
+          ohpm install --all
+          "$(type -P hvigorw)" assembleHap --mode module -p module=entry@default -p product=default -p buildMode=debug --no-daemon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sleepy-harmony-unsigned-hap
+          path: entry/build/default/outputs/default/*.hap
+          if-no-files-found: error
+          retention-days: 7

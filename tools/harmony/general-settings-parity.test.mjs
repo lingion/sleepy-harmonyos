@@ -29,7 +29,7 @@ import test from 'node:test';
 const repoRoot = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
 const ROOT = process.env.GENERAL_SETTINGS_ROOT ?? repoRoot;
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const ANDROID_REPO = process.env.GENERAL_SETTINGS_ANDROID_REPO ?? '/Users/lingion_k/sleepy';
+const ANDROID_REPO = process.env.GENERAL_SETTINGS_ANDROID_REPO ?? process.env.SLEEPY_ANDROID_ROOT ?? '/Users/lingion_k/sleepy';
 const kt = (p) => execFileSync('git', ['-C', ANDROID_REPO, 'show', `github/main:${p}`], { encoding: 'utf8' });
 const KT_UI = 'app/src/main/java/com/lingion/sleepy/ui';
 
