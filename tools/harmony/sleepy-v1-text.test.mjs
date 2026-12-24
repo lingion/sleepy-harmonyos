@@ -15,8 +15,8 @@ const RES = path.join(ROOT, 'entry/src/main/resources');
 
 // base 是简体回退；每种语言取一段只在该语言里出现的文字
 const LOCALES = {
-  base: '把接下来发给你的课表',
-  zh_CN: '把接下来发给你的课表',
+  base: '把我发给你的课表',
+  zh_CN: '把我发给你的课表',
   zh_TW: '#未列入：軍事理論',
   en_US: '#Not included: Military Theory',
   es_ES: '#No incluido: Teoría militar',
@@ -90,6 +90,7 @@ for (const [locale, phrase] of Object.entries(LOCALES)) {
     assert.doesNotMatch(prompt, /\\[nt]/);
     assert.ok(prompt.includes('\\|'));
     assert.ok(prompt.includes(phrase));
+    for (const form of ['PDF', 'HTML', 'Excel', 'CSV', 'ICS']) assert.ok(prompt.includes(form), form);
     assert.ok(prompt.includes('\n#sleepy-v1\n'));
     assertCleanImport(loadParser(locale)(prompt.slice(prompt.lastIndexOf('#sleepy-v1')), 1), locale);
   });

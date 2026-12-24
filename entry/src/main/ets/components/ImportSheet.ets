@@ -1464,7 +1464,7 @@ export struct ImportSheet {
     await pasteboard.getSystemPasteboard().setData(data);
   }
 
-  /** AI 行点击 — 复制提示词 + toast import_ai_copied (对齐 Android AI 截图转换行) */
+  /** AI 行点击 — 复制提示词 + toast import_ai_copied (对齐 Android AI 转换课表行) */
   private async onAiRowTap(): Promise<void> {
     try {
       await this.copyAiPrompt();
@@ -1585,7 +1585,7 @@ export struct ImportSheet {
                 .padding(12).borderRadius(12)
                 .backgroundColor(colors(this.isDark).surfaceContainer);
             }
-            // 纯文本独有: AI 截图转换 Prompt (可复制) — 对齐 Android PLAIN 分支
+            // 纯文本独有: AI 转换课表 Prompt (可复制) — 对齐 Android PLAIN 分支
             if (this.detailFormat !== null && this.detailFormat === ImportFormat.PLAIN) {
               Column({ space: 10 }) {
                 Text($r('app.string.ai_prompt_title')).fontSize(14).fontWeight(600)
