@@ -16,7 +16,10 @@ const android = (path) => execFileSync('git', [
 const harmonyPage = harmony('entry/src/main/ets/pages/imports/JwImportPage.ets');
 const harmonyTables = harmony('entry/src/main/ets/pages/AllTablesPage.ets');
 const harmonyRepository = harmony('entry/src/main/ets/model/ScheduleRepository.ets');
-const androidPage = android('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportActivity.kt');
+const androidActivity = android('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportActivity.kt');
+const androidPreview = android('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportPreviewStage.kt');
+const androidLogin = android('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportLoginStage.kt');
+const androidSession = android('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportSession.kt');
 
 test('AllTables update route passes a target timetable in explicit update mode', () => {
   assert.match(harmonyTables, /params\['targetTableId'\]\s*=\s*id/);
@@ -26,7 +29,7 @@ test('AllTables update route passes a target timetable in explicit update mode',
 });
 
 test('update target must have a verified, catalog-resolved import source before login', () => {
-  assert.match(androidPage, /target\?\.takeIf\s*\{\s*it\.jwSchoolSourceVerified\s*\}/);
+  assert.match(androidActivity, /target\?\.takeIf\s*\{\s*it\.jwSchoolSourceVerified\s*\}/);
   assert.match(harmonyPage, /table\s*===\s*null\s*\|\|\s*!table\.jwSchoolSourceVerified/);
   assert.match(harmonyPage, /schoolFromSourceJson\(\s*table\.jwSchoolSourceJson,\s*this\.jwViewModel\.schools,\s*true\)/);
   assert.match(harmonyPage, /this\.selectedSchool\s*=\s*school;\s*this\.stage\s*=\s*Stage\.WebViewLogin/);
@@ -34,8 +37,8 @@ test('update target must have a verified, catalog-resolved import source before 
 });
 
 test('parsed update imports show added/changed/removed confirmation before repository write', () => {
-  assert.match(androidPage, /updateDiff\s*=\s*diffImportedCourses\(/);
-  assert.match(androidPage, /updateImportedCourses\(\s*targetTableId,\s*diff\.merged,\s*preview\.parseResult\.timeJson\s*\)/);
+  assert.match(androidPreview, /updateDiff\s*=\s*diffImportedCourses\(/);
+  assert.match(androidPreview, /updateImportedCourses\(\s*targetTableId,\s*diff\.merged,\s*preview\.parseResult\.timeJson\s*\)/);
   assert.match(harmonyPage, /if\s*\(this\.updateTable\)\s*await this\.prepareUpdatePreview\(courses\)/);
   assert.match(harmonyPage, /this\.updateDiff\s*=\s*diffImportedCourses\(preview\.existingCourses, preview\.parseResult\.courses\)/);
   assert.match(harmonyPage, /update_from_jw_summary/);
@@ -45,10 +48,10 @@ test('parsed update imports show added/changed/removed confirmation before repos
 });
 
 test('capture seeds effective protocol, dated lessons, source calendar and complete periods', () => {
-  assert.match(androidPage, /effectiveType = rawType\?\.takeIf \{ it\.isNotBlank\(\) \}/);
-  assert.match(androidPage, /UcasDetailFetch\.enrich\(html\)/);
-  assert.match(androidPage, /JwShsmuCaptureCalendar\.bind\(/);
-  assert.match(androidPage, /\.confirmationRows\(maxNode, sourcePeriods\)/);
+  assert.match(androidLogin, /effectiveType = rawType\?\.takeIf \{ it\.isNotBlank\(\) \}/);
+  assert.match(androidLogin, /UcasDetailFetch\.enrich\(html\)/);
+  assert.match(androidLogin, /JwShsmuCaptureCalendar\.bind\(/);
+  assert.match(androidLogin, /\.confirmationRows\(maxNode, sourcePeriods\)/);
   assert.match(harmonyPage, /const effectiveType:[\s\S]*?detectProtocol\(html,/);
   assert.match(harmonyPage, /UcasDetailFetch\.enrich\(html\)/);
   assert.match(harmonyPage, /JwShsmuCaptureCalendar\.bind\(/);
@@ -60,7 +63,7 @@ test('capture seeds effective protocol, dated lessons, source calendar and compl
 });
 
 test('draft round trip uses phase and retains all editable source fields', () => {
-  assert.match(androidPage, /stage = when \(snapshot\.phase\)/);
+  assert.match(androidSession, /stage = when \(snapshot\.phase\)/);
   assert.match(harmonyPage, /tableName:\s*this\.configTableName/);
   assert.match(harmonyPage, /termWeekCount:\s*this\.configTermWeekCount/);
   assert.match(harmonyPage, /termWeekText:\s*this\.configTermWeekText/);
