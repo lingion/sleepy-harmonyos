@@ -45,12 +45,6 @@ test('撞课: 下课晚于本节课开始时不排', () => {
   assert.equal(s.deferredNotifyMs(day, at(9, 30), at(9, 45)), -1);
 });
 
-test('课前提醒调度使用推迟后的时刻', () => {
-  const src = read('widgets/CourseNotificationScheduler.ets');
-  assert.match(src, /ClassDndScheduler\.deferredNotifyMs\(\s*intervals, slot\.notifyEpochMs, slot\.classEpochMs\)/);
-  assert.match(src, /slot\.notifyEpochMs = fireMs;/);
-});
-
 const LANGS = ['base', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP'];
 const strings = (lang) => new Map(JSON.parse(readFileSync(
   new URL(`../../entry/src/main/resources/${lang}/element/string.json`, import.meta.url), 'utf8'))

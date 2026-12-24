@@ -649,26 +649,20 @@ export class CourseNotificationScheduler {
       const coursesOn = (date: Date): CourseEntity[] => HolidayTransferOps.coursesForDate(
         CourseReminderWindow.formatDate(date), table.startDate, table.maxWeek, allCourses, tableTransfers);
 
-      const slots: ReminderSlot[] = CourseReminderWindow.buildSlots(
-        table, coursesByDow, minutes, nowMs, allowDate, nodesForDate, coursesOn);
-
       // 上课勿扰: 落在上课区间内的提醒推迟到下课(平台差异, 见 ClassDndScheduler 头注释)
-      let intervals: ClassInterval[] = [];
-      if (dndEnabled) {
-        // issue#44: 勿扰窗口走映射口径取课 (补班日覆盖挪来的课, 放假日不排)
-        intervals = ClassDndScheduler.buildIntervals(this.context, table, allCourses, allowDate, nodesForDate);
-      }
+      // issue#44: 勿扰窗口走映射口径取课 (补班日覆盖挪来的课, 放假日不排)
+      const intervals: ClassInterval[] = dndEnabled
+        ? ClassDndScheduler.buildIntervals(this.context, table, allCourses, allowDate, nodesForDate) : [];
+      const deferForDnd = (notifyMs: number, classStartMs: number): number => {
+        const fireMs: number = ClassDndScheduler.deferredNotifyMs(intervals, notifyMs, classStartMs);
+        if (fireMs < 0 && classStartMs > nowMs) suppressed++;
+        return fireMs;
+      };
 
+      // 推迟在 buildSlots 内部、按当前时刻过滤之前完成: 原始时刻已过但下课未到时重排仍要排上
+      const slots: ReminderSlot[] = CourseReminderWindow.buildSlots(
+        table, coursesByDow, minutes, nowMs, allowDate, nodesForDate, coursesOn, null, deferForDnd);
       for (const slot of slots) {
-        if (dndEnabled) {
-          const fireMs: number = ClassDndScheduler.deferredNotifyMs(
-            intervals, slot.notifyEpochMs, slot.classEpochMs);
-          if (fireMs < 0) {
-            suppressed++;
-            continue;
-          }
-          slot.notifyEpochMs = fireMs;
-        }
         candidates.push(slot);
       }
     }

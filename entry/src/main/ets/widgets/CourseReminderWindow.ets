@@ -125,6 +125,8 @@ export class CourseReminderWindow {
    *   hydratedWith(periodTable, date)); null = 用 table.timeJson 解析一次。
    * @param coursesForDate 该日的取课函数(调休映射 + fixedDate 口径, 对齐 Android
    *   BeforeClassEnv.coursesOn); 传入时优先于 coursesByDow + 自然星期几路径。
+   * @param adjustNotifyMs 触发时刻改写(上课勿扰推迟); 返回负数 = 该课次不排。
+   *   必须在「已过触发点」过滤之前生效, 否则原始时刻之后的重排会丢掉推迟中的提醒。
    */
   static buildSlots(
     table: TimeTableEntity,
@@ -134,7 +136,8 @@ export class CourseReminderWindow {
     allowDate: ((date: Date) => boolean) | null,
     nodesForDate: ((date: Date) => NodeTime[]) | null = null,
     coursesForDate: ((date: Date) => CourseEntity[]) | null = null,
-    today: Date | null = null
+    today: Date | null = null,
+    adjustNotifyMs: ((notifyMs: number, classStartMs: number) => number) | null = null
   ): ReminderSlot[] {
     const result: ReminderSlot[] = [];
     const fallbackNodes: NodeTime[] = parseNodes(table.timeJson);
@@ -165,6 +168,11 @@ export class CourseReminderWindow {
       for (const course of list) {
         const slot = CourseReminderWindow.buildSlot(table, course, date, nodes, minutes);
         if (slot === null) continue;
+        if (adjustNotifyMs !== null) {
+          const fireMs: number = adjustNotifyMs(slot.notifyEpochMs, slot.classEpochMs);
+          if (fireMs < 0) continue;
+          slot.notifyEpochMs = fireMs;
+        }
         if (slot.notifyEpochMs <= nowMs) continue;
         result.push(slot);
       }
