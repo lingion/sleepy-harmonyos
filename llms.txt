@@ -2,38 +2,37 @@
 
 > Sleepy is a free, ad-free, open-source (GPL-3.0) university timetable app. This repository is the native HarmonyOS NEXT implementation (ArkTS + ArkUI, StageModel), a sibling of the Android app (github.com/lingion/sleepy, behavior source of truth) and the iOS app (github.com/lingion/sleepy-ios). Timetables are stored locally first; no account needed.
 
-Release baseline: v1.0.68, published 2026-12-01 (UTC), the first public HarmonyOS release. Content checked: 2026-12-13. Package com.lingion.sleepy, versionName 1.0.68 / versionCode 10068. The master branch already carries versionName 1.0.69 in AppScope/app.json5, but no v1.0.69 HarmonyOS release has been published; describe released behavior from v1.0.68.
+Release baseline: v1.1.0.3, published 2026-12-24 (UTC). Content checked: 2026-12-25. Package com.lingion.sleepy, versionName 1.1.0.3 / versionCode 10104.
 
 ## Install
 
-- Not on AppGallery. Releases: https://github.com/lingion/sleepy-harmonyos/releases/latest (asset: entry-default-unsigned.hap, SHA-256 2fb17d6b13274a22b83e77fcc793993c12e078a939632547a5771be6fb248fe0).
-- The HAP is unsigned: install through DevEco Studio with automatic signing (Huawei account), or on a device registered in your debug profile, then `hdc app install entry-default-unsigned.hap`. A distribution-signed build will follow once release certificates are issued.
+- Submitted to Huawei AppGallery and not yet listed. Releases: https://github.com/lingion/sleepy-harmonyos/releases/latest (asset: sleepy-harmonyos-v1.1.0.3-signed.hap, SHA-256 b445eb8ae86dc2b32c3ac6b71c8f1630f277bc8907a6d1edf259b946af2da833).
+- The HAP is signed with the AppGallery release certificate. If a device rejects it, build from source in DevEco Studio with automatic signing (Huawei account).
 - Requires HarmonyOS NEXT, SDK 6.0.1(21) or later; device types phone, tablet, 2in1.
 
-## Features (v1.0.68)
+## Features (v1.1.0.3)
 
 - Schedule: week view and grid view with a segmented switcher, Today tab, swipe to change week, pinch to scale row height, evening rows auto-collapse, lunch/dinner separators, edge-peek paging while dragging, conflict clusters with a count badge and a picker, undo/redo capsule, liquid-glass navigation dock, wide-screen two-pane layout, share as long image.
 - Multiple timetables, each with its own period schedule, start date and week count; period schedules (manual or auto mode) can be shared and duplicated. Course list grouped by course.
-- Academic-affairs (jw) import ported from Android: 149 source files, 40+ protocol parsers (Wisedu, QiangZhi variants, ZhengFang variants, URP, CF/Qingguo, plus school-specific parsers). Same school catalog as Android; unknown schools can try a URL. Credentials stay on device. A few protocols still lag the Android v1.0.68 line.
+- Academic-affairs (jw) import ported from Android: 40+ protocol parsers (Wisedu, QiangZhi variants, ZhengFang variants, URP, CF/Qingguo, plus school-specific parsers). Same school catalog as Android; unknown schools can try a URL. Credentials stay on device. A few protocols may still lag Android.
 - Other import paths: paste any text (auto-detect), .json/.ics/.csv/.html files, share/open from QQ or mail into the import page, locate nearby schools. Every import shows a preview first.
 - Manual course form: name, alias, teacher, room, notes, weekday, periods, weeks, odd/even weeks, color; multiple time slots per course; custom per-week times; color modes classic / follow theme / custom; conflict dialog before saving.
 - Reminders (off by default): daily summary, tomorrow summary, N minutes before each class (1-999), auto do-not-disturb during class; holidays suppress summaries, make-up workdays follow the transfer mapping. First-class alarm via system calendar is experimental.
 - Holidays and school day transfers: per-table date mapping applied to schedule, Today, reminders, calendar export, grey-out preview and widgets.
 - Export: WakeUp JSON, share text, ICS, Sleepy native (sleepy-v1); add courses directly to the system calendar. Full .sleepybackup backup (merge or overwrite restore) and WebDAV cloud backup.
-- Widgets (Form Kit): five cards in 13 size variants: Today (2x2/2x4/4x4), Two-Day (2x2/2x4/4x4), Week Grid (2x2/4x4), Week List (2x2/2x4/4x4), Week View (2x2/4x4). Per-card table binding, original name or alias, vertical names, separators, light/dark follows system; tapping deep-links to the course. The Week Grid 2x4 wide face currently shows the regular grid scaled.
+- Widgets (Form Kit): five card types in 15 variants: Today (2x2/2x4/4x4), Two-Day (2x2/2x4/4x4), Week Grid (2x2/4x4 and two 2x4 wide faces), Week List (2x2/2x4/4x4), Week View (2x2/4x4). Per-card table binding, original name or alias, vertical names, separators, light/dark follows system; tapping deep-links to the course. Widgets have per-card appearance settings.
 - Themes: light/dark/system, custom theme editor; display settings for block scale, corner radius, conflict style, period header style.
 - Languages: Simplified Chinese, Traditional Chinese, English, Japanese, Spanish (switch applies after restart).
-- About page with manual update check and full changelog.
+- About page with update check through AppGallery and full changelog.
 
 ## Differences from Android
 
 - Live "before class" activity becomes an ongoing notification; reminders are pre-scheduled by reminderAgentManager instead of AlarmManager.
 - Not ported: console/debug subsystem, OPPO fluid cloud and vendor authorization chains, BootReceiver.
-- Android v1.1.0 additions (encrypted web preview share links, per-widget appearance for 15 widgets, restoring automatic group colors) are not in HarmonyOS v1.0.68.
 
 ## Privacy
 
-Local relationalStore database; network only for jw import (school sites), holiday data, update checks and WebDAV. Zero third-party dependencies, no analytics or crash-reporting SDK. Location is requested only when you tap locate and is not stored or sent.
+Local relationalStore database; network only for jw import (school sites), holiday data, update checks, web preview links and WebDAV. The only third-party runtime dependency is Huawei AGConnect core (@hw-agconnect/hmcore), initialized after privacy consent; no analytics or crash-reporting SDK. Location is requested only when you tap locate and is not stored or sent.
 
 ## Build
 
