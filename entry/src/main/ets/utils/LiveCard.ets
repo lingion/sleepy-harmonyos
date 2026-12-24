@@ -185,6 +185,8 @@ function getBeforeClassFluidPrimaryFromContext(): string {
 let casting: boolean = false;
 /** 测试投放进行中 — 对齐 Android FluidCastState.testCasting */
 let testCasting: boolean = false;
+/** 本进程是否已清过上一个进程留下的通知和实况窗 */
+let orphanCleared: boolean = false;
 
 /** 正在运行的会话数据 — 对齐 Android FluidCloudService 的成员字段 */
 class LiveCardSession {
@@ -398,6 +400,11 @@ export async function reconcileLiveCard(context: common.Context): Promise<void> 
   // 劫持成真实课程卡; miss 路径 requestStop(true) 本就不杀测试投放。
   if (isTestCasting()) {
     return;
+  }
+  // 进程重启后内存标志归零, 上一个进程发出的卡片只能按固定 id 撤
+  if (!orphanCleared && !casting) {
+    orphanCleared = true;
+    await clearOrphanCard();
   }
   try {
     const hit: CourseLiveCardState | null = await findActiveCourseWindow(context);
@@ -632,6 +639,15 @@ function stopCard(): void {
       console.warn(`${TAG}: cancel notification failed code=${e.code}`);
     });
   }
+}
+
+async function clearOrphanCard(): Promise<void> {
+  try {
+    await notificationManager.cancel(LIVE_CARD_ID);
+  } catch (e) {
+    console.warn(`${TAG}: cancel orphan notification code=${(e as BusinessError).code}`);
+  }
+  await stopLiveViewQuietly();
 }
 
 // ═══════════════ 通道一: 实况窗(liveViewManager) ═══════════════
