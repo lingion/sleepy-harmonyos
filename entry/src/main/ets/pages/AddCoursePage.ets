@@ -1374,9 +1374,25 @@ struct AddCoursePage {
     router.back();
   }
 
+  /** 用户发起的离开 (顶栏返回与系统返回/侧滑): 有未保存修改先确认 */
+  private requestLeave(): void {
+    if (this.saving || this.leaving) {
+      return;
+    }
+    if (this.hasChanges) {
+      this.showDiscardDialog = true;
+      return;
+    }
+    this.leavePage();
+  }
+
   /** 系统返回键: 保存中不退页; 有弹窗时只关最上层那个 (顺序与 build 里的叠放相反) */
   onBackPress(): boolean {
     if (this.saving || this.leaving) {
+      return true;
+    }
+    if (this.showDiscardDialog) {
+      this.showDiscardDialog = false;
       return true;
     }
     if (this.saveErrorMessage.length > 0) {
@@ -1405,6 +1421,10 @@ struct AddCoursePage {
     }
     if (this.showColorPicker) {
       this.showColorPicker = false;
+      return true;
+    }
+    if (this.hasChanges) {
+      this.showDiscardDialog = true;
       return true;
     }
     return false;
@@ -1509,7 +1529,7 @@ struct AddCoursePage {
             .accessibilityText($r('app.string.back'))
         }
         .width(48).height(48)
-        .onClick(() => { if (!this.saving) { this.leavePage(); } });
+        .onClick(() => { this.requestLeave(); });
 
         Text(this.editingCourse ? $r('app.string.edit_course') : $r('app.string.create_course'))
           .fontSize(SleepyTypography.titleLarge.fontSize)
@@ -1729,6 +1749,9 @@ struct AddCoursePage {
     }
 
     // ── 放弃更改确认对话框 ──
+    if (this.showDiscardDialog) {
+      this.DiscardChangesDialog();
+    }
     }
     .width('100%')
     .height('100%');
@@ -1736,6 +1759,7 @@ struct AddCoursePage {
 
   // ── 删除确认状态 ──
   @State showDeleteDialog: boolean = false;
+  @State showDiscardDialog: boolean = false;
 
   /**
    * 单次课紧凑表单 — 对齐 Android SingleOccurrenceCourseForm (128L):
@@ -1757,7 +1781,7 @@ struct AddCoursePage {
         .width(48).height(48)
         .enabled(!this.saving)
         .opacity(this.saving ? 0.38 : 1)
-        .onClick(() => { if (!this.saving) { this.leavePage(); } });
+        .onClick(() => { this.requestLeave(); });
         Text($r('app.string.occurrence_add_title'))
           .fontSize(SleepyTypography.titleLarge.fontSize)
           .lineHeight(SleepyTypography.titleLarge.lineHeight)
@@ -2734,8 +2758,11 @@ struct AddCoursePage {
 
   /** toggleIrregularExpanded — 折叠栏开关 */
   private toggleIrregularExpanded(block: MeetingBlockDraft): void {
-    this.updateMeetingBlock(block.id, (next: MeetingBlockDraft): void => {
+    this.meetingBlocks = this.meetingBlocks.map((item: MeetingBlockDraft): MeetingBlockDraft => {
+      if (item.id !== block.id) return item;
+      const next: MeetingBlockDraft = item.clone();
       next.irregularOptionsExpanded = !next.irregularOptionsExpanded;
+      return next;
     });
   }
 
@@ -3098,6 +3125,7 @@ struct AddCoursePage {
               btnEnabled: parseHm(this.slotEditStart) !== null && parseHm(this.slotEditEnd) !== null,
               onTap: (): void => {
                 // 同节点旧编辑项覆盖 (最新一次编辑为准)
+                this.hasChanges = true;
                 this.pendingEdgeEdits = this.pendingEdgeEdits.filter(
                   (e: EdgeSlotEdit): boolean => e.node !== this.slotEditNode);
                 this.pendingEdgeEdits = [...this.pendingEdgeEdits,
@@ -3167,6 +3195,7 @@ struct AddCoursePage {
               .enabled(parseHm(this.slotEditStart) !== null && parseHm(this.slotEditEnd) !== null)
               .onClick(() => {
                 // 同节点旧编辑项覆盖 (最新一次编辑为准)
+                this.hasChanges = true;
                 this.pendingEdgeEdits = this.pendingEdgeEdits.filter(
                   (e: EdgeSlotEdit): boolean => e.node !== this.slotEditNode);
                 this.pendingEdgeEdits = [...this.pendingEdgeEdits,
@@ -3585,7 +3614,6 @@ struct AddCoursePage {
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
             onConfirm: (): void => {
-              this.hasChanges = true;
               if (this.colorPickerTargetBlockId === -1) {
                 this.pendingGroupColorHex = hsvToHex(this.hue, this.saturation, this.valueLevel);
                 this.showColorPicker = false;
@@ -3651,7 +3679,6 @@ struct AddCoursePage {
             DialogActionButtons({
               confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
               onConfirm: (): void => {
-                this.hasChanges = true;
                 // Android AddCourseScreen.kt:2197-2206: 取色器确认 — sentinel -1 = 组色目标, 进 pending 确认弹窗
                 if (this.colorPickerTargetBlockId === -1) {
                   this.pendingGroupColorHex = hsvToHex(this.hue, this.saturation, this.valueLevel);
@@ -3928,6 +3955,89 @@ struct AddCoursePage {
     .onClick(() => { this.showDeleteDialog = false; });
   }
 
+  /** 放弃更改确认 — 双风格壳与本页删除确认、教务导入页退出确认同款 */
+  @Builder
+  DiscardChangesDialog() {
+    Column() {
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        Column() {
+          Column() {
+            Text($r('app.string.pg_discard_changes'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Text($r('app.string.pg_discard_confirm_body'))
+              .fontSize(dialogBodyFontSize(true))
+              .lineHeight(dialogBodyLineHeight(true))
+              .fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%');
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.pg_discard')),
+            onConfirm: (): void => { this.discardAndLeave(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.showDiscardDialog = false; },
+            destructive: true,
+            isDark: this.isDark
+          })
+            .width('100%');
+        }
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .onClick((): void => {});
+      } else {
+        Column() {
+          Text($r('app.string.pg_discard_changes'))
+            .fontSize(SleepyTypography.headlineSmall.fontSize)
+            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%');
+          Text($r('app.string.pg_discard_confirm_body'))
+            .fontSize(SleepyTypography.bodyMedium.fontSize)
+            .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .width('100%')
+            .margin({ top: 16 });
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.pg_discard')),
+            onConfirm: (): void => { this.discardAndLeave(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.showDiscardDialog = false; },
+            destructive: true,
+            isDark: this.isDark
+          })
+            .width('100%')
+            .margin({ top: 24 });
+        }
+        .padding(24)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .borderRadius(SleepyShapes.extraLarge)
+        .width('84%')
+        .onClick((): void => {});
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => { this.showDiscardDialog = false; });
+  }
+
+  private discardAndLeave(): void {
+    this.showDiscardDialog = false;
+    this.leavePage();
+  }
+
   /** Android saveError AlertDialog (AddCourseScreen.kt:569-576). */
   @Builder
   SaveErrorDialog() {
@@ -4050,6 +4160,7 @@ struct AddCoursePage {
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.action_confirm')),
             onConfirm: (): void => {
               this.draftGroupColorHex = this.pendingGroupColorHex;
+              this.hasChanges = true;
               this.pendingGroupColorHex = null;
             },
             dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
@@ -4102,6 +4213,7 @@ struct AddCoursePage {
               confirmText: getContext(this).resourceManager.getStringSync($r('app.string.action_confirm')),
               onConfirm: (): void => {
                 this.draftGroupColorHex = this.pendingGroupColorHex;
+                this.hasChanges = true;
                 this.pendingGroupColorHex = null;
               },
               dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
