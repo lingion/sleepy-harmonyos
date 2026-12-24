@@ -52,7 +52,7 @@ const ROOT = process.env.MATERIAL_CALENDAR_PARITY_ROOT ?? repoRoot;
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const readShared = (p) => fs.readFileSync(path.join(repoRoot, p), 'utf8');
 const existsIn = (p) => fs.existsSync(path.join(ROOT, p));
-const androidRoot = '/Users/lingion_k/sleepy';
+const androidRoot = process.env.SLEEPY_ANDROID_ROOT ?? '/Users/lingion_k/sleepy';
 const revision = execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const kt = (p) => execFileSync('git', ['-C', androidRoot, 'show', `${revision}:${p}`], { encoding: 'utf8' });
 const KT_DTP = 'app/src/main/java/com/lingion/sleepy/ui/component/DateTimePickers.kt';

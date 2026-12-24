@@ -116,7 +116,7 @@ test('UC9 EMBEDDED_CHANGELOG = v1.1.0 原文逐行一致 (docs/release-notes-v1.
   // 真源 = Android 主仓 github/main (2821323d2), 含 d9386b204 PE884818 致谢修订;
   // 旧 worktree b356e2349 的 md 已过时, 不再作真值。
   const truth = execFileSync('git',
-    ['-C', '/Users/lingion_k/sleepy', 'show', 'github/main:docs/release-notes-v1.1.0.md'],
+    ['-C', (process.env.SLEEPY_ANDROID_ROOT ?? '/Users/lingion_k/sleepy'), 'show', 'github/main:docs/release-notes-v1.1.0.md'],
     { encoding: 'utf8' }).replace(/\n+$/, '').split('\n');
   assert.deepEqual(lines, truth, '内嵌更新日志必须与 Android github/main v1.1.0 release notes 逐行一致');
 });

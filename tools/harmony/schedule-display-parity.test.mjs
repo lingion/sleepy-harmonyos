@@ -25,7 +25,7 @@ const repoRoot = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
 const ROOT = process.env.SCHEDULE_DISPLAY_PARITY_ROOT ?? repoRoot;
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const readShared = (p) => fs.readFileSync(path.join(repoRoot, p), 'utf8');
-const androidRoot = '/Users/lingion_k/sleepy';
+const androidRoot = process.env.SLEEPY_ANDROID_ROOT ?? '/Users/lingion_k/sleepy';
 const revision = execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const kt = (p) => execFileSync('git', ['-C', androidRoot, 'show', `${revision}:${p}`], { encoding: 'utf8' });
 const KT_MINE = 'app/src/main/java/com/lingion/sleepy/ui/screen/mine';

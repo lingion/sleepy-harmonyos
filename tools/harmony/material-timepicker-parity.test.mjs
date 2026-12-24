@@ -20,7 +20,7 @@ const require = createRequire(new URL('../../package.json', import.meta.url));
 const ts = require('typescript');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const readShared = (p) => fs.readFileSync(path.join(harmonyRoot.pathname, p), 'utf8');
-const ANDROID = '/Users/lingion_k/sleepy';
+const ANDROID = process.env.SLEEPY_ANDROID_ROOT ?? '/Users/lingion_k/sleepy';
 const revision = execFileSync('git', ['-C', ANDROID, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const kt = (p) => execFileSync('git', ['-C', ANDROID, 'show', `${revision}:${p}`], { encoding: 'utf8' });
 
