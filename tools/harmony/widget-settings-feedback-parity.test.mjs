@@ -141,7 +141,9 @@ test('TwoDay configure footer sends the instance id and the edit page consumes i
 test('WeekGrid renders the Android semester or empty-week states instead of a blank grid', () => {
   const grid = widgetCards.slice(widgetCards.indexOf('export struct WeekGridWidgetCard'), widgetCards.indexOf('export struct TwoDayWidgetCard'));
   assert.match(grid, /@LocalStorageProp\('semesterStatus'\)/);
-  assert.match(grid, /this\.parseDays\(\)\.every\(\(day: WeekGridDayItem\): boolean => day\.courses\.length === 0\)/);
+  // 占位看整周七天 (weekHasCourses); 字段未下发的旧绑定数据才退回按 daysJson 列判定
+  assert.match(grid, /\} else if \(!this\.hasTable \|\| this\.weekEmpty\(\)\) \{\s*this\.EmptyTableState\(\)/);
+  assert.match(grid, /const days: WeekGridDayItem\[\] = this\.parseDays\(\);\s*return days\.length === 0 \|\| days\.every\(\(day: WeekGridDayItem\): boolean => day\.courses\.length === 0\);/);
   assert.match(grid, /this\.semesterStatus !== 0[\s\S]*?semester_not_started[\s\S]*?today_semester_out_hint/);
   assert.match(grid, /widget_create_schedule[\s\S]*?widget_open_sleepy/);
   assert.match(grid, /\.justifyContent\(FlexAlign\.Center\)/);
