@@ -1432,7 +1432,7 @@ export struct SchedulePage {
         .flexShrink(1);
         Column() {
           DialogActionButtons({
-            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.cancel').id),
+            confirmText: this.hostContext().resourceManager.getStringSync($r('app.string.cancel').id),
             onConfirm: (): void => { this.menuOpen = false; },
             isDark: this.isDark
           });
@@ -1589,7 +1589,7 @@ export struct SchedulePage {
         .flexShrink(1);
         Column() {
           DialogActionButtons({
-            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.cancel').id),
+            confirmText: this.hostContext().resourceManager.getStringSync($r('app.string.cancel').id),
             onConfirm: (): void => { this.showTablePicker = false; },
             isDark: this.isDark
           });
