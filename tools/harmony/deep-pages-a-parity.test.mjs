@@ -125,17 +125,15 @@ test('E3 InfoCard = primaryContainer large16 padding20, 标题16Bold + ExpandMor
   assert.match(card, /this\.showTablePicker = true/);
 });
 
-test('E4 TablePicker = MaterialAlertDialog 壳28 + padding24 + 标题24/32 bottom16 + 列表 max360 spacedBy2 (kt:461-517)', () => {
+test('E4 TablePicker = 共享弹窗壳 + 取消键 + 列表 max360 spacedBy2 (kt:461-517)', () => {
   const dlg = fn(exp, '@Builder TablePickerDialog()');
-  // matchMaterialLayout=true → MaterialAlertDialog: shape28, container SurfaceContainerHigh,
-  // DialogPadding24, 标题 headlineSmall24/32, TitlePadding bottom16, titleContentColor=onSurface
-  assert.match(dlg, /\.fontSize\(24\)\.lineHeight\(32\)/);
-  assert.match(dlg, /export_pick_table'\)\)\.fontSize\(24\)/);
-  assert.match(dlg, /\.padding\(\{ bottom: 16 \}\)/);
-  assert.match(dlg, /\.padding\(24\)\.borderRadius\(28\)\.backgroundColor\(colors\(this\.isDark\)\.surfaceContainerHigh\)/);
+  assert.match(dlg, /\.fontSize\(dialogTitleFontSize\(/);
+  assert.match(dlg, /\.padding\(dialogContentPadding\(/);
+  assert.match(dlg, /\.borderRadius\(dialogShellRadius\(/);
+  assert.match(dlg, /\.width\(dialogShellWidth\(/);
   assert.match(dlg, /backgroundColor\(dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
-  // 旧 20/Medium 标题与 surface 底色禁止回潮
-  assert.doesNotMatch(dlg, /fontSize\(20\)\.fontWeight\(FontWeight\.Medium\)/);
+  assert.match(dlg, /DialogActionButtons\(\{\s*confirmText: [^\n]*app\.string\.cancel/);
+  assert.doesNotMatch(dlg, /'92%'/);
   assert.match(dlg, /constraintSize\(\{ maxHeight: 360 \}\)/);
   assert.match(dlg, /Column\(\{ space: 2 \}\)/);
   // kt:490-496 分隔线仅当有作息表: 0.5dp outlineVariant, vertical padding8

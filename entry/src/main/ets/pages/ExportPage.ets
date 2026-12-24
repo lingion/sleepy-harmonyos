@@ -66,7 +66,12 @@ import {
   xiaoaiDeepLink,
   XiaoaiMissingPeriodTimeException
 } from '../parser/XiaoaiPresetData';
-import { dialogShellScrim } from '../components/GlassDialogShell';
+import {
+  dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap, dialogContentPadding,
+  dialogActionsPadding
+} from '../components/GlassDialogShell';
+import { DialogActionButtons } from '../components/DialogActionButtons';
 
 /** 两位补零 */
 function pad2(n: number): string {
@@ -768,39 +773,61 @@ struct ExportPage {
   @Builder TablePickerDialog() {
     Column() {
       Column() {
-        // kt:462-467 matchMaterialLayout=true → MaterialAlertDialog:
-        // 容器 padding 24, 标题 headlineSmall 24/32 (M3 AlertDialogKt TitlePadding bottom16),
-        // titleContentColor 显式 onSurface。
-        Text($r('app.string.export_pick_table')).fontSize(24).lineHeight(32)
-          .fontColor(colors(this.isDark).onSurface).padding({ bottom: 16 }).width('100%');
-        Scroll() {
-          Column({ space: 2 }) {
-            ForEach(this.tables, (table: TimeTableEntity) => {
-              this.PickerRow({ title: table.name,
-                subtitle: table.id === this.currentScheduleId ? $r('app.string.export_current_table_badge') : '',
-                selected: this.selectedPeriodTableId === 0 && table.id === this.selectedTableId,
-                onClick: (): void => {
-                  this.selectTimetable(table.id);
-                  this.showTablePicker = false;
-                } });
-            }, (table: TimeTableEntity) => `picker-table-${table.id}`);
-            if (this.periodTables.length > 0) {
-              Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant)
-                .margin({ top: 8, bottom: 8 });
-            }
-            ForEach(this.periodTables, (pt: PeriodTableEntity) => {
-              this.PickerRow({ title: pt.name, subtitle: $r('app.string.period_tables_title'),
-                selected: this.selectedPeriodTableId === pt.id,
-                onClick: (): void => {
-                  this.selectPeriodTable(pt.id);
-                  this.showTablePicker = false;
-                } });
-            }, (pt: PeriodTableEntity) => `picker-period-${pt.id}`);
-          }.width('100%');
+        // 标题、内边距、圆角与底色走共享弹窗壳, 两种界面风格一致
+        Column() {
+          Text($r('app.string.export_pick_table'))
+            .fontSize(dialogTitleFontSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .lineHeight(dialogTitleLineHeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontWeight(dialogTitleWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: dialogTitleGap(this.dockTheme === DOCK_THEME_LIQUID_GLASS) });
+          Scroll() {
+            Column({ space: 2 }) {
+              ForEach(this.tables, (table: TimeTableEntity) => {
+                this.PickerRow({ title: table.name,
+                  subtitle: table.id === this.currentScheduleId ? $r('app.string.export_current_table_badge') : '',
+                  selected: this.selectedPeriodTableId === 0 && table.id === this.selectedTableId,
+                  onClick: (): void => {
+                    this.selectTimetable(table.id);
+                    this.showTablePicker = false;
+                  } });
+              }, (table: TimeTableEntity) => `picker-table-${table.id}`);
+              if (this.periodTables.length > 0) {
+                Row().width('100%').height(0.5).backgroundColor(colors(this.isDark).outlineVariant)
+                  .margin({ top: 8, bottom: 8 });
+              }
+              ForEach(this.periodTables, (pt: PeriodTableEntity) => {
+                this.PickerRow({ title: pt.name, subtitle: $r('app.string.period_tables_title'),
+                  selected: this.selectedPeriodTableId === pt.id,
+                  onClick: (): void => {
+                    this.selectPeriodTable(pt.id);
+                    this.showTablePicker = false;
+                  } });
+              }, (pt: PeriodTableEntity) => `picker-period-${pt.id}`);
+            }.width('100%');
+          }
+          .align(Alignment.TopStart).constraintSize({ maxHeight: 360 }).width('100%').scrollBar(BarState.Off).flexShrink(1);
         }
-        .align(Alignment.TopStart).constraintSize({ maxHeight: 360 }).width('100%').scrollBar(BarState.Off);
+        .width('100%')
+        .padding(dialogContentPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+        .flexShrink(1);
+        Column() {
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.cancel').id),
+            onConfirm: (): void => { this.showTablePicker = false; },
+            isDark: this.isDark
+          });
+        }
+        .width('100%')
+        .padding(dialogActionsPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS));
       }
-      .width('92%').padding(24).borderRadius(28).backgroundColor(colors(this.isDark).surfaceContainerHigh)
+      .width(dialogShellWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS), maxHeight: '90%' })
+      .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
+      .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
       .onClick((): void => {});
     }
     .width('100%').height('100%').backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark)).justifyContent(FlexAlign.Center)
