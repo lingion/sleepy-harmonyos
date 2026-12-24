@@ -279,12 +279,10 @@ test('行构建器用对象字面量传参', () => {
       assert.match(read(f), new RegExp(`this\\.${n}\\(\\{`), n);
     }
   }
-  assert.match(read('components/UpdateChangelogDialog.ets'), /this\.MarkdownView\(\)/);
 });
 
 test('列表键包含会变化的内容', () => {
   assert.match(read('pages/WidgetManagementPage.ets'), /\$\{item\.formName\}_\$\{item\.tableName\}/);
-  assert.match(read('components/UpdateChangelogDialog.ets'), /block-\$\{index\}-\$\{JSON\.stringify\(block\)\}/);
   assert.match(read('pages/WidgetGalleryPage.ets'), /ForEach\(this\.expandedGroups\(\)/);
 });
 
@@ -447,19 +445,14 @@ test('页内弹窗打开时返回键先关弹窗, 关完才退页', () => {
   assert.equal(holiday.editTarget, null);
   assert.equal(back('pages/HolidaySettingsPage.ets', holiday), false);
 
-  const about = { showDebugUnlock: true, updatePhase: PHASE.UPDATE_AVAILABLE, dismissDebugUnlock() { this.showDebugUnlock = false; } };
+  const about = { showDebugUnlock: true, updatePhase: PHASE.FAILED, dismissDebugUnlock() { this.showDebugUnlock = false; } };
   assert.equal(back('pages/AboutPage.ets', about), true);
-  assert.deepEqual([about.showDebugUnlock, about.updatePhase], [false, PHASE.UPDATE_AVAILABLE]);
+  assert.deepEqual([about.showDebugUnlock, about.updatePhase], [false, PHASE.FAILED]);
   assert.equal(back('pages/AboutPage.ets', about), true);
   assert.equal(about.updatePhase, 0);
   assert.equal(back('pages/AboutPage.ets', about), false);
-  // 这两个状态不画弹窗, 返回键必须照常退页
-  for (const p of [PHASE.CHECKING, PHASE.NO_UPDATE]) {
-    assert.equal(back('pages/AboutPage.ets', { showDebugUnlock: false, updatePhase: p }), false, `状态 ${p}`);
-  }
-  const downloading = { showDebugUnlock: false, updatePhase: PHASE.DOWNLOADING };
-  assert.equal(back('pages/AboutPage.ets', downloading), true);
-  assert.equal(downloading.updatePhase, PHASE.DOWNLOADING);
+  // 检查中不画弹窗, 返回键必须照常退页
+  assert.equal(back('pages/AboutPage.ets', { showDebugUnlock: false, updatePhase: PHASE.CHECKING }), false);
 
   const backup = { showWebDavForgetConfirm: true, showWebDavSettings: true, busy: false };
   assert.equal(back('pages/BackupPage.ets', backup), true);

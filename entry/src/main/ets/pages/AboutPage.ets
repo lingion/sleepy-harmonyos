@@ -334,19 +334,14 @@ struct AboutPage {
     this.debugActive = DebugGate.isReleaseUnlocked;
   }
 
-  /** 系统返回键: 先关最上层的解锁弹窗, 再关更新弹窗; 下载中与点遮罩一致, 不关闭也不退页 */
+  /** 系统返回键: 先关最上层的解锁弹窗, 再关更新失败弹窗 */
   onBackPress(): boolean {
     if (this.showDebugUnlock) {
       this.dismissDebugUnlock();
       return true;
     }
-    if (this.updatePhase === UpdateDialogPhase.DOWNLOADING) {
-      return true;
-    }
-    // 只有这三个状态画出弹窗; 检查中与已是最新没有弹窗, 照常退页
-    if (this.updatePhase === UpdateDialogPhase.UPDATE_AVAILABLE ||
-      this.updatePhase === UpdateDialogPhase.INSTALLING ||
-      this.updatePhase === UpdateDialogPhase.FAILED) {
+    // 只有失败状态画出弹窗; 检查中没有弹窗, 照常退页
+    if (this.updatePhase === UpdateDialogPhase.FAILED) {
       this.updatePhase = UpdateDialogPhase.IDLE;
       return true;
     }
@@ -368,15 +363,9 @@ struct AboutPage {
 
       UpdateChangelogDialog({
         phase: this.updatePhase,
-        version: '',
-        changelog: '',
-        downloadUrl: '',
-        progress: -1,
         failMessage: this.updateFailMessage,
         isDark: this.isDark,
         onDismiss: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
-        onDownload: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
-        onCancelDownload: () => { this.updatePhase = UpdateDialogPhase.IDLE; },
         onRetry: () => {
           this.updatePhase = UpdateDialogPhase.IDLE;
           this.checkUpdate();
