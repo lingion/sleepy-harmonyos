@@ -756,7 +756,8 @@ struct AppearancePage {
     }
     .width('100%')
     .padding(16)
-    .borderRadius(16)
+    .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS
+      ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
     .backgroundColor(colors(this.isDark).surfaceContainer);
   }
 
