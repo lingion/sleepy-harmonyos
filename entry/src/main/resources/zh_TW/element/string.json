@@ -6743,6 +6743,14 @@
     {
       "name": "jw_combo_reimport",
       "value": "請重新匯入"
+    },
+    {
+      "name": "pg_backup_no_tables_kept",
+      "value": "備份中沒有課表資料，本機課表已保留"
+    },
+    {
+      "name": "pg_backup_settings_failed",
+      "value": "課表已還原，但部分設定還原失敗"
     }
   ]
 }

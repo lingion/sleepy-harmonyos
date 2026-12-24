@@ -673,17 +673,27 @@ export struct SchedulePage {
 
   /** 撤回胶囊左半点击 — 对齐 Android ScheduleScreen onUndo */
   private async handleUndoTap(): Promise<void> {
-    const ok = await this.undoLastChange();
-    if (!ok) {
-      this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_undo_none')));
+    try {
+      const ok = await this.undoLastChange();
+      if (!ok) {
+        this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_undo_none')));
+      }
+    } catch (e) {
+      console.error('SchedulePage: undoLastChange failed', e);
+      this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.pg_op_failed')));
     }
   }
 
   /** 撤回胶囊右半点击 — 对齐 Android ScheduleScreen onRedo */
   private async handleRedoTap(): Promise<void> {
-    const ok = await this.redoLastUndo();
-    if (!ok) {
-      this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_redo_none')));
+    try {
+      const ok = await this.redoLastUndo();
+      if (!ok) {
+        this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_redo_none')));
+      }
+    } catch (e) {
+      console.error('SchedulePage: redoLastUndo failed', e);
+      this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.pg_op_failed')));
     }
   }
 

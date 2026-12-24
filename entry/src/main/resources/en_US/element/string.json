@@ -6743,6 +6743,14 @@
     {
       "name": "jw_combo_reimport",
       "value": "import it again"
+    },
+    {
+      "name": "pg_backup_no_tables_kept",
+      "value": "The backup contains no timetables. Your existing timetables were kept."
+    },
+    {
+      "name": "pg_backup_settings_failed",
+      "value": "Timetables were restored, but some settings could not be restored."
     }
   ]
 }

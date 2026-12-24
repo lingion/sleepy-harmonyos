@@ -6743,6 +6743,14 @@
     {
       "name": "jw_combo_reimport",
       "value": "もう一度インポートしてください"
+    },
+    {
+      "name": "pg_backup_no_tables_kept",
+      "value": "バックアップに時間割がないため、端末の時間割はそのまま残しました"
+    },
+    {
+      "name": "pg_backup_settings_failed",
+      "value": "時間割は復元しましたが、一部の設定を復元できませんでした"
     }
   ]
 }

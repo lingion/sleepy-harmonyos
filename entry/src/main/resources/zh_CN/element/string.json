@@ -6743,6 +6743,14 @@
     {
       "name": "jw_combo_reimport",
       "value": "请重新导入"
+    },
+    {
+      "name": "pg_backup_no_tables_kept",
+      "value": "备份中没有课表数据，本机课表已保留"
+    },
+    {
+      "name": "pg_backup_settings_failed",
+      "value": "课表已恢复，但部分设置恢复失败"
     }
   ]
 }

@@ -32,8 +32,7 @@ import {
 } from '../utils/MigrationPackage';
 import { utf8Decode } from '../utils/MigrationZip';
 import { PrefsMirror } from '../utils/PrefsMirror';
-import { KEY_CURRENT_TABLE_ID, clearHolidayTransfers, setHolidayTransfers } from '../utils/AppPrefs';
-import { CalendarAlarmScheduler } from '../utils/CalendarAlarmScheduler';
+import { KEY_CURRENT_TABLE_ID, setHolidayTransfers } from '../utils/AppPrefs';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { UndoManager } from '../model/UndoManager';
 
@@ -50,6 +49,10 @@ export class BackupImportReport {
   periodTables: number = 0;
   importDrafts: number = 0;
   preferences: number = 0;
+  /** 覆盖恢复的包里没有课表, 本机课表原样保留 */
+  tablesKept: boolean = false;
+  /** 课表已写入, 之后的设置或提醒恢复出错 */
+  settingsFailed: boolean = false;
 }
 
 /** 每张课表的调休安排键前缀, 与 AppPrefs 的 transferKey 一致 */
@@ -402,29 +405,38 @@ export class BackupArchive {
     const repo: ScheduleRepository = new ScheduleRepository(db);
     const report: BackupImportReport = new BackupImportReport();
     const tableIdMap: Map<number, number> = new Map<number, number>();
+    // 包里没有课表时覆盖恢复不清任何本机数据, 按追加处理
+    const replaceData: boolean = overwrite && (decoded.db.timeTables ?? []).length > 0;
+    report.tablesKept = overwrite && !replaceData;
     // 整次恢复是一个撤回动作, 且要么全部写入要么保持原样
     let keepLocalSelection: boolean = false;
-    const replacedTableIds: number[] = overwrite
+    const replacedTableIds: number[] = replaceData
       ? (await repo.getAllTables()).map((t: TimeTableEntity): number => t.id) : [];
     UndoManager.beginBatch();
     try {
       keepLocalSelection = await db.runInTransaction<boolean>(async (): Promise<boolean> => {
-        return await BackupArchive.writeDatabase(context, db, repo, decoded, overwrite, tableIdMap, report);
+        return await BackupArchive.writeDatabase(context, db, repo, decoded, replaceData, tableIdMap, report);
       });
     } finally {
       UndoManager.endBatch();
     }
-    if (replacedTableIds.length > 0) {
-      // 数据库已提交, 这时才清旧课表的调休安排; 放在事务里清, 恢复失败时就找不回来了
-      for (const id of replacedTableIds) {
-        clearHolidayTransfers(context, id);
-      }
-      try {
-        await new CalendarAlarmScheduler(context).cancelForTables(replacedTableIds);
-      } catch (e) {
-        console.error('BackupArchive: cancel calendar alarms failed', e);
-      }
+    // 数据库已提交, 之后的失败只能报设置恢复失败, 不能让界面说整次导入失败
+    try {
+      // 提交后才清旧课表的调休安排与闹钟; 放在事务里清, 恢复失败时就找不回来了
+      await repo.purgeTableSideData(replacedTableIds);
+      await BackupArchive.writePreferences(context, decoded, replaceData, keepLocalSelection,
+        tableIdMap, report);
+    } catch (e) {
+      console.error('BackupArchive: restore settings failed', e);
+      report.settingsFailed = true;
     }
+    return report;
+  }
+
+  /** 写回包内偏好与小组件绑定 */
+  private static async writePreferences(context: Context, decoded: BackupPackageDecoded,
+    replaceAll: boolean, keepLocalSelection: boolean, tableIdMap: Map<number, number>,
+    report: BackupImportReport): Promise<void> {
     const widgetInstance: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_INSTANCE] ?? {};
     const androidBindings: Record<string, PrefScalar> = decoded.prefFiles[PREF_FILE_WIDGET_BINDINGS] ?? {};
     const harmonyMapped: Record<string, PrefScalar> = mapHarmonyWidgetBindings(
@@ -466,7 +478,7 @@ export class BackupArchive {
       const values: Record<string, PrefScalar> = fileName === PREF_FILE_SLEEPY_PREFS
         ? remapTablePrefs(nextPrefFiles[fileName], tableIdMap, keepLocalSelection)
         : nextPrefFiles[fileName];
-      report.preferences += await applyPrefFile(context, fileName, values, overwrite);
+      report.preferences += await applyPrefFile(context, fileName, values, replaceAll);
       if (fileName === PREF_FILE_SLEEPY_PREFS) {
         // 建表通知可能已让进程内缓存记下空的调休安排, 经写入口再写一次并广播
         for (const key of Object.keys(values)) {
@@ -476,7 +488,6 @@ export class BackupArchive {
         }
       }
     }
-    return report;
   }
 
   /** 写入课表、课程、作息表与草稿, 返回是否保留本机的默认与提醒选择 */

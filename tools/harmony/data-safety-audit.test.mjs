@@ -186,6 +186,37 @@ function memoryPreferences() {
   return { getPreferencesSync: () => prefs };
 }
 
+test('撤回删表连同调休安排与日历闹钟一起找回, 重做再次清掉', async () => {
+  const alarms = new Map();
+  const env = await makeRepo({
+    preferences: memoryPreferences(),
+    'utils/CalendarAlarmScheduler': {
+      CalendarAlarmScheduler: class {
+        async cancelForTables(ids) {
+          const removed = new Map(ids.filter((id) => alarms.has(id)).map((id) => [id, alarms.get(id)]));
+          ids.forEach((id) => alarms.delete(id));
+          return removed;
+        }
+        async republish(id, requests) { alarms.set(id, requests); }
+      },
+    },
+  });
+  const { getHolidayTransfers, setHolidayTransfers } = env.at('utils/AppPrefs');
+  const id = await env.repo.insertTable(table(env));
+  setHolidayTransfers({}, id, [{ sourceDate: '2026-10-01', targetDate: '2026-10-10', segmentId: 's' }]);
+  alarms.set(id, [{ title: '第一节' }]);
+  env.UndoManager.clear();
+  await env.repo.deleteTable(id);
+  assert.equal(getHolidayTransfers({}, id).length, 0);
+  assert.equal(alarms.has(id), false);
+  await env.repo.restoreLastSnapshot();
+  assert.equal(getHolidayTransfers({}, id).length, 1);
+  assert.equal(alarms.get(id)?.length, 1);
+  await env.repo.redoLastUndo();
+  assert.equal(getHolidayTransfers({}, id).length, 0);
+  assert.equal(alarms.has(id), false);
+});
+
 test('复制课表中途插课失败时不留下空副本', async () => {
   const env = await makeRepo();
   const id = await env.repo.insertTable(table(env));
@@ -207,4 +238,19 @@ test('改节次表中途失败时节次表与课程一起回滚', async () => {
   next.timeJson = TIME_B;
   await assert.rejects(env.repo.updatePeriodTable(next), /disk full/);
   assert.equal((await env.repo.getPeriodTable(pid)).timeJson, TIME);
+});
+
+test('撤回写库失败时快照留在撤回栈里', async () => {
+  const env = await makeRepo();
+  await env.repo.insertTable(table(env));
+  env.repo.applySnapshot = async () => { throw new Error('disk full'); };
+  await assert.rejects(env.repo.restoreLastSnapshot(), /disk full/);
+  assert.equal(env.repo.canUndo, true);
+});
+
+test('撤回与重做失败时课表页给出提示', () => {
+  const page = src('pages/SchedulePage.ets');
+  for (const signature of ['async handleUndoTap(', 'async handleRedoTap(']) {
+    assert.match(body(page, signature), /catch \(e\)[\s\S]*app\.string\.pg_op_failed/);
+  }
 });

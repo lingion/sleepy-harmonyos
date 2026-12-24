@@ -6743,6 +6743,14 @@
     {
       "name": "jw_combo_reimport",
       "value": "vuelve a importarlo"
+    },
+    {
+      "name": "pg_backup_no_tables_kept",
+      "value": "La copia no contiene horarios. Se han conservado los de este dispositivo."
+    },
+    {
+      "name": "pg_backup_settings_failed",
+      "value": "Los horarios se restauraron, pero algunos ajustes no se pudieron restaurar."
     }
   ]
 }

@@ -290,9 +290,14 @@ struct BackupPage {
       WidgetUpdater.refreshAll().catch((e: Error): void => {
         console.error('BackupPage: refresh widgets failed', e.message);
       });
-      promptAction.showToast({
-        message: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_import_done').id, report.timeTables, report.courses)
-      });
+      let done: string = getContext(this).resourceManager.getStringSync(
+        $r('app.string.settings_migration_import_done').id, report.timeTables, report.courses);
+      if (report.settingsFailed) {
+        done = getContext(this).resourceManager.getStringSync($r('app.string.pg_backup_settings_failed').id);
+      } else if (report.tablesKept) {
+        done = getContext(this).resourceManager.getStringSync($r('app.string.pg_backup_no_tables_kept').id);
+      }
+      promptAction.showToast({ message: done });
     } catch (e) {
       console.error('BackupPage: import failed', e);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_import_fail')) });
