@@ -725,7 +725,7 @@ function makeCalendarHost() {
     '@ohos.resourceManager': {}, '@ohos.reminderAgentManager': {}, '@kit.ArkData': { preferences: {} },
     '../model/ScheduleData': { CourseEntity: class {}, TimeTableEntity: class {} },
     './AppPrefs': { AppPrefs: {}, getHolidayTransfers: () => [] },
-    './TimeTableUtils': { effectiveCourseTime: (_i, s, e) => [s, e] },
+    './TimeTableUtils': { effectiveCourseTime: (custom, s, e) => custom ? [s, e] : ['10:00', '11:40'] },
     '../model/CalendarImportRecordData': { CalendarImportRecordEntity: class {
       constructor(i) { Object.assign(this, { id: 0, eventId: 0, fingerprint: '' }, i); } } },
     './HolidayTransferOps': { HolidayTransferOps: {
@@ -793,6 +793,15 @@ test('日历删除: 读不到日历或事件时保留记录, 删除报错单独�
   h.failDelete = false;
   r = await del();
   assert.deepEqual([r.deleted, r.errors, h.records.length, cal.events.size], [1, 0, 0, 0]);
+});
+
+test('日历导入: 只置了自定义时间标记的课程按自定义时间写入', async () => {
+  const h = makeCalendarHost();
+  const cal = h.addCalendar(1);
+  Object.assign(h.course, { isIrregularTime: false, ownTime: true, startTime: '18:00', endTime: '19:30' });
+  await h.run();
+  const [event] = [...cal.events.values()];
+  assert.deepEqual([new Date(event.startTime).getHours(), new Date(event.endTime).getMinutes()], [18, 30]);
 });
 
 test('日历列表: 本地日历排在生日与订阅日历之前', async () => {

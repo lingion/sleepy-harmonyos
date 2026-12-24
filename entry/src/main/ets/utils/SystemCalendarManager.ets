@@ -1010,8 +1010,11 @@ export class SystemCalendarManager {
         const week: number = currentWeek(table.startDate, courseD !== null ? courseD : cursor);
         const classDay: number = (courseD !== null ? courseD : cursor).getDay() === 0
           ? 7 : (courseD !== null ? courseD : cursor).getDay();
+        // 与课表显示同一口径: 导入来源的课程只置 ownTime
+        const custom: boolean = course.isIrregularTime ||
+          (course.ownTime && course.startTime.trim() !== '' && course.endTime.trim() !== '');
         const interval: [string, string] | null = effectiveCourseTime(
-          course.isIrregularTime, course.startTime, course.endTime,
+          custom, course.startTime, course.endTime,
           course.startNode, course.step, table.timeJson);
         if (interval === null) {
           invalid++;
