@@ -1479,32 +1479,25 @@ struct JwImportPage {
       .width('100%')
       .constraintSize({ maxHeight: 360 })
 
-      // kt:1081-1090 动作区: dismiss=cancel(requestExit), confirm=import_confirm — 均 TextButton
-      Row() {
-        Text($r('app.string.cancel'))
-          .fontSize(SleepyTypography.labelLarge.fontSize)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.isApplying ? this.colors().onSurfaceVariant : this.colors().primary)
-          .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-          .onClick(() => {
-            if (this.isApplying) { return; }
-            if (this.dialogController) { this.dialogController.close(); }
-            this.requestExit();
-          })
-        Text($r('app.string.import_confirm'))
-          .fontSize(SleepyTypography.labelLarge.fontSize)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.isApplying ? this.colors().onSurfaceVariant : this.colors().primary)
-          .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-          .margin({ left: 8 })
-          .onClick(() => {
-            if (this.isApplying) { return; }
-            this.confirmImport();
-          })
-      }
-      .width('100%')
-      .justifyContent(FlexAlign.End)
-      .padding({ right: 20, bottom: 20, top: 12 })
+      // kt:1081-1090 动作区: dismiss=cancel(requestExit), confirm=import_confirm
+      DialogActionButtons({
+        confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
+        confirmEnabled: !this.isApplying,
+        onConfirm: (): void => {
+          if (this.isApplying) { return; }
+          this.confirmImport();
+        },
+        dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+        dismissEnabled: !this.isApplying,
+        onDismiss: (): void => {
+          if (this.isApplying) { return; }
+          if (this.dialogController) { this.dialogController.close(); }
+          this.requestExit();
+        },
+        isDark: this.isDark
+      })
+        .width('100%')
+        .padding({ left: 20, right: 20, bottom: 20, top: 12 })
       }
       .width('90%')
       .backgroundColor(this.colors().surface)
@@ -2239,34 +2232,26 @@ struct JwImportPage {
               .margin({ top: 8 })
             // kt:1332-1349 — confirm=mayTry?jw_catalog_try:jw_pending_close;
             // dismiss 仅 mayTry 时存在(jw_pending_close), pending 学校只有单个确认键
-            Row() {
-              if (this.catalogNoticeSchool && isSchoolUnverified(this.catalogNoticeSchool)
-                && schoolCanImport(this.catalogNoticeSchool, this.jwViewModel.supportsProtocol(this.catalogNoticeSchool.type))) {
-                Text($r('app.string.jw_pending_close'))
-                  .fontSize(SleepyTypography.labelLarge.fontSize)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.colors().primary)
-                  .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                  .onClick(() => { this.catalogNoticeSchool = null; })
-                Text($r('app.string.jw_catalog_try'))
-                  .fontSize(SleepyTypography.labelLarge.fontSize)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.colors().primary)
-                  .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                  .margin({ left: 8 })
-                  .onClick(() => this.confirmCatalogNotice())
-              } else {
-                Text($r('app.string.jw_pending_close'))
-                  .fontSize(SleepyTypography.labelLarge.fontSize)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.colors().primary)
-                  .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                  .onClick(() => { this.catalogNoticeSchool = null; })
-              }
+            if (this.catalogNoticeSchool && isSchoolUnverified(this.catalogNoticeSchool)
+              && schoolCanImport(this.catalogNoticeSchool, this.jwViewModel.supportsProtocol(this.catalogNoticeSchool.type))) {
+              DialogActionButtons({
+                confirmText: getContext(this).resourceManager.getStringSync($r('app.string.jw_catalog_try')),
+                onConfirm: (): void => { this.confirmCatalogNotice(); },
+                dismissText: getContext(this).resourceManager.getStringSync($r('app.string.jw_pending_close')),
+                onDismiss: (): void => { this.catalogNoticeSchool = null; },
+                isDark: this.isDark
+              })
+                .width('100%')
+                .margin({ top: 16 })
+            } else {
+              DialogActionButtons({
+                confirmText: getContext(this).resourceManager.getStringSync($r('app.string.jw_pending_close')),
+                onConfirm: (): void => { this.catalogNoticeSchool = null; },
+                isDark: this.isDark
+              })
+                .width('100%')
+                .margin({ top: 16 })
             }
-            .margin({ top: 16 })
-            .justifyContent(FlexAlign.End)
-            .width('100%')
           }
           .padding(24)
           .borderRadius(SleepyShapes.extraLarge)
@@ -2361,21 +2346,15 @@ struct JwImportPage {
               }
             })
               .width('100%')
-            Row() {
-              Text($r('app.string.cancel'))
-                .fontSize(SleepyTypography.labelLarge.fontSize)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.colors().primary)
-                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                .onClick((): void => { this.replyShsmuStart(false); })
-              Text($r('app.string.import_confirm'))
-                .fontSize(SleepyTypography.labelLarge.fontSize)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.colors().primary)
-                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                .margin({ left: 8 })
-                .onClick((): void => { this.replyShsmuStart(true); })
-            }.justifyContent(FlexAlign.End).width('100%')
+            DialogActionButtons({
+              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
+              onConfirm: (): void => { this.replyShsmuStart(true); },
+              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              onDismiss: (): void => { this.replyShsmuStart(false); },
+              isDark: this.isDark
+            })
+              .width('100%')
+              .margin({ top: 16 })
           }
           .alignItems(HorizontalAlign.Start)
           .padding(24)
@@ -2571,25 +2550,16 @@ struct JwImportPage {
               .width('100%')
               .alignItems(HorizontalAlign.Start)
               .margin({ top: 8 })
-              Row() {
-                Text($r('app.string.cancel'))
-                  .fontSize(SleepyTypography.labelLarge.fontSize)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.colors().primary)
-                  .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                  .onClick((): void => { this.dismissUpdateConfirm(); })
-                Text($r('app.string.update_from_jw_confirm'))
-                  .fontSize(SleepyTypography.labelLarge.fontSize)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(!this.isApplying && this.updateHasChanges()
-                    ? this.colors().primary : this.colors().onSurfaceVariant)
-                  .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                  .margin({ left: 8 })
-                  .onClick((): void => { this.confirmUpdateFromJw(); })
-              }
-              .justifyContent(FlexAlign.End)
-              .width('100%')
-              .margin({ top: 16 })
+              DialogActionButtons({
+                confirmText: getContext(this).resourceManager.getStringSync($r('app.string.update_from_jw_confirm')),
+                confirmEnabled: !this.isApplying && this.updateHasChanges(),
+                onConfirm: (): void => { this.confirmUpdateFromJw(); },
+                dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+                onDismiss: (): void => { this.dismissUpdateConfirm(); },
+                isDark: this.isDark
+              })
+                .width('100%')
+                .margin({ top: 16 })
             }
             .alignItems(HorizontalAlign.Start)
             .padding(24)

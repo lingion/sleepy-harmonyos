@@ -1742,26 +1742,16 @@ export struct ImportSheet {
           if (this.preview!.targetTableId > 0) {
             this.PreviewOptionSwitches();
           }
-          // Android 非 glass 动作行: TextButton cancel(onSurfaceVariant) weight1 +
-          // 裸 M3 Button confirm weight1 (min40 + large16)
-          Row({ space: 8 }) {
-            Button($r('app.string.cancel'))
-              .layoutWeight(1).constraintSize({ minHeight: 40 })
-              .fontSize(14).fontWeight(FontWeight.Medium)
-              .borderRadius(16)
-              .backgroundColor(Color.Transparent)
-              .fontColor(colors(this.isDark).onSurfaceVariant)
-              .enabled(!this.loading)
-              .onClick((): void => { this.dismissPreview(); });
-            Button($r('app.string.import_confirm'))
-              .layoutWeight(1).constraintSize({ minHeight: 40 })
-              .fontSize(14).fontWeight(FontWeight.Medium)
-              .borderRadius(16)
-              .backgroundColor(colors(this.isDark).primary)
-              .fontColor(colors(this.isDark).onPrimary)
-              .enabled(!this.loading)
-              .onClick((): void => { this.onPreviewConfirm(); });
-          }.width('100%');
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
+            confirmEnabled: !this.loading,
+            onConfirm: (): void => { this.onPreviewConfirm(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            dismissEnabled: !this.loading,
+            onDismiss: (): void => { this.dismissPreview(); },
+            isDark: this.isDark
+          })
+            .width('100%');
         }.padding(16);
       }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
        .onClick((): void => {});
