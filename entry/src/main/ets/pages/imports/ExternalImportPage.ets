@@ -18,6 +18,7 @@
 import { common } from '@kit.AbilityKit';
 import { router, promptAction } from '@kit.ArkUI';
 import { SleepySubpageScaffold } from '../../components/SleepySubpageScaffold';
+import { PageStateView } from '../../components/PageStateView';
 import { ImportSheet } from '../../components/ImportSheet';
 import { colors, STORAGE_KEY_IS_DARK } from '../../theme/Theme';
 import { WidgetUpdater } from '../../widgets/WidgetUpdater';
@@ -121,30 +122,30 @@ struct ExternalImportPage {
     }).layoutWeight(1);
   }
 
+  /** 读取中与读取失败都留在子页脚手架内, 顶栏返回始终可用 */
+  @Builder
+  PageBody() {
+    if (this.reading) {
+      Column() {
+        PageStateView({ loading: true, message: $r('app.string.pg_reading_file') });
+      }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
+    } else if (this.errorMsg.length > 0) {
+      // 读不出来就不弹任何导入框, 只提示一句(对齐 Android ImportReceiverActivity 的容错姿态)
+      Column() {
+        PageStateView({ message: $r('app.string.pg_cannot_open_file'), detail: this.errorMsg });
+      }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center);
+    } else {
+      this.SheetBody();
+    }
+  }
+
   build() {
     Column() {
-      if (this.reading) {
-        Column({ space: 12 }) {
-          LoadingProgress().width(48).height(48).color(colors(this.isDark).primary);
-          Text($r('app.string.pg_reading_file')).fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
-        }.width('100%').height('100%').justifyContent(FlexAlign.Center);
-      } else if (this.errorMsg.length > 0) {
-        // 读不出来就不弹任何导入框, 只提示一句(对齐 Android ImportReceiverActivity 的容错姿态)
-        Column({ space: 16 }) {
-          Text($r('app.string.pg_cannot_open_file')).fontSize(17).fontWeight(FontWeight.Bold)
-            .fontColor(colors(this.isDark).onSurface);
-          Text(this.errorMsg).fontSize(13).textAlign(TextAlign.Center)
-            .fontColor(colors(this.isDark).onSurfaceVariant);
-          Button($r('app.string.back')).backgroundColor(colors(this.isDark).primary).fontColor(colors(this.isDark).onPrimary)
-            .onClick(() => { this.goBack(); });
-        }.width('100%').height('100%').justifyContent(FlexAlign.Center).padding(24);
-      } else {
-        SleepySubpageScaffold({
-          title: $r('app.string.create_table_title'),
-          onBack: (): void => { this.goBack(); },
-          content: (): void => { this.SheetBody(); }
-        })
-      }
+      SleepySubpageScaffold({
+        title: $r('app.string.create_table_title'),
+        onBack: (): void => { this.goBack(); },
+        content: (): void => { this.PageBody(); }
+      })
     }
     .width('100%')
     .height('100%').backgroundColor(colors(this.isDark).background);
