@@ -756,6 +756,7 @@ struct AboutPage {
           .alignItems(VerticalAlign.Center);
         }
         .width('86%')
+        .constraintSize({ maxWidth: 560 })
         .alignItems(HorizontalAlign.Start)
         .padding(24)
         .borderRadius(28)
