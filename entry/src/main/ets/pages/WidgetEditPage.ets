@@ -4,7 +4,7 @@ import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, Sle
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { DisplayModeOption, SettingToggleRow } from '../components/SettingsCards';
 import {
-  SettingsGroupedList, SettingsLayout, SettingsSectionTitle
+  SettingsFooter, SettingsGroupedList, SettingsLayout, SettingsSectionTitle
 } from '../components/SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { DialogActionButtons } from '../components/DialogActionButtons';
@@ -1014,6 +1014,8 @@ struct WidgetEditPage {
               onSelect: (): void => { this.setAlias(true); }
             });
           }
+          // 课程名称显示是全局偏好 (与 Android 一致), 在单个小组件编辑页里要写明作用范围
+          SettingsFooter({ text: $r('app.string.pg_applies_all') });
         }
         .width('100%')
 
