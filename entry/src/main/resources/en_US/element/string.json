@@ -6767,6 +6767,10 @@
     {
       "name": "period_table_delete_seasonal_hint",
       "value": "Seasonal switching will stop after deletion. Linked timetables keep the period times in effect today."
+    },
+    {
+      "name": "custom_theme_pick_color",
+      "value": "Choose theme color"
     }
   ]
 }

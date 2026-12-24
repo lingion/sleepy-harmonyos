@@ -6767,6 +6767,10 @@
     {
       "name": "period_table_delete_seasonal_hint",
       "value": "Al eliminarlo se pierde el cambio por temporada. Los horarios vinculados conservan las horas vigentes hoy."
+    },
+    {
+      "name": "custom_theme_pick_color",
+      "value": "Elegir color del tema"
     }
   ]
 }

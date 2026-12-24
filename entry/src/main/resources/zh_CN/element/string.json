@@ -6767,6 +6767,10 @@
     {
       "name": "period_table_delete_seasonal_hint",
       "value": "删除后季节切换失效，绑定的课表固定使用当前生效的节次时间。"
+    },
+    {
+      "name": "custom_theme_pick_color",
+      "value": "选择主题颜色"
     }
   ]
 }

@@ -730,7 +730,7 @@ struct CustomThemeEditorPage {
         // text 尾不再渲染 (kt:145 if(!nativeActions))
         Column() {
           Column() {
-            Text($r('app.string.course_color'))
+            Text($r('app.string.custom_theme_pick_color'))
               .fontSize(dialogTitleFontSize(true))
               .lineHeight(dialogTitleLineHeight(true))
               .fontWeight(dialogTitleWeight(true))
@@ -779,7 +779,7 @@ struct CustomThemeEditorPage {
         Column() {
           // M3 AlertDialog 标题 headlineSmall24/32 + TitlePadding 底16;
           // 壳 DialogPadding 24 四边 + TextPadding 水平24 (非 precision-pointer)
-          Text($r('app.string.course_color'))
+          Text($r('app.string.custom_theme_pick_color'))
             .fontSize(SleepyTypography.headlineSmall.fontSize)
             .lineHeight(SleepyTypography.headlineSmall.lineHeight)
             .fontColor(colors(this.isDark).onSurface)
