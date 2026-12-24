@@ -297,7 +297,7 @@ export struct ImportSheet {
   @State confirmRows: TimeSlotRow[] = [];
   /** 确认对话框智慧节次配置 (TimeSlotEditor onSmartConfigChange 写回) */
   @State confirmSmartConfig: SmartPeriodConfig = new SmartPeriodConfig();
-  /** 确认对话框本地错误行 (Android ImportConfirmDialog errorMsg, 弹窗内展示) */
+  /** 确认对话框本地校验错误行 (弹窗内展示) */
   @State confirmError: string = '';
   /** 确认对话框作息表选项 (commitPreview 时从仓层加载) */
   @State periodTableOptions: PeriodTableOption[] = [];
@@ -2100,12 +2100,9 @@ export struct ImportSheet {
               }
             })
           }.width('100%').padding({ top: 8 });
-          // 错误行 — confirmError(校验链) 与 errorMsg(落库失败) 都要可见
+          // 错误行只放表单校验 confirmError; 落库失败 errorMsg 由顶层 ErrorDialog 展示一次
           if (this.confirmError !== '') {
             Text(this.confirmError).fontSize(12).fontColor(colors(this.isDark).error).padding({ top: 8 });
-          }
-          if (this.errorMsg !== '') {
-            Text(this.errorMsg).fontSize(12).fontColor(colors(this.isDark).error).padding({ top: 4 });
           }
           // 节次时间 — TimeSlotEditor (手动/自动/绑定, 写回 confirmedTimeJson)
           Column() {

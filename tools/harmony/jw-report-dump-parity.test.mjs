@@ -433,3 +433,10 @@ test('RD18 jw_combo_schedule_skipped 6 语言与 Android 逐字一致', () => {
     assert.equal(item.value, androidValue, `${loc} 文案漂移`);
   }
 });
+
+test('RD17 导入失败只在顶层错误弹窗展示一次, 确认表单内只放校验错误', () => {
+  const form = sheet.slice(sheet.indexOf('  ConfirmTextContent() {'));
+  const block = form.slice(0, form.indexOf('\n  }\n'));
+  assert.ok(block.includes('this.confirmError'));
+  assert.doesNotMatch(block, /this\.errorMsg/);
+});
