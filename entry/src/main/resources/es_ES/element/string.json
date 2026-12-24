@@ -5965,6 +5965,10 @@
       "value": "No se puede leer este archivo, quizá no hay permiso de acceso"
     },
     {
+      "name": "wc_ext_import_encoding",
+      "value": "Codificación de texto no reconocida. Guarda el archivo como UTF-8 e impórtalo de nuevo"
+    },
+    {
       "name": "wc_generic_no_table",
       "value": "Sin horario"
     },

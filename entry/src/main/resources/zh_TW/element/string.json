@@ -5965,6 +5965,10 @@
       "value": "讀不了這個檔案, 可能沒有存取權限"
     },
     {
+      "name": "wc_ext_import_encoding",
+      "value": "認不出檔案的文字編碼，請另存為 UTF-8 後再匯入"
+    },
+    {
       "name": "wc_generic_no_table",
       "value": "無課表"
     },

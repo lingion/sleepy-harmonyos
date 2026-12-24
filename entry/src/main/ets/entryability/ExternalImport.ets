@@ -44,7 +44,7 @@ import { common, Want, Context } from '@kit.AbilityKit';
 import { router } from '@kit.ArkUI';
 import { systemShare } from '@kit.ShareKit';
 import { prefsContextOrNull } from '../utils/AppPrefs';
-import { utf8Decode } from '../utils/MigrationZip';
+import { decodeImportText, FILE_ENCODING_MESSAGE } from '../utils/ImportTextDecoder';
 import { FILE_TOO_LARGE_MESSAGE, readBytesFromUri } from '../parser/TransferFile';
 
 /** 推导入页时拿到的上下文, 取错误文案用 */
@@ -150,20 +150,14 @@ export async function readExternalImportText(uri: string): Promise<string> {
 /** 按 URI 或沙箱路径读出文本, 循环读到文件末尾 */
 function readTextFromUri(uri: string): string {
   try {
-    return stripBom(utf8Decode(readBytesFromUri(uri, MAX_IMPORT_BYTES)));
+    return decodeImportText(readBytesFromUri(uri, MAX_IMPORT_BYTES));
   } catch (e) {
     console.error('[ExternalImport] read failed: ' + String(e));
     const tooLarge: boolean = e instanceof Error && e.message === FILE_TOO_LARGE_MESSAGE;
-    throw new Error(impError(tooLarge ? 'wc_ext_import_too_large' : 'wc_ext_import_unreadable'));
+    const badEncoding: boolean = e instanceof Error && e.message === FILE_ENCODING_MESSAGE;
+    throw new Error(impError(tooLarge ? 'wc_ext_import_too_large'
+      : (badEncoding ? 'wc_ext_import_encoding' : 'wc_ext_import_unreadable')));
   }
-}
-
-/** 去掉 UTF-8 BOM — 头部是 BOM 字符时 JSON.parse 会失败 */
-function stripBom(text: string): string {
-  if (text.length > 0 && text.charCodeAt(0) === 0xFEFF) {
-    return text.substring(1);
-  }
-  return text;
 }
 
 /** want 是不是外部导入 want(viewData 打开 / sendData 分享) */

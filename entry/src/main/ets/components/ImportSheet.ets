@@ -33,7 +33,7 @@ import {
 } from './GlassDialogShell';
 import { applyNewTableImport, usableComboScheduleJson, NewTableImportSource } from '../utils/ImportApplier';
 import { validatePeriodRows } from '../utils/TimeTableUtils';
-import { utf8Decode } from '../utils/MigrationZip';
+import { decodeImportText, FILE_ENCODING_MESSAGE } from '../utils/ImportTextDecoder';
 import { FILE_TOO_LARGE_MESSAGE, readBytesFromUri } from '../parser/TransferFile';
 import { JwSgSourceMetadata } from '../jw/JwSgSourceMetadata';
 import { WakeUpShareClient } from '../jw/WakeUpShareClient';
@@ -710,8 +710,7 @@ export struct ImportSheet {
       options.maxSelectNumber = 1;
       const uris: string[] = await new picker.DocumentViewPicker(getContext(this)).select(options);
       if (uris.length === 0) return;
-      const decoded: string = utf8Decode(readBytesFromUri(uris[0], MAX_IMPORT_FILE_BYTES));
-      const text: string = decoded.charCodeAt(0) === 0xFEFF ? decoded.substring(1) : decoded;
+      const text: string = decodeImportText(readBytesFromUri(uris[0], MAX_IMPORT_FILE_BYTES));
       if (text.length === 0) {
         this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.read_failed').id,
           getContext(this).resourceManager.getStringSync($r('app.string.cannot_read_file')));
@@ -723,7 +722,9 @@ export struct ImportSheet {
     } catch (e) {
       console.error('ImportSheet: importFile failed', e);
       const tooLarge: boolean = e instanceof Error && e.message === FILE_TOO_LARGE_MESSAGE;
+      const badEncoding: boolean = e instanceof Error && e.message === FILE_ENCODING_MESSAGE;
       this.errorMsg = tooLarge ? this.str('wc_ext_import_too_large')
+        : badEncoding ? this.str('wc_ext_import_encoding')
         : getContext(this).resourceManager.getStringSync($r('app.string.read_failed').id, this.str('cannot_read_file'));
     } finally { this.loading = false; }
   }

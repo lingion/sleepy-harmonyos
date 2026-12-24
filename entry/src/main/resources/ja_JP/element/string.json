@@ -5965,6 +5965,10 @@
       "value": "このファイルを読み取れません。アクセス権がない可能性があります"
     },
     {
+      "name": "wc_ext_import_encoding",
+      "value": "文字コードを判別できません。UTF-8 で保存し直してから読み込んでください"
+    },
+    {
       "name": "wc_generic_no_table",
       "value": "時間割なし"
     },

@@ -5965,6 +5965,10 @@
       "value": "Cannot read this file, access may be denied"
     },
     {
+      "name": "wc_ext_import_encoding",
+      "value": "Unrecognized text encoding. Save the file as UTF-8 and import it again"
+    },
+    {
       "name": "wc_generic_no_table",
       "value": "No schedule"
     },

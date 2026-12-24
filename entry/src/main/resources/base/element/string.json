@@ -6005,6 +6005,10 @@
       "value": "读不了这个文件，可能没有访问权限"
     },
     {
+      "name": "wc_ext_import_encoding",
+      "value": "认不出文件的文字编码，请另存为 UTF-8 后再导入"
+    },
+    {
       "name": "wc_generic_no_table",
       "value": "无课表"
     },
