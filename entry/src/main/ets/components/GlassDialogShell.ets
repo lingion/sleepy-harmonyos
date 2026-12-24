@@ -78,6 +78,14 @@ export function dialogContentPadding(glass: boolean): Padding {
   return { left: 24, right: 24, top: 24, bottom: 24 };
 }
 
+/** 动作组外边距: glass 组自带 inset16; Material 补左右下 24, 与内容区对齐 */
+export function dialogActionsPadding(glass: boolean): Padding {
+  if (glass) {
+    return { left: 0, right: 0, bottom: 0 };
+  }
+  return { left: 24, right: 24, bottom: 24 };
+}
+
 /** 载体底色: glass 透明 (光学玻璃); Material surfaceContainerHigh */
 export function dialogShellBackground(glass: boolean, isDark: boolean): ResourceColor {
   return glass ? Color.Transparent : colors(isDark).surfaceContainerHigh;

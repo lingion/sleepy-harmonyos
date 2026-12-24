@@ -217,14 +217,14 @@ test('D2 ModalBottomSheet surfaces 双分支: classic (scrim0.32/Low/顶28/DragH
   assert.match(conflict, /\.borderRadius\(this\.glass\(\) \? 26 : 16\)/);
 });
 
-test('D3 Backup WebDAV: upload = min40 large16 primary with busy dual-label; restore TextButton; upload confirm TextButton+Button shell28', () => {
+test('D3 Backup WebDAV: upload = min40 large16 primary with busy dual-label; restore TextButton; upload confirm uses shared dialog shell', () => {
   // WebDavBackupControls.kt:150-159 / :173-190
   assert.match(backup, /kt:150-156 SleepyGlassActionButton/);
   assert.match(backup, /constraintSize\(\{ minHeight: 40 \}\)/);
   const confirm = backup.match(/WebDavUploadConfirmDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(confirm.length > 0);
-  assert.match(confirm, /\.borderRadius\(28\)/);
-  assert.match(confirm, /backgroundColor\(Color\.Transparent\)/);
+  assert.match(confirm, /\.borderRadius\(dialogShellRadius\(this\.isGlass\(\)\)\)/);
+  assert.match(confirm, /DialogActionButtons\(\{/);
   assert.doesNotMatch(confirm, /\.borderRadius\(12\)\.layoutWeight\(1\)/);
 });
 

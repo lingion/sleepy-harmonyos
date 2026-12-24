@@ -37,7 +37,12 @@ import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import {
   DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME, publishDockThemePref
 } from '../components/DockThemeSelector';
-import { dialogShellScrim } from '../components/GlassDialogShell';
+import {
+  dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap, dialogBodyFontSize,
+  dialogBodyLineHeight, dialogContentPadding, dialogActionsPadding
+} from '../components/GlassDialogShell';
+import { DialogActionButtons } from '../components/DialogActionButtons';
 
 const BACKUP_SUFFIX: string = '.sleepybackup';
 
@@ -679,6 +684,10 @@ struct BackupPage {
 
   // ── 恢复确认对话框 ──────────────────────────────────────────────────
 
+  private isGlass(): boolean {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS;
+  }
+
   // kt BackupScreen.kt:465-515 — M3 AlertDialog: DialogPadding24 / TitlePadding bottom16 /
   // TextPadding bottom24 / 按钮 FlowRow spacedBy8 右对齐; [取消] .... [覆盖导入] [合并导入]。
   // GlassTextButton 默认 contentPaddingFor(40) = h16v10 + CornerFull (M3 rc01 字节码)。
@@ -692,61 +701,46 @@ struct BackupPage {
         });
 
       Column() {
-        Text($r('app.string.settings_migration_import_dialog_title'))
-          .fontSize(24).lineHeight(32)
-          .fontColor(colors(this.isDark).onSurface)
-          .width('100%').padding({ bottom: 16 });
-        Text($r('app.string.settings_migration_import_dialog_text'))
-          .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
-          .width('100%').padding({ bottom: 24 });
-        // 安卓弹窗按钮行是靠右、可换行的 FlowRow, 长译文放不下时换到下一行
-        Flex({
-          wrap: FlexWrap.Wrap,
-          justifyContent: FlexAlign.End,
-          alignItems: ItemAlign.Center,
-          space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
-        }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).primary)
-            .backgroundColor(Color.Transparent)
-            .constraintSize({ minHeight: 40 })
-            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-            .borderRadius(20)
-            .onClick((): void => {
-              this.dismissImport();
-            });
-          Button($r('app.string.settings_migration_import_overwrite'))
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).primary)
-            .backgroundColor(Color.Transparent)
-            .constraintSize({ minHeight: 40 })
-            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-            .borderRadius(20)
-            .onClick((): void => { this.runImport(BackupImportMode.OVERWRITE); });
-          Button($r('app.string.settings_migration_import_merge'))
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).primary)
-            .backgroundColor(Color.Transparent)
-            .constraintSize({ minHeight: 40 })
-            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-            .borderRadius(20)
-            .onClick((): void => { this.runImport(BackupImportMode.MERGE); });
-        }.width('100%');
+        Column() {
+          Text($r('app.string.settings_migration_import_dialog_title'))
+            .fontSize(dialogTitleFontSize(this.isGlass()))
+            .lineHeight(dialogTitleLineHeight(this.isGlass()))
+            .fontWeight(dialogTitleWeight(this.isGlass()))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%').padding({ bottom: dialogTitleGap(this.isGlass()) });
+          Text($r('app.string.settings_migration_import_dialog_text'))
+            .fontSize(dialogBodyFontSize(this.isGlass())).lineHeight(dialogBodyLineHeight(this.isGlass()))
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .width('100%');
+        }
+        .width('100%')
+        .padding(dialogContentPadding(this.isGlass()));
+        Column() {
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_import_merge').id),
+            onConfirm: (): void => { this.runImport(BackupImportMode.MERGE); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel').id),
+            onDismiss: (): void => { this.dismissImport(); },
+            thirdText: getContext(this).resourceManager.getStringSync($r('app.string.settings_migration_import_overwrite').id),
+            onThird: (): void => { this.runImport(BackupImportMode.OVERWRITE); },
+            thirdDestructive: true,
+            isDark: this.isDark
+          });
+        }
+        .width('100%')
+        .padding(dialogActionsPadding(this.isGlass()));
       }
-      .width('84%')
-      .constraintSize({ maxHeight: '90%' })
-      .padding(24)
+      .width(dialogShellWidth(this.isGlass()))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.isGlass()), maxHeight: '90%' })
+      .margin({ left: this.isGlass() ? 24 : 0, right: this.isGlass() ? 24 : 0 })
       // 空点击处理让卡片自己接住点击, 不落到后面的遮罩上
       .onClick((): void => {})
-      .borderRadius(28)
-      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-      .shadow({ radius: 16, color: '#20000000' });
+      .borderRadius(dialogShellRadius(this.isGlass()))
+      .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()));
     }
     .width('100%').height('100%');
   }
-
-
 
   // WebDAV 设置弹窗 — 对齐 Android WebDavSettingsDialog: 地址/目录/用户名/口令 + 说明 + 移除配置 + 取消/测试并保存
   @Builder WebDavSettingsDialog() {
@@ -763,136 +757,124 @@ struct BackupPage {
       // kt WebDavBackupControls.kt:192-347 — TitlePadding bottom16, 内容 Column spacedBy12
       // heightIn(max520), TextPadding bottom24, 按钮行右对齐 spacedBy8。
       Column() {
-        Text($r('app.string.webdav_config_title'))
-          .fontSize(24).lineHeight(32)
-          .fontColor(colors(this.isDark).onSurface)
-          .width('100%').padding({ bottom: 16 });
+        Column() {
+          Text($r('app.string.webdav_config_title'))
+            .fontSize(dialogTitleFontSize(this.isGlass()))
+            .lineHeight(dialogTitleLineHeight(this.isGlass()))
+            .fontWeight(dialogTitleWeight(this.isGlass()))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%').padding({ bottom: dialogTitleGap(this.isGlass()) });
 
-        Scroll() {
-          Column({ space: 12 }) {
-            Text($r('app.string.webdav_server_url')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
-            TextInput({ text: this.webdavServerUrl })
-              .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
-              .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-              .borderRadius(SleepyShapes.medium)
-              // kt:225 KeyboardType.Uri — 鸿蒙对应 URL 输入类型
-              .type(InputType.URL)
-              .onChange((v: string): void => { this.webdavServerUrl = v; });
-
-            Text($r('app.string.webdav_directory')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
-            TextInput({ text: this.webdavDirectory })
-              .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
-              .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-              .borderRadius(SleepyShapes.medium)
-              .onChange((v: string): void => { this.webdavDirectory = v; });
-            Text($r('app.string.webdav_directory_hint')).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant);
-
-            Text($r('app.string.webdav_username')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
-            TextInput({ text: this.webdavUsername })
-              .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
-              .backgroundColor(colors(this.isDark).surfaceContainerHighest)
-              .borderRadius(SleepyShapes.medium)
-              .onChange((v: string): void => { this.webdavUsername = v; });
-
-            Text($r('app.string.webdav_password')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
-            Row({ space: 8 }) {
-              TextInput({ text: this.webdavPassword })
-                .type(this.webdavPasswordVisible ? InputType.Normal : InputType.Password)
-                // Password 模式自带眼睛会与本行自绘 Visibility 切换重复, 关掉原生图标
-                .showPasswordIcon(false)
-                .layoutWeight(1).height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
+          Scroll() {
+            Column({ space: 12 }) {
+              Text($r('app.string.webdav_server_url')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              TextInput({ text: this.webdavServerUrl })
+                .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
                 .backgroundColor(colors(this.isDark).surfaceContainerHighest)
                 .borderRadius(SleepyShapes.medium)
-                .onChange((v: string): void => { this.webdavPassword = v; });
-              Image(this.webdavPasswordVisible ? $r('app.media.ic_visibility_off') : $r('app.media.ic_visibility'))
-                .width(40).height(40).padding(8)
-                .fillColor(colors(this.isDark).onSurfaceVariant)
-                .accessibilityText(this.webdavPasswordVisible ? $r('app.string.webdav_password_hide') : $r('app.string.webdav_password_show'))
-                .onClick((): void => { this.webdavPasswordVisible = !this.webdavPasswordVisible; });
-            }.width('100%');
-            Text(this.hasStoredPassword ? $r('app.string.webdav_password_keep_hint') : $r('app.string.webdav_password_optional_hint'))
-              .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant);
+                // kt:225 KeyboardType.Uri — 鸿蒙对应 URL 输入类型
+                .type(InputType.URL)
+                .onChange((v: string): void => { this.webdavServerUrl = v; });
 
-            Text($r('app.string.webdav_privacy_notice')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
-            Text($r('app.string.webdav_directory_create_notice')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
-            if (this.passwordNeedsReentry) {
-              Text($r('app.string.webdav_password_reentry_notice')).fontSize(12).fontColor(colors(this.isDark).error).width('100%');
-            }
-            if (this.errorMessage.length > 0) {
-              Text(this.errorMessage).fontSize(12).fontColor(colors(this.isDark).error).width('100%');
-            }
-            if (this.webdavConfigured) {
-              // kt:311-313 TextButton webdav_forget_configuration(error 色, enabled=!busy)
-              Button($r('app.string.webdav_forget_configuration'))
-                .fontSize(14).fontWeight(FontWeight.Medium)
-                .fontColor(colors(this.isDark).error)
-                .backgroundColor(Color.Transparent)
-                .constraintSize({ minHeight: 40 })
-                .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-                .borderRadius(20)
-                .enabled(!this.busy)
-                .onClick((): void => { this.showWebDavForgetConfirm = true; });
-            }
-          }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start);
-        }
-        .align(Alignment.TopStart)
-        .constraintSize({ maxHeight: 520 })
-        // 矮屏放不下 520 时收缩滚动区, 保证底部按钮可见
-        .flexShrink(1)
-        .margin({ bottom: 24 });
+              Text($r('app.string.webdav_directory')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              TextInput({ text: this.webdavDirectory })
+                .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
+                .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+                .borderRadius(SleepyShapes.medium)
+                .onChange((v: string): void => { this.webdavDirectory = v; });
+              Text($r('app.string.webdav_directory_hint')).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant);
 
-        // 安卓弹窗按钮行是靠右、可换行的 FlowRow, 长译文放不下时换到下一行
-        Flex({
-          wrap: FlexWrap.Wrap,
-          justifyContent: FlexAlign.End,
-          alignItems: ItemAlign.Center,
-          space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
-        }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).primary)
-            .backgroundColor(Color.Transparent)
-            .constraintSize({ minHeight: 40 })
-            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-            .borderRadius(20)
-            .enabled(!this.busy)
-            .onClick((): void => { this.showWebDavSettings = false; });
-          // kt WebDavBackupControls.kt:317-343 — confirm = Button(filled):
-          // busy → Progress18 stroke2 + gap8 + webdav_testing; 否则 webdav_test_and_save。
-          // GlassButton 默认 contentPaddingFor(40) = h16v10 + CornerFull 胶囊 (M3 rc01 字节码)
-          Button() {
-            Row({ space: 8 }) {
-              if (this.busy) {
-                LoadingProgress().width(18).height(18).color(colors(this.isDark).onPrimary);
-                Text($r('app.string.webdav_testing'))
+              Text($r('app.string.webdav_username')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              TextInput({ text: this.webdavUsername })
+                .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
+                .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+                .borderRadius(SleepyShapes.medium)
+                .onChange((v: string): void => { this.webdavUsername = v; });
+
+              Text($r('app.string.webdav_password')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              Row({ space: 8 }) {
+                TextInput({ text: this.webdavPassword })
+                  .type(this.webdavPasswordVisible ? InputType.Normal : InputType.Password)
+                  // Password 模式自带眼睛会与本行自绘 Visibility 切换重复, 关掉原生图标
+                  .showPasswordIcon(false)
+                  .layoutWeight(1).height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
+                  .backgroundColor(colors(this.isDark).surfaceContainerHighest)
+                  .borderRadius(SleepyShapes.medium)
+                  .onChange((v: string): void => { this.webdavPassword = v; });
+                Image(this.webdavPasswordVisible ? $r('app.media.ic_visibility_off') : $r('app.media.ic_visibility'))
+                  .width(40).height(40).padding(8)
+                  .fillColor(colors(this.isDark).onSurfaceVariant)
+                  .accessibilityText(this.webdavPasswordVisible ? $r('app.string.webdav_password_hide') : $r('app.string.webdav_password_show'))
+                  .onClick((): void => { this.webdavPasswordVisible = !this.webdavPasswordVisible; });
+              }.width('100%');
+              Text(this.hasStoredPassword ? $r('app.string.webdav_password_keep_hint') : $r('app.string.webdav_password_optional_hint'))
+                .fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant);
+
+              Text($r('app.string.webdav_privacy_notice')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+              Text($r('app.string.webdav_directory_create_notice')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+              if (this.passwordNeedsReentry) {
+                Text($r('app.string.webdav_password_reentry_notice')).fontSize(12).fontColor(colors(this.isDark).error).width('100%');
+              }
+              if (this.errorMessage.length > 0) {
+                Text(this.errorMessage).fontSize(12).fontColor(colors(this.isDark).error).width('100%');
+              }
+              if (this.webdavConfigured) {
+                // kt:311-313 TextButton webdav_forget_configuration(error 色, enabled=!busy)
+                Button($r('app.string.webdav_forget_configuration'))
                   .fontSize(14).fontWeight(FontWeight.Medium)
-                  .fontColor(colors(this.isDark).onPrimary);
-              } else {
-                Text($r('app.string.webdav_test_and_save'))
-                  .fontSize(14).fontWeight(FontWeight.Medium)
-                  .fontColor(colors(this.isDark).onPrimary);
+                  .fontColor(colors(this.isDark).error)
+                  .backgroundColor(Color.Transparent)
+                  .constraintSize({ minHeight: 40 })
+                  .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+                  .borderRadius(20)
+                  .enabled(!this.busy)
+                  .onClick((): void => { this.showWebDavForgetConfirm = true; });
               }
             }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start);
           }
-          .type(ButtonType.Normal)
-          .constraintSize({ minHeight: 40 })
-          .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-          .backgroundColor(colors(this.isDark).primary)
-          .borderRadius(20)
-          .enabled(!this.busy)
-          .onClick((): void => { this.testAndSaveWebDav(); });
-        }.width('100%');
+          .align(Alignment.TopStart)
+          .constraintSize({ maxHeight: 520 })
+          // 矮屏放不下 520 时收缩滚动区, 保证底部按钮可见
+          .flexShrink(1);
+        }
+        .width('100%')
+        .padding(dialogContentPadding(this.isGlass()))
+        .flexShrink(1);
+        if (this.busy) {
+          Row({ space: 8 }) {
+            LoadingProgress().width(18).height(18).color(colors(this.isDark).primary);
+            Text($r('app.string.webdav_testing'))
+              .fontSize(14).fontWeight(FontWeight.Medium)
+              .fontColor(colors(this.isDark).onSurfaceVariant);
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.Center)
+          .padding({ bottom: 8 });
+        }
+        Column() {
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.webdav_test_and_save').id),
+            onConfirm: (): void => { this.testAndSaveWebDav(); },
+            confirmEnabled: !this.busy,
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel').id),
+            onDismiss: (): void => { this.showWebDavSettings = false; },
+            dismissEnabled: !this.busy,
+            isDark: this.isDark
+          });
+        }
+        .width('100%')
+        .padding(dialogActionsPadding(this.isGlass()));
       }
-      .width('84%')
-      .constraintSize({ maxHeight: '90%' })
-      .padding(24)
+      .width(dialogShellWidth(this.isGlass()))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.isGlass()), maxHeight: '90%' })
+      .margin({ left: this.isGlass() ? 24 : 0, right: this.isGlass() ? 24 : 0 })
       // 空点击处理让卡片自己接住点击, 不落到后面的遮罩上
       .onClick((): void => {})
-      .borderRadius(28)
-      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-      .shadow({ radius: 16, color: '#20000000' });
+      .borderRadius(dialogShellRadius(this.isGlass()))
+      .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()));
     }
     .width('100%').height('100%');
   }
@@ -908,55 +890,47 @@ struct BackupPage {
       // kt WebDavBackupControls.kt:167-189 — TitlePadding bottom16, text Column spacedBy12
       // [target, privacy(bodySmall)], TextPadding bottom24, 按钮行右对齐 spacedBy8。
       Column() {
-        Text($r('app.string.webdav_upload_confirm_title'))
-          .fontSize(24).lineHeight(32)
-          .fontColor(colors(this.isDark).onSurface)
-          .width('100%').padding({ bottom: 16 });
-        Column({ space: 12 }) {
-          Text(getContext(this).resourceManager.getStringSync($r('app.string.webdav_upload_confirm_target').id, this.savedServerUrl, this.savedDirectory))
-            .fontSize(14).fontColor(colors(this.isDark).onSurface)
-            .width('100%');
-          Text($r('app.string.webdav_privacy_notice'))
-            .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-            .width('100%');
-        }.width('100%').padding({ bottom: 24 });
-        // 安卓弹窗按钮行是靠右、可换行的 FlowRow, 长译文放不下时换到下一行
-        Flex({
-          wrap: FlexWrap.Wrap,
-          justifyContent: FlexAlign.End,
-          alignItems: ItemAlign.Center,
-          space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
-        }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).primary)
-            .backgroundColor(Color.Transparent)
-            .constraintSize({ minHeight: 40 })
-            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-            .borderRadius(20)
-            .onClick((): void => { this.showWebDavUploadConfirm = false; });
-          // kt:182-184 confirm = GlassButton 默认 contentPaddingFor(40)=h16v10 + CornerFull
-          Button($r('app.string.webdav_confirm_upload'))
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).onPrimary)
-            .backgroundColor(colors(this.isDark).primary)
-            .borderRadius(20)
-            .constraintSize({ minHeight: 40 })
-            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-            .onClick((): void => {
+        Column() {
+          Text($r('app.string.webdav_upload_confirm_title'))
+            .fontSize(dialogTitleFontSize(this.isGlass()))
+            .lineHeight(dialogTitleLineHeight(this.isGlass()))
+            .fontWeight(dialogTitleWeight(this.isGlass()))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%').padding({ bottom: dialogTitleGap(this.isGlass()) });
+          Column({ space: 12 }) {
+            Text(getContext(this).resourceManager.getStringSync($r('app.string.webdav_upload_confirm_target').id, this.savedServerUrl, this.savedDirectory))
+              .fontSize(14).fontColor(colors(this.isDark).onSurface)
+              .width('100%');
+            Text($r('app.string.webdav_privacy_notice'))
+              .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+              .width('100%');
+          }.width('100%');
+        }
+        .width('100%')
+        .padding(dialogContentPadding(this.isGlass()));
+        Column() {
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.webdav_confirm_upload').id),
+            onConfirm: (): void => {
               this.showWebDavUploadConfirm = false;
               this.uploadToWebDav();
-            });
-        }.width('100%');
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel').id),
+            onDismiss: (): void => { this.showWebDavUploadConfirm = false; },
+            isDark: this.isDark
+          });
+        }
+        .width('100%')
+        .padding(dialogActionsPadding(this.isGlass()));
       }
-      .width('84%')
-      .constraintSize({ maxHeight: '90%' })
-      .padding(24)
+      .width(dialogShellWidth(this.isGlass()))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.isGlass()), maxHeight: '90%' })
+      .margin({ left: this.isGlass() ? 24 : 0, right: this.isGlass() ? 24 : 0 })
       // 空点击处理让卡片自己接住点击, 不落到后面的遮罩上
       .onClick((): void => {})
-      .borderRadius(28)
-      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-      .shadow({ radius: 16, color: '#20000000' });
+      .borderRadius(dialogShellRadius(this.isGlass()))
+      .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()));
     }
     .width('100%').height('100%');
   }
@@ -972,59 +946,49 @@ struct BackupPage {
       // kt WebDavBackupControls.kt:349-364 — TitlePadding bottom16 / TextPadding bottom24,
       // confirm = TextButton(error 色), 按钮行右对齐 spacedBy8。
       Column() {
-        Text($r('app.string.webdav_forget_title'))
-          .fontSize(24).lineHeight(32)
-          .fontColor(colors(this.isDark).onSurface)
-          .width('100%').padding({ bottom: 16 });
-        Text($r('app.string.webdav_forget_warning'))
-          .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
-          .width('100%').padding({ bottom: 24 });
-        // 安卓弹窗按钮行是靠右、可换行的 FlowRow, 长译文放不下时换到下一行
-        Flex({
-          wrap: FlexWrap.Wrap,
-          justifyContent: FlexAlign.End,
-          alignItems: ItemAlign.Center,
-          space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
-        }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).primary)
-            .backgroundColor(Color.Transparent)
-            .constraintSize({ minHeight: 40 })
-            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-            .borderRadius(20)
-            .onClick((): void => { this.showWebDavForgetConfirm = false; });
-          Button($r('app.string.webdav_forget_configuration'))
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).error)
-            .backgroundColor(Color.Transparent)
-            .constraintSize({ minHeight: 40 })
-            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-            .borderRadius(20)
-            .onClick((): void => {
+        Column() {
+          Text($r('app.string.webdav_forget_title'))
+            .fontSize(dialogTitleFontSize(this.isGlass()))
+            .lineHeight(dialogTitleLineHeight(this.isGlass()))
+            .fontWeight(dialogTitleWeight(this.isGlass()))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%').padding({ bottom: dialogTitleGap(this.isGlass()) });
+          Text($r('app.string.webdav_forget_warning'))
+            .fontSize(dialogBodyFontSize(this.isGlass())).lineHeight(dialogBodyLineHeight(this.isGlass()))
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .width('100%');
+        }
+        .width('100%')
+        .padding(dialogContentPadding(this.isGlass()));
+        Column() {
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.webdav_forget_configuration').id),
+            onConfirm: (): void => {
               this.showWebDavForgetConfirm = false;
               this.forgetWebDav();
-            });
-        }.width('100%');
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel').id),
+            onDismiss: (): void => { this.showWebDavForgetConfirm = false; },
+            destructive: true,
+            isDark: this.isDark
+          });
+        }
+        .width('100%')
+        .padding(dialogActionsPadding(this.isGlass()));
       }
-      .width('84%')
-      .constraintSize({ maxHeight: '90%' })
-      .padding(24)
+      .width(dialogShellWidth(this.isGlass()))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.isGlass()), maxHeight: '90%' })
+      .margin({ left: this.isGlass() ? 24 : 0, right: this.isGlass() ? 24 : 0 })
       // 空点击处理让卡片自己接住点击, 不落到后面的遮罩上
       .onClick((): void => {})
-      .borderRadius(28)
-      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-      .shadow({ radius: 16, color: '#20000000' });
+      .borderRadius(dialogShellRadius(this.isGlass()))
+      .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()));
     }
     .width('100%').height('100%');
   }
 
   // 远端备份选择 — 对齐 Android WebDavRemoteBackupDialog: 列表项整行可点, 仅一个「取消」按钮
-  /** 弹窗圆角 — kt WebDavBackupControls.kt:422-424 webDavDialogShape: LiquidGlass=26, 否则 shapes.extraLarge=28 */
-  private remoteBackupDialogRadius(): number {
-    return this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.extraLarge;
-  }
-
   @Builder RemoteBackupDialog() {
     Stack() {
       Column()
@@ -1039,75 +1003,74 @@ struct BackupPage {
       // kt WebDavBackupControls.kt:368-417 — TitlePadding bottom16 / TextPadding bottom24,
       // 列表 heightIn(max400), 行 TextButton(shape=small) 内 Column spacedBy4, 仅一个取消。
       Column() {
-        Text($r('app.string.webdav_remote_title'))
-          .fontSize(24).lineHeight(32)
-          .fontColor(colors(this.isDark).onSurface)
-          .width('100%').padding({ bottom: 16 });
-
         Column() {
-          if (this.remoteBackups.length === 0) {
-            Text($r('app.string.webdav_remote_empty'))
-              .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
-              .width('100%');
-          } else {
-            Scroll() {
-              Column() {
-                ForEach(this.remoteBackups, (backup: WebDavRemoteBackup) => {
-                  Column({ space: 4 }) {
-                    Text(backup.fileName)
-                      .fontSize(14).fontColor(colors(this.isDark).onSurface)
-                      .width('100%');
-                    Text(getContext(this).resourceManager.getStringSync($r('app.string.webdav_remote_file_detail').id, backup.lastModified.length > 0 ? backup.lastModified : getContext(this).resourceManager.getStringSync($r('app.string.webdav_date_unknown')),
-                      formatBackupSize(backup.sizeBytes)))
-                      .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-                      .width('100%');
-                  }
-                  .width('100%')
-                  // kt WebDavBackupControls.kt:384-390 TextButton(shape = SleepyTheme.shapes.small)
-                  .padding({ top: 8, bottom: 8, left: 12, right: 12 })
-                  .borderRadius(SleepyShapes.small)
-                  .onClick((): void => {
-                    if (!this.busy) {
-                      this.downloadRemoteBackup(backup);
-                    }
-                  });
-                }, (backup: WebDavRemoteBackup) => backup.fileName);
-              }
-              .width('100%');
-            }
-            .align(Alignment.TopStart)
-            .width('100%')
-            .constraintSize({ maxHeight: 400 })
-            .flexShrink(1);
-          }
-        }.width('100%').padding({ bottom: 24 }).flexShrink(1);
+          Text($r('app.string.webdav_remote_title'))
+            .fontSize(dialogTitleFontSize(this.isGlass()))
+            .lineHeight(dialogTitleLineHeight(this.isGlass()))
+            .fontWeight(dialogTitleWeight(this.isGlass()))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%').padding({ bottom: dialogTitleGap(this.isGlass()) });
 
-        // 安卓弹窗按钮行是靠右、可换行的 FlowRow, 长译文放不下时换到下一行
-        Flex({
-          wrap: FlexWrap.Wrap,
-          justifyContent: FlexAlign.End,
-          alignItems: ItemAlign.Center,
-          space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
-        }) {
-          Button($r('app.string.cancel'))
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).primary)
-            .backgroundColor(Color.Transparent)
-            .constraintSize({ minHeight: 40 })
-            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-            .borderRadius(20)
-            .enabled(!this.busy)
-            .onClick((): void => { this.showRemoteBackups = false; });
-        }.width('100%');
+          Column() {
+            if (this.remoteBackups.length === 0) {
+              Text($r('app.string.webdav_remote_empty'))
+                .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%');
+            } else {
+              Scroll() {
+                Column() {
+                  ForEach(this.remoteBackups, (backup: WebDavRemoteBackup) => {
+                    Column({ space: 4 }) {
+                      Text(backup.fileName)
+                        .fontSize(14).fontColor(colors(this.isDark).onSurface)
+                        .width('100%');
+                      Text(getContext(this).resourceManager.getStringSync($r('app.string.webdav_remote_file_detail').id, backup.lastModified.length > 0 ? backup.lastModified : getContext(this).resourceManager.getStringSync($r('app.string.webdav_date_unknown')),
+                        formatBackupSize(backup.sizeBytes)))
+                        .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+                        .width('100%');
+                    }
+                    .width('100%')
+                    // kt WebDavBackupControls.kt:384-390 TextButton(shape = SleepyTheme.shapes.small)
+                    .padding({ top: 8, bottom: 8, left: 12, right: 12 })
+                    .borderRadius(SleepyShapes.small)
+                    .onClick((): void => {
+                      if (!this.busy) {
+                        this.downloadRemoteBackup(backup);
+                      }
+                    });
+                  }, (backup: WebDavRemoteBackup) => backup.fileName);
+                }
+                .width('100%');
+              }
+              .align(Alignment.TopStart)
+              .width('100%')
+              .constraintSize({ maxHeight: 400 })
+              .flexShrink(1);
+            }
+          }.width('100%').flexShrink(1);
+        }
+        .width('100%')
+        .padding(dialogContentPadding(this.isGlass()))
+        .flexShrink(1);
+        Column() {
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.cancel').id),
+            onConfirm: (): void => { this.showRemoteBackups = false; },
+            confirmEnabled: !this.busy,
+            isDark: this.isDark
+          });
+        }
+        .width('100%')
+        .padding(dialogActionsPadding(this.isGlass()));
       }
-      .width('84%')
-      .constraintSize({ maxHeight: '90%' })
-      .padding(24)
+      .width(dialogShellWidth(this.isGlass()))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.isGlass()), maxHeight: '90%' })
+      .margin({ left: this.isGlass() ? 24 : 0, right: this.isGlass() ? 24 : 0 })
       // 空点击处理让卡片自己接住点击, 不落到后面的遮罩上
       .onClick((): void => {})
-      .borderRadius(this.remoteBackupDialogRadius())
-      .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-      .shadow({ radius: 16, color: '#20000000' });
+      .borderRadius(dialogShellRadius(this.isGlass()))
+      .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()));
     }
     .width('100%').height('100%');
   }

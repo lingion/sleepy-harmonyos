@@ -605,8 +605,8 @@ test('备份页: 弹窗接住点击且不超高, 按钮可换行, 返回键先�
   const src = read('pages/BackupPage.ets');
   const dialogs = src.slice(src.indexOf('@Builder ImportConfirmDialog()'), src.indexOf('@Builder WebDavGlassBusySpinner()'));
   assert.equal(dialogs.match(/\.onClick\(\(\): void => \{\}\)/g)?.length, 5);
-  assert.equal(dialogs.match(/constraintSize\(\{ maxHeight: '90%' \}\)/g)?.length, 5);
-  assert.equal(dialogs.match(/wrap: FlexWrap\.Wrap/g)?.length, 5);
+  assert.equal(dialogs.match(/constraintSize\(\{ maxWidth: [^\n]*maxHeight: '90%' \}\)/g)?.length, 5);
+  assert.equal(dialogs.match(/DialogActionButtons\(\{/g)?.length, 5);
   assert.doesNotMatch(dialogs, /Blank\(\)/);
   assert.match(method(src, 'onBackPress(): boolean'), /if \(!this\.busy\) this\.showWebDavSettings = false/);
   assert.match(dialogs, /webdav_upload_confirm_target'\)\.id, this\.savedServerUrl, this\.savedDirectory/);

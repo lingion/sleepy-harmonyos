@@ -114,20 +114,12 @@ test('S4 BackupPage dockTheme 走 @StorageProp + DockThemeSelector 常量 (同�
   assert.match(src, /@StorageProp\(STORAGE_KEY_DOCK_THEME\) dockTheme: string = DOCK_THEME_CLASSIC;/);
 });
 
-test('S5 RemoteBackupDialog 圆角 = dockTheme 分支 liquid_glass→26 否则 extraLarge(28)', () => {
+test('S5 BackupPage 五个弹窗圆角统一走弹窗壳令牌', () => {
   const src = read('entry/src/main/ets/pages/BackupPage.ets');
-  const i = src.indexOf('private remoteBackupDialogRadius(): number');
-  assert.ok(i >= 0, '缺少 webDavDialogShape 对位 helper');
-  const body = src.slice(i, src.indexOf('\n  }', i));
-  assert.match(body, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS \? 26 : SleepyShapes\.extraLarge/);
-  const dlg = src.slice(src.indexOf('@Builder RemoteBackupDialog()'), src.indexOf('@Builder ActionRow('));
-  assert.match(dlg, /\.borderRadius\(this\.remoteBackupDialogRadius\(\)\)/);
-});
-
-test('S6 BackupPage 其余四个弹窗保持固定 28 (只动远端备份弹窗)', () => {
-  const src = read('entry/src/main/ets/pages/BackupPage.ets');
-  const hits = src.match(/\.borderRadius\(28\)/g) ?? [];
-  assert.equal(hits.length, 4, '导入确认/WebDAV 设置/上传确认/忘记配置四弹窗不动');
+  const hits = src.match(/\.borderRadius\(dialogShellRadius\(this\.isGlass\(\)\)\)/g) ?? [];
+  assert.equal(hits.length, 5);
+  assert.doesNotMatch(src, /\.borderRadius\(28\)/);
+  assert.doesNotMatch(src, /#20000000/);
 });
 
 test('S7 鸿蒙 SleepyShapes.extraLarge = 28 (Theme.kt extraLarge 对位)', () => {
