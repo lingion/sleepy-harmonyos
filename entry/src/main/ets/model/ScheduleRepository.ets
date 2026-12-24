@@ -1426,43 +1426,51 @@ export class ScheduleRepository {
         jwSchoolSourceJson: '',
         jwSchoolSourceVerified: false
       });
-      newId = await this.insertTable(copy);
-      if (courses.length > 0 && newId > 0) {
-        // groupId 整组映射新 UUID — 同一门课的节次共享新组 ID, 副本内仍可整组编辑
-        const groupMap: Map<string, string> = new Map<string, string>();
-        for (const c of courses) {
-          groupMap.set(c.groupId, randomUUID());
+      // 建表与插课同一事务, 中途失败不留空表或缺课的副本
+      newId = await this.database.runInTransaction<number>(async (): Promise<number> => {
+        const inserted: number = await this.insertTable(copy);
+        if (courses.length > 0 && inserted > 0) {
+          // groupId 整组映射新 UUID — 同一门课的节次共享新组 ID, 副本内仍可整组编辑
+          const groupMap: Map<string, string> = new Map<string, string>();
+          for (const c of courses) {
+            groupMap.set(c.groupId, randomUUID());
+          }
+          await this.insertCoursesKeepingGroups(courses.map((c: CourseEntity): CourseEntity => {
+            return new CourseEntity({
+              id: 0,
+              groupId: groupMap.get(c.groupId) ?? c.groupId,
+              tableId: inserted,
+              courseName: c.courseName,
+              teacher: c.teacher,
+              room: c.room,
+              note: c.note,
+              alias: c.alias,
+              day: c.day,
+              startNode: c.startNode,
+              step: c.step,
+              startWeek: c.startWeek,
+              endWeek: c.endWeek,
+              type: c.type,
+              selectedWeeks: c.selectedWeeks,
+              color: c.color,
+              colorMode: c.colorMode,
+              ownTime: c.ownTime,
+              isIrregularNode: c.isIrregularNode,
+              isIrregularTime: c.isIrregularTime,
+              startTime: c.startTime,
+              endTime: c.endTime,
+              credit: c.credit,
+              level: c.level,
+              fixedDate: c.fixedDate
+            });
+          }));
         }
-        await this.insertCoursesKeepingGroups(courses.map((c: CourseEntity): CourseEntity => {
-          return new CourseEntity({
-            id: 0,
-            groupId: groupMap.get(c.groupId) ?? c.groupId,
-            tableId: newId,
-            courseName: c.courseName,
-            teacher: c.teacher,
-            room: c.room,
-            note: c.note,
-            alias: c.alias,
-            day: c.day,
-            startNode: c.startNode,
-            step: c.step,
-            startWeek: c.startWeek,
-            endWeek: c.endWeek,
-            type: c.type,
-            selectedWeeks: c.selectedWeeks,
-            color: c.color,
-            colorMode: c.colorMode,
-            ownTime: c.ownTime,
-            isIrregularNode: c.isIrregularNode,
-            isIrregularTime: c.isIrregularTime,
-            startTime: c.startTime,
-            endTime: c.endTime,
-            credit: c.credit,
-            level: c.level,
-            fixedDate: c.fixedDate
-          });
-        }));
-      }
+        return inserted;
+      });
+    } catch (e) {
+      // 事务内已通知过观察者, 回滚后再通知一次撤掉半成品
+      this.notifyAllTables();
+      throw new Error(e instanceof Error ? e.message : String(e));
     } finally {
       UndoManager.endBatch();
     }
@@ -1497,7 +1505,9 @@ export class ScheduleRepository {
   /** 修改时间节次表内容 — 更新实体 + updatedAt */
   async updatePeriodTable(table: PeriodTableEntity): Promise<void> {
     await this.captureForUndo();
-    await this.updateSharedPeriodPreservingEdgeCourses(table);
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      await this.updateSharedPeriodPreservingEdgeCourses(table);
+    });
     this.notifyWidget();
     const boundIds = await this.periodTableDao.boundTableIds(table.id);
     for (const tableId of boundIds) {
