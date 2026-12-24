@@ -11,7 +11,9 @@
  *                 有课→该日; 都无课→样例 (保留真实 isDark/themeKey)。
  *   loadTwoDay  — 真实今明两天; 全空且 NEAREST_BUSY_DAY → 最近两个有课日 (不足两个
  *                 → [target, target+1]); 仍无 → 样例第一天 + 空第二天。
- *   loadOther   — WeekList/WeekView/WeekGrid 真实周数据 + appearance; WeekGridSmall
+ *   loadOther   — WeekList/WeekView/WeekGrid 真实周数据 + appearance; 展示周七天都没课
+ *                 (或没有课表) 时把样例放进日期等于今天的那一列, 并视为已有课表
+ *                 (Android WeekData.withSampleFallback); WeekGridSmall
  *                 → 今日脸 160×160 (Android weekGridMinimumTodayData + renderToday)。
  */
 import { Context } from '@kit.AbilityKit';
@@ -231,6 +233,17 @@ function weekColumnCourses(table: TimeTableEntity, all: CourseEntity[],
   return coursesOn(table, all, transfers, date);
 }
 
+/**
+ * 周族某星期的展示日期 — Android WidgetWeekSource.dateFor: 学期未开始且没有跳转到最近
+ * 有课日时取第 1 周的日期, 其余取锚日所在周的日期。
+ */
+function previewWeekDate(table: TimeTableEntity | null, ctx: WeekDisplayContext | null,
+  jump: boolean, anchor: Date, dow: number): Date {
+  return (ctx !== null && ctx.semesterStatus === SemesterStatus.BEFORE_START && !jump && table !== null)
+    ? DateUtils.dateOfWeek(table.startDate, 1, dow)
+    : DateUtils.dateOfWeekDay(anchor, dow);
+}
+
 /** 周族列序列化 — 与 ScheduleWidget.serialWeekColumns 同形状 (FormDayData) */
 class PreviewWeekColumn {
   dayOfWeek: number = 0;
@@ -368,13 +381,39 @@ export async function loadOtherPreview(context: Context, formId: string, formNam
   const dayCourses: CourseEntity[][] = [];
   const dayDates: Date[] = [];
   for (const dow of daysToLoad) {
-    const date: Date = (ctx !== null && ctx.semesterStatus === SemesterStatus.BEFORE_START && !jump && table !== null)
-      ? DateUtils.dateOfWeek(table.startDate, 1, dow)
-      : DateUtils.dateOfWeekDay(anchor, dow);
+    const date: Date = previewWeekDate(table, ctx, jump, anchor, dow);
     const courses: CourseEntity[] = table !== null ? weekColumnCourses(table, all, transfers, date) : [];
     dayCourses.push(courses);
     dayDates.push(date);
     for (const c of courses) { pool.push(c); }
+  }
+  // 样例兜底 — Android WeekData.withSampleFallback: 展示周里任一天有课就原样保留; 整周
+  // 没课 (或没有课表) 时, 把样例课放进日期等于今天的那一列, 并视为已有课表。
+  // 有没有课看整周七天而不是只看可见列: 安卓数据层恒给周一到周日七天, 可见星期只在
+  // 渲染时收窄。所以隐藏的那几天有课时不注入。
+  // 学期未开始时展示的是第 1 周, 没有哪一天的日期等于今天, 两端都不注入。
+  // 今天不在可见列里时样例课无列可放: WeekList/WeekView 两端都画空列; 全量网格两端不同,
+  // 安卓把样例课放进被隐藏的今天, 占位判定看七天全量所以照常画出可见列全空的网格, 鸿蒙
+  // 的 WeekGridWidgetCard 只拿到可见列, 全空即走占位文案 (判定在 WidgetCards.ets)。
+  let weekHasCourse: boolean = pool.length > 0;
+  if (!weekHasCourse && table !== null) {
+    for (let dow = 1; dow <= 7; dow++) {
+      const date: Date = previewWeekDate(table, ctx, jump, anchor, dow);
+      if (weekColumnCourses(table, all, transfers, date).length > 0) {
+        weekHasCourse = true;
+        break;
+      }
+    }
+  }
+  const sampleFallback: boolean = !weekHasCourse;
+  if (sampleFallback) {
+    const samples: CourseEntity[] = sampleCourses(context, today);
+    for (let i = 0; i < dayDates.length; i++) {
+      if (formatDate(dayDates[i]) === todayStr) {
+        dayCourses[i] = samples;
+        for (const c of samples) { pool.push(c); }
+      }
+    }
   }
   const withColor: boolean = formName.startsWith('WeekList');
   for (let i = 0; i < daysToLoad.length; i++) {
@@ -409,7 +448,7 @@ export async function loadOtherPreview(context: Context, formId: string, formNam
 
   const fields: Record<string, string | number> = {
     'loading': 0,
-    'hasTable': table !== null ? 1 : 0,
+    'hasTable': (table !== null || sampleFallback) ? 1 : 0,
     'isDark': scheme.isDark ? 1 : 0,
     'schemeJson': JSON.stringify(scheme),
     'daysJson': JSON.stringify(columns),
