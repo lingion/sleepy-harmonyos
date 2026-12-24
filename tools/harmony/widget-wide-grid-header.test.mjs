@@ -18,3 +18,11 @@ test('竖排宽卡有星期日期表头, 卡片与发布端的节次容量都扣
   assert.match(wide, /this\.faceH\(\) - 12 - this\.headerH\(\)\) \/ 36/);
   assert.match(read('WidgetPublisher.ets'), /Math\.floor\(\(hDp - 12 - 24\) \/ 36\)/);
 });
+
+test('宽网格下发学期状态, 学期外无课时给文字提示', () => {
+  const publisher = read('WidgetPublisher.ets');
+  assert.match(publisher, /built\.semesterStatus = this\.todayStatusNum\(ctx\.semesterStatus\);/);
+  assert.match(publisher, /payload\.semesterStatus = wd\.semesterStatus;/);
+  assert.match(wide, /@LocalStorageProp\('semesterStatus'\)/);
+  assert.match(wide, /this\.semesterOutEmpty\(\)[\s\S]*?semester_not_started[\s\S]*?today_semester_out_hint/);
+});

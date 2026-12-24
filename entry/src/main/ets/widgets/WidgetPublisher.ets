@@ -226,6 +226,7 @@ class WideDayBuild {
 }
 class WideDataBuild {
   days: WideDayBuild[]; periods: WidePeriodBuild[]; hasTable: boolean; isDark: boolean; themeKey: string;
+  semesterStatus: number = 0;
   constructor(days: WideDayBuild[], periods: WidePeriodBuild[], hasTable: boolean, isDark: boolean, themeKey: string) {
     this.days = days; this.periods = periods; this.hasTable = hasTable; this.isDark = isDark; this.themeKey = themeKey;
   }
@@ -1250,6 +1251,7 @@ export class WidgetPublisher {
     payload.daysJson = JSON.stringify(daysJsonArr);
     payload.periodsJson = JSON.stringify(periodsArr);
     payload.wideMode = wideMode;
+    payload.semesterStatus = wd.semesterStatus;
     payload.labelSide = isWideGridLabelRightFor(context, formId) ? 2 : 1;
     payload.showSeparators = isGridShowSeparators(context) ? 1 : 0;
     payload.colorless = isWidgetColorlessWithoutContext() ? 1 : 0;
@@ -1347,7 +1349,9 @@ export class WidgetPublisher {
     }
     const tj: string = days.length > 0 ? days[0].timeJson : DEFAULT_TIME_JSON;
     const periods: WidePeriodBuild[] = this.widePeriodsOf(tj);
-    return new WideDataBuild(days, periods, true, isDark, themeKey);
+    const built: WideDataBuild = new WideDataBuild(days, periods, true, isDark, themeKey);
+    built.semesterStatus = this.todayStatusNum(ctx.semesterStatus);
+    return built;
   }
   // ═══════════════════════════════════════════════════════════════
   // TwoDayWidgetCard — 今明两天

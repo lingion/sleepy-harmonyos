@@ -2935,6 +2935,8 @@ export struct WeekGridWideWidgetCard {
   @LocalStorageProp('daysJson') daysJson: string = '[]';
   @LocalStorageProp('periodsJson') periodsJson: string = '[]';
   @LocalStorageProp('wideMode') wideMode: number = 1;
+  /** 学期状态 (0 学期内, 1 未开学, 2 已结课) */
+  @LocalStorageProp('semesterStatus') semesterStatus: number = 0;
   @LocalStorageProp('labelSide') labelSide: number = 1;
   @LocalStorageProp('showSeparators') showSeparators: number = 0;
   @LocalStorageProp('wDp') wDp: number = 640;
@@ -2950,6 +2952,11 @@ export struct WeekGridWideWidgetCard {
 
   private parseDays(): WideDayItem[] {
     try { return JSON.parse(this.daysJson) as WideDayItem[]; } catch (e) { return []; }
+  }
+  /** 学期外且展示的几天都没课 → 文字提示; 开学前的预习课仍画网格 */
+  private semesterOutEmpty(): boolean {
+    return this.semesterStatus !== 0
+      && this.parseDays().every((d: WideDayItem): boolean => d.courses.length === 0);
   }
   /** 宽网格日期标签恒显示。 */
   private dayDateLabel(d: WideDayItem): string { return d.dateStr; }
@@ -3127,6 +3134,16 @@ export struct WeekGridWideWidgetCard {
         Text($r('app.string.widget_create_schedule'))
           .fontSize('12fp')
           .fontColor(this.schemeOnSurface())
+      } else if (this.semesterOutEmpty()) {
+        Column({ space: 4 }) {
+          Text(this.semesterStatus === 1 ? $r('app.string.semester_not_started') : $r('app.string.semester_ended'))
+            .fontSize('12fp')
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.schemeOnSurface())
+          Text($r('app.string.today_semester_out_hint'))
+            .fontSize('11fp')
+            .fontColor(this.schemeOnSurfaceVariant())
+        }
       } else {
         ForEach(this.sepLines(), (l: WideLineItem) => {
           Column()
