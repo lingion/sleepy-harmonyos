@@ -25,6 +25,7 @@ import {
 } from './WidgetData';
 import { GridLaneRect } from '../components/ConflictLayout';
 import { WidgetTableResolver } from './WidgetTableResolver';
+import { isCompactTodayFirstFor } from './WidgetBindingPrefs';
 import {
   WeekDisplayResolver, WeekDisplayContext, HolidayTransferEntry,
   WEEK_DISPLAY_STATUS_NEAREST_BUSY_DAY
@@ -276,6 +277,44 @@ function isDarkOnHex(hex: string): boolean {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.55;
 }
 
+/** 周族单列序列化; pool = 同一张脸上的全部课程 (AUTO 取色按同组行散色) */
+function previewColumn(dow: number, date: Date, courses: CourseEntity[], table: TimeTableEntity | null,
+  pool: CourseEntity[], withColor: boolean, colorCtx: WidgetColorContext, showDate: boolean,
+  todayStr: string): PreviewWeekColumn {
+  const column: PreviewWeekColumn = new PreviewWeekColumn();
+  column.dayOfWeek = dow;
+  column.dow = dow;
+  column.dayLabel = localizedDay(dow);
+  column.dayName = localizedDay(dow);
+  column.dateStr = showDate ? shortDate(date) : '';
+  column.isToday = formatDate(date) === todayStr ? 1 : 0;
+  column.courseCount = courses.length;
+  const items: PreviewGridCourse[] = [];
+  const lanes: GridLaneRect[] = gridDayLanes(courses, table !== null ? table.timeJson : DEFAULT_TIME_JSON);
+  for (const c of courses) {
+    const fc: PreviewGridCourse = new PreviewGridCourse();
+    fc.id = c.id;
+    fc.courseName = c.courseName;
+    fc.alias = c.alias;
+    fc.room = c.room || '';
+    fc.startNode = c.startNode;
+    fc.step = c.step;
+    fc.day = c.day || dow;
+    fc.grey = 0;
+    fc.bgColor = withColor
+      ? widgetCourseColor(c, pool.filter((p: CourseEntity): boolean => p.groupId === c.groupId), colorCtx)
+      : '';
+    fc.isDarkOn = isDarkOnHex(fc.bgColor) ? 1 : 0;
+    const laneRect: GridLaneRect | undefined = lanes.find((r: GridLaneRect): boolean => r.course.id === c.id);
+    fc.laneStart = laneRect !== undefined ? laneRect.laneStartFraction : 0;
+    fc.laneW = laneRect !== undefined ? laneRect.laneWidthFraction : 1;
+    items.push(fc);
+  }
+  column.courses = items;
+  column.coursesJson = JSON.stringify(items);
+  return column;
+}
+
 /**
  * 其余族预览 — Android WidgetAppearancePreview.loadOtherBitmap 的数据侧:
  * WeekList/WeekView → 周列 280×160; WeekGrid → 全量网格 280×250;
@@ -342,38 +381,30 @@ export async function loadOtherPreview(context: Context, formId: string, formNam
     const dow: number = daysToLoad[i];
     const date: Date = dayDates[i];
     const courses: CourseEntity[] = dayCourses[i];
-    const column: PreviewWeekColumn = new PreviewWeekColumn();
-    column.dayOfWeek = dow;
-    column.dow = dow;
-    column.dayLabel = localizedDay(dow);
-    column.dayName = localizedDay(dow);
-    column.dateStr = showDate ? shortDate(date) : '';
-    column.isToday = formatDate(date) === todayStr ? 1 : 0;
-    column.courseCount = courses.length;
-    const items: PreviewGridCourse[] = [];
-    const lanes: GridLaneRect[] = gridDayLanes(courses, table !== null ? table.timeJson : DEFAULT_TIME_JSON);
-    for (const c of courses) {
-      const fc: PreviewGridCourse = new PreviewGridCourse();
-      fc.id = c.id;
-      fc.courseName = c.courseName;
-      fc.alias = c.alias;
-      fc.room = c.room || '';
-      fc.startNode = c.startNode;
-      fc.step = c.step;
-      fc.day = c.day || dow;
-      fc.grey = 0;
-      fc.bgColor = withColor
-        ? widgetCourseColor(c, pool.filter((p: CourseEntity): boolean => p.groupId === c.groupId), colorCtx)
-        : '';
-      fc.isDarkOn = isDarkOnHex(fc.bgColor) ? 1 : 0;
-      const laneRect: GridLaneRect | undefined = lanes.find((r: GridLaneRect): boolean => r.course.id === c.id);
-      fc.laneStart = laneRect !== undefined ? laneRect.laneStartFraction : 0;
-      fc.laneW = laneRect !== undefined ? laneRect.laneWidthFraction : 1;
-      items.push(fc);
+    columns.push(previewColumn(dow, date, courses, table, pool, withColor, colorCtx, showDate, todayStr));
+  }
+
+  // 「·小」档紧凑脸 — Android loadOtherBitmap 对 WeekList/WeekView 小档按 140dp 画 SMALL 变体,
+  // 列为三天真实日期窗口 (同 WidgetPublisher.loadCompactDays / shownCompactDays)。
+  const compact: boolean = formName === 'WeekListSmallWidgetCard' || formName === 'WeekViewSmallWidgetCard';
+  const compactColumns: PreviewWeekColumn[] = [];
+  if (compact && table !== null) {
+    const first: number = isCompactTodayFirstFor(context, formId) ? 0 : -1;
+    const windowDates: Date[] = [0, 1, 2].map((i: number): Date =>
+      new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + first + i));
+    const kept: Date[] = windowDates.filter((d: Date): boolean => visibleDays.indexOf(dayOfWeek(d)) >= 0);
+    const shownDates: Date[] = kept.length > 0 ? kept : windowDates;
+    const compactCourses: CourseEntity[][] = [];
+    const compactPool: CourseEntity[] = [];
+    for (const d of shownDates) {
+      const list: CourseEntity[] = weekColumnCourses(table, all, transfers, d);
+      compactCourses.push(list);
+      for (const c of list) { compactPool.push(c); }
     }
-    column.courses = items;
-    column.coursesJson = JSON.stringify(items);
-    columns.push(column);
+    for (let i = 0; i < shownDates.length; i++) {
+      compactColumns.push(previewColumn(dayOfWeek(shownDates[i]), shownDates[i], compactCourses[i], table,
+        compactPool, withColor, colorCtx, showDate, todayStr));
+    }
   }
 
   const fields: Record<string, string | number> = {
@@ -387,8 +418,8 @@ export async function loadOtherPreview(context: Context, formId: string, formNam
     'showSeparator': AppPrefs.isWidgetSeparator(context) ? 1 : 0,
     'semesterStatus': 0,
     'strike': isStrikethroughStyle(context) ? 1 : 0,
-    'smallVariant': 0,
-    'compactDaysJson': '',
+    'smallVariant': compact ? 1 : 0,
+    'compactDaysJson': compactColumns.length > 0 ? JSON.stringify(compactColumns) : '',
     'visibleDaysJson': JSON.stringify(daysToLoad),
     'courseMarker': resolved.courseColorMarker ? 1 : 0,
     'minimal': resolved.minimal ? 1 : 0,

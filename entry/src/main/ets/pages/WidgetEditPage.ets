@@ -150,8 +150,10 @@ struct WidgetEditPage {
   }
 
   /** 外观预览几何 — Android WidgetAppearancePreview.loadOtherBitmap:
-   * 今日/双日 280×120; WeekGridSmall 今日脸 160×160; WeekGrid 280×250; 其余周族 280×160 */
+   * 今日/双日 280×120; WeekGridSmall 今日脸 160×160; WeekGrid 280×250;
+   * 周列表/周视图「·小」140×160; 其余周族 280×160 */
   private appearancePreviewW(): number {
+    if (this.isCompactFamily()) { return 140; }
     return this.formName === 'WeekGridSmallWidgetCard' ? 160 : 280;
   }
 
@@ -845,7 +847,8 @@ struct WidgetEditPage {
                     WeekGridWidgetCard()
                   }
                 }
-                .width('100%')
+                // 小档固定 140 宽: 卡片按实测宽度选紧凑脸 (<150vp), 铺满整行会回到全量排版
+                .width(this.isCompactFamily() ? this.appearancePreviewW() : '100%')
                 .aspectRatio(this.appearancePreviewW() / this.appearancePreviewH())
                 // Android 预览 Image 不可点 — 禁掉卡片自身的整卡路由
                 .enabled(false)
