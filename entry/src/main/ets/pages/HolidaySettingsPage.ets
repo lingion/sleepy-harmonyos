@@ -29,6 +29,7 @@ import { CourseNotificationScheduler } from '../widgets/CourseNotificationSchedu
 import { WidgetTableResolver } from '../widgets/WidgetTableResolver';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes } from '../theme/Theme';
 import { DatePickerField } from '../components/DateTimePickers';
+import { MaterialCalendarDialog } from '../components/MaterialCalendarDialog';
 import { DialogActionButtons } from '../components/DialogActionButtons';
 import {
   HolidayOverrideEntry,
@@ -433,6 +434,8 @@ struct HolidaySettingsPage {
     return `${this.slash(hit.targetDate)} (${this.localDayName(this.dowOfDate(hit.targetDate))})`;
   }
 
+  private otherDateController: CustomDialogController | null = null;
+
   /** 行选择 — 对齐 Android onSelect/onDismissed + DatePicker (:797-818) */
   private onRowPick(dateKey: string, segmentId: string, index: number): void {
     this.pickRevision++;
@@ -446,8 +449,7 @@ struct HolidaySettingsPage {
       return;
     }
     // 其他日期… — Android :806-816 DatePickerDialog (Asia/Shanghai 语义即本地日历日)
-    this.pickDate(getContext(this).resourceManager.getStringSync(
-      $r('app.string.holiday_transfer_pick_other')), dateKey,
+    this.pickDate(dateKey,
       (picked: string): void => { this.saveTransfer(dateKey, picked, segmentId); });
   }
 
@@ -588,22 +590,30 @@ struct HolidaySettingsPage {
 
   // ── 自定义区间的日期选择 ────────────────────────────────────────────
 
-  private pickDate(title: string, current: string, onPicked: (value: string) => void): void {
-    // Android DatePickerDialog (kt:851-873) 无 2024-2035 硬边界;
-    // M3 DatePicker 年份范围默认 1900..2100, 鸿蒙同范围
-    DatePickerDialog.show({
-      start: new Date(1900, 0, 1),
-      end: new Date(2100, 11, 31),
-      selected: this.parseDate(current),
-      onAccept: (result: DatePickerResult) => {
-        const y: number = result.year ?? 2026;
-        const m: number = (result.month ?? 0) + 1;
-        const d: number = result.day ?? 1;
-        const mm: string = m < 10 ? `0${m}` : `${m}`;
-        const dd: string = d < 10 ? `0${d}` : `${d}`;
-        onPicked(`${y}-${mm}-${dd}`);
-      }
+  private pickDate(current: string, onPicked: (value: string) => void): void {
+    // 与日期字段共用自绘 Material 日历, 跟随应用自己的深浅色与界面风格
+    this.otherDateController?.close();
+    // builder 必须直接是 @CustomDialog 组件调用, 见 DateTimePickers.openPicker
+    this.otherDateController = new CustomDialogController({
+      builder: MaterialCalendarDialog({
+        value: current,
+        isDark: this.isDark,
+        onConfirm: (result: DatePickerResult) => {
+          const y: number = result.year ?? this.parseDate(current).getFullYear();
+          const m: number = (result.month ?? 0) + 1;
+          const d: number = result.day ?? 1;
+          const mm: string = m < 10 ? `0${m}` : `${m}`;
+          const dd: string = d < 10 ? `0${d}` : `${d}`;
+          this.otherDateController?.close();
+          onPicked(`${y}-${mm}-${dd}`);
+        },
+        onDismiss: () => { this.otherDateController?.close(); }
+      }),
+      customStyle: true,
+      alignment: DialogAlignment.Center,
+      autoCancel: true
     });
+    this.otherDateController.open();
   }
 
   private parseDate(value: string): Date {
