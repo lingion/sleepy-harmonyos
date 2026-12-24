@@ -1522,6 +1522,7 @@ struct JwImportPage {
             .fontSize(SleepyTypography.bodyMedium.fontSize)
             .fontColor(this.colors().onErrorContainer)
             .backgroundColor(this.colors().errorContainer)
+            .borderRadius(12)
             .width('100%')
             .padding(12)
             .margin({ bottom: 12 })

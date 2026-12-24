@@ -1782,6 +1782,7 @@ export struct ImportSheet {
             .fontSize(13)
             .fontColor(colors(this.isDark).onErrorContainer)
             .backgroundColor(colors(this.isDark).errorContainer)
+            .borderRadius(12)
             .width('100%')
             .padding(12);
         }
