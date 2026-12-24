@@ -2977,6 +2977,13 @@ export struct WeekGridWideWidgetCard {
     const lum: number = r * 0.299 + g * 0.587 + b * 0.114;
     return lum < 145 ? '#FFFFFF' : '#1D1B20';
   }
+  /** 表头今日列用主题强调色加粗, 透明档强调色与墨色相同时靠字重区分 */
+  private dayHeaderColor(d: WideDayItem): string {
+    return d.isToday === 1 ? this.schemePrimary() : this.schemeOnSurfaceVariant();
+  }
+  private dayHeaderWeight(d: WideDayItem): FontWeight {
+    return d.isToday === 1 ? FontWeight.Bold : FontWeight.Normal;
+  }
   private vertical(): boolean { return this.wideMode === WIDE_MODE_VERTICAL; }
   private labelW(): number { return this.vertical() ? 22 : 34; }
   private headerH(): number { return this.vertical() ? 0 : 34; }
@@ -3206,11 +3213,13 @@ export struct WeekGridWideWidgetCard {
               Column() {
                 Text(d.dayName)
                   .fontSize('9fp')
-                  .fontColor(this.schemeOnSurfaceVariant())
+                  .fontColor(this.dayHeaderColor(d))
+                  .fontWeight(this.dayHeaderWeight(d))
                 if (this.dayDateLabel(d) !== '') {
                   Text(this.dayDateLabel(d))
                   .fontSize('8fp')
-                  .fontColor(this.schemeOnSurfaceVariant())
+                  .fontColor(this.dayHeaderColor(d))
+                  .fontWeight(this.dayHeaderWeight(d))
                 }
               }
               .width('100%')
