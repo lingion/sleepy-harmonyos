@@ -1402,3 +1402,18 @@ test('ICS 导出指定周次课程: 只生成选中的周, 事件 UID 不重复'
     assert.deepEqual(weeks.sort((a, b) => a - b), [1, 2, 5, 9, 10], room);
   }
 });
+
+test('WakeUp JSON 与分享文本往返保留备注、简称和课程分组', () => {
+  const load = makeLoader(icsStubs());
+  const { CourseEntity, TimeTableEntity } = load('model/ScheduleData');
+  const { exportWakeUpJson, exportWakeUpShareText } = load('parser/ScheduleExporter');
+  const { parseSchedule } = load('parser/ScheduleParser');
+  const table = new TimeTableEntity({ id: 1, name: 'T', startDate: '2026-03-02', maxWeek: 16, nodesPerDay: 2,
+    timeJson: '[{"node":1,"start":"08:00","end":"08:45"},{"node":2,"start":"08:55","end":"09:40"}]' });
+  const course = new CourseEntity({ id: 1, groupId: 'g-1', tableId: 1, courseName: '高等数学', alias: '高数',
+    note: '带计算器', day: 1, startNode: 1, step: 2, startWeek: 1, endWeek: 16 });
+  for (const text of [exportWakeUpJson(table, [course]), exportWakeUpShareText(table, [course])]) {
+    const [row] = parseSchedule(text, 1, '#FF0000').courses;
+    assert.deepEqual([row.note, row.alias, row.groupId], ['带计算器', '高数', 'g-1']);
+  }
+});

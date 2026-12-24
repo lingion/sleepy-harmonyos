@@ -29,6 +29,9 @@ class ExportCourseData {
   type: number = 0;
   selectedWeeks?: string;
   color: string = '';
+  note?: string;
+  alias?: string;
+  groupId?: string;
   fixedDate?: string;
   startTime?: string;
   endTime?: string;
@@ -89,6 +92,15 @@ function toExportCourse(c: CourseEntity): ExportCourseData {
     result.selectedWeeks = c.selectedWeeks;
   }
   result.color = c.color;
+  if (c.note.length > 0) {
+    result.note = c.note;
+  }
+  if (c.alias.length > 0) {
+    result.alias = c.alias;
+  }
+  if (c.groupId.length > 0) {
+    result.groupId = c.groupId;
+  }
   if (c.fixedDate !== null) {
     result.fixedDate = c.fixedDate;
   }

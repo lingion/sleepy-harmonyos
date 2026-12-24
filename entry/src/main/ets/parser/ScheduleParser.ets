@@ -37,6 +37,8 @@ interface ParsedCourse {
   position?: string;
   room?: string;
   note?: string;
+  alias?: string;
+  groupId?: string;
   day?: number | string;
   startNode?: number | string;
   step?: number | string;
@@ -368,13 +370,14 @@ function parseCourseJsonArrayRaw(arr: ParsedCourse[], tableId: number,
     const ownTime: boolean = ownStart.trim().length > 0 && ownEnd.trim().length > 0;
     return new CourseEntity({
       id: 0,
-      groupId: '',
+      groupId: el.groupId ?? '',
       tableId: tableId,
       fixedDate: parseFixedDate(el.fixedDate),
       courseName: el.name ?? el.courseName ?? parserText('parse_unnamed_course'),
       teacher: el.teacher ?? '',
       room: el.position ?? el.room ?? '',
       note: el.note ?? '',
+      alias: el.alias ?? '',
       day: intOrZero(el.day) || 1,
       startNode: intOrZero(el.startNode) || 1,
       step: intOrZero(el.step) || 1,
