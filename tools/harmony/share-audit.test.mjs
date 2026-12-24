@@ -1344,3 +1344,19 @@ test('教务导入两页: 提示不写死中文, 采集失败原因经多语言�
     assert.equal(en.jwErrorText(raw), strings('en_US').get('jw_reason_open_page'));
   }
 });
+
+test('ICS 导出按节次号取时间: 课前节次排在作息表最前时正课时间不错位', () => {
+  const load = makeLoader(icsStubs());
+  const { CourseEntity, TimeTableEntity } = load('model/ScheduleData');
+  const { exportIcs } = load('parser/ScheduleExporter');
+  const table = new TimeTableEntity({
+    id: 1, name: 'T', startDate: '2026-03-02', maxWeek: 16, nodesPerDay: 2,
+    timeJson: JSON.stringify([{ node: 0, start: '07:00', end: '07:40', edge: 'before' },
+      { node: 1, start: '08:00', end: '08:45' }, { node: 2, start: '08:55', end: '09:40' }])
+  });
+  const course = new CourseEntity({ id: 1, tableId: 1, courseName: 'A', day: 1, startNode: 1, step: 2,
+    startWeek: 1, endWeek: 16 });
+  const ics = exportIcs(table, [course]);
+  assert.match(ics, /DTSTART:20260302T080000/);
+  assert.match(ics, /DTEND:20260302T094000/);
+});

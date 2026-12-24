@@ -64,6 +64,7 @@ class ExportShareData {
 }
 
 class TimeNodeData {
+  node?: number;
   start: string = '';
   end: string = '';
 }
@@ -158,7 +159,7 @@ export function exportIcs(table: TimeTableEntity, courses: CourseEntity[],
     return lines.join('\n') + '\n';
   }
   const start: Date = mondayOf(parsedStart);
-  const nodeStartTimes: [string, string][] = parseNodeTimes(table.timeJson);
+  const nodeTimes: Map<number, [string, string]> = parseNodeTimes(table.timeJson);
   const exported: CourseEntity[] = transfers.length === 0
     ? courses : expandTransferred(table, courses, transfers);
 
@@ -187,8 +188,8 @@ export function exportIcs(table: TimeTableEntity, courses: CourseEntity[],
       startTime = compactTime(c.startTime);
       endTime = compactTime(c.endTime);
     } else {
-      startTime = nodeStartTimes[c.startNode - 1]?.[0] ?? '080000';
-      endTime = nodeStartTimes[c.startNode + c.step - 2]?.[1] ?? '090000';
+      startTime = nodeTimes.get(c.startNode)?.[0] ?? '080000';
+      endTime = nodeTimes.get(c.startNode + c.step - 1)?.[1] ?? '090000';
     }
 
     const startDateStr: string = formatDateCompact(startDate);
@@ -273,22 +274,23 @@ function dayToIcs(day: number): string | null {
   return found ? found.code : null;
 }
 
-/** 解析 timeJson 为 [startCompact, endCompact][] */
-function parseNodeTimes(timeJson: string): [string, string][] {
+/** 解析 timeJson 为 节次号 → [startCompact, endCompact]; 行序不代表节次号(课前节次排在最前) */
+function parseNodeTimes(timeJson: string): Map<number, [string, string]> {
+  const times: Map<number, [string, string]> = new Map<number, [string, string]>();
   try {
     const arr: TimeNodeData[] = JSON.parse(timeJson);
-    if (!Array.isArray(arr)) return [];
-    return arr.map(o => {
+    if (!Array.isArray(arr)) return times;
+    arr.forEach((o: TimeNodeData, i: number): void => {
       const start = (o.start ?? '00:00').replace(':', '');
       const end = (o.end ?? '00:00').replace(':', '');
       const startCompact = start.length === 4 ? `${start}00` : start;
       const endCompact = end.length === 4 ? `${end}00` : end;
-      return [startCompact, endCompact] as [string, string];
+      times.set(o.node ?? (i + 1), [startCompact, endCompact] as [string, string]);
     });
   } catch (e) {
     console.error('ScheduleExporter: parseTimePairs failed', e);
-    return [];
   }
+  return times;
 }
 
 /** 解析 "yyyy-MM-dd" 为 Date */
