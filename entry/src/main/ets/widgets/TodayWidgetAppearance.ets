@@ -313,7 +313,7 @@ export class TodayWidgetAppearanceStore {
  * 外观配色解析 — Android WidgetBitmapRenderers.resolveTodayScheme (v110 增量) 1:1。
  * 返回派生 WidgetScheme + minimal/courseColorMarker/courseFillAlpha 渲染标记:
  *   - appearance null → 原主题 scheme, 无标记;
- *   - opacity==0 → 全透明底 + 米白墨色 #FFF8EB (minimal), surfaceVariant 全透明, fillAlpha=0;
+ *   - opacity==0 → 全透明底 + 米白墨色 #FFF8EB (minimal), surfaceVariant 与两种容器底全透明, fillAlpha=0;
  *   - 无自定义底色 → 原主题底/胶囊底叠 backgroundAlpha, fillAlpha=alpha<255?alpha:null;
  *   - 自定义底色 → 按底色亮度派生墨色/次墨/强调/胶囊底 (blendRgb), isDark=底色亮度<0.5。
  */
@@ -342,6 +342,10 @@ export function resolveTodayScheme(base: WidgetScheme, appearance: TodayWidgetAp
     scheme.onSurface = ink;
     scheme.onSurfaceVariant = ink;
     scheme.surfaceVariant = '#00000000';
+    // 周列表/周视图的日列底用容器色, 不一起透明会米白字压浅底
+    scheme.primaryContainer = '#00000000';
+    scheme.surfaceContainer = '#00000000';
+    scheme.onPrimaryContainer = ink;
     result.scheme = scheme;
     result.minimal = true;
     result.courseColorMarker = appearance.courseColorMarker;
@@ -354,6 +358,8 @@ export function resolveTodayScheme(base: WidgetScheme, appearance: TodayWidgetAp
     const scheme: WidgetScheme = cloneScheme(base);
     scheme.bg = applyAlphaHex(base.bg, alpha, base.bg);
     scheme.surfaceVariant = applyAlphaHex(base.surfaceVariant, alpha, base.surfaceVariant);
+    scheme.primaryContainer = applyAlphaHex(base.primaryContainer, alpha, base.primaryContainer);
+    scheme.surfaceContainer = applyAlphaHex(base.surfaceContainer, alpha, base.surfaceContainer);
     result.scheme = scheme;
     result.minimal = false;
     result.courseColorMarker = appearance.courseColorMarker;
@@ -375,6 +381,8 @@ export function resolveTodayScheme(base: WidgetScheme, appearance: TodayWidgetAp
   scheme.onSurface = ink;
   scheme.onSurfaceVariant = inkVariant;
   scheme.surfaceVariant = applyAlphaHex(btnBg, alpha, base.surfaceVariant);
+  scheme.primaryContainer = applyAlphaHex(base.primaryContainer, alpha, base.primaryContainer);
+  scheme.surfaceContainer = applyAlphaHex(base.surfaceContainer, alpha, base.surfaceContainer);
   scheme.isDark = isCustomDark;
   result.scheme = scheme;
   result.minimal = false;

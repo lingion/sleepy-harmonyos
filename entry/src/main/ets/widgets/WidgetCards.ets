@@ -37,6 +37,14 @@ import { todayDayTitle, courseCountText } from './WidgetData';
 /** 今日卡课程行模板高 (vp) — 对齐 Android TodayRowGeometry.ROW_H_DP 30dp; FIXED 窗口行高 */
 const TODAY_ROW_H_VP: number = 30;
 
+/** 给主题色叠一个透明通道, 返回 #AARRGGBB */
+function withAlphaPrefix(alpha: string, hex: string): string {
+  const body: string = hex.replace('#', '');
+  // 外观米白墨色本身是 8 位, 先剥掉原透明通道再叠加, 否则拼出 10 位非法色值
+  const rgb: string = body.length === 8 ? body.substring(2) : body;
+  return '#' + alpha + rgb.toUpperCase();
+}
+
 /** 周网格教室角标预留带 (vp) — 对齐 Android WeekGridWidgetProvider: roomReserveH = min(nameMin*0.7, availCardH*0.35), nameMin=11, 卡内 pad 4×2 */
 function gridRoomReserve(cardH: number, hasRoom: boolean): number {
   if (!hasRoom) return 0;
@@ -1538,12 +1546,12 @@ export struct WeekViewWidgetCard {
 
   /** today 课名颜色 — onPrimaryContainer 叠 0.82 alpha (Android 0xD1 同源) */
   private todayTextColor(): string {
-    return '#D1' + this.schemeOnPrimaryContainer().replace('#', '').toUpperCase();
+    return withAlphaPrefix('D1', this.schemeOnPrimaryContainer());
   }
 
   /** 分隔线颜色 — onSurfaceVariant 叠 40% alpha (Android 0x66000000 同源) */
   private vlineColor(): string {
-    return '#66' + this.schemeOnSurfaceVariant().replace('#', '').toUpperCase();
+    return withAlphaPrefix('66', this.schemeOnSurfaceVariant());
   }
 
   /** compact 脸判定 — 逐条移植 Android renderWeekView 的 variant==SMALL && wDp < 150f 升档闸 */
