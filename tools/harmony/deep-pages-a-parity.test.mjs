@@ -275,7 +275,7 @@ test('B2 WebDAV 上传按钮 = SleepyGlassActionButton min40 large16 h24v8 + bus
   const elseAt = backup.indexOf('this.ActionRow($r(\'app.string.settings_backup_create\')');
   const card = backup.slice(elseAt).match(/if \(this\.webdavConfigured\) \{[\s\S]*?\.onClick\(\(\): void => \{ this\.loadRemoteBackups\(\); \}\);/)?.[0] ?? '';
   assert.ok(card.length > 0);
-  assert.match(card, /LoadingProgress\(\)\.width\(18\)\.height\(18\)\.color\(colors\(this\.isDark\)\.primary\)/);
+  assert.match(card, /LoadingProgress\(\)\.width\(18\)\.height\(18\)\.color\(colors\(this\.isDark\)\.onPrimary\)/);
   assert.match(card, /Row\(\{ space: 8 \}\)/);
   assert.match(card, /webdav_working/);
   assert.match(card, /webdav_upload/);
