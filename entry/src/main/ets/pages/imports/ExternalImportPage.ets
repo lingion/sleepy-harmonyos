@@ -17,6 +17,7 @@
  */
 import { common } from '@kit.AbilityKit';
 import { router, promptAction } from '@kit.ArkUI';
+import { SleepySubpageScaffold } from '../../components/SleepySubpageScaffold';
 import { ImportSheet } from '../../components/ImportSheet';
 import { colors, STORAGE_KEY_IS_DARK } from '../../theme/Theme';
 import { WidgetUpdater } from '../../widgets/WidgetUpdater';
@@ -99,6 +100,27 @@ struct ExternalImportPage {
     });
   }
 
+  @Builder
+  SheetBody() {
+    // 文本交给 ImportSheet — 它读到 externalText 变化就自动弹导入预览
+    ImportSheet({
+      visible: true,
+      isDark: this.isDark,
+      externalText: this.externalText,
+      // 新建课表语义 — 对齐 Android AddTableScreen 的 addingCourses = false
+      addingCourses: false,
+      registerBackHandler: (handler: () => boolean): void => { this.sheetBackHandler = handler; },
+      onDismiss: () => { this.goBack(); },
+      onCreateNewTable: () => {
+        router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: 0 } }).catch((e: Error): void => {
+          console.error('[ExternalImportPage] open table page failed: ' + e.message);
+        });
+      },
+      onJwImport: () => { this.onJwImport(); },
+      onImported: () => { this.onImported(); }
+    }).layoutWeight(1);
+  }
+
   build() {
     Column() {
       if (this.reading) {
@@ -117,31 +139,11 @@ struct ExternalImportPage {
             .onClick(() => { this.goBack(); });
         }.width('100%').height('100%').justifyContent(FlexAlign.Center).padding(24);
       } else {
-        Row() {
-          Stack() {
-            Image($r('app.media.ic_arrow_back')).width(24).height(24).fillColor(colors(this.isDark).onBackground);
-          }.width(48).height(48).onClick((): void => { this.goBack(); });
-          Text($r('app.string.create_table_title')).fontSize(22).fontWeight(FontWeight.Normal)
-            .fontColor(colors(this.isDark).onBackground).layoutWeight(1).margin({ left: 8 })
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
-        }.width('100%').height(64).padding({ left: 4, right: 4 });
-        // 文本交给 ImportSheet — 它读到 externalText 变化就自动弹导入预览
-        ImportSheet({
-          visible: true,
-          isDark: this.isDark,
-          externalText: this.externalText,
-          // 新建课表语义 — 对齐 Android AddTableScreen 的 addingCourses = false
-          addingCourses: false,
-          registerBackHandler: (handler: () => boolean): void => { this.sheetBackHandler = handler; },
-          onDismiss: () => { this.goBack(); },
-          onCreateNewTable: () => {
-            router.pushUrl({ url: 'pages/EditTablePage', params: { tableId: 0 } }).catch((e: Error): void => {
-              console.error('[ExternalImportPage] open table page failed: ' + e.message);
-            });
-          },
-          onJwImport: () => { this.onJwImport(); },
-          onImported: () => { this.onImported(); }
-        }).layoutWeight(1);
+        SleepySubpageScaffold({
+          title: $r('app.string.create_table_title'),
+          onBack: (): void => { this.goBack(); },
+          content: (): void => { this.SheetBody(); }
+        })
       }
     }
     .width('100%')
