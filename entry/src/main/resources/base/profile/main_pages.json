@@ -18,7 +18,6 @@
     "pages/HolidaySettingsPage",
     "pages/BackupPage",
     "pages/WidgetSettingsPage",
-    "pages/TableReminderPage",
     "pages/DailyAgendaPage",
     "pages/imports/JwImportPage",
     "pages/imports/AddTablePage",

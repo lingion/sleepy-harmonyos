@@ -25,7 +25,8 @@ const routeFiles = new Map([
   ['TableHoliday', 'pages/HolidaySettingsPage.ets'],
   ['Holiday', 'pages/HolidaySettingsPage.ets'],
   ['Export', 'pages/ExportPage.ets'],
-  ['TableReminder', 'pages/TableReminderPage.ets'],
+  // 鸿蒙没有独立页: 每表提醒开关内嵌在提醒页
+  ['TableReminder', 'pages/ReminderPage.ets'],
   ['Reminder', 'pages/ReminderPage.ets'],
   ['About', 'pages/AboutPage.ets'],
   ['License', 'pages/AboutPage.ets'],
@@ -41,11 +42,11 @@ const routeFiles = new Map([
 const androidRouteNames = [...androidNavHost.matchAll(/entry<SleepyRoute\.([A-Za-z]+)>/g)].map(match => match[1]);
 assert.deepEqual([...new Set(androidRouteNames)].sort(), [...routeFiles.keys()].sort());
 assert.equal(androidRouteNames.length, 27);
-assert.equal(manifest.src.length, 26);
+assert.equal(manifest.src.length, 25);
 
 assert.equal(new Set(manifest.src).size, manifest.src.length);
 const manifestPages = new Set(manifest.src);
-assert.equal(manifest.src.length, 26);
+assert.equal(manifest.src.length, 25);
 for (const [route, file] of routeFiles) {
   assert.ok(fs.existsSync(path.join('entry/src/main/ets', file)), `${route}: missing ${file}`);
   const page = `pages/${file.replace(/^pages\//, '').replace(/\.ets$/, '')}`;

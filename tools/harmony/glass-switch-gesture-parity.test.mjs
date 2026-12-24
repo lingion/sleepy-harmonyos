@@ -142,7 +142,6 @@ const SWITCH_SITES = [
   'entry/src/main/ets/components/SettingsCards.ets',
   'entry/src/main/ets/components/CalendarImportDialog.ets',
   'entry/src/main/ets/components/ImportSheet.ets',
-  'entry/src/main/ets/pages/TableReminderPage.ets',
   'entry/src/main/ets/pages/AddCoursePage.ets',
   'entry/src/main/ets/pages/AboutPage.ets',
   'entry/src/main/ets/pages/ReminderPage.ets',

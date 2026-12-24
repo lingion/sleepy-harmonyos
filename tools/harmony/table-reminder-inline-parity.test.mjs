@@ -1,4 +1,4 @@
-// 课表提醒内嵌卡/独立页双分支契约 (2026-12-13 table_reminder_inline)。
+// 课表提醒内嵌卡双分支契约 (2026-12-13 table_reminder_inline)。
 //
 // Android 真源: git -C ~/sleepy show github/main:<path> (2821323d2)。
 //   TableReminderScreen.kt:154-165 TableReminderCard = SettingsCard(title=settings_table_reminder_scope,
@@ -39,7 +39,6 @@ const kt = (p) => execFileSync('git', ['-C', ANDROID_REPO, 'show', `github/main:
 const KT_UI = 'app/src/main/java/com/lingion/sleepy/ui';
 
 const reminder = read('entry/src/main/ets/pages/ReminderPage.ets');
-const tablePage = read('entry/src/main/ets/pages/TableReminderPage.ets');
 const cards = read('entry/src/main/ets/components/SettingsCards.ets');
 const repository = read('entry/src/main/ets/model/ScheduleRepository.ets');
 
@@ -130,23 +129,7 @@ test('TR-H4 Switch onCheckedChange=null 等价: hitTest None + 整行点击 + pe
   assert.match(reminder, /this\.toggleTableReminder\(table, !table\.reminderEnabled\)/);
 });
 
-test('TR-H5 独立页双分支同构: Glasmio 行集+Footer / classic 副标题在顶, 独立页分隔线 index>0 (kt:222-243 embedded=false)', () => {
-  assert.match(tablePage, /if \(this\.glasmioSettings\(\)\)/);
-  assert.match(tablePage, /SettingsGroupedList\(\)/);
-  assert.match(tablePage, /SettingsFooter\(\{/);
-  const rows = tablePage.slice(tablePage.indexOf('TableRows(embeddedInGroup: boolean) {'));
-  assert.match(rows, /showTopSeparator: index > 0,/);
-  assert.match(rows, /showDisclosure: 0,/);
-  assert.match(rows, /interactionRole: AccessibilityRoleType\.SWITCH/);
-  assert.match(rows, /horizontalInset: 16,\s*\n\s*verticalInset: 12,/);
-  assert.match(rows, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS/);
-  // 旧本地 effectiveEnabled 判定必须删除 — 行值一律来自 observeReminderTables 折入值
-  assert.ok(!tablePage.includes('effectiveEnabled'), '本地 scope 判定必须移除, 防与写入口径打架');
-});
-
-test('TR-H6 独立页数据源 = observeReminderTables(折入 scope), 卸载释放 (VM.kt:73, Repo.kt:114)', () => {
-  assert.match(tablePage, /this\.repo\.observeReminderTables\(\(tables: TimeTableEntity\[\]\): void =>/);
-  assert.match(tablePage, /aboutToDisappear\(\): void[\s\S]*?this\.unsubscribeTables\(\)/);
+test('TR-H6 提醒课表读口径: observeReminderTables 折入 scope (VM.kt:73, Repo.kt:114)', () => {
   assert.match(repository, /observeReminderTables\(onChange: \(tables: TimeTableEntity\[\]\) => void\): \(\) => void/);
   assert.match(repository, /resolveReminderTableScope\(tables, selectedId === null \? -1 : selectedId\)/);
 });
@@ -207,7 +190,7 @@ test('TR-H10 SubDivider 在 Glasmio 分支不画线 (ReminderScreen.kt:1503-1506
 });
 
 test('TR-H11 dockTheme 初值回退链 = ui_style → dock_theme → classic (AppPrefs.kt:426-431)', () => {
-  // ReminderPage/TableReminderPage 用 @StorageProp; 值由 MainPage 底栏(PillNavigationBar
+  // ReminderPage 用 @StorageProp; 值由 MainPage 底栏(PillNavigationBar
   // aboutToAppear readPref(KEY_UI_STYLE, readPref(KEY_DOCK_THEME))) 同步进 AppStorage,
   // 与 Android getUiStyle 的 contains(KEY_UI_STYLE)?KEY_UI_STYLE:KEY_DOCK_THEME 一致。
   const pill = read('entry/src/main/ets/components/PillNavigationBar.ets');

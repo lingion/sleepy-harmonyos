@@ -249,7 +249,7 @@ test('范围滑杆两拇指重叠时能朝手指方向拖开', () => {
 
 const FILES = ['components/SettingsCards.ets', 'components/SettingsLayout.ets', 'components/SegmentedSwitcher.ets',
   'components/UpdateChangelogDialog.ets', 'components/SleepySubpageScaffold.ets', 'components/IntRangeSlider.ets',
-  'pages/ReminderPage.ets', 'pages/TableReminderPage.ets', 'pages/HolidaySettingsPage.ets', 'pages/AppearancePage.ets',
+  'pages/ReminderPage.ets', 'pages/HolidaySettingsPage.ets', 'pages/AppearancePage.ets',
   'pages/CustomThemeEditorPage.ets', 'pages/ScheduleDisplayPage.ets', 'pages/PeriodHeaderSettingsPage.ets',
   'pages/GeneralSettingsPage.ets', 'pages/AboutPage.ets', 'pages/MinePage.ets', 'pages/WidgetSettingsPage.ets',
   'pages/WidgetManagementPage.ets', 'pages/WidgetGalleryPage.ets', 'pages/WidgetEditPage.ets'];
@@ -283,7 +283,6 @@ test('行构建器用对象字面量传参', () => {
 });
 
 test('列表键包含会变化的内容', () => {
-  assert.match(read('pages/TableReminderPage.ets'), /table-\$\{table\.id\}-\$\{index\}-\$\{table\.reminderEnabled\}-\$\{table\.name\}/);
   assert.match(read('pages/WidgetManagementPage.ets'), /\$\{item\.formName\}_\$\{item\.tableName\}/);
   assert.match(read('components/UpdateChangelogDialog.ets'), /block-\$\{index\}-\$\{JSON\.stringify\(block\)\}/);
   assert.match(read('pages/WidgetGalleryPage.ets'), /ForEach\(this\.expandedGroups\(\)/);
@@ -344,7 +343,7 @@ test('直接放在分组列表里的开关行与单选行显式给出左右内�
 });
 
 test('说明文字左对齐, 不落到默认居中', () => {
-  const files = ['pages/ReminderPage.ets', 'pages/TableReminderPage.ets', 'pages/HolidaySettingsPage.ets',
+  const files = ['pages/ReminderPage.ets', 'pages/HolidaySettingsPage.ets',
     'pages/AppearancePage.ets', 'pages/CustomThemeEditorPage.ets', 'pages/ScheduleDisplayPage.ets',
     'pages/PeriodHeaderSettingsPage.ets', 'pages/GeneralSettingsPage.ets', 'pages/AboutPage.ets', 'pages/MinePage.ets',
     'pages/WidgetGalleryPage.ets', 'pages/WidgetEditPage.ets', 'pages/WidgetSettingsPage.ets',

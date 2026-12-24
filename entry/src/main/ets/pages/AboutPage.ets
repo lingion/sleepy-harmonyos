@@ -96,7 +96,7 @@ struct AboutPage {
   @StorageProp('sleepy_update_available_version') updateAvailableVersion: string = '';
   /** 内容区滚动偏移 — 驱动 SleepySubpageScaffold 顶栏滚动变色 (对应 Android nestedScroll 接线) */
   @State scrollY: number = 0;
-  /** 内容区 Scroller — 在 onDidScroll 中回填 scrollY, 对齐已迁移子页 (如 TableReminderPage) 的惯例 */
+  /** 内容区 Scroller — 在 onDidScroll 中回填 scrollY, 对齐已迁移子页 (如 ReminderPage) 的惯例 */
   private scroller: Scroller = new Scroller();
   /** Android DebugGate.status 的 UI 投影; 进程态, 不持久化 */
   @State debugActive: boolean = false;
