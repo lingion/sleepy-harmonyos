@@ -76,3 +76,28 @@ test('ICS 文本字段还原转义', () => {
   assert.deepEqual([row.courseName, row.room, row.teacher], ['数据, 结构; 上', '教一,101', '张\\老师']);
 });
 
+test('CSV 识别星期一、礼拜一和单个汉字, 解析不了的行计入丢弃行', () => {
+  const result = parser().parseSchedule(['课程,教师,星期,节次,周次',
+    '甲,张,星期一,1-2,1-16', '乙,张,礼拜二,1-2,1-16', '丙,张,三,1-2,1-16', '丁,张,周天,1-2,1-16',
+    '戊,张,某天,1-2,1-16', '己,张,星期一,不详,1-16'].join('\n'), 1, '#FF0000');
+  assert.deepEqual(result.courses.map((c) => c.day), [1, 2, 3, 7]);
+  assert.equal(result.droppedLines.length, 2);
+  assert.match(result.droppedLines[0], /戊/);
+  assert.match(result.droppedLines[1], /己/);
+});
+
+test('网页表格同样报告丢弃行', () => {
+  const row = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
+  const result = parser().parseSchedule(`<table>${row(['课程', '教师', '星期', '节次', '周次'])}${
+    row(['甲', '张', '星期五', '1-2', '1-16'])}${row(['乙', '张', '?', '1-2', '1-16'])}</table>`, 1, '#FF0000');
+  assert.deepEqual(result.courses.map((c) => c.day), [5]);
+  assert.equal(result.droppedLines.length, 1);
+});
+
+test('CSV 只按表头确定的那一种分隔符切分', () => {
+  const { parseSchedule } = parser();
+  const semicolon = parseSchedule('课程;教师;星期;节次;周次\n甲;张，李;1;1-2;1-4,6-8', 1, '#FF0000').courses;
+  assert.deepEqual(semicolon.map((c) => [c.teacher, c.startWeek, c.endWeek]), [['张，李', 1, 4], ['张，李', 6, 8]]);
+  const [comma] = parseSchedule('课程,教师,星期,节次,周次\n甲,张，李,1,1-2,1-16', 1, '#FF0000').courses;
+  assert.equal(comma.teacher, '张，李');
+});

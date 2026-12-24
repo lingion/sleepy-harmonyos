@@ -272,7 +272,7 @@ function startsWithAnyTag(s: string, ...tags: string[]): boolean {
 
 /**
  * 判断是否为 CSV：
- * 1) 第一行包含逗号，且第二行也存在
+ * 1) 第一行包含某种列分隔符 (与切分共用)，且第二行也存在
  * 2) 包含常见表头：课程/课程名/名称/course/name + 教师/老师/teacher + 星期/周几/day/周次
  */
 function isLikelyCsv(s: string): boolean {
@@ -280,7 +280,7 @@ function isLikelyCsv(s: string): boolean {
     return false;
   }
   const firstLine = s.split(/\r?\n/)[0]?.toLowerCase();
-  if (!firstLine || !firstLine.includes(',')) {
+  if (!firstLine || !/[,，;；]/.test(firstLine)) {
     return false;
   }
   const hasCourse = firstLine.includes('课程') || firstLine.includes('course') || firstLine.includes('name');
@@ -1324,6 +1324,7 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
   }
 
   const courses: CourseEntity[] = [];
+  const dropped: string[] = [];
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
     if (row.length === 0 || row.every(cell => cell.trim().length === 0)) continue;
@@ -1332,11 +1333,17 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
       idx !== undefined && idx < row.length ? (row[idx]?.trim() ?? '') : '';
 
     const name = cell(nameIdx);
-    if (name.length === 0) continue;
+    if (name.length === 0) {
+      dropped.push(droppedRow(row));
+      continue;
+    }
 
     const dayRaw = cell(dayIdx);
     const day = parseDay(dayRaw);
-    if (day === null) continue;
+    if (day === null) {
+      dropped.push(droppedRow(row));
+      continue;
+    }
 
     // 解析节次 (start, end)
     let nodeStart: number;
@@ -1344,22 +1351,32 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
     if (nodeStartIdx !== undefined && nodeEndIdx !== undefined) {
       const s = parseInt(cell(nodeStartIdx));
       const e = parseInt(cell(nodeEndIdx));
-      if (isNaN(s) || isNaN(e)) continue;
+      if (isNaN(s) || isNaN(e)) {
+        dropped.push(droppedRow(row));
+        continue;
+      }
       nodeStart = s;
       nodeEnd = e;
     } else if (nodeIdx !== undefined) {
       const range = parseRange(cell(nodeIdx));
-      if (!range) continue;
+      if (!range) {
+        dropped.push(droppedRow(row));
+        continue;
+      }
       nodeStart = range[0];
       nodeEnd = range[1];
     } else {
+      dropped.push(droppedRow(row));
       continue;
     }
     const step = Math.max(1, nodeEnd - nodeStart + 1);
 
     // 解析周次——支持多区间 "2-5,7-9,11-14" / 离散 "11,13,15" / 单周 "5" / 区间 "2-16"
     const weekRanges = parseWeekRanges(cell(weekIdx));
-    if (weekRanges.length === 0) continue;
+    if (weekRanges.length === 0) {
+      dropped.push(droppedRow(row));
+      continue;
+    }
 
     const teacher = cell(teacherIdx);
     const room = cell(roomIdx);
@@ -1396,7 +1413,8 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
   return {
     tableName: parserText('parse_imported_format_table', 'CSV'),
     startDate: DateUtils.fullDate(new Date()),
-    courses: courses
+    courses: courses,
+    droppedLines: dropped
   };
 }
 
@@ -1424,7 +1442,7 @@ function parseWeekRanges(s: string): [number, number][] {
 
 /**
  * 解析 CSV 文本为二维字符串数组。
- * 支持引号转义 和 多种列分隔符：逗号(,)、中文逗号(，)、分号(;)、中文分号(；)。
+ * 支持引号转义。列分隔符按表头定为唯一一种：逗号(,)、中文逗号(，)、分号(;)、中文分号(；)。
  * 行分隔符：\n 或 \r\n。
  */
 function parseCsvRows(text: string): string[][] {
@@ -1451,10 +1469,6 @@ function parseCsvRows(text: string): string[][] {
   let inQuotes = false;
   let i = 0;
   const n = text.length;
-  const isDelim = (c: string): boolean => {
-    // 支持所有分隔符变体，且优先匹配自动检测到的
-    return c === ',' || c === '，' || c === ';' || c === '；';
-  };
   while (i < n) {
     const c = text[i];
     if (inQuotes) {
@@ -1474,7 +1488,7 @@ function parseCsvRows(text: string): string[][] {
       if (c === '"') {
         inQuotes = true;
         i++;
-      } else if (isDelim(c)) {
+      } else if (c === delim) {
         cur.push(sb);
         sb = '';
         i++;
@@ -1507,13 +1521,20 @@ function escapeRegExpForDelim(d: string): string {
 
 // ─── 日期/类型解析 ────────────────────────────────────────
 
-/** 解析 "星期" 列：支持 "周一" "1" "Monday" "mon" */
+/** 解析 "星期" 列：支持 "周一" "星期一" "礼拜一" "一" "1" "Monday" "mon" */
 function parseDay(s: string): number | null {
   const t = s.trim().toLowerCase();
   if (t.length === 0) return null;
   // 纯数字
   const num = parseInt(t);
   if (!isNaN(num) && num >= 1 && num <= 7) return num;
+  // 星期X / 礼拜X / 周X, 以及只写一个汉字
+  const zhDay: RegExpExecArray | null = /(?:星期|礼拜|周)\s*([一二三四五六日天1-7])|^([一二三四五六日天])$/.exec(t);
+  if (zhDay !== null) {
+    const ch: string = zhDay[1] ?? zhDay[2];
+    const zhIndex: number = '一二三四五六日'.indexOf(ch === '天' ? '日' : ch);
+    return zhIndex >= 0 ? zhIndex + 1 : parseInt(ch, 10);
+  }
   // 包含 "周"
   if (t.includes('周')) {
     const zhDayMap: Record<string, number> = {
@@ -1541,6 +1562,12 @@ function parseDay(s: string): number | null {
   return null;
 }
 
+/** 丢弃行的预览文本: 供导入预览列出, 过长截断 */
+function droppedRow(row: string[]): string {
+  const text: string = row.join(', ').trim();
+  return text.length > 80 ? `${text.substring(0, 80)}…` : text;
+}
+
 /** 解析 "类型" 列：0=每周 1=单周 2=双周 */
 function parseType(s: string): number {
   const t = s.trim().toLowerCase();
@@ -1560,9 +1587,10 @@ function parseHtml(text: string, defaultTableId: number, defaultColor: string): 
   }
 
   const courses: CourseEntity[] = [];
+  const dropped: string[] = [];
   for (const rows of tables) {
     if (rows.length === 0) continue;
-    courses.push(...parseHtmlTableRows(rows, defaultTableId, defaultColor));
+    courses.push(...parseHtmlTableRows(rows, defaultTableId, defaultColor, dropped));
   }
 
   if (courses.length === 0) {
@@ -1572,7 +1600,8 @@ function parseHtml(text: string, defaultTableId: number, defaultColor: string): 
   return {
     tableName: parserText('parse_imported_format_table', 'HTML'),
     startDate: DateUtils.fullDate(new Date()),
-    courses: courses
+    courses: courses,
+    droppedLines: dropped
   };
 }
 
@@ -1622,7 +1651,8 @@ function extractHtmlTables(html: string): string[][][] {
  * 先尝试识别表头行（含 "课程"/"教师"/"星期"/"节次" 等关键字），
  * 找到的话按列解析；找不到就把每行作为非结构化文本走 parseSimpleText 逻辑。
  */
-function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultColor: string): CourseEntity[] {
+function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultColor: string,
+  dropped: string[]): CourseEntity[] {
   // 找表头行
   const headerIdx = rows.findIndex(row => {
     const t = row.join(' ').toLowerCase();
@@ -1632,7 +1662,9 @@ function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultCol
     // 退化：按文本行处理
     const text = rows.flat().join('\n');
     try {
-      return parseSimpleText(text, defaultTableId, defaultColor).courses;
+      const fallback: ParseResult = parseSimpleText(text, defaultTableId, defaultColor);
+      dropped.push(...(fallback.droppedLines ?? []));
+      return fallback.courses;
     } catch (e) {
       console.error('ScheduleParser: parseSimpleText fallback failed', e);
       return [];
@@ -1678,10 +1710,16 @@ function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultCol
       idx !== undefined && idx < row.length ? (row[idx]?.trim() ?? '') : '';
 
     const name = cell(nameIdx);
-    if (name.length === 0) continue;
+    if (name.length === 0) {
+      dropped.push(droppedRow(row));
+      continue;
+    }
 
     const day = parseDay(cell(dayIdx));
-    if (day === null) continue;
+    if (day === null) {
+      dropped.push(droppedRow(row));
+      continue;
+    }
 
     // 节点：开始/结束两列 或 单列 range
     let nodeStart: number;
@@ -1689,20 +1727,30 @@ function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultCol
     if (nodeStartIdx !== undefined && nodeEndIdx !== undefined) {
       const s = parseInt(cell(nodeStartIdx));
       const e = parseInt(cell(nodeEndIdx));
-      if (isNaN(s) || isNaN(e)) continue;
+      if (isNaN(s) || isNaN(e)) {
+        dropped.push(droppedRow(row));
+        continue;
+      }
       nodeStart = s;
       nodeEnd = e;
     } else if (nodeIdx !== undefined) {
       const range = parseRange(cell(nodeIdx));
-      if (!range) continue;
+      if (!range) {
+        dropped.push(droppedRow(row));
+        continue;
+      }
       nodeStart = range[0];
       nodeEnd = range[1];
     } else {
+      dropped.push(droppedRow(row));
       continue;
     }
     const step = Math.max(1, nodeEnd - nodeStart + 1);
     const weekRanges = parseWeekRanges(cell(weekIdx));
-    if (weekRanges.length === 0) continue;
+    if (weekRanges.length === 0) {
+      dropped.push(droppedRow(row));
+      continue;
+    }
     const type = parseType(cell(typeIdx));
 
     const teacher = cell(teacherIdx);
