@@ -346,6 +346,9 @@ export struct ImportSheet {
   onJwImport?: () => void;
   onDismiss?: () => void;
   onExportDiagnostics?: () => void;
+  /** 排查包打包期间不能确认导入, 结果显示在排查包区域内 */
+  @Prop diagnosticsExporting: boolean = false;
+  @Prop diagnosticsStatus: string = '';
   /** 宿主页把系统返回键转进来: 返回 true 表示这里已经关掉了一层弹窗 */
   registerBackHandler?: (handler: () => boolean) => void;
 
@@ -925,6 +928,7 @@ export struct ImportSheet {
   /** 预览确认 — 对齐 Android ImportPreviewDialog.onApply: applyCourseImport(decision) */
   private async onPreviewConfirm(): Promise<void> {
     if (this.loading) { return; }
+    if (this.diagnosticsExporting) { return; }
     const p = this.preview;
     if (p === null) { return; }
     this.loading = true;
@@ -1700,7 +1704,7 @@ export struct ImportSheet {
             DialogActionButtons({
               confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
               onConfirm: (): void => { this.onPreviewConfirm(); },
-              confirmEnabled: !this.loading,
+              confirmEnabled: !this.loading && !this.diagnosticsExporting,
               dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
               onDismiss: (): void => { this.dismissPreview(); },
               dismissEnabled: !this.loading,
@@ -1762,7 +1766,7 @@ export struct ImportSheet {
               .borderRadius(16)
               .backgroundColor(colors(this.isDark).primary)
               .fontColor(colors(this.isDark).onPrimary)
-              .enabled(!this.loading)
+              .enabled(!this.loading && !this.diagnosticsExporting)
               .onClick((): void => { this.onPreviewConfirm(); });
           }.width('100%');
         }.padding(16);
@@ -1891,11 +1895,24 @@ export struct ImportSheet {
             if (this.diagnosticsExpanded) {
               Text(this.str('jw_diag_export_btn'))
                 .fontSize(14)
-                .fontColor(colors(this.isDark).primary)
+                .fontColor(this.loading || this.isApplying || this.diagnosticsExporting
+                  ? colors(this.isDark).onSurfaceVariant : colors(this.isDark).primary)
                 .width('100%')
                 .padding({ top: 4, bottom: 4 })
-                .enabled(!this.loading && !this.isApplying)
+                .enabled(!this.loading && !this.isApplying && !this.diagnosticsExporting)
                 .onClick((): void => { if (this.onExportDiagnostics) { this.onExportDiagnostics(); } });
+            }
+            if (this.diagnosticsExporting) {
+              LoadingProgress()
+                .width(20)
+                .height(20)
+                .color(colors(this.isDark).primary);
+            }
+            if (this.diagnosticsStatus.length > 0) {
+              Text(this.diagnosticsStatus)
+                .fontSize(12)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%');
             }
           }.width('100%');
         }
