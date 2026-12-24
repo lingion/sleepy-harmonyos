@@ -528,6 +528,7 @@ export struct SchoolSelectScreen {
         }
         .width(48).height(48)
         .backgroundColor(Color.Transparent)
+        .accessibilityText($r('app.string.back'))
         .onClick(() => this.onBack())
 
         Text($r('app.string.select_school'))

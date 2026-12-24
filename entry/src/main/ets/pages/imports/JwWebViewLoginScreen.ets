@@ -1613,6 +1613,7 @@ export struct JwWebViewLoginScreen {
           }
           .width(48).height(48)
           .backgroundColor(this.chromeBackground()).backgroundBlurStyle(this.chromeBlur())
+          .accessibilityText($r('app.string.back'))
           .onClick(() => {
             if (this.editingUrl) {
               this.editingUrl = false;
