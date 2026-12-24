@@ -1380,3 +1380,22 @@ test('ICS 导出再导入: 教室或教师为空时其余字段不串行', () =>
   const result = parseSchedule(exportIcs(table, courses), 1, '#FF0000');
   assert.deepEqual(fields(result.courses), fields(courses));
 });
+
+test('ICS 导出指定周次课程: 只生成选中的周, 事件 UID 不重复', () => {
+  const load = makeLoader(icsStubs());
+  const { CourseEntity, TimeTableEntity } = load('model/ScheduleData');
+  const { exportIcs } = load('parser/ScheduleExporter');
+  const { parseSchedule } = load('parser/ScheduleParser');
+  const table = new TimeTableEntity({ id: 1, name: 'T', startDate: '2026-03-02', maxWeek: 16, nodesPerDay: 2,
+    timeJson: '[{"node":1,"start":"08:00","end":"08:45"},{"node":2,"start":"08:55","end":"09:40"}]' });
+  const course = new CourseEntity({ id: 7, tableId: 1, courseName: 'A', room: 'R', day: 1, startNode: 1,
+    step: 2, startWeek: 1, endWeek: 12, type: 3, selectedWeeks: '1,2,5,9,10' });
+  const ics = exportIcs(table, [course]);
+  const uids = ics.match(/^UID:.*$/gm);
+  assert.equal(new Set(uids).size, uids.length);
+  const weeks = [];
+  for (const row of parseSchedule(ics, 1, '#FF0000').courses) {
+    for (let week = 1; week <= 12; week++) if (row.inWeek(week)) weeks.push(week);
+  }
+  assert.deepEqual(weeks.sort((a, b) => a - b), [1, 2, 5, 9, 10]);
+});

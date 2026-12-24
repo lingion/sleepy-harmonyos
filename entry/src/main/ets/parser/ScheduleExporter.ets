@@ -160,8 +160,9 @@ export function exportIcs(table: TimeTableEntity, courses: CourseEntity[],
   }
   const start: Date = mondayOf(parsedStart);
   const nodeTimes: Map<number, [string, string]> = parseNodeTimes(table.timeJson);
+  const laterRuns: Set<CourseEntity> = new Set<CourseEntity>();
   const exported: CourseEntity[] = transfers.length === 0
-    ? courses : expandTransferred(table, courses, transfers);
+    ? splitExplicitWeeks(courses, laterRuns) : expandTransferred(table, courses, transfers);
 
   for (const c of exported) {
     let firstWeek: number = c.startWeek;
@@ -199,7 +200,8 @@ export function exportIcs(table: TimeTableEntity, courses: CourseEntity[],
     const byDay: string | null = dayToIcs(c.day);
     const interval: string = (c.type === 1 || c.type === 2) ? ';INTERVAL=2' : '';
     const until: string = `;UNTIL=${endDateStr}T235959Z`;
-    const uidSuffix: string = fixedDate !== null ? `-${fixedDate}` : '';
+    const uidSuffix: string = fixedDate !== null ? `-${fixedDate}`
+      : (laterRuns.has(c) ? `-w${c.startWeek}` : '');
 
     lines.push('BEGIN:VEVENT');
     lines.push(`UID:${c.id}-${hashCode(c.courseName)}${uidSuffix}@sleepy`);
@@ -230,6 +232,39 @@ export function exportIcs(table: TimeTableEntity, courses: CourseEntity[],
   }
   lines.push('END:VCALENDAR');
   return lines.join('\n') + '\n';
+}
+
+/**
+ * 指定周次的课程按连续段拆成多条每周课, 否则 RRULE 会覆盖整个起止区间。
+ * 第二段起记入 laterRuns, 用来区分同一课程的 UID。
+ */
+function splitExplicitWeeks(courses: CourseEntity[], laterRuns: Set<CourseEntity>): CourseEntity[] {
+  const out: CourseEntity[] = [];
+  for (const c of courses) {
+    const explicit: Set<number> | null = c.type === 3 && c.fixedDate === null ? c.explicitWeeks() : null;
+    if (explicit === null) {
+      out.push(c);
+      continue;
+    }
+    const weeks: number[] = Array.from(explicit).sort((a: number, b: number): number => a - b);
+    let first: number = 0;
+    for (let i: number = 0; i < weeks.length; i++) {
+      if (i + 1 < weeks.length && weeks[i + 1] === weeks[i] + 1) {
+        continue;
+      }
+      const run: CourseEntity = copyCourse(c);
+      run.type = 0;
+      run.selectedWeeks = '';
+      run.startWeek = weeks[first];
+      run.endWeek = weeks[i];
+      if (first > 0) {
+        laterRuns.add(run);
+      }
+      out.push(run);
+      first = i + 1;
+    }
+  }
+  return out;
 }
 
 /** 调休展开 — 对齐 Android exportIcs: 按 CourseOccurrences.dates 逐日取课并固定为单次事件 */
