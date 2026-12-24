@@ -464,14 +464,14 @@ export class WidgetPublisher {
   /**
    * 竖排宽档节次窗移位边界 — 对齐 Android WidgetBoundaryScheduler.nextWidePeriodBoundary:
    * 第一个使 visiblePeriods(periods, end, capacity) != 当前窗的节次 end (> now, 按 end 升序)。
-   * capacity = floor((hDp-12)/36) 下限 4 (Android WeekGridWideRenderer.capacity, 字号缩放 ArkUI fp 自适应故 font=1),
+   * capacity = floor((hDp-12-24)/36) 下限 4, 24 是竖排星期表头高度 (与卡片 capacity 同式),
    * hDp 与 updateWeekGridWide 下发 payload 同值。
    */
   private async scheduleWideVerticalBoundary(formId: string, periods: WidePeriodBuild[], hDp: number): Promise<void> {
     try {
       const now = new Date();
       const nowMin: number = now.getHours() * 60 + now.getMinutes();
-      const capacity: number = Math.max(Math.floor((hDp - 12) / 36), 4);
+      const capacity: number = Math.max(Math.floor((hDp - 12 - 24) / 36), 4);
       const current: number = this.wideWinStart(periods, nowMin, capacity);
       const ends: number[] = [];
       for (const p of periods) {

@@ -2986,7 +2986,7 @@ export struct WeekGridWideWidgetCard {
   }
   private vertical(): boolean { return this.wideMode === WIDE_MODE_VERTICAL; }
   private labelW(): number { return this.vertical() ? 22 : 34; }
-  private headerH(): number { return this.vertical() ? 0 : 34; }
+  private headerH(): number { return this.vertical() ? 24 : 34; }
   private leftLabels(): boolean { return this.vertical() || this.labelSide === 1; }
   private bodyL(): number { return 6 + (this.leftLabels() ? this.labelW() : 0); }
   private bodyT(): number { return 6 + this.headerH(); }
@@ -2999,7 +2999,7 @@ export struct WeekGridWideWidgetCard {
   private bodyH(): number { return this.bodyB() - this.bodyT(); }
   private nowMinute(): number { const d: Date = new Date(); return d.getHours() * 60 + d.getMinutes(); }
   /** 窗口容量 — 对齐 Android capacity: floor((hDp-12)/(36*fontScale)), ArkUI fp 自动缩放故 fontScale=1 */
-  private capacity(): number { return Math.max(Math.floor((this.faceH() - 12) / 36), 4); }
+  private capacity(): number { return Math.max(Math.floor((this.faceH() - 12 - this.headerH()) / 36), 4); }
   private winCount(): number {
     const ps: WidePeriodItem[] = this.periodsSorted();
     if (ps.length === 0) { return 0; }
@@ -3180,6 +3180,32 @@ export struct WeekGridWideWidgetCard {
           .width(`${this.bodyL()}vp`)
           .height(`${this.bodyH()}vp`)
           .position({ x: 0, y: `${this.bodyT()}vp` })
+          // 竖排各列是周一到周日, 顶部补星期与日期表头
+          Row() {
+            ForEach(this.parseDays(), (d: WideDayItem) => {
+              Column() {
+                Text(d.dayName)
+                  .fontSize('9fp')
+                  .maxLines(1)
+                  .fontColor(this.dayHeaderColor(d))
+                  .fontWeight(this.dayHeaderWeight(d))
+                if (this.dayDateLabel(d) !== '') {
+                  Text(this.dayDateLabel(d))
+                  .fontSize('8fp')
+                  .maxLines(1)
+                  .fontColor(this.dayHeaderColor(d))
+                  .fontWeight(this.dayHeaderWeight(d))
+                }
+              }
+              .width(`${this.dayExtent()}vp`)
+              .height('100%')
+              .justifyContent(FlexAlign.Center)
+              .alignItems(HorizontalAlign.Center)
+            }, (d: WideDayItem) => `wvd-${JSON.stringify(d)}`)
+          }
+          .width(`${this.bodyW()}vp`)
+          .height(`${this.headerH()}vp`)
+          .position({ x: `${this.bodyL()}vp`, y: 6 })
         } else {
           Row() {
             ForEach(this.windowPeriods(), (p: WidePeriodItem) => {

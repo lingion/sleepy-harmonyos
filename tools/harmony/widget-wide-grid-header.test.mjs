@@ -11,3 +11,10 @@ test('宽网格表头高亮今天', () => {
   assert.match(wide, /d\.isToday === 1 \? FontWeight\.Bold : FontWeight\.Normal/);
   assert.match(wide, /\.fontColor\(this\.dayHeaderColor\(d\)\)/);
 });
+
+test('竖排宽卡有星期日期表头, 卡片与发布端的节次容量都扣掉表头', () => {
+  assert.match(wide, /headerH\(\): number \{ return this\.vertical\(\) \? 24 : 34; \}/);
+  assert.match(wide, /wvd-\$\{JSON\.stringify\(d\)\}/);
+  assert.match(wide, /this\.faceH\(\) - 12 - this\.headerH\(\)\) \/ 36/);
+  assert.match(read('WidgetPublisher.ets'), /Math\.floor\(\(hDp - 12 - 24\) \/ 36\)/);
+});
