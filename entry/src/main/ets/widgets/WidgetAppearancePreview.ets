@@ -384,7 +384,7 @@ export async function loadOtherPreview(context: Context, formId: string, formNam
     'daysJson': JSON.stringify(columns),
     'useAlias': useAlias ? 1 : 0,
     'scrollEnabled': 0,
-    'showSeparator': 0,
+    'showSeparator': AppPrefs.isWidgetSeparator(context) ? 1 : 0,
     'semesterStatus': 0,
     'strike': isStrikethroughStyle(context) ? 1 : 0,
     'smallVariant': 0,
