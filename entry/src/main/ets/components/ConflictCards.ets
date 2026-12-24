@@ -46,7 +46,10 @@ import {
   LaneInput, FracRows, SpanDpFn,
 } from './ConflictLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
-import { dialogShellScrim } from './GlassDialogShell';
+import {
+  dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
+  dialogContentPadding, dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+} from './GlassDialogShell';
 
 // ─── 渲染项 (build DSL 内不声明局部变量, 几何全部经私有类承载) ──
 
@@ -1278,11 +1281,12 @@ export struct ConflictCoursePickerSheet {
         Column() {
           // 标题 — kt:1210 AlertDialog title 槽 (headlineSmall 24/32), 底 16
           Text($r('app.string.import_conflicts'))
-            .fontSize(24)
-            .lineHeight(32)
+            .fontSize(dialogTitleFontSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .lineHeight(dialogTitleLineHeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontWeight(dialogTitleWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
-            .margin({ bottom: 16 })
+            .margin({ bottom: dialogTitleGap(this.dockTheme === DOCK_THEME_LIQUID_GLASS) })
           Scroll() {
             Column({ space: 8 }) {
               ForEach(this.courses, (course: CourseEntity) => {
@@ -1318,10 +1322,15 @@ export struct ConflictCoursePickerSheet {
             .align(Alignment.TopStart)
             .constraintSize({ maxHeight: 360 })
         }
-          .width('84%')
-          .borderRadius(SleepyShapes.extraLarge)
-          .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-          .padding(24)
+          .width(dialogShellWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+          .constraintSize({ maxWidth: dialogShellMaxWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS) })
+          .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
+          .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+          .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+          .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+          // 本弹窗没有动作按钮, 玻璃档底边距与顶边距取齐
+          .padding(this.dockTheme === DOCK_THEME_LIQUID_GLASS
+            ? { left: 30, right: 30, top: 22, bottom: 22 } : dialogContentPadding(false))
           .hitTestBehavior(HitTestMode.Block)
       }
     }
