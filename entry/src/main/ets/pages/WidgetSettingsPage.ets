@@ -28,12 +28,9 @@ struct WidgetSettingsPage {
   @State vertPunct: boolean = false;
   @State placedCount: number = 0;
   @State scrollY: number = 0;
-  @State snackbarVisible: boolean = false;
-  @State snackbarMessage: string = '';
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
   private scroller: Scroller = new Scroller();
-  private snackbarTimer: number = 0;
 
   async aboutToAppear(): Promise<void> {
     await AppPrefs.init(getContext(this));
@@ -47,23 +44,6 @@ struct WidgetSettingsPage {
 
   onPageShow(): void {
     this.loadPlaced();
-  }
-
-  aboutToDisappear(): void {
-    if (this.snackbarTimer > 0) {
-      clearTimeout(this.snackbarTimer);
-      this.snackbarTimer = 0;
-    }
-  }
-
-  private showRefreshSnackbar(message: string): void {
-    this.snackbarMessage = message;
-    this.snackbarVisible = true;
-    if (this.snackbarTimer > 0) { clearTimeout(this.snackbarTimer); }
-    this.snackbarTimer = setTimeout((): void => {
-      this.snackbarVisible = false;
-      this.snackbarTimer = 0;
-    }, 4000);
   }
 
   private async loadPlaced(): Promise<void> {
@@ -81,7 +61,7 @@ struct WidgetSettingsPage {
   private refreshWidgets(showFeedback: boolean = false): void {
     WidgetUpdater.refreshAll().then((): void => {
       if (showFeedback) {
-        this.showRefreshSnackbar(getContext(this).resourceManager.getStringSync($r('app.string.mine_refresh_widgets_done')));
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.mine_refresh_widgets_done')) });
       }
     }).catch((e: Error): void => {
       console.error('WidgetSettingsPage: refreshWidgets failed', e.message);
@@ -90,33 +70,13 @@ struct WidgetSettingsPage {
   }
 
   build() {
-    Stack({ alignContent: Alignment.Bottom }) {
+    Column() {
       SleepySubpageScaffold({
         title: $r('app.string.mine_widget'),
         onBack: (): void => { router.back(); },
         contentOffsetY: this.scrollY,
         content: (): void => { this.Body(); }
       })
-      if (this.snackbarVisible) {
-        Column() {
-          Row() {
-            Text(this.snackbarMessage)
-              .fontSize(14)
-              .lineHeight(20)
-              .fontColor(this.isDark ? '#313033' : '#F4EFF4')
-              .maxLines(2)
-              .textOverflow({ overflow: TextOverflow.Ellipsis });
-          }
-          .width('100%')
-          .padding({ left: 16, right: 16, top: 14, bottom: 14 })
-          .borderRadius(4)
-          .backgroundColor(this.isDark ? '#F4EFF4' : '#313033')
-          .shadow({ radius: 6, color: '#33000000', offsetX: 0, offsetY: 3 });
-        }
-        .width('100%')
-        .padding({ left: 24, right: 24, bottom: 24 })
-        .hitTestBehavior(HitTestMode.None);
-      }
     }
     .width('100%')
     .height('100%')
