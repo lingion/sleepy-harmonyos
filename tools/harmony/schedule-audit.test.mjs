@@ -95,9 +95,14 @@ test('顶栏界面直接读取最新方案, 不再把方案按值传给子构建
   assert.doesNotMatch(schedule, /\w+\(plan: \w+\)/);
   assert.doesNotMatch(schedule, /TopBarCenterSlot\(grouped|TopBarSwitchTableButton\(scale|onTap: \(\) => void, scale|scale: number, onTap/);
   const bar = member(schedule, '  TopBar() {');
-  for (const attr of ['startX', 'centerX', 'endX', 'startY', 'centerY', 'endY', 'height']) {
+  for (const attr of ['startX', 'centerX', 'endX']) {
     assert.match(bar, new RegExp(`this\\.toolbarPlan\\(\\)\\.${attr}\\b`));
   }
+  // 行高与纵向位置改按可见控件计算 (安卓 ScheduleToolbarLayout 的 visualHeight),
+  // 不再直接取方案里按触摸位行高算的高与纵坐标; 数值契约见 schedule-header-spacing-parity.test.mjs
+  assert.match(bar, /\.height\(this\.toolbarHeaderHeight\(\)\)/);
+  assert.equal((bar.match(/y: this\.toolbarSideSlotY\(\) \}\)/g) ?? []).length, 2);
+  assert.equal((bar.match(/y: this\.toolbarCenterSlotY\(\) \}\)/g) ?? []).length, 1);
   // 量测节点不得自带内边距, 否则紧凑序号宽会多算一份
   const measure = bar.slice(bar.indexOf('this.toolbarNumberWidth = ') - 260, bar.indexOf('this.toolbarNumberWidth = '));
   assert.doesNotMatch(measure, /padding\(\{ left: 4/);
