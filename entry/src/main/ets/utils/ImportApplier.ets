@@ -68,7 +68,8 @@ export async function applyNewTableImport(
   const table = new TimeTableEntity({
     name: tableName,
     startDate: startDate,
-    maxWeek: Math.max(source.maxWeek, courseMaxEndWeek > 0 ? courseMaxEndWeek : 20),
+    // 来源没给总周数时保底 20 周, 与教务导入一致
+    maxWeek: Math.max(source.maxWeek > 0 ? source.maxWeek : 20, courseMaxEndWeek),
     nodesPerDay: nodes,
     timeJson: confirmedTimeJson,
     color: '#FF6750A4',
