@@ -142,8 +142,8 @@ test('H8 SchedulePage 展示消费点全部切到水合表: 详情/编辑器/手
   const drag = schedule.slice(schedule.indexOf('private async commitDragMove('));
   const dragHead = drag.slice(0, 600);
   assert.ok(dragHead.includes('this.displayTable'), 'commitDragMove 必须用 displayTable');
-  // 分享保持原始表 (kt ShareScheduleSheet 消费原始 table)
-  assert.match(schedule, /ShareScheduleSheet\(\{\s*table: this\.currentTable\(\) \?\? null/);
+  // 分享用水合表: 原始表兼容列在绑定作息表改动后不回写, 直接分享会带出过期时间
+  assert.match(schedule, /ShareScheduleSheet\(\{\s*table: this\.displayTable\(\) \?\? null/);
 });
 
 test('H9 TodayPage: 水合 + 净化按展示日期解析 (kt TodayScreen:99-101), 诊断读未净化原值', () => {

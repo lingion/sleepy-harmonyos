@@ -157,7 +157,7 @@ test('E4 TablePicker = MaterialAlertDialog 壳28 + padding24 + 标题24/32 botto
   assert.match(row, /ic_check'\)\)\.width\(18\)\.height\(18\)/);
 });
 
-test('E5 hydratedTable: web link 与 CalendarImportDialog 用水合表, 其余用原始表 (kt:116-118/:295/:519-525)', () => {
+test('E5 hydratedTable: 全部课表导出与分享入口用水合表, 原生 P 区块保留基准时间', () => {
   const hydrated = fn(exp, 'private hydratedTable()');
   // TimeTableEntity.kt:89-94 copy(nodesPerDay, timeJson=effectiveTimeJson(date), smartConfigJson)
   assert.match(hydrated, /nodesPerDay: period\.nodesPerDay/);
@@ -170,12 +170,19 @@ test('E5 hydratedTable: web link 与 CalendarImportDialog 用水合表, 其余�
   // kt:519-525 CalendarImportDialog(table = hydratedTable)
   assert.match(exp, /if \(this\.showCalendarImport && this\.hydratedTable\(\) !== null\)/);
   assert.match(exp, /table: this\.hydratedTable\(\) as TimeTableEntity/);
-  // 原生文件/分享文本/JSON/ICS/小爱仍用原始表 (kt:324-455)
+  // 绑定作息表改动后课表兼容列不回写, 任何导出入口读原始表都会带出过期时间
   for (const sig of ['private async doExportNativeFile()', 'private async doShareNativeText()',
     'private async doExportWakeUpFile()', 'private async doExportIcsFile()',
     'private async launchXiaoaiImport()']) {
-    assert.match(fn(exp, sig), /this\.currentTable\(\)/);
+    assert.match(fn(exp, sig), /const table: TimeTableEntity \| null = this\.hydratedTable\(\)/);
+    assert.doesNotMatch(fn(exp, sig), /this\.currentTable\(\)/);
   }
+  // 小爱不能再让基准作息覆盖水合后的当季时间
+  assert.match(fn(exp, 'private async launchXiaoaiImport()'), /buildXiaoaiPresetData\(table, this\.courses, null\)/);
+  assert.match(fn(exp, 'private async doExportNativeFile()'), /this\.currentBoundPeriodExport\(\)/);
+  // 课表页的分享面板同样传水合表
+  const schedule = read('entry/src/main/ets/pages/SchedulePage.ets');
+  assert.match(schedule, /ShareScheduleSheet\(\{\s*table: this\.displayTable\(\) \?\? null,/);
 });
 
 test('E6 文件名/落盘/分享 = stamp yyyyMMdd_HHmmss + exportAndShare 落盘后分享 (kt:257/:274/:332/:385/:428/:631-670)', () => {
