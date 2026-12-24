@@ -6771,6 +6771,14 @@
     {
       "name": "custom_theme_pick_color",
       "value": "Choose theme color"
+    },
+    {
+      "name": "all_tables_empty",
+      "value": "No timetables yet"
+    },
+    {
+      "name": "period_tables_empty",
+      "value": "No period schedules yet"
     }
   ]
 }

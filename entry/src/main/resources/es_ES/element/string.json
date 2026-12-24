@@ -6771,6 +6771,14 @@
     {
       "name": "custom_theme_pick_color",
       "value": "Elegir color del tema"
+    },
+    {
+      "name": "all_tables_empty",
+      "value": "Aún no hay horarios"
+    },
+    {
+      "name": "period_tables_empty",
+      "value": "Aún no hay tablas de periodos"
     }
   ]
 }

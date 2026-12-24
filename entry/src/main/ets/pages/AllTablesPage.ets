@@ -18,6 +18,7 @@ import { JwImportDraftCodec } from '../jw/JwImportDraft';
 import { JwSchoolInfo } from '../jw/JwSchoolInfo';
 import { JwImportViewModel } from '../jw/JwImportViewModel';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+import { PageStateView } from '../components/PageStateView';
 import { CopyNameDialog } from '../components/CopyNameDialog';
 import { util } from '@kit.ArkTS';
 
@@ -25,6 +26,8 @@ import { util } from '@kit.ArkTS';
 @Component
 struct AllTablesPage {
   @State scrollY: number = 0;
+  /** 首次读库完成前不显示空态 */
+  @State loaded: boolean = false;
   private scroller: Scroller = new Scroller();
   @State tables: TimeTableEntity[] = [];
   @State selectedTableId: number = 0;
@@ -100,6 +103,7 @@ struct AllTablesPage {
     try {
       if (!this.repo) throw new Error(getContext(this).resourceManager.getStringSync($r('app.string.pg_table_data_not_loaded')));
       this.tables = await this.repo.getAllTables();
+      this.loaded = true;
       this.periodTableNames = (await this.repo.getAllPeriodTables()).map((p: PeriodTableEntity): string => p.name);
       // 确定当前选中的课表
       const persistedId: number | null = AppPrefs.getCurrentTableId();
@@ -258,6 +262,12 @@ struct AllTablesPage {
       // ── 课表列表 ──
       List({ space: 12, scroller: this.scroller }) {
         ListItem() { Row().height(4); }
+
+        if (this.loaded && this.tables.length === 0) {
+          ListItem() {
+            PageStateView({ message: $r('app.string.all_tables_empty') });
+          }
+        }
 
         ForEach(this.tables, (table: TimeTableEntity) => {
           ListItem() {

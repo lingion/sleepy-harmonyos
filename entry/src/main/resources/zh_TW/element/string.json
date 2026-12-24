@@ -6771,6 +6771,14 @@
     {
       "name": "custom_theme_pick_color",
       "value": "選擇主題顏色"
+    },
+    {
+      "name": "all_tables_empty",
+      "value": "還沒有課表"
+    },
+    {
+      "name": "period_tables_empty",
+      "value": "還沒有作息表"
     }
   ]
 }
