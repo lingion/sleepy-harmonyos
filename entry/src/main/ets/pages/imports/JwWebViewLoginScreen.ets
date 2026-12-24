@@ -53,6 +53,11 @@ import { JwThuCapturePayload } from '../../jw/JwThuparser';
 import { jwErrorText } from '../../jw/JwErrorText';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../../components/DockThemeSelector';
 import { withAlpha } from '../../utils/HolidayGrey';
+import { DialogActionButtons } from '../../components/DialogActionButtons';
+import {
+  dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim, dialogTitleFontSize,
+  dialogTitleLineHeight, dialogTitleWeight, dialogContentPadding, dialogShellBackground, dialogShellBlur
+} from '../../components/GlassDialogShell';
 
 // Android JwWebViewLoginScreen.kt:93/96 — sg_asset 专用超时: 拾光适配脚本逐周
 // 请求可达 60s+, 20s 闸会误杀慢部署; 普通抓取保持 20s。
@@ -1877,13 +1882,24 @@ export struct JwWebViewLoginScreen {
   }
 
   /** 单选列表覆盖层 — Android JwSgAdapterChooser.kt AlertDialog.setSingleChoiceItems 等价。 */
+  private isGlass(): boolean {
+    return this.dockTheme === DOCK_THEME_LIQUID_GLASS;
+  }
+
+  /** 两个自绘弹窗的内容区留白; 动作区由 DialogActionButtons 单独排在下面。 */
+  private sgDialogBodyPadding(): Padding {
+    return this.isGlass() ? dialogContentPadding(true) : { left: 24, right: 24, top: 24, bottom: 16 };
+  }
+
   @Builder
   SgAdapterChooserBuilder() {
     Column() {
       Column() {
+        Column() {
         Text($r('app.string.jw_select_academic_adapter'))
-          .fontSize(SleepyTypography.titleMedium.fontSize)
-          .fontWeight(FontWeight.Bold)
+          .fontSize(dialogTitleFontSize(this.isGlass()))
+          .lineHeight(dialogTitleLineHeight(this.isGlass()))
+          .fontWeight(dialogTitleWeight(this.isGlass()))
           .fontColor(SleepyThemeContext.colors.onSurface)
         List() {
           ForEach(this.sgAdapters, (entry: SchoolEntry, index: number) => {
@@ -1923,35 +1939,36 @@ export struct JwWebViewLoginScreen {
         .constraintSize({ maxHeight: 300 })
         .scrollBar(BarState.Auto)
 
-        Row() {
-          Text($r('app.string.cancel'))
-            .fontSize(SleepyTypography.bodyMedium.fontSize)
-            .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
-            .padding({ left: 12, right: 12, top: 12, bottom: 12 })
-            .onClick(() => {
-              this.sgChooserVisible = false;
-            })
-          Text($r('app.string.ok'))
-            .fontSize(SleepyTypography.bodyMedium.fontSize)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.sgChooserIndex >= 0
-              ? SleepyThemeContext.colors.primary : SleepyThemeContext.colors.onSurfaceVariant)
-            .padding({ left: 12, right: 12, top: 12, bottom: 12 })
-            .margin({ left: 8 })
-            .onClick(() => {
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .padding(this.sgDialogBodyPadding())
+
+        Column() {
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+            confirmEnabled: this.sgChooserIndex >= 0,
+            onConfirm: (): void => {
               if (this.sgChooserIndex >= 0 && this.sgChooserIndex < this.sgAdapters.length) {
                 this.onAdapterChosen(this.sgAdapters[this.sgChooserIndex]);
               }
-            })
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => {
+              this.sgChooserVisible = false;
+            },
+            isDark: this.isDark
+          })
         }
-        .margin({ top: 16 })
-        .justifyContent(FlexAlign.End)
         .width('100%')
+        .padding(this.isGlass() ? { bottom: 0 } : { left: 24, right: 24, bottom: 24 })
       }
-      .padding(20)
-      .borderRadius(16)
-      .backgroundColor(SleepyThemeContext.colors.surfaceContainerHigh)
-      .width('86%')
+      .width(dialogShellWidth(this.isGlass()))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.isGlass()) })
+      .margin(this.isGlass() ? { left: 24, right: 24 } : { left: 0, right: 0 })
+      .borderRadius(dialogShellRadius(this.isGlass()))
+      .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()))
       // 卡片自己接住点击, 不让空白处的点击落到遮罩把选择框关掉。
       .onClick((): void => {})
     }
@@ -1959,7 +1976,7 @@ export struct JwWebViewLoginScreen {
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
-    .backgroundColor('#99000000')
+    .backgroundColor(dialogShellScrim(this.isGlass(), this.isDark))
     .onClick(() => {
       this.sgChooserVisible = false;
     })
@@ -1971,9 +1988,11 @@ export struct JwWebViewLoginScreen {
   SgInteractionDialogBuilder() {
     Column() {
       Column() {
+        Column() {
         Text(this.sgDialog !== null ? this.sgDialog.title : '')
-          .fontSize(SleepyTypography.titleMedium.fontSize)
-          .fontWeight(FontWeight.Bold)
+          .fontSize(dialogTitleFontSize(this.isGlass()))
+          .lineHeight(dialogTitleLineHeight(this.isGlass()))
+          .fontWeight(dialogTitleWeight(this.isGlass()))
           .fontColor(SleepyThemeContext.colors.onSurface)
         if (this.sgDialog !== null && this.sgDialog.kind === 'alert') {
           Scroll() {
@@ -2040,43 +2059,44 @@ export struct JwWebViewLoginScreen {
             .fontColor(SleepyThemeContext.colors.error)
             .margin({ top: 8 })
         }
-        Row() {
-          Text($r('app.string.cancel'))
-            .fontSize(SleepyTypography.bodyMedium.fontSize)
-            .fontColor(SleepyThemeContext.colors.onSurfaceVariant)
-            .padding({ left: 12, right: 12, top: 12, bottom: 12 })
-            .onClick(() => {
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .padding(this.sgDialogBodyPadding())
+
+        Column() {
+          DialogActionButtons({
+            confirmText: this.sgDialog !== null && this.sgDialog.confirmText.length > 0
+              ? this.sgDialog.confirmText : getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+            confirmEnabled: this.sgDialog !== null && !this.sgDialog.submitting
+              && (this.sgDialog.kind !== SG_KIND_SELECTION || this.sgDialog.selectedIndex >= 0),
+            onConfirm: (): void => {
+              this.submitSgDialog();
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => {
               if (this.sgInteraction !== null) {
                 this.sgInteraction.cancelFromDialog();
               }
-            })
-          Text(this.sgDialog !== null && this.sgDialog.confirmText.length > 0
-            ? this.sgDialog.confirmText : $r('app.string.ok'))
-            .fontSize(SleepyTypography.bodyMedium.fontSize)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.sgDialog !== null && !this.sgDialog.submitting
-              && (this.sgDialog.kind !== SG_KIND_SELECTION || this.sgDialog.selectedIndex >= 0)
-              ? SleepyThemeContext.colors.primary : SleepyThemeContext.colors.onSurfaceVariant)
-            .padding({ left: 12, right: 12, top: 12, bottom: 12 })
-            .margin({ left: 8 })
-            .onClick(() => {
-              this.submitSgDialog();
-            })
+            },
+            isDark: this.isDark
+          })
         }
-        .margin({ top: 16 })
-        .justifyContent(FlexAlign.End)
         .width('100%')
+        .padding(this.isGlass() ? { bottom: 0 } : { left: 24, right: 24, bottom: 24 })
       }
-      .padding(20)
-      .borderRadius(16)
-      .backgroundColor(SleepyThemeContext.colors.surfaceContainerHigh)
-      .width('86%')
+      .width(dialogShellWidth(this.isGlass()))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.isGlass()) })
+      .margin(this.isGlass() ? { left: 24, right: 24 } : { left: 0, right: 0 })
+      .borderRadius(dialogShellRadius(this.isGlass()))
+      .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()))
     }
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
-    .backgroundColor('#99000000')
+    .backgroundColor(dialogShellScrim(this.isGlass(), this.isDark))
   }
 
   /** 弹窗确认 — answer 按请求类型成形后交状态机(Android submit 等价)。 */
