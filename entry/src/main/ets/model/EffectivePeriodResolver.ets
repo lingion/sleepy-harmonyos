@@ -521,9 +521,6 @@ function parseRows(array: JsonArrayNode, source: boolean, path: string): Effecti
     const startKey: string = source ? 'startTime' : 'start';
     const endKey: string = source ? 'endTime' : 'end';
     const node: number = getInteger(row, nodeKey, rowPath);
-    if (node < 1 || node > MAX_PERIODS) {
-      throw new Error(`${rowPath}.${nodeKey} must be in 1..${MAX_PERIODS}`);
-    }
     const start: string = getString(row, startKey, rowPath);
     const end: string = getString(row, endKey, rowPath);
     validateClockPair(start, end, rowPath);
@@ -541,16 +538,22 @@ function parseRows(array: JsonArrayNode, source: boolean, path: string): Effecti
         edge = rawEdge;
       }
     }
+    // 课前节次的编号是 0 或负数, 只有带 edge 的行允许
+    const minNode: number = edge === '' ? 1 : -MAX_PERIODS;
+    if (node < minNode || node > MAX_PERIODS) {
+      throw new Error(`${rowPath}.${nodeKey} must be in ${minNode}..${MAX_PERIODS}`);
+    }
     rows.push(new EffectivePeriodRow(node, start, end, edge));
   }
   return rows;
 }
 
-/** 节次不重叠、钟点递增 */
+/** 标准节次不重叠、钟点递增; 课前课后节次是独立槽位, 只校验自身起止 */
 function validateCompleteRows(rows: EffectivePeriodRow[], path: string): void {
   let previousEnd: number = -1;
   for (const row of rows) {
     validateClockPair(row.start, row.end, `${path} period ${row.node}`);
+    if (row.edge !== '') continue;
     const startMinute: number = parseClock(row.start, `${path} period ${row.node}`);
     if (previousEnd >= 0 && startMinute < previousEnd) {
       throw new Error(`${path} period ${row.node} overlaps or precedes the previous period`);
@@ -591,8 +594,11 @@ export function validateSchedule(baseJson: string, comboJson: string): Validated
   const first: JsonObjectNode = firstItem as JsonObjectNode;
   const sourceBase: boolean = first.find('number') !== null;
   const base: EffectivePeriodRow[] = parseRows(baseArray, sourceBase, 'base');
-  for (let index: number = 0; index < base.length; index++) {
-    if (base[index].node !== index + 1) {
+  let standardCount: number = 0;
+  for (const row of base) {
+    if (row.edge !== '') continue;
+    standardCount++;
+    if (row.node !== standardCount) {
       throw new Error('base period numbers must be ordered and consecutive from 1');
     }
   }
@@ -654,7 +660,7 @@ export function validateSchedule(baseJson: string, comboJson: string): Validated
         throw new Error(`${path} contains duplicate difference period numbers`);
       }
       seen.add(difference.node);
-      if (difference.node < 1 || difference.node > base.length) {
+      if (!base.some((row: EffectivePeriodRow): boolean => row.node === difference.node)) {
         throw new Error(`${path} difference period numbers must exist in the base`);
       }
     }

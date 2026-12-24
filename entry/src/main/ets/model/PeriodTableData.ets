@@ -7,7 +7,8 @@
  * 修改本表 = 所有引用它的课程表立即按新作息解释节次。
  */
 
-import { DEFAULT_TIME_JSON, TimeTableEntity } from './ScheduleData';
+import { DEFAULT_TIME_JSON, TimeSlotRow, TimeTableEntity } from './ScheduleData';
+import { parseTimeSlotRows } from '../utils/TimeTableUtils';
 import { resolveEffectiveTimeJson, todayYmd } from './EffectivePeriodResolver';
 
 export interface PeriodTableInit {
@@ -81,6 +82,92 @@ export class PeriodTableEntity {
       createdAt: (row['createdAt'] as number) ?? 0,
       updatedAt: (row['updatedAt'] as number) ?? 0
     });
+  }
+}
+
+/**
+ * 把编辑页新增或改过的节次行并进带季节作息的节次表。
+ *
+ * before 是编辑页载入时看到的当季作息, after 是编辑后的整串; 只有两者之间有差异的行
+ * 才写进基准作息, 某个季节版本对同一节次有差异项时一并改掉, 没有差异项的版本沿用基准。
+ * 整串覆盖会把当季钟点写成全年基准, 所以不能直接赋值。
+ */
+export function mergePeriodRowEdits(period: PeriodTableEntity, before: string, after: string): void {
+  const seen: Map<number, TimeSlotRow> = new Map<number, TimeSlotRow>();
+  for (const row of parseTimeSlotRows(before)) {
+    seen.set(row.node, row);
+  }
+  const changed: TimeSlotRow[] = parseTimeSlotRows(after).filter((row: TimeSlotRow): boolean => {
+    const old: TimeSlotRow | undefined = seen.get(row.node);
+    return old === undefined || old.start !== row.start || old.end !== row.end
+      || old.edgeClass !== row.edgeClass;
+  });
+  if (changed.length === 0) {
+    return;
+  }
+  const base: Record<string, Object>[] = nativeBaseRows(period.timeJson);
+  const combo: Record<string, Object> = JSON.parse(period.comboScheduleJson) as Record<string, Object>;
+  const rules: Record<string, Object>[] =
+    (combo['publicSchedules'] as Record<string, Object>[] | undefined) ?? [];
+  for (const row of changed) {
+    let target: Record<string, Object> | undefined =
+      base.find((item: Record<string, Object>): boolean => (item['node'] as number) === row.node);
+    if (target === undefined) {
+      const added: Record<string, Object> = {};
+      added['node'] = row.node;
+      base.push(added);
+      target = added;
+    }
+    target['start'] = row.start;
+    target['end'] = row.end;
+    if (row.edgeClass.length > 0) {
+      target['edge'] = row.edgeClass;
+    }
+    for (const rule of rules) {
+      for (const slot of ((rule['timeSlots'] as Record<string, Object>[] | undefined) ?? [])) {
+        if ((slot['number'] as number) === row.node) {
+          slot['startTime'] = row.start;
+          slot['endTime'] = row.end;
+        }
+      }
+    }
+  }
+  period.timeJson = JSON.stringify(base);
+  period.comboScheduleJson = JSON.stringify(combo);
+}
+
+/** 基准作息可能是 number/startTime/endTime 写法, 合并前统一成 node/start/end */
+function nativeBaseRows(timeJson: string): Record<string, Object>[] {
+  return (JSON.parse(timeJson) as Record<string, Object>[])
+    .map((item: Record<string, Object>): Record<string, Object> => {
+      if (item['number'] === undefined) {
+        return item;
+      }
+      const row: Record<string, Object> = {};
+      row['node'] = item['number'];
+      row['start'] = item['startTime'];
+      row['end'] = item['endTime'];
+      return row;
+    });
+}
+
+/** 基准作息回收节次后, 同步去掉各季节版本里指向已不存在节次的差异项 (否则整个组合失效) */
+export function dropOrphanRuleSlots(period: PeriodTableEntity): void {
+  if (period.comboScheduleJson.trim() === '') {
+    return;
+  }
+  try {
+    const nodes: Set<number> = new Set<number>(
+      parseTimeSlotRows(period.timeJson).map((row: TimeSlotRow): number => row.node));
+    const combo: Record<string, Object> = JSON.parse(period.comboScheduleJson) as Record<string, Object>;
+    for (const rule of ((combo['publicSchedules'] as Record<string, Object>[] | undefined) ?? [])) {
+      const slots: Record<string, Object>[] = (rule['timeSlots'] as Record<string, Object>[] | undefined) ?? [];
+      rule['timeSlots'] = slots.filter(
+        (slot: Record<string, Object>): boolean => nodes.has(slot['number'] as number));
+    }
+    period.comboScheduleJson = JSON.stringify(combo);
+  } catch (e) {
+    console.error('[PeriodTableData] combo schedule left untouched', e);
   }
 }
 
