@@ -217,9 +217,11 @@ export function deriveCustomScheme(theme: CustomTheme, isDark: boolean): WakeUpC
   const surfaceHue: number = normalizeHue(theme.surfaceHue);
   const surfaceChroma: number = Math.min(Math.max(theme.surfaceChroma, 0), SURFACE_CHROMA_MAX) / 100;
 
-  const derivedPrimary: string = deriveChromatic(template.primary, primaryHue);
-  const derivedSecondary: string = deriveChromatic(template.secondary, secondaryHue);
-  const derivedTertiary: string = deriveChromatic(template.tertiary, tertiaryHue);
+  // 主色系会直接当文字用; 弹层底色是其中对比最弱的一档, 按它校正即可覆盖页面底色
+  const textBase: string = deriveSurface(template.surfaceContainerHigh, surfaceHue, surfaceChroma);
+  const derivedPrimary: string = ensureContrast(deriveChromatic(template.primary, primaryHue), textBase, isDark);
+  const derivedSecondary: string = ensureContrast(deriveChromatic(template.secondary, secondaryHue), textBase, isDark);
+  const derivedTertiary: string = ensureContrast(deriveChromatic(template.tertiary, tertiaryHue), textBase, isDark);
 
   return {
     primary: derivedPrimary,
@@ -277,12 +279,53 @@ function deriveSurface(templateColor: string, surfaceHue: number, surfaceChroma:
   return hsvToArgbHex(surfaceHue, surfaceChroma, hsv[2]);
 }
 
-/** on* 文字色按派生底色亮度自适应:暗底白字,亮底黑字 */
+/** 正文文字要求的最低对比度 */
+const TEXT_CONTRAST_MIN: number = 4.5;
+
+/** 对比度不足时保持色相, 浅色下压暗, 深色下提亮 (明度到顶后再降饱和度) */
+function ensureContrast(color: string, base: string, isDark: boolean): string {
+  const rgb: number[] | null = parseHexColor(color);
+  if (!rgb) return color;
+  const hsv: number[] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+  let s: number = hsv[1];
+  let v: number = hsv[2];
+  let result: string = color;
+  while (contrastRatio(result, base) < TEXT_CONTRAST_MIN) {
+    if (!isDark && v > 0) {
+      v = Math.max(v - 0.01, 0);
+    } else if (isDark && v < 1) {
+      v = Math.min(v + 0.01, 1);
+    } else if (isDark && s > 0) {
+      s = Math.max(s - 0.01, 0);
+    } else {
+      break;
+    }
+    result = hsvToArgbHex(hsv[0], s, v);
+  }
+  return result;
+}
+
+/** WCAG 相对亮度 */
+function relativeLuminance(color: string): number {
+  const rgb: number[] | null = parseHexColor(color);
+  if (!rgb) return 0;
+  return 0.2126 * linearChannel(rgb[0]) + 0.7152 * linearChannel(rgb[1]) + 0.0722 * linearChannel(rgb[2]);
+}
+
+function linearChannel(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+function contrastRatio(a: string, b: string): number {
+  const la: number = relativeLuminance(a);
+  const lb: number = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/** on* 文字色在黑白中取对比度高的一个 */
 function adaptOn(derivedBase: string): string {
-  const rgb: number[] | null = parseHexColor(derivedBase);
-  if (!rgb) return '#FFFFFFFF';
-  const luminance: number = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
-  return luminance < 0.5 ? '#FFFFFFFF' : '#FF000000';
+  return contrastRatio(derivedBase, '#FFFFFFFF') >= contrastRatio(derivedBase, '#FF000000')
+    ? '#FFFFFFFF' : '#FF000000';
 }
 
 /** 解析种子 hex 的色相;解析失败/无色相 → 模板同角色色相兜底 */
