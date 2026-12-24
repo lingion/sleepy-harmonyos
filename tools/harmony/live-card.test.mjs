@@ -72,3 +72,16 @@ test('降级通知到上课时刻由系统删除, 不带会停在旧值的倒计
   assert.ok(request.autoDeletedTime >= before + 120000 && request.autoDeletedTime <= Date.now() + 120000);
   assert.equal(request.content.normal.additionalText, undefined);
 });
+
+test('课表数据写入后重新对账实况卡', async () => {
+  const h = makeLiveCard();
+  await h.api.reconcileLiveCardAfterDataChange();
+  assert.equal(h.calls.gateReads, 0);
+  await h.api.reconcileLiveCard(h.context);
+  await h.api.reconcileLiveCardAfterDataChange();
+  assert.equal(h.calls.gateReads, 2);
+  assert.match(read('model/ScheduleRepository.ets'),
+    /private notifyWidget\(\): void \{[^}]*ScheduleRepository\.dataChangedHook\(\)/);
+  assert.match(read('entryability/EntryAbility.ets'),
+    /ScheduleRepository\.setDataChangedHook\([\s\S]{0,120}reconcileLiveCardAfterDataChange/);
+});

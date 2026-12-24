@@ -56,6 +56,13 @@ function randomUUID(): string {
 }
 
 export class ScheduleRepository {
+  /** 数据写入后的附加动作, 由应用入口注册, 仓库本身不依赖通知能力 */
+  private static dataChangedHook: (() => void) | null = null;
+
+  static setDataChangedHook(hook: () => void): void {
+    ScheduleRepository.dataChangedHook = hook;
+  }
+
   private courseDao: CourseDao;
   private tableDao: TimeTableDao;
   private periodTableDao: PeriodTableDao;
@@ -2251,6 +2258,9 @@ export class ScheduleRepository {
   private notifyWidget(): void {
     this.rescheduleNotifications();
     this.refreshWidgets();
+    if (ScheduleRepository.dataChangedHook !== null) {
+      ScheduleRepository.dataChangedHook();
+    }
   }
 
   private refreshWidgets(): void {

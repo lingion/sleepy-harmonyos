@@ -13,7 +13,10 @@ import { startSystemBarSync, stopSystemBarSync } from '../utils/SystemBarSync';
 import { publishDockThemePref } from '../components/DockThemeSelector';
 import { readDeepLink, publishDeepLink } from './CardDeepLink';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
-import { ensureNotificationPermission, reconcileLiveCard as reconcileCourseLiveCard } from '../utils/LiveCard';
+import {
+  ensureNotificationPermission, reconcileLiveCard as reconcileCourseLiveCard, reconcileLiveCardAfterDataChange
+} from '../utils/LiveCard';
+import { ScheduleRepository } from '../model/ScheduleRepository';
 import { publishPeriodHeaderPrefs } from '../utils/PeriodHeaderFormatter';
 import { publishViewportPolicyPrefs } from '../utils/TimetableViewportPolicy';
 import { hasPrivacyConsent, publishPrivacyConsentState, runConsentGatedStartup } from '../utils/PrivacyConsent';
@@ -24,6 +27,9 @@ const DOMAIN = 0x0001;
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    ScheduleRepository.setDataChangedHook((): void => {
+      reconcileLiveCardAfterDataChange();
+    });
     hilog.info(DOMAIN, TAG, 'onCreate');
     // 隐私政策同意闸门 (AGC 审核 1.1.0 用户隐私-问题1 / 《审核指南》7.5):
     // 未同意当前版本政策前不初始化 AGConnect、不联网检查更新、不申请通知权限;

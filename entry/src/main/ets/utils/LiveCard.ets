@@ -420,6 +420,13 @@ export async function reconcileLiveCard(context: common.Context): Promise<void> 
   }
 }
 
+/** 课表数据写入后对账; 本进程还没对账过时不动作, 启动流程自会处理 */
+export async function reconcileLiveCardAfterDataChange(): Promise<void> {
+  if (primaryContext !== null) {
+    await reconcileLiveCard(primaryContext);
+  }
+}
+
 /**
  * 找当前时刻所在课前窗口的最早一节课 — ensureActiveFluidCloud 的移植。
  * 返回 null = 不在窗口内(或闸门关闭)。
