@@ -225,7 +225,7 @@ test('CS6 列表 contentPadding 16/16/+8/+24 + spacedBy12; MetaLine icon14 + bod
 
 test('ID1 壳 = M3 ModalBottomSheet 三件套: scrim #52000000 / surfaceContainerLow / 顶角28 / DragHandle 32×4 r28 @0.4 v22', () => {
   assert.ok(!id.includes('#40000000'), 'old scrim must go');
-  assert.match(id, /backgroundColor\('#52000000'\)/);
+  assert.match(id, /backgroundColor\(sheetScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
   assert.match(id, /backgroundColor\(colors\(this\.isDark\)\.surfaceContainerLow\)/);
   assert.match(id, /borderRadius\(\{ topLeft: 28, topRight: 28 \}\)/);
   assert.match(id, /\.width\(32\)\.height\(4\)/);

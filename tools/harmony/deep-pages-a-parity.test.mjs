@@ -133,7 +133,7 @@ test('E4 TablePicker = MaterialAlertDialog 壳28 + padding24 + 标题24/32 botto
   assert.match(dlg, /export_pick_table'\)\)\.fontSize\(24\)/);
   assert.match(dlg, /\.padding\(\{ bottom: 16 \}\)/);
   assert.match(dlg, /\.padding\(24\)\.borderRadius\(28\)\.backgroundColor\(colors\(this\.isDark\)\.surfaceContainerHigh\)/);
-  assert.match(dlg, /backgroundColor\('#99000000'\)/);
+  assert.match(dlg, /backgroundColor\(dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
   // 旧 20/Medium 标题与 surface 底色禁止回潮
   assert.doesNotMatch(dlg, /fontSize\(20\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.match(dlg, /constraintSize\(\{ maxHeight: 360 \}\)/);
@@ -382,7 +382,7 @@ test('B8 导入确认弹窗 = 取消/覆盖/合并靠右可换行 (M3 AlertDialo
   assert.match(dlg, /\.padding\(24\)/);
   assert.match(dlg, /\.borderRadius\(28\)/);
   assert.match(dlg, /surfaceContainerHigh/);
-  assert.match(dlg, /backgroundColor\('#99000000'\)/);
+  assert.match(dlg, /backgroundColor\(dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
   assert.match(dlg, /space: \{ main: LengthMetrics\.vp\(8\), cross: LengthMetrics\.vp\(8\) \}/);
   // GlassTextButton 默认 h16v10 min40 胶囊
   assert.match(dlg, /\.padding\(\{ left: 16, right: 16, top: 10, bottom: 10 \}\)/);

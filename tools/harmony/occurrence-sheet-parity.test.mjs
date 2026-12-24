@@ -31,7 +31,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const occ = read('entry/src/main/ets/components/OccurrenceEditorSheet.ets');
 
 test('O1 壳三件套: scrim #52000000 + surfaceContainerLow + 顶角28 + DragHandle 32×4@0.4 v22', () => {
-  assert.match(occ, /backgroundColor\('#52000000'\)/);
+  assert.match(occ, /backgroundColor\(sheetScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
   assert.doesNotMatch(occ, /backgroundColor\('#40000000'\)/);
   assert.match(occ, /surfaceContainerLow\)/);
   assert.match(occ, /topLeft: 28, topRight: 28/);

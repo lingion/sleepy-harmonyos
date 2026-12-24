@@ -29,6 +29,7 @@ import { getHolidayTransfers } from '../utils/AppPrefs';
 import { exportNativeShareTextFromTable } from '../parser/SleepyNativeExporter';
 import { encodeScheduleLink } from '../parser/SleepyShareLinkCodec';
 import { safeExportFileName, writeTextToUri } from '../parser/TransferFile';
+import { sheetScrim } from './GlassDialogShell';
 
 @Component
 export struct ShareScheduleSheet {
@@ -168,7 +169,7 @@ export struct ShareScheduleSheet {
         // 遮罩在底层 (点击关闭); 内容层接住点击, 不再被全屏透明层盖住条目
         Column()
           .width('100%').height('100%')
-          .backgroundColor('#52000000')
+          .backgroundColor(sheetScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
           .onClick(() => { this.hide(); });
         Column() {
           // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22

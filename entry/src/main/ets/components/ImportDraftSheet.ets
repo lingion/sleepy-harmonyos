@@ -14,6 +14,8 @@
  */
 import { colors, SleepyTypography } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
+import { sheetScrim } from './GlassDialogShell';
 
 /** 草稿行 UI 表示 — 对齐 Android ImportDraft data class */
 export interface ImportDraftItem {
@@ -26,6 +28,7 @@ export interface ImportDraftItem {
 export struct ImportDraftSheet {
   @Prop visible: boolean = false;
   @Prop drafts: ImportDraftItem[] = [];
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @Prop isDark: boolean = false;
   onRestore?: (id: string) => void;
   onDelete?: (id: string) => void;
@@ -39,7 +42,7 @@ export struct ImportDraftSheet {
         // 遮罩在底层 (点击关闭); 内容层 Block 吞掉点击, 全屏透明层不会盖住条目
         Column()
           .width('100%').height('100%')
-          .backgroundColor('#52000000')
+          .backgroundColor(sheetScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
           .onClick(() => { if (this.onDismiss) this.onDismiss(); });
         Column() {
           // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22

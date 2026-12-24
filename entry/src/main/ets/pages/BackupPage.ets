@@ -37,6 +37,7 @@ import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import {
   DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME, publishDockThemePref
 } from '../components/DockThemeSelector';
+import { dialogShellScrim } from '../components/GlassDialogShell';
 
 const BACKUP_SUFFIX: string = '.sleepybackup';
 
@@ -685,7 +686,7 @@ struct BackupPage {
     Stack() {
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#99000000')
+        .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
         .onClick((): void => {
           this.dismissImport();
         });
@@ -752,7 +753,7 @@ struct BackupPage {
     Stack() {
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#99000000')
+        .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
         .onClick((): void => {
           if (!this.busy) {
             this.showWebDavSettings = false;
@@ -901,7 +902,7 @@ struct BackupPage {
     Stack() {
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#99000000')
+        .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
         .onClick((): void => { this.showWebDavUploadConfirm = false; });
 
       // kt WebDavBackupControls.kt:167-189 — TitlePadding bottom16, text Column spacedBy12
@@ -965,7 +966,7 @@ struct BackupPage {
     Stack() {
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#99000000')
+        .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
         .onClick((): void => { this.showWebDavForgetConfirm = false; });
 
       // kt WebDavBackupControls.kt:349-364 — TitlePadding bottom16 / TextPadding bottom24,
@@ -1028,7 +1029,7 @@ struct BackupPage {
     Stack() {
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#99000000')
+        .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
         .onClick((): void => {
           if (!this.busy) {
             this.showRemoteBackups = false;

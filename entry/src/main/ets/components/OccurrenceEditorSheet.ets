@@ -44,7 +44,7 @@ import { withAlpha } from '../utils/HolidayGrey';
 import { SleepyFilledTextField } from './SleepyFilledTextField';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
 import {
-  dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
+  dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim, sheetScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
   dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
@@ -458,7 +458,7 @@ export struct OccurrenceEditorSheet {
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor('#52000000')
+          .backgroundColor(sheetScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
           .onClick(() => {
             if (!this.busy) {
               this.hide();

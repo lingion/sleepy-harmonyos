@@ -34,7 +34,7 @@ function fnBody(src, signature) {
 }
 
 test('SS1 壳三件套: scrim #52000000 + surfaceContainerLow + 顶部 28 (M3 ModalBottomSheet)', () => {
-  assert.match(sheet, /backgroundColor\('#52000000'\)/);
+  assert.match(sheet, /backgroundColor\(sheetScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
   assert.doesNotMatch(sheet, /#40000000/);
   assert.match(sheet, /surfaceContainerLow\)/);
   assert.match(sheet, /topLeft: 28, topRight: 28/);

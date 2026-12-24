@@ -110,7 +110,7 @@ test('C8 长按通道双出口: 真卡 = onCourseLongClick(course); Mark/flap/�
 
 test('C9 选课弹窗 = M3 AlertDialog 居中壳: scrim 0x99 / High / 28 / 84% / padding24 (kt:1197-1204 + M3 默认)', () => {
   assert.match(picker, /Stack\(\{ alignContent: Alignment\.Center \}\)/);
-  assert.match(picker, /'#99000000'/);
+  assert.match(picker, /backgroundColor\(dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
   assert.match(picker, /\.width\('84%'\)/);
   assert.match(picker, /borderRadius\(SleepyShapes\.extraLarge\)/);
   assert.match(picker, /backgroundColor\(colors\(this\.isDark\)\.surfaceContainerHigh\)/);

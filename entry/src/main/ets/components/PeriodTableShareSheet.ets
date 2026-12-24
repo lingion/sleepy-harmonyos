@@ -26,6 +26,7 @@ import { colors, SleepyTypography, SleepyShapes } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 import { SettingsLayout, SettingsPreferenceEntry } from './SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
+import { sheetScrim } from './GlassDialogShell';
 
 @Component
 export struct PeriodTableShareSheet {
@@ -115,7 +116,7 @@ export struct PeriodTableShareSheet {
         // 全屏透明关闭层不得盖住条目 (kt ModalBottomSheet scrim 在内容之下)。
         Column()
           .width('100%').height('100%')
-          .backgroundColor('#52000000')
+          .backgroundColor(sheetScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
           .onClick(() => { this.hide(); });
         Column() {
           // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22

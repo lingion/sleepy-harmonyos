@@ -278,7 +278,7 @@ test('页内弹窗的卡片自己接住点击, 不把点空白的关闭动作穿
 test('底部分享弹窗不可见时不画遮罩', () => {
   for (const file of ['components/ShareScheduleSheet.ets', 'components/PeriodTableShareSheet.ets']) {
     const build = body(read(file), 'build()');
-    assert.ok(build.indexOf("backgroundColor('#52000000')") < build.indexOf('this.hide()'), file);
+    assert.ok(build.indexOf('backgroundColor(sheetScrim(') >= 0 && build.indexOf('backgroundColor(sheetScrim(') < build.indexOf('this.hide()'), file);
     assert.match(build, /visible \? HitTestMode\.Default : HitTestMode\.None/, file);
   }
 });

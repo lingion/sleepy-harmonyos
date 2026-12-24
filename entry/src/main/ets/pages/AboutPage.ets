@@ -24,6 +24,7 @@ import { DebugGate, DebugUnlockResult, UnlockTapCounter } from '../console/Debug
 import { SettingsGroupedList, SettingsGroupedContent } from '../components/SettingsLayout';
 import { GlasmioIsolatedIconButton } from '../components/SettingsCards';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
+import { dialogShellScrim } from '../components/GlassDialogShell';
 
 /**
  * AboutInfoCard — Android AboutScreen.kt:629-656 InfoCard 双分支:
@@ -715,7 +716,7 @@ struct AboutPage {
       Stack({ alignContent: Alignment.Center }) {
         Column()
           .width('100%').height('100%')
-          .backgroundColor('rgba(0, 0, 0, 0.40)')
+          .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
           .onClick(() => { this.dismissDebugUnlock(); });
 
         Column({ space: 12 }) {

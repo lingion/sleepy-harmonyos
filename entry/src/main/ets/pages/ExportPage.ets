@@ -66,6 +66,7 @@ import {
   xiaoaiDeepLink,
   XiaoaiMissingPeriodTimeException
 } from '../parser/XiaoaiPresetData';
+import { dialogShellScrim } from '../components/GlassDialogShell';
 
 /** 两位补零 */
 function pad2(n: number): string {
@@ -802,7 +803,7 @@ struct ExportPage {
       .width('92%').padding(24).borderRadius(28).backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .onClick((): void => {});
     }
-    .width('100%').height('100%').backgroundColor('#99000000').justifyContent(FlexAlign.Center)
+    .width('100%').height('100%').backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark)).justifyContent(FlexAlign.Center)
     .onClick((): void => { this.showTablePicker = false; });
   }
 

@@ -35,6 +35,7 @@ import { FloatMovePlan, planFloatMove } from '../utils/FloatOccurrenceMove';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { ScheduleToolbarPlan, resolveScheduleToolbarPlan } from '../utils/ScheduleToolbarPlan';
 import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
+import { dialogShellScrim } from '../components/GlassDialogShell';
 
 // ─── ViewMode enum (对应 Kotlin ViewMode) ────────────────
 enum ViewMode { Full = 0, Cards = 1 }
@@ -1389,7 +1390,7 @@ export struct SchedulePage {
       // M3 ScrimTokens.ContainerOpacity=0.32 只被 BottomSheetDefaults.ScrimColor 消费, 与 AlertDialog 无关。
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#99000000')
+        .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
         .onClick(() => { this.menuOpen = false; });
 
       Column() {
@@ -1534,7 +1535,7 @@ export struct SchedulePage {
       // 遮罩同 WeekPickerOverlay: 平台 Dialog 窗口 dim 0.6 (非 M3 sheet scrim 0.32)
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#99000000')
+        .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
         .onClick(() => { this.showTablePicker = false; });
 
       Column() {

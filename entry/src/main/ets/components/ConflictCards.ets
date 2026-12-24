@@ -45,6 +45,8 @@ import {
   applyLayerRotation, hiddenLayerCount, timeToFractionalRows,
   LaneInput, FracRows, SpanDpFn,
 } from './ConflictLayout';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
+import { dialogShellScrim } from './GlassDialogShell';
 
 // ─── 渲染项 (build DSL 内不声明局部变量, 几何全部经私有类承载) ──
 
@@ -1186,6 +1188,7 @@ struct ConflictDashCanvas {
 export struct ConflictCoursePickerSheet {
   @Prop visible: boolean = false;
   @Prop courses: CourseEntity[] = [];
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @Prop isDark: boolean = false;
   @Prop useAlias: boolean = false;
   @Prop topRepId: number | null = null;
@@ -1270,7 +1273,7 @@ export struct ConflictCoursePickerSheet {
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor('#99000000')
+          .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
           .onClick((): void => { this.fireDismiss(); })
         Column() {
           // 标题 — kt:1210 AlertDialog title 槽 (headlineSmall 24/32), 底 16
