@@ -475,7 +475,7 @@ export struct ImportSheet {
         ? await this.fetchShareCode(text) : text;
       const result = parseSchedule(payload, this.targetTableId, '#FF6750A4');
       // 没解析出任何课程就不进预览, 否则确认后会建出空课表; 原生格式的空表和纯节次表照常放行
-      if (result.courses.length === 0 && result.periodTable === null && !result.groupIdsAuthoritative) {
+      if (result.courses.length === 0 && !result.periodTable && !result.groupIdsAuthoritative) {
         this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_no_courses'));
         this.preview = null;
         return;
