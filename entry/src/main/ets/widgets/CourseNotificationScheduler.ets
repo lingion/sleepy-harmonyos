@@ -10,7 +10,7 @@
  *      现在按 (课表, 课程, 日期) 算稳定唯一 id, 见 beforeClassNotificationId。
  *   2. 7 天前瞻窗口: 旧版只排当天。现在排未来 7 个日历天(含今天)的每节课。
  *   3. 节假日静音: 按 HolidayReminderPolicy 判定, 节假日(默认不提醒)不排。
- *   4. 上课勿扰: 按 ClassDndScheduler 判定, 落在上课区间内的提醒不排。
+ *   4. 上课勿扰: 按 ClassDndScheduler 判定, 落在上课区间内的提醒推迟到下课时刻。
  *   5. 重排幂等: 本地账本记录已排的 reminderId, 重排时先撤旧的再排新的。
  *
  * HarmonyOS 用 reminderAgentManager 代替 AlarmManager:
@@ -647,7 +647,7 @@ export class CourseNotificationScheduler {
       const slots: ReminderSlot[] = CourseReminderWindow.buildSlots(
         table, coursesByDow, minutes, nowMs, allowDate, nodesForDate, coursesOn);
 
-      // 上课勿扰: 落在上课区间内的提醒不排(平台差异, 见 ClassDndScheduler 头注释)
+      // 上课勿扰: 落在上课区间内的提醒推迟到下课(平台差异, 见 ClassDndScheduler 头注释)
       let intervals: ClassInterval[] = [];
       if (dndEnabled) {
         // issue#44: 勿扰窗口走映射口径取课 (补班日覆盖挪来的课, 放假日不排)
@@ -655,9 +655,14 @@ export class CourseNotificationScheduler {
       }
 
       for (const slot of slots) {
-        if (dndEnabled && ClassDndScheduler.isSuppressed(intervals, slot.notifyEpochMs)) {
-          suppressed++;
-          continue;
+        if (dndEnabled) {
+          const fireMs: number = ClassDndScheduler.deferredNotifyMs(
+            intervals, slot.notifyEpochMs, slot.classEpochMs);
+          if (fireMs < 0) {
+            suppressed++;
+            continue;
+          }
+          slot.notifyEpochMs = fireMs;
         }
         candidates.push(slot);
       }

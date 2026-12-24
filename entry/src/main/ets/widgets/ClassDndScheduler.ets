@@ -23,10 +23,11 @@
  *
  *   因此本文件实现等效行为:
  *     1) 计算未来 7 天的课程区间(与 Android 完全同口径);
- *     2) 若开关打开, 触发时刻落在某个上课区间内的提醒不排(等效"上课时段静音");
+ *     2) 若开关打开, 触发时刻落在某个上课区间内的提醒推迟到下课时刻(等效"上课时段静音");
+ *        下课已晚于本节课开始(撞课)时才不排;
  *     3) 对外提供 inClass / nextBoundaries 供上层做状态判断。
- *   与 Android 的差别: Android 是"响铃被静音, 通知仍然出现在通知栏";
- *   鸿蒙这里是"该条提醒根本不排, 通知栏也没有"。这是平台能力差异导致的必然结果。
+ *   与 Android 的差别: Android 是"响铃被静音, 通知当时就出现在通知栏";
+ *   鸿蒙这里是"下课时才弹出该条提醒"。这是平台能力差异导致的结果。
  */
 
 import { CourseEntity, TimeTableEntity, NodeTime, parseNodes } from '../model/ScheduleData';
@@ -166,13 +167,26 @@ export class ClassDndScheduler {
   }
 
   /**
-   * 触发时刻是否落在上课区间内 —— 上课勿扰生效时, 落在区间内的提醒不排。
+   * 上课勿扰生效时的实际触发时刻。
+   *
+   * 落在更早开始的课的区间 [start, end) 内 → 推迟到下课时刻(课连着上时继续顺延);
+   * 本节课自己的区间不参与(课间为 0 时下课时刻就是上课时刻, 仍要提醒)。
+   *
+   * @returns 触发时刻(毫秒); -1 = 下课已晚于本节课开始, 这条不排
    */
-  static isSuppressed(intervals: ClassInterval[], notifyMs: number): boolean {
-    for (const i of intervals) {
-      if (notifyMs >= i.startMs && notifyMs < i.endMs) return true;
+  static deferredNotifyMs(intervals: ClassInterval[], notifyMs: number, classStartMs: number): number {
+    let fireMs: number = notifyMs;
+    let moved: boolean = true;
+    while (moved) {
+      moved = false;
+      for (const i of intervals) {
+        if (i.startMs < classStartMs && fireMs >= i.startMs && fireMs < i.endMs) {
+          fireMs = i.endMs;
+          moved = true;
+        }
+      }
     }
-    return false;
+    return fireMs > classStartMs ? -1 : fireMs;
   }
 
   /** 上课勿扰开关是否打开(AppPrefs.KEY_CLASS_DND_ENABLED, 默认 false) */
