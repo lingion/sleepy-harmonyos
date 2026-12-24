@@ -259,3 +259,10 @@ test('删除带季节节次的作息表前, 两种确认框都说明季节切换
   const page = src('pages/PeriodTableEditPage.ets');
   assert.equal(page.match(/app\.string\.period_table_delete_seasonal_hint/g)?.length, 2);
 });
+
+test('异常原文只进日志, 不直接显示给用户', () => {
+  for (const name of ['AllTablesPage', 'CourseListPage', 'PeriodTablesPage', 'PeriodTableEditPage',
+    'PeriodHeaderSettingsPage']) {
+    assert.doesNotMatch(src(`pages/${name}.ets`), /(message:|this\.error =|this\.errorMessage =) e instanceof Error/, name);
+  }
+});

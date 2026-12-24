@@ -89,8 +89,10 @@ struct PeriodTablesPage {
     }
   }
 
+  /** 异常原文只进日志, 界面给本地化文案 */
   private showError(e: Object): void {
-    promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
+    console.error('PeriodTablesPage: operation failed', e);
+    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_op_failed')) });
   }
 
   /** 绑定数 = time_tables 里 periodTableId 指向本表的行数 (同 Android boundCount 口径) */

@@ -75,7 +75,7 @@ struct CourseListPage {
       this.loaded = true;
     } catch (e) {
       console.error('CourseListPage: load failed', e);
-      this.errorMessage = e instanceof Error ? e.message : String(e);
+      this.errorMessage = getContext(this).resourceManager.getStringSync($r('app.string.pg_op_failed'));
     }
   }
 

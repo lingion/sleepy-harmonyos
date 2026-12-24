@@ -79,8 +79,10 @@ struct AllTablesPage {
     }
   }
 
+  /** 异常原文只进日志, 界面给本地化文案 */
   private showError(e: Object): void {
-    promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
+    console.error('AllTablesPage: operation failed', e);
+    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_op_failed')) });
   }
 
   /** 返回键先关复制命名框, 复制进行中不离开 */

@@ -308,7 +308,7 @@ struct PeriodTableEditPage {
       await this.loadNames();
     } catch (e) {
       console.error('PeriodTableEditPage: error', e);
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_op_failed'));
     }
   }
 
@@ -460,7 +460,7 @@ struct PeriodTableEditPage {
       this.pendingBoundCount = this.boundCount();
     } catch (e) {
       console.error('PeriodTableEditPage: prepareSave failed', e);
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_save_failed'));
     } finally {
       this.saving = false;
     }
@@ -556,7 +556,7 @@ struct PeriodTableEditPage {
     } catch (e) {
       console.error('PeriodTableEditPage: confirmSave failed', e);
       this.saving = false;
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_save_failed'));
     }
   }
 
@@ -581,7 +581,7 @@ struct PeriodTableEditPage {
       console.error('PeriodTableEditPage: deletePeriodTable failed', e);
       this.saving = false;
       this.showDeleteConfirm = false;
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_delete_failed'));
     }
   }
 
@@ -613,7 +613,7 @@ struct PeriodTableEditPage {
       console.error('PeriodTableEditPage: confirmCopy failed', e);
       this.saving = false;
       // 命名框仍盖着页面, 页内错误文字看不见, 改用浮层提示
-      promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_period_copy_failed')) });
     }
   }
 
