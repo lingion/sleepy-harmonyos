@@ -30,15 +30,22 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # 对齐测试从安卓仓库的 github/main 读取真源文件
+      # 对齐测试以 github/main 这个引用读取安卓真源。线上固定到 android-baseline.txt 记录的提交,
+      # 安卓主线的后续改动不会让本仓库突然失败; 跟进安卓新版本时更新该文件并同步调整测试
       - name: Fetch Android baseline
         run: |
-          git clone --quiet --depth 1 --branch main --origin github https://github.com/lingion/sleepy.git "$RUNNER_TEMP/sleepy"
-          echo "SLEEPY_ANDROID_ROOT=$RUNNER_TEMP/sleepy" >> "$GITHUB_ENV"
-          echo "Android baseline: $(git -C "$RUNNER_TEMP/sleepy" rev-parse github/main)" | tee -a "$GITHUB_STEP_SUMMARY"
+          repo="$RUNNER_TEMP/sleepy"
+          sha="$(cat tools/harmony/android-baseline.txt)"
+          git init --quiet "$repo"
+          git -C "$repo" remote add github https://github.com/lingion/sleepy.git
+          git -C "$repo" fetch --quiet --depth 1 github "$sha"
+          git -C "$repo" update-ref refs/remotes/github/main "$sha"
+          echo "SLEEPY_ANDROID_ROOT=$repo" >> "$GITHUB_ENV"
+          echo "Android baseline: $sha" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run tests
         env:
           SLEEPY_SKIP_AGCONNECT_CONFIG: '1'
+          TYPESCRIPT_PATH: ${{ github.workspace }}/node_modules/typescript
         run: npm test
 
   build:
