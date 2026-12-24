@@ -229,6 +229,8 @@ export class CalendarImportResult {
   skippedInvalidTime: number = 0;
   alarmFallback: number = 0;
   errors: number = 0;
+  /** 课程已删除或改期而清掉的旧日程 */
+  deleted: number = 0;
 
   constructor(init?: CalendarImportResultInit) {
     if (init) {
@@ -327,6 +329,8 @@ class DateRange {
 class SpecBundle {
   specs: EventSpec[] = [];
   invalid: number = 0;
+  /** 时间无效而没有生成规格的 courseId:date — 课程还在, 旧日程不能当过期清掉 */
+  invalidKeys: Set<string> = new Set<string>();
 }
 
 // ─── 内部: 工具 ─────────────────────────────────────────────
@@ -714,7 +718,47 @@ export class SystemCalendarManager {
       }
     }
 
+    await this.removeStale(calendar, existing, built, onRecord, result);
     return result;
+  }
+
+  /**
+   * 清掉本次日期范围内已不在课表里的旧日程 (课程删除, 改期, 调休变化)。
+   * 用户手动改过的事件保留; 读取或删除出错时保留记录, 下次再试。
+   */
+  private async removeStale(
+    calendar: calendarManager.Calendar,
+    existing: Map<string, CalendarImportRecordEntity>,
+    built: SpecBundle,
+    onRecord: (record: CalendarImportRecordEntity) => Promise<void>,
+    result: CalendarImportResult
+  ): Promise<void> {
+    const wanted: Set<string> = new Set<string>(built.invalidKeys);
+    for (const spec of built.specs) {
+      wanted.add(`${spec.course.id}:${spec.date}`);
+    }
+    const stale: CalendarImportRecordEntity[] = [];
+    existing.forEach((record: CalendarImportRecordEntity, key: string): void => {
+      if (!wanted.has(key)) stale.push(record);
+    });
+    for (const record of stale) {
+      try {
+        const old: ExistingEvent | null = await this.readEvent(calendar, record.eventId);
+        if (old !== null) {
+          if (this.fingerprint(old) !== record.fingerprint) {
+            result.skippedEdited++;
+            continue;
+          }
+          await calendar.deleteEvent(record.eventId);
+          result.deleted++;
+        }
+        // 不带 eventId 的记录 = 删记录
+        await onRecord(new CalendarImportRecordEntity({ id: record.id, tableId: record.tableId }));
+      } catch (e) {
+        console.error(`${TAG}: remove stale event ${record.eventId} failed`, e);
+        result.errors++;
+      }
+    }
   }
 
   /**
@@ -987,8 +1031,9 @@ export class SystemCalendarManager {
   ): SpecBundle {
     const specs: EventSpec[] = [];
     let invalid: number = 0;
+    const invalidKeys: Set<string> = new Set<string>();
     if (from.getTime() >= until.getTime()) {
-      return { specs: specs, invalid: invalid };
+      return { specs: specs, invalid: invalid, invalidKeys: invalidKeys };
     }
 
     const reminder: number | null = options.reminderMinutes === null
@@ -1018,12 +1063,14 @@ export class SystemCalendarManager {
           course.startNode, course.step, table.timeJson);
         if (interval === null) {
           invalid++;
+          invalidKeys.add(`${course.id}:${dateText}`);
           continue;
         }
         const startMin: number | null = timeToMinutes(interval[0]);
         const endMin: number | null = timeToMinutes(interval[1]);
         if (startMin === null || endMin === null || endMin <= startMin) {
           invalid++;
+          invalidKeys.add(`${course.id}:${dateText}`);
           continue;
         }
 
@@ -1057,7 +1104,7 @@ export class SystemCalendarManager {
       }
       cursor.setDate(cursor.getDate() + 1);
     }
-    return { specs: specs, invalid: invalid };
+    return { specs: specs, invalid: invalid, invalidKeys: invalidKeys };
   }
 }
 

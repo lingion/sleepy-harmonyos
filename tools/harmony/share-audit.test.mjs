@@ -804,6 +804,23 @@ test('日历导入: 只置了自定义时间标记的课程按自定义时间写
   assert.deepEqual([new Date(event.startTime).getHours(), new Date(event.endTime).getMinutes()], [18, 30]);
 });
 
+test('日历重新导入: 课程删除或改期后清掉旧日程, 手动改过的保留', async () => {
+  const h = makeCalendarHost();
+  const cal = h.addCalendar(1);
+  await h.run();
+  const [oldId] = [...cal.events.keys()];
+  // 改期: 同一课程换了课次日期, 旧课次没有对应的新日程
+  h.course.id = 8;
+  const moved = await h.run();
+  assert.deepEqual([moved.inserted, moved.deleted, cal.events.size, h.records.length], [1, 1, 1, 1]);
+  assert.ok(!cal.events.has(oldId));
+  const [keptId] = [...cal.events.keys()];
+  cal.events.get(keptId).title = '手动改过';
+  h.course.id = 9;
+  const edited = await h.run();
+  assert.deepEqual([edited.deleted, edited.skippedEdited, cal.events.has(keptId)], [0, 1, true]);
+});
+
 test('日历列表: 本地日历排在生日与订阅日历之前', async () => {
   const h = makeCalendarHost();
   h.addCalendar(1, 'birthday'); h.addCalendar(2, 'subscribed'); h.addCalendar(3, 'email'); h.addCalendar(4, 'local');

@@ -625,6 +625,10 @@
       "value": "鬧鐘降級 %d，失敗 %d"
     },
     {
+      "name": "cmp_import_stats_removed",
+      "value": "，清除過期日程 %d"
+    },
+    {
       "name": "cmp_importing",
       "value": "匯入中..."
     },

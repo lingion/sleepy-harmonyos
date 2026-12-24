@@ -625,6 +625,10 @@
       "value": "アラームフォールバック %d、失敗 %d"
     },
     {
+      "name": "cmp_import_stats_removed",
+      "value": "、古い予定を削除 %d"
+    },
+    {
       "name": "cmp_importing",
       "value": "インポート中..."
     },

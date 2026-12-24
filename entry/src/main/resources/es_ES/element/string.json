@@ -625,6 +625,10 @@
       "value": "Alarma degradada %d, fallidas %d"
     },
     {
+      "name": "cmp_import_stats_removed",
+      "value": ", obsoletas eliminadas %d"
+    },
+    {
       "name": "cmp_importing",
       "value": "Importando..."
     },

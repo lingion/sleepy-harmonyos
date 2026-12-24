@@ -533,7 +533,10 @@ export struct CalendarImportDialog {
   private resultSummary(outcome: CalendarImportResult): string {
     return getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_1').id, outcome.inserted, outcome.updated, outcome.unchanged) +
       getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_2').id, outcome.skippedEdited, outcome.skippedInvalidTime) +
-      getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_3').id, outcome.alarmFallback, outcome.errors);
+      getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_3').id, outcome.alarmFallback, outcome.errors) +
+      (outcome.deleted > 0
+        ? getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_removed').id, outcome.deleted)
+        : '');
   }
 
   private dismiss(): void {

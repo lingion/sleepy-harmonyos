@@ -625,6 +625,10 @@
       "value": "Alarm fallback %d, failed %d"
     },
     {
+      "name": "cmp_import_stats_removed",
+      "value": ", removed outdated %d"
+    },
+    {
       "name": "cmp_importing",
       "value": "Importing..."
     },
