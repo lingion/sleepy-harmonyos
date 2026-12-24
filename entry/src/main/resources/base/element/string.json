@@ -977,6 +977,10 @@
       "value": "%1$d-%2$d节"
     },
     {
+      "name": "course_a11y_day_off",
+      "value": "当天停课"
+    },
+    {
       "name": "course_room",
       "value": "地点 / 教室"
     },

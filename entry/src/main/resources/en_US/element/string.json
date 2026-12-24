@@ -957,6 +957,10 @@
       "value": "%1$d-%2$d"
     },
     {
+      "name": "course_a11y_day_off",
+      "value": "No class that day"
+    },
+    {
       "name": "course_room",
       "value": "Room"
     },

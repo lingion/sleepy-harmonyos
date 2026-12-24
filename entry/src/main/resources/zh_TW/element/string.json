@@ -957,6 +957,10 @@
       "value": "%1$d-%2$d節"
     },
     {
+      "name": "course_a11y_day_off",
+      "value": "當天停課"
+    },
+    {
       "name": "course_room",
       "value": "地點 / 教室"
     },

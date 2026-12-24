@@ -110,6 +110,21 @@ function periodRangeLabel(ctx: Context, a: number, b: number): string {
   return ctx.resourceManager.getStringSync($r('app.string.course_period_range').id, a, b);
 }
 
+/** 读屏描述: 卡片靠位置表达的星期与节次要念出来, 停课灰显要用文字说明 */
+function courseSpokenText(ctx: Context, course: CourseEntity, day: number, name: string, greyed: boolean): string {
+  const timed: boolean = course.ownTime && (course.startTime ?? '') !== '' && (course.endTime ?? '') !== '';
+  const parts: string[] = [
+    dayName(ctx, day),
+    timed ? `${course.startTime}-${course.endTime}`
+      : periodRangeLabel(ctx, course.startNode, course.startNode + course.step - 1),
+    name,
+    course.room ?? '',
+    course.teacher ?? '',
+    greyed ? ctx.resourceManager.getStringSync($r('app.string.course_a11y_day_off').id) : ''
+  ];
+  return parts.filter((part: string): boolean => part !== '').join(', ');
+}
+
 /** 日卡头部日期, 简体与安卓 DateUtils.shortDateChinese 同格式, 其他语言跟随资源 */
 function shortDateChinese(date: Date): string {
   const month: number = date.getMonth() + 1;
@@ -1918,6 +1933,9 @@ export struct CardsGridView {
     .borderRadius(this.cardRadius())
     .backgroundColor(greyedBackground(this.courseBg(course), this.isGreyDay(course.day)))
     .position({ x: '4%', y: this.cardYOf(course) })
+    .accessibilityGroup(true)
+    .accessibilityText(courseSpokenText(this.hostContext(), course, course.day,
+      courseDisplayName(course, this.useAlias), this.isGreyDay(course.day)))
     .onClick(() => { if (this.onCourseClick) { this.onCourseClick(course); } });
   }
 
@@ -2507,6 +2525,9 @@ export struct FullWeekView {
     .padding(9 * this.lessonScale(laneCount))
     .borderRadius(12 * this.lessonScale(laneCount) * this.cornerRatioPref)
     .backgroundColor(greyedBackground(this.courseBg(course), this.isGreyDayW(day)))
+    .accessibilityGroup(true)
+    .accessibilityText(courseSpokenText(this.ctx(), course, day,
+      courseDisplayName(course, this.useAlias), this.isGreyDayW(day)))
     .onClick(() => { if (this.onCourseClick) { this.onCourseClick(course); } })
     .gesture(LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
       .onAction((): void => {
