@@ -633,7 +633,7 @@ struct ExportPage {
       Scroll(this.scroller) {
         Column({ space: 12 }) {
           if (this.errorMessage.length > 0) {
-            Text(this.errorMessage).fontSize(13)
+            Text(this.errorMessage).fontSize(12)
               .fontColor(colors(this.isDark).onErrorContainer).padding(12).width('100%')
               .borderRadius(16).backgroundColor(colors(this.isDark).errorContainer);
           }
@@ -694,17 +694,17 @@ struct ExportPage {
       Row() {
         Text(this.infoTitle())
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-          .fontSize(16).fontWeight(FontWeight.Bold)
+          .fontSize(14).fontWeight(600)
           .fontColor(colors(this.isDark).onPrimaryContainer)
           .layoutWeight(1);
         Image($r('app.media.ic_expand_more')).width(24).height(24)
           .fillColor(colors(this.isDark).onPrimaryContainer);
       }.width('100%').alignItems(VerticalAlign.Center);
       Text(this.infoSubtitle())
-        .fontSize(14).fontColor(colors(this.isDark).onPrimaryContainer)
+        .fontSize(12).fontColor(colors(this.isDark).onPrimaryContainer)
         .margin({ top: 4 });
     }
-    .width('100%').padding(20).borderRadius(SleepyShapes.large)
+    .width('100%').padding(16).borderRadius(SleepyShapes.large)
     .backgroundColor(colors(this.isDark).primaryContainer)
     .alignItems(HorizontalAlign.Start)
     .onClick((): void => { this.showTablePicker = true; });

@@ -1546,7 +1546,7 @@ struct AddCoursePage {
       .backgroundColor(colors(this.isDark).background);
 
       if (this.errorMessage) {
-        Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
+        Text(this.errorMessage).fontSize(12).fontColor(colors(this.isDark).error).padding(16);
       }
 
       // ── Kotlin LazyColumn (lines 200-492) — ArkUI List 等价 (落地跳转 scrollToIndex) ──

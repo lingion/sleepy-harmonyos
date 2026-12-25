@@ -1019,7 +1019,7 @@ struct ReminderPage {
       Scroll(this.scroller) {
         Column({ space: 12 }) {
           if (this.notificationError) {
-            Text(this.notificationError).width('100%').fontSize(13).fontColor(colors(this.isDark).error).padding(12)
+            Text(this.notificationError).width('100%').fontSize(12).fontColor(colors(this.isDark).error).padding(12)
               .onClick((): void => { this.openVendorSettings(); });
           }
 

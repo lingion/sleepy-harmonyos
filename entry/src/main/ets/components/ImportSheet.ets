@@ -1782,7 +1782,7 @@ export struct ImportSheet {
         // Android ImportPreviewDialog 滚动列首项: parserWarning 非空即出红底警示条
         if (this.parserWarning.length > 0) {
           Text(this.parserWarning)
-            .fontSize(13)
+            .fontSize(12)
             .fontColor(colors(this.isDark).onErrorContainer)
             .backgroundColor(colors(this.isDark).errorContainer)
             .borderRadius(12)
@@ -1970,8 +1970,8 @@ export struct ImportSheet {
   @Builder
   InfoRow(label: ResourceStr, value: string) {
     Column() {
-      Text(label).fontSize(10).fontColor(colors(this.isDark).onSurfaceVariant);
-      Text(value).fontSize(13).fontColor(colors(this.isDark).onSurface).margin({ top: 2 });
+      Text(label).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant);
+      Text(value).fontSize(14).fontColor(colors(this.isDark).onSurface).margin({ top: 2 });
     }.alignItems(HorizontalAlign.Start).margin({ top: 4, bottom: 4 });
   }
 
@@ -2050,12 +2050,12 @@ export struct ImportSheet {
   ConfirmTextContent() {
         Column({ space: 12 }) {
           // 课程数 — export_course_count
-          Text(getContext(this).resourceManager.getStringSync($r('app.string.export_course_count').id, this.preview!.courses.length)).fontSize(13)
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.export_course_count').id, this.preview!.courses.length)).fontSize(14)
             .fontColor(colors(this.isDark).onSurface);
           // 丢弃行 — error 色 + 前 3 条原文
           if (this.preview!.droppedLines.length > 0) {
             Column() {
-              Text(getContext(this).resourceManager.getStringByNameSync('import_dropped_title', this.preview!.droppedLines.length)).fontSize(13)
+              Text(getContext(this).resourceManager.getStringByNameSync('import_dropped_title', this.preview!.droppedLines.length)).fontSize(12)
                 .fontColor(colors(this.isDark).error);
               ForEach(this.preview!.droppedLines.slice(0, 3), (line: string, idx: number) => {
                 Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
@@ -2111,7 +2111,7 @@ export struct ImportSheet {
           TextInput({ text: this.confirmedTableName, placeholder: $r('app.string.edit_table_name') })
             .fontColor(colors(this.isDark).onSurface)
             .placeholderColor(colors(this.isDark).onSurfaceVariant)
-            .width('100%').fontSize(13).margin({ top: 4 })
+            .width('100%').fontSize(14).margin({ top: 4 })
             .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
             .onChange((v: string) => { this.confirmedTableName = v; });
           // 日期 — DatePickerField (isError: confirmError 非空且空值/格式不合)
@@ -2298,7 +2298,7 @@ export struct ImportSheet {
         TextInput({ text: this.purePeriodName, placeholder: $r('app.string.period_table_name_label') })
           .fontColor(colors(this.isDark).onSurface)
           .placeholderColor(colors(this.isDark).onSurfaceVariant)
-          .width('100%').fontSize(13).margin({ top: 12 })
+          .width('100%').fontSize(14).margin({ top: 12 })
           .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
           .onChange((v: string) => { this.purePeriodName = v; });
         if (this.pureNameTaken()) {
@@ -2408,7 +2408,7 @@ export struct ImportSheet {
         Scroll() {
           Column() {
             if (this.existingSources.length === 0) {
-              Text($r('app.string.add_course_no_source')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant).padding(16);
+              Text($r('app.string.add_course_no_source')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).padding(16);
             }
             ForEach(this.existingSources, (t: TimeTableEntity, idx: number) => {
               // Android TextButton fillMaxWidth: min40 + h12 padding, primary 文字无底

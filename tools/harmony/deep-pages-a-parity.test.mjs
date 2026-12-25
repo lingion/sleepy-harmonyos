@@ -107,11 +107,11 @@ test('E2 ExportItem = headingStyle600 + v14 + leading 44 medium12 Icon24 (kt:583
   assert.doesNotMatch(leading, /\.width\(20\)\.height\(20\)/);
 });
 
-test('E3 InfoCard = primaryContainer large16 padding20, 标题16Bold + ExpandMore24 + 副标题14 gap4 (kt:191-241)', () => {
+test('E3 InfoCard = primaryContainer large16 padding16, 标题14半粗 + ExpandMore24 + 副标题12 gap4 (kt:191-241)', () => {
   const card = fn(exp, '@Builder InfoCard()');
-  assert.match(card, /\.padding\(20\)\.borderRadius\(SleepyShapes\.large\)/);
+  assert.match(card, /\.padding\(16\)\.borderRadius\(SleepyShapes\.large\)/);
   assert.match(card, /backgroundColor\(colors\(this\.isDark\)\.primaryContainer\)/);
-  assert.match(card, /\.fontSize\(16\)\.fontWeight\(FontWeight\.Bold\)/);
+  assert.match(card, /\.fontSize\(14\)\.fontWeight\(600\)/);
   assert.match(card, /ic_expand_more'\)\)\.width\(24\)\.height\(24\)/);
   assert.match(card, /\.margin\(\{ top: 4 \}\)/);
   // 副标题由经典卡片与液态玻璃行共用
