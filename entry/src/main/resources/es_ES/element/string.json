@@ -625,6 +625,10 @@
       "value": "Alarma degradada %d, fallidas %d"
     },
     {
+      "name": "cmp_import_stats_removed",
+      "value": ", obsoletas eliminadas %d"
+    },
+    {
       "name": "cmp_importing",
       "value": "Importando..."
     },
@@ -951,6 +955,10 @@
     {
       "name": "course_period_range",
       "value": "%1$d-%2$d"
+    },
+    {
+      "name": "course_a11y_day_off",
+      "value": "Sin clase ese día"
     },
     {
       "name": "course_room",
@@ -1665,6 +1673,10 @@
       "value": "El contenido está vacío"
     },
     {
+      "name": "import_no_courses",
+      "value": "No se encontró ninguna asignatura"
+    },
+    {
       "name": "import_courses",
       "value": "Cursos"
     },
@@ -2183,6 +2195,10 @@
     {
       "name": "jw_url_hint",
       "value": "Introducir URL"
+    },
+    {
+      "name": "jw_web_load_failed",
+      "value": "No se pudo cargar la página. Revisa la red o la dirección e inténtalo de nuevo."
     },
     {
       "name": "jw_url_invalid",
@@ -2854,7 +2870,7 @@
     },
     {
       "name": "pg_auto_short",
-      "value": "Desde"
+      "value": "Auto"
     },
     {
       "name": "pg_backup_empty",
@@ -4390,11 +4406,15 @@
     },
     {
       "name": "reminder_class_dnd_sub",
-      "value": "Activa No molestar durante las clases y lo restaura al terminar"
+      "value": "Los avisos de esta app que caen en horario de clase se envían al terminar; no cambia el modo No molestar del sistema"
+    },
+    {
+      "name": "reminder_window_note",
+      "value": "Los avisos solo se programan con unos días de antelación (7 como máximo) y se renuevan al abrir la app. Si no la abres durante mucho tiempo, dejan de llegar."
     },
     {
       "name": "reminder_class_dnd_title",
-      "value": "No molestar en clase"
+      "value": "Aplazar avisos en clase"
     },
     {
       "name": "reminder_daily_preview",
@@ -5985,6 +6005,10 @@
       "value": "No se puede leer este archivo, quizá no hay permiso de acceso"
     },
     {
+      "name": "wc_ext_import_encoding",
+      "value": "Codificación de texto no reconocida. Guarda el archivo como UTF-8 e impórtalo de nuevo"
+    },
+    {
       "name": "wc_generic_no_table",
       "value": "Sin horario"
     },
@@ -6227,6 +6251,10 @@
     {
       "name": "widget_create_schedule",
       "value": "Por favor cree un horario primero"
+    },
+    {
+      "name": "widget_week_no_course",
+      "value": "Sin clases esta semana"
     },
     {
       "name": "widget_edit_compact_title",
@@ -6771,6 +6799,30 @@
     {
       "name": "jw_combo_reimport",
       "value": "vuelve a importarlo"
+    },
+    {
+      "name": "pg_backup_no_tables_kept",
+      "value": "La copia no contiene horarios. Se han conservado los de este dispositivo."
+    },
+    {
+      "name": "pg_backup_settings_failed",
+      "value": "Los horarios se restauraron, pero algunos ajustes no se pudieron restaurar."
+    },
+    {
+      "name": "period_table_delete_seasonal_hint",
+      "value": "Al eliminarlo se pierde el cambio por temporada. Los horarios vinculados conservan las horas vigentes hoy."
+    },
+    {
+      "name": "custom_theme_pick_color",
+      "value": "Elegir color del tema"
+    },
+    {
+      "name": "all_tables_empty",
+      "value": "Aún no hay horarios"
+    },
+    {
+      "name": "period_tables_empty",
+      "value": "Aún no hay tablas de periodos"
     }
   ]
 }

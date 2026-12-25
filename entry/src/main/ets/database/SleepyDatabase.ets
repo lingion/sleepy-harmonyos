@@ -225,6 +225,9 @@ async function repairInvalidWeekCounts(store: relationalStore.RdbStore): Promise
   }
 }
 
+/** 节次表回填未完成时停留的版本号: 即回填所属迁移之前的版本, 下次启动据此重做 */
+const BACKFILL_PENDING_VERSION = 7;
+
 /**
  * 增量迁移: 从 fromVersion 升到 DB_VERSION。
  *
@@ -233,10 +236,16 @@ async function repairInvalidWeekCounts(store: relationalStore.RdbStore): Promise
 async function migrateToCurrent(
   store: relationalStore.RdbStore,
   fromVersion: number
-): Promise<void> {
+): Promise<boolean> {
   // 迁移前先记下哪些表已经存在 —— 回填逻辑依赖这个判断
   const periodTablesExisted: boolean = await tableExists(store, 'period_tables');
   const timeTablesExisted: boolean = await tableExists(store, 'time_tables');
+  const backfillNeeded: boolean =
+    timeTablesExisted && (!periodTablesExisted || fromVersion === BACKFILL_PENDING_VERSION);
+  if (backfillNeeded) {
+    // 先落待办标记再建表: 中途被杀时, 下次启动 period_tables 已存在也能认出要重做
+    store.version = BACKFILL_PENDING_VERSION;
+  }
 
   // 1) 建齐六张表(已存在的表不受影响, CREATE TABLE IF NOT EXISTS 是空操作)
   await store.executeSql(SQL_CREATE_TIME_TABLES);
@@ -279,8 +288,9 @@ async function migrateToCurrent(
 
   // 5) v7 → v8 回填: 每张旧课表生成一张独立时间节次表, periodTableId 指过去。
   //    旧用户课表不意外共享同一份作息。
-  if (timeTablesExisted && !periodTablesExisted) {
-    await backfillPeriodTablesFromTimeTables(store);
+  let backfillPending: boolean = false;
+  if (backfillNeeded) {
+    backfillPending = !(await backfillPeriodTablesFromTimeTables(store));
   }
 
   // 6) 索引
@@ -289,28 +299,22 @@ async function migrateToCurrent(
   }
 
   console.info(`[SleepyDatabase] migration ${fromVersion} → ${DB_VERSION} completed`);
+  return backfillPending;
 }
 
 /**
  * v7 → v8 的数据回填 — 对齐 Android MIGRATION_7_8。
  *
- * 保留旧课表 id, 回填过程可逐行核对。
+ * 只处理还没绑定节次表的课表, 整批放进一个事务; 节次表 id 优先沿用课表 id,
+ * 已被占用时顺延。返回 false 表示已整批撤销, 需要下次启动重做。
  */
-async function backfillPeriodTablesFromTimeTables(store: relationalStore.RdbStore): Promise<void> {
+async function backfillPeriodTablesFromTimeTables(store: relationalStore.RdbStore): Promise<boolean> {
   try {
+    store.beginTransaction();
     const rs = await store.querySql(
-      'SELECT id, name, nodesPerDay, timeJson, smartConfigJson, createdAt FROM time_tables ORDER BY id');
-    const rows: Record<string, Object>[] = [];
-    try {
-      if (rs.rowCount > 0) {
-        rs.goToFirstRow();
-        do {
-          rows.push(rs.getRow() as Record<string, Object>);
-        } while (rs.goToNextRow());
-      }
-    } finally {
-      closeRs(rs);
-    }
+      'SELECT id, name, nodesPerDay, timeJson, smartConfigJson, createdAt FROM time_tables ' +
+        'WHERE periodTableId IS NULL ORDER BY id');
+    const rows: Record<string, Object>[] = readAllRows(rs, (row: Record<string, Object>): Record<string, Object> => row);
     for (const row of rows) {
       const id: number = row['id'] as number;
       const name: string = (row['name'] as string) || '';
@@ -318,16 +322,28 @@ async function backfillPeriodTablesFromTimeTables(store: relationalStore.RdbStor
       const timeJson: string = (row['timeJson'] as string) || DEFAULT_TIME_JSON;
       const smartConfigJson: string = (row['smartConfigJson'] as string) || '';
       const createdAt: number = (row['createdAt'] as number) ?? 0;
+      const taken = await store.querySql(
+        'SELECT MAX(id) + 1 AS nextId FROM period_tables WHERE EXISTS (SELECT 1 FROM period_tables WHERE id = ?)', [id]);
+      const nextIds: number[] = readAllRows(taken, (r: Record<string, Object>): number => (r['nextId'] as number) ?? 0);
+      const periodId: number = nextIds.length > 0 && nextIds[0] > 0 ? nextIds[0] : id;
       await store.executeSql(
         `INSERT INTO period_tables (id, name, nodesPerDay, timeJson, smartConfigJson, comboScheduleJson, createdAt, updatedAt)
          VALUES (?, ?, ?, ?, ?, '', ?, ?)`,
-        [id, name, nodesPerDay, timeJson, smartConfigJson, createdAt, createdAt]);
-      await store.executeSql('UPDATE time_tables SET periodTableId = ? WHERE id = ?', [id, id]);
+        [periodId, name, nodesPerDay, timeJson, smartConfigJson, createdAt, createdAt]);
+      await store.executeSql('UPDATE time_tables SET periodTableId = ? WHERE id = ?', [periodId, id]);
     }
+    store.commit();
     console.info(`[SleepyDatabase] backfilled ${rows.length} period table(s) from legacy time_tables`);
+    return true;
   } catch (e) {
-    // 回填失败不回滚 schema 迁移 —— 绑定关系缺失时课程表回退到自身兼容列, 行为不变
+    // 回填失败不阻断启动: 未绑定的课表回退到自身作息列, 版本号保留待办标记
     console.error(`[SleepyDatabase] period table backfill failed: ${e instanceof Error ? e.message : String(e)}`);
+    try {
+      store.rollBack();
+    } catch (rollbackError) {
+      console.error(`[SleepyDatabase] backfill rollback failed: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`);
+    }
+    return false;
   }
 }
 
@@ -712,16 +728,18 @@ export class SleepyDatabase {
 
         // 版本处理: 增量迁移, 严禁破坏性迁移(任意版本升级会清空用户课表)
         const currentVersion: number = db.store.version;
+        let backfillPending: boolean = false;
         try {
-          await migrateToCurrent(db.store, currentVersion);
+          backfillPending = await migrateToCurrent(db.store, currentVersion);
         } catch (e) {
           // 迁移失败不静默清库, 记日志并向上抛错
           const msg = `[SleepyDatabase] migration from version ${currentVersion} failed: ${e instanceof Error ? e.message : String(e)}`;
           console.error(msg);
           throw new Error(msg);
         }
-        if (currentVersion !== DB_VERSION) {
-          db.store.version = DB_VERSION;
+        const targetVersion: number = backfillPending ? BACKFILL_PENDING_VERSION : DB_VERSION;
+        if (db.store.version !== targetVersion) {
+          db.store.version = targetVersion;
         }
 
         // 打开后的修复回调 (对齐 Android invalidWeekCountRepair)

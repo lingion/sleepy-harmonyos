@@ -159,7 +159,7 @@ test('RC15 能力摘要 capLabel: 权限缺失→notification_required, 否则 u
 
 test('RC16 形态 tab 容器降一级 Highest + 闸门弹窗用 gate_go_settings 独立键 (kt:753/1244)', () => {
   assert.match(reminder, /containerHighest: true/);
-  const gate = reminder.match(/private async onTestClick\(\): Promise<void> \{[\s\S]*?\n  \}/)?.[0] ?? '';
+  const gate = reminder.match(/FluidGateDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(gate, /reminder_fluid_gate_go_settings/);
   assert.doesNotMatch(gate, /reminder_fluid_go_to_settings/);
 });
@@ -243,7 +243,7 @@ test('DA2 回前台重读: repeatOnLifecycle(STARTED) 等价 onPageShow→refres
 test('DA3 列表结构: 日期头→failed/loading/empty/count 分支→卡片→底部16 (Activity:101-147)', () => {
   const body = agenda.match(/PageBody\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(body.length > 0);
-  const order = ['fullLocalizedDate', 'this.failed', 'agenda_load_error', 'holiday_data_retry',
+  const order = ['fullLocalizedDate', 'this.failed', 'agenda_load_error', 'retryable: true',
     'this.agenda === null', 'app.string.loading', 'items.length === 0', 'agenda_empty',
     'agenda_count', 'this.AgendaCard(item)', 'Blank().height(16)'];
   let last = -1;

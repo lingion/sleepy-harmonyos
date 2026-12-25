@@ -10,12 +10,10 @@ const widgetEdit = readFileSync(new URL('../../entry/src/main/ets/pages/WidgetEd
 const widgetGallery = readFileSync(new URL('../../entry/src/main/ets/pages/WidgetGalleryPage.ets', import.meta.url), 'utf8');
 const widePreview = readFileSync(new URL('../../entry/src/main/ets/widgets/WidgetWidePreview.ets', import.meta.url), 'utf8');
 
-test('widget refresh success uses an anchored transient snackbar', () => {
-  assert.match(widgetSettings, /showRefreshSnackbar\(getContext\(this\)\.resourceManager\.getStringSync\(\$r\('app\.string\.mine_refresh_widgets_done'\)\)\)/);
-  assert.match(widgetSettings, /Stack\(\{\s*alignContent:\s*Alignment\.Bottom\s*\}\)/);
-  assert.match(widgetSettings, /if \(this\.snackbarVisible\)/);
-  assert.match(widgetSettings, /}, 4000\)/);
-  assert.match(widgetSettings, /aboutToDisappear\(\): void/);
+test('widget refresh success uses the same system toast as other pages', () => {
+  assert.match(widgetSettings, /promptAction\.showToast\(\{ message: getContext\(this\)\.resourceManager\.getStringSync\(\$r\('app\.string\.mine_refresh_widgets_done'\)\) \}\)/);
+  assert.doesNotMatch(widgetSettings, /snackbar/i);
+  assert.doesNotMatch(widgetSettings, /#313033|#F4EFF4/);
 });
 
 test('manual refresh propagates exhausted retries so success is never reported for a failed update', () => {

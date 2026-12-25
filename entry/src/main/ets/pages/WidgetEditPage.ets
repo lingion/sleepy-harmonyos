@@ -4,7 +4,7 @@ import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, Sle
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { DisplayModeOption, SettingToggleRow } from '../components/SettingsCards';
 import {
-  SettingsGroupedList, SettingsLayout, SettingsSectionTitle
+  SettingsFooter, SettingsGroupedList, SettingsLayout, SettingsSectionTitle
 } from '../components/SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { DialogActionButtons } from '../components/DialogActionButtons';
@@ -150,8 +150,10 @@ struct WidgetEditPage {
   }
 
   /** 外观预览几何 — Android WidgetAppearancePreview.loadOtherBitmap:
-   * 今日/双日 280×120; WeekGridSmall 今日脸 160×160; WeekGrid 280×250; 其余周族 280×160 */
+   * 今日/双日 280×120; WeekGridSmall 今日脸 160×160; WeekGrid 280×250;
+   * 周列表/周视图「·小」140×160; 其余周族 280×160 */
   private appearancePreviewW(): number {
+    if (this.isCompactFamily()) { return 140; }
     return this.formName === 'WeekGridSmallWidgetCard' ? 160 : 280;
   }
 
@@ -845,7 +847,8 @@ struct WidgetEditPage {
                     WeekGridWidgetCard()
                   }
                 }
-                .width('100%')
+                // 小档固定 140 宽: 卡片按实测宽度选紧凑脸 (<150vp), 铺满整行会回到全量排版
+                .width(this.isCompactFamily() ? this.appearancePreviewW() : '100%')
                 .aspectRatio(this.appearancePreviewW() / this.appearancePreviewH())
                 // Android 预览 Image 不可点 — 禁掉卡片自身的整卡路由
                 .enabled(false)
@@ -1014,6 +1017,8 @@ struct WidgetEditPage {
               onSelect: (): void => { this.setAlias(true); }
             });
           }
+          // 课程名称显示是全局偏好 (与 Android 一致), 在单个小组件编辑页里要写明作用范围
+          SettingsFooter({ text: $r('app.string.pg_applies_all') });
         }
         .width('100%')
 
@@ -1151,9 +1156,7 @@ struct WidgetEditPage {
       .width('100%')
       .height('100%')
       .padding({ left: 24, right: 24 })
-      .backgroundColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS
-        ? dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark)
-        : '#66000000')
+      .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
       .onClick((): void => { this.cancelScroll(); })
@@ -1253,6 +1256,7 @@ struct WidgetEditPage {
           .backgroundColor(colors(this.isDark).surfaceContainerHigh)
           .borderRadius(SleepyShapes.extraLarge)
           .width('84%')
+          .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
           .onClick((): void => {});
         }
       }

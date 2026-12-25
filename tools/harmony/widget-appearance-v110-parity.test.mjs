@@ -275,6 +275,34 @@ test('resolveTodayScheme: null passthrough; opacity0 minimal ink; theme alpha; c
   assert.equal(lightCustom.scheme.onSurface, '#242221');
 });
 
+test('日列容器底跟随背景透明度, 透明时墨色与容器一致处理', () => {
+  const { mod, widgetData } = loadAppearanceModule();
+  const { TodayWidgetAppearance, resolveTodayScheme } = mod;
+  const base = widgetData.resolveSchemePublic('default', false);
+
+  const clear = resolveTodayScheme(base, new TodayWidgetAppearance(0, false, true, null)).scheme;
+  assert.equal(clear.primaryContainer, '#00000000');
+  assert.equal(clear.surfaceContainer, '#00000000');
+  assert.equal(clear.onPrimaryContainer, '#FFFFF8EB');
+
+  for (const custom of [null, '#262A30']) {
+    const half = resolveTodayScheme(base, new TodayWidgetAppearance(50, false, true, custom)).scheme;
+    assert.equal(half.primaryContainer.substring(1, 3), '80');
+    assert.equal(half.surfaceContainer.substring(1, 3), '80');
+  }
+});
+
+test('周视图叠透明度时先剥掉原有透明通道', () => {
+  const cards = fs.readFileSync(new URL('../../entry/src/main/ets/widgets/WidgetCards.ets', import.meta.url), 'utf8');
+  const fn = cards.match(/function withAlphaPrefix\(alpha: string, hex: string\): string \{[\s\S]*?\n\}/)[0];
+  const js = fn.replace(/: string/g, '');
+  const withAlphaPrefix = new Function(`${js}; return withAlphaPrefix;`)();
+  assert.equal(withAlphaPrefix('66', '#FFFFF8EB'), '#66FFF8EB');
+  assert.equal(withAlphaPrefix('D1', '#1c1b1f'), '#D11C1B1F');
+  assert.match(cards, /return withAlphaPrefix\('D1', this\.schemeOnPrimaryContainer\(\)\);/);
+  assert.match(cards, /return withAlphaPrefix\('66', this\.schemeOnSurfaceVariant\(\)\);/);
+});
+
 test('courseFillHex/courseBlockBg/courseTextColorFor/markerHeightVp match drawCourse v110', () => {
   const { mod } = loadAppearanceModule();
   // drawCourse: fill = (fillAlpha*greyAlpha+127)/255, greyAlpha=0x99/0xFF

@@ -11,8 +11,7 @@
  * 样式偏好: conflict_style / conflict_stack_inset / conflict_rail_inset /
  * conflict_fold_size — 经 utils/ScheduleDisplayPrefs.ets 发布的 AppStorage 快照读取
  * (@StorageProp, 其内部即读 utils/AppPrefs.ets 的 KEY_CONFLICT_* 同名键,
- * 含 conflict_top_inset 旧键一次性迁移); 接线阶段统一改走
- * utils/ConflictStyleOptions.ets。AppPrefs.ets 一行未改。
+ * 含 conflict_top_inset 旧键一次性迁移)。
  */
 import { estimatedLines, linesThatFit } from '../utils/WeekViewGeometry';
 import { CourseEntity, pickCourseColorWithGroupRows } from '../model/ScheduleData';
@@ -45,6 +44,11 @@ import {
   applyLayerRotation, hiddenLayerCount, timeToFractionalRows,
   LaneInput, FracRows, SpanDpFn,
 } from './ConflictLayout';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
+import {
+  dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
+  dialogContentPadding, dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+} from './GlassDialogShell';
 
 // ─── 渲染项 (build DSL 内不声明局部变量, 几何全部经私有类承载) ──
 
@@ -1186,6 +1190,7 @@ struct ConflictDashCanvas {
 export struct ConflictCoursePickerSheet {
   @Prop visible: boolean = false;
   @Prop courses: CourseEntity[] = [];
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   @Prop isDark: boolean = false;
   @Prop useAlias: boolean = false;
   @Prop topRepId: number | null = null;
@@ -1270,16 +1275,17 @@ export struct ConflictCoursePickerSheet {
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor('#99000000')
+          .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
           .onClick((): void => { this.fireDismiss(); })
         Column() {
           // 标题 — kt:1210 AlertDialog title 槽 (headlineSmall 24/32), 底 16
           Text($r('app.string.import_conflicts'))
-            .fontSize(24)
-            .lineHeight(32)
+            .fontSize(dialogTitleFontSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .lineHeight(dialogTitleLineHeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontWeight(dialogTitleWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
-            .margin({ bottom: 16 })
+            .margin({ bottom: dialogTitleGap(this.dockTheme === DOCK_THEME_LIQUID_GLASS) })
           Scroll() {
             Column({ space: 8 }) {
               ForEach(this.courses, (course: CourseEntity) => {
@@ -1315,10 +1321,15 @@ export struct ConflictCoursePickerSheet {
             .align(Alignment.TopStart)
             .constraintSize({ maxHeight: 360 })
         }
-          .width('84%')
-          .borderRadius(SleepyShapes.extraLarge)
-          .backgroundColor(colors(this.isDark).surfaceContainerHigh)
-          .padding(24)
+          .width(dialogShellWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+          .constraintSize({ maxWidth: dialogShellMaxWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS) })
+          .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
+          .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+          .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+          .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+          // 本弹窗没有动作按钮, 玻璃档底边距与顶边距取齐
+          .padding(this.dockTheme === DOCK_THEME_LIQUID_GLASS
+            ? { left: 30, right: 30, top: 22, bottom: 22 } : dialogContentPadding(false))
           .hitTestBehavior(HitTestMode.Block)
       }
     }

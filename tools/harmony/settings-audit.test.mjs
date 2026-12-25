@@ -249,7 +249,7 @@ test('范围滑杆两拇指重叠时能朝手指方向拖开', () => {
 
 const FILES = ['components/SettingsCards.ets', 'components/SettingsLayout.ets', 'components/SegmentedSwitcher.ets',
   'components/UpdateChangelogDialog.ets', 'components/SleepySubpageScaffold.ets', 'components/IntRangeSlider.ets',
-  'pages/ReminderPage.ets', 'pages/TableReminderPage.ets', 'pages/HolidaySettingsPage.ets', 'pages/AppearancePage.ets',
+  'pages/ReminderPage.ets', 'pages/HolidaySettingsPage.ets', 'pages/AppearancePage.ets',
   'pages/CustomThemeEditorPage.ets', 'pages/ScheduleDisplayPage.ets', 'pages/PeriodHeaderSettingsPage.ets',
   'pages/GeneralSettingsPage.ets', 'pages/AboutPage.ets', 'pages/MinePage.ets', 'pages/WidgetSettingsPage.ets',
   'pages/WidgetManagementPage.ets', 'pages/WidgetGalleryPage.ets', 'pages/WidgetEditPage.ets'];
@@ -279,13 +279,10 @@ test('行构建器用对象字面量传参', () => {
       assert.match(read(f), new RegExp(`this\\.${n}\\(\\{`), n);
     }
   }
-  assert.match(read('components/UpdateChangelogDialog.ets'), /this\.MarkdownView\(\)/);
 });
 
 test('列表键包含会变化的内容', () => {
-  assert.match(read('pages/TableReminderPage.ets'), /table-\$\{table\.id\}-\$\{index\}-\$\{table\.reminderEnabled\}-\$\{table\.name\}/);
   assert.match(read('pages/WidgetManagementPage.ets'), /\$\{item\.formName\}_\$\{item\.tableName\}/);
-  assert.match(read('components/UpdateChangelogDialog.ets'), /block-\$\{index\}-\$\{JSON\.stringify\(block\)\}/);
   assert.match(read('pages/WidgetGalleryPage.ets'), /ForEach\(this\.expandedGroups\(\)/);
 });
 
@@ -344,7 +341,7 @@ test('直接放在分组列表里的开关行与单选行显式给出左右内�
 });
 
 test('说明文字左对齐, 不落到默认居中', () => {
-  const files = ['pages/ReminderPage.ets', 'pages/TableReminderPage.ets', 'pages/HolidaySettingsPage.ets',
+  const files = ['pages/ReminderPage.ets', 'pages/HolidaySettingsPage.ets',
     'pages/AppearancePage.ets', 'pages/CustomThemeEditorPage.ets', 'pages/ScheduleDisplayPage.ets',
     'pages/PeriodHeaderSettingsPage.ets', 'pages/GeneralSettingsPage.ets', 'pages/AboutPage.ets', 'pages/MinePage.ets',
     'pages/WidgetGalleryPage.ets', 'pages/WidgetEditPage.ets', 'pages/WidgetSettingsPage.ets',
@@ -377,7 +374,9 @@ test('可靠性文案按资源编号取值, 没有空的点击处理', () => {
   const page = code('pages/ReminderPage.ets');
   assert.doesNotMatch(page, /getStringByNameSync\(\s*(name|'reminder_reliability|value \?|nullIs|this\.masterEnabled)/);
   assert.match(page, /private reliabilityText\(name: Resource,/);
-  assert.doesNotMatch(page, /\.onClick\(\(\): void => \{\s*\}\)/);
+  // 弹窗卡片靠空处理拦住点击, 避免点内容时关掉弹窗; 除此之外不允许空处理。
+  const withoutShell = page.replace(/(\.backgroundBlurStyle\(dialogShellBlur\([^\n]*\n\s*)\.onClick\(\(\): void => \{\s*\}\)/g, '$1');
+  assert.doesNotMatch(withoutShell, /\.onClick\(\(\): void => \{\s*\}\)/);
 });
 
 test('图标内边距不会吃掉整个图标', () => {
@@ -448,19 +447,14 @@ test('页内弹窗打开时返回键先关弹窗, 关完才退页', () => {
   assert.equal(holiday.editTarget, null);
   assert.equal(back('pages/HolidaySettingsPage.ets', holiday), false);
 
-  const about = { showDebugUnlock: true, updatePhase: PHASE.UPDATE_AVAILABLE, dismissDebugUnlock() { this.showDebugUnlock = false; } };
+  const about = { showDebugUnlock: true, updatePhase: PHASE.FAILED, dismissDebugUnlock() { this.showDebugUnlock = false; } };
   assert.equal(back('pages/AboutPage.ets', about), true);
-  assert.deepEqual([about.showDebugUnlock, about.updatePhase], [false, PHASE.UPDATE_AVAILABLE]);
+  assert.deepEqual([about.showDebugUnlock, about.updatePhase], [false, PHASE.FAILED]);
   assert.equal(back('pages/AboutPage.ets', about), true);
   assert.equal(about.updatePhase, 0);
   assert.equal(back('pages/AboutPage.ets', about), false);
-  // 这两个状态不画弹窗, 返回键必须照常退页
-  for (const p of [PHASE.CHECKING, PHASE.NO_UPDATE]) {
-    assert.equal(back('pages/AboutPage.ets', { showDebugUnlock: false, updatePhase: p }), false, `状态 ${p}`);
-  }
-  const downloading = { showDebugUnlock: false, updatePhase: PHASE.DOWNLOADING };
-  assert.equal(back('pages/AboutPage.ets', downloading), true);
-  assert.equal(downloading.updatePhase, PHASE.DOWNLOADING);
+  // 检查中不画弹窗, 返回键必须照常退页
+  assert.equal(back('pages/AboutPage.ets', { showDebugUnlock: false, updatePhase: PHASE.CHECKING }), false);
 
   const backup = { showWebDavForgetConfirm: true, showWebDavSettings: true, busy: false };
   assert.equal(back('pages/BackupPage.ets', backup), true);

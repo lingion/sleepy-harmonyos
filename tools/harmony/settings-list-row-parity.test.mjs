@@ -209,7 +209,7 @@ test('SLR-H5 ShareScheduleSheet / PeriodTableShareSheet ExportItem 双分支同�
 
 test('SLR-H6 @Consume 宿主链闭包: 全部消费 SettingsListRow/Entry/Footer/ToggleRow/Option/Card 的页面与弹窗都有 @Provide', () => {
   const consumers = [
-    'pages/ScheduleDisplayPage.ets', 'pages/TableReminderPage.ets', 'pages/ReminderPage.ets',
+    'pages/ScheduleDisplayPage.ets', 'pages/ReminderPage.ets',
     'pages/WidgetSettingsPage.ets', 'pages/WidgetEditPage.ets', 'pages/CustomThemeEditorPage.ets',
     'pages/ExportPage.ets', 'pages/WidgetManagementPage.ets', 'pages/AppearancePage.ets',
     'pages/GeneralSettingsPage.ets', 'pages/PeriodHeaderSettingsPage.ets',
@@ -231,7 +231,7 @@ test('SLR-H7 SettingsFlatCard 补 @Provide materialOptionRowInset=0; 既有 6 �
   const cards = read('entry/src/main/ets/components/SettingsCards.ets');
   const flat = structBody(cards, 'SettingsFlatCard');
   assert.match(flat, /@Provide\(\{allowOverride: 'settingsMaterialOptionRowInset'\}\) materialOptionRowInset: number = 0;/);
-  for (const p of ['pages/ReminderPage.ets', 'pages/TableReminderPage.ets', 'pages/WidgetSettingsPage.ets',
+  for (const p of ['pages/ReminderPage.ets', 'pages/WidgetSettingsPage.ets',
     'pages/WidgetEditPage.ets', 'pages/CustomThemeEditorPage.ets', 'pages/ScheduleDisplayPage.ets']) {
     const src = read(`entry/src/main/ets/${p}`);
     assert.match(src, /@Provide\(\{allowOverride: 'settingsMaterialOptionRowInset'\}\) materialOptionRowInset: number = 0;/, `${p} 缺 materialOptionRowInset 根 Provide`);

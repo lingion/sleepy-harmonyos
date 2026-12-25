@@ -37,6 +37,14 @@ import { todayDayTitle, courseCountText } from './WidgetData';
 /** 今日卡课程行模板高 (vp) — 对齐 Android TodayRowGeometry.ROW_H_DP 30dp; FIXED 窗口行高 */
 const TODAY_ROW_H_VP: number = 30;
 
+/** 给主题色叠一个透明通道, 返回 #AARRGGBB */
+function withAlphaPrefix(alpha: string, hex: string): string {
+  const body: string = hex.replace('#', '');
+  // 外观米白墨色本身是 8 位, 先剥掉原透明通道再叠加, 否则拼出 10 位非法色值
+  const rgb: string = body.length === 8 ? body.substring(2) : body;
+  return '#' + alpha + rgb.toUpperCase();
+}
+
 /** 周网格教室角标预留带 (vp) — 对齐 Android WeekGridWidgetProvider: roomReserveH = min(nameMin*0.7, availCardH*0.35), nameMin=11, 卡内 pad 4×2 */
 function gridRoomReserve(cardH: number, hasRoom: boolean): number {
   if (!hasRoom) return 0;
@@ -1538,12 +1546,12 @@ export struct WeekViewWidgetCard {
 
   /** today 课名颜色 — onPrimaryContainer 叠 0.82 alpha (Android 0xD1 同源) */
   private todayTextColor(): string {
-    return '#D1' + this.schemeOnPrimaryContainer().replace('#', '').toUpperCase();
+    return withAlphaPrefix('D1', this.schemeOnPrimaryContainer());
   }
 
   /** 分隔线颜色 — onSurfaceVariant 叠 40% alpha (Android 0x66000000 同源) */
   private vlineColor(): string {
-    return '#66' + this.schemeOnSurfaceVariant().replace('#', '').toUpperCase();
+    return withAlphaPrefix('66', this.schemeOnSurfaceVariant());
   }
 
   /** compact 脸判定 — 逐条移植 Android renderWeekView 的 variant==SMALL && wDp < 150f 升档闸 */
@@ -1750,16 +1758,19 @@ export struct WeekGridWidgetCard {
     Column() {
       Text(this.semesterStatus !== 0
         ? (this.semesterStatus === 1 ? $r('app.string.semester_not_started') : $r('app.string.semester_ended'))
-        : $r('app.string.widget_create_schedule'))
+        : (this.hasTable ? $r('app.string.widget_week_no_course') : $r('app.string.widget_create_schedule')))
         .fontSize('15fp')
         .fontWeight(FontWeight.Bold)
         .fontColor(this.schemeOnSurface())
-      Column().height('4vp')
-      Text(this.semesterStatus !== 0
-        ? $r('app.string.today_semester_out_hint')
-        : $r('app.string.widget_open_sleepy'))
-        .fontSize('11fp')
-        .fontColor(this.schemeOnSurfaceVariant())
+      // 有课表、本周无课时只留一行, 不再提示打开应用建课表
+      if (this.semesterStatus !== 0 || !this.hasTable) {
+        Column().height('4vp')
+        Text(this.semesterStatus !== 0
+          ? $r('app.string.today_semester_out_hint')
+          : $r('app.string.widget_open_sleepy'))
+          .fontSize('11fp')
+          .fontColor(this.schemeOnSurfaceVariant())
+      }
     }
     .width('100%')
     .layoutWeight(1)
@@ -2924,6 +2935,8 @@ export struct WeekGridWideWidgetCard {
   @LocalStorageProp('daysJson') daysJson: string = '[]';
   @LocalStorageProp('periodsJson') periodsJson: string = '[]';
   @LocalStorageProp('wideMode') wideMode: number = 1;
+  /** 学期状态 (0 学期内, 1 未开学, 2 已结课) */
+  @LocalStorageProp('semesterStatus') semesterStatus: number = 0;
   @LocalStorageProp('labelSide') labelSide: number = 1;
   @LocalStorageProp('showSeparators') showSeparators: number = 0;
   @LocalStorageProp('wDp') wDp: number = 640;
@@ -2939,6 +2952,11 @@ export struct WeekGridWideWidgetCard {
 
   private parseDays(): WideDayItem[] {
     try { return JSON.parse(this.daysJson) as WideDayItem[]; } catch (e) { return []; }
+  }
+  /** 学期外且展示的几天都没课 → 文字提示; 开学前的预习课仍画网格 */
+  private semesterOutEmpty(): boolean {
+    return this.semesterStatus !== 0
+      && this.parseDays().every((d: WideDayItem): boolean => d.courses.length === 0);
   }
   /** 宽网格日期标签恒显示。 */
   private dayDateLabel(d: WideDayItem): string { return d.dateStr; }
@@ -2966,9 +2984,16 @@ export struct WeekGridWideWidgetCard {
     const lum: number = r * 0.299 + g * 0.587 + b * 0.114;
     return lum < 145 ? '#FFFFFF' : '#1D1B20';
   }
+  /** 表头今日列用主题强调色加粗, 透明档强调色与墨色相同时靠字重区分 */
+  private dayHeaderColor(d: WideDayItem): string {
+    return d.isToday === 1 ? this.schemePrimary() : this.schemeOnSurfaceVariant();
+  }
+  private dayHeaderWeight(d: WideDayItem): FontWeight {
+    return d.isToday === 1 ? FontWeight.Bold : FontWeight.Normal;
+  }
   private vertical(): boolean { return this.wideMode === WIDE_MODE_VERTICAL; }
   private labelW(): number { return this.vertical() ? 22 : 34; }
-  private headerH(): number { return this.vertical() ? 0 : 34; }
+  private headerH(): number { return this.vertical() ? 24 : 34; }
   private leftLabels(): boolean { return this.vertical() || this.labelSide === 1; }
   private bodyL(): number { return 6 + (this.leftLabels() ? this.labelW() : 0); }
   private bodyT(): number { return 6 + this.headerH(); }
@@ -2981,7 +3006,7 @@ export struct WeekGridWideWidgetCard {
   private bodyH(): number { return this.bodyB() - this.bodyT(); }
   private nowMinute(): number { const d: Date = new Date(); return d.getHours() * 60 + d.getMinutes(); }
   /** 窗口容量 — 对齐 Android capacity: floor((hDp-12)/(36*fontScale)), ArkUI fp 自动缩放故 fontScale=1 */
-  private capacity(): number { return Math.max(Math.floor((this.faceH() - 12) / 36), 4); }
+  private capacity(): number { return Math.max(Math.floor((this.faceH() - 12 - this.headerH()) / 36), 4); }
   private winCount(): number {
     const ps: WidePeriodItem[] = this.periodsSorted();
     if (ps.length === 0) { return 0; }
@@ -3109,6 +3134,16 @@ export struct WeekGridWideWidgetCard {
         Text($r('app.string.widget_create_schedule'))
           .fontSize('12fp')
           .fontColor(this.schemeOnSurface())
+      } else if (this.semesterOutEmpty()) {
+        Column({ space: 4 }) {
+          Text(this.semesterStatus === 1 ? $r('app.string.semester_not_started') : $r('app.string.semester_ended'))
+            .fontSize('12fp')
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.schemeOnSurface())
+          Text($r('app.string.today_semester_out_hint'))
+            .fontSize('11fp')
+            .fontColor(this.schemeOnSurfaceVariant())
+        }
       } else {
         ForEach(this.sepLines(), (l: WideLineItem) => {
           Column()
@@ -3162,6 +3197,32 @@ export struct WeekGridWideWidgetCard {
           .width(`${this.bodyL()}vp`)
           .height(`${this.bodyH()}vp`)
           .position({ x: 0, y: `${this.bodyT()}vp` })
+          // 竖排各列是周一到周日, 顶部补星期与日期表头
+          Row() {
+            ForEach(this.parseDays(), (d: WideDayItem) => {
+              Column() {
+                Text(d.dayName)
+                  .fontSize('9fp')
+                  .maxLines(1)
+                  .fontColor(this.dayHeaderColor(d))
+                  .fontWeight(this.dayHeaderWeight(d))
+                if (this.dayDateLabel(d) !== '') {
+                  Text(this.dayDateLabel(d))
+                  .fontSize('8fp')
+                  .maxLines(1)
+                  .fontColor(this.dayHeaderColor(d))
+                  .fontWeight(this.dayHeaderWeight(d))
+                }
+              }
+              .width(`${this.dayExtent()}vp`)
+              .height('100%')
+              .justifyContent(FlexAlign.Center)
+              .alignItems(HorizontalAlign.Center)
+            }, (d: WideDayItem) => `wvd-${JSON.stringify(d)}`)
+          }
+          .width(`${this.bodyW()}vp`)
+          .height(`${this.headerH()}vp`)
+          .position({ x: `${this.bodyL()}vp`, y: 6 })
         } else {
           Row() {
             ForEach(this.windowPeriods(), (p: WidePeriodItem) => {
@@ -3195,11 +3256,13 @@ export struct WeekGridWideWidgetCard {
               Column() {
                 Text(d.dayName)
                   .fontSize('9fp')
-                  .fontColor(this.schemeOnSurfaceVariant())
+                  .fontColor(this.dayHeaderColor(d))
+                  .fontWeight(this.dayHeaderWeight(d))
                 if (this.dayDateLabel(d) !== '') {
                   Text(this.dayDateLabel(d))
                   .fontSize('8fp')
-                  .fontColor(this.schemeOnSurfaceVariant())
+                  .fontColor(this.dayHeaderColor(d))
+                  .fontWeight(this.dayHeaderWeight(d))
                 }
               }
               .width('100%')

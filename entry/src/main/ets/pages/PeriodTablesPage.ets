@@ -18,6 +18,7 @@ import { SleepyThemeContext, SleepyShapes, SleepyTypography, colors, STORAGE_KEY
 import { CopyNameDialog } from '../components/CopyNameDialog';
 import { isTableNameTaken, suggestUniqueName } from '../utils/TimeTableUtils';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+import { PageStateView } from '../components/PageStateView';
 import { SettingsGroupedList, SettingsListRow } from '../components/SettingsLayout';
 import { GlasmioIsolatedIconButton } from '../components/SettingsCards';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
@@ -36,6 +37,8 @@ struct PeriodTablesPage {
   @State copyName: string = '';
   @State copying: boolean = false;
   @State scrollY: number = 0;
+  /** 首次读库完成前不显示空态 */
+  @State loaded: boolean = false;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
@@ -83,14 +86,17 @@ struct PeriodTablesPage {
       }
       this.periodTables = await this.repo.getAllPeriodTables();
       this.tables = await this.repo.getAllTables();
+      this.loaded = true;
     } catch (e) {
       console.error('PeriodTablesPage: error', e);
       this.showError(e);
     }
   }
 
+  /** 异常原文只进日志, 界面给本地化文案 */
   private showError(e: Object): void {
-    promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
+    console.error('PeriodTablesPage: operation failed', e);
+    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_op_failed')) });
   }
 
   /** 绑定数 = time_tables 里 periodTableId 指向本表的行数 (同 Android boundCount 口径) */
@@ -209,6 +215,11 @@ struct PeriodTablesPage {
     Column() {
       // ── 作息表列表 ──
       List({ space: 12, scroller: this.scroller }) {
+          if (this.loaded && this.periodTables.length === 0) {
+            ListItem() {
+              PageStateView({ message: $r('app.string.period_tables_empty') });
+            }
+          }
           ForEach(this.periodTables, (periodTable: PeriodTableEntity) => {
             ListItem() {
               this.PeriodTableRow(periodTable);

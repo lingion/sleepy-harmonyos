@@ -36,6 +36,7 @@ import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
+import { PageStateView } from '../components/PageStateView';
 
 // ─── 路由参数 ─────────────────────────────────────────────────
 
@@ -504,26 +505,15 @@ struct DailyAgendaPage {
           if (this.invalidDate) {
             // Android: 日期参数非法 → finish(), 页面直接退出, 不渲染任何内容
           } else if (this.failed) {
-            Text($r('app.string.agenda_load_error'))
-              .fontSize(16)
-              .fontColor(colors(this.isDark).onSurface)
-              .width('100%');
-            Text($r('app.string.holiday_data_retry'))
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(colors(this.isDark).primary)
-              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-              .onClick(() => { this.refresh(); });
+            PageStateView({
+              message: $r('app.string.agenda_load_error'),
+              retryable: true,
+              onRetry: (): void => { this.refresh(); }
+            });
           } else if (this.agenda === null) {
-            Text($r('app.string.loading'))
-              .fontSize(16)
-              .fontColor(colors(this.isDark).onSurface)
-              .width('100%');
+            PageStateView({ loading: true, message: $r('app.string.loading') });
           } else if (this.agenda.items.length === 0) {
-            Text($r('app.string.agenda_empty'))
-              .fontSize(16)
-              .fontColor(colors(this.isDark).onSurface)
-              .width('100%');
+            PageStateView({ message: $r('app.string.agenda_empty') });
           } else {
             Text(this.hostContext().resourceManager.getStringSync($r('app.string.agenda_count').id, this.agenda.items.length, this.agenda.tableCount))
               .fontSize(16)

@@ -625,6 +625,10 @@
       "value": "鬧鐘降級 %d，失敗 %d"
     },
     {
+      "name": "cmp_import_stats_removed",
+      "value": "，清除過期日程 %d"
+    },
+    {
       "name": "cmp_importing",
       "value": "匯入中..."
     },
@@ -951,6 +955,10 @@
     {
       "name": "course_period_range",
       "value": "%1$d-%2$d節"
+    },
+    {
+      "name": "course_a11y_day_off",
+      "value": "當天停課"
     },
     {
       "name": "course_room",
@@ -1665,6 +1673,10 @@
       "value": "內容為空"
     },
     {
+      "name": "import_no_courses",
+      "value": "沒有辨識到課程"
+    },
+    {
       "name": "import_courses",
       "value": "匯入課程"
     },
@@ -2183,6 +2195,10 @@
     {
       "name": "jw_url_hint",
       "value": "輸入網址"
+    },
+    {
+      "name": "jw_web_load_failed",
+      "value": "網頁載入失敗，請檢查網路或網址後重試"
     },
     {
       "name": "jw_url_invalid",
@@ -2854,7 +2870,7 @@
     },
     {
       "name": "pg_auto_short",
-      "value": "起"
+      "value": "自"
     },
     {
       "name": "pg_backup_empty",
@@ -4390,11 +4406,15 @@
     },
     {
       "name": "reminder_class_dnd_sub",
-      "value": "上課時段自動開啟勿擾, 下課自動恢復"
+      "value": "上課時段內本應用的課程提醒改到下課時發出, 不改變系統勿擾設定"
+    },
+    {
+      "name": "reminder_window_note",
+      "value": "提醒只提前排好未來幾天 (最多 7 天), 打開應用程式時續排; 長時間不打開應用程式, 提醒會停止。"
     },
     {
       "name": "reminder_class_dnd_title",
-      "value": "上課自動勿擾"
+      "value": "上課時暫緩提醒"
     },
     {
       "name": "reminder_daily_preview",
@@ -5985,6 +6005,10 @@
       "value": "讀不了這個檔案, 可能沒有存取權限"
     },
     {
+      "name": "wc_ext_import_encoding",
+      "value": "認不出檔案的文字編碼，請另存為 UTF-8 後再匯入"
+    },
+    {
       "name": "wc_generic_no_table",
       "value": "無課表"
     },
@@ -6227,6 +6251,10 @@
     {
       "name": "widget_create_schedule",
       "value": "請先建立課表"
+    },
+    {
+      "name": "widget_week_no_course",
+      "value": "本週無課"
     },
     {
       "name": "widget_edit_compact_title",
@@ -6771,6 +6799,30 @@
     {
       "name": "jw_combo_reimport",
       "value": "請重新匯入"
+    },
+    {
+      "name": "pg_backup_no_tables_kept",
+      "value": "備份中沒有課表資料，本機課表已保留"
+    },
+    {
+      "name": "pg_backup_settings_failed",
+      "value": "課表已還原，但部分設定還原失敗"
+    },
+    {
+      "name": "period_table_delete_seasonal_hint",
+      "value": "刪除後季節切換失效，綁定的課表固定使用目前生效的節次時間。"
+    },
+    {
+      "name": "custom_theme_pick_color",
+      "value": "選擇主題顏色"
+    },
+    {
+      "name": "all_tables_empty",
+      "value": "還沒有課表"
+    },
+    {
+      "name": "period_tables_empty",
+      "value": "還沒有作息表"
     }
   ]
 }

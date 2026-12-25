@@ -137,9 +137,10 @@ const routeAliases = {
   CreatePeriodTable: 'PeriodTableEdit',
   PeriodEdit: 'PeriodTableEdit',
   ScheduleDisplay: 'ScheduleDisplay',
+  TableReminder: 'Reminder',
 };
 assert.equal(androidRoutes.length, 27);
-assert.equal(pagesManifest.src.length, 26);
+assert.equal(pagesManifest.src.length, 25);
 for (const route of expectedPages) {
   const page = routeAliases[route] ?? route;
   const exists = mainPageFiles.includes(page) || fs.existsSync(`entry/src/main/ets/pages/${page}.ets`);

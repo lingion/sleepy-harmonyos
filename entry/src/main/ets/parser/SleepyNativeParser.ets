@@ -12,6 +12,7 @@
 
 import { CourseEntity, encodeSelectedWeeks } from '../model/ScheduleData';
 import { parserText } from './ParserText';
+import { nameUuidV3 } from './NameUuid';
 import { crc32Hex, colorFromToken, sleepyUnescape, AUTO_COLOR, ND_PRESET } from './SleepyNativeExporter';
 
 // ─── 解析产物 ────────────────────────────────────────────────────────────────
@@ -937,9 +938,7 @@ function parseCourseLine(
 /**
  * §3.4: 非空 token 按分区; 空 token 按归一化课名; 确定性 UUID。
  *
- * Android 用 `UUID.nameUUIDFromBytes` (MD5 + UUID v3 版本位)。ArkTS 没有该 API，
- * 这里用同样的输入字节做 MD5 不可得，改为**确定性 SHA-1 风格的稳定哈希**，
- * 保证同一 (表名|键) 永远得到同一个 groupId，且不同键得到不同 groupId。
+ * 与 Android 一样用名称型 UUID v3, 同一文本两端得到相同的 groupId。
  */
 function assignFinalGroupIds(courses: CourseEntity[], tableName: string, tokenByIndex: Map<number, string>): void {
   const tokenGroups: Map<string, string> = new Map<string, string>();
@@ -953,7 +952,7 @@ function assignFinalGroupIds(courses: CourseEntity[], tableName: string, tokenBy
       if (existing !== undefined) {
         gid = existing;
       } else {
-        gid = stableUuidV3(tableName + '|' + token);
+        gid = nameUuidV3(tableName + '|' + token);
         tokenGroups.set(token, gid);
       }
     } else {
@@ -962,45 +961,13 @@ function assignFinalGroupIds(courses: CourseEntity[], tableName: string, tokenBy
       if (existing !== undefined) {
         gid = existing;
       } else {
-        gid = stableUuidV3(tableName + '|' + key);
+        gid = nameUuidV3(tableName + '|' + key);
         nameGroups.set(key, gid);
       }
     }
     c.groupId = gid;
   }
   tokenByIndex.clear();
-}
-
-/**
- * 确定性 UUID (v3 语义占位): 对输入做 128 位稳定哈希并按 UUID 文本格式化。
- *
- * Android 的 `UUID.nameUUIDFromBytes` = MD5(输入) + 版本位 3 + 变体位。
- * ArkTS 无 MD5 API，这里用四轮不同种子的 FNV-1a 64 位混合拼出 128 位，
- * 目标是**确定性 + 冲突概率可忽略**，不追求与 Android 逐字节相同
- * （groupId 只需在同一份文件内自洽，跨端互传时以 sleepy-v1 的 token 分区为准）。
- */
-function stableUuidV3(input: string): string {
-  const seeds: number[] = [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b];
-  const parts: string[] = [];
-  for (let s: number = 0; s < 4; s++) {
-    let hash: number = seeds[s] >>> 0;
-    for (let i: number = 0; i < input.length; i++) {
-      hash ^= input.charCodeAt(i) & 0xff;
-      hash = Math.imul(hash, 0x01000193) >>> 0;
-    }
-    // 再混入一轮, 降低单轮 FNV 的碰撞面
-    let h2: number = hash >>> 0;
-    for (let i: number = input.length - 1; i >= 0; i--) {
-      h2 = (Math.imul(h2 ^ input.charCodeAt(i), 0x85ebca6b) >>> 0);
-    }
-    parts.push(((h2 >>> 0) & 0xffffffff).toString(16).padStart(8, '0'));
-  }
-  const hex: string = parts.join('');
-  // UUID v3 版本位 + RFC 变体位, 与 nameUUIDFromBytes 的文本形状一致
-  const v: string = '3' + hex.substring(1, 3);
-  const variant: string = ((parseInt(hex.substring(3, 4), 16) & 0x3) | 0x8).toString(16);
-  const rest: string = hex.substring(4, 16);
-  return `${hex.substring(0, 8)}-${v}-${variant}${rest.substring(0, 3)}-${rest.substring(3, 15)}`;
 }
 
 // ─── 工具 ────────────────────────────────────────────────────────────────────

@@ -625,6 +625,10 @@
       "value": "Alarm fallback %d, failed %d"
     },
     {
+      "name": "cmp_import_stats_removed",
+      "value": ", removed outdated %d"
+    },
+    {
       "name": "cmp_importing",
       "value": "Importing..."
     },
@@ -951,6 +955,10 @@
     {
       "name": "course_period_range",
       "value": "%1$d-%2$d"
+    },
+    {
+      "name": "course_a11y_day_off",
+      "value": "No class that day"
     },
     {
       "name": "course_room",
@@ -1665,6 +1673,10 @@
       "value": "Content is empty"
     },
     {
+      "name": "import_no_courses",
+      "value": "No courses were found"
+    },
+    {
       "name": "import_courses",
       "value": "Courses"
     },
@@ -2183,6 +2195,10 @@
     {
       "name": "jw_url_hint",
       "value": "Enter URL"
+    },
+    {
+      "name": "jw_web_load_failed",
+      "value": "Page failed to load. Check your network or the address, then retry."
     },
     {
       "name": "jw_url_invalid",
@@ -2854,7 +2870,7 @@
     },
     {
       "name": "pg_auto_short",
-      "value": "From"
+      "value": "Auto"
     },
     {
       "name": "pg_backup_empty",
@@ -4390,11 +4406,15 @@
     },
     {
       "name": "reminder_class_dnd_sub",
-      "value": "Automatically enable DND during class and restore afterwards"
+      "value": "Course reminders from this app that fall in class time are sent when class ends; system Do Not Disturb is not changed"
+    },
+    {
+      "name": "reminder_window_note",
+      "value": "Reminders are only scheduled a few days ahead (up to 7) and renewed when you open the app. If the app stays closed for long, reminders stop."
     },
     {
       "name": "reminder_class_dnd_title",
-      "value": "Class-time Do Not Disturb"
+      "value": "Hold reminders during class"
     },
     {
       "name": "reminder_daily_preview",
@@ -5985,6 +6005,10 @@
       "value": "Cannot read this file, access may be denied"
     },
     {
+      "name": "wc_ext_import_encoding",
+      "value": "Unrecognized text encoding. Save the file as UTF-8 and import it again"
+    },
+    {
       "name": "wc_generic_no_table",
       "value": "No schedule"
     },
@@ -6227,6 +6251,10 @@
     {
       "name": "widget_create_schedule",
       "value": "Please create a schedule first"
+    },
+    {
+      "name": "widget_week_no_course",
+      "value": "No classes this week"
     },
     {
       "name": "widget_edit_compact_title",
@@ -6771,6 +6799,30 @@
     {
       "name": "jw_combo_reimport",
       "value": "import it again"
+    },
+    {
+      "name": "pg_backup_no_tables_kept",
+      "value": "The backup contains no timetables. Your existing timetables were kept."
+    },
+    {
+      "name": "pg_backup_settings_failed",
+      "value": "Timetables were restored, but some settings could not be restored."
+    },
+    {
+      "name": "period_table_delete_seasonal_hint",
+      "value": "Seasonal switching will stop after deletion. Linked timetables keep the period times in effect today."
+    },
+    {
+      "name": "custom_theme_pick_color",
+      "value": "Choose theme color"
+    },
+    {
+      "name": "all_tables_empty",
+      "value": "No timetables yet"
+    },
+    {
+      "name": "period_tables_empty",
+      "value": "No period schedules yet"
     }
   ]
 }

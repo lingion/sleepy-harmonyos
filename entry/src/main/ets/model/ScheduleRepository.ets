@@ -20,7 +20,8 @@ import { PeriodTableEntity, dropOrphanRuleSlots, mergePeriodRowEdits } from './P
 import { ImportDraftEntity } from './ImportDraftData';
 import { CalendarImportRecordEntity } from './CalendarImportRecordData';
 import { CourseColorEntity, GLOBAL_TABLE_KEY } from './CourseColorData';
-import { UndoManager, UndoSnapshot } from './UndoManager';
+import { UndoManager, UndoSnapshot, TableSideData } from './UndoManager';
+import reminderAgentManager from '@ohos.reminderAgentManager';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { suggestUniqueName } from '../utils/TimeTableUtils';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
@@ -32,7 +33,7 @@ import { resolveThemeScheme } from '../theme/ThemeResolver';
 import {
   getCourseColorModeWithoutContext, getCourseColorSeedHueWithoutContext,
   getThemeKeyWithoutContext, isDarkModeWithoutContext, prefsContextOrNull,
-  clearHolidayTransfers, getCurrentTableIdWithoutContext
+  clearHolidayTransfers, setHolidayTransfers, getCurrentTableIdWithoutContext
 } from '../utils/AppPrefs';
 import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
 import { diff as rowKeyDiff, courseEquals, courseListEquals, tableEquals, tableEqualsForSave, periodEquals, DiffResult } from './RowKeyDiffer';
@@ -55,6 +56,13 @@ function randomUUID(): string {
 }
 
 export class ScheduleRepository {
+  /** 数据写入后的附加动作, 由应用入口注册, 仓库本身不依赖通知能力 */
+  private static dataChangedHook: (() => void) | null = null;
+
+  static setDataChangedHook(hook: () => void): void {
+    ScheduleRepository.dataChangedHook = hook;
+  }
+
   private courseDao: CourseDao;
   private tableDao: TimeTableDao;
   private periodTableDao: PeriodTableDao;
@@ -161,14 +169,22 @@ export class ScheduleRepository {
   async restoreLastSnapshot(): Promise<boolean> {
     const undoSnap: UndoSnapshot | null = UndoManager.poll();
     if (undoSnap === null) return false;
-    // 把「撤回前」库态(=当前库态)落入 redo 槽, 用户点取消撤回时再恢复回去。
-    const redoSnap: UndoSnapshot = await this.snapshotCurrent();
-    UndoManager.restoring = true;
+    let redoSnap: UndoSnapshot;
     try {
-      await this.applySnapshot(undoSnap);
-    } finally {
-      UndoManager.restoring = false;
+      // 把「撤回前」库态(=当前库态)落入 redo 槽, 用户点取消撤回时再恢复回去。
+      redoSnap = await this.snapshotCurrent();
+      UndoManager.restoring = true;
+      try {
+        await this.applySnapshot(undoSnap);
+      } finally {
+        UndoManager.restoring = false;
+      }
+    } catch (e) {
+      // 写库失败已回滚, 快照放回撤回栈, 用户可以再试
+      UndoManager.reinsertForRedoSymmetry(undoSnap);
+      throw new Error(e instanceof Error ? e.message : String(e));
     }
+    redoSnap.sideData = await this.swapTableSideData(undoSnap.sideData);
     UndoManager.recordRedo(redoSnap);
     this.onDataChanged();
     return true;
@@ -183,13 +199,20 @@ export class ScheduleRepository {
   async redoLastUndo(): Promise<boolean> {
     const redoSnap: UndoSnapshot | null = UndoManager.pollRedo();
     if (redoSnap === null) return false;
-    const undoSnap: UndoSnapshot = await this.snapshotCurrent();
-    UndoManager.restoring = true;
+    let undoSnap: UndoSnapshot;
     try {
-      await this.applySnapshot(redoSnap);
-    } finally {
-      UndoManager.restoring = false;
+      undoSnap = await this.snapshotCurrent();
+      UndoManager.restoring = true;
+      try {
+        await this.applySnapshot(redoSnap);
+      } finally {
+        UndoManager.restoring = false;
+      }
+    } catch (e) {
+      UndoManager.recordRedo(redoSnap);
+      throw new Error(e instanceof Error ? e.message : String(e));
     }
+    undoSnap.sideData = await this.swapTableSideData(redoSnap.sideData);
     // 把「刚恢复到的 redo 起点之前那一刻」重新填回 undo 槽,
     // 用户再次点撤回应能回到「被我们撤回来的那次修改之前的库态」。
     UndoManager.reinsertForRedoSymmetry(undoSnap);
@@ -624,19 +647,50 @@ export class ScheduleRepository {
     await this.tableDao.deleteById(id);
     if (purgeOutsideDb) {
       // issue#44: 同步清该表调休映射(SharedPreferences 孤儿 key 防残留) — Android :500 同款
-      try {
-        const ctx: Context | null = prefsContextOrNull();
-        if (ctx !== null) {
-          clearHolidayTransfers(ctx, id);
-        }
-      } catch (e) {
-        console.error('ScheduleRepository: clearHolidayTransfers failed', e);
-      }
-      await this.cancelCalendarAlarms(id);
+      await this.purgeTableSideData([id]);
     }
     this.notifyAllTables();
     this.notifyTable(id);
     this.notifyWidget();
+  }
+
+  /** 清掉这些课表在库外的调休安排与闹钟, 原值挂到撤回快照上 */
+  async purgeTableSideData(ids: number[]): Promise<void> {
+    UndoManager.attachSideData(await this.swapTableSideData(
+      ids.map((id: number): TableSideData => new TableSideData(id, [], []))));
+  }
+
+  /** 把各课表库外数据换成 entries 里的内容, 返回换下来的原值供反向恢复 */
+  private async swapTableSideData(entries: TableSideData[]): Promise<TableSideData[]> {
+    const ctx: Context | null = prefsContextOrNull();
+    if (ctx === null) return entries;
+    const previous: TableSideData[] = [];
+    for (const entry of entries) {
+      const taken: TableSideData = new TableSideData(entry.tableId, [], []);
+      try {
+        taken.transfers = getHolidayTransfers(ctx, entry.tableId).slice();
+        if (entry.transfers.length > 0) {
+          setHolidayTransfers(ctx, entry.tableId, entry.transfers);
+        } else {
+          clearHolidayTransfers(ctx, entry.tableId);
+        }
+      } catch (e) {
+        console.error('ScheduleRepository: swap holiday transfers failed', e);
+      }
+      try {
+        const scheduler: CalendarAlarmScheduler = new CalendarAlarmScheduler(ctx);
+        const removed: Map<number, reminderAgentManager.ReminderRequest[]> =
+          await scheduler.cancelForTables([entry.tableId]);
+        taken.alarms = removed.get(entry.tableId) ?? [];
+        if (entry.alarms.length > 0) {
+          await scheduler.republish(entry.tableId, entry.alarms);
+        }
+      } catch (e) {
+        console.error('ScheduleRepository: swap calendar alarms failed', e);
+      }
+      previous.push(taken);
+    }
+    return previous;
   }
 
   /** 撤掉该课表导入日历时排下的第一节闹钟, 否则删表后仍会响 */
@@ -1426,43 +1480,51 @@ export class ScheduleRepository {
         jwSchoolSourceJson: '',
         jwSchoolSourceVerified: false
       });
-      newId = await this.insertTable(copy);
-      if (courses.length > 0 && newId > 0) {
-        // groupId 整组映射新 UUID — 同一门课的节次共享新组 ID, 副本内仍可整组编辑
-        const groupMap: Map<string, string> = new Map<string, string>();
-        for (const c of courses) {
-          groupMap.set(c.groupId, randomUUID());
+      // 建表与插课同一事务, 中途失败不留空表或缺课的副本
+      newId = await this.database.runInTransaction<number>(async (): Promise<number> => {
+        const inserted: number = await this.insertTable(copy);
+        if (courses.length > 0 && inserted > 0) {
+          // groupId 整组映射新 UUID — 同一门课的节次共享新组 ID, 副本内仍可整组编辑
+          const groupMap: Map<string, string> = new Map<string, string>();
+          for (const c of courses) {
+            groupMap.set(c.groupId, randomUUID());
+          }
+          await this.insertCoursesKeepingGroups(courses.map((c: CourseEntity): CourseEntity => {
+            return new CourseEntity({
+              id: 0,
+              groupId: groupMap.get(c.groupId) ?? c.groupId,
+              tableId: inserted,
+              courseName: c.courseName,
+              teacher: c.teacher,
+              room: c.room,
+              note: c.note,
+              alias: c.alias,
+              day: c.day,
+              startNode: c.startNode,
+              step: c.step,
+              startWeek: c.startWeek,
+              endWeek: c.endWeek,
+              type: c.type,
+              selectedWeeks: c.selectedWeeks,
+              color: c.color,
+              colorMode: c.colorMode,
+              ownTime: c.ownTime,
+              isIrregularNode: c.isIrregularNode,
+              isIrregularTime: c.isIrregularTime,
+              startTime: c.startTime,
+              endTime: c.endTime,
+              credit: c.credit,
+              level: c.level,
+              fixedDate: c.fixedDate
+            });
+          }));
         }
-        await this.insertCoursesKeepingGroups(courses.map((c: CourseEntity): CourseEntity => {
-          return new CourseEntity({
-            id: 0,
-            groupId: groupMap.get(c.groupId) ?? c.groupId,
-            tableId: newId,
-            courseName: c.courseName,
-            teacher: c.teacher,
-            room: c.room,
-            note: c.note,
-            alias: c.alias,
-            day: c.day,
-            startNode: c.startNode,
-            step: c.step,
-            startWeek: c.startWeek,
-            endWeek: c.endWeek,
-            type: c.type,
-            selectedWeeks: c.selectedWeeks,
-            color: c.color,
-            colorMode: c.colorMode,
-            ownTime: c.ownTime,
-            isIrregularNode: c.isIrregularNode,
-            isIrregularTime: c.isIrregularTime,
-            startTime: c.startTime,
-            endTime: c.endTime,
-            credit: c.credit,
-            level: c.level,
-            fixedDate: c.fixedDate
-          });
-        }));
-      }
+        return inserted;
+      });
+    } catch (e) {
+      // 事务内已通知过观察者, 回滚后再通知一次撤掉半成品
+      this.notifyAllTables();
+      throw new Error(e instanceof Error ? e.message : String(e));
     } finally {
       UndoManager.endBatch();
     }
@@ -1497,7 +1559,9 @@ export class ScheduleRepository {
   /** 修改时间节次表内容 — 更新实体 + updatedAt */
   async updatePeriodTable(table: PeriodTableEntity): Promise<void> {
     await this.captureForUndo();
-    await this.updateSharedPeriodPreservingEdgeCourses(table);
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      await this.updateSharedPeriodPreservingEdgeCourses(table);
+    });
     this.notifyWidget();
     const boundIds = await this.periodTableDao.boundTableIds(table.id);
     for (const tableId of boundIds) {
@@ -2194,6 +2258,9 @@ export class ScheduleRepository {
   private notifyWidget(): void {
     this.rescheduleNotifications();
     this.refreshWidgets();
+    if (ScheduleRepository.dataChangedHook !== null) {
+      ScheduleRepository.dataChangedHook();
+    }
   }
 
   private refreshWidgets(): void {

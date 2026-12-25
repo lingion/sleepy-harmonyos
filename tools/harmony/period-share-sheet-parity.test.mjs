@@ -19,9 +19,9 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const sheet = read('entry/src/main/ets/components/PeriodTableShareSheet.ets');
 
 test('PS1 壳三件套: scrim0.32 / surfaceContainerLow / 顶角28', () => {
-  assert.match(sheet, /backgroundColor\('#52000000'\)/);
-  assert.match(sheet, /surfaceContainerLow\)/);
-  assert.match(sheet, /topLeft: 28, topRight: 28/);
+  assert.match(sheet, /backgroundColor\(sheetScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
+  assert.match(sheet, /backgroundColor\(sheetBackground\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
+  assert.match(sheet, /topLeft: sheetTopRadius\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/);
   assert.doesNotMatch(sheet, /backgroundColor\('#40000000'\)/);
   assert.doesNotMatch(sheet, /topLeft: 24, topRight: 24/);
 });

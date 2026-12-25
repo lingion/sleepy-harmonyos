@@ -283,9 +283,8 @@ struct EditTablePage {
         return;
       }
 
-      // 验证日期格式
-      const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-      if (!dateRegex.test(this.startDate)) {
+      // 验证日期格式, 并拒绝日历上不存在的日期
+      if (!DateUtils.isValidIsoDate(this.startDate)) {
         this.error = getContext(this).resourceManager.getStringSync($r('app.string.edit_table_validation_error'));
         return;
       }
@@ -1057,7 +1056,8 @@ struct EditTablePage {
           .width('100%')
           .padding({ left: 24, right: 24, top: 12, bottom: 24 });
         }
-        .width('80%')
+        .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .borderRadius(28)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .shadow({ radius: 16, color: '#20000000' })
@@ -1160,7 +1160,8 @@ struct EditTablePage {
           .width('100%')
           .padding({ left: 24, right: 24, top: 12, bottom: 24 });
         }
-        .width('80%')
+        .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .borderRadius(28)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .shadow({ radius: 16, color: '#20000000' })

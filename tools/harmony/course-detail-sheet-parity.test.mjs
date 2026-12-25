@@ -207,8 +207,10 @@ test('CD9 壳双分支: classic M3 三件套 (scrim0.32/Low/28/DragHandle) + gla
   assert.match(detail, /\.width\(32\)\.height\(4\)/);
   assert.match(detail, /withAlpha\(colors\(this\.isDark\)\.onSurfaceVariant, 0\.4\)/);
   assert.match(detail, /\.padding\(\{ top: 22, bottom: 22 \}\)/);
-  // kt SheetHeader:254-262 glass 透明
-  assert.match(detail, /this\.glass\(\) \? Color\.Transparent : colors\(this\.isDark\)\.surfaceContainer/);
+  // 标题不单独上色: 弹层本体是 surfaceContainerLow, 另设底色会在拖动条下方形成色带
+  const titleAt = detail.indexOf('.fontSize(22)');
+  assert.ok(titleAt > 0);
+  assert.doesNotMatch(detail.slice(titleAt, detail.indexOf('Column({ space: 12 })', titleAt)), /backgroundColor/);
   // kt:143-152 glass 编辑钮 = standalone 胶囊 16 Normal h12v6; classic 14 Medium large16
   assert.match(detail, /\.borderRadius\(24\)/);
   assert.match(detail, /\.padding\(\{ left: 12, right: 12, top: 6, bottom: 6 \}\)/);

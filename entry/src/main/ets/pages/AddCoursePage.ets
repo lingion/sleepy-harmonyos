@@ -6,7 +6,7 @@
  *   MultiDayPicker / NumberField / TimeField / AutoColorDot / CustomColorDot /
  *   ColorPickerDialog / SVPanel / HueSlider
  */
-import { router, LengthMetrics } from '@kit.ArkUI';
+import { router, LengthMetrics, display } from '@kit.ArkUI';
 import { CourseEntity, TimeTableEntity, encodeSelectedWeeks } from '../model/ScheduleData';
 import { PeriodTableEntity, hydrateTable } from '../model/PeriodTableData';
 import { hasCustomColorHex, COURSE_COLOR_MODE_GROUP, COURSE_COLOR_MODE_AUTO,
@@ -1516,9 +1516,6 @@ struct AddCoursePage {
         this.SingleOccurrenceLayout();
       } else {
       Column() {
-      if (this.errorMessage) {
-        Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
-      }
       // ── Kotlin TopAppBar (kt:701-719) — M3 默认: h64 + 返回48盒/24图标 +
       // 标题 titleLarge22/28 Normal; 删除入口在列表底部按钮 (kt:940-957), 顶栏无动作 ──
       Row() {
@@ -1529,6 +1526,8 @@ struct AddCoursePage {
             .accessibilityText($r('app.string.back'))
         }
         .width(48).height(48)
+        .enabled(!this.saving)
+        .opacity(this.saving ? 0.38 : 1)
         .onClick(() => { this.requestLeave(); });
 
         Text(this.editingCourse ? $r('app.string.edit_course') : $r('app.string.create_course'))
@@ -1544,6 +1543,10 @@ struct AddCoursePage {
       .height(64)
       .padding({ left: 4, right: 4 })
       .backgroundColor(colors(this.isDark).background);
+
+      if (this.errorMessage) {
+        Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
+      }
 
       // ── Kotlin LazyColumn (lines 200-492) — ArkUI List 等价 (落地跳转 scrollToIndex) ──
       List({ scroller: this.listScroller, space: 14 }) {
@@ -1665,20 +1668,23 @@ struct AddCoursePage {
           Row({ space: 8 }) {
             Image($r('app.media.ic_check'))
               .width(24).height(24)
-              .fillColor(colors(this.isDark).onPrimary);
+              .fillColor(this.canSave() && !this.saving
+              ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface);
             Text(this.editingCourse ? $r('app.string.save_course') : $r('app.string.create_course_btn'))
               .fontSize(SleepyTypography.labelLarge.fontSize)
               .fontWeight(FontWeight.Medium)
-              .fontColor(colors(this.isDark).onPrimary);
+              .fontColor(this.canSave() && !this.saving
+              ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface);
           }
           .width('100%')
           .constraintSize({ minHeight: 40 })
           .justifyContent(FlexAlign.Center)
           .padding({ left: 24, right: 24, top: 8, bottom: 8 })
           .borderRadius(SleepyShapes.large)
-          .backgroundColor(colors(this.isDark).primary)
+          .backgroundColor(this.canSave() && !this.saving
+            ? colors(this.isDark).primary : colors(this.isDark).onSurface)
           .enabled(this.canSave() && !this.saving)
-          .opacity(this.canSave() && !this.saving ? 1 : 0.5)
+          .opacity(this.canSave() && !this.saving ? 1 : 0.38)
           .onClick(() => { this.save(); });
         }
 
@@ -2692,6 +2698,7 @@ struct AddCoursePage {
       .alignItems(HorizontalAlign.Start);
 
       Toggle({ type: ToggleType.Switch, isOn: $$.checked })
+        .selectedColor(colors(this.isDark).primary)
         .onChange((on: boolean): void => { $$.onChange(on); });
     }
     .width('100%')
@@ -2917,6 +2924,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -3067,6 +3075,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -3210,6 +3219,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -3579,38 +3589,42 @@ struct AddCoursePage {
         // glass 壳 (ColorPickerDialog.kt:80-150): NativeGlassAlertContent 几何,
         // actions 在 confirm 槽 (kt:148), text 尾不再渲染 (kt:145 if(!nativeActions))
         Column() {
-          Column() {
-            Text($r('app.string.course_color'))
-              .fontSize(dialogTitleFontSize(true))
-              .lineHeight(dialogTitleLineHeight(true))
-              .fontWeight(dialogTitleWeight(true))
-              .fontColor(colors(this.isDark).onSurface)
-              .width('100%')
-              .margin({ bottom: dialogTitleGap(true) });
-            Column({ space: 12 }) {
-              this.SVPanel();
-              this.HueSlider();
-              Row() {
-                Row()
-                  .width(40)
-                  .height(40)
-                  .borderRadius(20)
-                  .backgroundColor(hsvToHex(this.hue, this.saturation, this.valueLevel));
-                Text(hsvToHex(this.hue, this.saturation, this.valueLevel))
-                  .fontSize(SleepyTypography.labelLarge.fontSize)
-                  .lineHeight(SleepyTypography.labelLarge.lineHeight)
-                  .fontColor(colors(this.isDark).onSurfaceVariant)
-                  .margin({ left: 12 });
+          Scroll() {
+            Column() {
+              Text($r('app.string.course_color'))
+                .fontSize(dialogTitleFontSize(true))
+                .lineHeight(dialogTitleLineHeight(true))
+                .fontWeight(dialogTitleWeight(true))
+                .fontColor(colors(this.isDark).onSurface)
+                .width('100%')
+                .margin({ bottom: dialogTitleGap(true) });
+              Column({ space: 12 }) {
+                this.SVPanel();
+                this.HueSlider();
+                Row() {
+                  Row()
+                    .width(40)
+                    .height(40)
+                    .borderRadius(20)
+                    .backgroundColor(hsvToHex(this.hue, this.saturation, this.valueLevel));
+                  Text(hsvToHex(this.hue, this.saturation, this.valueLevel))
+                    .fontSize(SleepyTypography.labelLarge.fontSize)
+                    .lineHeight(SleepyTypography.labelLarge.lineHeight)
+                    .fontColor(colors(this.isDark).onSurfaceVariant)
+                    .margin({ left: 12 });
+                }
+                .width('100%')
+                .alignItems(VerticalAlign.Center);
               }
               .width('100%')
-              .alignItems(VerticalAlign.Center);
+              .alignItems(HorizontalAlign.Start);
             }
             .width('100%')
-            .alignItems(HorizontalAlign.Start);
+            .alignItems(HorizontalAlign.Start)
+            .padding(dialogContentPadding(true));
           }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start)
-          .padding(dialogContentPadding(true));
+          .constraintSize({ maxHeight: this.pickerMaxHeight(128) })
+          .scrollBar(BarState.Off);
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
             onConfirm: (): void => {
@@ -3641,68 +3655,77 @@ struct AddCoursePage {
         .onClick((): void => {});
       } else {
         Column() {
-          // Android ColorPickerDialog title = course_color, M3 AlertDialog 标题
-          // headlineSmall24/32 (AlertDialogKt 字节码实证) + TitlePadding 底16;
-          // 壳 DialogPadding 24 四边 + TextPadding 水平24 (非 precision-pointer)
-          Text($r('app.string.course_color'))
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
-            .fontColor(colors(this.isDark).onSurface)
-            .width('100%')
-            .padding({ bottom: 16 });
+          Scroll() {
+            Column() {
+              // Android ColorPickerDialog title = course_color, M3 AlertDialog 标题
+              // headlineSmall24/32 (AlertDialogKt 字节码实证) + TitlePadding 底16;
+              // 壳 DialogPadding 24 四边 + TextPadding 水平24 (非 precision-pointer)
+              Text($r('app.string.course_color'))
+                .fontSize(SleepyTypography.headlineSmall.fontSize)
+                .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+                .fontColor(colors(this.isDark).onSurface)
+                .width('100%')
+                .padding({ bottom: 16 });
 
-          Column({ space: 12 }) {
-            // Kotlin lines 1091-1103: SV面板
-            this.SVPanel();
+              Column({ space: 12 }) {
+                // Kotlin lines 1091-1103: SV面板
+                this.SVPanel();
 
-            // Kotlin lines 1106-1113: 色相滑条
-            this.HueSlider();
+                // Kotlin lines 1106-1113: 色相滑条
+                this.HueSlider();
 
-            // Kotlin lines 1116-1133: 预览 + Hex
-            Row() {
-              Row()
-                .width(40)
-                .height(40)
-                .borderRadius(20)
-                .backgroundColor(hsvToHex(this.hue, this.saturation, this.valueLevel));
+                // Kotlin lines 1116-1133: 预览 + Hex
+                Row() {
+                  Row()
+                    .width(40)
+                    .height(40)
+                    .borderRadius(20)
+                    .backgroundColor(hsvToHex(this.hue, this.saturation, this.valueLevel));
 
-              Text(hsvToHex(this.hue, this.saturation, this.valueLevel))
-                .fontSize(SleepyTypography.labelLarge.fontSize)
-                .lineHeight(SleepyTypography.labelLarge.lineHeight)
-                .fontColor(colors(this.isDark).onSurfaceVariant)
-                .margin({ left: 12 });
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Center);
-
-            // Android actions = DialogActionButtons(ok/cancel)
-            DialogActionButtons({
-              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
-              onConfirm: (): void => {
-                // Android AddCourseScreen.kt:2197-2206: 取色器确认 — sentinel -1 = 组色目标, 进 pending 确认弹窗
-                if (this.colorPickerTargetBlockId === -1) {
-                  this.pendingGroupColorHex = hsvToHex(this.hue, this.saturation, this.valueLevel);
-                  this.showColorPicker = false;
-                  return;
+                  Text(hsvToHex(this.hue, this.saturation, this.valueLevel))
+                    .fontSize(SleepyTypography.labelLarge.fontSize)
+                    .lineHeight(SleepyTypography.labelLarge.lineHeight)
+                    .fontColor(colors(this.isDark).onSurfaceVariant)
+                    .margin({ left: 12 });
                 }
-                // issue#22: 颜色写入打开取色器的那张时段卡 (colorPickerTargetBlockId)
-                this.updateMeetingBlock(this.colorPickerTargetBlockId,
-                  (next: MeetingBlockDraft): void => {
-                  next.color = hsvToHex(this.hue, this.saturation, this.valueLevel);
-                  next.colorMode = COURSE_COLOR_MODE_COURSE_CUSTOM;
-                });
-                this.showColorPicker = false;
-              },
-              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
-              onDismiss: (): void => { this.showColorPicker = false; },
-              isDark: this.isDark
-            })
+                .width('100%')
+                .alignItems(VerticalAlign.Center);
+              }
+            }
+            .width('100%');
           }
+          .constraintSize({ maxHeight: this.pickerMaxHeight(200) })
+          .scrollBar(BarState.Off)
+          .margin({ bottom: 12 });
+
+          // Android actions = DialogActionButtons(ok/cancel)
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+            onConfirm: (): void => {
+              // Android AddCourseScreen.kt:2197-2206: 取色器确认 — sentinel -1 = 组色目标, 进 pending 确认弹窗
+              if (this.colorPickerTargetBlockId === -1) {
+                this.pendingGroupColorHex = hsvToHex(this.hue, this.saturation, this.valueLevel);
+                this.showColorPicker = false;
+                return;
+              }
+              // issue#22: 颜色写入打开取色器的那张时段卡 (colorPickerTargetBlockId)
+              this.updateMeetingBlock(this.colorPickerTargetBlockId,
+                (next: MeetingBlockDraft): void => {
+                next.color = hsvToHex(this.hue, this.saturation, this.valueLevel);
+                next.colorMode = COURSE_COLOR_MODE_COURSE_CUSTOM;
+              });
+              this.showColorPicker = false;
+            },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.showColorPicker = false; },
+            isDark: this.isDark
+          })
         }
         .padding(24)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -3711,6 +3734,18 @@ struct AddCoursePage {
     .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
     .justifyContent(FlexAlign.Center)
     .onClick(() => { this.showColorPicker = false; });
+  }
+
+  /** 取色器内容区高度上限: 屏高扣掉弹窗留白与固定的动作区, 横屏时内容滚动而按钮可见 */
+  private pickerMaxHeight(reserved: number): number {
+    let limit: number = 568;
+    try {
+      const d = display.getDefaultDisplaySync();
+      limit = d.height / d.densityPixels - reserved;
+    } catch (e) {
+      limit = 568;
+    }
+    return Math.max(limit, 160);
   }
 
   // ── Kotlin SVPanel (line 1149) ──
@@ -3725,6 +3760,7 @@ struct AddCoursePage {
         .height(200)
         .borderRadius(SleepyShapes.large)
         .onReady(() => { this.createSVCanvas(this.svCanvasContext); })
+        .gesture(PanGesture({ distance: 1 }))
         .onTouch((event: TouchEvent) => {
           const touch = event.touches[0];
           if (touch && (event.type === TouchType.Down || event.type === TouchType.Move)) {
@@ -3792,6 +3828,7 @@ struct AddCoursePage {
         .width('100%')
         .height(48)
         .onReady(() => { this.createHueCanvas(this.hueCanvasContext); })
+        .gesture(PanGesture({ distance: 1 }))
         .onTouch((event: TouchEvent) => {
           const touch = event.touches[0];
           if (touch && (event.type === TouchType.Down || event.type === TouchType.Move)) {
@@ -3945,6 +3982,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -4023,6 +4061,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -4103,6 +4142,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -4227,6 +4267,7 @@ struct AddCoursePage {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(SleepyShapes.extraLarge)
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }

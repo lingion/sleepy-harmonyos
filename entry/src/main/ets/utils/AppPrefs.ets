@@ -403,7 +403,7 @@ export function clearCurrentTableId(context: Context): void {
 }
 
 // ─── Grid show date ────────────────────────────────────────
-export function isShowDate(context: Context): boolean { return readPref(context, KEY_SHOW_DATE, false); }
+export function isShowDate(context: Context): boolean { return readPref(context, KEY_SHOW_DATE, true); }
 export function setShowDate(context: Context, v: boolean): void { writePref(context, KEY_SHOW_DATE, v); }
 
 // ─── Visible days ──────────────────────────────────────────

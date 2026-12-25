@@ -308,7 +308,7 @@ struct PeriodTableEditPage {
       await this.loadNames();
     } catch (e) {
       console.error('PeriodTableEditPage: error', e);
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_op_failed'));
     }
   }
 
@@ -460,7 +460,7 @@ struct PeriodTableEditPage {
       this.pendingBoundCount = this.boundCount();
     } catch (e) {
       console.error('PeriodTableEditPage: prepareSave failed', e);
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_save_failed'));
     } finally {
       this.saving = false;
     }
@@ -556,7 +556,7 @@ struct PeriodTableEditPage {
     } catch (e) {
       console.error('PeriodTableEditPage: confirmSave failed', e);
       this.saving = false;
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_save_failed'));
     }
   }
 
@@ -581,7 +581,7 @@ struct PeriodTableEditPage {
       console.error('PeriodTableEditPage: deletePeriodTable failed', e);
       this.saving = false;
       this.showDeleteConfirm = false;
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = getContext(this).resourceManager.getStringSync($r('app.string.pg_delete_failed'));
     }
   }
 
@@ -613,7 +613,7 @@ struct PeriodTableEditPage {
       console.error('PeriodTableEditPage: confirmCopy failed', e);
       this.saving = false;
       // 命名框仍盖着页面, 页内错误文字看不见, 改用浮层提示
-      promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_period_copy_failed')) });
     }
   }
 
@@ -1065,6 +1065,7 @@ struct PeriodTableEditPage {
             .padding({ left: 24, right: 24, top: 8, bottom: 24 });
         }
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .borderRadius(SleepyShapes.extraLarge)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .shadow({ radius: 16, color: '#20000000' })
@@ -1107,6 +1108,13 @@ struct PeriodTableEditPage {
                   .fontSize(dialogBodyFontSize(true))
                   .lineHeight(dialogBodyLineHeight(true))
                   .fontColor(colors(this.isDark).onSurfaceVariant)
+                  .width('100%');
+              }
+              if (this.boundCount() > 0 && (this.periodTable?.comboScheduleJson ?? '').trim() !== '') {
+                Text($r('app.string.period_table_delete_seasonal_hint'))
+                  .fontSize(dialogBodyFontSize(true))
+                  .lineHeight(dialogBodyLineHeight(true))
+                  .fontColor(colors(this.isDark).error)
                   .width('100%');
               }
             }
@@ -1154,6 +1162,13 @@ struct PeriodTableEditPage {
                 .width('100%')
                 .margin({ top: 8 });
             }
+            if (this.boundCount() > 0 && (this.periodTable?.comboScheduleJson ?? '').trim() !== '') {
+              Text($r('app.string.period_table_delete_seasonal_hint'))
+                .fontSize(14)
+                .fontColor(colors(this.isDark).error)
+                .width('100%')
+                .margin({ top: 8 });
+            }
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
@@ -1172,6 +1187,7 @@ struct PeriodTableEditPage {
             .padding({ left: 24, right: 24, top: 8, bottom: 24 });
         }
         .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .borderRadius(SleepyShapes.extraLarge)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .shadow({ radius: 16, color: '#20000000' })

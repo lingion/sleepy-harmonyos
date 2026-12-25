@@ -26,6 +26,7 @@ import { SettingsGroupedList, SettingsGroupedContent, SettingsListRow, SettingsL
 import { GlasmioPlainDisclosureButton, GlasmioPlainInfoButton, AccordionHeaderRow } from './SettingsCards';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 import {
+  dialogShellWidth, dialogShellWideWidth,
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogContentPadding, dialogShellBackground, dialogShellBlur,
@@ -33,7 +34,7 @@ import {
 } from './GlassDialogShell';
 import { applyNewTableImport, usableComboScheduleJson, NewTableImportSource } from '../utils/ImportApplier';
 import { validatePeriodRows } from '../utils/TimeTableUtils';
-import { utf8Decode } from '../utils/MigrationZip';
+import { decodeImportText, FILE_ENCODING_MESSAGE } from '../utils/ImportTextDecoder';
 import { FILE_TOO_LARGE_MESSAGE, readBytesFromUri } from '../parser/TransferFile';
 import { JwSgSourceMetadata } from '../jw/JwSgSourceMetadata';
 import { WakeUpShareClient } from '../jw/WakeUpShareClient';
@@ -297,7 +298,7 @@ export struct ImportSheet {
   @State confirmRows: TimeSlotRow[] = [];
   /** 确认对话框智慧节次配置 (TimeSlotEditor onSmartConfigChange 写回) */
   @State confirmSmartConfig: SmartPeriodConfig = new SmartPeriodConfig();
-  /** 确认对话框本地错误行 (Android ImportConfirmDialog errorMsg, 弹窗内展示) */
+  /** 确认对话框本地校验错误行 (弹窗内展示) */
   @State confirmError: string = '';
   /** 确认对话框作息表选项 (commitPreview 时从仓层加载) */
   @State periodTableOptions: PeriodTableOption[] = [];
@@ -476,6 +477,12 @@ export struct ImportSheet {
       const payload: string = WakeUpShareClient.looksLikeShareCode(text)
         ? await this.fetchShareCode(text) : text;
       const result = parseSchedule(payload, this.targetTableId, '#FF6750A4');
+      // 没解析出任何课程就不进预览, 否则确认后会建出空课表; 原生格式的空表和纯节次表照常放行
+      if (result.courses.length === 0 && !result.periodTable && !result.groupIdsAuthoritative) {
+        this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_no_courses'));
+        this.preview = null;
+        return;
+      }
       await this.acceptPreview(result);
     } catch (e) {
       console.error('ImportSheet: buildPreview failed', e);
@@ -713,8 +720,7 @@ export struct ImportSheet {
       options.maxSelectNumber = 1;
       const uris: string[] = await new picker.DocumentViewPicker(getContext(this)).select(options);
       if (uris.length === 0) return;
-      const decoded: string = utf8Decode(readBytesFromUri(uris[0], MAX_IMPORT_FILE_BYTES));
-      const text: string = decoded.charCodeAt(0) === 0xFEFF ? decoded.substring(1) : decoded;
+      const text: string = decodeImportText(readBytesFromUri(uris[0], MAX_IMPORT_FILE_BYTES));
       if (text.length === 0) {
         this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.read_failed').id,
           getContext(this).resourceManager.getStringSync($r('app.string.cannot_read_file')));
@@ -726,7 +732,9 @@ export struct ImportSheet {
     } catch (e) {
       console.error('ImportSheet: importFile failed', e);
       const tooLarge: boolean = e instanceof Error && e.message === FILE_TOO_LARGE_MESSAGE;
+      const badEncoding: boolean = e instanceof Error && e.message === FILE_ENCODING_MESSAGE;
       this.errorMsg = tooLarge ? this.str('wc_ext_import_too_large')
+        : badEncoding ? this.str('wc_ext_import_encoding')
         : getContext(this).resourceManager.getStringSync($r('app.string.read_failed').id, this.str('cannot_read_file'));
     } finally { this.loading = false; }
   }
@@ -1076,7 +1084,8 @@ export struct ImportSheet {
         .alignItems(HorizontalAlign.Start)
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(28)
-        .width('84%')
+        .width(dialogShellWidth(false))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .onClick((): void => {});
       }
     }
@@ -1120,6 +1129,8 @@ export struct ImportSheet {
               // kt:896-925 SettingsGroupedContent(h20 v16) { TextField160 + Spacer12 + 解析按钮 }
               SettingsGroupedContent({ horizontalInset: 20, verticalInset: 16 }) {
                 TextArea({ text: this.inputText, placeholder: $r('app.string.import_paste_hint') })
+                  .fontColor(colors(this.isDark).onSurface)
+                  .placeholderColor(colors(this.isDark).onSurfaceVariant)
                   .height(160).fontSize(16)
                   .backgroundColor(colors(this.isDark).surfaceContainerHighest)
                   .borderRadius(SleepyShapes.medium)
@@ -1220,6 +1231,8 @@ export struct ImportSheet {
           if (this.textExpanded) {
             Column({ space: 8 }) {
               TextArea({ text: this.inputText, placeholder: $r('app.string.import_paste_hint') })
+                .fontColor(colors(this.isDark).onSurface)
+                .placeholderColor(colors(this.isDark).onSurfaceVariant)
                 .height(160).fontSize(16)
                 .backgroundColor(colors(this.isDark).surfaceContainerHighest)
                 .borderRadius(SleepyShapes.medium)
@@ -1529,6 +1542,7 @@ export struct ImportSheet {
         // 标题 — 格式名
         if (this.detailFormat !== null) {
           Text(this.formatNameRes(this.detailFormat)).fontSize(22).width('100%')
+            .fontColor(colors(this.isDark).onSurface)
             .padding({ left: 24, right: 24, top: 24, bottom: 16 });
         }
         Scroll() {
@@ -1549,7 +1563,7 @@ export struct ImportSheet {
           .backgroundColor(Color.Transparent)
           .fontColor(colors(this.isDark).primary)
           .onClick(() => { this.detailFormat = null; });
-      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth()).constraintSize({ maxWidth: dialogShellMaxWidth(false) })
        .onClick((): void => {});
       }
     }
@@ -1720,7 +1734,7 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.import_preview_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.import_preview_title')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         if (this.preview!.targetTableId === 0) {
           Text($r('app.string.import_new_table_hint')).fontSize(12).fontColor(colors(this.isDark).primary).width('100%').padding({ left: 24, right: 24, bottom: 8 });
         } else {
@@ -1746,28 +1760,18 @@ export struct ImportSheet {
           if (this.preview!.targetTableId > 0) {
             this.PreviewOptionSwitches();
           }
-          // Android 非 glass 动作行: TextButton cancel(onSurfaceVariant) weight1 +
-          // 裸 M3 Button confirm weight1 (min40 + large16)
-          Row({ space: 8 }) {
-            Button($r('app.string.cancel'))
-              .layoutWeight(1).constraintSize({ minHeight: 40 })
-              .fontSize(14).fontWeight(FontWeight.Medium)
-              .borderRadius(16)
-              .backgroundColor(Color.Transparent)
-              .fontColor(colors(this.isDark).onSurfaceVariant)
-              .enabled(!this.loading)
-              .onClick((): void => { this.dismissPreview(); });
-            Button($r('app.string.import_confirm'))
-              .layoutWeight(1).constraintSize({ minHeight: 40 })
-              .fontSize(14).fontWeight(FontWeight.Medium)
-              .borderRadius(16)
-              .backgroundColor(colors(this.isDark).primary)
-              .fontColor(colors(this.isDark).onPrimary)
-              .enabled(!this.loading && !this.diagnosticsExporting)
-              .onClick((): void => { this.onPreviewConfirm(); });
-          }.width('100%');
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
+            confirmEnabled: !this.loading && !this.diagnosticsExporting,
+            onConfirm: (): void => { this.onPreviewConfirm(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            dismissEnabled: !this.loading,
+            onDismiss: (): void => { this.dismissPreview(); },
+            isDark: this.isDark
+          })
+            .width('100%');
         }.padding(16);
-      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth()).constraintSize({ maxWidth: dialogShellMaxWidth(false) })
        .onClick((): void => {});
       }
     }
@@ -1786,6 +1790,7 @@ export struct ImportSheet {
             .fontSize(13)
             .fontColor(colors(this.isDark).onErrorContainer)
             .backgroundColor(colors(this.isDark).errorContainer)
+            .borderRadius(12)
             .width('100%')
             .padding(12);
         }
@@ -2023,13 +2028,13 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.import_confirm_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.import_confirm_title')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         Scroll() {
           this.ConfirmTextContent();
         }
         .align(Alignment.TopStart).width('100%').constraintSize({ maxHeight: this.scrollMax(420, 200) });
         this.ConfirmActions();
-      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth()).constraintSize({ maxWidth: dialogShellMaxWidth(false) })
        .onClick((): void => {});
       }
     }
@@ -2103,6 +2108,8 @@ export struct ImportSheet {
           Text($r('app.string.import_table_name')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
             .padding({ top: 8 });
           TextInput({ text: this.confirmedTableName, placeholder: $r('app.string.edit_table_name') })
+            .fontColor(colors(this.isDark).onSurface)
+            .placeholderColor(colors(this.isDark).onSurfaceVariant)
             .width('100%').fontSize(13).margin({ top: 4 })
             .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
             .onChange((v: string) => { this.confirmedTableName = v; });
@@ -2118,12 +2125,9 @@ export struct ImportSheet {
               }
             })
           }.width('100%').padding({ top: 8 });
-          // 错误行 — confirmError(校验链) 与 errorMsg(落库失败) 都要可见
+          // 错误行只放表单校验 confirmError; 落库失败 errorMsg 由顶层 ErrorDialog 展示一次
           if (this.confirmError !== '') {
             Text(this.confirmError).fontSize(12).fontColor(colors(this.isDark).error).padding({ top: 8 });
-          }
-          if (this.errorMsg !== '') {
-            Text(this.errorMsg).fontSize(12).fontColor(colors(this.isDark).error).padding({ top: 4 });
           }
           // 节次时间 — TimeSlotEditor (手动/自动/绑定, 写回 confirmedTimeJson)
           Column() {
@@ -2269,12 +2273,12 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.period_table_import_title')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.period_table_import_title')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         this.PurePeriodTextContent();
         Column() {
           this.PurePeriodActions();
         }.width('100%').padding(16);
-      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth()).constraintSize({ maxWidth: dialogShellMaxWidth(false) })
        .onClick((): void => {});
       }
     }
@@ -2291,6 +2295,8 @@ export struct ImportSheet {
         Text($r('app.string.period_table_import_body')).fontSize(12)
           .fontColor(colors(this.isDark).onSurfaceVariant);
         TextInput({ text: this.purePeriodName, placeholder: $r('app.string.period_table_name_label') })
+          .fontColor(colors(this.isDark).onSurface)
+          .placeholderColor(colors(this.isDark).onSurfaceVariant)
           .width('100%').fontSize(13).margin({ top: 12 })
           .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
           .onChange((v: string) => { this.purePeriodName = v; });
@@ -2397,7 +2403,7 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.add_course_from_existing')).fontSize(24).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.add_course_from_existing')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         Scroll() {
           Column() {
             if (this.existingSources.length === 0) {
@@ -2427,7 +2433,7 @@ export struct ImportSheet {
             .fontColor(colors(this.isDark).primary)
             .onClick((): void => { this.showExistingTables = false; });
         }.width('100%').padding(16).alignItems(HorizontalAlign.End);
-      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width('92%')
+      }.alignItems(HorizontalAlign.Start).backgroundColor(colors(this.isDark).surfaceContainerHigh).borderRadius(28).width(dialogShellWideWidth()).constraintSize({ maxWidth: dialogShellMaxWidth(false) })
        .onClick((): void => {});
       }
     }

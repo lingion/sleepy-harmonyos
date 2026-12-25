@@ -31,10 +31,10 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const occ = read('entry/src/main/ets/components/OccurrenceEditorSheet.ets');
 
 test('O1 壳三件套: scrim #52000000 + surfaceContainerLow + 顶角28 + DragHandle 32×4@0.4 v22', () => {
-  assert.match(occ, /backgroundColor\('#52000000'\)/);
+  assert.match(occ, /backgroundColor\(sheetScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
   assert.doesNotMatch(occ, /backgroundColor\('#40000000'\)/);
-  assert.match(occ, /surfaceContainerLow\)/);
-  assert.match(occ, /topLeft: 28, topRight: 28/);
+  assert.match(occ, /backgroundColor\(sheetBackground\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
+  assert.match(occ, /topLeft: sheetTopRadius\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/);
   assert.match(occ, /\.width\(32\)\.height\(4\)/);
   assert.match(occ, /withAlpha\(colors\(this\.isDark\)\.onSurfaceVariant, 0\.4\)/);
   assert.match(occ, /\.padding\(\{ top: 22, bottom: 22 \}\)/);
@@ -57,15 +57,20 @@ test('O3 副标题 bodyMedium(14/20), error 文本 bodyLarge(16/24) 无 margin (
   assert.doesNotMatch(occ, /\.fontSize\(13\)/);
 });
 
-test('O4 五字段全部 SleepyFilledTextField: node/step/start/end/room, fieldEnabled=!busy, node/step numeric', () => {
+test('O4 node/step/room 用 SleepyFilledTextField, start/end 用时间选择器, busy 时都停用', () => {
   assert.match(occ, /import \{ SleepyFilledTextField \} from '\.\/SleepyFilledTextField'/);
   const fields = occ.match(/SleepyFilledTextField\(\{/g) ?? [];
-  assert.equal(fields.length, 5, 'node/step/start/end/room 共 5 处');
-  for (const key of ['occurrence_node', 'occurrence_step', 'occurrence_start', 'occurrence_end', 'course_room']) {
+  assert.equal(fields.length, 3, 'node/step/room 共 3 处');
+  for (const key of ['occurrence_node', 'occurrence_step', 'course_room']) {
     assert.ok(occ.includes(`label: $r('app.string.${key}')`), `缺字段 label ${key}`);
   }
   const enabled = occ.match(/fieldEnabled: !this\.busy/g) ?? [];
-  assert.equal(enabled.length, 5);
+  assert.equal(enabled.length, 3);
+  assert.match(occ, /import \{ TimePickerField \} from '\.\/DateTimePickers'/);
+  for (const field of ['start', 'end']) {
+    assert.match(occ, new RegExp(
+      `TimePickerField\\(\\{\\s*value: this\\.${field},[^]*?occurrence_${field}[^]*?this\\.${field} = v;[^]*?\\.enabled\\(!this\\.busy\\)`));
+  }
   const numeric = occ.match(/numeric: true/g) ?? [];
   assert.equal(numeric.length, 2, 'node/step 数字键盘');
   // 旧「裸 TextInput + 11sp 外挂标签」形态必须移除
@@ -96,8 +101,10 @@ test('O6 Checkbox 行文本 bodyLarge(16/24), 无 left8 间距 (kt:213-222)', ()
 test('O7 非编辑态菜单双分支: dockTheme glass=DialogActionButtons, classic=tonal 双钮 (kt:150-170)', () => {
   assert.match(occ, /@StorageProp\(STORAGE_KEY_DOCK_THEME\) dockTheme: string/);
   assert.match(occ, /import \{ DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME \} from '\.\/DockThemeSelector'/);
-  const branches = occ.match(/this\.dockTheme === DOCK_THEME_LIQUID_GLASS/g) ?? [];
-  assert.equal(branches.length, 6, '菜单 + 保存 + 两弹窗(槽位/遮罩) 六处分支');
+  // 底部面板外观与弹窗遮罩走共享令牌, 只有内容结构不同的四处自己分支。
+  assert.equal((occ.match(/if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/g) ?? []).length, 2, '菜单 + 保存');
+  assert.equal((occ.match(/if \(dialogActionsInConfirmSlot\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)\)/g) ?? []).length, 2, '两弹窗槽位');
+  assert.equal((occ.match(/dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)/g) ?? []).length, 2, '两弹窗遮罩');
   // classic 菜单: adjust=secondaryContainer, delete=errorContainer, 全宽 min40 tonal
   const adjust = occ.indexOf("Button($r('app.string.occurrence_adjust'))");
   assert.ok(adjust > 0);

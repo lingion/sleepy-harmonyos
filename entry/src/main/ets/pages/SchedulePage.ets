@@ -35,6 +35,13 @@ import { FloatMovePlan, planFloatMove } from '../utils/FloatOccurrenceMove';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
 import { ScheduleToolbarPlan, resolveScheduleToolbarPlan } from '../utils/ScheduleToolbarPlan';
 import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
+import {
+  dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap, dialogContentPadding,
+  dialogActionsPadding
+} from '../components/GlassDialogShell';
+import { DialogActionButtons } from '../components/DialogActionButtons';
+import { PageStateView } from '../components/PageStateView';
 
 // ─── ViewMode enum (对应 Kotlin ViewMode) ────────────────
 enum ViewMode { Full = 0, Cards = 1 }
@@ -438,7 +445,7 @@ export struct SchedulePage {
     } catch (e) {
       const message: string = e instanceof Error ? e.message : String(e);
       console.error('[SchedulePage] selectTable failed:', message);
-      this.toast(message);
+      this.toast(this.str($r('app.string.pg_table_load_failed')));
     }
   }
 
@@ -521,7 +528,7 @@ export struct SchedulePage {
       this.getUIContext().getRouter().pushUrl({ url: 'pages/AddCoursePage', params: { tableId: this.selectedTableId } }).catch(this.onPushFailed);
     } catch (e) {
       console.error('[SchedulePage] manualAddCourse failed', e);
-      this.toast(e instanceof Error ? e.message : String(e));
+      this.toast(this.str($r('app.string.pg_retry_or_log')));
     }
   }
 
@@ -570,13 +577,15 @@ export struct SchedulePage {
       }
     }
     const row: CourseEntity = original !== null ? original : projected;
+    // 日期取点击的那一列 (投影行的 day); 调休挪来的课用原行星期会算成放假的来源日
     const date: string = DateUtils.fullDate(
-      DateUtils.dateOfWeek(table.startDate, this.detailWeek, row.day));
+      DateUtils.dateOfWeek(table.startDate, this.detailWeek, projected.day));
     // 调课映射取原单次 — 对齐 Android ScheduleViewModel.kt:744 (resolve 带 transfers;
     // 放假日该课已被移走 → resolve 返回 null, 不弹编辑层)
     this.showCourseDetail = false;
     this.occurrenceCourse = CourseOccurrences.resolve(row, date, this.transfers);
     if (this.occurrenceCourse === null) {
+      this.toast(this.str($r('app.string.occurrence_stale')));
       this.occurrenceEditorStartInEdit = false;
       this.occurrenceEditorStartDeleteConfirm = false;
       return;
@@ -673,17 +682,27 @@ export struct SchedulePage {
 
   /** 撤回胶囊左半点击 — 对齐 Android ScheduleScreen onUndo */
   private async handleUndoTap(): Promise<void> {
-    const ok = await this.undoLastChange();
-    if (!ok) {
-      this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_undo_none')));
+    try {
+      const ok = await this.undoLastChange();
+      if (!ok) {
+        this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_undo_none')));
+      }
+    } catch (e) {
+      console.error('SchedulePage: undoLastChange failed', e);
+      this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.pg_op_failed')));
     }
   }
 
   /** 撤回胶囊右半点击 — 对齐 Android ScheduleScreen onRedo */
   private async handleRedoTap(): Promise<void> {
-    const ok = await this.redoLastUndo();
-    if (!ok) {
-      this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_redo_none')));
+    try {
+      const ok = await this.redoLastUndo();
+      if (!ok) {
+        this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.schedule_redo_none')));
+      }
+    } catch (e) {
+      console.error('SchedulePage: redoLastUndo failed', e);
+      this.toast(this.hostContext().resourceManager.getStringSync($r('app.string.pg_op_failed')));
     }
   }
 
@@ -768,29 +787,16 @@ export struct SchedulePage {
 
   /** 当前周课程（含 normalizeNode） */
   getWeekCourses(week: number): CourseEntity[] {
-    const base: CourseEntity[] = this.courses.filter(c => c.inWeek(week))
-      .map(c => {
-        // Android currentWeekCourses 用 effectiveRenderTimeJson (净化后) 归一化
-        const tj = this.renderTimeJson();
-        return tj ? c.normalizeNode(tj) : c;
-      });
-    // issue#44 调休改写 + issue#145 补班日屏蔽 (Android ScheduleScreen renderCourses 口径):
-    // 本周各天日期命中调休映射则该列改按映射目标星期渲染; 补班日列原本属于它的课屏蔽,
-    // 渲染期替身, 不写库; 未映射日期原样。
-    const start: string = this.currentTable()?.startDate ?? '';
-    if (start === '' || this.transfers.length === 0) {
-      return base;
-    }
-    const daySwap: Map<number, number> = new Map<number, number>();
-    for (let d = 1; d <= 7; d++) {
-      const date: Date = DateUtils.dateOfWeek(start, week, d);
-      const natural: number = date.getDay() === 0 ? 7 : date.getDay();
-      const display: number = HolidayTransferOps.effectiveDayOfWeek(DateUtils.fullDate(date), this.transfers);
-      if (display !== natural) {
-        daySwap.set(natural, display);
-      }
-    }
-    return HolidayTransferOps.applyDaySwap(base, daySwap);
+    const table: TimeTableEntity | undefined = this.currentTable();
+    // issue#44 调休: 每列按该列日期取课, 跨周补班取来源周; 渲染期替身, 不写库
+    const rows: CourseEntity[] = table !== undefined && table.startDate !== ''
+      ? HolidayTransferOps.coursesForWeek(week, table.startDate, table.maxWeek, this.courses, this.transfers)
+      : this.courses.filter(c => c.inWeek(week));
+    return rows.map(c => {
+      // Android currentWeekCourses 用 effectiveRenderTimeJson (净化后) 归一化
+      const tj = this.renderTimeJson();
+      return tj ? c.normalizeNode(tj) : c;
+    });
   }
 
   /** 实际周（当前日期所在周） */
@@ -1379,63 +1385,68 @@ export struct SchedulePage {
       // M3 ScrimTokens.ContainerOpacity=0.32 只被 BottomSheetDefaults.ScrimColor 消费, 与 AlertDialog 无关。
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#99000000')
+        .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
         .onClick(() => { this.menuOpen = false; });
 
       Column() {
-        Text($r('app.string.schedule_jump_week'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .width('100%')
-          .padding({ top: 20, left: 20, right: 20, bottom: 12 });
+        Column() {
+          Text($r('app.string.schedule_jump_week'))
+            .fontSize(dialogTitleFontSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .lineHeight(dialogTitleLineHeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontWeight(dialogTitleWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: dialogTitleGap(this.dockTheme === DOCK_THEME_LIQUID_GLASS) });
 
-        Scroll() {
-          Flex({
-            wrap: FlexWrap.Wrap,
-            justifyContent: FlexAlign.Center,
-            space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
-          }) {
-            ForEach(this.getWeekNumbers(), (w: number) => {
-              Text(w.toString())
-                .fontSize(14)
-                .fontWeight(w === this.selectedWeek ? FontWeight.Bold : FontWeight.Normal)
-                .fontColor(w === this.selectedWeek ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
-                .width(44)
-                .height(44)
-                .textAlign(TextAlign.Center)
-                .borderRadius(22)
-                .backgroundColor(w === this.selectedWeek ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
-                .onClick(() => {
-                  this.changeWeek(w);
-                  this.menuOpen = false;
-                });
-            }, (w: number) => `${w}-${w === this.selectedWeek}`);
+          Scroll() {
+            Flex({
+              wrap: FlexWrap.Wrap,
+              justifyContent: FlexAlign.Center,
+              space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
+            }) {
+              ForEach(this.getWeekNumbers(), (w: number) => {
+                Text(w.toString())
+                  .fontSize(14)
+                  .fontWeight(w === this.selectedWeek ? FontWeight.Bold : FontWeight.Normal)
+                  .fontColor(w === this.selectedWeek ? colors(this.isDark).onPrimary : colors(this.isDark).onSurface)
+                  .width(44)
+                  .height(44)
+                  .textAlign(TextAlign.Center)
+                  .borderRadius(22)
+                  .backgroundColor(w === this.selectedWeek ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHighest)
+                  .onClick(() => {
+                    this.changeWeek(w);
+                    this.menuOpen = false;
+                  });
+              }, (w: number) => `${w}-${w === this.selectedWeek}`);
+            }
+            .width('100%');
           }
-          .width('100%')
-          .padding({ left: 12, right: 12 });
-        }
-        .align(Alignment.TopStart)
-        .constraintSize({ maxHeight: 400 })
-        .scrollBar(BarState.Off);
-
-        Row() {
-          Text($r('app.string.cancel'))
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(colors(this.isDark).primary)
-            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-            .onClick(() => { this.menuOpen = false; });
+          .align(Alignment.TopStart)
+          .constraintSize({ maxHeight: 400 })
+          .scrollBar(BarState.Off)
+          .flexShrink(1);
         }
         .width('100%')
-        .justifyContent(FlexAlign.End)
-        .padding({ left: 8, right: 8, top: 4, bottom: 8 });
+        .padding(dialogContentPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+        .flexShrink(1);
+        Column() {
+          DialogActionButtons({
+            confirmText: this.hostContext().resourceManager.getStringSync($r('app.string.cancel').id),
+            onConfirm: (): void => { this.menuOpen = false; },
+            isDark: this.isDark
+          });
+        }
+        .width('100%')
+        .padding(dialogActionsPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS));
       }
-      .width(320)
-      .constraintSize({ maxWidth: '84%' })
-      .borderRadius(24)
-      .backgroundColor(colors(this.isDark).surface)
-      .shadow({ radius: 16, color: '#20000000' });
+      .width(dialogShellWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS), maxHeight: '90%' })
+      .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
+      .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .onClick((): void => {});
     }
     .width('100%')
     .height('100%')
@@ -1524,58 +1535,75 @@ export struct SchedulePage {
       // 遮罩同 WeekPickerOverlay: 平台 Dialog 窗口 dim 0.6 (非 M3 sheet scrim 0.32)
       Column()
         .width('100%').height('100%')
-        .backgroundColor('#99000000')
+        .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
         .onClick(() => { this.showTablePicker = false; });
 
       Column() {
-        Text($r('app.string.schedule_switch_table'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(colors(this.isDark).onSurface)
-          .width('100%')
-          .padding({ top: 20, left: 20, right: 20, bottom: 12 });
+        Column() {
+          Text($r('app.string.schedule_switch_table'))
+            .fontSize(dialogTitleFontSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .lineHeight(dialogTitleLineHeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontWeight(dialogTitleWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .padding({ bottom: dialogTitleGap(this.dockTheme === DOCK_THEME_LIQUID_GLASS) });
 
-        Scroll() {
-          Column({ space: 4 }) {
-            ForEach(this.tables, (table: TimeTableEntity) => {
-              Row() {
-                Text(table.name)
-                  .layoutWeight(1)
-                  .maxLines(2)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .fontSize(14)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface);
-                if (table.id === this.selectedTableId) {
-                  Image($r('app.media.ic_check'))
-                    .width(18)
-                    .height(18)
-                    .fillColor(colors(this.isDark).primary)
-                    .margin({ left: 8 });
+          Scroll() {
+            Column({ space: 4 }) {
+              ForEach(this.tables, (table: TimeTableEntity) => {
+                Row() {
+                  Text(table.name)
+                    .layoutWeight(1)
+                    .maxLines(2)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface);
+                  if (table.id === this.selectedTableId) {
+                    Image($r('app.media.ic_check'))
+                      .width(18)
+                      .height(18)
+                      .fillColor(colors(this.isDark).primary)
+                      .margin({ left: 8 });
+                  }
                 }
-              }
-              .width('100%')
-              .padding({ left: 8, right: 8, top: 10, bottom: 10 })
-              .borderRadius(8)
-              .backgroundColor(table.id === this.selectedTableId ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
-              .onClick(() => {
-                this.selectTable(table.id);
-                this.showTablePicker = false;
-              });
-            }, (table: TimeTableEntity) => `${table.id}-${table.name}-${table.id === this.selectedTableId}`);
+                .width('100%')
+                .padding({ left: 8, right: 8, top: 10, bottom: 10 })
+                .borderRadius(SleepyShapes.small)
+                .backgroundColor(table.id === this.selectedTableId ? colors(this.isDark).primaryContainer : colors(this.isDark).surfaceContainer)
+                .onClick(() => {
+                  this.selectTable(table.id);
+                  this.showTablePicker = false;
+                });
+              }, (table: TimeTableEntity) => `${table.id}-${table.name}-${table.id === this.selectedTableId}`);
+            }
+            .width('100%');
           }
-          .width('100%');
+          .align(Alignment.TopStart)
+          .constraintSize({ maxHeight: 360 })
+          .scrollBar(BarState.Off)
+          .flexShrink(1);
         }
-        .align(Alignment.TopStart)
-        .constraintSize({ maxHeight: 360 })
-        .scrollBar(BarState.Off)
-        .padding({ left: 20, right: 20, bottom: 20 });
+        .width('100%')
+        .padding(dialogContentPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+        .flexShrink(1);
+        Column() {
+          DialogActionButtons({
+            confirmText: this.hostContext().resourceManager.getStringSync($r('app.string.cancel').id),
+            onConfirm: (): void => { this.showTablePicker = false; },
+            isDark: this.isDark
+          });
+        }
+        .width('100%')
+        .padding(dialogActionsPadding(this.dockTheme === DOCK_THEME_LIQUID_GLASS));
       }
-      .width(320)
-      .constraintSize({ maxWidth: '84%' })
-      .borderRadius(24)
-      .backgroundColor(colors(this.isDark).surface)
-      .shadow({ radius: 16, color: '#20000000' });
+      .width(dialogShellWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.dockTheme === DOCK_THEME_LIQUID_GLASS), maxHeight: '90%' })
+      .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
+      .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .onClick((): void => {});
     }
     .width('100%')
     .height('100%')
@@ -1803,16 +1831,15 @@ export struct SchedulePage {
 
   @Builder
   DatabaseErrorState() {
-    Column({ space: 12 }) {
-      Text($r('app.string.pg_table_load_failed')).fontSize(18).fontWeight(FontWeight.Bold)
-        .fontColor(colors(this.isDark).onSurface);
-      Text(this.error !== '' ? this.error : $r('app.string.pg_retry_or_log'))
-        .fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant)
-        .textAlign(TextAlign.Center);
-      Button($r('app.string.pg_retry'))
-        .onClick(() => { this.aboutToAppear(); });
+    Column() {
+      PageStateView({
+        message: $r('app.string.pg_table_load_failed'),
+        detail: $r('app.string.pg_retry_or_log'),
+        retryable: true,
+        onRetry: (): void => { this.aboutToAppear(); }
+      });
     }
-    .width('100%').height('100%').padding(24)
+    .width('100%').height('100%')
     .justifyContent(FlexAlign.Center)
     .backgroundColor(colors(this.isDark).background);
   }

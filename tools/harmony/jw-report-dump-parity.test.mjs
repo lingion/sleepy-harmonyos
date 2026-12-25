@@ -320,7 +320,8 @@ test('RD13 错误弹窗: 双键(确定只关弹窗/导出) + 同弹窗进度卡;
   assert.doesNotMatch(page, /position\(\{ bottom: 80/, '旧红条残留');
   assert.match(page, /app\.string\.jw_error_dialog_title/);
   const builder = page.match(/ErrorDialogContent\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
-  assert.match(builder, /constraintSize\(\{ maxHeight: 320 \}\)/);
+  assert.match(builder, /constraintSize\(\{ maxHeight: this\.scrollMax\(320, 240\) \}\)/);
+  assert.match(page, /this\.hostHeight = Number\(newArea\.height\)/);
   assert.match(builder, /this\.colors\(\)\.surfaceContainerHigh/);
   assert.match(builder, /app\.string\.jw_diag_progress_step/);
   assert.match(builder, /dumpStageLabelKey\(this\.dumpProgress!\.stage\)/);
@@ -431,4 +432,11 @@ test('RD18 jw_combo_schedule_skipped 6 语言与 Android 逐字一致', () => {
     assert.ok(item, `${loc} 缺 jw_combo_schedule_skipped`);
     assert.equal(item.value, androidValue, `${loc} 文案漂移`);
   }
+});
+
+test('RD17 导入失败只在顶层错误弹窗展示一次, 确认表单内只放校验错误', () => {
+  const form = sheet.slice(sheet.indexOf('  ConfirmTextContent() {'));
+  const block = form.slice(0, form.indexOf('\n  }\n'));
+  assert.ok(block.includes('this.confirmError'));
+  assert.doesNotMatch(block, /this\.errorMsg/);
 });

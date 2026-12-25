@@ -545,6 +545,7 @@ export struct SchoolSelectScreen {
         }
         .width(48).height(48)
         .backgroundColor(Color.Transparent)
+        .accessibilityText($r('app.string.back'))
         .onClick(() => this.onBack())
 
         Text($r('app.string.select_school'))
@@ -1049,6 +1050,7 @@ export struct SchoolSelectScreen {
             .fontSize(SleepyTypography.bodyMedium.fontSize)
             .fontColor(this.safeColors().primary)
             .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+            .constraintSize({ minHeight: 40 })
             .onClick(() => {
               this.retryLocation();
             })
@@ -1059,9 +1061,17 @@ export struct SchoolSelectScreen {
 
       if (this.locationState.state === LOC_STATE_READY) {
         if (this.recommendedSchools().length === 0) {
-          Text(this.schools.length === 0 ? $r('app.string.loading') : $r('app.string.school_location_no_matches'))
-            .fontSize(SleepyTypography.bodySmall.fontSize)
-            .margin({ top: 8 })
+          Row({ space: 8 }) {
+            if (this.schools.length === 0) {
+              LoadingProgress()
+                .width(20)
+                .height(20)
+            }
+            Text(this.schools.length === 0 ? $r('app.string.loading') : $r('app.string.school_location_no_matches'))
+              .fontSize(SleepyTypography.bodySmall.fontSize)
+              .fontColor(this.safeColors().onSurfaceVariant)
+          }
+          .margin({ top: 8 })
         } else {
           Text($r('app.string.school_location_city_hint'))
             .fontSize(SleepyTypography.bodySmall.fontSize)
@@ -1084,6 +1094,7 @@ export struct SchoolSelectScreen {
               .fontSize(SleepyTypography.bodySmall.fontSize)
               .fontColor(this.safeColors().primary)
               .margin({ top: 4 })
+              .constraintSize({ minHeight: 40 })
               .onClick(() => {
                 this.recommendedExpanded = !this.recommendedExpanded;
               })
@@ -1097,6 +1108,7 @@ export struct SchoolSelectScreen {
           .fontSize(SleepyTypography.bodySmall.fontSize)
           .fontColor(this.safeColors().primary)
           .margin({ top: 8 })
+          .constraintSize({ minHeight: 40 })
           .onClick(() => {
             this.openPermissionSettings();
           })

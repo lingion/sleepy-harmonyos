@@ -49,11 +49,13 @@
  * 多步语义: 连点撤回逐步回退; App 进程被杀两栈即失效(不落盘)。
  */
 
+import reminderAgentManager from '@ohos.reminderAgentManager';
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { CourseEntity, TimeTableEntity } from './ScheduleData';
 import { PeriodTableEntity } from './PeriodTableData';
 import { PrefsMirror } from '../utils/PrefsMirror';
+import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 
 /**
  * AppStorage 广播键 — 撤回栈状态。
@@ -114,6 +116,20 @@ export function setUndoDepth(context: Context, v: number): void {
   }
 }
 
+/** 一张课表存在数据库之外的部分: 调休安排与日历第一节闹钟 */
+export class TableSideData {
+  tableId: number = 0;
+  transfers: HolidayTransferEntry[] = [];
+  alarms: reminderAgentManager.ReminderRequest[] = [];
+
+  constructor(tableId: number, transfers: HolidayTransferEntry[],
+    alarms: reminderAgentManager.ReminderRequest[]) {
+    this.tableId = tableId;
+    this.transfers = transfers;
+    this.alarms = alarms;
+  }
+}
+
 /**
  * 改动前的全库快照 — periodTables+tables+courses+默认表 id
  * (issue#40 起含独立时间节次表)。
@@ -129,6 +145,8 @@ export class UndoSnapshot {
   courses: CourseEntity[] = [];
   /** 默认课表 id。null = 无默认表 */
   defaultTableId: number | null = null;
+  /** 应用本快照时要换回去的库外数据, 只记本动作清掉过的课表 */
+  sideData: TableSideData[] = [];
 
   constructor(periodTables: PeriodTableEntity[], tables: TimeTableEntity[],
     courses: CourseEntity[], defaultTableId: number | null) {
@@ -217,6 +235,17 @@ export class UndoManager {
     const snap: UndoSnapshot = new UndoSnapshot(periodTables, tables, courses, defaultTableId);
     UndoManager.undoStack = UndoManager.trimmed(UndoManager.undoStack.concat([snap]));
     UndoManager.broadcast();
+  }
+
+  /** 把本次动作清掉的库外数据挂到栈顶快照上; 同一课表只留最早那份 */
+  static attachSideData(entries: TableSideData[]): void {
+    if (UndoManager.restoringValue || UndoManager.undoStack.length === 0) return;
+    const top: UndoSnapshot = UndoManager.undoStack[UndoManager.undoStack.length - 1];
+    for (const entry of entries) {
+      if (!top.sideData.some((e: TableSideData): boolean => e.tableId === entry.tableId)) {
+        top.sideData.push(entry);
+      }
+    }
   }
 
   /** 取走栈顶(末元素=最近一步), 取走即弹; 空栈返回 null。 */

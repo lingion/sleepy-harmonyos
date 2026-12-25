@@ -226,6 +226,7 @@ class WideDayBuild {
 }
 class WideDataBuild {
   days: WideDayBuild[]; periods: WidePeriodBuild[]; hasTable: boolean; isDark: boolean; themeKey: string;
+  semesterStatus: number = 0;
   constructor(days: WideDayBuild[], periods: WidePeriodBuild[], hasTable: boolean, isDark: boolean, themeKey: string) {
     this.days = days; this.periods = periods; this.hasTable = hasTable; this.isDark = isDark; this.themeKey = themeKey;
   }
@@ -464,14 +465,14 @@ export class WidgetPublisher {
   /**
    * 竖排宽档节次窗移位边界 — 对齐 Android WidgetBoundaryScheduler.nextWidePeriodBoundary:
    * 第一个使 visiblePeriods(periods, end, capacity) != 当前窗的节次 end (> now, 按 end 升序)。
-   * capacity = floor((hDp-12)/36) 下限 4 (Android WeekGridWideRenderer.capacity, 字号缩放 ArkUI fp 自适应故 font=1),
+   * capacity = floor((hDp-12-24)/36) 下限 4, 24 是竖排星期表头高度 (与卡片 capacity 同式),
    * hDp 与 updateWeekGridWide 下发 payload 同值。
    */
   private async scheduleWideVerticalBoundary(formId: string, periods: WidePeriodBuild[], hDp: number): Promise<void> {
     try {
       const now = new Date();
       const nowMin: number = now.getHours() * 60 + now.getMinutes();
-      const capacity: number = Math.max(Math.floor((hDp - 12) / 36), 4);
+      const capacity: number = Math.max(Math.floor((hDp - 12 - 24) / 36), 4);
       const current: number = this.wideWinStart(periods, nowMin, capacity);
       const ends: number[] = [];
       for (const p of periods) {
@@ -894,8 +895,9 @@ export class WidgetPublisher {
     const binding = formBindingData.createFormBindingData(payload);
 
     await formProvider.updateForm(formId, binding);
-    // 无课程边界刷新 — Android WidgetBoundaryScheduler.BOUNDARY_FAMILIES
-    // 不含 WeekList (HEAD 列式窗口, 无边界语义), 这里同样只靠 updateDuration 周期兜底。
+    // 不随课程边界刷新 (Android BOUNDARY_FAMILIES 不含周族), 只排午夜换日:
+    // 今天高亮与周次按日期变化 (对齐 Android armMidnightRefresh)。
+    await this.scheduleNextBoundary(formId, [], '');
     const total = weekDays.reduce((s, d) => s + d.courses.length, 0);
     hilog.info(DOMAIN, TAG, `WeekList updated: hasTable=${data.hasTable}, days=${data.days.length}, courses=${total}`);
   }
@@ -965,8 +967,8 @@ export class WidgetPublisher {
     const binding = formBindingData.createFormBindingData(payload);
 
     await formProvider.updateForm(formId, binding);
-    // 无课程边界刷新 — Android WidgetBoundaryScheduler.BOUNDARY_FAMILIES
-    // 不含 WeekList (HEAD 列式窗口, 无边界语义), 这里同样只靠 updateDuration 周期兜底。
+    // 只排午夜换日, 同 WeekList
+    await this.scheduleNextBoundary(formId, [], '');
     const total = weekDays.reduce((s, d) => s + d.courses.length, 0);
     hilog.info(DOMAIN, TAG, `WeekView updated: hasTable=${data.hasTable}, days=${data.days.length}, courses=${total}`);
   }
@@ -1009,8 +1011,8 @@ export class WidgetPublisher {
     }
 
     await this.publishWeekGridFullFace(formId, formDimension, gridRect);
-    // 无课程边界刷新 — Android BOUNDARY_FAMILIES 不含普通 WeekGrid;
-    // 最小档(2x2)走 updateToday 管线, 由 Today 分支按族表排界。
+    // 只排午夜换日 (不含课程边界); 最小档(2x2)走 updateToday 管线, 由 Today 分支排界。
+    await this.scheduleNextBoundary(formId, [], '');
   }
 
   /**
@@ -1250,6 +1252,7 @@ export class WidgetPublisher {
     payload.daysJson = JSON.stringify(daysJsonArr);
     payload.periodsJson = JSON.stringify(periodsArr);
     payload.wideMode = wideMode;
+    payload.semesterStatus = wd.semesterStatus;
     payload.labelSide = isWideGridLabelRightFor(context, formId) ? 2 : 1;
     payload.showSeparators = isGridShowSeparators(context) ? 1 : 0;
     payload.colorless = isWidgetColorlessWithoutContext() ? 1 : 0;
@@ -1347,7 +1350,9 @@ export class WidgetPublisher {
     }
     const tj: string = days.length > 0 ? days[0].timeJson : DEFAULT_TIME_JSON;
     const periods: WidePeriodBuild[] = this.widePeriodsOf(tj);
-    return new WideDataBuild(days, periods, true, isDark, themeKey);
+    const built: WideDataBuild = new WideDataBuild(days, periods, true, isDark, themeKey);
+    built.semesterStatus = this.todayStatusNum(ctx.semesterStatus);
+    return built;
   }
   // ═══════════════════════════════════════════════════════════════
   // TwoDayWidgetCard — 今明两天

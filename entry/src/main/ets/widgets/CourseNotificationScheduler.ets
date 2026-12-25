@@ -10,7 +10,7 @@
  *      现在按 (课表, 课程, 日期) 算稳定唯一 id, 见 beforeClassNotificationId。
  *   2. 7 天前瞻窗口: 旧版只排当天。现在排未来 7 个日历天(含今天)的每节课。
  *   3. 节假日静音: 按 HolidayReminderPolicy 判定, 节假日(默认不提醒)不排。
- *   4. 上课勿扰: 按 ClassDndScheduler 判定, 落在上课区间内的提醒不排。
+ *   4. 上课勿扰: 按 ClassDndScheduler 判定, 落在上课区间内的提醒推迟到下课时刻。
  *   5. 重排幂等: 本地账本记录已排的 reminderId, 重排时先撤旧的再排新的。
  *
  * HarmonyOS 用 reminderAgentManager 代替 AlarmManager:
@@ -443,6 +443,11 @@ export class CourseNotificationScheduler {
     const label: string = isTomorrow ? 'tomorrow reminder' : 'daily reminder';
     try {
       const tables: TimeTableEntity[] = await this.resolveReminderTables();
+      // 没有开启提醒的课表时不发摘要, 否则每天收到一条「无课」
+      if (tables.length === 0) {
+        console.info(`${TAG}: no reminder-enabled table, skip ${label}`);
+        return;
+      }
       const now: Date = new Date();
       const days: number = isBeforeClassEnabled(this.context) ? SUMMARY_DAYS_SHARED : SUMMARY_DAYS_ALONE;
       let index: number = 0;
@@ -463,7 +468,7 @@ export class CourseNotificationScheduler {
             active.push(t);
           }
         }
-        if (tables.length > 0 && active.length === 0) {
+        if (active.length === 0) {
           console.info(`${TAG}: ${label} suppressed by holiday policy for ` +
             `${CourseReminderWindow.formatDate(targetDate)}`);
           continue;
@@ -644,21 +649,20 @@ export class CourseNotificationScheduler {
       const coursesOn = (date: Date): CourseEntity[] => HolidayTransferOps.coursesForDate(
         CourseReminderWindow.formatDate(date), table.startDate, table.maxWeek, allCourses, tableTransfers);
 
+      // 上课勿扰: 落在上课区间内的提醒推迟到下课(平台差异, 见 ClassDndScheduler 头注释)
+      // issue#44: 勿扰窗口走映射口径取课 (补班日覆盖挪来的课, 放假日不排)
+      const intervals: ClassInterval[] = dndEnabled
+        ? ClassDndScheduler.buildIntervals(this.context, table, allCourses, allowDate, nodesForDate) : [];
+      const deferForDnd = (notifyMs: number, classStartMs: number): number => {
+        const fireMs: number = ClassDndScheduler.deferredNotifyMs(intervals, notifyMs, classStartMs);
+        if (fireMs < 0 && classStartMs > nowMs) suppressed++;
+        return fireMs;
+      };
+
+      // 推迟在 buildSlots 内部、按当前时刻过滤之前完成: 原始时刻已过但下课未到时重排仍要排上
       const slots: ReminderSlot[] = CourseReminderWindow.buildSlots(
-        table, coursesByDow, minutes, nowMs, allowDate, nodesForDate, coursesOn);
-
-      // 上课勿扰: 落在上课区间内的提醒不排(平台差异, 见 ClassDndScheduler 头注释)
-      let intervals: ClassInterval[] = [];
-      if (dndEnabled) {
-        // issue#44: 勿扰窗口走映射口径取课 (补班日覆盖挪来的课, 放假日不排)
-        intervals = ClassDndScheduler.buildIntervals(this.context, table, allCourses, allowDate, nodesForDate);
-      }
-
+        table, coursesByDow, minutes, nowMs, allowDate, nodesForDate, coursesOn, null, deferForDnd);
       for (const slot of slots) {
-        if (dndEnabled && ClassDndScheduler.isSuppressed(intervals, slot.notifyEpochMs)) {
-          suppressed++;
-          continue;
-        }
         candidates.push(slot);
       }
     }

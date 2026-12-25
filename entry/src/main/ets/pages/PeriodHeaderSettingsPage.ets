@@ -127,7 +127,7 @@ struct PeriodHeaderSettingsPage {
       this.timeAlignment = getPeriodHeaderTimeAlignment(ctx);
     } catch (e) {
       console.error('PeriodHeaderSettingsPage: load failed', e);
-      promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_op_failed')) });
     }
   }
 

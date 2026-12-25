@@ -45,6 +45,7 @@ import { colors, SleepyShapes } from '../theme/Theme';
 import { DialogActionButtons } from './DialogActionButtons';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
 import {
+  dialogShellWidth,
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
@@ -533,7 +534,10 @@ export struct CalendarImportDialog {
   private resultSummary(outcome: CalendarImportResult): string {
     return getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_1').id, outcome.inserted, outcome.updated, outcome.unchanged) +
       getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_2').id, outcome.skippedEdited, outcome.skippedInvalidTime) +
-      getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_3').id, outcome.alarmFallback, outcome.errors);
+      getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_3').id, outcome.alarmFallback, outcome.errors) +
+      (outcome.deleted > 0
+        ? getContext(this).resourceManager.getStringSync($r('app.string.cmp_import_stats_removed').id, outcome.deleted)
+        : '');
   }
 
   private dismiss(): void {
@@ -682,10 +686,8 @@ export struct CalendarImportDialog {
           // confirm 槽 — kt:357 confirmButton = { if (nativeActions) actions() };
           // DialogActionButtons 自带 glass 分支与 inset16, 外面不再包 padding
           DialogActionButtons({
-            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.action_close')),
             onConfirm: (): void => { this.dismiss(); },
-            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
-            onDismiss: (): void => { this.dismiss(); },
             isDark: this.isDark
           })
             .width('100%');
@@ -701,7 +703,9 @@ export struct CalendarImportDialog {
       Column() {
         // 标题
         Text($r('app.string.calendar_import_title'))
-          .fontSize(24)
+          .fontSize(dialogTitleFontSize(false))
+          .lineHeight(dialogTitleLineHeight(false))
+          .fontWeight(dialogTitleWeight(false))
           .fontColor(colors(this.isDark).onSurface)
           .width('100%')
           .padding({ top: 20, left: 20, right: 20 });
@@ -719,17 +723,16 @@ export struct CalendarImportDialog {
         .scrollBar(BarState.Off);
 
         Column().height(4);
-        // 底部按钮 — Android actions() = DialogActionButtons(ok/cancel), 两键都关弹窗
+        // 底部按钮 — 弹窗里的操作各有自己的按钮, 底部只负责关闭
         DialogActionButtons({
-          confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
+          confirmText: getContext(this).resourceManager.getStringSync($r('app.string.action_close')),
           onConfirm: (): void => { this.dismiss(); },
-          dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
-          onDismiss: (): void => { this.dismiss(); },
           isDark: this.isDark
         })
         .padding({ left: 20, right: 20, top: 8, bottom: 20 });
       }
-      .width('86%')
+      .width(dialogShellWidth(false))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#20000000' });
@@ -873,9 +876,10 @@ export struct CalendarImportDialog {
                 Button($r('app.string.calendar_preview_action'))
                   .fontSize(14)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor(colors(this.isDark).onPrimary)
+                  .fontColor(this.selectedCalendarId >= 0 && !this.busy
+                    ? colors(this.isDark).onPrimary : withAlpha(colors(this.isDark).onSurface, 0.38))
                   .backgroundColor(this.selectedCalendarId >= 0 && !this.busy
-                    ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
+                    ? colors(this.isDark).primary : withAlpha(colors(this.isDark).onSurface, 0.12))
                   .borderRadius(16)
                   .constraintSize({ minHeight: 40 })
                   .padding({ left: 24, right: 24, top: 8, bottom: 8 })
@@ -932,9 +936,10 @@ export struct CalendarImportDialog {
                     Button($r('app.string.calendar_confirm_import'))
                       .fontSize(14)
                       .fontWeight(FontWeight.Medium)
-                      .fontColor(colors(this.isDark).onPrimary)
+                      .fontColor(this.preview.rows.length > 0 && !this.busy
+                        ? colors(this.isDark).onPrimary : withAlpha(colors(this.isDark).onSurface, 0.38))
                       .backgroundColor(this.preview.rows.length > 0 && !this.busy
-                        ? colors(this.isDark).primary : colors(this.isDark).surfaceContainerHigh)
+                        ? colors(this.isDark).primary : withAlpha(colors(this.isDark).onSurface, 0.12))
                       .borderRadius(16)
                       .constraintSize({ minHeight: 40 })
                       .padding({ left: 24, right: 24, top: 8, bottom: 8 })
@@ -1059,7 +1064,9 @@ export struct CalendarImportDialog {
       } else {
       Column() {
         Text($r('app.string.calendar_final_confirm_title'))
-          .fontSize(17).fontWeight(FontWeight.Bold)
+          .fontSize(dialogTitleFontSize(false))
+          .lineHeight(dialogTitleLineHeight(false))
+          .fontWeight(dialogTitleWeight(false))
           .fontColor(colors(this.isDark).onSurface)
           .width('100%')
           .padding({ top: 20, left: 20, right: 20 });
@@ -1085,7 +1092,8 @@ export struct CalendarImportDialog {
         })
         .padding({ left: 20, right: 20, top: 16, bottom: 20 })
       }
-      .width('84%')
+      .width(dialogShellWidth(false))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#20000000' });
@@ -1154,7 +1162,9 @@ export struct CalendarImportDialog {
       } else {
       Column() {
         Text($r('app.string.calendar_delete_confirm_title'))
-          .fontSize(17).fontWeight(FontWeight.Bold)
+          .fontSize(dialogTitleFontSize(false))
+          .lineHeight(dialogTitleLineHeight(false))
+          .fontWeight(dialogTitleWeight(false))
           .fontColor(colors(this.isDark).onSurface)
           .width('100%')
           .padding({ top: 20, left: 20, right: 20 });
@@ -1181,7 +1191,8 @@ export struct CalendarImportDialog {
         })
         .padding({ left: 20, right: 20, top: 16, bottom: 20 })
       }
-      .width('84%')
+      .width(dialogShellWidth(false))
+      .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
       .borderRadius(28)
       .backgroundColor(colors(this.isDark).surfaceContainerHigh)
       .shadow({ radius: 16, color: '#20000000' });

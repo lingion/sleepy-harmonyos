@@ -108,20 +108,21 @@ test('C8 长按通道双出口: 真卡 = onCourseLongClick(course); Mark/flap/�
   assert.match(badge.slice(0, badge.indexOf('\n          }')), /chooseOccurrencePress/);
 });
 
-test('C9 选课弹窗 = M3 AlertDialog 居中壳: scrim 0x99 / High / 28 / 84% / padding24 (kt:1197-1204 + M3 默认)', () => {
+test('C9 选课弹窗 = 居中共享弹窗壳: 经典 0x99/High/28/84%/padding24, 液态玻璃走玻璃档 (kt:1197-1204)', () => {
   assert.match(picker, /Stack\(\{ alignContent: Alignment\.Center \}\)/);
-  assert.match(picker, /'#99000000'/);
-  assert.match(picker, /\.width\('84%'\)/);
-  assert.match(picker, /borderRadius\(SleepyShapes\.extraLarge\)/);
-  assert.match(picker, /backgroundColor\(colors\(this\.isDark\)\.surfaceContainerHigh\)/);
-  assert.match(picker, /\.padding\(24\)/);
+  for (const token of ['dialogShellScrim', 'dialogShellWidth', 'dialogShellMaxWidth', 'dialogShellRadius',
+    'dialogShellBackground', 'dialogShellBlur']) {
+    assert.match(picker, new RegExp(`${token}\\(this\\.dockTheme === DOCK_THEME_LIQUID_GLASS`), token);
+  }
+  assert.match(picker, /dialogContentPadding\(false\)/);
+  assert.doesNotMatch(picker, /\.width\('84%'\)/);
   assert.ok(!picker.includes("topLeft: 24"), 'bottom-sheet shell removed');
   assert.ok(!picker.includes('#40000000'), 'sheet scrim removed');
 });
 
 test('C10 弹窗标题 headlineSmall24/32 底16; 无副标题、无确认钮 (kt:1210 title 槽, :1250-1251 双空槽)', () => {
-  assert.match(picker, /app\.string\.import_conflicts'\)\)\s*\n\s*\.fontSize\(24\)\s*\n\s*\.lineHeight\(32\)/);
-  assert.match(picker, /\.margin\(\{ bottom: 16 \}\)/);
+  assert.match(picker, /app\.string\.import_conflicts'\)\)\s*\n\s*\.fontSize\(dialogTitleFontSize\([^\n]*\n\s*\.lineHeight\(dialogTitleLineHeight\(/);
+  assert.match(picker, /\.margin\(\{ bottom: dialogTitleGap\(/);
   assert.ok(!picker.includes('cmp_picker_layer_hint'), 'Android picker dialog has no subtitle line');
   assert.ok(!picker.includes('Button('), 'confirmButton={} dismissButton={} — no action buttons');
 });

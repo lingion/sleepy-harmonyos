@@ -637,6 +637,10 @@
       "value": "闹钟降级 %d，失败 %d"
     },
     {
+      "name": "cmp_import_stats_removed",
+      "value": "，清除过期日程 %d"
+    },
+    {
       "name": "cmp_importing",
       "value": "导入中..."
     },
@@ -971,6 +975,10 @@
     {
       "name": "course_period_range",
       "value": "%1$d-%2$d节"
+    },
+    {
+      "name": "course_a11y_day_off",
+      "value": "当天停课"
     },
     {
       "name": "course_room",
@@ -1685,6 +1693,10 @@
       "value": "内容为空"
     },
     {
+      "name": "import_no_courses",
+      "value": "没有识别到课程"
+    },
+    {
       "name": "import_courses",
       "value": "导入课程"
     },
@@ -2203,6 +2215,10 @@
     {
       "name": "jw_url_hint",
       "value": "输入网址"
+    },
+    {
+      "name": "jw_web_load_failed",
+      "value": "网页加载失败，请检查网络或网址后重试"
     },
     {
       "name": "jw_url_invalid",
@@ -4418,11 +4434,15 @@
     },
     {
       "name": "reminder_class_dnd_sub",
-      "value": "上课时段自动开启勿扰, 下课自动恢复"
+      "value": "上课时段内本应用的课程提醒改到下课时发出, 不改变系统勿扰设置"
+    },
+    {
+      "name": "reminder_window_note",
+      "value": "提醒只提前排好未来几天 (最多 7 天), 打开应用时续排; 长时间不打开应用, 提醒会停止。"
     },
     {
       "name": "reminder_class_dnd_title",
-      "value": "上课自动勿扰"
+      "value": "上课时暂缓提醒"
     },
     {
       "name": "reminder_daily_preview",
@@ -6025,6 +6045,10 @@
       "value": "读不了这个文件，可能没有访问权限"
     },
     {
+      "name": "wc_ext_import_encoding",
+      "value": "认不出文件的文字编码，请另存为 UTF-8 后再导入"
+    },
+    {
       "name": "wc_generic_no_table",
       "value": "无课表"
     },
@@ -6267,6 +6291,10 @@
     {
       "name": "widget_create_schedule",
       "value": "请先创建课表"
+    },
+    {
+      "name": "widget_week_no_course",
+      "value": "本周无课"
     },
     {
       "name": "widget_edit_compact_title",
@@ -6803,6 +6831,30 @@
     {
       "name": "jw_combo_reimport",
       "value": "请重新导入"
+    },
+    {
+      "name": "pg_backup_no_tables_kept",
+      "value": "备份中没有课表数据，本机课表已保留"
+    },
+    {
+      "name": "pg_backup_settings_failed",
+      "value": "课表已恢复，但部分设置恢复失败"
+    },
+    {
+      "name": "period_table_delete_seasonal_hint",
+      "value": "删除后季节切换失效，绑定的课表固定使用当前生效的节次时间。"
+    },
+    {
+      "name": "custom_theme_pick_color",
+      "value": "选择主题颜色"
+    },
+    {
+      "name": "all_tables_empty",
+      "value": "还没有课表"
+    },
+    {
+      "name": "period_tables_empty",
+      "value": "还没有作息表"
     }
   ]
 }

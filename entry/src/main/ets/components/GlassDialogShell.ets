@@ -21,13 +21,18 @@
 import { colors } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 
-/** 弹窗宽度: glass max 320dp (kt widthIn(max=320)); Material 84% 既有口径 */
+/** 弹窗宽度: glass max 320dp (kt widthIn(max=320)); Material 84%, 横屏与平板上最宽 560 */
 export function dialogShellWidth(glass: boolean): Length {
   return glass ? '100%' : '84%';
 }
 
-export function dialogShellMaxWidth(glass: boolean): number | undefined {
-  return glass ? 320 : undefined;
+/** Material 宽弹窗: 内容确需横向空间的预览/编辑框 */
+export function dialogShellWideWidth(): Length {
+  return '92%';
+}
+
+export function dialogShellMaxWidth(glass: boolean): number {
+  return glass ? 320 : 560;
 }
 
 /** 载体圆角: glass FlClashGlassShape(34); Material shapes.extraLarge 28 */
@@ -76,6 +81,14 @@ export function dialogContentPadding(glass: boolean): Padding {
     return { left: 30, right: 30, top: 22, bottom: 4 };
   }
   return { left: 24, right: 24, top: 24, bottom: 24 };
+}
+
+/** 动作组外边距: glass 组自带 inset16; Material 补左右下 24, 与内容区对齐 */
+export function dialogActionsPadding(glass: boolean): Padding {
+  if (glass) {
+    return { left: 0, right: 0, bottom: 0 };
+  }
+  return { left: 24, right: 24, bottom: 24 };
 }
 
 /** 载体底色: glass 透明 (光学玻璃); Material surfaceContainerHigh */

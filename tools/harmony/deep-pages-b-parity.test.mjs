@@ -469,10 +469,10 @@ test('CT5 随机/seed/表面参数逐值 (kt:337-352/569-582); hsvToHex=CustomSc
   assert.match(theme, /surfacePreviewHex\(this\.draftSurfaceHue, this\.draftSurfaceChroma\)/);
 });
 
-test('CT6 取色器 = course_color classic headlineSmall24/32 底16 + 壳padding24 High28 84% + glass 壳 helper/confirm 槽 + SV200 large16 clip + hue48 幽灵 + DialogActionButtons (ColorPickerDialog.kt:58-152)', () => {
+test('CT6 取色器 = 主题专用标题 classic headlineSmall24/32 底16 + 壳padding24 High28 84% + glass 壳 helper/confirm 槽 + SV200 large16 clip + hue48 幽灵 + DialogActionButtons (ColorPickerDialog.kt:58-152)', () => {
   const dlg = theme.match(/ColorPickerDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(dlg.length > 0);
-  assert.match(dlg, /app\.string\.course_color/);
+  assert.match(dlg, /app\.string\.custom_theme_pick_color/);
   assert.match(dlg, /SleepyTypography\.headlineSmall\.fontSize/);
   assert.match(dlg, /SleepyTypography\.headlineSmall\.lineHeight/);
   assert.match(dlg, /\.padding\(\{ bottom: 16 \}\)/);

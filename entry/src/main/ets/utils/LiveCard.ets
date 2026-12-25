@@ -20,6 +20,9 @@
  *      1003500005 (The right of liveView is not enabled)。
  *      因此本文件实现双通道: isLiveViewEnabled() 可用 → 实况窗(SCHEDULE 场景, 进度胶囊);
  *      不可用/报错 → 降级为普通持续通知(notificationManager, isOngoing), 并在日志写明。
+ *      到点撤除: 降级通知带 autoDeletedTime 由系统删除; 实况窗数据结构没有过期时间字段,
+ *      撤除只靠进程内定时器。应用被挂起时实况窗的进度和文字停在旧值, 过了上课时刻仍残留,
+ *      直到应用回前台对账(按挂起机制推断, 未做真机验证)。
  *   3. 通知权限: 鸿蒙发布通知前必须用户授权(requestEnableNotification),
  *      这里补上 Android POST_NOTIFICATIONS 对应的真实申请(见 ensureNotificationPermission)。
  *
@@ -185,6 +188,8 @@ function getBeforeClassFluidPrimaryFromContext(): string {
 let casting: boolean = false;
 /** 测试投放进行中 — 对齐 Android FluidCastState.testCasting */
 let testCasting: boolean = false;
+/** 本进程是否已清过上一个进程留下的通知和实况窗 */
+let orphanCleared: boolean = false;
 
 /** 正在运行的会话数据 — 对齐 Android FluidCloudService 的成员字段 */
 class LiveCardSession {
@@ -399,6 +404,11 @@ export async function reconcileLiveCard(context: common.Context): Promise<void> 
   if (isTestCasting()) {
     return;
   }
+  // 进程重启后内存标志归零, 上一个进程发出的卡片只能按固定 id 撤
+  if (!orphanCleared && !casting) {
+    orphanCleared = true;
+    await clearOrphanCard();
+  }
   try {
     const hit: CourseLiveCardState | null = await findActiveCourseWindow(context);
     if (hit !== null) {
@@ -410,6 +420,13 @@ export async function reconcileLiveCard(context: common.Context): Promise<void> 
   } catch (e) {
     const err = e as BusinessError;
     console.error(`${TAG}: reconcileLiveCard failed code=${err.code} msg=${err.message}`);
+  }
+}
+
+/** 课表数据写入后对账; 本进程还没对账过时不动作, 启动流程自会处理 */
+export async function reconcileLiveCardAfterDataChange(): Promise<void> {
+  if (primaryContext !== null) {
+    await reconcileLiveCard(primaryContext);
   }
 }
 
@@ -634,6 +651,15 @@ function stopCard(): void {
   }
 }
 
+async function clearOrphanCard(): Promise<void> {
+  try {
+    await notificationManager.cancel(LIVE_CARD_ID);
+  } catch (e) {
+    console.warn(`${TAG}: cancel orphan notification code=${(e as BusinessError).code}`);
+  }
+  await stopLiveViewQuietly();
+}
+
 // ═══════════════ 通道一: 实况窗(liveViewManager) ═══════════════
 
 /**
@@ -734,25 +760,16 @@ async function stopLiveViewQuietly(): Promise<void> {
 
 // ═══════════════ 通道二: 降级持续通知(notificationManager) ═══════════════
 
-/** 降级通知副文案 — Android fluid_coloros_countdown 同名键; Context 未就绪时退化为纯分钟数 */
-function countdownAdditionalText(): string {
-  const state: CourseLiveCardState = session.state;
-  if (primaryContext === null) {
-    return `${state.minutesLeft}`;
-  }
-  return primaryContext.resourceManager.getStringByNameSync('fluid_coloros_countdown', state.minutesLeft);
-}
-
 /**
  * 普通持续通知 — Android 实况卡的如实降级形态:
- * isOngoing 常驻, 15s 原地刷新(同 id 覆盖), 无进度条(平台通知不支持), 到点撤除。
+ * isOngoing 常驻, 无进度条(平台通知不支持), 到上课时刻自动删除。
+ * 只显示起止时间, 不显示倒计时: 应用挂起后无法刷新。
  */
 async function publishOngoingNotification(): Promise<boolean> {
   const state: CourseLiveCardState = session.state;
   const basicContent: notificationManager.NotificationBasicContent = {
     title: state.courseName,
-    text: state.colorOsDetailText,
-    additionalText: countdownAdditionalText()
+    text: state.colorOsDetailText
   };
   const content: notificationManager.NotificationContent = {
     notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
@@ -764,6 +781,8 @@ async function publishOngoingNotification(): Promise<boolean> {
     notificationSlotType: notificationManager.SlotType.CONTENT_INFORMATION,
     isOngoing: true,
     deliveryTime: Date.now(),
+    // 应用挂起后进程内计时器不再走, 到点撤除交给系统
+    autoDeletedTime: state.classEpoch,
     wantAgent: session.clickAgent !== null ? session.clickAgent : undefined
   };
   try {

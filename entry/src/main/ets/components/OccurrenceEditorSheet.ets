@@ -42,9 +42,11 @@ import { IntRangeSlider } from './IntRangeSlider';
 import { MaterialCalendarDialog } from './MaterialCalendarDialog';
 import { withAlpha } from '../utils/HolidayGrey';
 import { SleepyFilledTextField } from './SleepyFilledTextField';
+import { TimePickerField } from './DateTimePickers';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
 import {
-  dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
+  dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim, sheetScrim,
+  sheetBackground, sheetBottomRadius, sheetGlassOuterInset, sheetTopRadius,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
   dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
@@ -458,7 +460,7 @@ export struct OccurrenceEditorSheet {
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor('#52000000')
+          .backgroundColor(sheetScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
           .onClick(() => {
             if (!this.busy) {
               this.hide();
@@ -548,6 +550,7 @@ export struct OccurrenceEditorSheet {
                 // ── 自定义本次起止时间 ──
                 Row() {
                   Toggle({ type: ToggleType.Checkbox, isOn: this.custom })
+                    .selectedColor(colors(this.isDark).primary)
                     .onChange((on: boolean) => {
                       if (on === this.custom) {
                         return;
@@ -579,27 +582,31 @@ export struct OccurrenceEditorSheet {
                 .width('100%');
                 if (this.custom) {
                   Row({ space: 12 }) {
-                    // kt TextField(label, fieldShape, fieldColors) — 共享填充字段
-                    SleepyFilledTextField({
-                      value: this.start,
-                      label: $r('app.string.occurrence_start'),
-                      isDark: this.isDark,
-                      fieldEnabled: !this.busy,
-                      onValueChange: (v: string): void => {
-                        this.start = v;
-                      }
-                    })
-                      .layoutWeight(1)
-                    SleepyFilledTextField({
-                      value: this.end,
-                      label: $r('app.string.occurrence_end'),
-                      isDark: this.isDark,
-                      fieldEnabled: !this.busy,
-                      onValueChange: (v: string): void => {
-                        this.end = v;
-                      }
-                    })
-                      .layoutWeight(1)
+                    // 起止时间只能走选择器, 与添加课程页同一控件, 不接受手输
+                    Column() {
+                      TimePickerField({
+                        value: this.start,
+                        label: getContext(this).resourceManager.getStringSync($r('app.string.occurrence_start')),
+                        isDark: this.isDark,
+                        onValueChange: (v: string): void => {
+                          this.start = v;
+                        }
+                      });
+                    }
+                    .layoutWeight(1)
+                    .enabled(!this.busy);
+                    Column() {
+                      TimePickerField({
+                        value: this.end,
+                        label: getContext(this).resourceManager.getStringSync($r('app.string.occurrence_end')),
+                        isDark: this.isDark,
+                        onValueChange: (v: string): void => {
+                          this.end = v;
+                        }
+                      });
+                    }
+                    .layoutWeight(1)
+                    .enabled(!this.busy);
                   }
                   .width('100%');
                 }
@@ -662,9 +669,16 @@ export struct OccurrenceEditorSheet {
           .scrollBar(BarState.Off)
           .align(Alignment.TopStart);
         }
-        .width('100%')
-        .backgroundColor(colors(this.isDark).surfaceContainerLow)
-        .borderRadius({ topLeft: 28, topRight: 28 })
+        // 液态玻璃主题: 透明模糊载体、四周留边、顶 36 底 20; 经典主题保持 surfaceContainerLow 顶角 28
+        .width(`calc(100% - ${sheetGlassOuterInset(this.dockTheme === DOCK_THEME_LIQUID_GLASS) * 2}vp)`)
+        .margin({ bottom: sheetGlassOuterInset(this.dockTheme === DOCK_THEME_LIQUID_GLASS) })
+        .clip(true)
+        .backgroundColor(sheetBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+        .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
+        .borderRadius({
+          topLeft: sheetTopRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS), topRight: sheetTopRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS),
+          bottomLeft: sheetBottomRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS), bottomRight: sheetBottomRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS)
+        })
         // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
         .onClick((): void => {});
       }
@@ -924,6 +938,7 @@ export struct OccurrenceEditorSheet {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(28)
         .width(dialogShellWidth(false))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
         .onClick((): void => {});
       }
@@ -1028,6 +1043,7 @@ export struct OccurrenceEditorSheet {
         .backgroundColor(colors(this.isDark).surfaceContainerHigh)
         .borderRadius(28)
         .width(dialogShellWidth(false))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
         .onClick((): void => {});
       }

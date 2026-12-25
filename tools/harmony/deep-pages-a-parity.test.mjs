@@ -125,17 +125,15 @@ test('E3 InfoCard = primaryContainer large16 padding20, 标题16Bold + ExpandMor
   assert.match(card, /this\.showTablePicker = true/);
 });
 
-test('E4 TablePicker = MaterialAlertDialog 壳28 + padding24 + 标题24/32 bottom16 + 列表 max360 spacedBy2 (kt:461-517)', () => {
+test('E4 TablePicker = 共享弹窗壳 + 取消键 + 列表 max360 spacedBy2 (kt:461-517)', () => {
   const dlg = fn(exp, '@Builder TablePickerDialog()');
-  // matchMaterialLayout=true → MaterialAlertDialog: shape28, container SurfaceContainerHigh,
-  // DialogPadding24, 标题 headlineSmall24/32, TitlePadding bottom16, titleContentColor=onSurface
-  assert.match(dlg, /\.fontSize\(24\)\.lineHeight\(32\)/);
-  assert.match(dlg, /export_pick_table'\)\)\.fontSize\(24\)/);
-  assert.match(dlg, /\.padding\(\{ bottom: 16 \}\)/);
-  assert.match(dlg, /\.padding\(24\)\.borderRadius\(28\)\.backgroundColor\(colors\(this\.isDark\)\.surfaceContainerHigh\)/);
-  assert.match(dlg, /backgroundColor\('#99000000'\)/);
-  // 旧 20/Medium 标题与 surface 底色禁止回潮
-  assert.doesNotMatch(dlg, /fontSize\(20\)\.fontWeight\(FontWeight\.Medium\)/);
+  assert.match(dlg, /\.fontSize\(dialogTitleFontSize\(/);
+  assert.match(dlg, /\.padding\(dialogContentPadding\(/);
+  assert.match(dlg, /\.borderRadius\(dialogShellRadius\(/);
+  assert.match(dlg, /\.width\(dialogShellWidth\(/);
+  assert.match(dlg, /backgroundColor\(dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
+  assert.match(dlg, /DialogActionButtons\(\{\s*confirmText: [^\n]*app\.string\.cancel/);
+  assert.doesNotMatch(dlg, /'92%'/);
   assert.match(dlg, /constraintSize\(\{ maxHeight: 360 \}\)/);
   assert.match(dlg, /Column\(\{ space: 2 \}\)/);
   // kt:490-496 分隔线仅当有作息表: 0.5dp outlineVariant, vertical padding8
@@ -361,32 +359,26 @@ test('B7 forgetWebDav: busy 守卫 + try/catch + 成功关设置弹窗 (kt:436-4
   assert.match(forget, /this\.busy = false/);
 });
 
-test('B8 导入确认弹窗 = 取消/覆盖/合并靠右可换行 (M3 AlertDialogFlowRow), 取消清 bytes, M3 标题24 bottom16 文本 bottom24 (kt:465-515)', () => {
+test('B8 导入确认弹窗 = 取消/覆盖/合并走共享按钮组, 覆盖为危险键, 取消清 bytes (kt:465-515)', () => {
   const dlg = fn(backup, '@Builder ImportConfirmDialog()');
   assert.match(dlg, /settings_migration_import_dialog_title/);
   assert.match(dlg, /settings_migration_import_dialog_text/);
-  assert.match(dlg, /\.fontSize\(24\)\.lineHeight\(32\)/);
-  assert.match(dlg, /\.padding\(\{ bottom: 16 \}\)/);
-  assert.match(dlg, /\.padding\(\{ bottom: 24 \}\)/);
-  const cancelIdx = dlg.indexOf("app.string.cancel'");
-  const overIdx = dlg.indexOf('settings_migration_import_overwrite');
-  const mergeIdx = dlg.indexOf('settings_migration_import_merge');
-  assert.ok(cancelIdx >= 0 && overIdx > cancelIdx && mergeIdx > overIdx, '按钮序: 取消 → 覆盖 → 合并');
-  assert.match(dlg, /this\.runImport\(BackupImportMode\.OVERWRITE\)/);
-  assert.match(dlg, /this\.runImport\(BackupImportMode\.MERGE\)/);
+  // 共享弹窗壳: 液态玻璃与经典两种风格的标题、内边距、圆角、底色都走令牌
+  assert.match(dlg, /\.fontSize\(dialogTitleFontSize\(this\.isGlass\(\)\)\)/);
+  assert.match(dlg, /\.padding\(dialogContentPadding\(this\.isGlass\(\)\)\)/);
+  assert.match(dlg, /\.borderRadius\(dialogShellRadius\(this\.isGlass\(\)\)\)/);
+  assert.match(dlg, /\.backgroundBlurStyle\(dialogShellBlur\(this\.isGlass\(\)\)\)/);
+  assert.match(dlg, /backgroundColor\(dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
+  assert.match(dlg, /DialogActionButtons\(\{/);
+  assert.match(dlg, /confirmText: [^\n]*settings_migration_import_merge/);
+  assert.match(dlg, /onConfirm: [^\n]*this\.runImport\(BackupImportMode\.MERGE\)/);
+  assert.match(dlg, /thirdText: [^\n]*settings_migration_import_overwrite/);
+  assert.match(dlg, /onThird: [^\n]*this\.runImport\(BackupImportMode\.OVERWRITE\)/);
+  assert.match(dlg, /thirdDestructive: true/);
   // 取消/点外部都清 pendingImportBytes (kt:467/:508)
   const clears = dlg.match(/this\.dismissImport\(\)/g) ?? [];
   assert.match(fn(backup, 'private dismissImport()'), /this\.pendingImportBytes = new Uint8Array\(0\)/);
   assert.ok(clears.length >= 2);
-  // M3 壳: 28 + surfaceContainerHigh + scrim 0.6 + DialogPadding24 + 按钮 spacedBy8
-  assert.match(dlg, /\.padding\(24\)/);
-  assert.match(dlg, /\.borderRadius\(28\)/);
-  assert.match(dlg, /surfaceContainerHigh/);
-  assert.match(dlg, /backgroundColor\('#99000000'\)/);
-  assert.match(dlg, /space: \{ main: LengthMetrics\.vp\(8\), cross: LengthMetrics\.vp\(8\) \}/);
-  // GlassTextButton 默认 h16v10 min40 胶囊
-  assert.match(dlg, /\.padding\(\{ left: 16, right: 16, top: 10, bottom: 10 \}\)/);
-  assert.match(dlg, /\.borderRadius\(20\)/);
 });
 
 test('B9 WebDav 设置弹窗 = 四字段 h56 medium12 + 可见性切换 + busy Progress18 + 移除配置 (kt:192-365)', () => {
@@ -412,8 +404,8 @@ test('B9 WebDav 设置弹窗 = 四字段 h56 medium12 + 可见性切换 + busy P
   assert.match(dlg, /constraintSize\(\{ maxHeight: 520 \}\)/);
   assert.match(dlg, /Column\(\{ space: 12 \}\)/);
   // kt:334-341 confirm busy → Progress18 + gap8 + webdav_testing (filled Button)
-  assert.match(dlg, /LoadingProgress\(\)\.width\(18\)\.height\(18\)\.color\(colors\(this\.isDark\)\.onPrimary\)/);
-  assert.match(dlg, /backgroundColor\(colors\(this\.isDark\)\.primary\)/);
+  assert.match(dlg, /LoadingProgress\(\)\.width\(18\)\.height\(18\)\.color\(colors\(this\.isDark\)\.primary\)/);
+  assert.match(dlg, /confirmEnabled: !this\.busy/);
   // kt:210 busy 时点外部不关
   assert.match(dlg, /if \(!this\.busy\) \{\s*this\.showWebDavSettings = false;/);
   // kt:311-313 移除配置 TextButton error 色 enabled=!busy
@@ -430,10 +422,8 @@ test('B10 上传确认/移除确认/远端列表弹窗结构与几何 (kt:167-18
   // kt:177 text Column spacedBy12[target, privacy(bodySmall12)]
   assert.match(up, /Column\(\{ space: 12 \}\)/);
   assert.match(up, /\.fontSize\(12\)\.fontColor\(colors\(this\.isDark\)\.onSurfaceVariant\)/);
-  // confirm = GlassButton 默认 h16v10 min40 胶囊(旧 h24v8 r16 禁止回潮)
-  assert.match(up, /\.padding\(\{ left: 16, right: 16, top: 10, bottom: 10 \}\)/);
-  assert.match(up, /\.borderRadius\(20\)/);
-  assert.doesNotMatch(up, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 8 \}\)/);
+  assert.match(up, /DialogActionButtons\(\{/);
+  assert.match(up, /onConfirm: \(\): void => \{\s*this\.showWebDavUploadConfirm = false;\s*this\.uploadToWebDav\(\);/);
   // settings null 自动关闭 (kt:412-427)
   assert.match(backup, /if \(this\.webdavConfigured\) \{\s*this\.WebDavUploadConfirmDialog\(\);/);
 
@@ -441,7 +431,7 @@ test('B10 上传确认/移除确认/远端列表弹窗结构与几何 (kt:167-18
   assert.match(forget, /webdav_forget_title/);
   assert.match(forget, /webdav_forget_warning/);
   assert.match(forget, /webdav_forget_configuration/);
-  assert.match(forget, /fontColor\(colors\(this\.isDark\)\.error\)/);
+  assert.match(forget, /destructive: true/);
   assert.match(forget, /this\.forgetWebDav\(\)/);
 
   const remote = fn(backup, '@Builder RemoteBackupDialog()');
@@ -530,7 +520,9 @@ test('C4 MetaRow/ArrangementRow = Person/LocationOn 14 gap6 bodySmall12; Class 1
 
 test('C5 空态 bodyLarge16/24 + 列表 h16 top8 bottom24 spacedBy12 + 无副标题行 (kt:64-90)', () => {
   const body = fn(course, '@Builder PageBody()');
-  assert.match(body, /course_list_empty'\)\)\.fontSize\(16\)\.lineHeight\(24\)/);
+  // 空态走 PageStateView, 字号 16/24 由组件给出
+  assert.match(body, /PageStateView\(\{ message: \$r\('app\.string\.course_list_empty'\) \}\)/);
+  assert.match(read('entry/src/main/ets/components/PageStateView.ets'), /Text\(this\.message\)\s*\.fontSize\(16\)\s*\.lineHeight\(24\)/);
   assert.match(body, /Column\(\{ space: 12 \}\)/);
   assert.match(body, /\.padding\(\{ left: 16, right: 16, top: 8, bottom: 24 \}\)/);
   // kt:87-90 用户定令: course_list_subtitle 键保留但 UI 不渲染

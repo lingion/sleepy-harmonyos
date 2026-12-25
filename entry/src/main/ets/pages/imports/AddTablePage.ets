@@ -2,6 +2,7 @@
  * AddTablePage — 新建课表导入入口。对齐 Android AddTableScreen 的全屏路由页形态。
  */
 import { router } from '@kit.ArkUI';
+import { SleepySubpageScaffold } from '../../components/SleepySubpageScaffold';
 import { ImportSheet } from '../../components/ImportSheet';
 import { WidgetUpdater } from '../../widgets/WidgetUpdater';
 import { colors, STORAGE_KEY_IS_DARK } from '../../theme/Theme';
@@ -84,32 +85,18 @@ struct AddTablePage {
 
   build() {
     Column() {
-      Row() {
-        Stack() {
-          Image($r('app.media.ic_arrow_back'))
-            .width(24)
-            .height(24)
-            .fillColor(colors(this.isDark).onBackground);
-        }
-        .width(48)
-        .height(48)
-        .borderRadius(24)
-        .onClick((): void => { this.goBack(); });
+      SleepySubpageScaffold({
+        title: this.addingCourses ? $r('app.string.add_course_title') : $r('app.string.create_table_title'),
+        onBack: (): void => { this.goBack(); },
+        content: (): void => { this.PageBody(); }
+      })
+    }
+    .width('100%')
+    .height('100%')
+  }
 
-        Text(this.addingCourses ? $r('app.string.add_course_title') : $r('app.string.create_table_title'))
-          .fontSize(22)
-          .fontWeight(FontWeight.Normal)
-          .fontColor(colors(this.isDark).onBackground)
-          .layoutWeight(1)
-          .margin({ left: 8 })
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis });
-      }
-      .width('100%')
-      .height(64)
-      .padding({ left: 4, right: 4 })
-      .alignItems(VerticalAlign.Center);
-
+  @Builder
+  PageBody() {
       Column() {
         ImportSheet({
           visible: true,
@@ -135,9 +122,5 @@ struct AddTablePage {
       }
       .width('100%')
       .layoutWeight(1);
-    }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(colors(this.isDark).background);
   }
 }

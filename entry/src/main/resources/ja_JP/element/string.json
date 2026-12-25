@@ -625,6 +625,10 @@
       "value": "アラームフォールバック %d、失敗 %d"
     },
     {
+      "name": "cmp_import_stats_removed",
+      "value": "、古い予定を削除 %d"
+    },
+    {
       "name": "cmp_importing",
       "value": "インポート中..."
     },
@@ -951,6 +955,10 @@
     {
       "name": "course_period_range",
       "value": "%1$d-%2$d時限"
+    },
+    {
+      "name": "course_a11y_day_off",
+      "value": "この日は休講"
     },
     {
       "name": "course_room",
@@ -1665,6 +1673,10 @@
       "value": "内容が空です"
     },
     {
+      "name": "import_no_courses",
+      "value": "授業が見つかりません"
+    },
+    {
       "name": "import_courses",
       "value": "授業数"
     },
@@ -2183,6 +2195,10 @@
     {
       "name": "jw_url_hint",
       "value": "URLを入力"
+    },
+    {
+      "name": "jw_web_load_failed",
+      "value": "ページを読み込めませんでした。ネットワークまたはアドレスを確認して再試行してください。"
     },
     {
       "name": "jw_url_invalid",
@@ -2854,7 +2870,7 @@
     },
     {
       "name": "pg_auto_short",
-      "value": "開始"
+      "value": "自"
     },
     {
       "name": "pg_backup_empty",
@@ -4390,11 +4406,15 @@
     },
     {
       "name": "reminder_class_dnd_sub",
-      "value": "授業時間帯におやすみモードを自動で有効にし、終了後に復元します"
+      "value": "授業時間内のこのアプリの授業通知は授業終了時に送ります。システムのおやすみモードは変更しません"
+    },
+    {
+      "name": "reminder_window_note",
+      "value": "通知は数日先まで (最長 7 日) だけ予約し、アプリを開くと更新します。長期間開かないと通知は止まります。"
     },
     {
       "name": "reminder_class_dnd_title",
-      "value": "授業中はおやすみモード"
+      "value": "授業中は通知を保留"
     },
     {
       "name": "reminder_daily_preview",
@@ -5985,6 +6005,10 @@
       "value": "このファイルを読み取れません。アクセス権がない可能性があります"
     },
     {
+      "name": "wc_ext_import_encoding",
+      "value": "文字コードを判別できません。UTF-8 で保存し直してから読み込んでください"
+    },
+    {
       "name": "wc_generic_no_table",
       "value": "時間割なし"
     },
@@ -6227,6 +6251,10 @@
     {
       "name": "widget_create_schedule",
       "value": "最初に時間割を作成してください"
+    },
+    {
+      "name": "widget_week_no_course",
+      "value": "今週は授業なし"
     },
     {
       "name": "widget_edit_compact_title",
@@ -6771,6 +6799,30 @@
     {
       "name": "jw_combo_reimport",
       "value": "もう一度インポートしてください"
+    },
+    {
+      "name": "pg_backup_no_tables_kept",
+      "value": "バックアップに時間割がないため、端末の時間割はそのまま残しました"
+    },
+    {
+      "name": "pg_backup_settings_failed",
+      "value": "時間割は復元しましたが、一部の設定を復元できませんでした"
+    },
+    {
+      "name": "period_table_delete_seasonal_hint",
+      "value": "削除すると季節の切り替えは無効になり、使用中の時間割は現在適用されている時限の時刻に固定されます。"
+    },
+    {
+      "name": "custom_theme_pick_color",
+      "value": "テーマの色を選択"
+    },
+    {
+      "name": "all_tables_empty",
+      "value": "時間割はまだありません"
+    },
+    {
+      "name": "period_tables_empty",
+      "value": "時限表はまだありません"
     }
   ]
 }

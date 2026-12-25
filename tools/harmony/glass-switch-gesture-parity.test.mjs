@@ -142,7 +142,6 @@ const SWITCH_SITES = [
   'entry/src/main/ets/components/SettingsCards.ets',
   'entry/src/main/ets/components/CalendarImportDialog.ets',
   'entry/src/main/ets/components/ImportSheet.ets',
-  'entry/src/main/ets/pages/TableReminderPage.ets',
   'entry/src/main/ets/pages/AddCoursePage.ets',
   'entry/src/main/ets/pages/AboutPage.ets',
   'entry/src/main/ets/pages/ReminderPage.ets',
@@ -207,6 +206,11 @@ test('GS-B3 SettingToggleRow 保持原生形态: onChange 松手翻转 + 无 slo
   assert.match(rowBody, /\.accessibilityChecked\(this\.checked\)/);
 });
 
+const CANVAS_PAN_HOSTS = [
+  'entry/src/main/ets/components/MaterialTimePickerDialog.ets',
+  'entry/src/main/ets/pages/AddCoursePage.ets',
+];
+
 test('GS-B4 全仓 PanGesture/触摸拦截清单不含开关宿主行 (让位滚动不被劫持)', () => {
   const files = listEts('entry/src/main/ets');
   const panHosts = [];
@@ -221,13 +225,25 @@ test('GS-B4 全仓 PanGesture/触摸拦截清单不含开关宿主行 (让位滚
     'entry/src/main/ets/components/FloatDragLayer.ets',
     'entry/src/main/ets/components/QuickAddCapsule.ets',
     'entry/src/main/ets/pages/imports/JwWebViewLoginScreen.ets',
+    // 取色画布与时间表盘: 手势只挂在 Canvas 上。
+    ...CANVAS_PAN_HOSTS,
   ]);
   for (const h of panHosts) {
     assert.ok(allowed.has(h),
       `新增手势宿主 ${h} — 若涉及开关/滚动让位, 须先核 #535 契约再更新本清单`);
   }
   // 开关用点文件与手势宿主零交集。
+  for (const rel of CANVAS_PAN_HOSTS) {
+    const chains = read(rel).split('PanGesture(').slice(0, -1);
+    assert.ok(chains.length > 0, `${rel} 已无拖动手势, 从清单移除`);
+    for (const before of chains) {
+      const canvas = before.lastIndexOf('Canvas(this.');
+      assert.ok(canvas >= 0, `${rel} 的拖动手势不在 Canvas 上`);
+      assert.doesNotMatch(before.slice(canvas), /Toggle\(|\n\s*\}\s*\n\s*\./, `${rel} 的拖动手势不在 Canvas 上`);
+    }
+  }
   for (const rel of SWITCH_SITES) {
+    if (CANVAS_PAN_HOSTS.includes(rel)) continue;
     assert.ok(!panHosts.includes(rel), `${rel} 同时是开关宿主与 PanGesture 宿主 — 疑似劫持`);
   }
 });

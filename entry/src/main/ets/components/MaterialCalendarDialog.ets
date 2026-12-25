@@ -66,7 +66,7 @@ import {
   dialogShellBlur,
   dialogShellRadius,
   dialogShellScrim,
-  dialogShellWidth
+  dialogShellWidth, dialogShellMaxWidth
 } from './GlassDialogShell';
 
 /** 年范围 1900..2100 (DatePickerDefaults static{} :1740/:1741) */
@@ -457,7 +457,7 @@ export struct MaterialCalendarDialog {
             .padding({ right: 6, bottom: 8 });
         }
         .width(dialogShellWidth(false))
-        .constraintSize({ maxHeight: 568 })
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false), maxHeight: 568 })
         .borderRadius(dialogShellRadius(this.glass()))
         .backgroundColor(dialogShellBackground(this.glass(), this.isDark))
         .backgroundBlurStyle(dialogShellBlur(this.glass()))

@@ -277,7 +277,7 @@ test('buildSlots via coursesForDate schedules fixedDate courses and transfer-map
 test('scheduler feeds buildSlots the HolidayTransferOps.coursesForDate entry (same as ReminderPreview)', () => {
   const cns = harmony('entry/src/main/ets/widgets/CourseNotificationScheduler.ets');
   assert.match(cns, /const coursesOn = \(date: Date\): CourseEntity\[\] => HolidayTransferOps\.coursesForDate\(/);
-  assert.match(cns, /CourseReminderWindow\.buildSlots\(\s*table, coursesByDow, minutes, nowMs, allowDate, nodesForDate, coursesOn\)/);
+  assert.match(cns, /CourseReminderWindow\.buildSlots\(\s*table, coursesByDow, minutes, nowMs, allowDate, nodesForDate, coursesOn, null, deferForDnd\)/);
   const win = harmony('entry/src/main/ets/widgets/CourseReminderWindow.ets');
   // coursesForDate 分支内不得再套本地 inWeek/isInSemester 二次过滤 (学期判定在映射源日侧)
   const branch = win.slice(win.indexOf('if (coursesForDate !== null) {'), win.indexOf('} else {'));
@@ -369,6 +369,38 @@ test('1700002 at publish time stops the loop instead of silently dropping the re
   await scheduler.scheduleBeforeClassWindow();
   assert.equal(reminder.__state.published.length, 2);
   assert.equal(calls, 3, 'must stop after the first 1700002, not keep trying');
+});
+
+test('上课勿扰推迟中的提醒在原始时刻与下课之间重排仍会排上', async () => {
+  const { scheduler, reminder, prefs, load } = quotaFixture({ coursesPerDay: 0 });
+  const { CourseEntity, TimeTableEntity } = load('entry/src/main/ets/model/ScheduleData.ets');
+  const { SleepyDatabase } = load('entry/src/main/ets/database/SleepyDatabase.ets');
+  const { KEY_CLASS_DND_ENABLED } = load('entry/src/main/ets/utils/AppPrefs.ets');
+  const table = new TimeTableEntity({ id: 1, name: '表一', startDate: '2026-12-14', maxWeek: 1, timeJson: TIME_JSON, isDefault: true });
+  const courses = [['08:00', '09:35'], ['09:45', '11:20']].map(([startTime, endTime], i) => new CourseEntity({
+    id: i + 1, courseName: `课${i + 1}`, day: 1, startNode: i + 1, step: 1, startWeek: 1, endWeek: 1,
+    ownTime: true, startTime, endTime,
+  }));
+  SleepyDatabase.instance.courseDao.getByTable = async () => courses;
+  SleepyDatabase.instance.timeTableDao.getAll = async () => [table];
+  prefs.__set('sleepy_prefs', 'before_class_minutes', 15);
+  prefs.__set('sleepy_prefs', KEY_CLASS_DND_ENABLED, true);
+
+  // 周一 9:32: 第二节原始触发时刻 9:30 已过, 推迟后的 9:35 未到
+  const RealDate = globalThis.Date;
+  const nowMs = new RealDate(2026, 11, 14, 9, 32).getTime();
+  globalThis.Date = class extends RealDate {
+    constructor(...args) { super(...(args.length === 0 ? [nowMs] : args)); }
+    static now() { return nowMs; }
+  };
+  try {
+    await scheduler.scheduleBeforeClassWindow();
+  } finally {
+    globalThis.Date = RealDate;
+  }
+  assert.deepEqual(
+    reminder.__state.published.map((p) => [p.request.title, p.request.dateTime.hour, p.request.dateTime.minute]),
+    [['课2', 9, 35]]);
 });
 
 // ═══════════ 任务 6: wc_notif_channel_daily 死键 ═══════════

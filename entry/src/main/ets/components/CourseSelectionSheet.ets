@@ -20,7 +20,7 @@
  *   select_courses_count     = 已选 %1$d / 共 %2$d 门
  *   select_courses_all       = 全选
  *   select_courses_none      = 取消全选
- *   import_confirm           = 确认
+ *   action_confirm           = 确定
  *   course_detail_title      = 课程详情
  *   course_list_arrangements = %1$d个上课安排
  */
@@ -176,7 +176,7 @@ export struct CourseSelectionSheet {
     Row() {
       Stack() {
         Image($r('app.media.ic_arrow_back')).width(24).height(24)
-          .fillColor(colors(this.isDark).onSurfaceVariant);
+          .fillColor(colors(this.isDark).onBackground);
       }
       .width(48).height(48)
       .accessibilityText($r('app.string.back'))
@@ -221,7 +221,7 @@ export struct CourseSelectionSheet {
       // 确认 — kt:156-165 GlassAlertActionScope 内 TextButton, enabled=selectedSet.isNotEmpty()
       // M3 disabled content alpha = 0.38
       Stack() {
-        Text($r('app.string.import_confirm'))
+        Text($r('app.string.action_confirm'))
           .fontSize(SleepyTypography.labelLarge.fontSize)
           .lineHeight(SleepyTypography.labelLarge.lineHeight)
           .fontWeight(FontWeight.Medium)

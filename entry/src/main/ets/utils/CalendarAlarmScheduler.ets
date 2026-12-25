@@ -172,16 +172,63 @@ export class CalendarAlarmScheduler {
       (): Promise<number> => this.doSchedule(tableId, rows, alarmMinutes));
   }
 
-  /** 撤掉这些课表排下的闹钟, 别的课表不受影响 */
-  async cancelForTables(tableIds: number[]): Promise<void> {
+  /**
+   * 撤掉这些课表排下的闹钟, 别的课表不受影响。
+   * 返回各课表被撤掉的提醒内容, 撤回删表时用 republish 原样排回。
+   */
+  async cancelForTables(tableIds: number[]): Promise<Map<number, reminderAgentManager.ReminderRequest[]>> {
+    return CalendarAlarmScheduler.serial<Map<number, reminderAgentManager.ReminderRequest[]>>(
+      async (): Promise<Map<number, reminderAgentManager.ReminderRequest[]>> => {
+        const ledger: Record<string, number[]> = this.loadLedger();
+        const valid: Map<number, reminderAgentManager.ReminderRequest> = await this.validRequests();
+        const removed: Map<number, reminderAgentManager.ReminderRequest[]> =
+          new Map<number, reminderAgentManager.ReminderRequest[]>();
+        for (const tableId of tableIds) {
+          const requests: reminderAgentManager.ReminderRequest[] = [];
+          for (const id of ledger[`${tableId}`] ?? []) {
+            const request: reminderAgentManager.ReminderRequest | undefined = valid.get(id);
+            if (request !== undefined) requests.push(request);
+          }
+          removed.set(tableId, requests);
+          await this.cancelOwner(ledger, `${tableId}`);
+        }
+        await this.cancelOwner(ledger, LEGACY_OWNER);
+        await this.saveLedger(ledger);
+        return removed;
+      });
+  }
+
+  /** 把 cancelForTables 返回的提醒重新排回该课表名下 */
+  async republish(tableId: number, requests: reminderAgentManager.ReminderRequest[]): Promise<void> {
     await CalendarAlarmScheduler.serial<void>(async (): Promise<void> => {
       const ledger: Record<string, number[]> = this.loadLedger();
-      for (const tableId of tableIds) {
-        await this.cancelOwner(ledger, `${tableId}`);
+      const owner: string = `${tableId}`;
+      const published: number[] = ledger[owner] ?? [];
+      for (const request of requests) {
+        try {
+          const reminderId: number = await reminderAgentManager.publishReminder(request);
+          if (reminderId > 0) published.push(reminderId);
+        } catch (e) {
+          console.warn(`${TAG}: failed to republish alarm for table ${tableId}`, e);
+        }
       }
-      await this.cancelOwner(ledger, LEGACY_OWNER);
+      ledger[owner] = published;
       await this.saveLedger(ledger);
     });
+  }
+
+  /** 系统里仍有效的提醒, 按编号索引; 读不到时返回空表, 不挡撤销闹钟 */
+  private async validRequests(): Promise<Map<number, reminderAgentManager.ReminderRequest>> {
+    const result: Map<number, reminderAgentManager.ReminderRequest> =
+      new Map<number, reminderAgentManager.ReminderRequest>();
+    try {
+      for (const info of await reminderAgentManager.getAllValidReminders()) {
+        result.set(info.reminderId, info.reminderReq);
+      }
+    } catch (e) {
+      console.warn(`${TAG}: getAllValidReminders failed`, e);
+    }
+    return result;
   }
 
   /** 账本是整份读改写, 各次操作排队执行, 避免互相覆盖 */

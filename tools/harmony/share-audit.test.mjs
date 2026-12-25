@@ -278,7 +278,7 @@ test('页内弹窗的卡片自己接住点击, 不把点空白的关闭动作穿
 test('底部分享弹窗不可见时不画遮罩', () => {
   for (const file of ['components/ShareScheduleSheet.ets', 'components/PeriodTableShareSheet.ets']) {
     const build = body(read(file), 'build()');
-    assert.ok(build.indexOf("backgroundColor('#52000000')") < build.indexOf('this.hide()'), file);
+    assert.ok(build.indexOf('backgroundColor(sheetScrim(') >= 0 && build.indexOf('backgroundColor(sheetScrim(') < build.indexOf('this.hide()'), file);
     assert.match(build, /visible \? HitTestMode\.Default : HitTestMode\.None/, file);
   }
 });
@@ -478,10 +478,17 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
   const clearHolidayTransfers = (_c, id) => {
     state.transfers.delete(id); fileOf('sleepy_prefs').delete(`holiday_transfer_${id}`);
   };
-  // 删表走仓库真实源码, 才能看出它在事务里动了哪些回滚不了的东西
-  const realDeleteTable = new Function('prefsContextOrNull', 'clearHolidayTransfers', ts.transpileModule(
-    `class R {${method(read('model/ScheduleRepository.ets'), '  async deleteTable(')}\n  }\n}`,
-    { compilerOptions: { target: 'ES2022' } }).outputText + '\nreturn R.prototype.deleteTable;')(() => ({}), clearHolidayTransfers);
+  // 删表与库外数据清理走仓库真实源码, 才能看出它在事务里动了哪些回滚不了的东西
+  const repoSource = read('model/ScheduleRepository.ets');
+  const realRepo = new Function('UndoManager', 'TableSideData', 'prefsContextOrNull', 'getHolidayTransfers',
+    'setHolidayTransfers', 'clearHolidayTransfers', 'CalendarAlarmScheduler', ts.transpileModule(
+      `class R {${['  async deleteTable(', '  async purgeTableSideData(', '  private async swapTableSideData(']
+        .map((signature) => `${method(repoSource, signature)}\n  }`).join('\n')}\n}`,
+      { compilerOptions: { target: 'ES2022' } }).outputText + '\nreturn R.prototype;')(
+    { attachSideData: () => {} },
+    class { constructor(tableId, transfers, alarms) { Object.assign(this, { tableId, transfers, alarms }); } },
+    () => ({}), (_c, id) => state.transfers.get(id) ?? [], () => {}, clearHolidayTransfers,
+    class { async cancelForTables(ids) { state.cancelled.push(ids); return new Map(); } });
   class ScheduleRepository {
     async getAllTables() { return [...state.tables]; }
     async getAllPeriodTables() { return [...state.periods]; }
@@ -489,7 +496,9 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
     async captureForUndo() {}
     async cancelCalendarAlarms(id) { state.cancelled.push([id]); }
     notifyAllTables() {} notifyTable() {} notifyWidget() {}
-    async deleteTable(...args) { state.deleteArgs.push(args); return realDeleteTable.apply(this, args); }
+    async deleteTable(...args) { state.deleteArgs.push(args); return realRepo.deleteTable.apply(this, args); }
+    purgeTableSideData(ids) { return realRepo.purgeTableSideData.call(this, ids); }
+    swapTableSideData(entries) { return realRepo.swapTableSideData.call(this, entries); }
     async deletePeriodTable(id) { state.periods = state.periods.filter((t) => t.id !== id); }
     async insertTable(t) { t.id = state.next++; state.tables.push(t); return t.id; }
     async insertPeriodTable(t) { t.id = state.next++; state.periods.push(t); return t.id; }
@@ -508,8 +517,8 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
     '../model/PeriodTableData': { PeriodTableEntity: class { constructor(o) { Object.assign(this, o); } } },
     '../model/ImportDraftData': { ImportDraftEntity: class { constructor(o) { Object.assign(this, o); } } },
     '../utils/HolidayTransferOps': { HolidayTransferOps: { decodeTransfers: (s) => JSON.parse(s) } },
-    '../utils/CalendarAlarmScheduler': { CalendarAlarmScheduler: class { async cancelForTables(ids) { state.cancelled.push(ids); } } },
     '../utils/AppPrefs': { KEY_CURRENT_TABLE_ID: 'current_selected_table_id', clearHolidayTransfers, setHolidayTransfers: (_c, id, v) => {
+      if (failAt === 'settings') throw new Error('prefs broken');
       state.transfers.set(id, v); fileOf('sleepy_prefs').set(`holiday_transfer_${id}`, JSON.stringify(v));
     } },
   });
@@ -596,8 +605,8 @@ test('备份页: 弹窗接住点击且不超高, 按钮可换行, 返回键先�
   const src = read('pages/BackupPage.ets');
   const dialogs = src.slice(src.indexOf('@Builder ImportConfirmDialog()'), src.indexOf('@Builder WebDavGlassBusySpinner()'));
   assert.equal(dialogs.match(/\.onClick\(\(\): void => \{\}\)/g)?.length, 5);
-  assert.equal(dialogs.match(/constraintSize\(\{ maxHeight: '90%' \}\)/g)?.length, 5);
-  assert.equal(dialogs.match(/wrap: FlexWrap\.Wrap/g)?.length, 5);
+  assert.equal(dialogs.match(/constraintSize\(\{ maxWidth: [^\n]*maxHeight: '90%' \}\)/g)?.length, 5);
+  assert.equal(dialogs.match(/DialogActionButtons\(\{/g)?.length, 5);
   assert.doesNotMatch(dialogs, /Blank\(\)/);
   assert.match(method(src, 'onBackPress(): boolean'), /if \(!this\.busy\) this\.showWebDavSettings = false/);
   assert.match(dialogs, /webdav_upload_confirm_target'\)\.id, this\.savedServerUrl, this\.savedDirectory/);
@@ -716,7 +725,7 @@ function makeCalendarHost() {
     '@ohos.resourceManager': {}, '@ohos.reminderAgentManager': {}, '@kit.ArkData': { preferences: {} },
     '../model/ScheduleData': { CourseEntity: class {}, TimeTableEntity: class {} },
     './AppPrefs': { AppPrefs: {}, getHolidayTransfers: () => [] },
-    './TimeTableUtils': { effectiveCourseTime: (_i, s, e) => [s, e] },
+    './TimeTableUtils': { effectiveCourseTime: (custom, s, e) => custom ? [s, e] : ['10:00', '11:40'] },
     '../model/CalendarImportRecordData': { CalendarImportRecordEntity: class {
       constructor(i) { Object.assign(this, { id: 0, eventId: 0, fingerprint: '' }, i); } } },
     './HolidayTransferOps': { HolidayTransferOps: {
@@ -784,6 +793,32 @@ test('日历删除: 读不到日历或事件时保留记录, 删除报错单独�
   h.failDelete = false;
   r = await del();
   assert.deepEqual([r.deleted, r.errors, h.records.length, cal.events.size], [1, 0, 0, 0]);
+});
+
+test('日历导入: 只置了自定义时间标记的课程按自定义时间写入', async () => {
+  const h = makeCalendarHost();
+  const cal = h.addCalendar(1);
+  Object.assign(h.course, { isIrregularTime: false, ownTime: true, startTime: '18:00', endTime: '19:30' });
+  await h.run();
+  const [event] = [...cal.events.values()];
+  assert.deepEqual([new Date(event.startTime).getHours(), new Date(event.endTime).getMinutes()], [18, 30]);
+});
+
+test('日历重新导入: 课程删除或改期后清掉旧日程, 手动改过的保留', async () => {
+  const h = makeCalendarHost();
+  const cal = h.addCalendar(1);
+  await h.run();
+  const [oldId] = [...cal.events.keys()];
+  // 改期: 同一课程换了课次日期, 旧课次没有对应的新日程
+  h.course.id = 8;
+  const moved = await h.run();
+  assert.deepEqual([moved.inserted, moved.deleted, cal.events.size, h.records.length], [1, 1, 1, 1]);
+  assert.ok(!cal.events.has(oldId));
+  const [keptId] = [...cal.events.keys()];
+  cal.events.get(keptId).title = '手动改过';
+  h.course.id = 9;
+  const edited = await h.run();
+  assert.deepEqual([edited.deleted, edited.skippedEdited, cal.events.has(keptId)], [0, 1, true]);
 });
 
 test('日历列表: 本地日历排在生日与订阅日历之前', async () => {
@@ -1014,16 +1049,38 @@ test('普通删除课表仍然同时清掉调休安排与闹钟', async () => {
 test('覆盖恢复: 提交成功后才撤旧课表的闹钟, 中途失败则保留', async () => {
   const ok = loadBackupArchive({ local: [{ id: 5, name: '旧' }, { id: 6, name: '旧二' }] });
   await ok.api.BackupArchive.importFrom(backupContext, packTwoTables(ok.codec), ok.api.BackupImportMode.OVERWRITE);
-  assert.deepEqual(ok.state.cancelled, [[5, 6]]);
+  assert.deepEqual(ok.state.cancelled, [[5], [6]]);
   assert.deepEqual(ok.state.deleteArgs, [[5, false], [6, false]]);
   const failed = loadBackupArchive({ local: [{ id: 5, name: '旧' }], failAt: 'courses' });
   await assert.rejects(failed.api.BackupArchive.importFrom(backupContext, packTwoTables(failed.codec), failed.api.BackupImportMode.OVERWRITE));
   assert.deepEqual(failed.state.cancelled, []);
 });
 
+test('覆盖恢复: 包里没有课表时本机课表、调休安排与闹钟原样保留', async () => {
+  const env = loadBackupArchive({ local: [{ id: 5, name: '旧' }] });
+  env.fileOf('sleepy_prefs').set('holiday_transfer_5', TRANSFER);
+  env.state.transfers.set(5, JSON.parse(TRANSFER));
+  const empty = env.codec.encodeBackupPackage(
+    { periodTables: [], importDrafts: [], timeTables: [], courses: [] },
+    { sleepy_prefs: { theme_key: 'default' } }, 1).bytes;
+  const report = await env.api.BackupArchive.importFrom(backupContext, empty, env.api.BackupImportMode.OVERWRITE);
+  assert.deepEqual(env.state.tables.map((t) => t.id), [5]);
+  assert.equal(env.fileOf('sleepy_prefs').get('holiday_transfer_5'), TRANSFER);
+  assert.deepEqual(env.state.cancelled, []);
+  assert.equal(report.tablesKept, true);
+});
+
+test('课表提交后设置恢复出错, 只标记设置失败而不是整次导入失败', async () => {
+  const env = loadBackupArchive({ failAt: 'settings' });
+  const report = await env.api.BackupArchive.importFrom(backupContext, packTwoTables(env.codec), env.api.BackupImportMode.OVERWRITE);
+  assert.equal(report.settingsFailed, true);
+  assert.equal(env.state.tables.length, 2);
+});
+
 test('删除课表、弃置新表、删除日程与关闭闹钟选项都撤掉该课表的闹钟', () => {
   const repo = read('model/ScheduleRepository.ets');
-  assert.match(method(repo, '  async deleteTable('), /deleteById\(id\)[\s\S]*if \(purgeOutsideDb\)[\s\S]*await this\.cancelCalendarAlarms\(id\)/);
+  assert.match(method(repo, '  async deleteTable('), /deleteById\(id\)[\s\S]*if \(purgeOutsideDb\)[\s\S]*await this\.purgeTableSideData\(\[id\]\)/);
+  assert.match(method(repo, '  private async swapTableSideData('), /scheduler\.cancelForTables\(\[entry\.tableId\]\)/);
   assert.match(method(repo, '  async discardNewTable('), /runInTransaction[\s\S]*await this\.cancelCalendarAlarms\(id\)/);
   assert.match(method(repo, '  private async cancelCalendarAlarms('), /new CalendarAlarmScheduler\(ctx\)\.cancelForTables\(\[id\]\)/);
   const dialog = read('components/CalendarImportDialog.ets');
@@ -1312,4 +1369,87 @@ test('教务导入两页: 提示不写死中文, 采集失败原因经多语言�
     const raw = capture.match(new RegExp(`${k}: string = '([^']+)'`))[1];
     assert.equal(en.jwErrorText(raw), strings('en_US').get('jw_reason_open_page'));
   }
+});
+
+test('ICS 导出按节次号取时间: 课前节次排在作息表最前时正课时间不错位', () => {
+  const load = makeLoader(icsStubs());
+  const { CourseEntity, TimeTableEntity } = load('model/ScheduleData');
+  const { exportIcs } = load('parser/ScheduleExporter');
+  const table = new TimeTableEntity({
+    id: 1, name: 'T', startDate: '2026-03-02', maxWeek: 16, nodesPerDay: 2,
+    timeJson: JSON.stringify([{ node: 0, start: '07:00', end: '07:40', edge: 'before' },
+      { node: 1, start: '08:00', end: '08:45' }, { node: 2, start: '08:55', end: '09:40' }])
+  });
+  const course = new CourseEntity({ id: 1, tableId: 1, courseName: 'A', day: 1, startNode: 1, step: 2,
+    startWeek: 1, endWeek: 16 });
+  const ics = exportIcs(table, [course]);
+  assert.match(ics, /DTSTART:20260302T080000/);
+  assert.match(ics, /DTEND:20260302T094000/);
+});
+
+test('ICS 导出再导入: 教室或教师为空时其余字段不串行', () => {
+  const load = makeLoader(icsStubs());
+  const { CourseEntity, TimeTableEntity } = load('model/ScheduleData');
+  const { exportIcs } = load('parser/ScheduleExporter');
+  const { parseSchedule } = load('parser/ScheduleParser');
+  const table = new TimeTableEntity({ id: 1, name: 'T', startDate: '2026-03-02', maxWeek: 16, nodesPerDay: 2,
+    timeJson: '[{"node":1,"start":"08:00","end":"08:45"},{"node":2,"start":"08:55","end":"09:40"}]' });
+  const course = (id, courseName, extra) => new CourseEntity({ id, tableId: 1, courseName, day: id,
+    startNode: 1, step: 2, startWeek: 1, endWeek: 16, ...extra });
+  const courses = [
+    course(1, '无教室', { teacher: '张老师' }),
+    course(2, '无教师有时间', { room: '教一101', ownTime: true, startTime: '18:00', endTime: '19:30' }),
+    course(3, '只有时间', { ownTime: true, startTime: '20:00', endTime: '21:00' })
+  ];
+  const fields = (rows) => rows.map((c) => [c.courseName, c.room, c.teacher, c.ownTime, c.startTime, c.endTime])
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  const result = parseSchedule(exportIcs(table, courses), 1, '#FF0000');
+  assert.deepEqual(fields(result.courses), fields(courses));
+});
+
+test('ICS 导出指定周次课程: 只生成选中的周, 事件 UID 不重复', () => {
+  const load = makeLoader(icsStubs());
+  const { CourseEntity, TimeTableEntity } = load('model/ScheduleData');
+  const { exportIcs } = load('parser/ScheduleExporter');
+  const { parseSchedule } = load('parser/ScheduleParser');
+  const table = new TimeTableEntity({ id: 1, name: 'T', startDate: '2026-03-02', maxWeek: 16, nodesPerDay: 2,
+    timeJson: '[{"node":1,"start":"08:00","end":"08:45"},{"node":2,"start":"08:55","end":"09:40"}]' });
+  // 没有教室的课程同样要能再导入, 不能在合并分段时被丢掉
+  for (const room of ['R', '']) {
+    const course = new CourseEntity({ id: 7, tableId: 1, courseName: 'A', room, day: 1, startNode: 1,
+      step: 2, startWeek: 1, endWeek: 12, type: 3, selectedWeeks: '1,2,5,9,10' });
+    const ics = exportIcs(table, [course]);
+    const uids = ics.match(/^UID:.*$/gm);
+    assert.equal(new Set(uids).size, uids.length);
+    const weeks = [];
+    for (const row of parseSchedule(ics, 1, '#FF0000').courses) {
+      for (let week = 1; week <= 12; week++) if (row.inWeek(week)) weeks.push(week);
+    }
+    assert.deepEqual(weeks.sort((a, b) => a - b), [1, 2, 5, 9, 10], room);
+  }
+});
+
+test('WakeUp JSON 与分享文本往返保留备注、简称和课程分组', () => {
+  const load = makeLoader(icsStubs());
+  const { CourseEntity, TimeTableEntity } = load('model/ScheduleData');
+  const { exportWakeUpJson, exportWakeUpShareText } = load('parser/ScheduleExporter');
+  const { parseSchedule } = load('parser/ScheduleParser');
+  const table = new TimeTableEntity({ id: 1, name: 'T', startDate: '2026-03-02', maxWeek: 16, nodesPerDay: 2,
+    timeJson: '[{"node":1,"start":"08:00","end":"08:45"},{"node":2,"start":"08:55","end":"09:40"}]' });
+  const course = new CourseEntity({ id: 1, groupId: 'g-1', tableId: 1, courseName: '高等数学', alias: '高数',
+    note: '带计算器', day: 1, startNode: 1, step: 2, startWeek: 1, endWeek: 16 });
+  for (const text of [exportWakeUpJson(table, [course]), exportWakeUpShareText(table, [course])]) {
+    const [row] = parseSchedule(text, 1, '#FF0000').courses;
+    assert.deepEqual([row.note, row.alias, row.groupId], ['带计算器', '高数', 'g-1']);
+  }
+});
+
+test('教务网页主页面加载失败时给出可见提示, 开始加载新页面后清除', () => {
+  const src = read('pages/imports/JwWebViewLoginScreen.ets');
+  const handler = src.slice(src.indexOf('.onErrorReceive('), src.indexOf('.onInterceptRequest('));
+  assert.match(handler, /isMainFrame\(\)\)\s*\{\s*this\.webError = /);
+  const begin = src.slice(src.indexOf('.onPageBegin('), src.indexOf('.onPageEnd('));
+  assert.match(begin, /this\.webError = ''/);
+  assert.ok(src.indexOf('Text(this.webError)') < src.indexOf('.layoutWeight(1)', src.indexOf('.onErrorReceive(')), '提示要画在网页区域内');
+  for (const loc of LOCALES) assert.ok((strings(loc).get('jw_web_load_failed') ?? '').length > 0, loc);
 });

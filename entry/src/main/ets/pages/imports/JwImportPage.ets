@@ -76,6 +76,7 @@ import { SCHOOL_CATALOG_JSON } from '../../jw/SchoolCatalog';
 import { withAlpha } from '../../utils/HolidayGrey';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../../components/DockThemeSelector';
 import {
+  dialogShellWidth, dialogShellWideWidth,
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight,
@@ -223,6 +224,8 @@ struct JwImportPage {
    * 'thu:skipped-unsupported=' 前缀值。0 课错误文案与配置页警示横幅都用它。
    */
   @State thuSkippedCount: number = 0;
+  /** 页面实测高度, 弹窗滚动区按它收窄 */
+  @State private hostHeight: number = 0;
   @State configStartDate: string = "";
   @State configTableName: string = '';
   @State configTermWeekCount: number = 0;
@@ -270,6 +273,11 @@ struct JwImportPage {
       console.warn(`[JwImport] theme lookup failed: ${e}`);
     }
     return this.isDark ? DarkScheme : LightScheme;
+  }
+
+  /** 弹窗滚动区高度: 屏幕矮时给标题和按钮留出 reserve, 避免按钮被挤出屏幕 */
+  private scrollMax(limit: number, reserve: number): number {
+    return this.hostHeight > 0 ? Math.max(96, Math.min(limit, this.hostHeight - reserve)) : limit;
   }
 
   /** 弹窗壳双分支 — kt nativeActions = uiStyle==LiquidGlass && GlassHost 恒在场 */
@@ -1541,7 +1549,7 @@ struct JwImportPage {
             }
             .align(Alignment.TopStart)
             .width('100%')
-            .constraintSize({ maxHeight: 360 })
+            .constraintSize({ maxHeight: this.scrollMax(360, 220) })
             .scrollBar(BarState.Off);
           }
           .width('100%')
@@ -1603,35 +1611,30 @@ struct JwImportPage {
       }
       .align(Alignment.TopStart)
       .width('100%')
-      .constraintSize({ maxHeight: 360 })
+      .constraintSize({ maxHeight: this.scrollMax(360, 220) })
 
-      // kt:1081-1090 动作区: dismiss=cancel(requestExit), confirm=import_confirm — 均 TextButton
-      Row() {
-        Text($r('app.string.cancel'))
-          .fontSize(SleepyTypography.labelLarge.fontSize)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.isApplying ? this.colors().onSurfaceVariant : this.colors().primary)
-          .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-          .onClick(() => {
-            if (this.isApplying) { return; }
-            if (this.dialogController) { this.dialogController.close(); }
-            this.requestExit();
-          })
-        Text($r('app.string.import_confirm'))
-          .fontSize(SleepyTypography.labelLarge.fontSize)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.isApplying || this.dumpProgress !== null ? this.colors().onSurfaceVariant : this.colors().primary)
-          .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-          .margin({ left: 8 })
-          .onClick(() => {
-            this.confirmImport();
-          })
+      // kt:1081-1090 动作区: dismiss=cancel(requestExit), confirm=import_confirm
+      DialogActionButtons({
+        confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
+        confirmEnabled: !this.isApplying && this.dumpProgress === null,
+        onConfirm: (): void => {
+          if (this.isApplying) { return; }
+          this.confirmImport();
+        },
+        dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+        dismissEnabled: !this.isApplying,
+        onDismiss: (): void => {
+          if (this.isApplying) { return; }
+          if (this.dialogController) { this.dialogController.close(); }
+          this.requestExit();
+        },
+        isDark: this.isDark
+      })
+        .width('100%')
+        .padding({ left: 20, right: 20, bottom: 20, top: 12 })
       }
-      .width('100%')
-      .justifyContent(FlexAlign.End)
-      .padding({ right: 20, bottom: 20, top: 12 })
-      }
-      .width('90%')
+      .width(dialogShellWideWidth())
+      .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
       .backgroundColor(this.colors().surface)
       .borderRadius(SleepyShapes.extraLarge)
       }
@@ -1647,6 +1650,7 @@ struct JwImportPage {
             .fontSize(SleepyTypography.bodyMedium.fontSize)
             .fontColor(this.colors().onErrorContainer)
             .backgroundColor(this.colors().errorContainer)
+            .borderRadius(12)
             .width('100%')
             .padding(12)
             .margin({ bottom: 12 })
@@ -2081,12 +2085,12 @@ struct JwImportPage {
         Column() {
           SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
             .fontSize(48)
-            .fontColor(['#4CAF50'])
+            .fontColor([this.colors().primary])
             .margin({ bottom: 12 })
           Text($r('app.string.pg_import_done'))
             .fontSize(SleepyTypography.titleLarge.fontSize)
             .fontWeight(FontWeight.Bold)
-            .fontColor('#4CAF50')
+            .fontColor(this.colors().primary)
         }
         .width('100%')
         .height('100%')
@@ -2239,7 +2243,8 @@ struct JwImportPage {
             .padding(24)
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
-            .width('86%')
+            .width(dialogShellWidth(false))
+            .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
             .onClick((): void => {});
           }
         }
@@ -2386,7 +2391,8 @@ struct JwImportPage {
             .padding(24)
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
-            .width('86%')
+            .width(dialogShellWidth(false))
+            .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
             .onClick((): void => {});
           }
         }
@@ -2476,39 +2482,32 @@ struct JwImportPage {
               .margin({ top: 8 })
             // kt:1332-1349 — confirm=mayTry?jw_catalog_try:jw_pending_close;
             // dismiss 仅 mayTry 时存在(jw_pending_close), pending 学校只有单个确认键
-            Row() {
-              if (this.catalogNoticeSchool && isSchoolUnverified(this.catalogNoticeSchool)
-                && schoolCanImport(this.catalogNoticeSchool, this.jwViewModel.supportsProtocol(this.catalogNoticeSchool.type))) {
-                Text($r('app.string.jw_pending_close'))
-                  .fontSize(SleepyTypography.labelLarge.fontSize)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.colors().primary)
-                  .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                  .onClick(() => { this.catalogNoticeSchool = null; })
-                Text($r('app.string.jw_catalog_try'))
-                  .fontSize(SleepyTypography.labelLarge.fontSize)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.colors().primary)
-                  .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                  .margin({ left: 8 })
-                  .onClick(() => this.confirmCatalogNotice())
-              } else {
-                Text($r('app.string.jw_pending_close'))
-                  .fontSize(SleepyTypography.labelLarge.fontSize)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.colors().primary)
-                  .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                  .onClick(() => { this.catalogNoticeSchool = null; })
-              }
+            if (this.catalogNoticeSchool && isSchoolUnverified(this.catalogNoticeSchool)
+              && schoolCanImport(this.catalogNoticeSchool, this.jwViewModel.supportsProtocol(this.catalogNoticeSchool.type))) {
+              DialogActionButtons({
+                confirmText: getContext(this).resourceManager.getStringSync($r('app.string.jw_catalog_try')),
+                onConfirm: (): void => { this.confirmCatalogNotice(); },
+                dismissText: getContext(this).resourceManager.getStringSync($r('app.string.jw_pending_close')),
+                onDismiss: (): void => { this.catalogNoticeSchool = null; },
+                isDark: this.isDark
+              })
+                .width('100%')
+                .margin({ top: 16 })
+            } else {
+              DialogActionButtons({
+                confirmText: getContext(this).resourceManager.getStringSync($r('app.string.jw_pending_close')),
+                onConfirm: (): void => { this.catalogNoticeSchool = null; },
+                isDark: this.isDark
+              })
+                .width('100%')
+                .margin({ top: 16 })
             }
-            .margin({ top: 16 })
-            .justifyContent(FlexAlign.End)
-            .width('100%')
           }
           .padding(24)
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
-          .width('86%')
+          .width(dialogShellWidth(false))
+          .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
           .onClick((): void => {})
           }
         }
@@ -2598,27 +2597,22 @@ struct JwImportPage {
               }
             })
               .width('100%')
-            Row() {
-              Text($r('app.string.cancel'))
-                .fontSize(SleepyTypography.labelLarge.fontSize)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.colors().primary)
-                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                .onClick((): void => { this.replyShsmuStart(false); })
-              Text($r('app.string.import_confirm'))
-                .fontSize(SleepyTypography.labelLarge.fontSize)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.colors().primary)
-                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                .margin({ left: 8 })
-                .onClick((): void => { this.replyShsmuStart(true); })
-            }.justifyContent(FlexAlign.End).width('100%')
+            DialogActionButtons({
+              confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
+              onConfirm: (): void => { this.replyShsmuStart(true); },
+              dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+              onDismiss: (): void => { this.replyShsmuStart(false); },
+              isDark: this.isDark
+            })
+              .width('100%')
+              .margin({ top: 16 })
           }
           .alignItems(HorizontalAlign.Start)
           .padding(24)
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
-          .width('86%')
+          .width(dialogShellWidth(false))
+          .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
           .onClick((): void => {})
           }
         }.width('100%').height('100%').justifyContent(FlexAlign.Center)
@@ -2698,7 +2692,8 @@ struct JwImportPage {
           .padding(24)
           .borderRadius(SleepyShapes.extraLarge)
           .backgroundColor(this.colors().surfaceContainerHigh)
-          .width('86%')
+          .width(dialogShellWidth(false))
+          .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
           .onClick((): void => {})
           }
         }
@@ -2808,31 +2803,23 @@ struct JwImportPage {
               .width('100%')
               .alignItems(HorizontalAlign.Start)
               .margin({ top: 8 })
-              Row() {
-                Text($r('app.string.cancel'))
-                  .fontSize(SleepyTypography.labelLarge.fontSize)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.colors().primary)
-                  .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                  .onClick((): void => { this.dismissUpdateConfirm(); })
-                Text($r('app.string.update_from_jw_confirm'))
-                  .fontSize(SleepyTypography.labelLarge.fontSize)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(!this.isApplying && this.updateHasChanges()
-                    ? this.colors().primary : this.colors().onSurfaceVariant)
-                  .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                  .margin({ left: 8 })
-                  .onClick((): void => { this.confirmUpdateFromJw(); })
-              }
-              .justifyContent(FlexAlign.End)
-              .width('100%')
-              .margin({ top: 16 })
+              DialogActionButtons({
+                confirmText: getContext(this).resourceManager.getStringSync($r('app.string.update_from_jw_confirm')),
+                confirmEnabled: !this.isApplying && this.updateHasChanges(),
+                onConfirm: (): void => { this.confirmUpdateFromJw(); },
+                dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+                onDismiss: (): void => { this.dismissUpdateConfirm(); },
+                isDark: this.isDark
+              })
+                .width('100%')
+                .margin({ top: 16 })
             }
             .alignItems(HorizontalAlign.Start)
             .padding(24)
             .borderRadius(SleepyShapes.extraLarge)
             .backgroundColor(this.colors().surfaceContainerHigh)
-            .width('86%')
+            .width(dialogShellWidth(false))
+            .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
             .onClick((): void => {})
           }
         }
@@ -2870,6 +2857,7 @@ struct JwImportPage {
         });
       }
     }
+    .onAreaChange((_oldArea: Area, newArea: Area): void => { this.hostHeight = Number(newArea.height); })
     .width('100%')
     .height('100%')
     .backgroundColor(this.colors().background)
@@ -2883,6 +2871,8 @@ struct JwImportPage {
    */
   @Builder
   ReportDialogContent() {
+    // 矮屏和横屏时整段可滚动, 标题和按钮留在屏内
+    Scroll() {
     Column() {
       Text(getContext(this).resourceManager.getStringSync($r('app.string.jw_import_report_hint').id,
         getContext(this).resourceManager.getStringSync($r('app.string.about_qq_group_number'))))
@@ -2956,8 +2946,11 @@ struct JwImportPage {
       .margin({ top: 10 });
     }
     .width('100%')
-    .constraintSize({ maxHeight: 420 })
     .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .constraintSize({ maxHeight: this.scrollMax(420, 220) })
+    .align(Alignment.TopStart)
   }
 
   /** 排错结果逐条文字: 课程名、星期、节次、周次、教师、教室 */
@@ -3015,7 +3008,7 @@ struct JwImportPage {
           .width('100%')
       }
       .width('100%')
-      .constraintSize({ maxHeight: 320 })
+      .constraintSize({ maxHeight: this.scrollMax(320, 240) })
       .scrollBar(BarState.Auto)
       .align(Alignment.TopStart);
       if (this.dumpProgress !== null) {

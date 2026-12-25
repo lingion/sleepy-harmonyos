@@ -109,7 +109,7 @@ test('K2 kt 锚: 4 文件全部弹窗 nativeActions confirm 槽存在', () => {
 });
 
 test('K3 共享 helper 真源: GlassDialogShell 几何值 (320/34/0.2|0.48/17-21-600/7/16-19/h30v22-4)', () => {
-  assert.match(shell, /return glass \? 320 : undefined;/);
+  assert.match(shell, /return glass \? 320 : 560;/);
   assert.match(shell, /return glass \? 34 : 28;/);
   assert.match(shell, /withAlpha\('#000000', isDark \? 0\.48 : 0\.2\)/);
   assert.match(shell, /return glass \? 17 : 24;/);
@@ -303,25 +303,25 @@ test('H1 HolidayRangeEditDialog 双分支: glass 壳 helper + confirm 槽 DAB(sa
 
 // ═══════════ J: JwImportPage (kt:765-784 / :856-1090 / :1291-1315 / :1327-1350 / ExitDraftState:83-113) ═══════════
 
-test('J1 ConfigDialogBuilder 双分支: glass 壳 helper + caller 标题列(17/21/600 + Spacer4 + count) + 双键 equalCells; classic 90%/surface/extraLarge 原样', () => {
+test('J1 ConfigDialogBuilder 双分支: glass 壳 helper + caller 标题列(17/21/600 + Spacer4 + count) + 双键 equalCells; classic 宽令牌/surface/extraLarge 原样', () => {
   const dlg = builder(jw, 'ConfigDialogBuilder');
   const glass = glassBranch(dlg);
   assertShellHelpers(glass);
   assert.match(glass, /dialogTitleFontSize\(true\)/);
   assert.match(glass, /margin\(\{ top: 4 \}\)/);
-  assert.match(glass, /constraintSize\(\{ maxHeight: 360 \}\)/);
+  assert.match(glass, /constraintSize\(\{ maxHeight: this\.scrollMax\(360, 220\) \}\)/);
   assert.match(glass, /Row\(\{ space: 8 \}\)/);
   assert.equal((glass.match(/\.layoutWeight\(1\)/g) ?? []).length, 2);
   assert.match(glass, /JwGlassAction\(\{/);
   assert.match(glass, /this\.requestExit\(\)/);
   assert.match(glass, /if \(this\.isApplying\) \{ return; \}/);
   const classic = dlg.slice(dlg.indexOf('} else {'));
-  assert.match(classic, /\.width\('90%'\)/);
+  assert.match(classic, /\.width\(dialogShellWideWidth\(\)\)/);
   assert.match(classic, /backgroundColor\(this\.colors\(\)\.surface\)/);
   assert.match(classic, /\.borderRadius\(SleepyShapes\.extraLarge\)/);
 });
 
-test('J2 catalogNotice 双分支: glass 壳 helper + mayTry 双键/pending 单键 GlassAction; 正文 16/19; classic 86%/24 原样', () => {
+test('J2 catalogNotice 双分支: glass 壳 helper + mayTry 双键/pending 单键 GlassAction; 正文 16/19; classic 标准宽/24 原样', () => {
   const at = jw.indexOf('if (this.catalogNoticeSchool) {');
   assert.ok(at >= 0);
   const block = jw.slice(at, jw.indexOf('// ── SHSMU 学期起始日弹窗', at));
@@ -334,11 +334,11 @@ test('J2 catalogNotice 双分支: glass 壳 helper + mayTry 双键/pending 单�
   assert.match(glass, /app\.string\.jw_pending_close/);
   assert.match(block, /dialogShellScrim\(this\.glass\(\), this\.isDark\)/);
   const classic = block.slice(block.indexOf('} else {'));
-  assert.match(classic, /\.width\('86%'\)/);
+  assert.match(classic, /\.width\(dialogShellWidth\(false\)\)/);
   assert.match(classic, /\.padding\(24\)/);
 });
 
-test('J3 shsmuStartDialog 双分支: glass 壳 helper + DatePickerField(isError) + 双键 equalCells; classic 86% 原样', () => {
+test('J3 shsmuStartDialog 双分支: glass 壳 helper + DatePickerField(isError) + 双键 equalCells; classic 标准宽 原样', () => {
   const at = jw.lastIndexOf('if (this.shsmuStartDialog) {'); // 返回键处理里也有同名判断, 取 build 里的那处
   assert.ok(at >= 0);
   const block = jw.slice(at, jw.indexOf('if (this.showExitConfirm) {', at));

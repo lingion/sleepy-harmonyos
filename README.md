@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/platform-HarmonyOS%20NEXT-0A59F7?style=flat-square" alt="HarmonyOS NEXT">
   <img src="https://img.shields.io/badge/lang-ArkTS-ff7b00?style=flat-square" alt="ArkTS">
   <img src="https://img.shields.io/badge/UI-ArkUI-0A59F7?style=flat-square" alt="ArkUI">
-  <a href="https://github.com/lingion/sleepy-harmonyos/releases"><img src="https://img.shields.io/badge/version-1.1.0-success?style=flat-square" alt="Version"></a>
+  <a href="https://github.com/lingion/sleepy-harmonyos/releases"><img src="https://img.shields.io/badge/version-1.1.0.3-success?style=flat-square" alt="Version"></a>
   <img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License">
   <img src="https://img.shields.io/badge/SDK-6.0.1%2821%29-green?style=flat-square" alt="SDK">
   <img src="https://img.shields.io/badge/QQ群-1063407652-12B7F5?style=flat-square&logo=tencentqq&logoColor=white" alt="QQ 群">
@@ -26,7 +26,7 @@
 ---
 
 > [!IMPORTANT]
-> **安装渠道**：Sleepy HarmonyOS 版已提交华为应用市场（AppGallery）**全球 199 个国家/地区**审核（v1.1.0，2026-12-14 提交，当前审核中）。上架前可从 [GitHub Release v1.1.0](https://github.com/lingion/sleepy-harmonyos/releases/tag/v1.1.0) 下载已签名 `.hap` 侧载，或源码构建安装，见下方[构建 & 安装](#构建--安装)。包名 `com.lingion.sleepy`，要求 HarmonyOS NEXT（SDK 6.0.1(21) 起，phone / tablet / 2in1）。
+> **安装渠道**：Sleepy HarmonyOS 版已提交华为应用市场（AppGallery）**全球 199 个国家/地区**审核（v1.1.0 于 2026-12-14 首次提交，审核中）。上架前可从 [GitHub Release v1.1.0.3](https://github.com/lingion/sleepy-harmonyos/releases/tag/v1.1.0.3) 下载已签名 `.hap` 侧载，或源码构建安装，见下方[构建 & 安装](#构建--安装)。包名 `com.lingion.sleepy`，要求 HarmonyOS NEXT（SDK 6.0.1(21) 起，phone / tablet / 2in1）。
 
 > **同属一个产品**：本仓库是 Sleepy 的 HarmonyOS 原生实现。Android 原生版在独立仓库 [lingion/sleepy](https://github.com/lingion/sleepy) 维护（Kotlin + Jetpack Compose），iOS 原生版在 [lingion/sleepy-ios](https://github.com/lingion/sleepy-ios)（Swift + SwiftUI + WidgetKit），网页版在 [lingion/sleepy-web](https://github.com/lingion/sleepy-web)。跨平台迁移可选择双方版本支持的 WakeUp JSON / ICS 等交换格式，并核对导入结果；本仓版本号跟随 Android 线上最新发布对齐。
 
@@ -70,10 +70,10 @@
 | SDK | `6.0.1(21)`，StageModel，ArkTS 严格模式 |
 | 设备 | phone · tablet · 2in1 |
 | 语言 | zh-CN · zh-TW · en · ja · es |
-| 当前版本 | 1.1.0 (10100)，跟随 Android 线上最新 |
+| 当前版本 | 1.1.0.3 (10104)，跟随 Android 线上最新 |
 | 许可 | GPL-3.0，与 Android / iOS 版相同 |
 
-课表以本地优先方式保存在设备上的 relationalStore 数据库，日常查看与编辑可离线使用，无需注册账号。教务导入会访问学校站点，节假日数据与更新检查需要联网；工程零第三方依赖，未集成任何分析或崩溃上报 SDK。
+课表以本地优先方式保存在设备上的 relationalStore 数据库，日常查看与编辑可离线使用，无需注册账号。教务导入会访问学校站点，节假日数据与更新检查需要联网；唯一的第三方运行时依赖是华为 AGConnect 基础库（`@hw-agconnect/hmcore`），用户同意隐私政策后才初始化；未集成分析或崩溃上报 SDK。
 
 ---
 
@@ -242,7 +242,7 @@
 
 | 区块 | 内容 |
 |---|---|
-| **版本信息** | 版本号 + 构建号（当前 1.1.0 / 10100），手动「获取更新」入口 |
+| **版本信息** | 版本号 + 构建号（当前 1.1.0.3 / 10104），手动「获取更新」入口 |
 | **作者** | Lingion，点击跳 GitHub 主页 |
 | **开源地址** | github.com/lingion/sleepy-harmonyos，点击可跳转 |
 | **开源声明** | GPL-3.0 协议说明与教务协议研究的参考范围 |
@@ -264,8 +264,8 @@ notifications   = reminderAgentManager
 calendar        = calendarManager
 network         = rcp (HMS RemoteCommunicationKit, WebDAV PROPFIND/MKCOL)
 webview         = ArkWeb（教务登录）
-i18n            = 六语言目录（base 1616 条，五个语言目录各 1606 条）
-third_party     = 零
+i18n            = 六语言目录（base 与 zh_CN / zh_TW / en_US / ja_JP / es_ES）
+third_party     = @hw-agconnect/hmcore（华为 AGConnect 基础库）
 ```
 
 ## 项目结构
@@ -293,7 +293,6 @@ Sleepy/                                      # 仓库根目录
 │   │   └── rawfile/                         # 学校目录与城市边界数据
 │   └── module.json5                         # 权限 / 卡片注册 / 外部分享深链
 ├── bom.json5                                # 版本对齐清单（模块账目与源码统计）
-├── PLAN_code_alignment.md                   # 移植对齐计划（分批任务与验收标准）
 ├── hvigorfile.ts + hvigorw                  # 构建脚本与 wrapper
 └── LICENSE                                  # GPL-3.0
 ```
@@ -333,7 +332,7 @@ cd sleepy-harmonyos
 hdc app install entry/build/default/outputs/default/entry-default-unsigned.hap
 ```
 
-也可以直接安装 [GitHub Release](https://github.com/lingion/sleepy-harmonyos/releases/tag/v1.1.0) 附带的已签名 `sleepy-harmonyos-v1.1.0-signed.hap`。
+也可以直接安装 [GitHub Release](https://github.com/lingion/sleepy-harmonyos/releases/tag/v1.1.0.3) 附带的已签名 `sleepy-harmonyos-v1.1.0.3-signed.hap`。
 
 ---
 

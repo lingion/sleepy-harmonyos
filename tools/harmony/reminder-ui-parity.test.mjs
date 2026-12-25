@@ -176,7 +176,7 @@ test('RU-H6 每日/明日时间行走 ReminderTimeRow 委托; DND 行 showTopSep
   assert.match(page, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_daily_time_label'\), time: this\.dailyTime,/);
   assert.match(page, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_tomorrow_time_label'\), time: this\.tomorrowTime,/);
   const dnd = page.slice(page.indexOf('reminder_class_dnd_title'));
-  assert.match(dnd.slice(0, 700), /ClassDndScheduler\.setEnabled\(getContext\(this\), on\);\s*\}, showTopSeparator: false \}\)/);
+  assert.match(dnd.slice(0, 700), /ClassDndScheduler\.setEnabled\(getContext\(this\), on\);\s*this\.applyNotifications\(\);\s*\}, showTopSeparator: false \}\)/);
   const tr = builder(page, 'ToggleRow');
   assert.match(tr, /this\.ReminderToggleRow\(\{ title: \$\$\.title, subtitle: \$\$\.subtitle, checked: \$\$\.checked, onCheckedChange: \$\$\.onCheckedChange \}\)/);
   assert.ok(!/SettingToggleRow\(/.test(page), 'ReminderPage 仍在用 SettingToggleRow');

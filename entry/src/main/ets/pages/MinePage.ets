@@ -219,7 +219,7 @@ export struct MinePage {
     .justifyContent(FlexAlign.SpaceEvenly)
     .alignItems(VerticalAlign.Center)
     .padding({ top: SleepySpacing.md, bottom: SleepySpacing.md, left: SleepySpacing.xs, right: SleepySpacing.xs })
-    .borderRadius(SettingsLayout.groupShapeRadius())
+    .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? SettingsLayout.liquidGlassGroupShapeRadius() : SettingsLayout.groupShapeRadius())
     .backgroundColor(SettingsLayout.groupColor(this.darkMode))
     .clip(true);
   }
@@ -274,7 +274,7 @@ export struct MinePage {
   @Builder
   MineRow($$: MineRowParams) {
     Column() {
-      if ($$.showTopSeparator && this.dockTheme !== DOCK_THEME_LIQUID_GLASS) {
+      if ($$.showTopSeparator) {
         Row() {
           Row()
             .width('100%')

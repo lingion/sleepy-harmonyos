@@ -181,7 +181,7 @@ test('D1 CopyNameDialog = DialogActionButtons + 双分支壳 (glass max320/r34/s
   assert.match(copyName, /growWithContent: true/);
   // classic 分支几何保留
   const classic = copyName.slice(copyName.indexOf('} else {'));
-  assert.match(classic, /\.fontSize\(24\)/);
+  assert.match(classic, /\.fontSize\(dialogTitleFontSize\(false\)\)/);
   assert.match(classic, /\.borderRadius\(SleepyShapes\.extraLarge\)/);
   assert.match(classic, /surfaceContainerHigh\)/);
   assert.match(classic, /margin\(\{ top: 20 \}\)/);
@@ -217,14 +217,14 @@ test('D2 ModalBottomSheet surfaces 双分支: classic (scrim0.32/Low/顶28/DragH
   assert.match(conflict, /\.borderRadius\(this\.glass\(\) \? 26 : 16\)/);
 });
 
-test('D3 Backup WebDAV: upload = min40 large16 primary with busy dual-label; restore TextButton; upload confirm TextButton+Button shell28', () => {
+test('D3 Backup WebDAV: upload = min40 large16 primary with busy dual-label; restore TextButton; upload confirm uses shared dialog shell', () => {
   // WebDavBackupControls.kt:150-159 / :173-190
   assert.match(backup, /kt:150-156 SleepyGlassActionButton/);
   assert.match(backup, /constraintSize\(\{ minHeight: 40 \}\)/);
   const confirm = backup.match(/WebDavUploadConfirmDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(confirm.length > 0);
-  assert.match(confirm, /\.borderRadius\(28\)/);
-  assert.match(confirm, /backgroundColor\(Color\.Transparent\)/);
+  assert.match(confirm, /\.borderRadius\(dialogShellRadius\(this\.isGlass\(\)\)\)/);
+  assert.match(confirm, /DialogActionButtons\(\{/);
   assert.doesNotMatch(confirm, /\.borderRadius\(12\)\.layoutWeight\(1\)/);
 });
 

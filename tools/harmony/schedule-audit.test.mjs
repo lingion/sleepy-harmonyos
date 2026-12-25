@@ -405,7 +405,7 @@ test('程序翻页的中途回调不改选中周, 手势翻页算手动选周', 
 
 test('弹层遮罩按 ARGB 写透明度, 课表列表键含名称与选中态', () => {
   assert.doesNotMatch(schedule, /#000000(99|20)/);
-  assert.equal((schedule.match(/'#99000000'/g) ?? []).length, 2);
+  assert.equal((schedule.match(/dialogShellScrim\(/g) ?? []).length, 2);
   assert.match(schedule, /`\$\{table\.id\}-\$\{table\.name\}-\$\{table\.id === this\.selectedTableId\}`/);
 });
 
@@ -590,7 +590,9 @@ test('调休换到别的星期显示时, 自选周跟着课程走', () => {
   const { HolidayTransferOps } = load('utils/HolidayTransferOps.ets');
   const { CourseEntity } = load('model/ScheduleData.ets');
   const c = new CourseEntity({ id: 1, tableId: 1, courseName: 'A', day: 1, startWeek: 1, endWeek: 9, selectedWeeks: '1,4,9' });
-  const [moved] = HolidayTransferOps.applyDaySwap([c], new Map([[1, 6]]));
+  // 2026-09-07 是第 1 周周一, 补到同周周六
+  const [moved] = HolidayTransferOps.coursesForWeek(1, '2026-09-07', 9, [c],
+    [{ sourceDate: '2026-09-07', targetDate: '2026-09-12', segmentId: '' }]);
   assert.equal(moved.day, 6);
   for (const k of Object.keys(c)) if (k !== 'day') assert.deepEqual(moved[k], c[k], k);
 });

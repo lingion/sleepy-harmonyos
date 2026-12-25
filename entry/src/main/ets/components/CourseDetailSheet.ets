@@ -201,8 +201,7 @@ export struct CourseDetailSheet {
               .maxLines(3)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .width('100%')
-              // kt SheetHeader:254-262 — glass 背景透明 / classic surfaceContainer
-              .backgroundColor(this.glass() ? Color.Transparent : colors(this.isDark).surfaceContainer)
+              // 标题随内容滚动不吸顶, 不设底色, 与拖动条区域同为弹层本体色
               .padding({ left: 16, right: 16, top: 16, bottom: 12 });
 
             Column({ space: 12 }) {

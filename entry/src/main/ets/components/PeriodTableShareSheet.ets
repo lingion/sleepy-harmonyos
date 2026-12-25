@@ -26,6 +26,9 @@ import { colors, SleepyTypography, SleepyShapes } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 import { SettingsLayout, SettingsPreferenceEntry } from './SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
+import {
+  sheetScrim, sheetBackground, sheetBottomRadius, sheetGlassOuterInset, sheetTopRadius
+} from './GlassDialogShell';
 
 @Component
 export struct PeriodTableShareSheet {
@@ -115,7 +118,7 @@ export struct PeriodTableShareSheet {
         // 全屏透明关闭层不得盖住条目 (kt ModalBottomSheet scrim 在内容之下)。
         Column()
           .width('100%').height('100%')
-          .backgroundColor('#52000000')
+          .backgroundColor(sheetScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
           .onClick(() => { this.hide(); });
         Column() {
           // M3 BottomSheetDefaults.DragHandle: 32×4, extraLarge28, onSurfaceVariant@0.4, 上下 22
@@ -142,9 +145,16 @@ export struct PeriodTableShareSheet {
           this.ExportItem($r('app.media.ic_code'), getContext(this).resourceManager.getStringSync($r('app.string.period_table_share_json_title')),
             getContext(this).resourceManager.getStringSync($r('app.string.period_table_share_json_sub')), () => { this.shareJson(); });
         }
-        .width('100%')
-        .backgroundColor(colors(this.isDark).surfaceContainerLow)
-        .borderRadius({ topLeft: 28, topRight: 28 })
+        // 液态玻璃主题: 透明模糊载体、四周留边、顶 36 底 20; 经典主题保持 surfaceContainerLow 顶角 28
+        .width(`calc(100% - ${sheetGlassOuterInset(this.dockTheme === DOCK_THEME_LIQUID_GLASS) * 2}vp)`)
+        .margin({ bottom: sheetGlassOuterInset(this.dockTheme === DOCK_THEME_LIQUID_GLASS) })
+        .clip(true)
+        .backgroundColor(sheetBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+        .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
+        .borderRadius({
+          topLeft: sheetTopRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS), topRight: sheetTopRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS),
+          bottomLeft: sheetBottomRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS), bottomRight: sheetBottomRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS)
+        })
         .padding({ bottom: 24 })
         // 卡片空白处的点击停在卡片上, 不落到遮罩去关闭弹窗
         .onClick((): void => {});

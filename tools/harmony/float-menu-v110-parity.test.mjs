@@ -295,9 +295,9 @@ test('synchronize 判定: revision 过期忽略 / 容差回声保指针 / 真实
 test('取色器标题参数化: Android titleRes 默认 course_color, widget 消费点走 widget_background_color_custom', () => {
   // Android ColorPickerDialog.kt:58 titleRes: Int = R.string.course_color; :92 stringResource(titleRes)。
   // 鸿蒙取色器为页面内 @Builder (AddCoursePage/CustomThemeEditorPage), 两处消费点
-  // (AddCourseScreen.kt:582/2302, CustomThemeEditorScreen.kt:322) 都用默认标题 → 行为已对齐;
+  // (AddCourseScreen.kt:582/2302) 用默认标题; 主题编辑页在鸿蒙端用专用标题;
   // widget 消费点 (WidgetEditAppearanceSection.kt:395 titleRes=widget_background_color_custom)
-  // 属 widgets/Widget* 独占范围, 本测试只锁键存在与两处默认标题不回退。
+  // 属 widgets/Widget* 独占范围, 本测试只锁键存在与标题键不回退。
   const strings = JSON.parse(harmony('entry/src/main/resources/base/element/string.json'));
   const keys = new Set(strings.string.map((x) => x.name));
   assert.ok(keys.has('course_color'), 'course_color 键必须存在');
@@ -309,5 +309,5 @@ test('取色器标题参数化: Android titleRes 默认 course_color, widget 消
   const pickerA = addCourse.match(/ColorPickerDialog\(\) \{[\s\S]*?SleepyTypography\.headlineSmall\.fontSize/)?.[0] ?? '';
   const pickerB = themeEditor.match(/ColorPickerDialog\(\) \{[\s\S]*?SleepyTypography\.headlineSmall\.fontSize/)?.[0] ?? '';
   assert.ok(pickerA.includes("app.string.course_color"), 'AddCoursePage 取色器标题=course_color (默认口径)');
-  assert.ok(pickerB.includes("app.string.course_color"), 'CustomThemeEditorPage 取色器标题=course_color (默认口径)');
+  assert.ok(pickerB.includes("app.string.custom_theme_pick_color"), 'CustomThemeEditorPage 取色的是主题色, 不沿用课程颜色标题');
 });

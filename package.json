@@ -1,7 +1,7 @@
 {
   "name": "sleepy",
   "version": "1.0.0",
-  "description": "<p align=\"center\">   <img src=\"docs/logo.png\" width=\"120\"> </p>",
+  "description": "Sleepy timetable app for HarmonyOS NEXT (ArkTS + ArkUI)",
   "main": "index.js",
   "directories": {
     "doc": "docs"
@@ -11,7 +11,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "GPL-3.0",
   "devDependencies": {
     "@types/node": "^22.20.6",
     "ts-morph": "^28.0.0",
