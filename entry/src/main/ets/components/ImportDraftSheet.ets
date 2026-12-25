@@ -14,6 +14,7 @@
  */
 import { colors, SleepyTypography } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
+import { SettingsLayout } from './SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 import {
   sheetScrim, sheetBackground, sheetBottomRadius, sheetGlassOuterInset, sheetTopRadius
@@ -58,11 +59,11 @@ export struct ImportDraftSheet {
           .padding({ top: 22, bottom: 22 })
           .alignItems(HorizontalAlign.Center);
           Row() {
-            // 标题 — import_drafts, titleMedium(16/24) SemiBold600
+            // 弹层标题 — import_drafts, 22 常规
             Text($r('app.string.import_drafts'))
-              .fontSize(SleepyTypography.titleMedium.fontSize)
-              .lineHeight(SleepyTypography.titleMedium.lineHeight)
-              .fontWeight(600)
+              .fontSize(SleepyTypography.titleLarge.fontSize)
+              .lineHeight(SleepyTypography.titleLarge.lineHeight)
+              .fontWeight(FontWeight.Normal)
               .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
           }.padding({ left: 16, right: 16, top: 12, bottom: 12 });
           if (this.drafts.length === 0) {
@@ -80,10 +81,10 @@ export struct ImportDraftSheet {
                 ListItem() {
                   Row() {
                     Column({ space: 4 }) {
-                      // 行标题 bodyLarge(16/24), 详情 bodySmall(12/16)
+                      // 行标题 14 常规, 详情 12
                       Text(draft.name)
-                        .fontSize(SleepyTypography.bodyLarge.fontSize)
-                        .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+                        .fontSize(SettingsLayout.itemStyle.fontSize)
+                        .lineHeight(SettingsLayout.itemStyle.lineHeight)
                         .maxLines(1)
                         .textOverflow({ overflow: TextOverflow.Ellipsis })
                         .fontColor(colors(this.isDark).onSurface);

@@ -99,24 +99,27 @@ test('TR-H2 ReminderPage Content 双分支 + Glasmio 脚注 + classic 副标题�
   assert.match(content, /SettingsFooter\(\{/);
   assert.match(content, /table_reminder_subtitle/);
   assert.match(content, /table_reminder_master_off/);
-  assert.match(content, /Column\(\{ space: SettingsLayout\.cardGap \}\)/);
+  // 上下内距只由行提供, 外层列不再叠加间距
+  assert.doesNotMatch(content, /Column\(\{ space:/);
   assert.match(content, /Text\(this\.tableReminderSubtitle\(\)\)/);
   // classic 空态 = 纯文本, 无 padding 包裹
   const empty = content.slice(content.indexOf('table_reminder_empty'));
   assert.ok(!empty.slice(0, 300).includes('.padding({ top: 8'), 'classic 空态不得加 v8 padding');
 });
 
-test('TR-H3 行集: embedded 行 showTopSeparator 恒 true + Role.Switch + 无箭头; classic 行 26/16 圆角分支 (kt:222-243/194-216)', () => {
+test('TR-H3 行集: embedded 行 showTopSeparator 恒 true + Role.Switch + 无箭头; classic 行不再卡里套卡 (kt:222-243/194-216)', () => {
   const rowsStart = reminder.indexOf('TableReminderRows(embeddedInGroup: boolean) {');
   const rows = reminder.slice(rowsStart, reminder.indexOf('TableReminderEmptyText() {', rowsStart));
   assert.match(rows, /showTopSeparator: true,/);
   assert.match(rows, /showDisclosure: 0,/);
   assert.match(rows, /interactionRole: AccessibilityRoleType\.SWITCH/);
   assert.match(rows, /toggleableState: table\.reminderEnabled \? 2 : 1/);
-  assert.match(rows, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS\s*\n\s*\? SettingsLayout\.liquidGlassGroupShapeRadius\(\) : SleepyShapes\.large/);
-  assert.match(rows, /\.padding\(SettingsLayout\.cardInset\)/);
+  // 卡面、圆角与左右内距由外层 SettingsCard 提供, 行只留上下内距与最小高
+  assert.doesNotMatch(rows, /borderRadius|backgroundColor|SettingsLayout\.cardInset/);
+  assert.match(rows, /\.padding\(\{ top: SettingsLayout\.rowInset, bottom: SettingsLayout\.rowInset \}\)/);
+  assert.match(rows, /\.constraintSize\(\{ minHeight: SettingsLayout\.minRowHeight \}\)/);
   assert.match(rows, /Row\(\{ space: 12 \}\)/);
-  assert.match(rows, /\.fontWeight\(600\)/);
+  assert.match(rows, /\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   // Glasmio 空态容器 h16 v12
   assert.match(rows, /horizontalInset: 16,\s*\n\s*verticalInset: 12,/);
 });
@@ -174,7 +177,10 @@ test('TR-H9 SettingsCard 双分支 = Glasmio GroupedList+PreferenceEntry(26 经 
   assert.match(flat, /hasContent: this\.hasOptions\(\)/);
   assert.match(flat, /GlassFlatChoices/);
   assert.match(flat, /\.borderRadius\(SleepyShapes\.large\)/);
-  assert.match(flat, /containerHighest: true/);
+  // 切换栏由 SettingsChoiceControl 承载, 卡内默认 Highest
+  assert.match(flat, /SettingsChoiceControl\(\{/);
+  assert.doesNotMatch(flat, /onPage: true/);
+  assert.match(cards, /containerHighest: !this\.onPage/);
   // kt 真源同构
   const ktCards = kt(`${KT_UI}/component/SettingsCards.kt`);
   assert.match(ktCards, /val cardShape = if \(isLiquidGlass\) FlClashGlassShape\(26f\) else SleepyTheme\.shapes\.large/);

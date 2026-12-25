@@ -22,7 +22,7 @@ import { promptAction, router } from '@kit.ArkUI';
 import { TimeSlotEditor, PeriodTableOption } from './TimeSlotEditor';
 import { DatePickerField } from './DateTimePickers';
 import { DialogActionButtons } from './DialogActionButtons';
-import { SettingsGroupedList, SettingsGroupedContent, SettingsListRow, SettingsLayout } from './SettingsLayout';
+import { SettingsGroupedList, SettingsGroupedContent, SettingsListRow, SettingsLayout, SettingsSectionTitle } from './SettingsLayout';
 import { GlasmioPlainDisclosureButton, GlasmioPlainInfoButton, AccordionHeaderRow } from './SettingsCards';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 import {
@@ -76,24 +76,25 @@ struct ImportFormatRow {
   @State private containerWidth: number = 0;
 
   /** Android rememberTextMeasurer 的 ArkUI 对应 — 真实字体度量 */
-  private measure(text: string, weight: FontWeight): number {
+  private measure(text: string, weight: number | FontWeight,
+    fontSize: number = SleepyTypography.bodySmall.fontSize): number {
     const measured: SizeOptions = this.getUIContext().getMeasureUtils().measureTextSize({
       textContent: text,
-      fontSize: SleepyTypography.bodySmall.fontSize,
+      fontSize: fontSize,
       fontWeight: weight
     });
     return this.getUIContext().px2vp(Number(measured.width));
   }
 
   private nameWidth(): number {
-    return this.measure(this.name, FontWeight.Medium);
+    return this.measure(this.name, SettingsLayout.itemStyle.fontWeight, SettingsLayout.itemStyle.fontSize);
   }
 
   /** Android name.split(' ').maxOf { word -> measure(word) } */
   private minimumNameWidth(): number {
     let widest: number = 0;
     for (const word of this.name.split(' ')) {
-      const w: number = this.measure(word, FontWeight.Medium);
+      const w: number = this.measure(word, SettingsLayout.itemStyle.fontWeight, SettingsLayout.itemStyle.fontSize);
       if (w > widest) { widest = w; }
     }
     return widest;
@@ -133,9 +134,9 @@ struct ImportFormatRow {
         if (this.stackText()) {
           Column({ space: 2 }) {
             Text(this.name)
-              .fontSize(SleepyTypography.bodySmall.fontSize)
-              .lineHeight(SleepyTypography.bodySmall.lineHeight)
-              .fontWeight(FontWeight.Medium)
+              .fontSize(SettingsLayout.itemStyle.fontSize)
+              .lineHeight(SettingsLayout.itemStyle.lineHeight)
+              .fontWeight(SettingsLayout.itemStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface)
               .width('100%')
             Text(this.desc)
@@ -148,9 +149,9 @@ struct ImportFormatRow {
           .alignItems(HorizontalAlign.Start)
         } else if (this.regularInlineFits()) {
           Text(this.name)
-            .fontSize(SleepyTypography.bodySmall.fontSize)
-            .lineHeight(SleepyTypography.bodySmall.lineHeight)
-            .fontWeight(FontWeight.Medium)
+            .fontSize(SettingsLayout.itemStyle.fontSize)
+            .lineHeight(SettingsLayout.itemStyle.lineHeight)
+            .fontWeight(SettingsLayout.itemStyle.fontWeight)
             .fontColor(colors(this.isDark).onSurface)
             .layoutWeight(0.9)
           Text(this.desc)
@@ -160,9 +161,9 @@ struct ImportFormatRow {
             .layoutWeight(1.1)
         } else {
           Text(this.name)
-            .fontSize(SleepyTypography.bodySmall.fontSize)
-            .lineHeight(SleepyTypography.bodySmall.lineHeight)
-            .fontWeight(FontWeight.Medium)
+            .fontSize(SettingsLayout.itemStyle.fontSize)
+            .lineHeight(SettingsLayout.itemStyle.lineHeight)
+            .fontWeight(SettingsLayout.itemStyle.fontWeight)
             .fontColor(colors(this.isDark).onSurface)
             .width(this.nameWidth())
           Text(this.desc)
@@ -1047,7 +1048,7 @@ export struct ImportSheet {
       } else {
         Column() {
           Text($r('app.string.jw_error_dialog_title'))
-            .fontSize(24)
+            .fontSize(dialogTitleFontSize(false)).lineHeight(dialogTitleLineHeight(false)).fontWeight(dialogTitleWeight(false))
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ left: 24, right: 24, top: 24, bottom: 16 });
@@ -1127,7 +1128,7 @@ export struct ImportSheet {
             });
             if (this.textExpanded) {
               // kt:896-925 SettingsGroupedContent(h20 v16) { TextField160 + Spacer12 + 解析按钮 }
-              SettingsGroupedContent({ horizontalInset: 20, verticalInset: 16 }) {
+              SettingsGroupedContent({ horizontalInset: SettingsLayout.cardInset, verticalInset: 16 }) {
                 TextArea({ text: this.inputText, placeholder: $r('app.string.import_paste_hint') })
                   .fontColor(colors(this.isDark).onSurface)
                   .placeholderColor(colors(this.isDark).onSurfaceVariant)
@@ -1186,13 +1187,7 @@ export struct ImportSheet {
 
         // ── Glasmio 格式组 SupportedFormatsGrouped (kt:962-995): 标题在组外 h16 bottom8 ──
         Column() {
-          Text($r('app.string.import_supported_formats'))
-            .fontSize(SleepyTypography.labelLarge.fontSize)
-            .lineHeight(SleepyTypography.labelLarge.lineHeight)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
-            .width('100%').textAlign(TextAlign.Start)
-            .padding({ left: 16, right: 16, bottom: 8 });
+          SettingsSectionTitle({ title: $r('app.string.import_supported_formats') });
           SettingsGroupedList() {
             this.GlassFormatRow($r('app.string.format_plain'), $r('app.string.format_plain_desc'), ImportFormat.PLAIN, false);
             this.GlassFormatRow($r('app.string.format_wakeup_share'), $r('app.string.format_wakeup_desc'), ImportFormat.WAKEUP_SHARE, true);
@@ -1264,9 +1259,9 @@ export struct ImportSheet {
         // ── Material 格式卡 (kt:527-576): clip large16 + surfaceContainer + padding14, 标题在卡内 bottom8 ──
         Column() {
           Text($r('app.string.import_supported_formats'))
-            .fontSize(SettingsLayout.headingStyle.fontSize)
-            .lineHeight(SettingsLayout.headingStyle.lineHeight)
-            .fontWeight(SettingsLayout.headingStyle.fontWeight)
+            .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+            .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+            .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%').textAlign(TextAlign.Start)
             .padding({ bottom: 8 });
@@ -1283,7 +1278,7 @@ export struct ImportSheet {
         .backgroundColor(colors(this.isDark).surfaceContainer)
         .clip(true)
       }
-    }.width('100%').padding({ left: 20, right: 20, top: 8, bottom: 24 });
+    }.width('100%').padding({ left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, top: 8, bottom: 24 });
   }
 
   /** Glasmio 方法行 — kt ImportMethodsGrouped: SettingsListRow(leading Icon24 primary, sep 按序, enabled) */
@@ -1332,9 +1327,9 @@ export struct ImportSheet {
       .backgroundColor(colors(this.isDark).primaryContainer)
       Column() {
         Text(label)
-          .fontSize(SleepyTypography.bodyLarge.fontSize)
-          .lineHeight(SleepyTypography.bodyLarge.lineHeight)
-          .fontWeight(FontWeight.Medium)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor(colors(this.isDark).onSurface)
         if (subtitle !== '') {
           Text(subtitle)
@@ -1344,7 +1339,7 @@ export struct ImportSheet {
         }
       }
       .layoutWeight(1)
-      .padding({ left: 14 })
+      .padding({ left: SettingsLayout.controlGap })
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
@@ -1371,11 +1366,11 @@ export struct ImportSheet {
       .borderRadius(SleepyShapes.medium)
       .backgroundColor(colors(this.isDark).primaryContainer)
       Text($r('app.string.import_paste'))
-        .fontSize(SleepyTypography.bodyLarge.fontSize)
-        .lineHeight(SleepyTypography.bodyLarge.lineHeight)
-        .fontWeight(FontWeight.Medium)
+        .fontSize(SettingsLayout.itemStyle.fontSize)
+        .lineHeight(SettingsLayout.itemStyle.lineHeight)
+        .fontWeight(SettingsLayout.itemStyle.fontWeight)
         .fontColor(colors(this.isDark).onSurface)
-        .padding({ left: 14 })
+        .padding({ left: SettingsLayout.controlGap })
     }
     .alignItems(VerticalAlign.Center)
   }
@@ -1582,7 +1577,7 @@ export struct ImportSheet {
                 .fontColor(colors(this.isDark).onSurfaceVariant);
             }
             // 识别要求 — titleSmall14 SemiBold
-            Text($r('app.string.format_help_spec')).fontSize(14).fontWeight(600)
+            Text($r('app.string.format_help_spec')).fontSize(SettingsLayout.cardTitleStyle.fontSize).fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface);
             if (this.detailFormat !== null) {
               ForEach(this.formatSpecItems(this.detailFormat), (item: string, idx: number) => {
@@ -1593,7 +1588,7 @@ export struct ImportSheet {
               }, (item: string, idx: number) => `spec-${idx}-${item}`)
             }
             // 示例 — titleSmall14 SemiBold + monospace 块 medium12 surfaceContainer padding12
-            Text($r('app.string.format_help_example')).fontSize(14).fontWeight(600)
+            Text($r('app.string.format_help_example')).fontSize(SettingsLayout.cardTitleStyle.fontSize).fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface);
             if (this.detailFormat !== null) {
               Text(this.formatExampleRes(this.detailFormat)).fontSize(12)
@@ -1606,7 +1601,7 @@ export struct ImportSheet {
             // 纯文本独有: AI 转换课表 Prompt (可复制) — 对齐 Android PLAIN 分支
             if (this.detailFormat !== null && this.detailFormat === ImportFormat.PLAIN) {
               Column({ space: 10 }) {
-                Text($r('app.string.ai_prompt_title')).fontSize(14).fontWeight(600)
+                Text($r('app.string.ai_prompt_title')).fontSize(SettingsLayout.cardTitleStyle.fontSize).fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
                   .fontColor(colors(this.isDark).onPrimaryContainer);
                 Text($r('app.string.ai_prompt_hint')).fontSize(12)
                   .fontColor(colors(this.isDark).onPrimaryContainer);
@@ -1734,7 +1729,7 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.import_preview_title')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.import_preview_title')).fontSize(dialogTitleFontSize(false)).lineHeight(dialogTitleLineHeight(false)).fontWeight(dialogTitleWeight(false)).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         if (this.preview!.targetTableId === 0) {
           Text($r('app.string.import_new_table_hint')).fontSize(12).fontColor(colors(this.isDark).primary).width('100%').padding({ left: 24, right: 24, bottom: 8 });
         } else {
@@ -1787,7 +1782,7 @@ export struct ImportSheet {
         // Android ImportPreviewDialog 滚动列首项: parserWarning 非空即出红底警示条
         if (this.parserWarning.length > 0) {
           Text(this.parserWarning)
-            .fontSize(13)
+            .fontSize(12)
             .fontColor(colors(this.isDark).onErrorContainer)
             .backgroundColor(colors(this.isDark).errorContainer)
             .borderRadius(12)
@@ -1823,7 +1818,7 @@ export struct ImportSheet {
         // 多地点提示 — 对齐 main: secondaryContainer 底, 最多 5 条 + 溢出行
         if (this.preview!.multiLocationWarnings.length > 0) {
           Column() {
-            Text($r('app.string.import_multi_location_warning')).fontSize(13).fontWeight(FontWeight.Medium)
+            Text($r('app.string.import_multi_location_warning')).fontSize(SettingsLayout.cardTitleStyle.fontSize).fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface).margin({ bottom: 4 });
             ForEach(this.preview!.multiLocationWarnings.slice(0, 5), (w: string, idx: number) => {
               Text(`• ${w}`).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
@@ -1839,7 +1834,7 @@ export struct ImportSheet {
         // 冲突详情 — take(3) + import_conflict_more
         if (this.preview!.conflicts.length > 0) {
           Column() {
-            Text($r('app.string.import_conflicts')).fontSize(13).fontWeight(FontWeight.Medium)
+            Text($r('app.string.import_conflicts')).fontSize(SettingsLayout.cardTitleStyle.fontSize).fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface).margin({ bottom: 4 });
             ForEach(this.preview!.conflicts.slice(0, 3), (cf: CourseConflict, idx: number) => {
               Text(`• ${cf.incoming.courseName} ↔ ${cf.existing.courseName}（${this.localDay(cf.incoming.day)} ${this.conflictNodeLabel(cf.incoming)}）`)
@@ -1856,7 +1851,7 @@ export struct ImportSheet {
         // 丢弃的行 — 对齐 main: errorContainer 底 + 提示行 + 溢出 import_conflict_more
         if (this.preview!.droppedLines.length > 0) {
           Column() {
-            Text(getContext(this).resourceManager.getStringByNameSync('import_dropped_title', this.preview!.droppedLines.length)).fontSize(13).fontWeight(FontWeight.Medium)
+            Text(getContext(this).resourceManager.getStringByNameSync('import_dropped_title', this.preview!.droppedLines.length)).fontSize(SettingsLayout.cardTitleStyle.fontSize).fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
               .fontColor(colors(this.isDark).onErrorContainer).margin({ bottom: 4 });
             Text($r('app.string.import_dropped_hint')).fontSize(11).fontColor(colors(this.isDark).onErrorContainer).margin({ top: 2 });
             ForEach(this.preview!.droppedLines.slice(0, 3), (line: string, idx: number) => {
@@ -1873,7 +1868,7 @@ export struct ImportSheet {
         // 提示 — 对齐 main: secondaryContainer 底 + 溢出 import_conflict_more
         if (this.preview!.warnings.length > 0) {
           Column() {
-            Text($r('app.string.import_warnings_title')).fontSize(13).fontWeight(FontWeight.Medium)
+            Text($r('app.string.import_warnings_title')).fontSize(SettingsLayout.cardTitleStyle.fontSize).fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface).margin({ bottom: 4 });
             ForEach(this.preview!.warnings.slice(0, 4), (line: string, idx: number) => {
               Text(`• ${line}`).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
@@ -1925,8 +1920,11 @@ export struct ImportSheet {
   PreviewOptionSwitches() {
             Row({ space: 10 }) {
               Column() {
-                Text($r('app.string.import_backup_original')).fontSize(16).fontColor(colors(this.isDark).onSurface);
-                Text($r('app.string.import_backup_original_sub')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                Text($r('app.string.import_backup_original'))
+                  .fontSize(SettingsLayout.itemStyle.fontSize).lineHeight(SettingsLayout.itemStyle.lineHeight)
+                  .fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.import_backup_original_sub'))
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize).lineHeight(SettingsLayout.descriptionStyle.lineHeight).fontColor(colors(this.isDark).onSurfaceVariant);
               }.alignItems(HorizontalAlign.Start).layoutWeight(1);
               Toggle({ type: ToggleType.Switch, isOn: this.backupOriginalToggle })
                 .selectedColor(colors(this.isDark).primary)
@@ -1935,8 +1933,11 @@ export struct ImportSheet {
             }.width('100%').padding({ left: 16, right: 16 }).alignItems(VerticalAlign.Center);
             Row({ space: 10 }) {
               Column() {
-                Text($r('app.string.import_append_conflicts_option')).fontSize(16).fontColor(colors(this.isDark).onSurface);
-                Text($r('app.string.import_append_conflicts_option_sub')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                Text($r('app.string.import_append_conflicts_option'))
+                  .fontSize(SettingsLayout.itemStyle.fontSize).lineHeight(SettingsLayout.itemStyle.lineHeight)
+                  .fontColor(colors(this.isDark).onSurface);
+                Text($r('app.string.import_append_conflicts_option_sub'))
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize).lineHeight(SettingsLayout.descriptionStyle.lineHeight).fontColor(colors(this.isDark).onSurfaceVariant);
               }.alignItems(HorizontalAlign.Start).layoutWeight(1);
               Toggle({ type: ToggleType.Switch, isOn: this.appendConflictsToggle })
                 .selectedColor(colors(this.isDark).primary)
@@ -1969,8 +1970,8 @@ export struct ImportSheet {
   @Builder
   InfoRow(label: ResourceStr, value: string) {
     Column() {
-      Text(label).fontSize(10).fontColor(colors(this.isDark).onSurfaceVariant);
-      Text(value).fontSize(13).fontColor(colors(this.isDark).onSurface).margin({ top: 2 });
+      Text(label).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant);
+      Text(value).fontSize(14).fontColor(colors(this.isDark).onSurface).margin({ top: 2 });
     }.alignItems(HorizontalAlign.Start).margin({ top: 4, bottom: 4 });
   }
 
@@ -2028,7 +2029,7 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.import_confirm_title')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.import_confirm_title')).fontSize(dialogTitleFontSize(false)).lineHeight(dialogTitleLineHeight(false)).fontWeight(dialogTitleWeight(false)).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         Scroll() {
           this.ConfirmTextContent();
         }
@@ -2049,12 +2050,12 @@ export struct ImportSheet {
   ConfirmTextContent() {
         Column({ space: 12 }) {
           // 课程数 — export_course_count
-          Text(getContext(this).resourceManager.getStringSync($r('app.string.export_course_count').id, this.preview!.courses.length)).fontSize(13)
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.export_course_count').id, this.preview!.courses.length)).fontSize(14)
             .fontColor(colors(this.isDark).onSurface);
           // 丢弃行 — error 色 + 前 3 条原文
           if (this.preview!.droppedLines.length > 0) {
             Column() {
-              Text(getContext(this).resourceManager.getStringByNameSync('import_dropped_title', this.preview!.droppedLines.length)).fontSize(13)
+              Text(getContext(this).resourceManager.getStringByNameSync('import_dropped_title', this.preview!.droppedLines.length)).fontSize(12)
                 .fontColor(colors(this.isDark).error);
               ForEach(this.preview!.droppedLines.slice(0, 3), (line: string, idx: number) => {
                 Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
@@ -2110,7 +2111,7 @@ export struct ImportSheet {
           TextInput({ text: this.confirmedTableName, placeholder: $r('app.string.edit_table_name') })
             .fontColor(colors(this.isDark).onSurface)
             .placeholderColor(colors(this.isDark).onSurfaceVariant)
-            .width('100%').fontSize(13).margin({ top: 4 })
+            .width('100%').fontSize(14).margin({ top: 4 })
             .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
             .onChange((v: string) => { this.confirmedTableName = v; });
           // 日期 — DatePickerField (isError: confirmError 非空且空值/格式不合)
@@ -2273,7 +2274,7 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.period_table_import_title')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.period_table_import_title')).fontSize(dialogTitleFontSize(false)).lineHeight(dialogTitleLineHeight(false)).fontWeight(dialogTitleWeight(false)).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         this.PurePeriodTextContent();
         Column() {
           this.PurePeriodActions();
@@ -2297,7 +2298,7 @@ export struct ImportSheet {
         TextInput({ text: this.purePeriodName, placeholder: $r('app.string.period_table_name_label') })
           .fontColor(colors(this.isDark).onSurface)
           .placeholderColor(colors(this.isDark).onSurfaceVariant)
-          .width('100%').fontSize(13).margin({ top: 12 })
+          .width('100%').fontSize(14).margin({ top: 12 })
           .backgroundColor(colors(this.isDark).surfaceContainerHighest).borderRadius(SleepyShapes.medium)
           .onChange((v: string) => { this.purePeriodName = v; });
         if (this.pureNameTaken()) {
@@ -2403,11 +2404,11 @@ export struct ImportSheet {
         .onClick((): void => {});
       } else {
       Column() {
-        Text($r('app.string.add_course_from_existing')).fontSize(24).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
+        Text($r('app.string.add_course_from_existing')).fontSize(dialogTitleFontSize(false)).lineHeight(dialogTitleLineHeight(false)).fontWeight(dialogTitleWeight(false)).fontColor(colors(this.isDark).onSurface).padding({ left: 24, right: 24, top: 24, bottom: 16 });
         Scroll() {
           Column() {
             if (this.existingSources.length === 0) {
-              Text($r('app.string.add_course_no_source')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant).padding(16);
+              Text($r('app.string.add_course_no_source')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).padding(16);
             }
             ForEach(this.existingSources, (t: TimeTableEntity, idx: number) => {
               // Android TextButton fillMaxWidth: min40 + h12 padding, primary 文字无底

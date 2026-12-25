@@ -1,6 +1,7 @@
 import { Context } from '@kit.AbilityKit';
 import { CourseEntity, TimeSlotRow, pickCourseColorWithGroupRows } from '../model/ScheduleData';
 import { SleepyTypography, colors } from '../theme/Theme';
+import { SettingsLayout } from './SettingsLayout';
 import { courseTimeParts } from '../utils/TimeTableUtils';
 import { DateUtils } from '../utils/DateUtils';
 import { CourseHueStore, STORAGE_KEY_COURSE_HUE_VERSION, COURSE_COLOR_MODE_CLASSIC, textColorOnHex } from '../utils/CourseColorUtil';
@@ -1908,6 +1909,8 @@ export struct CardsGridView {
           .fontWeight(600)
           .textAlign(TextAlign.Center)
           .fontColor(greyedForeground(this.courseFg(course), this.isGreyDay(course.day)))
+          // 字距唯一例外: 网格课程名保留 0.5, 窄列按词断行
+          .letterSpacing(0.5)
           .decoration({ type: this.cardStrike(course) })
           .maxLines(this.cardNameLines(course))
           .textOverflow({ overflow: TextOverflow.Ellipsis });
@@ -2571,16 +2574,20 @@ export struct SectionHead {
   build() {
     Row() {
       Text(this.title)
-        .fontSize(15)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(colors(this.isDark).onSurface)
+        .fontSize(SettingsLayout.headingStyle.fontSize)
+        .lineHeight(SettingsLayout.headingStyle.lineHeight)
+        .fontWeight(SettingsLayout.headingStyle.fontWeight)
+        .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
         .layoutWeight(1);
       if (this.action) {
         Text(this.action)
-          .fontSize(12)
+          .fontSize(SleepyTypography.labelMedium.fontSize)
+          .lineHeight(SleepyTypography.labelMedium.lineHeight)
+          .fontWeight(FontWeight.Medium)
           .fontColor(colors(this.isDark).primary);
       }
     }
-    .width('100%');
+    .width('100%')
+    .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset });
   }
 }

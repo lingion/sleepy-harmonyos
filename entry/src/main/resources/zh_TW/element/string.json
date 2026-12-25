@@ -2393,10 +2393,6 @@
       "value": "課表數"
     },
     {
-      "name": "mine_subtitle",
-      "value": "管理你的課表與設定"
-    },
-    {
       "name": "mine_title",
       "value": "我的"
     },
@@ -4451,14 +4447,6 @@
     {
       "name": "reminder_date_rules_advanced_button",
       "value": "開啟假日設定"
-    },
-    {
-      "name": "reminder_date_rules_advanced_subtitle",
-      "value": "僅在開啟時生效。映射依目前課表區分，週末不等於法定假日，並影響四種提醒。"
-    },
-    {
-      "name": "reminder_date_rules_inactive",
-      "value": "目前未生效。關閉時所有日期照常提醒，子選項會保留。"
     },
     {
       "name": "reminder_date_rules_makeup_workday",

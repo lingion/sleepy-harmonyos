@@ -18,7 +18,7 @@
  * 按压全盘 scale 1.0125 spring(.565,256) 依赖逐键按压注册总线, 鸿蒙壳不接
  * (点击语义完整, 光学按压反馈列为已知平台差异)。
  */
-import { colors } from '../theme/Theme';
+import { colors, SleepyTypography } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 
 /** 弹窗宽度: glass max 320dp (kt widthIn(max=320)); Material 84%, 横屏与平板上最宽 560 */
@@ -48,17 +48,17 @@ export function dialogShellScrim(glass: boolean, isDark: boolean): string {
   return '#99000000';
 }
 
-/** 标题字号/行高/字重: glass 17/21 SemiBold(600); Material headlineSmall 24/32 Normal */
+/** 对话框标题两种风格一致: titleLarge 22/28 常规 */
 export function dialogTitleFontSize(glass: boolean): number {
-  return glass ? 17 : 24;
+  return SleepyTypography.titleLarge.fontSize;
 }
 
 export function dialogTitleLineHeight(glass: boolean): number {
-  return glass ? 21 : 32;
+  return SleepyTypography.titleLarge.lineHeight;
 }
 
 export function dialogTitleWeight(glass: boolean): number {
-  return glass ? 600 : 400;
+  return 400;
 }
 
 /** 标题→正文间距: glass Spacer 7; Material TitlePadding bottom 16 */

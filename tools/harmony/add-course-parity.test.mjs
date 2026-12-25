@@ -92,12 +92,12 @@ test('AC5 非常规时间 = Row space12 + TimePickerField weight1 ×2, 无～分
   assert.match(row, /layoutWeight\(1\)/);
 });
 
-test('AC6 删除/saveError/组色确认 = classic headlineSmall 标题底16 + 壳24 High extraLarge 84% + glass 壳 helper/confirm 槽 + DialogActionButtons (kt:979-993/569-576/605-629)', () => {
+test('AC6 删除/saveError/组色确认 = classic titleLarge 22 常规标题底16 + 壳24 High extraLarge 84% + glass 壳 helper/confirm 槽 + DialogActionButtons (kt:979-993/569-576/605-629)', () => {
   for (const name of ['DeleteConfirmDialog', 'SaveErrorDialog', 'GroupColorConfirmDialog']) {
     const dlg = page.match(new RegExp(name + '\\(\\) \\{[\\s\\S]*?\\n  \\}'))?.[0] ?? '';
     assert.ok(dlg.length > 0, name);
     // classic 分支保留原 Material 断言 (M3 rc01 AlertDialogDefaults)
-    assert.match(dlg, /SleepyTypography\.headlineSmall\.fontSize/, name);
+    assert.match(dlg, /SleepyTypography\.titleLarge\.fontSize/, name);
     assert.match(dlg, /\.padding\(\{ bottom: 16 \}\)/, name);
     assert.match(dlg, /\.padding\(24\)/, name);
     assert.match(dlg, /surfaceContainerHigh/, name);
@@ -133,10 +133,10 @@ test('AC6 删除/saveError/组色确认 = classic headlineSmall 标题底16 + �
   assert.match(grp, /app\.string\.action_confirm/);
 });
 
-test('AC7 候选/新建槽位/槽位编辑弹层 = classic headlineSmall + 壳24 High 84% + glass 壳 helper/裸键槽 + TimePickerField + 双键 space8 min40 large16 (kt:1981-2133)', () => {
+test('AC7 候选/新建槽位/槽位编辑弹层 = classic titleLarge 22 常规 + 壳24 High 84% + glass 壳 helper/裸键槽 + TimePickerField + 双键 space8 min40 large16 (kt:1981-2133)', () => {
   const cand = page.match(/EdgeCandidatePickerDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(cand.length > 0);
-  assert.match(cand, /SleepyTypography\.headlineSmall\.fontSize/);
+  assert.match(cand, /SleepyTypography\.titleLarge\.fontSize/);
   assert.match(cand, /constraintSize\(\{ maxHeight: 360 \}\)/);
   assert.match(cand, /Scroll\(\)/);
   assert.match(cand, /SleepyTypography\.bodyMedium\.fontSize/);
@@ -157,7 +157,7 @@ test('AC7 候选/新建槽位/槽位编辑弹层 = classic headlineSmall + 壳24
   for (const name of ['NewEdgeSlotDialog', 'SlotEditDialog']) {
     const dlg = page.match(new RegExp(name + '\\(\\) \\{[\\s\\S]*?\\n  \\}'))?.[0] ?? '';
     assert.ok(dlg.length > 0, name);
-    assert.match(dlg, /SleepyTypography\.headlineSmall\.fontSize/, name);
+    assert.match(dlg, /SleepyTypography\.titleLarge\.fontSize/, name);
     assert.match(dlg, /Column\(\{ space: 12 \}\)/, name);
     assert.match(dlg, /TimePickerField\(\{/, name);
     assert.match(dlg, /Row\(\{ space: 8 \}\)/, name);
@@ -237,14 +237,14 @@ test('AC11 同名提示 = Column space8 + bodySmall error + FlowRow space8 Fille
   assert.match(page, /this\.showFullEditor \? 'addCourseNameInput' : 'addCourseNameInputEditor'/);
 });
 
-test('AC12 时段卡头 = 卡 large16/LG26 High 底 padding14 + Row space8 min48 + 标题组 space3 titleSmall14 SemiBold + 48盒24图标 删除叉/箭头 (kt:1459-1509)', () => {
+test('AC12 时段卡头 = 卡 large16/LG26 High 底 padding14 + Row space8 min48 + 标题组 space4 卡片标题 14 半粗 + 48盒24图标 删除叉/箭头 (kt:1459-1509)', () => {
   const mbe = page.match(/MeetingBlockEditor\(\$\$: MeetingBlockParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(mbe.length > 0);
   assert.match(mbe, /Column\(\{ space: 12 \}\)/);
   assert.match(mbe, /Row\(\{ space: 8 \}\)/);
-  assert.match(mbe, /Column\(\{ space: 3 \}\)/);
-  assert.match(mbe, /SleepyTypography\.titleSmall\.fontSize/);
-  assert.match(mbe, /\.fontWeight\(600\)/);
+  assert.match(mbe, /Column\(\{ space: SettingsLayout\.descriptionGap \}\)/);
+  assert.match(mbe, /SettingsLayout\.cardTitleStyle\.fontSize/);
+  assert.match(mbe, /\.fontWeight\(SettingsLayout\.cardTitleStyle\.fontWeight\)/);
   assert.match(mbe, /constraintSize\(\{ minHeight: 48 \}\)/);
   assert.match(mbe, /\.width\(48\)\.height\(48\)/);
   assert.match(mbe, /\.width\(24\)\.height\(24\)/);
@@ -259,14 +259,15 @@ test('AC12 时段卡头 = 卡 large16/LG26 High 底 padding14 + Row space8 min48
   assert.match(mbe, /SleepyTypography\.labelSmall\.fontSize/);
 });
 
-test('AC13 时段展开区 = 显式 Column space12 + 两滑杆 top4 + SegmentedSwitcher containerHighest + 3×SleepyFilledTextField + ColorRow (kt:1508-1653)', () => {
+test('AC13 时段展开区 = 显式 Column space12 + 两滑杆 top4 + SettingsChoiceControl + 3×SleepyFilledTextField + ColorRow (kt:1508-1653)', () => {
   const mbe = page.match(/MeetingBlockEditor\(\$\$: MeetingBlockParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   const expanded = mbe.match(/if \(this\.blockById\(\$\$\.blockId\)\.expanded\) \{[\s\S]*?── if \(this\.blockById\(\$\$\.blockId\)\.expanded\)/)?.[0] ?? '';
   assert.ok(expanded.length > 0);
   assert.match(expanded, /Column\(\{ space: 12 \}\)/);
   assert.match(expanded, /\.margin\(\{ top: 4 \}\)/);
   assert.doesNotMatch(expanded, /\.margin\(\{ top: 10 \}\)/);
-  assert.match(expanded, /containerHighest: true/);
+  assert.match(expanded, /SettingsChoiceControl\(\{/);
+  assert.doesNotMatch(expanded, /SegmentedSwitcher/);
   const fields = expanded.match(/SleepyFilledTextField\(\{/g) ?? [];
   assert.equal(fields.length, 3);
   assert.match(expanded, /multiline: true/);
@@ -276,12 +277,12 @@ test('AC13 时段展开区 = 显式 Column space12 + 两滑杆 top4 + SegmentedS
   assert.match(expanded, /this\.MultiWeekPicker\(\{ blockId: \$\$\.blockId \}\)/);
 });
 
-test('AC14 非常规折叠栏 = medium12/LG12 Highest 底 + 栏头 h12v8 min48 space2 bodyMedium14 SemiBold + chevron48/24 + 展开区 12/12/0/12 space12 + 槽位行 space10 编辑图标48/24 (kt:1774-1940)', () => {
+test('AC14 非常规折叠栏 = medium12/LG12 Highest 底 + 栏头 h12v8 min48 space2 卡片标题 14 半粗 + chevron48/24 + 展开区 12/12/0/12 space12 + 槽位行 space10 编辑图标48/24 (kt:1774-1940)', () => {
   const sec = page.match(/IrregularOptionsSection\(\$\$: MeetingBlockParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(sec.length > 0);
-  assert.match(sec, /Column\(\{ space: 2 \}\)/);
-  assert.match(sec, /SleepyTypography\.bodyMedium\.fontSize/);
-  assert.match(sec, /\.fontWeight\(600\)/);
+  assert.match(sec, /Column\(\{ space: SettingsLayout\.descriptionGap \}\)/);
+  assert.match(sec, /SettingsLayout\.cardTitleStyle\.fontSize/);
+  assert.match(sec, /\.fontWeight\(SettingsLayout\.cardTitleStyle\.fontWeight\)/);
   assert.match(sec, /\.padding\(\{ left: 12, right: 12, top: 8, bottom: 8 \}\)/);
   assert.match(sec, /\.padding\(\{ left: 12, right: 12, bottom: 12 \}\)/);
   assert.match(sec, /Column\(\{ space: 12 \}\)/);
@@ -294,12 +295,12 @@ test('AC14 非常规折叠栏 = medium12/LG12 Highest 底 + 栏头 h12v8 min48 s
   assert.match(sec, /irregular_duration_label/);
 });
 
-test('AC15 SwitchRow = SpaceBetween 垂直居中 + 文本列 weight1 end12 space2 bodyMedium/labelSmall + 无外置 margin (kt:1407-1438)', () => {
+test('AC15 SwitchRow = SpaceBetween 垂直居中 + 文本列 weight1 end12 space4 行标题 14 常规/说明 12 + 无外置 margin (kt:1407-1438)', () => {
   const sr = page.match(/SwitchRow\(\$\$: AddCourseSwitchRowParams\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(sr.length > 0);
-  assert.match(sr, /Column\(\{ space: 2 \}\)/);
-  assert.match(sr, /SleepyTypography\.bodyMedium\.fontSize/);
-  assert.match(sr, /SleepyTypography\.labelSmall\.fontSize/);
+  assert.match(sr, /Column\(\{ space: SettingsLayout\.descriptionGap \}\)/);
+  assert.match(sr, /SettingsLayout\.itemStyle\.fontSize/);
+  assert.match(sr, /SettingsLayout\.descriptionStyle\.fontSize/);
   assert.match(sr, /\.padding\(\{ right: 12 \}\)/);
   // 文本列占满剩余宽度即可把开关推到右边, 再放弹性空白会和它平分宽度, 长文案被压成半宽
   assert.match(sr, /\.layoutWeight\(1\)/);

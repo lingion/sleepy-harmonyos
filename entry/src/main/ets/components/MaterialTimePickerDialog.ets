@@ -645,8 +645,8 @@ export struct MaterialTimePickerDialog {
           Scroll() {
             Column() {
               Text(this.titleText())
-                .fontSize(SleepyTypography.headlineSmall.fontSize)
-                .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+                .fontSize(SleepyTypography.titleLarge.fontSize)
+                .lineHeight(SleepyTypography.titleLarge.lineHeight)
                 .fontColor(colors(this.isDark).onSurface)
                 .width('100%')
                 .padding({ left: 24, right: 24, top: 24, bottom: 16 });

@@ -323,7 +323,7 @@ test('TPS4 syncExternal: userOverride=false 时同步, 之后 true 不再覆盖 
 
 // ─────────────────────────── UI 结构 (源码断言) ───────────────────────────
 
-test('TPU1 弹窗存在 + 壳双分支: glass max320 confirm 槽 / Material 84% r28 标题24 text尾Spacer12', () => {
+test('TPU1 弹窗存在 + 壳双分支: glass max320 confirm 槽 / Material 84% r28 标题22 text尾Spacer12', () => {
   assert.ok(dialog.length > 0, 'MaterialTimePickerDialog.ets 必须存在');
   assert.match(dialog, /@StorageProp\(STORAGE_KEY_DOCK_THEME\) dockTheme: string = DOCK_THEME_CLASSIC;/);
   assert.match(dialog, /constraintSize\(\{ maxWidth: dialogShellMaxWidth\(true\) \}\)/);
@@ -331,7 +331,7 @@ test('TPU1 弹窗存在 + 壳双分支: glass max320 confirm 槽 / Material 84% 
   assert.match(dialog, /backgroundBlurStyle\(dialogShellBlur\(true\)\)/);
   assert.match(dialog, /\.width\(dialogShellWidth\(false\)\)/);
   assert.match(dialog, /borderRadius\(dialogShellRadius\(false\)\)/);
-  assert.match(dialog, /SleepyTypography\.headlineSmall\.fontSize/);
+  assert.match(dialog, /SleepyTypography\.titleLarge\.fontSize/);
   assert.match(dialog, /\.margin\(\{ top: 12 \}\)/); // kt Spacer(12) + actions()
   assert.match(dialog, /Column\(\{ space: 8 \}\)/); // kt text Column spacedBy(8)
 });

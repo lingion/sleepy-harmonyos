@@ -130,21 +130,21 @@ test('IRS-M3 幽灵 = materialSliderGhostX 导出纯函数 + 段 h16 primary@40 
   assert.equal(fn(340, 1, 15, 4, 16), 338);
 });
 
-test('IRS 消费端 = AddCoursePage 周范围滑杆 top8 + 应用按钮无外置 margin; 时段标题 h4 space4 titleMedium600; ValidationCard/CardSection token 化', () => {
+test('IRS 消费端 = AddCoursePage 周范围滑杆 top8 + 应用按钮无外置 margin; 时段标题左距 cardInset space descriptionGap 分组标题样式; ValidationCard/CardSection token 化', () => {
   const page = read('entry/src/main/ets/pages/AddCoursePage.ets');
   const week = page.match(/WeekRangeRow\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(week.length > 0);
   assert.match(week, /\.margin\(\{ top: 8 \}\)/);
   assert.doesNotMatch(week, /\.margin\(\{ top: 10 \}\)/);
-  assert.match(page, /Column\(\{ space: 4 \}\) \{\s*Text\(\$r\('app\.string\.meeting_slots'\)\)/);
-  assert.match(page, /\.padding\(\{ left: 4, right: 4 \}\)/);
+  assert.match(page, /Column\(\{ space: SettingsLayout\.descriptionGap \}\) \{\s*Text\(\$r\('app\.string\.meeting_slots'\)\)/);
+  assert.match(page, /\.padding\(\{ left: SettingsLayout\.cardInset, right: SettingsLayout\.cardInset \}\)/);
   const vc = page.match(/ValidationCard\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
-  assert.match(vc, /SleepyTypography\.titleSmall\.fontSize/);
+  assert.match(vc, /SettingsLayout\.cardTitleStyle\.fontSize/);
   assert.match(vc, /SleepyTypography\.bodySmall\.fontSize/);
   assert.match(vc, /SleepyTypography\.labelSmall\.fontSize/);
   assert.match(vc, /DOCK_THEME_LIQUID_GLASS \? 26 : SleepyShapes\.large/);
   const cs = page.match(/CardSection\(kind: number, title: Resource, subtitle: Resource\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
-  assert.match(cs, /SleepyTypography\.titleMedium\.fontSize/);
-  assert.match(cs, /SleepyTypography\.bodySmall\.fontSize/);
+  assert.match(cs, /SettingsLayout\.cardTitleStyle\.fontSize/);
+  assert.match(cs, /SettingsLayout\.descriptionStyle\.fontSize/);
   assert.match(cs, /\.borderRadius\(SleepyShapes\.extraLarge\)/);
 });

@@ -217,8 +217,8 @@ test('CD9 壳双分支: classic M3 三件套 (scrim0.32/Low/28/DragHandle) + gla
   assert.match(detail, /\.borderRadius\(16\)/);
 });
 
-test('CD10 行文本 bodyMedium14 单行省略 + 标题 titleSmall SemiBold(600) padding(v4) (kt:196-201/243-249)', () => {
-  assert.match(detail, /\.fontSize\(14\)\s*\.fontWeight\(600\)/);
+test('CD10 行文本 bodyMedium14 单行省略 + 卡片标题 14 半粗 padding(v4) (kt:196-201/243-249)', () => {
+  assert.match(detail, /\.fontSize\(SettingsLayout\.cardTitleStyle\.fontSize\)[\s\S]{0,160}?\.fontWeight\(SettingsLayout\.cardTitleStyle\.fontWeight\)/);
   assert.match(detail, /\.padding\(\{ top: 4, bottom: 4 \}\)/);
   assert.match(detail, /\.maxLines\(1\)/);
   assert.match(detail, /TextOverflow\.Ellipsis/);

@@ -122,21 +122,19 @@ test('GBG1 ImportSheet 双分支: Glasmio GroupedList 方法组 + 组外标题�
   assert.ok(glassAt >= 0 && elseAt > glassAt, 'SheetBody 必须有 dockTheme 双分支');
   const glass = body.slice(glassAt, elseAt);
   const material = body.slice(elseAt);
-  // Glasmio: 方法组 GroupedList + no_table_hint h16 descriptionStyle + 组外标题 labelLarge Medium + PlainInfo
+  // Glasmio: 方法组 GroupedList + no_table_hint h16 descriptionStyle + 组外标题 SettingsSectionTitle + PlainInfo
   assert.match(glass, /SettingsGroupedList\(\)/);
   assert.match(glass, /manage_no_table_hint/);
   assert.match(glass, /SettingsLayout\.descriptionStyle\.fontSize/);
-  assert.match(glass, /SleepyTypography\.labelLarge\.fontSize/);
-  assert.match(glass, /FontWeight\.Medium/);
-  assert.match(glass, /padding\(\{ left: 16, right: 16, bottom: 8 \}\)/);
+  assert.match(glass, /SettingsSectionTitle\(\{/);
   assert.match(glass, /this\.GlassFormatRow\(/);
   assert.match(importSheet, /GlasmioPlainInfoButton\(\{/);
   assert.match(glass, /this\.PasteGlassDisclosure\(\)/);
   assert.match(importSheet, /GlasmioPlainDisclosureButton\(\{/);
-  assert.match(glass, /SettingsGroupedContent\(\{ horizontalInset: 20, verticalInset: 16 \}\)/);
+  assert.match(glass, /SettingsGroupedContent\(\{ horizontalInset: SettingsLayout\.cardInset, verticalInset: 16 \}\)/);
   // Material: 无 GroupedList; 方法行 40盒 primaryContainer + v14h4 + bodyLarge Medium;
   // 粘贴行 AccordionHeaderRow(h4 v8) + 展开区 start56 top4 bottom8 end4 spacedBy8;
-  // 格式卡 padding14 + large16 + 标题卡内 headingStyle bottom8 + ImportFormatRow
+  // 格式卡 padding14 + large16 + 标题卡内 cardTitleStyle bottom8 + ImportFormatRow
   assert.doesNotMatch(material, /SettingsGroupedList\(\)/);
   assert.match(material, /AccordionHeaderRow\(\{/);
   assert.match(material, /horizontalPadding: 4/);
@@ -144,7 +142,7 @@ test('GBG1 ImportSheet 双分支: Glasmio GroupedList 方法组 + 组外标题�
   assert.match(material, /padding\(\{ left: 56, top: 4, bottom: 8, right: 4 \}\)/);
   assert.match(material, /Column\(\{ space: 8 \}\)/);
   assert.match(material, /\.padding\(14\)/);
-  assert.match(material, /SettingsLayout\.headingStyle\.fontWeight/);
+  assert.match(material, /SettingsLayout\.cardTitleStyle\.fontWeight/);
   assert.match(material, /this\.MaterialFormatRow\(ImportFormat\.PLAIN\)/);
   assert.match(material, /this\.MaterialFormatRow\(ImportFormat\.HTML\)/);
   // Spacer(20) 两分支共用
@@ -169,7 +167,7 @@ test('GBG2 ImportFormatRow 三档排布 = kt FormatRow 度量式 (bullet+48+24)*
   assert.match(row, /this\.name\.split\(' '\)/);
 });
 
-test('GBG3 Material ImportMethodRow = kt:1032-1090 (40盒 medium12 primaryContainer + Icon20 onPrimaryContainer + v14h4 + label start14 bodyLarge Medium)', () => {
+test('GBG3 Material ImportMethodRow = kt:1032-1090 (40盒 medium12 primaryContainer + Icon20 onPrimaryContainer + v14h4 + label 左距 controlGap 行标题 14 常规)', () => {
   const i = importSheet.indexOf('ImportMethodRow(icon: Resource, label: ResourceStr, subtitle: ResourceStr, onClick: () => void)');
   assert.ok(i >= 0, 'Material ImportMethodRow 签名缺失');
   const row = importSheet.slice(i, importSheet.indexOf('PasteHeaderLabel()', i));
@@ -178,9 +176,9 @@ test('GBG3 Material ImportMethodRow = kt:1032-1090 (40盒 medium12 primaryContai
   assert.match(row, /\.borderRadius\(SleepyShapes\.medium\)/);
   assert.match(row, /colors\(this\.isDark\)\.primaryContainer/);
   assert.match(row, /padding\(\{ left: 4, right: 4, top: 14, bottom: 14 \}\)/);
-  assert.match(row, /padding\(\{ left: 14 \}\)/);
-  assert.match(row, /SleepyTypography\.bodyLarge\.fontSize/);
-  assert.match(row, /FontWeight\.Medium/);
+  assert.match(row, /padding\(\{ left: SettingsLayout\.controlGap \}\)/);
+  assert.match(row, /SettingsLayout\.itemStyle\.fontSize/);
+  assert.doesNotMatch(row, /FontWeight\.Medium/);
   // 旧 SettingsListRow 形态禁止回潮 (Material 方法行不是设置行)
   assert.doesNotMatch(row, /SettingsListRow\(\{/);
 });
@@ -211,12 +209,12 @@ test('GBD1 BackupPage 双分支: Glasmio 双行卡 sep=false/true + WebDav 卡 (
 
 // ═══════════ C: AboutPage ═══════════
 
-test('GBC1 AboutInfoCard 双分支 = kt InfoCard: Glasmio GroupedList+GroupedContent(h20 v16) / Material large16+padding20', () => {
+test('GBC1 AboutInfoCard 双分支 = kt InfoCard: Glasmio GroupedList+GroupedContent(cardInset v16) / Material large16+padding cardInset', () => {
   const card = structBody(about, 'AboutInfoCard');
   assert.match(card, /if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/);
   assert.match(card, /SettingsGroupedList\(\)/);
-  assert.match(card, /SettingsGroupedContent\(\{ horizontalInset: 20, verticalInset: 16 \}\)/);
-  assert.match(card, /\.padding\(20\)/);
+  assert.match(card, /SettingsGroupedContent\(\{ horizontalInset: SettingsLayout\.cardInset, verticalInset: 16 \}\)/);
+  assert.match(card, /\.padding\(SettingsLayout\.cardInset\)/);
   assert.match(card, /\.borderRadius\(SleepyShapes\.large\)/);
   // 8 张卡全部经 AboutInfoCard, 无裸 padding(20) 卡壳残留
   const uses = about.match(/AboutInfoCard\(\) \{/g) ?? [];
@@ -244,8 +242,9 @@ test('GBC2 About 行尾按钮双分支: glasmio Isolated44/20 primary (外链卡
   assert.match(lic, /if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/);
   assert.match(lic, /app\.media\.ic_description/);
   assert.match(lic, /TextDecorationType\.Underline/);
-  // 标题字重双分支 headingStyle: glass 500 / classic 600
-  assert.match(about, /private aboutTitleWeight\(\): number \{\s*return this\.dockTheme === DOCK_THEME_LIQUID_GLASS \? 500 : 600;/);
+  // 行标题两种风格同为 itemStyle 常规
+  assert.match(about, /\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
+  assert.doesNotMatch(about, /aboutTitleWeight/);
 });
 
 // ═══════════ B: CustomThemeEditorPage ═══════════
@@ -301,7 +300,7 @@ test('GBE1 DisplayGroupShell 同构壳 + hanging GroupedContent 双分支内缩 
   const shell = structBody(header, 'DisplayGroupShell');
   assert.match(shell, /if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/);
   assert.match(shell, /SettingsGroupedList\(\)/);
-  assert.match(shell, /horizontalInset: 20/);
+  assert.match(shell, /horizontalInset: SettingsLayout\.cardInset/);
   assert.match(shell, /verticalInset: 16/);
   assert.match(shell, /\.padding\(16\)/);
   assert.match(shell, /Column\(\{ space: SettingsLayout\.cardGap \}\)/);

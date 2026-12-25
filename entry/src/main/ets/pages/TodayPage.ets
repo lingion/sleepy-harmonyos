@@ -11,6 +11,8 @@ import { ScheduleRepository } from '../model/ScheduleRepository';
 import { DateUtils, SemesterStatus } from '../utils/DateUtils';
 import { WakeUpColorScheme, SleepyThemeContext, colors, SleepyShapes, SleepyTypography, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { PageStateView } from '../components/PageStateView';
+import { MainTabTitle, SettingsLayout } from '../components/SettingsLayout';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { AppPrefs } from '../utils/AppPrefs';
 import { KEY_NEAREST_BUSY_DAY, readPrefWithoutContext } from '../utils/AppPrefs';
 import { getHolidayTransfers, STORAGE_KEY_HOLIDAY_TRANSFERS } from '../utils/AppPrefs';
@@ -67,6 +69,7 @@ export struct TodayPage {
   @State errorMessage: string = '';
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) private dockTheme: string = 'classic';
   // ── 课程配色三档 (spec §5) — 与 Android TodayScreen 同源 ──
   @StorageProp(STORAGE_KEY_COURSE_COLOR_MODE) courseColorMode: number = 0;
   @StorageProp(STORAGE_KEY_COURSE_COLOR_SEED) courseColorSeed: number = -1;
@@ -446,10 +449,7 @@ export struct TodayPage {
       .width('100%');
       // 日期与星期按基线对齐 (Android alignByBaseline)
       Flex({ alignItems: ItemAlign.Baseline, space: { main: LengthMetrics.vp(8) } }) {
-        Text(this.hostContext().resourceManager.getStringSync($r('app.string.date_long_format').id, this.displayDate.getMonth() + 1, this.displayDate.getDate()))
-          .fontSize(SleepyTypography.headlineMedium.fontSize).lineHeight(SleepyTypography.headlineMedium.lineHeight)
-          .fontWeight(FontWeight.Normal)
-          .fontColor(colors(this.isDark).onSurface);
+        MainTabTitle({ title: this.hostContext().resourceManager.getStringSync($r('app.string.date_long_format').id, this.displayDate.getMonth() + 1, this.displayDate.getDate()) });
         Text(this.localDayName(DateUtils.todayDayOfWeek(this.displayDate)))
           .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
           .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurfaceVariant);
@@ -479,12 +479,15 @@ export struct TodayPage {
   @Builder TodaySectionHead() {
     Row() {
       Text(this.nearestShown ? $r('app.string.schedule_nearest_busy_day') : $r('app.string.widget_today_label'))
-        .fontSize(SleepyTypography.sectionHead.fontSize).lineHeight(SleepyTypography.sectionHead.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface)
+        .fontSize(SettingsLayout.headingStyle.fontSize).lineHeight(SettingsLayout.headingStyle.lineHeight)
+        .fontWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? FontWeight.Medium : SettingsLayout.headingStyle.fontWeight)
+        .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
         .layoutWeight(1);
       Text(this.hostContext().resourceManager.getStringSync($r('app.string.n_periods').id, this.courses.length))
-        .fontSize(SleepyTypography.smallMeta.fontSize).lineHeight(SleepyTypography.smallMeta.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
+        .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
     }
-    .width('100%');
+    .width('100%')
+    .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset });
   }
 
   private laneIndexes(row: WeekLaneRow): number[] {
@@ -622,14 +625,23 @@ export struct TodayPage {
     return textColorOnHex(this.courseBg(course), this.isDark, colors(this.isDark).onSurface);
   }
 
+  /** 自定义时间的课上行开始、下行结束; 按节次的课上行节次、下行时间段 */
+  private hasOwnRange(course: CourseEntity): boolean {
+    return course.ownTime && course.startTime.trim().length > 0 && course.endTime.trim().length > 0;
+  }
+
+  private courseTimeBottom(course: CourseEntity): string {
+    return this.hasOwnRange(course) ? course.endTime : this.courseDisplayTime(course);
+  }
+
   /** 节次与时间 */
   @Builder TodayCourseTime(course: CourseEntity) {
-    Text(course.shortNodeString())
-      .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
-      .fontWeight(FontWeight.Bold).fontColor(this.courseFg(course))
+    Text(this.hasOwnRange(course) ? course.startTime : course.shortNodeString())
+      .fontSize(SleepyTypography.titleSmall.fontSize).lineHeight(SleepyTypography.titleSmall.lineHeight)
+      .fontWeight(600).fontColor(this.courseFg(course))
       .maxLines(1);
-    if (this.courseDisplayTime(course).length > 0) {
-      Text(this.courseDisplayTime(course))
+    if (this.courseTimeBottom(course).length > 0) {
+      Text(this.courseTimeBottom(course))
         .fontSize(SleepyTypography.labelSmall.fontSize).lineHeight(SleepyTypography.labelSmall.lineHeight)
         .fontWeight(FontWeight.Medium).fontColor(this.courseFg(course)).opacity(0.8)
         .maxLines(1);
@@ -664,7 +676,7 @@ export struct TodayPage {
       }.layoutWeight(1).alignItems(HorizontalAlign.Start);
     }
     .width('100%')
-    .padding(12)
+    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
     .alignItems(VerticalAlign.Top)
     .borderRadius(SleepyShapes.large)
     .backgroundColor(this.courseBg(course))

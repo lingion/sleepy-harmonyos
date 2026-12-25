@@ -754,12 +754,8 @@ struct WidgetEditPage {
         // 今日/双日/其余族预览在 Appearance 分区头部, 谁承载预览谁先上:
         // WideGrid → Appearance → Schedule → Alias → Compact → Scroll
         if (this.isWideGridFamily()) {
-          Column({ space: SettingsLayout.headerGap }) {
-            Text($r('app.string.widget_wide_grid_preview'))
-              .fontSize(SettingsLayout.headingStyle.fontSize)
-              .lineHeight(SettingsLayout.headingStyle.lineHeight)
-              .fontWeight(SettingsLayout.headingStyle.fontWeight)
-              .fontColor(colors(this.isDark).onSurface)
+          Column() {
+            SettingsSectionTitle({ title: $r('app.string.widget_wide_grid_preview') });
             Column({ space: 12 }) {
               // message 只在无帧时显示 — Android message?.takeIf { previews.frames.isEmpty() }
               if (this.widePreviewStatus !== WIDE_PREVIEW_READY && !this.widePreviewHasFrame) {
@@ -770,9 +766,9 @@ struct WidgetEditPage {
               }
               Column() {
                 Text($r(this.formName === 'WeekGridWideWidgetCard' ? 'app.string.widget_wide_grid_vertical' : 'app.string.widget_wide_grid_horizontal'))
-                  .fontSize(14)
-                  .lineHeight(20)
-                  .fontWeight(FontWeight.Medium)
+                  .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+                  .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+                  .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
                   .fontColor(colors(this.isDark).onSurface)
                 Stack() {
                   if (this.widePreviewStatus === WIDE_PREVIEW_READY || this.widePreviewHasFrame) {
@@ -825,118 +821,71 @@ struct WidgetEditPage {
         }
 
         if (this.appearanceApplies()) {
-          Column({ space: SettingsLayout.cardGap }) {
+          Column() {
             SettingsSectionTitle({ title: $r('app.string.widget_appearance_section_title') });
-            // 外观预览 — 非宽档族在分区头部 (分区顺序不变量); Android Box bg=Color(0xFF30362E)
-            if (!this.isWideGridFamily()) {
-              Column() {
-                Stack() {
-                  if (!this.appearancePreviewReady) {
-                    LoadingProgress()
-                      .width(40).height(40)
-                      .color(colors(this.isDark).primary)
-                  } else if (this.appearancePreviewFamily() === 'today') {
-                    TodayWidgetCard({ navButtons: 0 })
-                  } else if (this.appearancePreviewFamily() === 'twoday') {
-                    TwoDayWidgetCard()
-                  } else if (this.appearancePreviewFamily() === 'weeklist') {
-                    WeekListWidgetCard()
-                  } else if (this.appearancePreviewFamily() === 'weekview') {
-                    WeekViewWidgetCard()
-                  } else {
-                    WeekGridWidgetCard()
+            Column({ space: SettingsLayout.cardGap }) {
+              // 外观预览 — 非宽档族在分区头部 (分区顺序不变量); Android Box bg=Color(0xFF30362E)
+              if (!this.isWideGridFamily()) {
+                Column() {
+                  Stack() {
+                    if (!this.appearancePreviewReady) {
+                      LoadingProgress()
+                        .width(40).height(40)
+                        .color(colors(this.isDark).primary)
+                    } else if (this.appearancePreviewFamily() === 'today') {
+                      TodayWidgetCard({ navButtons: 0 })
+                    } else if (this.appearancePreviewFamily() === 'twoday') {
+                      TwoDayWidgetCard()
+                    } else if (this.appearancePreviewFamily() === 'weeklist') {
+                      WeekListWidgetCard()
+                    } else if (this.appearancePreviewFamily() === 'weekview') {
+                      WeekViewWidgetCard()
+                    } else {
+                      WeekGridWidgetCard()
+                    }
                   }
+                  // 小档固定 140 宽: 卡片按实测宽度选紧凑脸 (<150vp), 铺满整行会回到全量排版
+                  .width(this.isCompactFamily() ? this.appearancePreviewW() : '100%')
+                  .aspectRatio(this.appearancePreviewW() / this.appearancePreviewH())
+                  // Android 预览 Image 不可点 — 禁掉卡片自身的整卡路由
+                  .enabled(false)
                 }
-                // 小档固定 140 宽: 卡片按实测宽度选紧凑脸 (<150vp), 铺满整行会回到全量排版
-                .width(this.isCompactFamily() ? this.appearancePreviewW() : '100%')
-                .aspectRatio(this.appearancePreviewW() / this.appearancePreviewH())
-                // Android 预览 Image 不可点 — 禁掉卡片自身的整卡路由
-                .enabled(false)
+                .width('100%')
+                .padding(SettingsLayout.cardInset)
+                .borderRadius(SettingsLayout.groupShapeRadius())
+                .backgroundColor('#FF30362E')
+                .alignItems(HorizontalAlign.Center)
               }
-              .width('100%')
-              .padding(SettingsLayout.cardInset)
-              .borderRadius(SettingsLayout.groupShapeRadius())
-              .backgroundColor('#FF30362E')
-              .alignItems(HorizontalAlign.Center)
-            }
-            SettingsGroupedList() {
-              SettingsGroupedContent({ verticalSpace: SettingsLayout.headerGap }) {
-                Text(getContext(this).resourceManager.getStringSync($r('app.string.widget_background_opacity').id, this.opacitySlider))
-                  .fontSize(SettingsLayout.itemStyle.fontSize)
-                  .lineHeight(SettingsLayout.itemStyle.lineHeight)
-                  .fontColor(colors(this.isDark).onSurface)
-                Stack({ alignContent: Alignment.Start }) {
-                  Slider({ value: this.opacitySlider, min: 0, max: 100, step: 1, style: SliderStyle.OutSet })
-                    .width('100%').height(40)
-                    .selectedColor(colors(this.isDark).primary)
-                    .blockColor(colors(this.isDark).primary)
-                    .trackColor(colors(this.isDark).surfaceContainerHighest)
-                    .onChange((value: number, _mode: SliderChangeMode): void => { this.onOpacitySlide(value); })
-                  // 幽灵基线 — Android GlassSlider ghostEpsilon=0.5, initialValue=进页采样
-                  if (Math.abs(this.opacitySlider - this.opacityBaseline) > 0.5) {
-                    Row().width(2).height(16).backgroundColor(colors(this.isDark).primary)
-                      .position({
-                        x: 12 + Math.max(0, this.opacitySliderWidth - 24) * this.opacityBaseline / 100,
-                        y: 12
-                      })
-                      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-                  }
-                }
-                .width('100%').height(40)
-                .onAreaChange((_oldArea: Area, newArea: Area): void => {
-                  this.opacitySliderWidth = Number(newArea.width);
-                })
-              }
-              // kt WidgetEditAppearanceSection.kt:263-266 — HorizontalDivider(h dividerInset)
-              // 仅 Material 分支; Glasmio 由行内 glasmioGroupedListSeparator 承载
-              if (this.dockTheme !== DOCK_THEME_LIQUID_GLASS) {
-                Row()
-                  .width('100%')
-                  .height(SettingsLayout.dividerThickness)
-                  .margin({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
-                  .backgroundColor(SettingsLayout.separatorColor(this.isDark))
-              }
-              SettingsGroupedContent({ verticalSpace: SettingsLayout.cardGap }) {
-                Row({ space: SettingsLayout.controlGap }) {
-                  Text($r('app.string.widget_background_color'))
+              SettingsGroupedList() {
+                SettingsGroupedContent({ verticalSpace: SettingsLayout.headerGap }) {
+                  Text(getContext(this).resourceManager.getStringSync($r('app.string.widget_background_opacity').id, this.opacitySlider))
                     .fontSize(SettingsLayout.itemStyle.fontSize)
                     .lineHeight(SettingsLayout.itemStyle.lineHeight)
                     .fontColor(colors(this.isDark).onSurface)
-                    .layoutWeight(1)
-                  Text(this.selectedBgHex() ?? $r('app.string.widget_background_color_default'))
-                    .fontSize(SettingsLayout.descriptionStyle.fontSize)
-                    .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
-                    .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
-                  if (this.removableHex() !== null) {
-                    Column() {
-                      Image($r('app.media.ic_close'))
-                        .width(16).height(16)
-                        .fillColor(SettingsLayout.secondaryContentColor(this.isDark))
+                  Stack({ alignContent: Alignment.Start }) {
+                    Slider({ value: this.opacitySlider, min: 0, max: 100, step: 1, style: SliderStyle.OutSet })
+                      .width('100%').height(40)
+                      .selectedColor(colors(this.isDark).primary)
+                      .blockColor(colors(this.isDark).primary)
+                      .trackColor(colors(this.isDark).surfaceContainerHighest)
+                      .onChange((value: number, _mode: SliderChangeMode): void => { this.onOpacitySlide(value); })
+                    // 幽灵基线 — Android GlassSlider ghostEpsilon=0.5, initialValue=进页采样
+                    if (Math.abs(this.opacitySlider - this.opacityBaseline) > 0.5) {
+                      Row().width(2).height(16).backgroundColor(colors(this.isDark).primary)
+                        .position({
+                          x: 12 + Math.max(0, this.opacitySliderWidth - 24) * this.opacityBaseline / 100,
+                          y: 12
+                        })
+                        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
                     }
-                    .width(28).height(28)
-                    .justifyContent(FlexAlign.Center)
-                    .alignItems(HorizontalAlign.Center)
-                    .accessibilityText($r('app.string.widget_remove_custom_color'))
-                    .onClick((): void => {
-                      const removable: string | null = this.removableHex();
-                      if (removable !== null) { this.removeCustomBackgroundColor(removable); }
-                    })
                   }
+                  .width('100%').height(40)
+                  .onAreaChange((_oldArea: Area, newArea: Area): void => {
+                    this.opacitySliderWidth = Number(newArea.width);
+                  })
                 }
-                .width('100%')
-                .alignItems(VerticalAlign.Center)
-                // 色板 FlowRow — Android spacedBy(10.dp) 双向
-                Flex({ wrap: FlexWrap.Wrap }) {
-                  this.DefaultThemeSwatch()
-                  ForEach(this.swatchHexes(), (hex: string) => {
-                    this.ColorSwatchCircle(hex)
-                  }, (hex: string): string => `swatch-${hex}`)
-                  this.AddCustomColorButton()
-                }
-                .width('100%')
-              }
-              if (this.standardPreviewFamily()) {
-                // kt:344-349 — marker 前 Divider 仅 Material (Glasmio 行走 Entry 行内分隔线)
+                // kt WidgetEditAppearanceSection.kt:263-266 — HorizontalDivider(h dividerInset)
+                // 仅 Material 分支; Glasmio 由行内 glasmioGroupedListSeparator 承载
                 if (this.dockTheme !== DOCK_THEME_LIQUID_GLASS) {
                   Row()
                     .width('100%')
@@ -944,49 +893,99 @@ struct WidgetEditPage {
                     .margin({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
                     .backgroundColor(SettingsLayout.separatorColor(this.isDark))
                 }
-                SettingToggleRow({
-                  rowInset: SettingsLayout.cardInset,
-                  label: $r('app.string.widget_course_color_marker'),
-                  checked: this.appearance.courseColorMarker,
-                  showTopSeparator: false,
-                  onCheckedChange: (checked: boolean): void => {
-                    this.setAppearance(new TodayWidgetAppearance(this.appearance.opacity, checked,
-                      this.appearance.showRemainingCourseCapsule, this.appearance.backgroundColorHex));
+                SettingsGroupedContent({ verticalSpace: SettingsLayout.cardGap }) {
+                  Row({ space: SettingsLayout.controlGap }) {
+                    Text($r('app.string.widget_background_color'))
+                      .fontSize(SettingsLayout.itemStyle.fontSize)
+                      .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                      .fontColor(colors(this.isDark).onSurface)
+                      .layoutWeight(1)
+                    Text(this.selectedBgHex() ?? $r('app.string.widget_background_color_default'))
+                      .fontSize(SettingsLayout.descriptionStyle.fontSize)
+                      .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+                      .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
+                    if (this.removableHex() !== null) {
+                      Column() {
+                        Image($r('app.media.ic_close'))
+                          .width(16).height(16)
+                          .fillColor(SettingsLayout.secondaryContentColor(this.isDark))
+                      }
+                      .width(28).height(28)
+                      .justifyContent(FlexAlign.Center)
+                      .alignItems(HorizontalAlign.Center)
+                      .accessibilityText($r('app.string.widget_remove_custom_color'))
+                      .onClick((): void => {
+                        const removable: string | null = this.removableHex();
+                        if (removable !== null) { this.removeCustomBackgroundColor(removable); }
+                      })
+                    }
                   }
-                });
-                // kt:360-365 — capsule 前 Divider 仅 Material
-                if (this.dockTheme !== DOCK_THEME_LIQUID_GLASS) {
-                  Row()
-                    .width('100%')
-                    .height(SettingsLayout.dividerThickness)
-                    .margin({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
-                    .backgroundColor(SettingsLayout.separatorColor(this.isDark))
+                  .width('100%')
+                  .alignItems(VerticalAlign.Center)
+                  // 色板 FlowRow — Android spacedBy(10.dp) 双向
+                  Flex({ wrap: FlexWrap.Wrap }) {
+                    this.DefaultThemeSwatch()
+                    ForEach(this.swatchHexes(), (hex: string) => {
+                      this.ColorSwatchCircle(hex)
+                    }, (hex: string): string => `swatch-${hex}`)
+                    this.AddCustomColorButton()
+                  }
+                  .width('100%')
                 }
-                SettingToggleRow({
-                  rowInset: SettingsLayout.cardInset,
-                  label: $r('app.string.widget_show_remaining_course_capsule'),
-                  checked: this.appearance.showRemainingCourseCapsule,
-                  showTopSeparator: false,
-                  onCheckedChange: (checked: boolean): void => {
-                    this.setAppearance(new TodayWidgetAppearance(this.appearance.opacity,
-                      this.appearance.courseColorMarker, checked, this.appearance.backgroundColorHex));
+                if (this.standardPreviewFamily()) {
+                  // kt:344-349 — marker 前 Divider 仅 Material (Glasmio 行走 Entry 行内分隔线)
+                  if (this.dockTheme !== DOCK_THEME_LIQUID_GLASS) {
+                    Row()
+                      .width('100%')
+                      .height(SettingsLayout.dividerThickness)
+                      .margin({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
+                      .backgroundColor(SettingsLayout.separatorColor(this.isDark))
                   }
-                });
+                  SettingToggleRow({
+                    rowInset: SettingsLayout.cardInset,
+                    label: $r('app.string.widget_course_color_marker'),
+                    checked: this.appearance.courseColorMarker,
+                    showTopSeparator: false,
+                    onCheckedChange: (checked: boolean): void => {
+                      this.setAppearance(new TodayWidgetAppearance(this.appearance.opacity, checked,
+                        this.appearance.showRemainingCourseCapsule, this.appearance.backgroundColorHex));
+                    }
+                  });
+                  // kt:360-365 — capsule 前 Divider 仅 Material
+                  if (this.dockTheme !== DOCK_THEME_LIQUID_GLASS) {
+                    Row()
+                      .width('100%')
+                      .height(SettingsLayout.dividerThickness)
+                      .margin({ left: SettingsLayout.dividerInset, right: SettingsLayout.dividerInset })
+                      .backgroundColor(SettingsLayout.separatorColor(this.isDark))
+                  }
+                  SettingToggleRow({
+                    rowInset: SettingsLayout.cardInset,
+                    label: $r('app.string.widget_show_remaining_course_capsule'),
+                    checked: this.appearance.showRemainingCourseCapsule,
+                    showTopSeparator: false,
+                    onCheckedChange: (checked: boolean): void => {
+                      this.setAppearance(new TodayWidgetAppearance(this.appearance.opacity,
+                        this.appearance.courseColorMarker, checked, this.appearance.backgroundColorHex));
+                    }
+                  });
+                }
+                SettingsListRow({
+                  title: $r('app.string.widget_reset_appearance'),
+                  titleColor: colors(this.isDark).primary,
+                  showDisclosure: 0,
+                  hasOnClick: true,
+                  showTopSeparator: true,
+                  onActivated: (): void => { this.resetAppearance(); }
+                })
               }
-              SettingsListRow({
-                title: $r('app.string.widget_reset_appearance'),
-                titleColor: colors(this.isDark).primary,
-                showDisclosure: 0,
-                hasOnClick: true,
-                showTopSeparator: true,
-                onActivated: (): void => { this.resetAppearance(); }
-              })
             }
+            .width('100%')
           }
           .width('100%')
         }
 
-        Column({ space: SettingsLayout.headerGap }) {
+        Column() {
           SettingsSectionTitle({ title: $r('app.string.widget_edit_section_schedule') });
           SettingsGroupedList() {
             this.BindingRow($r('app.string.widget_edit_default_label'), null);
@@ -997,7 +996,7 @@ struct WidgetEditPage {
         }
         .width('100%')
 
-        Column({ space: SettingsLayout.headerGap }) {
+        Column() {
           SettingsSectionTitle({ title: $r('app.string.widget_edit_section_alias') });
           SettingsGroupedList() {
             DisplayModeOption({
@@ -1023,7 +1022,7 @@ struct WidgetEditPage {
         .width('100%')
 
         if (this.isCompactFamily()) {
-          Column({ space: SettingsLayout.headerGap }) {
+          Column() {
             SettingsSectionTitle({ title: $r('app.string.widget_edit_compact_title') });
             SettingsGroupedList() {
               DisplayModeOption({
@@ -1048,7 +1047,7 @@ struct WidgetEditPage {
         }
 
         if (!this.isGridFamily()) {
-          Column({ space: SettingsLayout.headerGap }) {
+          Column() {
             SettingsSectionTitle({ title: $r('app.string.settings_widget_advanced') });
             SettingsGroupedList() {
               SettingToggleRow({
@@ -1129,8 +1128,9 @@ struct WidgetEditPage {
         } else {
           Column({ space: 16 }) {
             Text($r('app.string.widget_scroll_dialog_title'))
-              .fontSize(24)
-              .lineHeight(32)
+              .fontSize(dialogTitleFontSize(false))
+              .lineHeight(dialogTitleLineHeight(false))
+              .fontWeight(dialogTitleWeight(false))
               .fontColor(colors(this.isDark).onSurface);
             Text($r('app.string.widget_scroll_dialog_body'))
               .fontSize(14)
@@ -1220,11 +1220,12 @@ struct WidgetEditPage {
           .onClick((): void => {});
         } else {
           Column() {
-            // M3 AlertDialog 标题 headlineSmall24/32 + TitlePadding 底16;
+            // 弹层标题 22 常规 + TitlePadding 底16;
             // 壳 DialogPadding 24 四边 + TextPadding 水平24 (非 precision-pointer)
             Text($r('app.string.widget_background_color_custom'))
-              .fontSize(SleepyTypography.headlineSmall.fontSize)
-              .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+              .fontSize(dialogTitleFontSize(false))
+              .lineHeight(dialogTitleLineHeight(false))
+              .fontWeight(dialogTitleWeight(false))
               .fontColor(colors(this.isDark).onSurface)
               .width('100%')
               .padding({ bottom: 16 });

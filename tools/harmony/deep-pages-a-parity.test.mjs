@@ -107,11 +107,11 @@ test('E2 ExportItem = headingStyle600 + v14 + leading 44 medium12 Icon24 (kt:583
   assert.doesNotMatch(leading, /\.width\(20\)\.height\(20\)/);
 });
 
-test('E3 InfoCard = primaryContainer large16 padding20, 标题16Bold + ExpandMore24 + 副标题14 gap4 (kt:191-241)', () => {
+test('E3 InfoCard = primaryContainer large16 padding16, 标题14半粗 + ExpandMore24 + 副标题12 gap4 (kt:191-241)', () => {
   const card = fn(exp, '@Builder InfoCard()');
-  assert.match(card, /\.padding\(20\)\.borderRadius\(SleepyShapes\.large\)/);
+  assert.match(card, /\.padding\(16\)\.borderRadius\(SleepyShapes\.large\)/);
   assert.match(card, /backgroundColor\(colors\(this\.isDark\)\.primaryContainer\)/);
-  assert.match(card, /\.fontSize\(16\)\.fontWeight\(FontWeight\.Bold\)/);
+  assert.match(card, /\.fontSize\(14\)\.fontWeight\(600\)/);
   assert.match(card, /ic_expand_more'\)\)\.width\(24\)\.height\(24\)/);
   assert.match(card, /\.margin\(\{ top: 4 \}\)/);
   // 副标题由经典卡片与液态玻璃行共用
@@ -145,11 +145,11 @@ test('E4 TablePicker = 共享弹窗壳 + 取消键 + 列表 max360 spacedBy2 (kt
 
   const row = fn(exp, '@Builder PickerRow(');
   // kt:530-565 clip(small8), 选中 primaryContainer/未选 surfaceContainer, v10 h8,
-  // 标题 bodyMedium+Medium maxLines2, 副标题 labelSmall11, 选中 Check18 primary
+  // 标题 itemStyle 常规 maxLines2, 副标题 labelSmall11, 选中 Check18 primary
   assert.match(row, /\.padding\(\{ top: 10, bottom: 10, left: 8, right: 8 \}\)/);
   assert.match(row, /\.borderRadius\(SleepyShapes\.small\)/);
   assert.match(row, /backgroundColor\(\$\$\.selected \? colors\(this\.isDark\)\.primaryContainer : colors\(this\.isDark\)\.surfaceContainer\)/);
-  assert.match(row, /\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
+  assert.match(row, /\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   assert.match(row, /\.maxLines\(2\)/);
   assert.match(row, /\.fontSize\(11\)/);
   assert.match(row, /ic_check'\)\)\.width\(18\)\.height\(18\)/);

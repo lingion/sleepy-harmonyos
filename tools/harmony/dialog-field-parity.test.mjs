@@ -167,11 +167,11 @@ test('H1 Holiday edit dialog 双分支 = 共用 DatePickerField×2 + name TextFi
   assert.doesNotMatch(holiday, /EditDateRow/);
 });
 
-test('H2 transfer clear / restore buttons labelLarge14 Medium h48 r16; removed row bodyLarge16 + bodyMedium14 inline', () => {
+test('H2 transfer clear / restore buttons labelLarge14 Medium h48 r16; removed row itemStyle inline', () => {
   // kt:769-777 / :899-917
   assert.match(holiday, /Button\(\$r\('app\.string\.holiday_transfer_clear'\)\)\s*\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.match(holiday, /Button\(\$r\('app\.string\.holiday_restore'\)\)\s*\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
-  assert.match(holiday, /Text\(seg\.name\.length > 0 \? holidayDisplayName\(seg\.name\) : this\.slash\(seg\.start\)\)\s*\.fontSize\(16\)/);
+  assert.match(holiday, /Text\(seg\.name\.length > 0 \? holidayDisplayName\(seg\.name\) : this\.slash\(seg\.start\)\)\s*\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)/);
 });
 
 test('D1 CopyNameDialog = DialogActionButtons + 双分支壳 (glass max320/r34/scrim0.2|0.48/confirm槽; classic headlineSmall24/shell28 High/scrim0.6/text尾20)', () => {
@@ -207,9 +207,9 @@ test('D2 ModalBottomSheet surfaces 双分支: classic (scrim0.32/Low/顶28/DragH
     assert.match(src, /withAlpha\(colors\(this\.isDark\)\.onSurfaceVariant, 0\.4\)/);
     assert.match(src, /\.padding\(\{ top: 22, bottom: 22 \}\)/);
   }
-  // ConflictOption title = bodyLarge16; sheet title = titleMedium16 SemiBold; classic cancel labelLarge14 v14
-  assert.match(conflict, /\.fontSize\(16\)\.fontWeight\(600\)/);
-  assert.match(conflict, /Text\(\$\$\.title\)\s*\.fontSize\(16\)/);
+  // ConflictOption 选项名 14 常规; 弹层标题 22 常规; classic cancel labelLarge14 v14
+  assert.match(conflict, /schedule_conflict_dialog_title[\s\S]{0,80}?\.fontSize\(SleepyTypography\.titleLarge\.fontSize\)\s*\.lineHeight\(SleepyTypography\.titleLarge\.lineHeight\)\s*\.fontWeight\(FontWeight\.Normal\)/);
+  assert.match(conflict, /Text\(\$\$\.title\)\s*\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)/);
   assert.match(conflict, /\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.match(conflict, /\.padding\(\{ top: 14, bottom: 14 \}\)/);
   // kt:120-127 glass 取消 = DialogActionButtons 单键; ConflictOption glass 26 (kt:158)

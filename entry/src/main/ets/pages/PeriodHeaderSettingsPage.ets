@@ -22,7 +22,7 @@
 import { router, promptAction } from '@kit.ArkUI';
 import { Context } from '@kit.AbilityKit';
 import { AppPrefs } from '../utils/AppPrefs';
-import { SleepyThemeContext, colors, SleepyShapes, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { SleepyThemeContext, colors, SleepyShapes, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyTypography } from '../theme/Theme';
 import {
   PeriodHeaderFormatter, getPeriodHeaderStyle, setPeriodHeaderStyle,
   getPeriodHeaderLayout, setPeriodHeaderLayout,
@@ -65,7 +65,7 @@ struct DisplayGroupShell {
       SettingsGroupedList() {
         if (this.richContent) {
           SettingsGroupedContent({
-            horizontalInset: 20,
+            horizontalInset: SettingsLayout.cardInset,
             verticalInset: 16,
             content: (): void => { this.content(); }
           });
@@ -266,8 +266,9 @@ struct PeriodHeaderSettingsPage {
       Column({ space: SettingsLayout.cardGap }) {
         Column({ space: 8 }) {
           Text($r('app.string.appearance_header_preview'))
-            .fontSize(SettingsLayout.headingStyle.fontSize)
-            .fontWeight(SettingsLayout.headingStyle.fontWeight)
+            .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+            .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+            .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
             .fontColor(colors(this.isDark).onSurface);
           Flex({ wrap: FlexWrap.Wrap }) {
             ForEach(STYLE_KEYS, (key: string, index: number) => {
@@ -304,7 +305,7 @@ struct PeriodHeaderSettingsPage {
                 .width(this.previewWidth(key)).height(52).padding(PERIOD_HEADER_CARD_PAD_DP)
                 .borderRadius(8)
                 .backgroundColor(colors(this.isDark).surfaceContainerLow);
-                Text(STYLE_CAPTIONS[index]).fontSize(11).lineHeight(16)
+                Text(STYLE_CAPTIONS[index]).fontSize(SleepyTypography.labelSmall.fontSize).lineHeight(SleepyTypography.labelSmall.lineHeight)
                   .fontColor(this.headerStyle === key ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurfaceVariant);
               }
               .constraintSize({ minWidth: 76 }).padding(6).margin({ right: 8, bottom: 8 })

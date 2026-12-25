@@ -55,13 +55,18 @@ test('RC2 transport 文案三态: 权限缺失/降级→degraded, 发布成功�
   assert.doesNotMatch(fn, /schedulerAvailable === null\s*\n?\s*\? rm\.getStringByNameSync\('reminder_reliability_degraded'\)/);
 });
 
-test('RC3 可靠性卡 loading 门 + 缺失行点击直达 + 44 行高 (kt:1516-1553)', () => {
+test('RC3 可靠性卡 loading 门 + 缺失行点击直达 (kt:1516-1553)', () => {
   // 2026-12-13 卡壳统一 ReminderCard(双分支)后, 区块 = 标记到闭包 "});" (RU-H1/H2 锁壳)
   const card = reminder.slice(reminder.indexOf('// ── 后台可靠性卡 ──'), reminder.indexOf('/** IconBox 图标体'));
   assert.ok(card.length > 0);
   assert.match(card, /if \(!this\.reliabilityLoaded\)/);
   assert.match(card, /app\.string\.loading/);
-  assert.match(card, /constraintSize\(\{ minHeight: this\.reliability\.schedulerAvailable === false \? 44 : 0 \}\)/);
+  // 状态行只占文字高度, 点按范围用不占版面的 responseRegion 外扩
+  assert.doesNotMatch(card, /schedulerAvailable === false \? 48 : 0/);
+  // 相邻两行向外各扩 12, 相向各扩 2 (行距 4 的一半), 点按区不重叠
+  const regions = [...card.matchAll(/responseRegion\(\[\{ x: 0, y: 0, width: '100%', height: '100%' \}, \{ x: 0, y: -(\d+), width: '100%', height: \1 \}, \{ x: 0, y: '100%', width: '100%', height: (\d+) \}\]\)/g)]
+    .map((m) => [Number(m[1]), Number(m[2])]);
+  assert.deepEqual(regions, [[12, 2], [2, 12]]);
   assert.match(card, /this\.openVendorSettings\(\)/);
   assert.match(reminder, /@State reliabilityLoaded: boolean = false/);
   assert.match(reminder, /this\.reliabilityLoaded = true/);
@@ -118,11 +123,11 @@ test('RC6 单选择器双目标: openDailyTimePicker(target), 今日兜底7 明�
   assert.doesNotMatch(reminder, /openTomorrowTimePicker/);
 });
 
-test('RC7 时间行 bodyLarge16+Medium; 分钟输入 120 宽 min56 Highest medium12 (kt:1368-1372, 691-714)', () => {
-  // 2026-12-13 时间行改 ReminderTimeRow 委托(双分支); Material 值面 16 Medium primary 在 builder 内
+test('RC7 时间行 labelLarge14+Medium; 分钟输入 120 宽 min56 Highest medium12 (kt:1368-1372, 691-714)', () => {
+  // 2026-12-13 时间行改 ReminderTimeRow 委托(双分支); Material 值面 labelLarge Medium primary 在 builder 内
   assert.match(reminder, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_daily_time_label'\), time: this\.dailyTime,/);
   assert.match(reminder, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_tomorrow_time_label'\), time: this\.tomorrowTime,/);
-  assert.match(reminder, /Text\(\$\$\.time\)\.fontSize\(16\)\.fontWeight\(FontWeight\.Medium\)\.fontColor\(colors\(this\.isDark\)\.primary\)/);
+  assert.match(reminder, /Text\(\$\$\.time\)\.fontSize\(SleepyTypography\.labelLarge\.fontSize\)\.fontWeight\(FontWeight\.Medium\)\.fontColor\(colors\(this\.isDark\)\.primary\)/);
   assert.doesNotMatch(reminder, /Text\(this\.dailyTime\)\.fontSize\(15\)/);
   assert.match(reminder, /\.width\(120\)\s*\n\s*\.constraintSize\(\{ minHeight: 56 \}\)/);
   assert.match(reminder, /this\.onMinutesInput\(value\)/);
@@ -131,11 +136,11 @@ test('RC7 时间行 bodyLarge16+Medium; 分钟输入 120 宽 min56 Highest mediu
   assert.match(commit, /\}, 500\)/);
 });
 
-test('RC8 实验胶囊 labelSmall11 + primary12% 底; fluid 标题 SemiBold600 (kt:756-775)', () => {
+test('RC8 实验胶囊 labelSmall11 + primary12% 底; fluid 标题 itemStyle 常规 (kt:756-775)', () => {
   assert.match(reminder, /reminder_experimental_tag'\)\)\.fontSize\(11\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.match(reminder, /withAlpha\(colors\(this\.isDark\)\.primary, 0\.12\)/);
   assert.doesNotMatch(reminder, /reminder_experimental_tag'\)\)\.fontSize\(10\)/);
-  assert.match(reminder, /reminder_fluid_title'\)\)\.fontSize\(12\)\.fontWeight\(600\)/);
+  assert.match(reminder, /reminder_fluid_title'\)\)\s*\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
 });
 
 test('RC9 字段选择: hint 作 title 在上 + tonal 值面 (SingleChoiceDropdown.kt:147-210)', () => {
@@ -158,7 +163,10 @@ test('RC15 能力摘要 capLabel: 权限缺失→notification_required, 否则 u
 });
 
 test('RC16 形态 tab 容器降一级 Highest + 闸门弹窗用 gate_go_settings 独立键 (kt:753/1244)', () => {
-  assert.match(reminder, /containerHighest: true/);
+  // 切换栏统一走 SettingsChoiceControl: 卡内默认降一级 Highest, 仅 onPage 放在页面底色上
+  assert.match(reminder, /SettingsChoiceControl\(\{\s*labels: this\.modeLabels\(\)/);
+  const choice = readFileSync(new URL('../../entry/src/main/ets/components/SettingsCards.ets', import.meta.url), 'utf8');
+  assert.match(choice, /containerHighest: !this\.onPage/);
   const gate = reminder.match(/FluidGateDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(gate, /reminder_fluid_gate_go_settings/);
   assert.doesNotMatch(gate, /reminder_fluid_go_to_settings/);
@@ -189,19 +197,22 @@ test('RC11 诊断块门控 + 去设置入口 + promoted 缺失 primary (kt:906-9
   assert.match(fluid, /reminder_reliability_promoted/);
   assert.match(fluid, /promotedAvailable === false\s*\n?\s*\? colors\(this\.isDark\)\.primary/);
   assert.match(fluid, /reminder_fluid_go_to_settings/);
-  assert.match(fluid, /constraintSize\(\{ minHeight: 48 \}\)/);
+  assert.doesNotMatch(fluid, /constraintSize\(\{ minHeight: 48 \}\)/);
+  // 12 号字单行约 16 高, 上下各扩 16 后不小于 48
+  assert.match(fluid, /responseRegion\(\[\{ x: 0, y: 0, width: '100%', height: '100%' \}, \{ x: 0, y: -16, width: '100%', height: 16 \}, \{ x: 0, y: '100%', width: '100%', height: 16 \}\]\)/);
 });
 
-test('RC12 假期规则卡: headingStyle token + inactive padding4 + 高级入口 tonal48 无 tableId:0 (kt:1090-1186)', () => {
-  // 2026-12-13 卡壳统一 ReminderCard 后区块截到闭包; 标题字重 Material 600 / Glasmio 500 分支
+test('RC12 假期规则卡: itemStyle token + 单句说明 + 高级入口 tonal48 无 tableId:0 (kt:1090-1186)', () => {
+  // 2026-12-13 卡壳统一 ReminderCard 后区块截到闭包; 标题两种风格同为常规
   const card = reminder.slice(reminder.indexOf('// ── 假期规则卡 ──'), reminder.indexOf('reminder_class_dnd_title'));
   assert.ok(card.length > 0);
-  assert.match(card, /SettingsLayout\.headingStyle\.fontSize/);
-  assert.match(card, /this\.glasmioSettings\(\) \? 500 : 600/);
+  assert.match(card, /SettingsLayout\.itemStyle\.fontSize/);
+  assert.match(card, /\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   assert.doesNotMatch(card, /\.fontSize\(15\)\.fontWeight\(FontWeight\.Bold\)/);
-  assert.match(card, /reminder_date_rules_inactive'\)\)\s*\n?\s*\.fontSize\(12\)\.fontColor\(colors\(this\.isDark\)\.onSurfaceVariant\)\.padding\(\{ top: 4, bottom: 4 \}\)/);
-  // SleepyGlassActionButton Material 档 min40 (kt:1180-1186 无 heightIn), top4 保留
-  assert.match(card, /reminder_date_rules_advanced_button'\)\)[\s\S]*?\.width\('100%'\)\.constraintSize\(\{ minHeight: 40 \}\)\.margin\(\{ top: 4 \}\)/);
+  // 同卡一句说明只出现一次
+  assert.doesNotMatch(card, /reminder_date_rules_(inactive|advanced_subtitle)/);
+  // SleepyGlassActionButton Material 档 min40 (kt:1180-1186 无 heightIn), 与上一行的间距由行内距提供
+  assert.match(card, /reminder_date_rules_advanced_button'\)\)[\s\S]*?\.width\('100%'\)\.constraintSize\(\{ minHeight: 40 \}\)\.margin\(\{ bottom: SettingsLayout\.rowInset \}\)/);
   assert.match(card, /\.backgroundColor\(colors\(this\.isDark\)\.secondaryContainer\)/);
   assert.match(card, /router\.pushUrl\(\{ url: 'pages\/HolidaySettingsPage' \}\)/);
   assert.doesNotMatch(card, /tableId: 0/);

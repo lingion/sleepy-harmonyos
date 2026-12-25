@@ -1020,6 +1020,7 @@ export struct ScheduleGridGestureLayer {
           Text(this.floatName())
             .fontSize(10)
             .lineHeight(13)
+            .letterSpacing(0.5)
             .fontWeight(FontWeight.Medium)
             .textAlign(TextAlign.Center)
             .fontColor(this.floatFg())

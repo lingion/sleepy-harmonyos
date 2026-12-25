@@ -186,7 +186,9 @@ export struct ShareScheduleSheet {
           .alignItems(HorizontalAlign.Center);
           Row() {
             Text($r('app.string.share_sheet_title'))
-              .fontSize(16).fontWeight(600)
+              .fontSize(SleepyTypography.titleLarge.fontSize)
+              .lineHeight(SleepyTypography.titleLarge.lineHeight)
+              .fontWeight(FontWeight.Normal)
               .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
           }.padding({ left: 16, right: 16, top: 12, bottom: 12 });
 

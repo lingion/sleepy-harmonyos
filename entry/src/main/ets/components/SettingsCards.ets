@@ -4,9 +4,9 @@
  * 1:1 翻译 Android ui/component/SettingsCards.kt (commit e1b61c5c0 / PR #519)。
  *
  * 职责(与 Android 一致):
- *   - SectionHeader: 分组标题 + 可选副标题
+ *   - SettingsChoiceControl: 设置与编辑页的多选一控件 (分段条, 放不下时改单选行)
  *   - SettingsCard: 可折叠卡(手风琴), 标题行点击展开/收起
- *   - SettingsFlatCard: 不折叠的平铺卡, 标题与选项同行(窄屏/大字体换行)
+ *   - SettingsFlatCard: 不折叠的平铺卡, 标题、说明、控件自上而下
  *   - DisplayModeOption: 单选项行, 选中态主色 + 勾选徽标
  *   - SettingToggleRow: 开关行
  *
@@ -19,10 +19,8 @@
  *      与 MinePage/BackupPage/AppearancePage 既有分支同口径。
  *   2. Android SettingsCard 依赖 AccordionHeader / AccordionContent 两个内部件,
  *      HarmonyOS 侧无这两个件, 本文件按同构内联实现(标题行 + 展开区显隐)。
- *   3. Android SettingsFlatCard 用 BoxWithConstraints + rememberTextMeasurer
- *      实测文字宽度决定「标题与选项同行」还是「换行」。ArkUI 没有等价的运行时
- *      文字测量 API, 因此改用 onAreaChange 实测容器宽度 + 字符数估算选项宽度,
- *      判定口径与 Android 一致(titleWidth + controlGap + tabWidth <= maxWidth)。
+ *   3. Android SettingsChoiceControl 用 BoxWithConstraints + rememberTextMeasurer 实测选项宽度;
+ *      ArkUI 侧用 onAreaChange 实测容器宽度 + MeasureUtils 实测文字宽度, 判定口径一致。
  *   4. Android 的 Modifier.dbgTag / testTag 在 HarmonyOS 侧没有对应机制, 不提供 dbg 参数。
  *   5. Android DisplayModeOption 的 animateColorAsState / AnimatedVisibility
  *      在 HarmonyOS 侧用 .animation() + 条件渲染近似。
@@ -43,8 +41,7 @@ import {
   SettingsLayout,
   SettingsAlpha,
   SettingsGroupedList,
-  SettingsPreferenceEntry,
-  SettingsSectionTitle
+  SettingsPreferenceEntry
 } from './SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 
@@ -73,12 +70,12 @@ const GLASMIO_ISOLATED_ICON_BOX: number = 44;
 const GLASMIO_ISOLATED_ICON_SIZE: number = 20;
 /** 勾选徽标边长 — Android Icons.Outlined.Check size(20.dp) */
 const CHECK_BADGE_SIZE: number = 20;
-/** SettingsFlatCard 控件最小高度 — Android 非 LiquidGlass 分支 coerceAtLeast(44.dp) */
-const FLAT_CONTROL_MIN_HEIGHT: number = 44;
-/** Android labelWidths 估算余量 — (labelWidth + 28.dp) * options.size */
-const FLAT_LABEL_PAD: number = 28;
-/** Android Material 分支 tabWidth 余量 — (maxLabelWidth + 32.dp) * options.size + 8.dp (kt:259) */
-const FLAT_TAB_PAD: number = 32;
+/** SettingsChoiceControl 控件最小高度 — Android 非 LiquidGlass 分支 coerceAtLeast(44.dp) */
+const CHOICE_CONTROL_MIN_HEIGHT: number = 44;
+/** 分段文字两侧合计留白 — Android segmentWidth + 12.dp */
+const CHOICE_SEGMENT_PAD: number = 12;
+/** 分段条给徽标至少让出的宽度 */
+const CHOICE_BADGE_MIN_WIDTH: number = 36;
 
 @Builder
 function settingsCardsEmptyBuilder(): void {
@@ -257,64 +254,6 @@ export struct AccordionHeaderRow {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// SectionHeader — 分组标题
-// Android Material 分支:
-//   Column(fillMaxWidth, spacedBy(descriptionGap)) {
-//     Text(title, headingStyle, onBackground)
-//     if (!subtitle.isNullOrBlank()) Text(subtitle, descriptionStyle, onSurfaceVariant)
-//   }
-// ═══════════════════════════════════════════════════════════════
-@Component
-export struct SectionHeader {
-  @Prop title: ResourceStr = '';
-  /** 副标题 — 空串视为无 (Android subtitle.isNullOrBlank()) */
-  @Prop subtitle: ResourceStr = '';
-
-  @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
-  @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
-  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
-
-  private hasSubtitle(): boolean {
-    return this.subtitle !== '' && this.subtitle !== undefined && this.subtitle !== null;
-  }
-
-  build() {
-    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
-      // Glasmio 分支: 分组小标题, 副标题走分组脚注排版
-      Column() {
-        SettingsSectionTitle({ title: this.title })
-        if (this.hasSubtitle()) {
-          Text(this.subtitle)
-            .fontSize(13)
-            .lineHeight(18)
-            .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
-            .width('100%')
-            .padding({ left: 16, top: 8, right: 16, bottom: 6 })
-        }
-      }
-      .width('100%')
-    } else {
-      Column({ space: SettingsLayout.descriptionGap }) {
-        Text(this.title)
-          .fontSize(SettingsLayout.headingStyle.fontSize)
-          .lineHeight(SettingsLayout.headingStyle.lineHeight)
-          .fontWeight(SettingsLayout.headingStyle.fontWeight)
-          .fontColor(colors(this.isDark).onBackground)
-        if (this.hasSubtitle()) {
-          Text(this.subtitle)
-            .fontSize(SettingsLayout.descriptionStyle.fontSize)
-            .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
-            .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
-            .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
-        }
-      }
-      .width('100%')
-      .alignItems(HorizontalAlign.Start)
-    }
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════
 // SettingsCard — 可折叠卡
 // Android Glasmio 分支 (SettingsCards.kt:91-119):
 //   SettingsGroupedList {
@@ -324,7 +263,7 @@ export struct SectionHeader {
 //   }
 // Android Material 分支:
 //   Column(fillMaxWidth).clip(cardShape).background(surfaceContainer) {
-//     AccordionHeader(expanded, onToggle) { Text(title, headingStyle, onSurface) }
+//     AccordionHeader(expanded, onToggle) { Text(title, itemStyle, onSurface) }
 //     AccordionContent(expanded) {
 //       Column(padding(start/end = cardInset, top = headerGap, bottom = cardInset)) { content() }
 //     }
@@ -375,9 +314,9 @@ export struct SettingsCard {
         // ── 手风琴标题行 (Android AccordionHeader) ──
         Row({ space: ACCORDION_HEADER_GAP }) {
           Text(this.title)
-            .fontSize(SettingsLayout.headingStyle.fontSize)
-            .lineHeight(SettingsLayout.headingStyle.lineHeight)
-            .fontWeight(SettingsLayout.headingStyle.fontWeight)
+            .fontSize(SettingsLayout.itemStyle.fontSize)
+            .lineHeight(SettingsLayout.itemStyle.lineHeight)
+            .fontWeight(SettingsLayout.itemStyle.fontWeight)
             .fontColor(colors(this.isDark).onSurface)
             .layoutWeight(1)
           // Android AccordionChevron: Icons.Outlined.ExpandMore, size(24.dp), rotate 0↔180, tint = onSurfaceVariant
@@ -443,7 +382,7 @@ export struct SettingsCard {
 // Android Material 分支:
 //   Row(fillMaxWidth).noRippleGlassClickable(onClick)
 //     .semantics { selected = selected }
-//     .heightIn(min = minRowHeight).padding(vertical = 8.dp)
+//     .heightIn(min = minRowHeight), 文字列 padding(vertical = rowInset)
 //     .horizontalArrangement = spacedBy(controlGap)
 //   {
 //     Column(weight(1f), spacedBy(descriptionGap)) { label(itemStyle, 选中 primary 否则 onSurface); subtitle? }
@@ -527,6 +466,7 @@ export struct DisplayModeOption {
             }
           }
           .layoutWeight(1)
+          .padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset })
           .alignItems(HorizontalAlign.Start)
 
           // 勾选徽标 — Android AnimatedVisibility(visible = selected) { Icon(Check, primary, 20.dp) }
@@ -540,7 +480,7 @@ export struct DisplayModeOption {
         }
         .width('100%')
         .constraintSize({ minHeight: SettingsLayout.minRowHeight })
-        .padding({ left: this.horizontalInset(), right: this.horizontalInset(), top: SettingsLayout.toggleRowVerticalPadding, bottom: SettingsLayout.toggleRowVerticalPadding })
+        .padding({ left: this.horizontalInset(), right: this.horizontalInset() })
         .alignItems(VerticalAlign.Center)
         // Android semantics { this.selected = selected } 的 HarmonyOS 对应
         .accessibilitySelected(this.selected)
@@ -571,7 +511,7 @@ export struct DisplayModeOption {
 //   SettingsPreferenceEntry(title, description, trailing=Switch, onClick 翻转,
 //     showTopSeparator, titleColor=content, Role.Switch, toggleableState)
 // Android Material 分支:
-//   Row(fillMaxWidth).heightIn(min = minRowHeight).padding(vertical = 8.dp)
+//   Row(fillMaxWidth).heightIn(min = minRowHeight), 文字列 padding(vertical = rowInset)
 //     .horizontalArrangement = spacedBy(controlGap)
 //   {
 //     Column(weight(1f), spacedBy(descriptionGap)) { label(itemStyle, onSurface); subtitle? }
@@ -656,6 +596,7 @@ export struct SettingToggleRow {
             }
           }
           .layoutWeight(1)
+          .padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset })
           .alignItems(HorizontalAlign.Start)
 
           Toggle({ type: ToggleType.Switch, isOn: $$this.checked })
@@ -668,7 +609,7 @@ export struct SettingToggleRow {
         }
         .width('100%')
         .constraintSize({ minHeight: SettingsLayout.minRowHeight })
-        .padding({ left: this.horizontalInset(), right: this.horizontalInset(), top: SettingsLayout.toggleRowVerticalPadding, bottom: SettingsLayout.toggleRowVerticalPadding })
+        .padding({ left: this.horizontalInset(), right: this.horizontalInset() })
         .alignItems(VerticalAlign.Center)
         .accessibilityRole(AccessibilityRoleType.SWITCH)
         .accessibilityChecked(this.checked)
@@ -690,36 +631,170 @@ export struct SettingToggleRow {
 }
 
 // ═══════════════════════════════════════════════════════════════
+// SettingsChoiceControl — 设置与编辑页唯一的多选一控件
+// Android SettingsChoiceControl (SettingsCards.kt):
+//   永远独占一行撑满; segmentWidth = 最宽标签(SemiBold) + 徽标;
+//   (segmentWidth + 12) * n + 8 <= maxWidth → SegmentedSwitcher 等宽分段,
+//   否则整组按原顺序改为单选行, 不缩小字号、不截断。
+//   onPage = 直接铺在页面上 (默认轨道色, 单选行外包分组底板), 否则视为位于卡片内。
+// ═══════════════════════════════════════════════════════════════
+@Component
+export struct SettingsChoiceControl {
+  @Prop labels: string[] = [];
+  @Prop selectedIndex: number = 0;
+  /** 与 labels 同序, 空串不渲染 */
+  @Prop badges: string[] = [];
+  @Prop onPage: boolean = false;
+  onSelect?: (index: number) => void;
+
+  @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
+  @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
+  /** 单选行的左右内缩由外层容器给出, 行本身不再叠加 */
+  @Provide({allowOverride: 'settingsMaterialOptionRowInset'}) materialOptionRowInset: number = 0;
+
+  /** 容器可用宽度 — onAreaChange 实测, 对应 Android BoxWithConstraints.maxWidth */
+  @State private containerWidth: number = 0;
+
+  private badgeAt(index: number): string {
+    return index < this.badges.length ? this.badges[index] : '';
+  }
+
+  private textWidth(text: string, fontSize: number, weight: number): number {
+    const measured: SizeOptions = this.getUIContext().getMeasureUtils().measureTextSize({
+      textContent: text,
+      fontSize: fontSize,
+      fontWeight: weight
+    });
+    return px2vp(Number(measured.width));
+  }
+
+  /** 最宽一段的内容宽: 标签 + 徽标 (分段条给徽标至少让出 36) */
+  private segmentWidth(): number {
+    let widest: number = 0;
+    for (let i = 0; i < this.labels.length; i++) {
+      let width: number = this.textWidth(this.labels[i], SleepyTypography.labelLarge.fontSize, 600);
+      if (this.badgeAt(i) !== '') {
+        width += Math.max(CHOICE_BADGE_MIN_WIDTH,
+          this.textWidth(this.badgeAt(i), SleepyTypography.labelSmall.fontSize, 700) + SleepySpacing.sm);
+      }
+      widest = Math.max(widest, width);
+    }
+    return widest;
+  }
+
+  private fits(): boolean {
+    if (this.containerWidth <= 0) {
+      return true;
+    }
+    return (this.segmentWidth() + CHOICE_SEGMENT_PAD) * this.labels.length + SleepySpacing.xs <= this.containerWidth;
+  }
+
+  /** Android: 液态玻璃至少 48; 经典 = (标签行高 + 16) 至少 44 */
+  private controlHeight(): number {
+    const minimum: number = this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 48 : CHOICE_CONTROL_MIN_HEIGHT;
+    return Math.max(SleepyTypography.labelLarge.lineHeight + SleepySpacing.md, minimum);
+  }
+
+  private select(index: number): void {
+    if (this.onSelect !== undefined) {
+      this.onSelect(index);
+    }
+  }
+
+  build() {
+    Column() {
+      if (this.fits()) {
+        SegmentedSwitcher({
+          labels: this.labels,
+          badges: this.badges,
+          selectedIndex: this.selectedIndex,
+          isDark: this.isDark,
+          containerHighest: !this.onPage,
+          onSelect: (index: number): void => { this.select(index); }
+        })
+          .width('100%')
+          .constraintSize({ minHeight: this.controlHeight() })
+      } else if (this.onPage) {
+        SettingsGroupedList() {
+          Column() {
+            this.ChoiceRows()
+          }
+          .width('100%')
+          .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset })
+        }
+      } else {
+        Column() {
+          this.ChoiceRows()
+        }
+        .width('100%')
+      }
+    }
+    .width('100%')
+    .onAreaChange((_oldValue: Area, newValue: Area) => {
+      const width: number = Number(newValue.width);
+      if (width > 0 && Math.abs(width - this.containerWidth) > 1) {
+        this.containerWidth = width;
+      }
+    })
+  }
+
+  @Builder ChoiceRows() {
+    ForEach(this.labels, (label: string, index: number) => {
+      if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+        if (index > 0) {
+          Row().width('100%').height(SettingsLayout.dividerThickness)
+            .backgroundColor(withAlpha(SettingsLayout.separatorColor(this.isDark), 0.65))
+        }
+        Row() {
+          Column() {
+            Text(label)
+              .fontSize(SettingsLayout.itemStyle.fontSize)
+              .lineHeight(SettingsLayout.itemStyle.lineHeight)
+              .fontColor(index === this.selectedIndex ? colors(this.isDark).primary : colors(this.isDark).onSurface)
+            if (this.badgeAt(index) !== '') {
+              Text(this.badgeAt(index))
+                .fontSize(SettingsLayout.descriptionStyle.fontSize)
+                .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+            }
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          if (index === this.selectedIndex) {
+            Image($r('app.media.ic_check'))
+              .width(CHECK_BADGE_SIZE).height(CHECK_BADGE_SIZE)
+              .fillColor(colors(this.isDark).primary)
+              .margin({ left: SettingsLayout.controlGap })
+          }
+        }
+        .width('100%')
+        .constraintSize({ minHeight: SettingsLayout.minRowHeight })
+        .padding({ left: 4, right: 4, top: 10, bottom: 10 })
+        .alignItems(VerticalAlign.Center)
+        .accessibilitySelected(index === this.selectedIndex)
+        .accessibilityRole(AccessibilityRoleType.RADIO)
+        .onClick(() => { this.select(index); })
+      } else {
+        DisplayModeOption({
+          label: label,
+          subtitle: this.badgeAt(index),
+          selected: index === this.selectedIndex,
+          showTopSeparator: index > 0,
+          onSelect: (): void => { this.select(index); }
+        })
+      }
+    }, (label: string, index: number) => `${index}:${label}`)
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
 // SettingsFlatCard — 不折叠的平铺卡
-// Android Glasmio 分支 (SettingsCards.kt:170-243):
-//   SettingsGroupedList(allowOverflow = options.isNotEmpty()) {
-//     SettingsPreferenceEntry(title, description, content = options.isNotEmpty() ? {
-//       Column(padding top controlGap) {
-//         requiredWidth = (maxLabelWidth + 28) * n;
-//         requiredWidth <= maxWidth → SegmentedSwitcher(min48, Highest)
-//         else → 逐条单选行(min minRowHeight, h4 v10, 选中 accent + Check20 accent,
-//                行间 separator@0.65 1dp)
-//         content()
-//       }
-//     } : null, showTopSeparator = false)
-//     if (options.isEmpty()) content()
-//   }
-// Android Material 分支:
-//   Column(fillMaxWidth).clip(cardShape).background(surfaceContainer)
-//     .padding(horizontal = cardInset, vertical = 12.dp)
-//     .verticalArrangement = spacedBy(headerGap)
-//   {
-//     BoxWithConstraints {
-//       inline = options.isNotEmpty() && titleWidth + controlGap + tabWidth <= maxWidth
-//       if (inline) Row(minHeight = minRowHeight, spacedBy(controlGap)) { title(weight 1f); choices(tabWidth) }
-//       else Column(spacedBy(headerGap)) { title; if (options.isNotEmpty()) choices(fillMaxWidth) }
-//     }
-//     if (!subtitle.isNullOrBlank()) Text(subtitle, descriptionStyle, onSurfaceVariant)
-//     content()
-//   }
-// tabWidth = Material (maxLabelWidth + 32.dp) * options.size + 8.dp; Glasmio (w+28)*n (kt:187/259)
-// controlHeight = (maxLabelHeight + 16.dp).coerceAtLeast(liquidGlass ? 48 : 44) (kt:262-265)
-// choices: tabWidth <= maxWidth 时 SegmentedSwitcher, 否则逐条 DisplayModeOption
+// 两种风格顺序一致: 标题、说明、控件、附加内容。选项永远独占一行撑满卡片内宽。
+//   液态玻璃: SettingsGroupedList { SettingsPreferenceEntry(title, description, content) }
+//   经典: Column(surfaceContainer, h cardInset, v rowInset, spacedBy(controlGap)) {
+//     Column(spacedBy(descriptionGap)) { 标题 itemStyle; 说明 descriptionStyle }
+//     SettingsChoiceControl; content() }
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsFlatCard {
@@ -738,9 +813,6 @@ export struct SettingsFlatCard {
   /** Android SettingsFlatCard 无 CompositionLocal 覆写 — Material 单选行内缩继承根 0 */
   @Provide({allowOverride: 'settingsMaterialOptionRowInset'}) materialOptionRowInset: number = 0;
 
-  /** 容器可用宽度 — onAreaChange 实测, 对应 Android BoxWithConstraints.maxWidth */
-  @State private containerWidth: number = 0;
-
   private hasSubtitle(): boolean {
     return this.subtitle !== '' && this.subtitle !== undefined && this.subtitle !== null;
   }
@@ -749,243 +821,70 @@ export struct SettingsFlatCard {
     return this.options.length > 0;
   }
 
-  /** Android rememberTextMeasurer 的 ArkUI 对应，使用真实字体度量而非字符数估算。 */
-  private maxLabelWidth(): number {
-    let widest: number = 0;
-    for (const option of this.options) {
-      const measured: SizeOptions = this.getUIContext().getMeasureUtils().measureTextSize({
-        textContent: option,
-        fontSize: SleepyTypography.labelLarge.fontSize,
-        fontWeight: FontWeight.Medium
-      });
-      const width: number = px2vp(Number(measured.width));
-      if (width > widest) {
-        widest = width;
-      }
-    }
-    return widest;
-  }
-
-  /**
-   * Android tabWidth — Material 分支 (maxLabelWidth + 32.dp) * options.size + 8.dp (kt:259);
-   * Glasmio 分支 (maxLabelWidth + 28.dp) * options.size, 无 +8 (kt:187)。
-   */
-  private tabWidth(): number {
-    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
-      return (this.maxLabelWidth() + FLAT_LABEL_PAD) * this.options.length;
-    }
-    return (this.maxLabelWidth() + FLAT_TAB_PAD) * this.options.length + SleepySpacing.xs;
-  }
-
-  /** Android controlHeight = (maxLabelHeight + 16.dp).coerceAtLeast(liquidGlass ? 48 : 44) (kt:262-265) */
-  private controlHeight(): number {
-    const minimum: number = this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 48 : FLAT_CONTROL_MIN_HEIGHT;
-    return Math.max(SleepyTypography.labelLarge.lineHeight + SleepySpacing.md, minimum);
-  }
-
-  /** Android inline = options.isNotEmpty() && titleWidth + controlGap + tabWidth <= maxWidth */
-  private isInline(): boolean {
-    if (!this.hasOptions() || this.containerWidth <= 0) {
-      return false;
-    }
-    const titleText: string = typeof this.title === 'string'
-      ? this.title
-      : getContext(this).resourceManager.getStringSync(this.title as Resource);
-    const measured: SizeOptions = this.getUIContext().getMeasureUtils().measureTextSize({
-      textContent: titleText,
-      fontSize: SettingsLayout.headingStyle.fontSize,
-      fontWeight: SettingsLayout.headingStyle.fontWeight
-    });
-    const titleWidth: number = px2vp(Number(measured.width));
-    return titleWidth + SettingsLayout.controlGap + this.tabWidth() <= this.containerWidth;
-  }
-
-  /** Android choices: tabWidth <= maxWidth 时用 SegmentedSwitcher, 否则逐条单选行 */
-  private useSegmented(): boolean {
-    if (this.containerWidth <= 0) {
-      return true;
-    }
-    return this.tabWidth() <= this.containerWidth;
-  }
-
   @Builder
   Choices() {
-    if (this.useSegmented()) {
-      SegmentedSwitcher({
-        labels: this.options,
-        selectedIndex: this.selectedKey,
-        isDark: this.isDark,
-        containerHighest: true,
-        onSelect: (index: number) => {
-          if (this.onSelect !== undefined) {
-            this.onSelect(index);
-          }
+    SettingsChoiceControl({
+      labels: this.options,
+      selectedIndex: this.selectedKey,
+      onSelect: (index: number): void => {
+        if (this.onSelect !== undefined) {
+          this.onSelect(index);
         }
-      })
-        .width('100%')
-        .height(this.controlHeight())
-    } else {
-      // 长翻译 / 大字体必须保持可读可点 — Android 逐条 DisplayModeOption
-      Column() {
-        ForEach(this.options, (label: string, index: number) => {
-          DisplayModeOption({
-            label: label,
-            subtitle: '',
-            selected: index === this.selectedKey,
-            showTopSeparator: index > 0,
-            onSelect: (): void => {
-              if (this.onSelect !== undefined) {
-                this.onSelect(index);
-              }
-            }
-          })
-        }, (label: string, index: number) => `${index}:${label}`)
       }
-      .width('100%')
-    }
+    })
   }
 
   build() {
     if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
-      // ArkUI 属性链必须直挂组件声明, if 分支内包一层 Column 承载 onAreaChange 实测宽
-      Column() {
-        SettingsGroupedList({ allowOverflow: this.hasOptions() }) {
-          SettingsPreferenceEntry({
-            title: this.title,
-            description: this.subtitle,
-            hasContent: this.hasOptions(),
-            content: (): void => { this.GlassFlatChoices(); },
-            showTopSeparator: false
-          })
-          if (!this.hasOptions()) {
-            this.content()
-          }
+      SettingsGroupedList({ allowOverflow: this.hasOptions() }) {
+        SettingsPreferenceEntry({
+          title: this.title,
+          description: this.subtitle,
+          hasContent: this.hasOptions(),
+          content: (): void => { this.GlassFlatChoices(); },
+          showTopSeparator: false
+        })
+        if (!this.hasOptions()) {
+          this.content()
         }
       }
-      .width('100%')
-      .onAreaChange((_oldValue: Area, newValue: Area) => {
-        const width: number = Number(newValue.width);
-        if (width > 0 && Math.abs(width - this.containerWidth) > 1) {
-          this.containerWidth = width;
-        }
-      })
     } else {
-      Column({ space: SettingsLayout.headerGap }) {
-        if (this.isInline()) {
-          // 标题与选项同行 — Android Row(minHeight = minRowHeight, spacedBy(controlGap))
-          Row({ space: SettingsLayout.controlGap }) {
-            Text(this.title)
-              .fontSize(SettingsLayout.headingStyle.fontSize)
-              .lineHeight(SettingsLayout.headingStyle.lineHeight)
-              .fontWeight(SettingsLayout.headingStyle.fontWeight)
-              .fontColor(colors(this.isDark).onSurface)
-              .layoutWeight(1)
-            Column() {
-              this.Choices()
-            }
-            .width(this.tabWidth())
+      Column({ space: SettingsLayout.controlGap }) {
+        Column({ space: SettingsLayout.descriptionGap }) {
+          Text(this.title)
+            .fontSize(SettingsLayout.itemStyle.fontSize)
+            .lineHeight(SettingsLayout.itemStyle.lineHeight)
+            .fontWeight(SettingsLayout.itemStyle.fontWeight)
+            .fontColor(colors(this.isDark).onSurface)
+          if (this.hasSubtitle()) {
+            Text(this.subtitle)
+              .fontSize(SettingsLayout.descriptionStyle.fontSize)
+              .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+              .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
+              .fontColor(colors(this.isDark).onSurfaceVariant)
           }
-          .width('100%')
-          .constraintSize({ minHeight: SettingsLayout.minRowHeight })
-          .alignItems(VerticalAlign.Center)
-        } else {
-          Column({ space: SettingsLayout.headerGap }) {
-            Text(this.title)
-              .fontSize(SettingsLayout.headingStyle.fontSize)
-              .lineHeight(SettingsLayout.headingStyle.lineHeight)
-              .fontWeight(SettingsLayout.headingStyle.fontWeight)
-              .fontColor(colors(this.isDark).onSurface)
-            if (this.hasOptions()) {
-              this.Choices()
-            }
-          }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start)
         }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
 
-        if (this.hasSubtitle()) {
-          Text(this.subtitle)
-            .fontSize(SettingsLayout.descriptionStyle.fontSize)
-            .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
-            .fontWeight(SettingsLayout.descriptionStyle.fontWeight)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
+        if (this.hasOptions()) {
+          this.Choices()
         }
 
         this.content()
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
-      .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset, top: SettingsLayout.rowVerticalPadding, bottom: SettingsLayout.rowVerticalPadding })
+      .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset, top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset })
       .borderRadius(SleepyShapes.large)
       .backgroundColor(SettingsLayout.groupColor(this.isDark))
       .clip(true)
-      .onAreaChange((_oldValue: Area, newValue: Area) => {
-        // Area 报的是含内边距的外宽, 标题与选项能用的只有扣掉左右 cardInset 之后的宽度
-        const width: number = Number(newValue.width) - SettingsLayout.cardInset * 2;
-        if (width > 0 && Math.abs(width - this.containerWidth) > 1) {
-          this.containerWidth = width;
-        }
-      })
     }
   }
 
-  /**
-   * Glasmio content (kt:177-232) — Column(padding top controlGap) {
-   *   requiredWidth <= maxWidth → Switcher(min48, Highest)
-   *   else → 单选行集(min minRowHeight, h4 v10, separator@0.65, 选中 accent+Check20) } + content()
-   */
   @Builder GlassFlatChoices() {
     Column() {
-      if (this.useSegmented()) {
-        SegmentedSwitcher({
-          labels: this.options,
-          selectedIndex: this.selectedKey,
-          isDark: this.isDark,
-          containerHighest: true,
-          onSelect: (index: number) => {
-            if (this.onSelect !== undefined) {
-              this.onSelect(index);
-            }
-          }
-        })
-          .width('100%')
-          .constraintSize({ minHeight: 48 })
-      } else {
-        Column() {
-          ForEach(this.options, (label: string, index: number) => {
-            if (index > 0) {
-              Row().width('100%').height(1)
-                .backgroundColor(withAlpha(SettingsLayout.separatorColor(this.isDark), 0.65))
-            }
-            Row() {
-              Text(label)
-                .fontSize(SettingsLayout.itemStyle.fontSize)
-                .lineHeight(SettingsLayout.itemStyle.lineHeight)
-                .fontColor(index === this.selectedKey ? colors(this.isDark).primary : colors(this.isDark).onSurface)
-                .layoutWeight(1)
-              if (index === this.selectedKey) {
-                Image($r('app.media.ic_check'))
-                  .width(CHECK_BADGE_SIZE).height(CHECK_BADGE_SIZE)
-                  .fillColor(colors(this.isDark).primary)
-                  .margin({ left: SettingsLayout.controlGap })
-              }
-            }
-            .width('100%')
-            .constraintSize({ minHeight: SettingsLayout.minRowHeight })
-            .padding({ left: 4, right: 4, top: 10, bottom: 10 })
-            .alignItems(VerticalAlign.Center)
-            .accessibilitySelected(index === this.selectedKey)
-            .accessibilityRole(AccessibilityRoleType.RADIO)
-            .onClick(() => {
-              if (this.onSelect !== undefined) {
-                this.onSelect(index);
-              }
-            })
-          }, (label: string, index: number) => `glass-${index}:${label}`)
-        }
-        .width('100%')
-      }
-
+      this.Choices()
       this.content()
     }
     .width('100%')

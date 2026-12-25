@@ -6,6 +6,7 @@ import { DateUtils } from '../utils/DateUtils';
 import { AppPrefs } from '../utils/AppPrefs';
 import { colors, SleepySpacing, SleepyShapes, SleepyTypography, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
+import { SettingsLayout, MainTabTitle } from '../components/SettingsLayout';
 import { withAlpha } from '../utils/HolidayGrey';
 /**
  * 课表管理 — 对齐 Android ui/screen/manage/ManagementPage.kt (origin/main 7eacabfde)。
@@ -146,25 +147,21 @@ export struct ManagementPage {
     Stack() {
       Column() {
         Scroll() {
-          Column({ space: SleepySpacing.md }) {
-            Text($r('app.string.manage_title'))
-              .fontSize(SleepyTypography.headlineMedium.fontSize)
-              .lineHeight(SleepyTypography.headlineMedium.lineHeight)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(colors(this.isDark).onBackground)
+          Column({ space: SettingsLayout.sectionGap }) {
+            MainTabTitle({ title: $r('app.string.manage_title') })
               .width('100%');
 
             // "查看全部"叠在右上角, 不占整列宽, 下面的日期说明才能用满一行
             Stack({ alignContent: Alignment.TopEnd }) {
-              Column({ space: SleepySpacing.xs }) {
+              Column({ space: SettingsLayout.descriptionGap }) {
                 Text($r('app.string.manage_current_table'))
-                  .fontSize(14)
-                  .lineHeight(20)
-                  .fontWeight(600)
+                  .fontSize(SleepyTypography.labelMedium.fontSize)
+                  .lineHeight(SleepyTypography.labelMedium.lineHeight)
+                  .fontWeight(FontWeight.Medium)
                   .fontColor(colors(this.isDark).primary);
                 Text(this.currentTable ? this.currentTable.name : $r('app.string.manage_no_table'))
-                  .fontSize(SleepyTypography.titleLarge.fontSize).fontWeight(600)
-                  .lineHeight(SleepyTypography.titleLarge.lineHeight)
+                  .fontSize(SleepyTypography.titleMedium.fontSize).fontWeight(600)
+                  .lineHeight(SleepyTypography.titleMedium.lineHeight)
                   .padding({ right: 88 })
                   .fontColor(colors(this.isDark).onSurface);
                 Text(this.currentTable
@@ -248,15 +245,15 @@ export struct ManagementPage {
         .justifyContent(FlexAlign.Center);
       }
 
-      Column({ space: 2 }) {
+      Column({ space: SettingsLayout.descriptionGap }) {
         Text(title)
-          .fontSize(14)
-          .lineHeight(20)
-          .fontWeight(600)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor(colors(this.isDark).onSurface);
         Text(subtitle)
-          .fontSize(12)
-          .lineHeight(16)
+          .fontSize(SettingsLayout.descriptionStyle.fontSize)
+          .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant);
       }
       .layoutWeight(1)
@@ -274,8 +271,8 @@ export struct ManagementPage {
     .constraintSize(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? { minHeight: 68 } : {})
     .padding({
       left: SleepySpacing.md, right: SleepySpacing.md,
-      top: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 14 : SleepySpacing.md,
-      bottom: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 14 : SleepySpacing.md
+      top: SettingsLayout.rowInset,
+      bottom: SettingsLayout.rowInset
     })
     .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 26 : SleepyShapes.large)
     .backgroundColor(colors(this.isDark).surfaceContainer)

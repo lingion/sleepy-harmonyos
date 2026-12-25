@@ -36,7 +36,7 @@ import { ClassDndScheduler } from '../widgets/ClassDndScheduler';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes, SleepyTypography } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
-import { SettingsCard } from '../components/SettingsCards';
+import { SettingsCard, SettingsChoiceControl } from '../components/SettingsCards';
 import {
   SettingsLayout, SettingsFooter, SettingsGroupedContent, SettingsGroupedList, SettingsListRow
 } from '../components/SettingsLayout';
@@ -57,7 +57,6 @@ import {
   ReminderSchedulePreview, loadReminderSchedulePreview,
   buildDailyPreviewText, buildBeforeClassPreviewText
 } from '../widgets/ReminderPreview';
-import { SegmentedSwitcher } from '../components/SegmentedSwitcher';
 import {
   dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap, dialogContentPadding,
@@ -93,7 +92,7 @@ class PendingTableWrite {
 /**
  * ReminderCardShell — Android ReminderScreen.kt:1466-1480 ReminderCard 双分支:
  * Glasmio → SettingsGroupedList { SettingsGroupedContent { content } } (默认 16 内缩);
- * Material → clip(liquidGlass?26:large) + surfaceContainer + padding(16)。
+ * Material → clip(liquidGlass?26:large) + surfaceContainer + 左右 16; 上下内距由行提供。
  * ArkTS 禁止向 @Builder 方法参数传含 this 的 lambda(arkts-no-standalone-this),
  * 故用 @Component + @BuilderParam 尾随闭包承载(与 SettingsGroupedList 同法)。
  */
@@ -122,6 +121,7 @@ interface TableSwitchParams {
 interface ReminderTimeRowParams {
   label: ResourceStr;
   time: string;
+  example: string;
   onTap: () => void;
 }
 
@@ -140,8 +140,9 @@ struct ReminderCardShell {
 
   build() {
     if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
+      // 上下内距只由行(或卡内文字段)提供, 卡片不再叠加一层
       SettingsGroupedList() {
-        SettingsGroupedContent() {
+        SettingsGroupedContent({ verticalInset: 0, verticalSpace: 0 }) {
           this.content()
         }
       }
@@ -154,7 +155,7 @@ struct ReminderCardShell {
       .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS
         ? SettingsLayout.liquidGlassGroupShapeRadius() : SleepyShapes.large)
       .backgroundColor(colors(this.isDark).surfaceContainer)
-      .padding(16)
+      .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset })
     }
   }
 }
@@ -673,7 +674,7 @@ struct ReminderPage {
     return buildBeforeClassPreviewText(p);
   }
 
-  /** 分段选择器文案 — 资源解析成 string(SegmentedSwitcher 收 string[]) */
+  /** 分段选择器文案 — 资源解析成 string(SettingsChoiceControl 收 string[]) */
   private modeLabels(): string[] {
     const rm = getContext(this).resourceManager;
     return [
@@ -682,7 +683,7 @@ struct ReminderPage {
     ];
   }
 
-  /** 形态切换 — 对齐 Android SegmentedSwitcher.onSelect: 写 mode, 切回横幅真停投放 */
+  /** 形态切换 — 对齐 Android SettingsChoiceControl.onSelect: 写 mode, 切回横幅真停投放 */
   private onSelectMode(mode: string): void {
     if (mode === this.beforeClassMode) {
       return;
@@ -911,7 +912,7 @@ struct ReminderPage {
   TableReminderContent() {
     // Android TableReminderContent(TableReminderScreen.kt:171-273) 双分支:
     // isGlasmioSettings → 行集(空态 SettingsGroupedContent h16 v12) + 卡内 SettingsFooter;
-    // 否则 → 副标题 bodyMedium 在顶 + 空态纯文本 + 独立圆角行(spacedBy cardGap)。
+    // 否则 → 说明(12 号)在顶 + 空态 + 平铺行; 卡面与左右内距由外层 SettingsCard 提供, 不再卡里套卡。
     if (this.glasmioSettings()) {
       Column() {
         SettingsGroupedList() {
@@ -928,15 +929,18 @@ struct ReminderPage {
       }
       .width('100%')
     } else {
-      Column({ space: SettingsLayout.cardGap }) {
+      Column() {
         Text(this.tableReminderSubtitle())
-          .width('100%').fontSize(14).lineHeight(20)
+          .width('100%')
+          .fontSize(SettingsLayout.descriptionStyle.fontSize).lineHeight(SettingsLayout.descriptionStyle.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant);
         if (this.tablesLoaded && this.tables.length === 0) {
-          // Android classic 空态 = 纯 Text(onSurfaceVariant), 无 padding 包裹
+          // Android classic 空态 = 纯 Text(onSurfaceVariant), 上下 rowInset
           Text($r('app.string.table_reminder_empty'))
-            .width('100%').fontSize(14).lineHeight(20)
-            .fontColor(colors(this.isDark).onSurfaceVariant);
+            .width('100%')
+            .fontSize(SettingsLayout.descriptionStyle.fontSize).lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset });
         }
         this.TableReminderRows(false)
       }
@@ -973,19 +977,18 @@ struct ReminderPage {
           interactionRole: AccessibilityRoleType.SWITCH
         });
       } else {
-        // Android classic kt:194-216 — 行 clip(liquidGlass?26:large) + surfaceContainer
-        // + toggleable(role Switch, enabled=id!in pending) + padding(cardInset) + spacedBy 12;
-        // 表名 headingStyle(titleSmall 14/20 SemiBold), Switch onCheckedChange=null。
+        // Android classic — 行内嵌在外层 SettingsCard 里: 不带卡面与左右内距,
+        // toggleable(role Switch, enabled=id!in pending) + 上下 rowInset + 最小高 + spacedBy 12;
+        // 表名 itemStyle(14/20 常规), Switch onCheckedChange=null。
         Row({ space: 12 }) {
           Text(table.name)
-            .fontSize(14).lineHeight(20).fontWeight(600)
+            .fontSize(SettingsLayout.itemStyle.fontSize).lineHeight(SettingsLayout.itemStyle.lineHeight)
+            .fontWeight(SettingsLayout.itemStyle.fontWeight)
             .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
           this.TableReminderSwitch({ table: table })
         }
-        .width('100%').padding(SettingsLayout.cardInset)
-        .borderRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS
-          ? SettingsLayout.liquidGlassGroupShapeRadius() : SleepyShapes.large)
-        .backgroundColor(colors(this.isDark).surfaceContainer)
+        .width('100%').padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset })
+        .constraintSize({ minHeight: SettingsLayout.minRowHeight })
         .accessibilityRole(AccessibilityRoleType.SWITCH)
         .accessibilityChecked(table.reminderEnabled)
         .onClick((): void => {
@@ -1019,7 +1022,7 @@ struct ReminderPage {
       Scroll(this.scroller) {
         Column({ space: 12 }) {
           if (this.notificationError) {
-            Text(this.notificationError).width('100%').fontSize(13).fontColor(colors(this.isDark).error).padding(12)
+            Text(this.notificationError).width('100%').fontSize(12).fontColor(colors(this.isDark).error).padding(12)
               .onClick((): void => { this.openVendorSettings(); });
           }
 
@@ -1088,36 +1091,30 @@ struct ReminderPage {
                   .padding({ left: 16, right: 16 })
                   .backgroundColor(colors(this.isDark).surfaceContainerHighest)
                   .borderRadius(SleepyShapes.medium);
-                }.padding({ top: 8, bottom: 8, left: 4, right: 4 });
-                this.SubDivider();
+                }.padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.descriptionGap });
                 Text(this.beforeClassPreviewText())
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-                  .padding({ top: 8, bottom: 8 });
+                  .padding({ bottom: SettingsLayout.rowInset });
                 this.SubDivider();
-                // 形态互斥 tab(#105) — 对齐 Android SegmentedSwitcher 二选一:
+                // 形态互斥 tab(#105) — 对齐 Android SettingsChoiceControl 二选一:
                 // 横幅 = 普通可划通知(手环同步天然兼容); 流体云 = 实况卡片, 带实验标签,
                 // 用户自选即接受"系统不支持则无卡片"的代价, 不做静默回落。
                 Column() {
                   Text($r('app.string.reminder_mode_label')).fontSize(14).fontColor(colors(this.isDark).onSurface);
-                  SegmentedSwitcher({
+                  SettingsChoiceControl({
                     labels: this.modeLabels(),
                     selectedIndex: this.beforeClassMode === BEFORE_CLASS_MODE_FLUID ? 1 : 0,
-                    isDark: this.isDark,
-                    // Android containerColor = colors.surfaceContainerHighest(ReminderScreen.kt:753)
-                    containerHighest: true,
                     onSelect: (index: number): void => {
                       this.onSelectMode(index === 1 ? BEFORE_CLASS_MODE_FLUID : BEFORE_CLASS_MODE_BANNER);
                     }
                   })
-                    // Android kt:735 modifier=fillMaxWidth 无 height → SegmentedSwitcher 自身 44 高
-                    // (kt:264 非玻璃路径 .height(44)); 上下 Spacer 8 由 margin 承载
-                    .height(44)
-                    .margin({ top: 8 });
+                    .margin({ top: SettingsLayout.controlGap });
                   if (this.beforeClassMode === BEFORE_CLASS_MODE_FLUID) {
                     Row() {
-                      // Android bodySmall.copy(fontWeight = SemiBold) → 12fp + 600
-                      Text($r('app.string.reminder_fluid_title')).fontSize(12).fontWeight(600)
-                        .fontColor(colors(this.isDark).onSurfaceVariant);
+                      // Android SettingsLayout.itemStyle → 14 常规
+                      Text($r('app.string.reminder_fluid_title'))
+                        .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight)
+                        .fontColor(colors(this.isDark).onSurface);
                       // Android labelSmall = 11sp; 胶囊底 = primary.copy(alpha = 0.12f)
                       Text($r('app.string.reminder_experimental_tag')).fontSize(11).fontWeight(FontWeight.Medium)
                         .fontColor(colors(this.isDark).primary)
@@ -1132,7 +1129,7 @@ struct ReminderPage {
                     Text($r('app.string.reminder_mode_banner_sub')).fontSize(12)
                       .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 8 });
                   }
-                }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 8, bottom: 8 });
+                }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset });
                 if (this.fluidEnabled) {
                   this.SubDivider();
                   Column() {
@@ -1140,7 +1137,7 @@ struct ReminderPage {
                     // Android SingleChoiceDropdown: title(=fields_hint, titleSmall)在上,
                     // FilledTonalButton 值面在下, 二者 spacedBy(8.dp)
                     Text($r('app.string.reminder_fluid_fields_hint'))
-                      .fontSize(14).fontWeight(FontWeight.Medium)
+                      .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight)
                       .fontColor(colors(this.isDark).onSurface)
                       .margin({ top: 6 });
                     Select(this.fluidFieldOptions())
@@ -1167,7 +1164,8 @@ struct ReminderPage {
                     // 实况测试段(#116/#151) — 对齐 Android settings_reminder_test_compatibility:
                     // 测试按钮点击走通知权限 + 闸门; 测试中显示"投放中(禁用) | 结束投放"分裂按钮,
                     // 3 秒轮询投放存活, 结束自动复位。
-                    Text($r('app.string.settings_reminder_test_compatibility')).fontSize(14).fontWeight(FontWeight.Medium)
+                    Text($r('app.string.settings_reminder_test_compatibility'))
+                      .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight)
                       .fontColor(colors(this.isDark).onSurface).margin({ top: 12 });
                     if (this.fluidTesting) {
                       Row({ space: 8 }) {
@@ -1230,12 +1228,11 @@ struct ReminderPage {
                         .width('100%').margin({ top: 4 });
                       Text($r('app.string.reminder_fluid_go_to_settings'))
                         .fontSize(14).fontColor(colors(this.isDark).primary)
-                        .constraintSize({ minHeight: 48 })
-                        .padding({ left: 12, right: 12, top: 6, bottom: 6 })
                         .margin({ top: 4 })
+                        .responseRegion([{ x: 0, y: 0, width: '100%', height: '100%' }, { x: 0, y: -16, width: '100%', height: 16 }, { x: 0, y: '100%', width: '100%', height: 16 }])
                         .onClick((): void => { this.openVendorSettings(); });
                     }
-                  }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 4, right: 4, top: 8, bottom: 8 });
+                  }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset });
                 }
               }
             }
@@ -1255,10 +1252,7 @@ struct ReminderPage {
                   ReminderPrefs.setTodayReminderEnabled(on);
                   this.applyNotifications();
                 } });
-                this.ReminderTimeRow({ label: $r('app.string.reminder_daily_time_label'), time: this.dailyTime, onTap: (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Today); } })
-                Text(this.todayPreviewText())
-                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-                  .padding({ left: 4, top: 4, bottom: 8, right: 4 });
+                this.ReminderTimeRow({ label: $r('app.string.reminder_daily_time_label'), time: this.dailyTime, example: this.todayPreviewText(), onTap: (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Today); } })
                 this.SubDivider();
                 // ── 明日预告 — 对齐 Android ReminderScreen.kt 第 1072-1087 行 ──
                 this.ToggleRow({ title: $r('app.string.reminder_tomorrow_toggle_title'), subtitle: $r('app.string.reminder_tomorrow_toggle_sub'), checked: this.tomorrowEnabled, onCheckedChange: (on: boolean) => {
@@ -1266,10 +1260,7 @@ struct ReminderPage {
                   ReminderPrefs.setTomorrowReminderEnabled(on);
                   this.applyNotifications();
                 } });
-                this.ReminderTimeRow({ label: $r('app.string.reminder_tomorrow_time_label'), time: this.tomorrowTime, onTap: (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Tomorrow); } })
-                Text(this.tomorrowPreviewText())
-                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-                  .padding({ left: 4, top: 4, bottom: 8, right: 4 });
+                this.ReminderTimeRow({ label: $r('app.string.reminder_tomorrow_time_label'), time: this.tomorrowTime, example: this.tomorrowPreviewText(), onTap: (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Tomorrow); } })
               }
             }
             // 系统代理提醒只能提前写好, 应用不启动就不会续排, 需要在页面上说明
@@ -1285,10 +1276,9 @@ struct ReminderPage {
             Row({ space: 12 }) {
               Column({ space: 4 }) {
                 Text($r('app.string.reminder_date_rules_title'))
-                  .fontSize(SettingsLayout.headingStyle.fontSize)
-                  .lineHeight(SettingsLayout.headingStyle.lineHeight)
-                  // headingStyle: Material=titleSmall+600; Glasmio=labelLarge+Medium(500)
-                  .fontWeight(this.glasmioSettings() ? 500 : 600)
+                  .fontSize(SettingsLayout.itemStyle.fontSize)
+                  .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                  .fontWeight(SettingsLayout.itemStyle.fontWeight)
                   .fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.reminder_date_rules_subtitle'))
                   .fontSize(SettingsLayout.descriptionStyle.fontSize)
@@ -1305,14 +1295,9 @@ struct ReminderPage {
             }
             .width('100%')
             .constraintSize({ minHeight: SettingsLayout.minRowHeight })
-            .padding({ top: 4, bottom: 4 });
-            if (!this.dateRulesEnabled) {
-              Text($r('app.string.reminder_date_rules_inactive'))
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).padding({ top: 4, bottom: 4 });
-            } else {
+            .padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset });
+            if (this.dateRulesEnabled) {
               this.SubDivider();
-              Text($r('app.string.reminder_date_rules_advanced_subtitle'))
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).padding(4);
               this.ToggleRow({ title: $r('app.string.reminder_date_rules_public_holiday'), subtitle: '', checked: this.publicHolidayReminder, onCheckedChange: (on: boolean) => {
                 this.publicHolidayReminder = on;
                 HolidayReminderPolicy.setPublicHolidayEnabled(getContext(this), on);
@@ -1335,7 +1320,7 @@ struct ReminderPage {
               } });
               Button($r('app.string.reminder_date_rules_advanced_button'))
                 // Android SleepyGlassActionButton(tonal, fillMaxWidth.padding(top 4)) Material 档
-                .width('100%').constraintSize({ minHeight: 40 }).margin({ top: 4 })
+                .width('100%').constraintSize({ minHeight: 40 }).margin({ bottom: SettingsLayout.rowInset })
                 .fontSize(14).fontWeight(FontWeight.Medium)
                 .padding({ left: 24, right: 24, top: 8, bottom: 8 })
                 .borderRadius(SleepyShapes.large)
@@ -1358,52 +1343,56 @@ struct ReminderPage {
 
           // ── 后台可靠性卡 ──
           ReminderCardShell() {
-            Text($r('app.string.settings_reminder_permissions'))
-              .fontSize(SleepyTypography.titleSmall.fontSize)
-              .lineHeight(SleepyTypography.titleSmall.lineHeight)
-              .fontWeight(500).fontColor(colors(this.isDark).onSurface);
-            // Android ReminderReliabilityCard: snapshot == null → loading;
-            // 快照就绪后逐行渲染, 缺失行 primary 色 + 点击直达对应系统入口
-            if (!this.reliabilityLoaded) {
-              Text($r('app.string.loading'))
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
-            } else {
-              Text(this.reliabilityText($r('app.string.reminder_reliability_notification'), this.reliability.notificationPermission))
-                .fontSize(12)
-                .onClick((): void => {
-                  if (this.reliability.notificationPermission === false) {
-                    this.requestNotificationPermissionForReliability();
-                  }
-                })
-                .fontColor(this.reliability.notificationPermission === false
-                  ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
-                .width('100%').padding({ top: 8, bottom: 8 });
-              // Android exactAlarmAllowed == false → primary + 点击进精确闹钟设置;
-              // 鸿蒙无独立精确闹钟设置页, 降级/缺失点击落应用通知设置(可管理提醒行为)
-              Text(this.reminderTransportText())
-                .fontSize(12)
-                .fontColor(this.reliability.schedulerAvailable === false
-                  ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
-                .width('100%')
-                .constraintSize({ minHeight: this.reliability.schedulerAvailable === false ? 44 : 0 })
-                .padding({ top: 8, bottom: 8 })
-                .onClick((): void => {
-                  if (this.reliability.schedulerAvailable === false) {
-                    this.openVendorSettings();
-                  }
-                });
-              Text(this.reliabilityText(
-                $r('app.string.reminder_reliability_battery'), this.reliability.batteryOptimizationIgnored, true))
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-                .width('100%')
-                // Android launchBatterySettings 厂商候选链鸿蒙无对应 action, 电池优化态未知(不适用), 只作展示
-                .padding({ top: 8, bottom: 8 });
-              Text(this.reliabilityText(
-                $r('app.string.reminder_reliability_widget'), this.reliability.widgetBound))
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 8 });
-              Text($r('app.string.settings_reminder_widget_optional'))
-                .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
+            Column({ space: SettingsLayout.descriptionGap }) {
+              Text($r('app.string.settings_reminder_permissions'))
+                .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+                .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+                .fontWeight(SettingsLayout.cardTitleStyle.fontWeight).fontColor(colors(this.isDark).onSurface)
+                .margin({ bottom: SettingsLayout.headerGap - SettingsLayout.descriptionGap });
+              // Android ReminderReliabilityCard: snapshot == null → loading;
+              // 快照就绪后逐行渲染, 缺失行 primary 色 + 点击直达对应系统入口
+              if (!this.reliabilityLoaded) {
+                Text($r('app.string.loading'))
+                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+              } else {
+                Text(this.reliabilityText($r('app.string.reminder_reliability_notification'), this.reliability.notificationPermission))
+                  .fontSize(12)
+                  .onClick((): void => {
+                    if (this.reliability.notificationPermission === false) {
+                      this.requestNotificationPermissionForReliability();
+                    }
+                  })
+                  .fontColor(this.reliability.notificationPermission === false
+                    ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
+                  .width('100%')
+                  .responseRegion([{ x: 0, y: 0, width: '100%', height: '100%' }, { x: 0, y: -12, width: '100%', height: 12 }, { x: 0, y: '100%', width: '100%', height: 2 }]);
+                // Android exactAlarmAllowed == false → primary + 点击进精确闹钟设置;
+                // 鸿蒙无独立精确闹钟设置页, 降级/缺失点击落应用通知设置(可管理提醒行为)
+                Text(this.reminderTransportText())
+                  .fontSize(12)
+                  .fontColor(this.reliability.schedulerAvailable === false
+                    ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
+                  .width('100%')
+                  .responseRegion([{ x: 0, y: 0, width: '100%', height: '100%' }, { x: 0, y: -2, width: '100%', height: 2 }, { x: 0, y: '100%', width: '100%', height: 12 }])
+                  .onClick((): void => {
+                    if (this.reliability.schedulerAvailable === false) {
+                      this.openVendorSettings();
+                    }
+                  });
+                Text(this.reliabilityText(
+                  $r('app.string.reminder_reliability_battery'), this.reliability.batteryOptimizationIgnored, true))
+                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
+                  .width('100%');
+                  // Android launchBatterySettings 厂商候选链鸿蒙无对应 action, 电池优化态未知(不适用), 只作展示
+                Text(this.reliabilityText(
+                  $r('app.string.reminder_reliability_widget'), this.reliability.widgetBound))
+                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                Text($r('app.string.settings_reminder_widget_optional'))
+                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+              }
             }
+            .width('100%').alignItems(HorizontalAlign.Start)
+            .padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset });
           }
         }
         .width('100%').padding({ left: 16, right: 16, top: 16, bottom: 16 });
@@ -1485,7 +1474,8 @@ struct ReminderPage {
         }.layoutWeight(1).alignItems(HorizontalAlign.Start);
         this.RowSwitch({ checked: $$.checked, onCheckedChange: $$.onCheckedChange })
       }
-      .width('100%').padding({ top: 8, bottom: 8 })
+      .width('100%').padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset })
+      .constraintSize({ minHeight: SettingsLayout.minRowHeight })
       .alignItems(VerticalAlign.Center);
     }
   }
@@ -1499,6 +1489,7 @@ struct ReminderPage {
     if (this.glasmioSettings()) {
       SettingsListRow({
         title: $$.label,
+        subtitle: $$.example,
         detail: $$.time,
         hasOnClick: true,
         onActivated: (): void => { $$.onTap(); },
@@ -1507,12 +1498,17 @@ struct ReminderPage {
       });
     } else {
       Row({ space: 12 }) {
-        Text($$.label)
-          .fontSize(SettingsLayout.itemStyle.fontSize)
-          .lineHeight(SettingsLayout.itemStyle.lineHeight)
-          .fontColor(colors(this.isDark).onSurface)
-          .layoutWeight(1);
-        Text($$.time).fontSize(16).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
+        Column({ space: SettingsLayout.descriptionGap }) {
+          Text($$.label)
+            .fontSize(SettingsLayout.itemStyle.fontSize)
+            .lineHeight(SettingsLayout.itemStyle.lineHeight)
+            .fontColor(colors(this.isDark).onSurface);
+          Text($$.example)
+            .fontSize(SettingsLayout.descriptionStyle.fontSize)
+            .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+            .fontColor(colors(this.isDark).onSurfaceVariant);
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start);
+        Text($$.time).fontSize(SleepyTypography.labelLarge.fontSize).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
       }
       .width('100%').padding({ top: 12, bottom: 12 })
       .alignItems(VerticalAlign.Center)
@@ -1530,10 +1526,9 @@ struct ReminderPage {
       }
       Column({ space: 4 }) {
         Text($$.title)
-          .fontSize(SettingsLayout.headingStyle.fontSize)
-          .lineHeight(SettingsLayout.headingStyle.lineHeight)
-          // headingStyle: Material=titleSmall+SemiBold(600); Glasmio=labelLarge+Medium(500)
-          .fontWeight(this.glasmioSettings() ? 500 : 600)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor(colors(this.isDark).onSurface);
         Text($$.subtitle)
           .fontSize(SettingsLayout.descriptionStyle.fontSize)
@@ -1544,7 +1539,7 @@ struct ReminderPage {
     }
     .width('100%')
     .constraintSize({ minHeight: $$.minRowHeight ?? 52 })
-    .padding({ top: 4, bottom: 4 });
+    .padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset });
   }
 
   @Builder ToggleRow($$: ReminderToggleRowParams) {

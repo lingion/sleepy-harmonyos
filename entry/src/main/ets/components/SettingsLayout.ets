@@ -97,8 +97,8 @@ export class SettingsLayout {
 
   /** 行内垂直内边距 — Android SettingsListRow 的 padding(vertical = 12.dp) */
   static readonly rowVerticalPadding: number = 12;
-  /** 开关行垂直内边距 — Android SettingToggleRow 的 padding(vertical = 8.dp) */
-  static readonly toggleRowVerticalPadding: number = 8;
+  /** 开关行与单选行文字的上下内边距 — Android rowInset = Spacing.sm; 开关本身不撑高行 */
+  static readonly rowInset: number = SleepySpacing.sm;
   /** 分隔线厚度 — Android HorizontalDivider 默认 1.dp */
   static readonly dividerThickness: number = 1;
   /** 右侧箭头边长 — Android Icons.AutoMirrored.Rounded.KeyboardArrowRight size(20.dp) */
@@ -112,6 +112,13 @@ export class SettingsLayout {
   static readonly headingStyle: SettingsTextStyle = {
     fontSize: SleepyTypography.titleSmall.fontSize,
     lineHeight: SleepyTypography.titleSmall.lineHeight,
+    fontWeight: 600
+  };
+
+  /** 卡片标题样式 (卡内有多个控件或段落) — Android cardTitleStyle = bodyMedium + SemiBold */
+  static readonly cardTitleStyle: SettingsTextStyle = {
+    fontSize: SleepyTypography.bodyMedium.fontSize,
+    lineHeight: SleepyTypography.bodyMedium.lineHeight,
     fontWeight: 600
   };
 
@@ -324,14 +331,28 @@ export struct SettingsGlassBackplate {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// SettingsSectionTitle — 分区标题
-// Android (SettingsLayout.kt:258-285):
-//   Glasmio → GlasmioSectionTitle: Box(fillMaxWidth.height(39).padding(h16).padding(bottom 9),
-//     BottomStart) { Text(body.copy(fontWeight 590), secondaryContent) }
-//     (IosLists.kt:241 字节码实证: height 39 / h16 / bottom 9 / FontWeight(590));
-//   Material → Box(padding h cardInset, bottom headerGap) { SectionHeader(title) }。
-// 本文件不 import SettingsCards (避免循环依赖), 故在此内联同一套排版:
-// Material title = headingStyle + onBackground; 无副标题。
+// MainTabTitle — 主标签页大标题 28 粗体, 由页面给出左右内缩
+// ═══════════════════════════════════════════════════════════════
+@Component
+export struct MainTabTitle {
+  @Prop title: ResourceStr = '';
+
+  @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
+  @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+
+  build() {
+    Text(this.title)
+      .fontSize(SleepyTypography.headlineMedium.fontSize)
+      .lineHeight(SleepyTypography.headlineMedium.lineHeight)
+      .fontWeight(FontWeight.Bold)
+      .fontColor(colors(this.isDark).onBackground)
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SettingsSectionTitle — 全应用唯一的分组标题
+// 两种风格共用 16 左右内缩、14 字号与次要色; 经典半粗, 液态玻璃中等。
+// 到下方卡片 8。液态玻璃保留 39 的最小占位高, 标题贴底。
 // ═══════════════════════════════════════════════════════════════
 @Component
 export struct SettingsSectionTitle {
@@ -342,33 +363,19 @@ export struct SettingsSectionTitle {
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   build() {
-    if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
-      // GlasmioSectionTitle — IosTypography.body = MaterialTheme.typography.bodyLarge (16/24),
-      // fontWeight 590, secondaryContent = onSurfaceVariant (SettingsGlassColors)
-      Column() {
-        Text(this.title)
-          .fontSize(SleepyTypography.bodyLarge.fontSize)
-          .lineHeight(SleepyTypography.bodyLarge.lineHeight)
-          .fontWeight(590)
-          .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
-      }
-      .width('100%')
-      .height(39)
-      .padding({ left: 16, right: 16, bottom: 9 })
-      .justifyContent(FlexAlign.End)
-      .alignItems(HorizontalAlign.Start)
-    } else {
-      Column() {
-        Text(this.title)
-          .fontSize(SettingsLayout.headingStyle.fontSize)
-          .lineHeight(SettingsLayout.headingStyle.lineHeight)
-          .fontWeight(SettingsLayout.headingStyle.fontWeight)
-          .fontColor(colors(this.isDark).onBackground)
-      }
-      .width('100%')
-      .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset, bottom: SettingsLayout.headerGap })
-      .alignItems(HorizontalAlign.Start)
+    Column() {
+      Text(this.title)
+        .fontSize(SettingsLayout.headingStyle.fontSize)
+        .lineHeight(SettingsLayout.headingStyle.lineHeight)
+        .fontWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS
+          ? FontWeight.Medium : SettingsLayout.headingStyle.fontWeight)
+        .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
     }
+    .width('100%')
+    .constraintSize({ minHeight: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 39 : 0 })
+    .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset, bottom: SettingsLayout.headerGap })
+    .justifyContent(FlexAlign.End)
+    .alignItems(HorizontalAlign.Start)
   }
 }
 
@@ -376,8 +383,7 @@ export struct SettingsSectionTitle {
 // SettingsFooter — 分组下方的说明脚注
 // Android (SettingsLayout.kt:287-311):
 //   Glasmio + alreadyInset → Text(padding top8 bottom6, footnote 12/16, secondaryContent);
-//   Glasmio 非 inset → GlasmioGroupedTableFooter: padding(start16, top8, end16, bottom6),
-//     body.copy(fontSize 13, lineHeight 18) (IosLists.kt:257 字节码实证);
+//   Glasmio 非 inset → padding(start16, top8, end16, bottom6), 字号同说明 12/16;
 //   Material → Text(padding h16 v8), descriptionStyle, secondaryContentColor。
 // ═══════════════════════════════════════════════════════════════
 @Component
@@ -402,8 +408,8 @@ export struct SettingsFooter {
         Text(this.text)
           .width('100%')
           .padding({ left: 16, right: 16, top: 8, bottom: 6 })
-          .fontSize(13)
-          .lineHeight(18)
+          .fontSize(SettingsLayout.descriptionStyle.fontSize)
+          .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
           .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
       }
     } else {

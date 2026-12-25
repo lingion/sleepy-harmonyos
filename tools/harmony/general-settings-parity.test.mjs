@@ -77,11 +77,11 @@ test('GS-K2 编辑卡双分支 + TextField isError/supportingText + SegmentedSwi
 
 // ── 鸿蒙实现契约 ──
 
-test('GS-H1 语言: 标题 titleSmall Medium(500) onSurface + spacedBy8; Select Medium 档 56/16/28 胶囊 h24v16', () => {
+test('GS-H1 语言: 标题 itemStyle 常规 onSurface + spacedBy8; Select Medium 档 56/16/28 胶囊 h24v16', () => {
   const lang = page.slice(page.indexOf('── 语言'), page.indexOf('── 性能'));
   assert.match(lang, /Column\(\{ space: 8 \}\)/);
-  assert.match(lang, /SettingsLayout\.headingStyle\.fontSize/);
-  assert.match(lang, /\.fontWeight\(500\)/);
+  assert.match(lang, /SettingsLayout\.itemStyle\.fontSize/);
+  assert.match(lang, /\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   assert.match(lang, /\.fontColor\(colors\(this\.isDark\)\.onSurface\)/);
   const menu = builder(page, 'LanguageMenu');
   assert.match(menu, /\.constraintSize\(\{ minHeight: 56 \}\)/);
@@ -102,10 +102,10 @@ test('GS-H2 性能: settingsSection 间距 sectionGap-cardGap + SettingsGroupedL
   assert.match(page, /AppPrefs\.setHighRefresh\(value\);\s*\/\/[^\n]*\n\s*applyHighRefreshRate\(value\);/);
 });
 
-test('GS-H3 编辑卡双分支: Glasmio GroupedContent(h20 v16) / classic large16+surfaceContainer+padding16 space12, 内容共享 UndoEditorContent', () => {
+test('GS-H3 编辑卡双分支: Glasmio GroupedContent(cardInset v16) / classic large16+surfaceContainer+padding16 space12, 内容共享 UndoEditorContent', () => {
   const edit = page.slice(page.indexOf('── 编辑操作'), page.indexOf('.padding({ top: SettingsLayout.pageInset'));
   assert.match(edit, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS/);
-  assert.match(edit, /SettingsGroupedContent\(\{\s*horizontalInset: 20,\s*verticalInset: 16,/);
+  assert.match(edit, /SettingsGroupedContent\(\{\s*horizontalInset: SettingsLayout\.cardInset,\s*verticalInset: 16,/);
   assert.match(edit, /Column\(\{ space: SettingsLayout\.cardGap \}\)/);
   assert.match(edit, /\.borderRadius\(SettingsLayout\.groupShapeRadius\(\)\)/);
   assert.match(edit, /\.backgroundColor\(SettingsLayout\.groupColor\(this\.isDark\)\)/);
@@ -120,9 +120,10 @@ test('GS-H3 编辑卡双分支: Glasmio GroupedContent(h20 v16) / classic large1
   assert.equal((edit.match(/this\.UndoEditorContent\(\)/g) ?? []).length, 2);
 });
 
-test('GS-H4 UndoModeSwitcher containerHighest=true; 三档语义 0/-1/输入值兜底 5', () => {
+test('GS-H4 UndoModeSwitcher 走 SettingsChoiceControl(卡内轨道 Highest); 三档语义 0/-1/输入值兜底 5', () => {
   const sw = builder(page, 'UndoModeSwitcher');
-  assert.match(sw, /containerHighest: true/);
+  assert.match(sw, /SettingsChoiceControl\(\{/);
+  assert.doesNotMatch(sw, /onPage: true/);
   assert.match(sw, /next = 0;/);
   assert.match(sw, /next = -1;/);
   assert.match(sw, /UndoManager\.DEFAULT_MAX_DEPTH/);

@@ -93,13 +93,13 @@ test('SD-K3 Android 晚间时间 = 共享 TimePickerField(label="", width150), �
   assert.match(content, /Column\(modifier = modifier, verticalArrangement = Arrangement\.spacedBy\(8\.dp\)\)/);
 });
 
-test('SD-H1 DisplayGroupShell 双分支: Glasmio GroupedList+GroupedContent(h20 v16) / Material large16+surfaceContainer+padding16 space cardGap', () => {
+test('SD-H1 DisplayGroupShell 双分支: Glasmio GroupedList+GroupedContent(cardInset v16) / Material large16+surfaceContainer+padding16 space cardGap', () => {
   const i = page.indexOf('struct DisplayGroupShell {');
   assert.ok(i >= 0, 'DisplayGroupShell missing');
   const shell = page.slice(page.lastIndexOf('@Component', i), page.indexOf('@Entry', i));
   assert.match(shell, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS/);
   assert.match(shell, /SettingsGroupedList\(\) \{/);
-  assert.match(shell, /horizontalInset: 20,\s*verticalInset: 16/);
+  assert.match(shell, /horizontalInset: SettingsLayout\.cardInset,\s*verticalInset: 16/);
   assert.match(shell, /Column\(\{ space: SettingsLayout\.cardGap \}\)/);
   assert.match(shell, /\.padding\(16\)/);
   assert.match(shell, /\.borderRadius\(SleepyShapes\.large\)/);
@@ -119,17 +119,13 @@ test('SD-H2 四个 content builder 全部经 DisplayGroupShell(rich=true), 无�
   assert.ok(!/Column\(\{ space: 8 \}\)/.test(builder(page, 'HolidayContent')), 'Holiday has no inner spaced column');
 });
 
-test('SD-H3 三处 containerHighest: true; trigger 分段保持默认', () => {
-  const grid = builder(page, 'GridContent');
-  const gridSwitcher = grid.slice(grid.indexOf('settings_grid_sub_room'));
-  assert.match(gridSwitcher.slice(0, 800), /containerHighest: true/);
-  const conflict = builder(page, 'ConflictContent');
-  assert.match(conflict, /containerHighest: true/);
-  const holiday = builder(page, 'HolidayContent');
-  assert.match(holiday, /containerHighest: true/);
-  const trigger = page.slice(page.indexOf("settings_nearest_busy_day_trigger'"));
-  const triggerBlock = trigger.slice(0, trigger.indexOf('settings_nearest_busy_day_trigger_sub'));
-  assert.ok(!/containerHighest/.test(triggerBlock), 'trigger switcher keeps default surfaceContainer');
+test('SD-H3 四处多选一走 SettingsChoiceControl, 卡内轨道 Highest', () => {
+  for (const name of ['GridContent', 'ConflictContent', 'HolidayContent']) {
+    assert.match(builder(page, name), /SettingsChoiceControl\(\{/, name);
+  }
+  assert.equal((page.match(/SettingsChoiceControl\(\{/g) ?? []).length, 4);
+  assert.doesNotMatch(page, /SegmentedSwitcher\(\{|onPage: true/);
+  assert.match(readShared('entry/src/main/ets/components/SettingsCards.ets'), /containerHighest: !this\.onPage/);
 });
 
 test('SD-H4 晚间时间字段 = 共享 TimePickerField(label="", width150), 手搓 Text 字段与 openEveningTimePicker 已删', () => {
@@ -194,14 +190,12 @@ test('SD-H9 ToggleRow Glasmio 走 SettingsPreferenceEntry(trailing Switch/整行
   assert.match(row, /SettingToggleRow\(\{/);
 });
 
-test('SD-H10 灰显样式/实验室标题双分支保留: Glasmio SettingsFooter / classic itemStyle 14 (Groups kt:325-330/395-398)', () => {
+test('SD-H10 灰显样式标题两种风格一致走 itemStyle; 实验室说明双分支保留', () => {
   const grid = builder(page, 'GridContent');
   const exp = grid.slice(grid.indexOf('settings_appearance_advanced_experimental') - 200);
   assert.match(exp, /SettingsFooter\(\{ text: \$r\('app\.string\.settings_appearance_advanced_experimental'\) \}\)/);
   assert.match(exp, /Divider\(\)\.color\(SettingsLayout\.separatorColor\(this\.isDark\)\)/);
   const holiday = builder(page, 'HolidayContent');
-  assert.match(holiday, /SettingsFooter\(\{ text: \$r\('app\.string\.settings_holiday_style'\) \}\)/);
-  assert.match(holiday, /Text\(\$r\('app\.string\.settings_holiday_style'\)\)\.fontSize\(14\)/);
-  // Switcher padding(vertical=12) 无水平 margin
-  assert.match(holiday, /\.margin\(\{ top: 12, bottom: 12 \}\)/);
+  assert.doesNotMatch(holiday, /SettingsFooter\(\{ text: \$r\('app\.string\.settings_holiday_style'\) \}\)/);
+  assert.match(holiday, /Text\(\$r\('app\.string\.settings_holiday_style'\)\)\s*\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)[\s\S]*SettingsChoiceControl\(\{/);
 });

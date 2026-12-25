@@ -51,6 +51,7 @@ import {
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
   dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
 } from './GlassDialogShell';
+import { SettingsLayout } from './SettingsLayout';
 
 /** 无效 HH:mm 判定 (手工解析, 禁 regex)。 */
 function isValidHm(value: string): boolean {
@@ -574,8 +575,8 @@ export struct OccurrenceEditorSheet {
                     })
                     .width(24).height(24);
                   Text($r('app.string.occurrence_custom_time'))
-                    .fontSize(SleepyTypography.bodyLarge.fontSize)
-                    .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+                    .fontSize(SettingsLayout.itemStyle.fontSize)
+                    .lineHeight(SettingsLayout.itemStyle.lineHeight)
                     .fontColor(colors(this.isDark).onSurface)
                     .layoutWeight(1);
                 }
@@ -711,8 +712,8 @@ export struct OccurrenceEditorSheet {
             .lineHeight(SleepyTypography.labelMedium.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant);
           Text(this.date)
-            .fontSize(SleepyTypography.bodyLarge.fontSize)
-            .lineHeight(SleepyTypography.bodyLarge.lineHeight)
+            .fontSize(SettingsLayout.itemStyle.fontSize)
+            .lineHeight(SettingsLayout.itemStyle.lineHeight)
             .fontColor(colors(this.isDark).onSurface);
         }
         .layoutWeight(1)
@@ -902,8 +903,8 @@ export struct OccurrenceEditorSheet {
       } else {
         Column() {
           Text(title)
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .lineHeight(SleepyTypography.titleLarge.lineHeight)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .margin({ bottom: 16 });
@@ -1007,8 +1008,8 @@ export struct OccurrenceEditorSheet {
       } else {
         Column() {
           Text($r('app.string.conflict_detail_title'))
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .lineHeight(SleepyTypography.titleLarge.lineHeight)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .margin({ bottom: 16 });

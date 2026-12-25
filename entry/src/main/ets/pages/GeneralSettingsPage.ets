@@ -15,8 +15,7 @@ import { AppPrefs } from '../utils/AppPrefs';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { applyHighRefreshRate } from '../utils/HighRefreshRate';
-import { SegmentedSwitcher } from '../components/NavigationComponents';
-import { SectionHeader, SettingToggleRow } from '../components/SettingsCards';
+import { SettingToggleRow, SettingsChoiceControl } from '../components/SettingsCards';
 import { SettingsLayout, SettingsGroupedList, SettingsGroupedContent, SettingsSectionTitle } from '../components/SettingsLayout';
 import { SleepyFilledTextField } from '../components/SleepyFilledTextField';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
@@ -115,9 +114,9 @@ struct GeneralSettingsPage {
           // (SingleChoiceDropdown.kt:147-152), 值面 = FilledTonalButton Medium 档 ──
           Column({ space: 8 }) {
             Text($r('app.string.settings_language'))
-              .fontSize(SettingsLayout.headingStyle.fontSize)
-              .lineHeight(SettingsLayout.headingStyle.lineHeight)
-              .fontWeight(500)
+              .fontSize(SettingsLayout.itemStyle.fontSize)
+              .lineHeight(SettingsLayout.itemStyle.lineHeight)
+              .fontWeight(SettingsLayout.itemStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface);
             this.LanguageMenu();
           }
@@ -144,10 +143,10 @@ struct GeneralSettingsPage {
             SettingsSectionTitle({ title: $r('app.string.settings_editing') });
             if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
               // Android kt:154-156 isGlasmioSettings → SettingsGroupedList {
-              //   SettingsGroupedContent(horizontalInset 20, verticalInset 16, editorContent) }
+              //   SettingsGroupedContent(horizontalInset cardInset, verticalInset 16, editorContent) }
               SettingsGroupedList() {
                 SettingsGroupedContent({
-                  horizontalInset: 20,
+                  horizontalInset: SettingsLayout.cardInset,
                   verticalInset: 16,
                   content: (): void => { this.UndoEditorContent(); }
                 });
@@ -184,9 +183,9 @@ struct GeneralSettingsPage {
 
               Column({ space: SettingsLayout.descriptionGap }) {
                 Text($r('app.string.settings_undo_depth'))
-                  .fontSize(SettingsLayout.headingStyle.fontSize)
-                  .lineHeight(SettingsLayout.headingStyle.lineHeight)
-                  .fontWeight(SettingsLayout.headingStyle.fontWeight)
+                  .fontSize(SettingsLayout.itemStyle.fontSize)
+                  .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                  .fontWeight(SettingsLayout.itemStyle.fontWeight)
                   .fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.settings_undo_experiment'))
                   .fontSize(SettingsLayout.descriptionStyle.fontSize)
@@ -213,16 +212,13 @@ struct GeneralSettingsPage {
   /** 三档分段选择器 Builder — 对齐 Android SegmentedSwitcher(options) */
   @Builder
   UndoModeSwitcher() {
-    SegmentedSwitcher({
+    SettingsChoiceControl({
       labels: [
         getContext(this).resourceManager.getStringSync($r('app.string.settings_undo_off')),
         getContext(this).resourceManager.getStringSync($r('app.string.settings_undo_limited')),
         getContext(this).resourceManager.getStringSync($r('app.string.settings_undo_unlimited'))
       ],
       selectedIndex: this.undoModeIndex(),
-      isDark: this.isDark,
-      // Android GeneralSettingsScreen.kt:135 containerColor = surfaceContainerHighest
-      containerHighest: true,
       onSelect: (index: number) => {
         // 对齐 Android onSelect: 关闭→0, 无限→-1, 指定步数→输入值(无效兜底 5)
         let next: number = UndoManager.DEFAULT_MAX_DEPTH;

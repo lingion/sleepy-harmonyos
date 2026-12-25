@@ -2413,10 +2413,6 @@
       "value": "课表数"
     },
     {
-      "name": "mine_subtitle",
-      "value": "管理你的课表与设置"
-    },
-    {
       "name": "mine_title",
       "value": "我的"
     },
@@ -4479,14 +4475,6 @@
     {
       "name": "reminder_date_rules_advanced_button",
       "value": "打开节假日调休设置"
-    },
-    {
-      "name": "reminder_date_rules_advanced_subtitle",
-      "value": "仅在开启时生效。映射按当前课表区分，周末不等于法定节假日，并影响四类提醒。"
-    },
-    {
-      "name": "reminder_date_rules_inactive",
-      "value": "当前未生效。关闭时所有日期照常提醒，子选项会保留。"
     },
     {
       "name": "reminder_date_rules_makeup_workday",

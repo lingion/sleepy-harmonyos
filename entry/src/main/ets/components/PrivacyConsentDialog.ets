@@ -79,7 +79,7 @@ export struct PrivacyConsentDialog {
             Text($r('app.string.privacy_consent_title'))
               .fontSize(SleepyTypography.titleLarge.fontSize)
               .lineHeight(SleepyTypography.titleLarge.lineHeight)
-              .fontWeight(FontWeight.Bold)
+              .fontWeight(FontWeight.Normal)
               .fontColor(colors(this.isDark).onSurface)
               .width('100%');
             Scroll() {
@@ -107,7 +107,7 @@ export struct PrivacyConsentDialog {
           Text($r('app.string.privacy_consent_title'))
             .fontSize(SleepyTypography.titleLarge.fontSize)
             .lineHeight(SleepyTypography.titleLarge.lineHeight)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Normal)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%');
           Scroll() {

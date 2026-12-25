@@ -2393,10 +2393,6 @@
       "value": "Schedules"
     },
     {
-      "name": "mine_subtitle",
-      "value": "Manage schedules and settings"
-    },
-    {
       "name": "mine_title",
       "value": "Me"
     },
@@ -4451,14 +4447,6 @@
     {
       "name": "reminder_date_rules_advanced_button",
       "value": "Open holiday settings"
-    },
-    {
-      "name": "reminder_date_rules_advanced_subtitle",
-      "value": "These options apply only when enabled. Mappings are timetable-specific, weekends are distinct from legal holidays, and all four reminder paths are affected."
-    },
-    {
-      "name": "reminder_date_rules_inactive",
-      "value": "Not active. Every date still sends reminders while this is off; child choices are kept."
     },
     {
       "name": "reminder_date_rules_makeup_workday",

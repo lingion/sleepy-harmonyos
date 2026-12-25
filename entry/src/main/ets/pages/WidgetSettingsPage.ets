@@ -114,7 +114,7 @@ struct WidgetSettingsPage {
           });
         }
 
-        Column({ space: SettingsLayout.headerGap }) {
+        Column() {
           SettingsSectionTitle({ title: $r('app.string.settings_widget_advanced') });
           SettingsGroupedList() {
             SettingToggleRow({

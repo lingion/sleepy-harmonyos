@@ -15,12 +15,12 @@ const readShared = (p) => fs.readFileSync(p.startsWith('/') ? p : path.join(repo
 
 const dlg = read('entry/src/main/ets/components/UpdateChangelogDialog.ets');
 
-test('UC1 标题 = titleLarge22/28 Bold (kt:95 显式覆盖, 非 headlineSmall/20)', () => {
+test('UC1 标题 = titleLarge 22/28 常规 (非 headlineSmall/20)', () => {
   assert.match(dlg, /fontSize\(SleepyTypography\.titleLarge\.fontSize\)/);
   assert.match(dlg, /lineHeight\(SleepyTypography\.titleLarge\.lineHeight\)/);
   const title = dlg.slice(dlg.indexOf('// ── 标题 ──'));
   const body = title.slice(0, title.indexOf('// ── 正文 ──'));
-  assert.match(body, /fontWeight\(FontWeight\.Bold\)/);
+  assert.match(body, /fontWeight\(FontWeight\.Normal\)/);
   assert.doesNotMatch(body, /\.fontSize\(20\)/);
 });
 
