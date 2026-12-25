@@ -139,6 +139,9 @@ struct ExportPage {
   private scroller: Scroller = new Scroller();
 
   async aboutToAppear(): Promise<void> {
+    // 提醒页转来时直接打开日历导入; 参数依赖当前路由栈顶, 必须在首个异步调用之前读
+    const params: Record<string, Object> = (router.getParams() as Record<string, Object> | undefined) ?? {};
+    const openImport: boolean = params['openCalendarImport'] === true;
     try {
       await AppPrefs.init(getContext(this));
       this.isDark = AppPrefs.isDarkMode();
@@ -161,6 +164,9 @@ struct ExportPage {
         await this.loadCourses();
       }
       this.loaded = true;
+      if (openImport && this.selectedTableId !== 0) {
+        this.openCalendarImport();
+      }
     } catch (e) {
       console.error('ExportPage: load failed', e);
       this.errorMessage = e instanceof Error ? e.message : String(e);

@@ -4413,6 +4413,18 @@
       "value": "Los avisos solo se programan con unos días de antelación (7 como máximo) y se renuevan al abrir la app. Si no la abres durante mucho tiempo, dejan de llegar."
     },
     {
+      "name": "reminder_agent_denied",
+      "value": "El sistema no permite que esta app envíe recordatorios programados, por lo que no sonarán los avisos de clase, el resumen diario ni la alarma de la primera clase. Puedes añadir tus clases al calendario del sistema para que te avise."
+    },
+    {
+      "name": "reminder_use_system_calendar",
+      "value": "Usar recordatorios del calendario"
+    },
+    {
+      "name": "reminder_none_selected",
+      "value": "No hay ningún tipo de recordatorio seleccionado. Activa abajo los avisos de clase o el resumen diario."
+    },
+    {
       "name": "reminder_class_dnd_title",
       "value": "Aplazar avisos en clase"
     },

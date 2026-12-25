@@ -192,6 +192,8 @@ struct ReminderPage {
   @State fluidTesting: boolean = false;
   private testPollTimer: number = -1;
   @State notificationError: string = '';
+  /** 系统没有给应用开放代理提醒, 任何提醒都不会响 */
+  @State reminderDenied: boolean = false;
   /** 投放闸门拦截弹窗正文; 空串 = 弹窗关闭 */
   @State fluidGateMessage: string = '';
   /** 真实课表预览数据 — 对齐 Android 的 schedulePreview state */
@@ -255,6 +257,7 @@ struct ReminderPage {
       this.stopTestPolling();
     }
     this.readPrefs();
+    this.reminderDenied = this.masterEnabled && CourseNotificationScheduler.agentReminderDenied;
     this.refreshReliability();
   }
 
@@ -348,7 +351,7 @@ struct ReminderPage {
         // 没有已发布的提醒不等于故障: 子开关没开或近几天没课都是如此
         if (published.length > 0) {
           schedulerAvailable = true;
-        } else if (this.notificationError !== '') {
+        } else if (this.notificationError !== '' || this.reminderDenied) {
           schedulerAvailable = false;
         }
       } catch (e) {
@@ -531,6 +534,7 @@ struct ReminderPage {
       const scheduler = new CourseNotificationScheduler(getContext(this));
       const outcome: ReminderScheduleOutcome = await scheduler.scheduleAll();
       this.notificationError = this.describeOutcome(outcome);
+      this.reminderDenied = outcome.agentReminderDenied;
     } catch (e) {
       console.error('ReminderPage: applyNotifications failed', e);
       this.notificationError = this.pageString($r('app.string.reminder_schedule_failed'));
@@ -542,7 +546,7 @@ struct ReminderPage {
     return getContext(this).resourceManager.getStringSync(res);
   }
 
-  /** 排程结果说明; 空串 = 全部排好。条数上限只影响较远的课次, 重开应用会补排, 不算错误 */
+  /** 排程结果说明; 空串 = 全部排好。条数排满只影响较远的课次, 重开应用会补排, 不算错误; 没有权益另由 reminderDenied 说明 */
   private describeOutcome(outcome: ReminderScheduleOutcome): string {
     if (outcome.notificationDisabled) {
       return this.pageString($r('app.string.reminder_permission_denied'));
@@ -551,6 +555,11 @@ struct ReminderPage {
       return this.pageString($r('app.string.reminder_schedule_failed'));
     }
     return '';
+  }
+
+  /** 总开关之下是否真的选了某一种提醒 */
+  private hasActiveReminder(): boolean {
+    return this.beforeClassEnabled || (this.dailyEnabled && (this.todayEnabled || this.tomorrowEnabled));
   }
 
   private async onMasterToggle(on: boolean): Promise<void> {
@@ -572,6 +581,7 @@ struct ReminderPage {
       // ★ 关闭 master 只设 pref=false + cancelAll; 不覆写子开关
       this.masterEnabled = false;
       this.notificationError = '';
+      this.reminderDenied = false;
       AppPrefs.setReminderEnabled(false);
       const scheduler = new CourseNotificationScheduler(getContext(this));
       await scheduler.cancelAll();
@@ -1029,6 +1039,28 @@ struct ReminderPage {
             this.SwitchRow({ icon: 'bell', title: $r('app.string.reminder_master_title'), subtitle: $r('app.string.reminder_master_sub'), checked: this.masterEnabled, onCheckedChange: (on: boolean) => {
               this.onMasterToggle(on);
             }, minRowHeight: 0 });
+          }
+
+          if (this.masterEnabled && !this.hasActiveReminder()) {
+            Text($r('app.string.reminder_none_selected')).width('100%').fontSize(13)
+              .fontColor(colors(this.isDark).onSurfaceVariant).padding({ left: 12, right: 12 });
+          }
+
+          if (this.masterEnabled && this.reminderDenied) {
+            Column({ space: 8 }) {
+              Text($r('app.string.reminder_agent_denied')).width('100%').fontSize(13)
+                .fontColor(colors(this.isDark).onErrorContainer);
+              Button($r('app.string.reminder_use_system_calendar'))
+                .width('100%').constraintSize({ minHeight: 40 })
+                .fontSize(14).fontWeight(FontWeight.Medium).borderRadius(SleepyShapes.large)
+                .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+                .fontColor(colors(this.isDark).onPrimary).backgroundColor(colors(this.isDark).primary)
+                .onClick((): void => {
+                  router.pushUrl({ url: 'pages/ExportPage', params: { openCalendarImport: true } });
+                });
+            }
+            .width('100%').padding(12).borderRadius(SleepyShapes.large)
+            .backgroundColor(colors(this.isDark).errorContainer);
           }
 
           if (this.reliability.notificationPermission === false ||
