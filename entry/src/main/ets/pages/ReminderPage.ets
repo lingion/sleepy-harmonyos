@@ -975,10 +975,11 @@ struct ReminderPage {
       } else {
         // Android classic kt:194-216 — 行 clip(liquidGlass?26:large) + surfaceContainer
         // + toggleable(role Switch, enabled=id!in pending) + padding(cardInset) + spacedBy 12;
-        // 表名 headingStyle(titleSmall 14/20 SemiBold), Switch onCheckedChange=null。
+        // 表名 itemStyle(14/20 常规), Switch onCheckedChange=null。
         Row({ space: 12 }) {
           Text(table.name)
-            .fontSize(14).lineHeight(20).fontWeight(600)
+            .fontSize(SettingsLayout.itemStyle.fontSize).lineHeight(SettingsLayout.itemStyle.lineHeight)
+            .fontWeight(SettingsLayout.itemStyle.fontWeight)
             .fontColor(colors(this.isDark).onSurface).layoutWeight(1);
           this.TableReminderSwitch({ table: table })
         }
@@ -1115,9 +1116,10 @@ struct ReminderPage {
                     .margin({ top: 8 });
                   if (this.beforeClassMode === BEFORE_CLASS_MODE_FLUID) {
                     Row() {
-                      // Android bodySmall.copy(fontWeight = SemiBold) → 12fp + 600
-                      Text($r('app.string.reminder_fluid_title')).fontSize(12).fontWeight(600)
-                        .fontColor(colors(this.isDark).onSurfaceVariant);
+                      // Android SettingsLayout.itemStyle → 14 常规
+                      Text($r('app.string.reminder_fluid_title'))
+                        .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight)
+                        .fontColor(colors(this.isDark).onSurface);
                       // Android labelSmall = 11sp; 胶囊底 = primary.copy(alpha = 0.12f)
                       Text($r('app.string.reminder_experimental_tag')).fontSize(11).fontWeight(FontWeight.Medium)
                         .fontColor(colors(this.isDark).primary)
@@ -1140,7 +1142,7 @@ struct ReminderPage {
                     // Android SingleChoiceDropdown: title(=fields_hint, titleSmall)在上,
                     // FilledTonalButton 值面在下, 二者 spacedBy(8.dp)
                     Text($r('app.string.reminder_fluid_fields_hint'))
-                      .fontSize(14).fontWeight(FontWeight.Medium)
+                      .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight)
                       .fontColor(colors(this.isDark).onSurface)
                       .margin({ top: 6 });
                     Select(this.fluidFieldOptions())
@@ -1167,7 +1169,8 @@ struct ReminderPage {
                     // 实况测试段(#116/#151) — 对齐 Android settings_reminder_test_compatibility:
                     // 测试按钮点击走通知权限 + 闸门; 测试中显示"投放中(禁用) | 结束投放"分裂按钮,
                     // 3 秒轮询投放存活, 结束自动复位。
-                    Text($r('app.string.settings_reminder_test_compatibility')).fontSize(14).fontWeight(FontWeight.Medium)
+                    Text($r('app.string.settings_reminder_test_compatibility'))
+                      .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight)
                       .fontColor(colors(this.isDark).onSurface).margin({ top: 12 });
                     if (this.fluidTesting) {
                       Row({ space: 8 }) {
@@ -1285,10 +1288,9 @@ struct ReminderPage {
             Row({ space: 12 }) {
               Column({ space: 4 }) {
                 Text($r('app.string.reminder_date_rules_title'))
-                  .fontSize(SettingsLayout.headingStyle.fontSize)
-                  .lineHeight(SettingsLayout.headingStyle.lineHeight)
-                  // headingStyle: Material=titleSmall+600; Glasmio=labelLarge+Medium(500)
-                  .fontWeight(this.glasmioSettings() ? 500 : 600)
+                  .fontSize(SettingsLayout.itemStyle.fontSize)
+                  .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                  .fontWeight(SettingsLayout.itemStyle.fontWeight)
                   .fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.reminder_date_rules_subtitle'))
                   .fontSize(SettingsLayout.descriptionStyle.fontSize)
@@ -1359,9 +1361,9 @@ struct ReminderPage {
           // ── 后台可靠性卡 ──
           ReminderCardShell() {
             Text($r('app.string.settings_reminder_permissions'))
-              .fontSize(SleepyTypography.titleSmall.fontSize)
-              .lineHeight(SleepyTypography.titleSmall.lineHeight)
-              .fontWeight(500).fontColor(colors(this.isDark).onSurface);
+              .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+              .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+              .fontWeight(SettingsLayout.cardTitleStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
             // Android ReminderReliabilityCard: snapshot == null → loading;
             // 快照就绪后逐行渲染, 缺失行 primary 色 + 点击直达对应系统入口
             if (!this.reliabilityLoaded) {
@@ -1512,7 +1514,7 @@ struct ReminderPage {
           .lineHeight(SettingsLayout.itemStyle.lineHeight)
           .fontColor(colors(this.isDark).onSurface)
           .layoutWeight(1);
-        Text($$.time).fontSize(16).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
+        Text($$.time).fontSize(SleepyTypography.labelLarge.fontSize).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
       }
       .width('100%').padding({ top: 12, bottom: 12 })
       .alignItems(VerticalAlign.Center)
@@ -1530,10 +1532,9 @@ struct ReminderPage {
       }
       Column({ space: 4 }) {
         Text($$.title)
-          .fontSize(SettingsLayout.headingStyle.fontSize)
-          .lineHeight(SettingsLayout.headingStyle.lineHeight)
-          // headingStyle: Material=titleSmall+SemiBold(600); Glasmio=labelLarge+Medium(500)
-          .fontWeight(this.glasmioSettings() ? 500 : 600)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor(colors(this.isDark).onSurface);
         Text($$.subtitle)
           .fontSize(SettingsLayout.descriptionStyle.fontSize)

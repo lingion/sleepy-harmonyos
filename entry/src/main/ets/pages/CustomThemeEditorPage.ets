@@ -443,7 +443,7 @@ struct CustomThemeEditorPage {
                         Image($r('app.media.ic_tune')).width(24).height(24).fillColor(colors(this.isDark).primary);
                       }.width(40).height(40).justifyContent(FlexAlign.Center);
                       Column({ space: DESCRIPTION_GAP }) {
-                        Text($r('app.string.theme_editor_manual')).fontSize(14).lineHeight(20).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+                        Text($r('app.string.theme_editor_manual')).fontSize(SettingsLayout.itemStyle.fontSize).lineHeight(SettingsLayout.itemStyle.lineHeight).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
                         Text($r('app.string.theme_editor_manual_desc')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
                       }.layoutWeight(1).margin({ left: 12 }).alignItems(HorizontalAlign.Start);
                     }.layoutWeight(1)
@@ -488,7 +488,7 @@ struct CustomThemeEditorPage {
               .width('100%')
               .constraintSize({ minHeight: 40 })
               .padding({ left: 24, right: 24, top: 8, bottom: 8 })
-              .fontSize(SleepyTypography.titleMedium.fontSize)
+              .fontSize(SleepyTypography.labelLarge.fontSize)
               .fontColor(colors(this.isDark).onPrimary)
               .backgroundColor(colors(this.isDark).primary)
               .borderRadius(SleepyShapes.large)
@@ -539,7 +539,7 @@ struct CustomThemeEditorPage {
       }.width(40).height(40).justifyContent(FlexAlign.Center);
 
       Column({ space: DESCRIPTION_GAP }) {
-        Text(title).fontSize(14).lineHeight(20).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+        Text(title).fontSize(SettingsLayout.itemStyle.fontSize).lineHeight(SettingsLayout.itemStyle.lineHeight).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
         Text(desc).fontSize(12).lineHeight(16).fontColor(colors(this.isDark).onSurfaceVariant);
       }.layoutWeight(1).margin({ left: 12 }).alignItems(HorizontalAlign.Start);
     }
@@ -621,7 +621,7 @@ struct CustomThemeEditorPage {
   RoleRow(title: ResourceStr, desc: ResourceStr, role: string, onClick: () => void) {
     Row() {
       Column({ space: DESCRIPTION_GAP }) {
-        Text(title).fontSize(14).lineHeight(20).fontWeight(600).fontColor(colors(this.isDark).onSurface);
+        Text(title).fontSize(SettingsLayout.itemStyle.fontSize).lineHeight(SettingsLayout.itemStyle.lineHeight).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
         Text(desc).fontSize(12).lineHeight(16).fontColor(colors(this.isDark).onSurfaceVariant);
       }.layoutWeight(1).alignItems(HorizontalAlign.Start);
 
@@ -689,8 +689,9 @@ struct CustomThemeEditorPage {
         // 课程卡样例(secondaryContainer 底 + tertiary 节次 chip)
         Column() {
           Text($r('app.string.theme_editor_preview_card_title'))
-            .fontSize(SleepyTypography.titleSmall.fontSize)
-            .lineHeight(SleepyTypography.titleSmall.lineHeight)
+            .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+            .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+            .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
             .fontColor(this.previewScheme().onSecondaryContainer);
           Row({ space: 6 }) {
             Text('1-2')
@@ -777,11 +778,11 @@ struct CustomThemeEditorPage {
         .onClick((): void => {});
       } else {
         Column() {
-          // M3 AlertDialog 标题 headlineSmall24/32 + TitlePadding 底16;
+          // 对话框标题 titleLarge22/28 + TitlePadding 底16;
           // 壳 DialogPadding 24 四边 + TextPadding 水平24 (非 precision-pointer)
           Text($r('app.string.custom_theme_pick_color'))
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .lineHeight(SleepyTypography.titleLarge.lineHeight)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ bottom: 16 });
@@ -1017,7 +1018,7 @@ struct CustomThemeEditorPage {
       } else {
         Column() {
           Text($r('app.string.theme_editor_delete_confirm'))
-            .fontSize(24)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
             .fontColor(colors(this.isDark).onSurface)
             .padding({ left: 24, right: 24, top: 24 });
 

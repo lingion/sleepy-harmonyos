@@ -34,6 +34,7 @@ import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { withAlpha } from '../utils/HolidayGrey';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
 import { GlasmioIsolatedIconButton } from '../components/SettingsCards';
+import { SettingsLayout } from '../components/SettingsLayout';
 import {
   dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
@@ -755,7 +756,7 @@ struct PeriodTableEditPage {
               Row({ space: 8 }) {
                 Column() {
                   Text($r('app.string.edit_table_time_slots'))
-                    .fontSize(14).fontWeight(600)
+                    .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight)
                     .fontColor(colors(this.isDark).onSurface);
                   Text(getContext(this).resourceManager.getStringSync($r('app.string.pg_period_slots_toggle').id, this.slotRows.length,
                     this.timeSlotsExpanded
@@ -1017,7 +1018,7 @@ struct PeriodTableEditPage {
       } else {
         Column() {
           Text($r('app.string.period_table_save_preview_title'))
-            .fontSize(24)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ top: 24, left: 24, right: 24 });
@@ -1144,7 +1145,7 @@ struct PeriodTableEditPage {
       } else {
         Column() {
           Text($r('app.string.period_table_delete_confirm'))
-            .fontSize(24)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ top: 24, left: 24, right: 24 });

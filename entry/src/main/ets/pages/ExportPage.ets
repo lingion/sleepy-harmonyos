@@ -837,7 +837,7 @@ struct ExportPage {
   @Builder PickerRow($$: PickerRowParams) {
     Row() {
       Column({ space: SettingsLayout.descriptionGap }) {
-        Text($$.title).fontSize(14).fontWeight(FontWeight.Medium)
+        Text($$.title).fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor($$.selected ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface)
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis });
         if ($$.subtitle !== '' && $$.subtitle !== undefined && $$.subtitle !== null) {

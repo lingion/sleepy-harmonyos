@@ -598,9 +598,9 @@ struct BackupPage {
               Row({ space: SettingsLayout.controlGap }) {
                 Column({ space: SettingsLayout.descriptionGap }) {
                   Text($r('app.string.webdav_section_title'))
-                    .fontSize(SettingsLayout.headingStyle.fontSize)
-                    .lineHeight(SettingsLayout.headingStyle.lineHeight)
-                    .fontWeight(SettingsLayout.headingStyle.fontWeight)
+                    .fontSize(SettingsLayout.itemStyle.fontSize)
+                    .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                    .fontWeight(SettingsLayout.itemStyle.fontWeight)
                     .fontColor(colors(this.isDark).onSurface);
                   Text(this.webdavConfigured
                     ? getContext(this).resourceManager.getStringSync($r('app.string.webdav_configured_sub').id, this.savedServerUrl)
@@ -767,7 +767,7 @@ struct BackupPage {
 
           Scroll() {
             Column({ space: 12 }) {
-              Text($r('app.string.webdav_server_url')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              Text($r('app.string.webdav_server_url')).fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               TextInput({ text: this.webdavServerUrl })
                 .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
                 .backgroundColor(colors(this.isDark).surfaceContainerHighest)
@@ -776,7 +776,7 @@ struct BackupPage {
                 .type(InputType.URL)
                 .onChange((v: string): void => { this.webdavServerUrl = v; });
 
-              Text($r('app.string.webdav_directory')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              Text($r('app.string.webdav_directory')).fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               TextInput({ text: this.webdavDirectory })
                 .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
                 .backgroundColor(colors(this.isDark).surfaceContainerHighest)
@@ -784,14 +784,14 @@ struct BackupPage {
                 .onChange((v: string): void => { this.webdavDirectory = v; });
               Text($r('app.string.webdav_directory_hint')).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant);
 
-              Text($r('app.string.webdav_username')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              Text($r('app.string.webdav_username')).fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               TextInput({ text: this.webdavUsername })
                 .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
                 .backgroundColor(colors(this.isDark).surfaceContainerHighest)
                 .borderRadius(SleepyShapes.medium)
                 .onChange((v: string): void => { this.webdavUsername = v; });
 
-              Text($r('app.string.webdav_password')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              Text($r('app.string.webdav_password')).fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               Row({ space: 8 }) {
                 TextInput({ text: this.webdavPassword })
                   .type(this.webdavPasswordVisible ? InputType.Normal : InputType.Password)
@@ -1084,9 +1084,9 @@ struct BackupPage {
     Row({ space: SettingsLayout.controlGap }) {
       Column({ space: SettingsLayout.descriptionGap }) {
         Text(title)
-          .fontSize(SettingsLayout.headingStyle.fontSize)
-          .lineHeight(SettingsLayout.headingStyle.lineHeight)
-          .fontWeight(SettingsLayout.headingStyle.fontWeight)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor(colors(this.isDark).onSurface);
         Text(subtitle)
           .fontSize(SettingsLayout.descriptionStyle.fontSize)

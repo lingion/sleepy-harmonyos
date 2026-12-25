@@ -35,8 +35,7 @@ import {
   getThemeMode, setThemeMode, isDarkMode, getSystemDarkSnapshot,
   THEME_MODE_SYSTEM, THEME_MODE_LIGHT, THEME_MODE_DARK, isNavDock, setNavDock
 } from '../utils/AppPrefs';
-import { SegmentedSwitcher } from '../components/NavigationComponents';
-import { SectionHeader, DisplayModeOption, SettingToggleRow, SettingsFlatCard } from '../components/SettingsCards';
+import { SettingsChoiceControl, DisplayModeOption, SettingToggleRow, SettingsFlatCard } from '../components/SettingsCards';
 import { SettingsLayout, SettingsSectionTitle } from '../components/SettingsLayout';
 import { DockThemeSelector } from '../components/DockThemeSelector';
 import { DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
@@ -421,17 +420,16 @@ struct AppearancePage {
           // ── 外观 — Android settingsSection(theme_appearance, first=true): 标题 + 深浅 SegmentedSwitcher, 无卡片底 ──
           Column() {
             SettingsSectionTitle({ title: $r('app.string.theme_appearance') });
-            SegmentedSwitcher({
+            SettingsChoiceControl({
               labels: [
                 getContext(this).resourceManager.getStringByNameSync('theme_mode_system'),
                 getContext(this).resourceManager.getStringByNameSync('theme_mode_light'),
                 getContext(this).resourceManager.getStringByNameSync('theme_mode_dark')
               ],
               selectedIndex: this.themeModeIndex(),
-              isDark: this.isDark,
+              onPage: true,
               onSelect: (index: number): void => { this.onThemeModeSelect(index); }
-            })
-              .width('100%');
+            });
           }
           .width('100%');
 
@@ -483,7 +481,11 @@ struct AppearancePage {
           .padding({ top: SettingsLayout.sectionGap - SettingsLayout.cardGap });
 
           // ── 底栏材质 — Android non-Glasmio item 分支 ──
-          DockThemeSelector();
+          Column() {
+            DockThemeSelector();
+          }
+          .width('100%')
+          .padding({ top: SettingsLayout.sectionGap - SettingsLayout.cardGap });
 
           Column() {
             SettingsSectionTitle({ title: $r('app.string.appearance_section_course_color') });
@@ -510,13 +512,12 @@ struct AppearancePage {
        .backgroundColor(colors(this.isDark).primaryContainer)
        .justifyContent(FlexAlign.Center);
       Column() {
-        // 行文本 — Android SettingsLayout.kt:29 itemStyle = bodyMedium(14sp)
-        Text($r('app.string.theme_system')).fontSize(SleepyTypography.titleMedium.fontSize)
-          .lineHeight(SleepyTypography.titleMedium.lineHeight)
-          .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
-        Text($r('app.string.theme_system_desc')).fontSize(SleepyTypography.bodySmall.fontSize)
-          .lineHeight(SleepyTypography.bodySmall.lineHeight)
-          .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 2 });
+        Text($r('app.string.theme_system')).fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
+        Text($r('app.string.theme_system_desc')).fontSize(SettingsLayout.descriptionStyle.fontSize)
+          .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+          .fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: SettingsLayout.descriptionGap });
       }.layoutWeight(1).margin({ left: 16 }).alignItems(HorizontalAlign.Start);
       if (this.currentThemeKey === KEY_SYSTEM) {
         Image($r('app.media.ic_check'))
@@ -547,9 +548,9 @@ struct AppearancePage {
       .constraintSize({ minHeight: 48 })
       .alignItems(VerticalAlign.Center);
       Row() {
-        Text(p.displayName).fontSize(SleepyTypography.titleSmall.fontSize)
-          .lineHeight(SleepyTypography.titleSmall.lineHeight)
-          .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface).layoutWeight(1)
+        Text(p.displayName).fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface).layoutWeight(1)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis });
         Row() {
           if (this.currentThemeKey === p.key) {
@@ -599,9 +600,9 @@ struct AppearancePage {
 
       Row() {
         Text(theme.name.trim().length > 0 ? theme.name : $r('app.string.theme_new'))
-          .fontSize(SleepyTypography.titleSmall.fontSize)
-          .lineHeight(SleepyTypography.titleSmall.lineHeight)
-          .fontWeight(FontWeight.Medium)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor(colors(this.isDark).onSurface)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1);
@@ -665,7 +666,7 @@ struct AppearancePage {
       // ── 四档选择 (Android: SegmentedSwitcher 4 选项) ──
       // Android SegmentedSwitcher(containerColor = surfaceContainerHighest) — 弹簧 thumb + 逐字扫色,
       // 替换旧手搓 if(sel) 选中盒 Row (2026-10-20 用户裁定: 全 app 同款轨道式分段)
-      SegmentedSwitcher({
+      SettingsChoiceControl({
         labels: [
           getContext(this).resourceManager.getStringByNameSync('course_color_uniform'),
           getContext(this).resourceManager.getStringByNameSync('course_color_classic'),
@@ -673,8 +674,6 @@ struct AppearancePage {
           getContext(this).resourceManager.getStringByNameSync('course_color_custom_seed')
         ],
         selectedIndex: this.courseColorSegmentIndex(),
-        isDark: this.isDark,
-        containerHighest: true,
         onSelect: (index: number): void => {
           if (index === 0) {
             this.onCourseColorlessSelect();
@@ -720,7 +719,7 @@ struct AppearancePage {
         Row({ space: 8 }) {
           ForEach(this.previewGids(), (gid: string, index: number) => {
             Text(this.previewName(index))
-              .fontSize(11)
+              .fontSize(SleepyTypography.labelSmall.fontSize)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .fontColor(this.previewFg(this.previewBg(gid)))

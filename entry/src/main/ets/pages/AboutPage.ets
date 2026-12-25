@@ -21,7 +21,7 @@ import { withAlpha } from '../utils/HolidayGrey';
 import { UpdateChangelogDialog, UpdateDialogPhase } from '../components/UpdateChangelogDialog';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { DebugGate, DebugUnlockResult, UnlockTapCounter } from '../console/DebugGate';
-import { SettingsGroupedList, SettingsGroupedContent } from '../components/SettingsLayout';
+import { SettingsLayout, SettingsGroupedList, SettingsGroupedContent } from '../components/SettingsLayout';
 import { GlasmioIsolatedIconButton } from '../components/SettingsCards';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import {
@@ -49,7 +49,7 @@ struct AboutInfoCard {
     if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
       Column() {
         SettingsGroupedList() {
-          SettingsGroupedContent({ horizontalInset: 20, verticalInset: 16 }) {
+          SettingsGroupedContent({ horizontalInset: SettingsLayout.cardInset, verticalInset: 16 }) {
             this.content()
           }
         }
@@ -60,7 +60,7 @@ struct AboutInfoCard {
         this.content()
       }
       .width('100%')
-      .padding(20)
+      .padding(SettingsLayout.cardInset)
       .borderRadius(SleepyShapes.large)
       .backgroundColor(colors(this.isDark).surfaceContainer)
     }
@@ -377,11 +377,6 @@ struct AboutPage {
     }
   }
 
-  /** 标题字重 — Android headingStyle: Glasmio labelLarge Medium(500) / Material titleSmall SemiBold(600) */
-  private aboutTitleWeight(): number {
-    return this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 500 : 600;
-  }
-
   /**
    * 行尾外链按钮 — Android AboutScreen AboutExternalLinkCard/Feedback/QQ:
    * glasmioChromeEnabled → GlasmioIsolatedIconButton(tint primary, 默认盒44 icon20;
@@ -452,7 +447,7 @@ struct AboutPage {
               .fontSize(SleepyTypography.headlineMedium.fontSize).fontWeight(FontWeight.Bold)
               .fontColor(colors(this.isDark).onSurface);
             Text(`v${getVersionName()}`)
-              .fontSize(12).lineHeight(16).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 })
+              .fontSize(SettingsLayout.descriptionStyle.fontSize).lineHeight(SettingsLayout.descriptionStyle.lineHeight).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 })
               .onClick(() => { this.tapVersion(); });
           }
     // Android AboutScreen.kt:304-340 Spacer 链 (外层 Column spacedBy 不参与, 逐段手加):
@@ -467,7 +462,7 @@ struct AboutPage {
               Image($r('app.media.ic_new_releases')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text(getContext(this).resourceManager.getStringSync($r('app.string.about_version_detail').id, getVersionName(), getVersionCode()))
-                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).alignItems(HorizontalAlign.Start);
             }
             .width('100%')
@@ -478,7 +473,7 @@ struct AboutPage {
           if (this.debugActive) {
             Row() {
               Text($r('app.string.debug_unlock_active'))
-                .fontSize(14).fontColor(colors(this.isDark).onSurface);
+                .fontSize(SettingsLayout.itemStyle.fontSize).fontColor(colors(this.isDark).onSurface);
               Blank();
               Button($r('app.string.debug_unlock_stop'))
                 .onClick(() => { this.stopDebug(); })
@@ -497,9 +492,9 @@ struct AboutPage {
               Image($r('app.media.ic_download')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_update'))
-                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_update_detail'))
-                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
             }
 
@@ -512,7 +507,7 @@ struct AboutPage {
                 .fillColor(colors(this.isDark).onPrimary).margin({ right: 8 });
               // 对齐 Android AboutScreen §394-396 的按钮文案切换
               Text(this.updateChecking ? $r('app.string.about_update_checking') : $r('app.string.about_update'))
-                .fontSize(14).fontColor(colors(this.isDark).onPrimary)
+                .fontSize(SettingsLayout.itemStyle.fontSize).fontColor(colors(this.isDark).onPrimary)
                 .fontWeight(FontWeight.Medium);
             }
             .width('100%').constraintSize({ minHeight: 40 })
@@ -539,9 +534,9 @@ struct AboutPage {
             Row() {
               Column() {
                 Text($r('app.string.about_update_check'))
-                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_update_check_detail'))
-                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               }.layoutWeight(1).alignItems(HorizontalAlign.Start);
               Toggle({ type: ToggleType.Switch, isOn: this.updateCheckEnabled })
                 .selectedColor(colors(this.isDark).primary)
@@ -562,9 +557,9 @@ struct AboutPage {
               Image($r('app.media.ic_bug_report')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_feedback'))
-                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_feedback_detail'))
-                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
               this.AboutTrailingButton($r('app.media.ic_open_in_new'), $r('app.string.about_feedback_github'), 44,
                 (): void => { this.openGitHubFeedback(); });
@@ -580,9 +575,9 @@ struct AboutPage {
               Image($r('app.media.ic_groups')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_qq_title'))
-                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
                 Text(getContext(this).resourceManager.getStringSync($r('app.string.about_qq_detail').id, QQ_GROUP_NUMBER))
-                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
               this.AboutTrailingButton($r('app.media.ic_content_copy'), $r('app.string.about_qq_copy_action'), 44,
                 (): void => { this.joinQqGroup(); });
@@ -599,9 +594,9 @@ struct AboutPage {
               Image($r('app.media.ic_person')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_author'))
-                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_author_name'))
-                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant);
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
               this.AboutTrailingButton($r('app.media.ic_open_in_new'), $r('app.string.about_author'), 44,
                 (): void => { this.openLink('https://github.com/lingion'); });
@@ -615,9 +610,9 @@ struct AboutPage {
               Image($r('app.media.ic_code')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_source'))
-                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_source_url'))
-                  .fontSize(12).fontColor(colors(this.isDark).primary).decoration({ type: TextDecorationType.Underline })
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).primary).decoration({ type: TextDecorationType.Underline })
                   .onClick(() => { this.openLink('https://github.com/lingion/sleepy'); });
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
               this.AboutTrailingButton($r('app.media.ic_open_in_new'), $r('app.string.about_source'), 48,
@@ -632,9 +627,9 @@ struct AboutPage {
               Image($r('app.media.ic_shield')).width(24).height(24).fillColor(colors(this.isDark).primary);
               Column() {
                 Text($r('app.string.about_privacy'))
-                  .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                  .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
                 Text($r('app.string.about_privacy_url'))
-                  .fontSize(12).fontColor(colors(this.isDark).primary).decoration({ type: TextDecorationType.Underline })
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).primary).decoration({ type: TextDecorationType.Underline })
                   .onClick(() => { this.openLink(PRIVACY_POLICY_URL); });
               }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
               this.AboutTrailingButton($r('app.media.ic_open_in_new'), $r('app.string.about_privacy'), 48,
@@ -645,16 +640,16 @@ struct AboutPage {
 
           // ── 许可入口行 (Android AboutScreen.kt:685-712 AboutExternalLinks):
           //    glass → AboutExternalLinkCard(Description 图标 + primary 下划线 detail + isolated48);
-          //    非 glass → InfoCard + headingStyle/bodySmall + OpenInNew 20 onSurfaceVariant ──
+          //    非 glass → InfoCard + itemStyle/bodySmall + OpenInNew 20 onSurfaceVariant ──
           if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
             AboutInfoCard() {
               Row() {
                 Image($r('app.media.ic_description')).width(24).height(24).fillColor(colors(this.isDark).primary);
                 Column({ space: 4 }) {
                   Text($r('app.string.about_license_title'))
-                    .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                    .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
                   Text($r('app.string.about_license_detail'))
-                    .fontSize(12).fontColor(colors(this.isDark).primary)
+                    .fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).primary)
                     .decoration({ type: TextDecorationType.Underline })
                     .onClick(() => { this.openLink('https://sleepy.is-my.app/licenses/'); });
                 }.margin({ left: 12 }).layoutWeight(1).alignItems(HorizontalAlign.Start);
@@ -669,10 +664,10 @@ struct AboutPage {
               Row() {
                 Column() {
                   Text($r('app.string.about_license_title'))
-                    .fontSize(14).fontWeight(this.aboutTitleWeight()).fontColor(colors(this.isDark).onSurface);
+                    .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight).fontColor(colors(this.isDark).onSurface);
                   Text($r('app.string.about_license_detail'))
                     // Android AboutScreen.kt:700 非 glass 分支 spacedBy(SettingsLayout.descriptionGap)=4
-                    .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
+                    .fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant).margin({ top: 4 });
                 }
                 .layoutWeight(1)
                 .alignItems(HorizontalAlign.Start);
@@ -722,7 +717,7 @@ struct AboutPage {
               .fontColor(colors(this.isDark).onSurface)
               .width('100%');
             Text($r('app.string.debug_unlock_description'))
-              .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant);
+              .fontSize(SettingsLayout.itemStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
             TextInput({ text: this.debugPassphrase, placeholder: $r('app.string.debug_unlock_key') })
               .type(InputType.Password)
               .borderRadius(SleepyShapes.medium)
@@ -736,7 +731,7 @@ struct AboutPage {
               });
             if (this.debugError !== null) {
               Text(this.debugError)
-                .fontSize(12).fontColor(colors(this.isDark).error);
+                .fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).error);
             }
           }
           .width('100%')

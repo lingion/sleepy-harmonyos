@@ -10,7 +10,7 @@ import { PeriodTableEntity } from '../model/PeriodTableData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { AppPrefs, setCurrentTableId } from "../utils/AppPrefs";
-import { WakeUpColorScheme, SleepyThemeContext, SleepyShapes, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
+import { WakeUpColorScheme, SleepyThemeContext, SleepyShapes, SleepyTypography, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
 import { currentWeek, fullDate, fullTimestamp, lastMondayDate } from '../utils/DateUtils';
 import { isTableNameTaken, suggestUniqueName } from '../utils/TimeTableUtils';
@@ -309,7 +309,7 @@ struct AllTablesPage {
 
   private minimumTitleWidth(table: TimeTableEntity): number {
     const measured: SizeOptions = this.getUIContext().getMeasureUtils().measureTextSize({
-      textContent: table.name, fontSize: 14, fontWeight: 600
+      textContent: table.name, fontSize: SleepyTypography.titleMedium.fontSize, fontWeight: 600
     });
     return Math.min(56, px2vp(Number(measured.width)));
   }
@@ -374,7 +374,7 @@ struct AllTablesPage {
 
         Column() {
           Text(table.name)
-            .fontSize(14).lineHeight(20).fontWeight(600)
+            .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight).fontWeight(600)
             .fontColor(table.id === this.selectedTableId ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis });
