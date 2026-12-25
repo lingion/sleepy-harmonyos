@@ -4449,14 +4449,6 @@
       "value": "祝日設定を開く"
     },
     {
-      "name": "reminder_date_rules_advanced_subtitle",
-      "value": "オンのときだけ有効です。振替は時間割ごとに管理し、週末は祝日とは別に扱います。4種類すべての通知に反映されます。"
-    },
-    {
-      "name": "reminder_date_rules_inactive",
-      "value": "現在は無効です。オフの間はすべての日に通知し、子項目の選択は保持します。"
-    },
-    {
       "name": "reminder_date_rules_makeup_workday",
       "value": "振替出勤日のリマインダー"
     },

@@ -4449,14 +4449,6 @@
       "value": "Abrir ajustes de festivos"
     },
     {
-      "name": "reminder_date_rules_advanced_subtitle",
-      "value": "Solo se aplican al activarlos. Las asignaciones son por horario, el fin de semana no equivale a festivo oficial y afectan las cuatro vías de recordatorio."
-    },
-    {
-      "name": "reminder_date_rules_inactive",
-      "value": "No está activo. Todas las fechas siguen enviando recordatorios y tus opciones se conservan."
-    },
-    {
       "name": "reminder_date_rules_makeup_workday",
       "value": "Recordatorios de días de recuperación"
     },

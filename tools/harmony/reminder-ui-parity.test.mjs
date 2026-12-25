@@ -110,7 +110,7 @@ test('RU-K5 SettingsCards tabWidth/controlHeight + SegmentedSwitcher restingShap
 
 // ── 鸿蒙实现契约 ──
 
-test('RU-H1 ReminderCardShell: Glasmio SettingsGroupedList+SettingsGroupedContent / Material dockTheme 26:large + surfaceContainer + padding16', () => {
+test('RU-H1 ReminderCardShell: Glasmio SettingsGroupedList+SettingsGroupedContent / Material dockTheme 26:large + surfaceContainer + 左右 16', () => {
   // ArkTS arkts-no-standalone-this 禁止 @Builder 方法参数收含 this 的 lambda,
   // 卡壳落地为 @Component ReminderCardShell + @BuilderParam 尾随闭包(与 SettingsGroupedList 同法)
   const i = page.indexOf('struct ReminderCardShell {');
@@ -118,10 +118,12 @@ test('RU-H1 ReminderCardShell: Glasmio SettingsGroupedList+SettingsGroupedConten
   const card = page.slice(page.lastIndexOf('@Component', i), page.indexOf('@Entry', i));
   assert.match(card, /@BuilderParam content: \(\) => void;/);
   assert.match(card, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS/);
-  assert.match(card, /SettingsGroupedList\(\) \{\s*SettingsGroupedContent\(\) \{\s*this\.content\(\)/);
+  assert.match(card, /SettingsGroupedList\(\) \{\s*SettingsGroupedContent\(\{ verticalInset: 0, verticalSpace: 0 \}\) \{\s*this\.content\(\)/);
   assert.match(card, /DOCK_THEME_LIQUID_GLASS\s*\?\s*SettingsLayout\.liquidGlassGroupShapeRadius\(\)\s*:\s*SleepyShapes\.large/);
   assert.match(card, /\.backgroundColor\(colors\(this\.isDark\)\.surfaceContainer\)/);
-  assert.match(card, /\.padding\(16\)/);
+  // 上下内距只由行提供, 卡壳只留左右
+  assert.match(card, /\.padding\(\{ left: SettingsLayout\.cardInset, right: SettingsLayout\.cardInset \}\)/);
+  assert.doesNotMatch(card, /\.padding\(16\)/);
 });
 
 test('RU-H2 六张卡全部经 ReminderCardShell, 页内无裸 padding(16).borderRadius(16) 卡壳', () => {
@@ -138,7 +140,7 @@ test('RU-H3 SwitchRow: IconBox 双分支(裸23 primary / 36 small 底板+20 onPr
   assert.match(row, /SettingsLayout\.itemStyle\.fontSize/);
   assert.match(row, /\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   assert.match(row, /\.constraintSize\(\{ minHeight: \$\$\.minRowHeight \?\? 52 \}\)/);
-  assert.match(row, /\.padding\(\{ top: 4, bottom: 4 \}\)/);
+  assert.match(row, /\.padding\(\{ top: SettingsLayout\.rowInset, bottom: SettingsLayout\.rowInset \}\)/);
   const box = builder(page, 'SwitchRowIconBox');
   assert.match(box, /this\.SwitchRowIcon\(icon, 20\)/);
   assert.match(page, /return this\.glasmioSettings\(\) \? colors\(this\.isDark\)\.primary : colors\(this\.isDark\)\.onPrimaryContainer;/);
@@ -146,7 +148,7 @@ test('RU-H3 SwitchRow: IconBox 双分支(裸23 primary / 36 small 底板+20 onPr
   assert.match(box, /\.backgroundColor\(colors\(this\.isDark\)\.primaryContainer\)/);
 });
 
-test('RU-H4 ReminderToggleRow: Glasmio SettingsListRow(trailing Switch/整行翻转/showDisclosure 0/hasLeadingInset) / Material v8 + itemStyle', () => {
+test('RU-H4 ReminderToggleRow: Glasmio SettingsListRow(trailing Switch/整行翻转/showDisclosure 0/hasLeadingInset) / Material v12 min52 + itemStyle', () => {
   const row = builder(page, 'ReminderToggleRow');
   assert.match(row, /ReminderToggleRow\(\$\$: ReminderToggleRowParams\)/);
   assert.match(row, /SettingsListRow\(\{/);
@@ -158,7 +160,8 @@ test('RU-H4 ReminderToggleRow: Glasmio SettingsListRow(trailing Switch/整行翻
   assert.match(row, /hasLeadingInset: true/);
   assert.match(row, /toggleableState: \$\$\.checked \? 2 : 1/);
   assert.match(row, /interactionRole: AccessibilityRoleType\.SWITCH/);
-  assert.match(row, /\.padding\(\{ top: 8, bottom: 8 \}\)/);
+  assert.match(row, /\.padding\(\{ top: SettingsLayout\.rowInset, bottom: SettingsLayout\.rowInset \}\)/);
+  assert.match(row, /\.constraintSize\(\{ minHeight: SettingsLayout\.minRowHeight \}\)/);
   assert.match(row, /SettingsLayout\.itemStyle\.fontSize/);
   assert.match(row, /if \(\$\$\.subtitle !== ''\)/);
 });

@@ -61,7 +61,7 @@ test('RC3 可靠性卡 loading 门 + 缺失行点击直达 + 44 行高 (kt:1516-
   assert.ok(card.length > 0);
   assert.match(card, /if \(!this\.reliabilityLoaded\)/);
   assert.match(card, /app\.string\.loading/);
-  assert.match(card, /constraintSize\(\{ minHeight: this\.reliability\.schedulerAvailable === false \? 44 : 0 \}\)/);
+  assert.match(card, /constraintSize\(\{ minHeight: this\.reliability\.schedulerAvailable === false \? 48 : 0 \}\)/);
   assert.match(card, /this\.openVendorSettings\(\)/);
   assert.match(reminder, /@State reliabilityLoaded: boolean = false/);
   assert.match(reminder, /this\.reliabilityLoaded = true/);
@@ -195,16 +195,17 @@ test('RC11 诊断块门控 + 去设置入口 + promoted 缺失 primary (kt:906-9
   assert.match(fluid, /constraintSize\(\{ minHeight: 48 \}\)/);
 });
 
-test('RC12 假期规则卡: itemStyle token + inactive padding4 + 高级入口 tonal48 无 tableId:0 (kt:1090-1186)', () => {
+test('RC12 假期规则卡: itemStyle token + 单句说明 + 高级入口 tonal48 无 tableId:0 (kt:1090-1186)', () => {
   // 2026-12-13 卡壳统一 ReminderCard 后区块截到闭包; 标题两种风格同为常规
   const card = reminder.slice(reminder.indexOf('// ── 假期规则卡 ──'), reminder.indexOf('reminder_class_dnd_title'));
   assert.ok(card.length > 0);
   assert.match(card, /SettingsLayout\.itemStyle\.fontSize/);
   assert.match(card, /\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   assert.doesNotMatch(card, /\.fontSize\(15\)\.fontWeight\(FontWeight\.Bold\)/);
-  assert.match(card, /reminder_date_rules_inactive'\)\)\s*\n?\s*\.fontSize\(12\)\.fontColor\(colors\(this\.isDark\)\.onSurfaceVariant\)\.padding\(\{ top: 4, bottom: 4 \}\)/);
-  // SleepyGlassActionButton Material 档 min40 (kt:1180-1186 无 heightIn), top4 保留
-  assert.match(card, /reminder_date_rules_advanced_button'\)\)[\s\S]*?\.width\('100%'\)\.constraintSize\(\{ minHeight: 40 \}\)\.margin\(\{ top: 4 \}\)/);
+  // 同卡一句说明只出现一次
+  assert.doesNotMatch(card, /reminder_date_rules_(inactive|advanced_subtitle)/);
+  // SleepyGlassActionButton Material 档 min40 (kt:1180-1186 无 heightIn), 与上一行的间距由行内距提供
+  assert.match(card, /reminder_date_rules_advanced_button'\)\)[\s\S]*?\.width\('100%'\)\.constraintSize\(\{ minHeight: 40 \}\)\.margin\(\{ bottom: SettingsLayout\.rowInset \}\)/);
   assert.match(card, /\.backgroundColor\(colors\(this\.isDark\)\.secondaryContainer\)/);
   assert.match(card, /router\.pushUrl\(\{ url: 'pages\/HolidaySettingsPage' \}\)/);
   assert.doesNotMatch(card, /tableId: 0/);
