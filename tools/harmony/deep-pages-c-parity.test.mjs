@@ -63,7 +63,10 @@ test('RC3 可靠性卡 loading 门 + 缺失行点击直达 (kt:1516-1553)', () =
   assert.match(card, /app\.string\.loading/);
   // 状态行只占文字高度, 点按范围用不占版面的 responseRegion 外扩
   assert.doesNotMatch(card, /schedulerAvailable === false \? 48 : 0/);
-  assert.match(card, /responseRegion\(\{ x: 0, y: -12, width: '100%', height: 40 \}\)/);
+  // 相邻两行向外各扩 12, 相向各扩 2 (行距 4 的一半), 点按区不重叠
+  const regions = [...card.matchAll(/responseRegion\(\[\{ x: 0, y: 0, width: '100%', height: '100%' \}, \{ x: 0, y: -(\d+), width: '100%', height: \1 \}, \{ x: 0, y: '100%', width: '100%', height: (\d+) \}\]\)/g)]
+    .map((m) => [Number(m[1]), Number(m[2])]);
+  assert.deepEqual(regions, [[12, 2], [2, 12]]);
   assert.match(card, /this\.openVendorSettings\(\)/);
   assert.match(reminder, /@State reliabilityLoaded: boolean = false/);
   assert.match(reminder, /this\.reliabilityLoaded = true/);
@@ -195,7 +198,8 @@ test('RC11 诊断块门控 + 去设置入口 + promoted 缺失 primary (kt:906-9
   assert.match(fluid, /promotedAvailable === false\s*\n?\s*\? colors\(this\.isDark\)\.primary/);
   assert.match(fluid, /reminder_fluid_go_to_settings/);
   assert.doesNotMatch(fluid, /constraintSize\(\{ minHeight: 48 \}\)/);
-  assert.match(fluid, /responseRegion\(\{ x: 0, y: -12, width: '100%', height: 40 \}\)/);
+  // 12 号字单行约 16 高, 上下各扩 16 后不小于 48
+  assert.match(fluid, /responseRegion\(\[\{ x: 0, y: 0, width: '100%', height: '100%' \}, \{ x: 0, y: -16, width: '100%', height: 16 \}, \{ x: 0, y: '100%', width: '100%', height: 16 \}\]\)/);
 });
 
 test('RC12 假期规则卡: itemStyle token + 单句说明 + 高级入口 tonal48 无 tableId:0 (kt:1090-1186)', () => {

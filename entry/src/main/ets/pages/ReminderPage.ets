@@ -1229,7 +1229,7 @@ struct ReminderPage {
                       Text($r('app.string.reminder_fluid_go_to_settings'))
                         .fontSize(14).fontColor(colors(this.isDark).primary)
                         .margin({ top: 4 })
-                        .responseRegion({ x: 0, y: -12, width: '100%', height: 40 })
+                        .responseRegion([{ x: 0, y: 0, width: '100%', height: '100%' }, { x: 0, y: -16, width: '100%', height: 16 }, { x: 0, y: '100%', width: '100%', height: 16 }])
                         .onClick((): void => { this.openVendorSettings(); });
                     }
                   }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset });
@@ -1365,7 +1365,7 @@ struct ReminderPage {
                   .fontColor(this.reliability.notificationPermission === false
                     ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
                   .width('100%')
-                  .responseRegion({ x: 0, y: -12, width: '100%', height: 40 });
+                  .responseRegion([{ x: 0, y: 0, width: '100%', height: '100%' }, { x: 0, y: -12, width: '100%', height: 12 }, { x: 0, y: '100%', width: '100%', height: 2 }]);
                 // Android exactAlarmAllowed == false → primary + 点击进精确闹钟设置;
                 // 鸿蒙无独立精确闹钟设置页, 降级/缺失点击落应用通知设置(可管理提醒行为)
                 Text(this.reminderTransportText())
@@ -1373,7 +1373,7 @@ struct ReminderPage {
                   .fontColor(this.reliability.schedulerAvailable === false
                     ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
                   .width('100%')
-                  .responseRegion({ x: 0, y: -12, width: '100%', height: 40 })
+                  .responseRegion([{ x: 0, y: 0, width: '100%', height: '100%' }, { x: 0, y: -2, width: '100%', height: 2 }, { x: 0, y: '100%', width: '100%', height: 12 }])
                   .onClick((): void => {
                     if (this.reliability.schedulerAvailable === false) {
                       this.openVendorSettings();
