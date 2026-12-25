@@ -121,6 +121,7 @@ interface TableSwitchParams {
 interface ReminderTimeRowParams {
   label: ResourceStr;
   time: string;
+  example: string;
   onTap: () => void;
 }
 
@@ -1090,7 +1091,7 @@ struct ReminderPage {
                   .padding({ left: 16, right: 16 })
                   .backgroundColor(colors(this.isDark).surfaceContainerHighest)
                   .borderRadius(SleepyShapes.medium);
-                }.padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset });
+                }.padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.descriptionGap });
                 Text(this.beforeClassPreviewText())
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
                   .padding({ bottom: SettingsLayout.rowInset });
@@ -1227,7 +1228,8 @@ struct ReminderPage {
                         .width('100%').margin({ top: 4 });
                       Text($r('app.string.reminder_fluid_go_to_settings'))
                         .fontSize(14).fontColor(colors(this.isDark).primary)
-                        .constraintSize({ minHeight: 48 })
+                        .margin({ top: 4 })
+                        .responseRegion({ x: 0, y: -12, width: '100%', height: 40 })
                         .onClick((): void => { this.openVendorSettings(); });
                     }
                   }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset });
@@ -1250,10 +1252,7 @@ struct ReminderPage {
                   ReminderPrefs.setTodayReminderEnabled(on);
                   this.applyNotifications();
                 } });
-                this.ReminderTimeRow({ label: $r('app.string.reminder_daily_time_label'), time: this.dailyTime, onTap: (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Today); } })
-                Text(this.todayPreviewText())
-                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-                  .padding({ bottom: SettingsLayout.rowInset });
+                this.ReminderTimeRow({ label: $r('app.string.reminder_daily_time_label'), time: this.dailyTime, example: this.todayPreviewText(), onTap: (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Today); } })
                 this.SubDivider();
                 // ── 明日预告 — 对齐 Android ReminderScreen.kt 第 1072-1087 行 ──
                 this.ToggleRow({ title: $r('app.string.reminder_tomorrow_toggle_title'), subtitle: $r('app.string.reminder_tomorrow_toggle_sub'), checked: this.tomorrowEnabled, onCheckedChange: (on: boolean) => {
@@ -1261,10 +1260,7 @@ struct ReminderPage {
                   ReminderPrefs.setTomorrowReminderEnabled(on);
                   this.applyNotifications();
                 } });
-                this.ReminderTimeRow({ label: $r('app.string.reminder_tomorrow_time_label'), time: this.tomorrowTime, onTap: (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Tomorrow); } })
-                Text(this.tomorrowPreviewText())
-                  .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
-                  .padding({ bottom: SettingsLayout.rowInset });
+                this.ReminderTimeRow({ label: $r('app.string.reminder_tomorrow_time_label'), time: this.tomorrowTime, example: this.tomorrowPreviewText(), onTap: (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Tomorrow); } })
               }
             }
             // 系统代理提醒只能提前写好, 应用不启动就不会续排, 需要在页面上说明
@@ -1369,7 +1365,7 @@ struct ReminderPage {
                   .fontColor(this.reliability.notificationPermission === false
                     ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
                   .width('100%')
-                  .constraintSize({ minHeight: this.reliability.notificationPermission === false ? 48 : 0 });
+                  .responseRegion({ x: 0, y: -12, width: '100%', height: 40 });
                 // Android exactAlarmAllowed == false → primary + 点击进精确闹钟设置;
                 // 鸿蒙无独立精确闹钟设置页, 降级/缺失点击落应用通知设置(可管理提醒行为)
                 Text(this.reminderTransportText())
@@ -1377,7 +1373,7 @@ struct ReminderPage {
                   .fontColor(this.reliability.schedulerAvailable === false
                     ? colors(this.isDark).primary : colors(this.isDark).onSurfaceVariant)
                   .width('100%')
-                  .constraintSize({ minHeight: this.reliability.schedulerAvailable === false ? 48 : 0 })
+                  .responseRegion({ x: 0, y: -12, width: '100%', height: 40 })
                   .onClick((): void => {
                     if (this.reliability.schedulerAvailable === false) {
                       this.openVendorSettings();
@@ -1493,6 +1489,7 @@ struct ReminderPage {
     if (this.glasmioSettings()) {
       SettingsListRow({
         title: $$.label,
+        subtitle: $$.example,
         detail: $$.time,
         hasOnClick: true,
         onActivated: (): void => { $$.onTap(); },
@@ -1501,11 +1498,16 @@ struct ReminderPage {
       });
     } else {
       Row({ space: 12 }) {
-        Text($$.label)
-          .fontSize(SettingsLayout.itemStyle.fontSize)
-          .lineHeight(SettingsLayout.itemStyle.lineHeight)
-          .fontColor(colors(this.isDark).onSurface)
-          .layoutWeight(1);
+        Column({ space: SettingsLayout.descriptionGap }) {
+          Text($$.label)
+            .fontSize(SettingsLayout.itemStyle.fontSize)
+            .lineHeight(SettingsLayout.itemStyle.lineHeight)
+            .fontColor(colors(this.isDark).onSurface);
+          Text($$.example)
+            .fontSize(SettingsLayout.descriptionStyle.fontSize)
+            .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+            .fontColor(colors(this.isDark).onSurfaceVariant);
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start);
         Text($$.time).fontSize(SleepyTypography.labelLarge.fontSize).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
       }
       .width('100%').padding({ top: 12, bottom: 12 })

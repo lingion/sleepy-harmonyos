@@ -172,6 +172,11 @@ test('RU-H5 ReminderTimeRow: Glasmio SettingsListRow(detail=time, showDisclosure
   assert.match(row, /showDisclosure: 0/);
   assert.match(row, /hasOnClick: true/);
   assert.match(row, /\.padding\(\{ top: 12, bottom: 12 \}\)/);
+  // 示例紧跟标题放在同一行里, 不再另起一段隔开
+  assert.match(row, /subtitle: \$\$\.example/);
+  assert.match(row, /Column\(\{ space: SettingsLayout\.descriptionGap \}\) \{\s*Text\(\$\$\.label\)[\s\S]*?Text\(\$\$\.example\)/);
+  // 能点的状态行只占文字高度, 点按范围用 responseRegion 外扩
+  assert.doesNotMatch(page, /=== false \? 48 : 0/);
   assert.match(row, /\.fontSize\(SleepyTypography\.labelLarge\.fontSize\)\.fontWeight\(FontWeight\.Medium\)\.fontColor\(colors\(this\.isDark\)\.primary\)/);
 });
 

@@ -55,13 +55,15 @@ test('RC2 transport 文案三态: 权限缺失/降级→degraded, 发布成功�
   assert.doesNotMatch(fn, /schedulerAvailable === null\s*\n?\s*\? rm\.getStringByNameSync\('reminder_reliability_degraded'\)/);
 });
 
-test('RC3 可靠性卡 loading 门 + 缺失行点击直达 + 44 行高 (kt:1516-1553)', () => {
+test('RC3 可靠性卡 loading 门 + 缺失行点击直达 (kt:1516-1553)', () => {
   // 2026-12-13 卡壳统一 ReminderCard(双分支)后, 区块 = 标记到闭包 "});" (RU-H1/H2 锁壳)
   const card = reminder.slice(reminder.indexOf('// ── 后台可靠性卡 ──'), reminder.indexOf('/** IconBox 图标体'));
   assert.ok(card.length > 0);
   assert.match(card, /if \(!this\.reliabilityLoaded\)/);
   assert.match(card, /app\.string\.loading/);
-  assert.match(card, /constraintSize\(\{ minHeight: this\.reliability\.schedulerAvailable === false \? 48 : 0 \}\)/);
+  // 状态行只占文字高度, 点按范围用不占版面的 responseRegion 外扩
+  assert.doesNotMatch(card, /schedulerAvailable === false \? 48 : 0/);
+  assert.match(card, /responseRegion\(\{ x: 0, y: -12, width: '100%', height: 40 \}\)/);
   assert.match(card, /this\.openVendorSettings\(\)/);
   assert.match(reminder, /@State reliabilityLoaded: boolean = false/);
   assert.match(reminder, /this\.reliabilityLoaded = true/);
@@ -192,7 +194,8 @@ test('RC11 诊断块门控 + 去设置入口 + promoted 缺失 primary (kt:906-9
   assert.match(fluid, /reminder_reliability_promoted/);
   assert.match(fluid, /promotedAvailable === false\s*\n?\s*\? colors\(this\.isDark\)\.primary/);
   assert.match(fluid, /reminder_fluid_go_to_settings/);
-  assert.match(fluid, /constraintSize\(\{ minHeight: 48 \}\)/);
+  assert.doesNotMatch(fluid, /constraintSize\(\{ minHeight: 48 \}\)/);
+  assert.match(fluid, /responseRegion\(\{ x: 0, y: -12, width: '100%', height: 40 \}\)/);
 });
 
 test('RC12 假期规则卡: itemStyle token + 单句说明 + 高级入口 tonal48 无 tableId:0 (kt:1090-1186)', () => {
