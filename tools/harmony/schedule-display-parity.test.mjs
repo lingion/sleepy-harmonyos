@@ -68,12 +68,18 @@ test('SD-K1 Android 四组均经 DisplaySettingsGroup(richContent=true), CONFLIC
   assert.match(content, /if \(section == DisplayStyleSection\.ALL\) \{\s*\/\/[\s\S]*?Text\(/);
 });
 
-test('SD-K2 Android 四处多选一走 SettingsChoiceControl, 页面内不再直接摆 SegmentedSwitcher', () => {
+test('SD-K2 Android 三处 SegmentedSwitcher containerColor=Highest; trigger 分段无覆写 (Screen kt:121-131, Groups kt:307-317/400-410)', () => {
   const screen = kt(`${KT_MINE}/ScheduleDisplayScreen.kt`);
   const groups = kt(`${KT_MINE}/ScheduleDisplayGroups.kt`);
-  assert.equal((screen.match(/SettingsChoiceControl\(/g) ?? []).length, 1);
-  assert.equal((groups.match(/SettingsChoiceControl\(/g) ?? []).length, 3);
-  assert.doesNotMatch(screen + groups, /SegmentedSwitcher\(/);
+  const conflict = screen.slice(screen.indexOf('settings_conflict_stack'));
+  assert.match(conflict.slice(0, 900), /containerColor = MaterialTheme\.colorScheme\.surfaceContainerHighest/);
+  const grid = groups.slice(groups.indexOf('settings_grid_sub_room'));
+  assert.match(grid.slice(0, 700), /containerColor = MaterialTheme\.colorScheme\.surfaceContainerHighest/);
+  const holiday = groups.slice(groups.indexOf('settings_holiday_style_grey'));
+  assert.match(holiday.slice(0, 700), /containerColor = MaterialTheme\.colorScheme\.surfaceContainerHighest/);
+  const trigger = groups.slice(groups.indexOf('settings_nearest_busy_day_trigger\''));
+  const triggerBlock = trigger.slice(0, trigger.indexOf('SettingToggleRow', 100));
+  assert.ok(!/containerColor/.test(triggerBlock), 'trigger switcher keeps default surfaceContainer');
 });
 
 test('SD-K3 Android 晚间时间 = 共享 TimePickerField(label="", width150), 内层 Content Column spacedBy8 (Groups kt:352-356, Screen kt:68)', () => {

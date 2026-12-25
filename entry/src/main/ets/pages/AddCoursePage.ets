@@ -3656,7 +3656,7 @@ struct AddCoursePage {
           Scroll() {
             Column() {
               // Android ColorPickerDialog title = course_color, M3 AlertDialog 标题
-              // headlineSmall24/32 (AlertDialogKt 字节码实证) + TitlePadding 底16;
+              // 统一 titleLarge22/28 + TitlePadding 底16;
               // 壳 DialogPadding 24 四边 + TextPadding 水平24 (非 precision-pointer)
               Text($r('app.string.course_color'))
                 .fontSize(SleepyTypography.titleLarge.fontSize)

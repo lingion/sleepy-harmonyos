@@ -592,12 +592,12 @@ test('CN1 命名字段 = 浮动标签在字段内 min56 h16v8 medium12 Highest; 
 const addCourse = read('entry/src/main/ets/pages/AddCoursePage.ets');
 const widgetEdit = read('entry/src/main/ets/pages/WidgetEditPage.ets');
 
-test('AC-CP1 AddCourse 取色器壳 = classic headlineSmall24/32 底16 + padding24 High extraLarge 84% + glass 壳 helper/confirm 槽 + space12 (ColorPickerDialog.kt:58-152)', () => {
+test('AC-CP1 AddCourse 取色器壳 = classic titleLarge22/28 底16 + padding24 High extraLarge 84% + glass 壳 helper/confirm 槽 + space12 (ColorPickerDialog.kt:58-152)', () => {
   const dlg = addCourse.match(/ColorPickerDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(dlg.length > 0);
   assert.match(dlg, /app\.string\.course_color/);
-  assert.match(dlg, /SleepyTypography\.headlineSmall\.fontSize/);
-  assert.match(dlg, /SleepyTypography\.headlineSmall\.lineHeight/);
+  assert.match(dlg, /SleepyTypography\.titleLarge\.fontSize/);
+  assert.match(dlg, /SleepyTypography\.titleLarge\.lineHeight/);
   assert.match(dlg, /\.padding\(\{ bottom: 16 \}\)/);
   assert.match(dlg, /\.padding\(24\)/);
   assert.match(dlg, /surfaceContainerHigh/);
@@ -647,12 +647,12 @@ test('AC-CP2 AddCourse SV面板 = 200高 large16 clip(true); hue48 无逐件marg
   assert.match(addCourse, /rgba\(0, 0, 0, 0\.85\)/);
 });
 
-test('WE-CP1 WidgetEdit 取色器壳 = widget_background_color_custom classic headlineSmall24/32 底16 + padding24 High extraLarge 84% + glass 壳 helper/confirm 槽 + space12 (WidgetEditAppearanceSection.kt:395-397)', () => {
+test('WE-CP1 WidgetEdit 取色器壳 = widget_background_color_custom classic titleLarge22/28 底16 + padding24 High extraLarge 84% + glass 壳 helper/confirm 槽 + space12 (WidgetEditAppearanceSection.kt:395-397)', () => {
   const dlg = widgetEdit.match(/AppearanceColorPickerDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(dlg.length > 0);
   assert.match(dlg, /app\.string\.widget_background_color_custom/);
-  assert.match(dlg, /SleepyTypography\.headlineSmall\.fontSize/);
-  assert.match(dlg, /SleepyTypography\.headlineSmall\.lineHeight/);
+  assert.match(dlg, /fontSize\(dialogTitleFontSize\(false\)\)/);
+  assert.match(dlg, /lineHeight\(dialogTitleLineHeight\(false\)\)/);
   assert.match(dlg, /\.padding\(\{ bottom: 16 \}\)/);
   assert.match(dlg, /\.padding\(24\)/);
   assert.match(dlg, /surfaceContainerHigh/);

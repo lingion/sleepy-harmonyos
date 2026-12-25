@@ -86,7 +86,7 @@ test('RU-K3 ReminderToggleRow / ReminderTimeRow Glasmio 走 SettingsListRow, sho
   assert.match(toggle, /padding\(vertical = 8\.dp\)/);
 });
 
-test('RU-K4 headingStyle: Material 600 / Glasmio labelLarge Medium; DND showTopSeparator=false; 可靠性标题 cardTitleStyle (kt)', () => {
+test('RU-K4 headingStyle: Material 600 / Glasmio labelLarge Medium; DND showTopSeparator=false; 可靠性标题 titleSmall (kt)', () => {
   const layout = kt(`${KT_UI}/component/SettingsLayout.kt`);
   const hs = layout.slice(layout.indexOf('val headingStyle'), layout.indexOf('val itemStyle'));
   assert.match(hs, /labelLarge\.copy\(/);
@@ -96,7 +96,7 @@ test('RU-K4 headingStyle: Material 600 / Glasmio labelLarge Medium; DND showTopS
   const dnd = src.slice(src.indexOf('reminder_class_dnd_title'));
   assert.match(dnd.slice(0, 900), /showTopSeparator = false/);
   const rel = src.slice(src.indexOf('private fun ReminderReliabilityCard('));
-  assert.match(rel, /settings_reminder_permissions\), style = SettingsLayout\.cardTitleStyle/);
+  assert.match(rel, /settings_reminder_permissions\), style = MaterialTheme\.typography\.titleSmall/);
 });
 
 test('RU-K5 SettingsCards tabWidth/controlHeight + SegmentedSwitcher restingShape 12 (kt:259/262-265/220)', () => {

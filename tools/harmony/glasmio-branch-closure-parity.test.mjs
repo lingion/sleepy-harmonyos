@@ -55,12 +55,13 @@ const structBody = (src, name) => {
 
 // ═══════════ K: Android 真源锚 ═══════════
 
-test('GBK1 Android ImportSheet 双分支: ImportMethodsGrouped/SupportedFormatsGrouped 存在, 格式标题在组外走 SettingsSectionTitle', () => {
+test('GBK1 Android ImportSheet 双分支: ImportMethodsGrouped/SupportedFormatsGrouped 存在, 格式标题 Glasmio 在组外 h16 bottom8', () => {
   const k = kt(`${KT_UI}/screen/imports/ImportSheet.kt`);
   assert.match(k, /if \(SettingsLayout\.isGlasmioSettings\) \{\s*\n\s*ImportMethodsGrouped\(/);
   assert.match(k, /if \(SettingsLayout\.isGlasmioSettings\) \{\s*\n\s*SupportedFormatsGrouped\(/);
   const grouped = k.slice(k.indexOf('private fun SupportedFormatsGrouped('));
-  assert.match(grouped, /SettingsSectionTitle\(stringResource\(R\.string\.import_supported_formats\)\)/);
+  assert.match(grouped, /padding\(start = 16\.dp, end = 16\.dp, bottom = 8\.dp\)/);
+  assert.match(grouped, /style = SettingsLayout\.headingStyle/);
   assert.match(grouped, /GlasmioPlainInfoButton\(/);
   assert.match(grouped, /showDisclosure = false/);
 });

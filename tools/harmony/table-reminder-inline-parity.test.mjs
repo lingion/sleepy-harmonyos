@@ -174,7 +174,10 @@ test('TR-H9 SettingsCard 双分支 = Glasmio GroupedList+PreferenceEntry(26 经 
   assert.match(flat, /hasContent: this\.hasOptions\(\)/);
   assert.match(flat, /GlassFlatChoices/);
   assert.match(flat, /\.borderRadius\(SleepyShapes\.large\)/);
-  assert.match(flat, /containerHighest: true/);
+  // 切换栏由 SettingsChoiceControl 承载, 卡内默认 Highest
+  assert.match(flat, /SettingsChoiceControl\(\{/);
+  assert.doesNotMatch(flat, /onPage: true/);
+  assert.match(cards, /containerHighest: !this\.onPage/);
   // kt 真源同构
   const ktCards = kt(`${KT_UI}/component/SettingsCards.kt`);
   assert.match(ktCards, /val cardShape = if \(isLiquidGlass\) FlClashGlassShape\(26f\) else SleepyTheme\.shapes\.large/);

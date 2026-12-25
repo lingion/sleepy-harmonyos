@@ -488,11 +488,10 @@ test('提醒可靠性各行高度一致: 只有可点的行才留最小点击高
   assert.doesNotMatch(read('pages/ReminderPage.ets').split('reminderTransportText())')[1].slice(0, 2500), /minHeight: 44 \}/);
 });
 
-test('外观页"界面风格"标题与其他分组标题左边对齐', () => {
-  assert.match(read('components/DockThemeSelector.ets'), /appearance_section_dock_theme'\)\)[\s\S]{0,260}\.padding\(\{ left: SettingsLayout\.cardInset/);
-});
-
-test('液态玻璃下「界面风格」标题与其他分组用同一个标题组件', () => {
+test('外观页「界面风格」标题在两种主题下都用统一的分组标题组件, 左边对齐', () => {
   const s = code('components/DockThemeSelector.ets');
-  assert.match(s, /if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\) \{\s*SettingsSectionTitle\(\{ title: \$r\('app\.string\.appearance_section_dock_theme'\) \}\);\s*\} else \{/);
+  assert.match(s, /build\(\) \{\s*Column\(\) \{\s*SettingsSectionTitle\(\{ title: \$r\('app\.string\.appearance_section_dock_theme'\) \}\);\s*SettingsChoiceControl\(/);
+  const layout = code('components/SettingsLayout.ets');
+  const title = layout.slice(layout.indexOf('export struct SettingsSectionTitle'));
+  assert.match(title.slice(0, title.indexOf('\n}')), /\.padding\(\{ left: SettingsLayout\.cardInset, right: SettingsLayout\.cardInset/);
 });

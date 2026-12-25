@@ -158,7 +158,10 @@ test('RC15 能力摘要 capLabel: 权限缺失→notification_required, 否则 u
 });
 
 test('RC16 形态 tab 容器降一级 Highest + 闸门弹窗用 gate_go_settings 独立键 (kt:753/1244)', () => {
-  assert.match(reminder, /containerHighest: true/);
+  // 切换栏统一走 SettingsChoiceControl: 卡内默认降一级 Highest, 仅 onPage 放在页面底色上
+  assert.match(reminder, /SettingsChoiceControl\(\{\s*labels: this\.modeLabels\(\)/);
+  const choice = readFileSync(new URL('../../entry/src/main/ets/components/SettingsCards.ets', import.meta.url), 'utf8');
+  assert.match(choice, /containerHighest: !this\.onPage/);
   const gate = reminder.match(/FluidGateDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.match(gate, /reminder_fluid_gate_go_settings/);
   assert.doesNotMatch(gate, /reminder_fluid_go_to_settings/);
