@@ -597,8 +597,8 @@ test('教务导入: 系统返回键逐层处理弹窗、网页与选校', () => 
     const log = [];
     const self = { leaving: false, isApplying: false, importFinished: false, errorMsg: '', reportDialogSchool: null,
       catalogNoticeSchool: null, shsmuStartDialog: false, showExitConfirm: false, showCourseSelection: false,
-      jwImportPreview: null, showUpdateConfirm: false, stage: 0, webBackHandler: null, sheetBackHandler: null };
-    for (const m of ['dismissError', 'closeReportDialog', 'replyShsmuStart', 'continueImport', 'onCourseSelectionDismissed',
+      jwImportPreview: null, showUpdateConfirm: false, stage: 0, webBackHandler: null, sheetBackHandler: null, diagnosticCapture: null };
+    for (const m of ['leaveWebView', 'dismissError', 'closeReportDialog', 'replyShsmuStart', 'continueImport', 'onCourseSelectionDismissed',
       'requestExit', 'dismissUpdateConfirm', 'leavePage']) self[m] = () => log.push(m);
     Object.assign(self, patch);
     const handled = fn.call(self);
@@ -615,7 +615,8 @@ test('教务导入: 系统返回键逐层处理弹窗、网页与选校', () => 
   assert.deepEqual(run({ showUpdateConfirm: true, stage: 1 }), [true, 'dismissUpdateConfirm', 1]);
   assert.deepEqual(run({ importFinished: true }), [true, 'leavePage', 0]);
   assert.deepEqual(run({ stage: 1, webBackHandler: () => true }), [true, '', 1]);
-  assert.deepEqual(run({ stage: 1, webBackHandler: () => false }), [true, '', 0]);
+  assert.deepEqual(run({ stage: 1, webBackHandler: () => false }), [true, 'leaveWebView', 1]);
+  assert.deepEqual(run({ stage: 1, diagnosticCapture: {}, webBackHandler: () => false }), [true, '', 1], '先关排错结果, 停在网页');
   assert.match(src(JWP), /registerBackHandler: \(handler: \(\) => boolean\): void => \{ this\.webBackHandler = handler; \}/);
 });
 
@@ -654,7 +655,8 @@ test('教务导入: 离开页面只执行一次并清掉延时, 弹窗层级高�
   assert.match(body(s, '  aboutToDisappear('), /clearTimeout\(this\.leaveTimer\)/);
   assert.match(body(s, '  aboutToDisappear('), /this\.replyShsmuStart\(false\)/);
   assert.equal(s.match(/router\.back\(\)/g)?.length, 1);
-  assert.equal(s.match(/\.zIndex\(/g)?.length, 4);
+  // 错误框、排错结果、状态条、导入报告、退出确认
+  assert.equal(s.match(/\.zIndex\(/g)?.length, 5);
   assert.match(body(s, 'private finishTargetTableImport('), /this\.jwImportPreview = null;/);
   assert.match(body(s, 'private async saveAndShareDump('), /finally \{\s*fileIo\.closeSync\(file\.fd\);/);
 });

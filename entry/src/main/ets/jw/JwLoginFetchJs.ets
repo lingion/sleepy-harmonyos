@@ -8,6 +8,7 @@
 export const WISEDU_FETCH_JS: string =
   "\n" +
   "(function(){\n" +
+  "  var startedAt = Date.now();\n" +
   "  try {\n" +
   "    var pathOk = location.pathname.indexOf('/jwapp/') >= 0;\n" +
   "    if (!pathOk) {\n" +
@@ -116,6 +117,58 @@ export const WISEDU_FETCH_JS: string =
   "      });\n" +
   "    })\n" +
   "    .then(function(o){\n" +
+  "      // 节次时间和逐周教师另有接口。它们只是补充信息：拒绝、格式不对或迟迟不回时按没有处理，不能拖垮课表导入。\n" +
+  "      // 整次抓取限时 20 秒；前面的请求已经很慢时缩短等待，先把拿到的课表交回去。\n" +
+  "      function optionalRows(url, body, limit, pick) {\n" +
+  "        var request = fetch(url, {\n" +
+  "          method:'POST',\n" +
+  "          headers:{'Content-Type':'application/x-www-form-urlencoded','X-Requested-With':'XMLHttpRequest'},\n" +
+  "          body:body,\n" +
+  "          credentials:'include'\n" +
+  "        }).then(function(r){ return r.ok ? r.json() : null; })\n" +
+  "          .then(function(d){ var rows = pick(d.datas); return Array.isArray(rows) ? rows : []; })\n" +
+  "          .catch(function(){ return []; });\n" +
+  "        var wait = Math.max(0, Math.min(limit, 17000 - (Date.now() - startedAt)));\n" +
+  "        var timeout = new Promise(function(resolve){ setTimeout(function(){ resolve([]); }, wait); });\n" +
+  "        return Promise.race([request, timeout]);\n" +
+  "      }\n" +
+  "      return Promise.all([\n" +
+  "        optionalRows('/jwapp/sys/wdkb/modules/jshkcb/jc.do', '', 4000, function(datas){ return datas.jc.rows; }),\n" +
+  "        // 网页课表就用这个接口显示。某一周临时换教师时，xskcb.do 仍写原教师，只有这里按周按节给出实际教师。\n" +
+  "        optionalRows('/jwapp/sys/kcbcx/api/query/getMyTimetables.do', 'XNXQDM='+encodeURIComponent(o.xnxq), 8000,\n" +
+  "          function(datas){ return datas.timetables; })\n" +
+  "      ]).then(function(extra){\n" +
+  "        var rows = extra[0], cells = extra[1];\n" +
+  "        if (cells.length) {\n" +
+  "          var payload = JSON.parse(o.txt);\n" +
+  "          payload.datas.timetables = cells.map(function(cell){\n" +
+  "            cell = cell || {};\n" +
+  "            return {JXBID:cell.JXBID, ZC:cell.ZC, XQ:cell.XQ, JC:cell.JC, JSM:cell.JSM};\n" +
+  "          });\n" +
+  "          o.txt = JSON.stringify(payload);\n" +
+  "        }\n" +
+  "        o.periods = [];\n" +
+  "        function clock(v){\n" +
+  "          var m = String(v == null ? '' : v).trim().match(/^([01]?[0-9]|2[0-3]):([0-5][0-9])(:[0-5][0-9])?$/);\n" +
+  "          return m ? (m[1].length === 1 ? '0' : '') + m[1] + ':' + m[2] : '';\n" +
+  "        }\n" +
+  "        var byNode = {};\n" +
+  "        for (var i = 0; i < rows.length; i++) {\n" +
+  "          var row = rows[i] || {};\n" +
+  "          var node = /^[0-9]{1,2}$/.test(String(row.DM)) ? parseInt(row.DM, 10) : 0;\n" +
+  "          var start = clock(row.KSSJ), end = clock(row.JSSJ);\n" +
+  "          if (node < 1 || !start || !end || start >= end) continue;\n" +
+  "          var known = byNode[node];\n" +
+  "          // 同一节给出两种时间，说明混有多套作息，无从判断哪套适用，宁可留给用户填写。\n" +
+  "          if (known && (known.start !== start || known.end !== end)) return o;\n" +
+  "          byNode[node] = {node:node, start:start, end:end};\n" +
+  "        }\n" +
+  "        o.periods = Object.keys(byNode).map(function(k){ return byNode[k]; })\n" +
+  "          .sort(function(a,b){ return a.node - b.node; });\n" +
+  "        return o;\n" +
+  "      });\n" +
+  "    })\n" +
+  "    .then(function(o){\n" +
   "      // 抓节次时间：从页面 DOM 找\"是否显示节次时间\"开启后的节次文本\n" +
   "      // 格式：节次列每个 cell 含 \"1:08:00~08:45\" 或 \"1\\\\n08:00~08:45\"\n" +
   "      var periods = [];\n" +
@@ -125,7 +178,7 @@ export const WISEDU_FETCH_JS: string =
   "        for (var i = 0; i < nodes.length; i++) {\n" +
   "          var txt = (nodes[i].innerText || nodes[i].textContent || '').trim();\n" +
   "          // 匹配 \"1:08:00~08:45\" 或 \"1 08:00~08:45\"\n" +
-  "          var m = txt.match(/^([0-9]{1,2})[:\\\\s]+([0-2]?[0-9]:[0-5][0-9])[~～-]([0-2]?[0-9]:[0-5][0-9])$/);\n" +
+  "          var m = txt.match(/^([0-9]{1,2})[:\\s]+([0-2]?[0-9]:[0-5][0-9])[~～-]([0-2]?[0-9]:[0-5][0-9])$/);\n" +
   "          if (m && !seen[m[1]]) {\n" +
   "            seen[m[1]] = true;\n" +
   "            periods.push({node:parseInt(m[1],10), start:m[2], end:m[3]});\n" +
@@ -148,6 +201,8 @@ export const WISEDU_FETCH_JS: string =
   "        // 按 node 排序\n" +
   "        periods.sort(function(a,b){ return a.node - b.node; });\n" +
   "      } catch(e) { periods = []; }\n" +
+  "      // 页面上看得见的时间优先；页面没显示或只显示了一部分时，改用节次接口的完整结果。\n" +
+  "      if (o.periods.length > periods.length) periods = o.periods;\n" +
   "      window.__sleepyBridge.onWiseduResult(JSON.stringify({\n" +
   "        ok:true,\n" +
   "        data:o.txt,\n" +

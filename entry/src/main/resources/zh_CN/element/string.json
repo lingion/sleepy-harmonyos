@@ -1933,6 +1933,34 @@
       "value": "导入成功但解析有问题？"
     },
     {
+      "name": "jw_diag_school_action",
+      "value": "排错测试：%1$s（不保存课表）"
+    },
+    {
+      "name": "jw_diag_capture",
+      "value": "抓取测试"
+    },
+    {
+      "name": "jw_diag_capture_hint",
+      "value": "仅排错，不保存课表"
+    },
+    {
+      "name": "jw_diag_result_title",
+      "value": "抓取测试结果"
+    },
+    {
+      "name": "jw_diag_result_summary",
+      "value": "抓到 %1$d 条课程记录，教务提供了 %2$d 个节次的时间。结果不会保存为课表。请对照教务网页，有误就导出排查包。"
+    },
+    {
+      "name": "jw_diag_result_course",
+      "value": "%1$s\n%2$s 第 %3$d-%4$d 节，第 %5$s 周\n教师：%6$s\n教室：%7$s"
+    },
+    {
+      "name": "jw_diag_result_missing",
+      "value": "未提供"
+    },
+    {
       "name": "jw_diag_unknown_empty",
       "value": "%1$s 解析结果为空，请重试或反馈开发者。诊断特征:%2$s"
     },

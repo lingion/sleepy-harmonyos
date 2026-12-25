@@ -174,6 +174,8 @@ export struct SchoolSelectScreen {
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   onSchoolSelected: (school: JwSchoolInfo) => void = () => {};
   onBack: () => void = () => {};
+  /** 只抓取并展示结果、不保存课表的排错入口。 */
+  onDiagnoseSchool: (school: JwSchoolInfo) => void = () => {};
   @State query: string = "";
   @State schools: JwSchoolInfo[] = [];
   @State private activeLetter: string = "";
@@ -464,6 +466,21 @@ export struct SchoolSelectScreen {
     }
   }
 
+  /** URL 单条命中且能导入时才提供排错按钮。 */
+  private urlRowCanDiagnose(): boolean {
+    const selections: JwSchoolInfo[] = this.urlSelections();
+    return selections.length === 1 &&
+      schoolCanImport(selections[0], JwParserRegistry.supports(selections[0].type));
+  }
+
+  /** URL 单条命中时的排错入口。 */
+  private onUrlRowDiagnose(): void {
+    const selections: JwSchoolInfo[] = this.urlSelections();
+    if (selections.length === 1) {
+      this.onDiagnoseSchool(selections[0]);
+    }
+  }
+
   /** URL 多候选列表的点击入口。 */
   private onUrlCandidateClick(school: JwSchoolInfo): void {
     this.onSchoolSelected(school);
@@ -748,6 +765,22 @@ export struct SchoolSelectScreen {
     })
   }
 
+  // ── 学校行右侧的排错按钮: 点按钮只进入排错, 点整行其余部分仍是导入 ──
+  @Builder
+  DiagnoseButtonBuilder(schoolName: string, onDiagnose: () => void) {
+    Button({ type: ButtonType.Circle }) {
+      Image($r('app.media.ic_bug_report'))
+        .width(22)
+        .height(22)
+        .fillColor(this.safeColors().onSurfaceVariant)
+    }
+    .width(44)
+    .height(44)
+    .backgroundColor(Color.Transparent)
+    .accessibilityText(getContext(this).resourceManager.getStringSync($r('app.string.jw_diag_school_action').id, schoolName))
+    .onClick(() => onDiagnose())
+  }
+
   // ── SchoolRow Builder（完整保留 Kotlin SchoolRow）────────────────
   @Builder
   SchoolRowBuilder(school: JwSchoolInfo, onClick: () => void) {
@@ -800,9 +833,16 @@ export struct SchoolSelectScreen {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .margin({ left: 12 })
+
+      // 没有可用教务入口的学校无法抓取, 因此不提供排错按钮
+      if (schoolCanImport(school, JwParserRegistry.supports(school.type))) {
+        this.DiagnoseButtonBuilder(school.name, () => { this.onDiagnoseSchool(school); })
+      }
     }
     .width('100%')
-    .padding({ left: 4, right: 4, top: 14, bottom: 14 })
+    .padding({ left: 4, right: 4,
+      top: schoolCanImport(school, JwParserRegistry.supports(school.type)) ? 12 : 14,
+      bottom: schoolCanImport(school, JwParserRegistry.supports(school.type)) ? 12 : 14 })
     .onClick(() => onClick())
   }
 
@@ -855,9 +895,13 @@ export struct SchoolSelectScreen {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .margin({ left: 12 })
+
+      if (this.urlRowCanDiagnose()) {
+        this.DiagnoseButtonBuilder(this.urlMatchedSchool()?.name ?? this.query.trim(), () => { this.onUrlRowDiagnose(); })
+      }
     }
     .width('100%')
-    .padding({ left: 4, right: 4, top: 14, bottom: 14 })
+    .padding({ left: 4, right: 4, top: this.urlRowCanDiagnose() ? 12 : 14, bottom: this.urlRowCanDiagnose() ? 12 : 14 })
     .onClick((): void => { this.onUrlRowClick(); })
   }
 
