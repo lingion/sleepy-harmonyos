@@ -239,8 +239,8 @@ struct ExportPage {
    * kt:116-118 hydratedTable — TimeTableEntity.hydratedWith(绑定作息表)
    * (TimeTableEntity.kt:89-94): 绑定存在时 nodesPerDay/timeJson/smartConfigJson
    * 以绑定表的当日生效值覆盖; 未绑定原样返回。
-   * 只用于 web link (:295) 与 CalendarImportDialog (:519-525);
-   * 原生文件/分享文本/JSON/ICS/小爱仍用原始 table。
+   * 所有课表导出与分享入口都用它: 原始 table 的兼容列在绑定作息表改动后不会回写,
+   * 直接导出会带出过期节次时间。原生格式的 P 区块仍携带作息表基准时间。
    */
   private hydratedTable(): TimeTableEntity | null {
     const table: TimeTableEntity | null = this.currentTable();
@@ -289,7 +289,7 @@ struct ExportPage {
     if (!await this.coursesReady()) {
       return;
     }
-    const table: TimeTableEntity | null = this.currentTable();
+    const table: TimeTableEntity | null = this.hydratedTable();
     if (table === null || this.courses.length === 0) {
       this.toastResource($r('app.string.export_xiaoai_empty'));
       return;
@@ -297,7 +297,7 @@ struct ExportPage {
     // kt:757-763 — build 失败(IllegalArgumentException)在 try 外单独映射错误文案
     let presetData: string;
     try {
-      presetData = buildXiaoaiPresetData(table, this.courses, this.currentBoundPeriodTable());
+      presetData = buildXiaoaiPresetData(table, this.courses, null);
     } catch (buildError) {
       this.toastResource(this.xiaoaiErrorMessage(buildError as Object));
       return;
@@ -492,7 +492,7 @@ struct ExportPage {
 
   private async doExportNativeFile(): Promise<void> {
     if (!await this.coursesReady()) return;
-    const table: TimeTableEntity | null = this.currentTable();
+    const table: TimeTableEntity | null = this.hydratedTable();
     if (table === null) return;
     const content: string = exportNativeFile(table.name, table.startDate, table.maxWeek,
       table.nodesPerDay, table.timeJson, this.courses, this.currentBoundPeriodExport(),
@@ -503,7 +503,7 @@ struct ExportPage {
 
   private async doShareNativeText(): Promise<void> {
     if (!await this.coursesReady()) return;
-    const table: TimeTableEntity | null = this.currentTable();
+    const table: TimeTableEntity | null = this.hydratedTable();
     if (table === null) return;
     const content: string = exportNativeShareText(table.name, table.startDate, table.maxWeek,
       table.nodesPerDay, table.timeJson, this.courses, null,
@@ -538,7 +538,7 @@ struct ExportPage {
 
   private async doExportWakeUpFile(): Promise<void> {
     if (!await this.coursesReady()) return;
-    const table: TimeTableEntity | null = this.currentTable();
+    const table: TimeTableEntity | null = this.hydratedTable();
     if (table === null) return;
     const fileName: string = `sleepy_${safeExportFileName(table.name)}_${exportStamp()}.json`;
     await this.saveExportFile(fileName, exportWakeUpJson(table, this.courses));
@@ -546,7 +546,7 @@ struct ExportPage {
 
   private async doExportIcsFile(): Promise<void> {
     if (!await this.coursesReady()) return;
-    const table: TimeTableEntity | null = this.currentTable();
+    const table: TimeTableEntity | null = this.hydratedTable();
     if (table === null) return;
     const fileName: string = `sleepy_${safeExportFileName(table.name)}_${exportStamp()}.ics`;
     await this.saveExportFile(fileName,

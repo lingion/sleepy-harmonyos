@@ -82,6 +82,8 @@ export struct SleepyFilledTextField {
           .enabled(this.fieldEnabled)
           .onEditChange((isEditing: boolean) => { this.focused = isEditing; })
           .onChange((v: string) => {
+            // 代码回填文本时组件也可能回调, 内容没变不算用户输入
+            if (v === this.value) return;
             this.value = v;
             if (this.onValueChange) this.onValueChange(v);
           });
@@ -98,6 +100,8 @@ export struct SleepyFilledTextField {
           .enabled(this.fieldEnabled)
           .onEditChange((isEditing: boolean) => { this.focused = isEditing; })
           .onChange((v: string) => {
+            // 代码回填文本时组件也可能回调, 内容没变不算用户输入
+            if (v === this.value) return;
             this.value = v;
             if (this.onValueChange) this.onValueChange(v);
           });

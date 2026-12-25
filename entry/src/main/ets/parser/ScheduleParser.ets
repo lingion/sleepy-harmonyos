@@ -499,7 +499,7 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     const firstDate: Date | null = extractIcsCalendarDate(block);
     if (firstDate === null) continue;
     const rrule: string = extractIcsField(block, 'RRULE') ?? '';
-    const interval: number = rrule.includes('INTERVAL=2') ? 2 : 1;
+    const interval: number = /INTERVAL=2(?!\d)/.test(rrule) ? 2 : 1;
     const untilMatch: RegExpExecArray | null = /UNTIL=(\d{8})/.exec(rrule);
     const untilDate: Date = untilMatch === null ? firstDate :
       (parseIcsCalendarDate(untilMatch[1]) ?? firstDate);
@@ -540,31 +540,44 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     groups.set(key, list);
   }
   const courses: CourseEntity[] = [];
-  for (const list of groups.values()) {
-    list.sort((a: IcsEvent, b: IcsEvent): number => {
+  for (const group of groups.values()) {
+    group.sort((a: IcsEvent, b: IcsEvent): number => {
       const aw: number = icsWeekOf(anchor, a.firstDate);
       const bw: number = icsWeekOf(anchor, b.firstDate);
       return aw - bw || a.lastDate.getTime() - b.lastDate.getTime() || a.room.localeCompare(b.room);
     });
+    const emit = (startWeek: number, endWeek: number, type: number, room: string, source: IcsEvent): void => {
+      courses.push(new CourseEntity({ id: 0, groupId: '', tableId: defaultTableId, courseName: source.name,
+        teacher: source.teacher, room: room, note: '', day: source.day, startNode: source.startNode,
+        step: source.step, startWeek: startWeek, endWeek: endWeek, type: type, color: defaultColor,
+        ownTime: source.ownStart.length > 0 && source.ownEnd.length > 0,
+        startTime: source.ownStart, endTime: source.ownEnd }));
+    };
+    // 隔周重复的事件自身就是一段单周或双周, 按它的起始周奇偶独立成行, 不参与下面的跨事件合并;
+    // 只发生一次的事件 (起止同周) 不论 INTERVAL 都按普通单周次处理。
+    const list: IcsEvent[] = [];
+    for (const event of group) {
+      const startWeek: number = icsWeekOf(anchor, event.firstDate);
+      const endWeek: number = icsWeekOf(anchor, event.lastDate);
+      if (event.interval === 2 && endWeek > startWeek) {
+        emit(startWeek, endWeek, startWeek % 2 === 1 ? 1 : 2, event.room, event);
+      } else {
+        list.push(event);
+      }
+    }
+    if (list.length === 0) continue;
     const first: IcsEvent = list[0];
     const spans: [number, number][] = list.map((e: IcsEvent): [number, number] =>
       [icsWeekOf(anchor, e.firstDate), icsWeekOf(anchor, e.lastDate)]);
-    const emit = (startWeek: number, endWeek: number, type: number, room: string): void => {
-      courses.push(new CourseEntity({ id: 0, groupId: '', tableId: defaultTableId, courseName: first.name,
-        teacher: first.teacher, room: room, note: '', day: first.day, startNode: first.startNode, step: first.step,
-        startWeek: startWeek, endWeek: endWeek, type: type, color: defaultColor,
-        ownTime: first.ownStart.length > 0 && first.ownEnd.length > 0,
-        startTime: first.ownStart, endTime: first.ownEnd }));
-    };
     let contiguous: boolean = true;
     for (let i: number = 1; i < spans.length; i++) if (spans[i][0] - spans[i - 1][1] !== 1) contiguous = false;
     const allSingleSameParitySpaced2: boolean = spans.every((span: [number, number]): boolean => span[0] === span[1]) &&
       spans.every((span: [number, number]): boolean => span[0] % 2 === spans[0][0] % 2) &&
       spans.every((span: [number, number], index: number): boolean => index === 0 || span[0] - spans[index - 1][0] === 2);
-    if (spans.length === 1) emit(spans[0][0], spans[0][1], 0, first.room);
-    else if (contiguous) emit(spans[0][0], spans[spans.length - 1][1], 0, first.room);
-    else if (first.interval === 2 || allSingleSameParitySpaced2) {
-      emit(spans[0][0], spans[spans.length - 1][0], spans[0][0] % 2 === 1 ? 1 : 2, first.room);
+    if (spans.length === 1) emit(spans[0][0], spans[0][1], 0, first.room, first);
+    else if (contiguous) emit(spans[0][0], spans[spans.length - 1][1], 0, first.room, first);
+    else if (allSingleSameParitySpaced2) {
+      emit(spans[0][0], spans[spans.length - 1][0], spans[0][0] % 2 === 1 ? 1 : 2, first.room, first);
     } else {
       let currentRoom: string = '';
       let currentStart: number = 0;
@@ -573,11 +586,11 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
         if (currentRoom.length > 0 && list[i].room === currentRoom && spans[i][0] <= currentEnd + 1) {
           currentEnd = Math.max(currentEnd, spans[i][1]);
         } else {
-          if (currentRoom.length > 0) emit(currentStart, currentEnd, 0, currentRoom);
+          if (currentRoom.length > 0) emit(currentStart, currentEnd, 0, currentRoom, first);
           currentRoom = list[i].room; currentStart = spans[i][0]; currentEnd = spans[i][1];
         }
       }
-      if (currentRoom.length > 0) emit(currentStart, currentEnd, 0, currentRoom);
+      if (currentRoom.length > 0) emit(currentStart, currentEnd, 0, currentRoom, first);
     }
   }
   const timeRows: TimeSlotRow[] = [];

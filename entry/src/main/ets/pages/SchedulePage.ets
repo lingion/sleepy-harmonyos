@@ -989,7 +989,7 @@ export struct SchedulePage {
       // ── ShareScheduleSheet (overlay) ──
         if (this.showShareSheet) {
           ShareScheduleSheet({
-            table: this.currentTable() ?? null,
+            table: this.displayTable() ?? null,
             courses: this.courses,
             visible: this.showShareSheet,
             isDark: this.isDark,

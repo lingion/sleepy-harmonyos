@@ -16,7 +16,7 @@ import { ImportDraftDao } from '../database/ImportDraftDao';
 import { CalendarImportRecordDao } from '../database/CalendarImportRecordDao';
 import { CourseColorDao } from '../database/CourseColorDao';
 import { CourseEntity, TimeTableEntity, TimeSlotRow } from './ScheduleData';
-import { PeriodTableEntity } from './PeriodTableData';
+import { PeriodTableEntity, dropOrphanRuleSlots, mergePeriodRowEdits } from './PeriodTableData';
 import { ImportDraftEntity } from './ImportDraftData';
 import { CalendarImportRecordEntity } from './CalendarImportRecordData';
 import { CourseColorEntity, GLOBAL_TABLE_KEY } from './CourseColorData';
@@ -1873,7 +1873,12 @@ export class ScheduleRepository {
         // Android kt:763-765: 作息变了写 period 行, 无绑定写 table 行
         if (period !== null) {
           const p: PeriodTableEntity = period;
-          p.timeJson = timeJson;
+          if (p.comboScheduleJson.trim() === '') {
+            p.timeJson = timeJson;
+          } else {
+            // 页面的整串是套用当季后的值, 只并入新增或改过的节次行
+            mergePeriodRowEdits(p, expectedTable.timeJson, timeJson);
+          }
           // Android kt:764 为 Kotlin copy(timeJson=...), updatedAt 保留库中原值, 不盖戳
           await this.periodTableDao.update(p);
         } else {
@@ -2034,6 +2039,7 @@ export class ScheduleRepository {
       if (period !== null) {
         const p: PeriodTableEntity = period;
         p.timeJson = reclaimed;
+        dropOrphanRuleSlots(p);
         // Android kt:872 为 Kotlin copy(timeJson = reclaimed), updatedAt 保留库中原值, 不盖戳
         await this.periodTableDao.update(p);
       } else {
