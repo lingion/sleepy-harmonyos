@@ -754,12 +754,8 @@ struct WidgetEditPage {
         // 今日/双日/其余族预览在 Appearance 分区头部, 谁承载预览谁先上:
         // WideGrid → Appearance → Schedule → Alias → Compact → Scroll
         if (this.isWideGridFamily()) {
-          Column({ space: SettingsLayout.headerGap }) {
-            Text($r('app.string.widget_wide_grid_preview'))
-              .fontSize(SettingsLayout.headingStyle.fontSize)
-              .lineHeight(SettingsLayout.headingStyle.lineHeight)
-              .fontWeight(SettingsLayout.headingStyle.fontWeight)
-              .fontColor(colors(this.isDark).onSurface)
+          Column() {
+            SettingsSectionTitle({ title: $r('app.string.widget_wide_grid_preview') });
             Column({ space: 12 }) {
               // message 只在无帧时显示 — Android message?.takeIf { previews.frames.isEmpty() }
               if (this.widePreviewStatus !== WIDE_PREVIEW_READY && !this.widePreviewHasFrame) {
@@ -770,9 +766,9 @@ struct WidgetEditPage {
               }
               Column() {
                 Text($r(this.formName === 'WeekGridWideWidgetCard' ? 'app.string.widget_wide_grid_vertical' : 'app.string.widget_wide_grid_horizontal'))
-                  .fontSize(14)
-                  .lineHeight(20)
-                  .fontWeight(FontWeight.Medium)
+                  .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+                  .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+                  .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
                   .fontColor(colors(this.isDark).onSurface)
                 Stack() {
                   if (this.widePreviewStatus === WIDE_PREVIEW_READY || this.widePreviewHasFrame) {
@@ -1129,8 +1125,9 @@ struct WidgetEditPage {
         } else {
           Column({ space: 16 }) {
             Text($r('app.string.widget_scroll_dialog_title'))
-              .fontSize(24)
-              .lineHeight(32)
+              .fontSize(dialogTitleFontSize(false))
+              .lineHeight(dialogTitleLineHeight(false))
+              .fontWeight(dialogTitleWeight(false))
               .fontColor(colors(this.isDark).onSurface);
             Text($r('app.string.widget_scroll_dialog_body'))
               .fontSize(14)
@@ -1220,11 +1217,12 @@ struct WidgetEditPage {
           .onClick((): void => {});
         } else {
           Column() {
-            // M3 AlertDialog 标题 headlineSmall24/32 + TitlePadding 底16;
+            // 弹层标题 22 常规 + TitlePadding 底16;
             // 壳 DialogPadding 24 四边 + TextPadding 水平24 (非 precision-pointer)
             Text($r('app.string.widget_background_color_custom'))
-              .fontSize(SleepyTypography.headlineSmall.fontSize)
-              .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+              .fontSize(dialogTitleFontSize(false))
+              .lineHeight(dialogTitleLineHeight(false))
+              .fontWeight(dialogTitleWeight(false))
               .fontColor(colors(this.isDark).onSurface)
               .width('100%')
               .padding({ bottom: 16 });

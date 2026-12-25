@@ -207,9 +207,9 @@ test('D2 ModalBottomSheet surfaces 双分支: classic (scrim0.32/Low/顶28/DragH
     assert.match(src, /withAlpha\(colors\(this\.isDark\)\.onSurfaceVariant, 0\.4\)/);
     assert.match(src, /\.padding\(\{ top: 22, bottom: 22 \}\)/);
   }
-  // ConflictOption title = bodyLarge16; sheet title = titleMedium16 SemiBold; classic cancel labelLarge14 v14
-  assert.match(conflict, /\.fontSize\(16\)\.fontWeight\(600\)/);
-  assert.match(conflict, /Text\(\$\$\.title\)\s*\.fontSize\(16\)/);
+  // ConflictOption 选项名 14 常规; 弹层标题 22 常规; classic cancel labelLarge14 v14
+  assert.match(conflict, /schedule_conflict_dialog_title[\s\S]{0,80}?\.fontSize\(SleepyTypography\.titleLarge\.fontSize\)\s*\.lineHeight\(SleepyTypography\.titleLarge\.lineHeight\)\s*\.fontWeight\(FontWeight\.Normal\)/);
+  assert.match(conflict, /Text\(\$\$\.title\)\s*\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)/);
   assert.match(conflict, /\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.match(conflict, /\.padding\(\{ top: 14, bottom: 14 \}\)/);
   // kt:120-127 glass 取消 = DialogActionButtons 单键; ConflictOption glass 26 (kt:158)

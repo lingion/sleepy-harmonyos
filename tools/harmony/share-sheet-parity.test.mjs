@@ -59,9 +59,9 @@ test('SS3 点击层序: 遮罩先渲染, 内容后渲染并接住点击 (条目�
   assert.match(sheet, /Stack\(\{ alignContent: Alignment\.Bottom \}\)/);
 });
 
-test('SS4 标题 = titleMedium16 + SemiBold(600), 非 Bold; padding h16v12', () => {
-  assert.match(sheet, /\.fontSize\(16\)\.fontWeight\(600\)/);
-  assert.doesNotMatch(sheet, /\.fontSize\(16\)\.fontWeight\(FontWeight\.Bold\)/);
+test('SS4 标题 = titleLarge 22 常规; padding h16v12', () => {
+  assert.match(sheet, /share_sheet_title[\s\S]{0,80}?\.fontSize\(SleepyTypography\.titleLarge\.fontSize\)\s*\.lineHeight\(SleepyTypography\.titleLarge\.lineHeight\)\s*\.fontWeight\(FontWeight\.Normal\)/);
+  assert.doesNotMatch(sheet, /\.fontSize\(16\)\.fontWeight\(/);
   assert.match(sheet, /padding\(\{ left: 16, right: 16, top: 12, bottom: 12 \}\)/);
 });
 

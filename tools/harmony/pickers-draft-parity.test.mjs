@@ -241,10 +241,10 @@ test('ID2 层序: scrim 先渲染 onClick=dismiss, 内容后渲染并自己接�
   assert.ok(block > scrim, 'content layer must render after the scrim');
 });
 
-test('ID3 排版 token: 标题 titleMedium 600 / 行 bodyLarge+bodySmall / 空态 bodyMedium / 图标钮 48 盒 24 图标 + 无障碍', () => {
+test('ID3 排版 token: 标题 titleLarge 22 常规 / 行 itemStyle+bodySmall / 空态 bodyMedium / 图标钮 48 盒 24 图标 + 无障碍', () => {
   assert.ok(!id.includes('.fontSize(20).fontWeight(FontWeight.Bold)'), 'old bold title must go');
-  assert.match(id, /fontSize\(SleepyTypography\.titleMedium\.fontSize\)/);
-  assert.match(id, /fontSize\(SleepyTypography\.bodyLarge\.fontSize\)/);
+  assert.match(id, /fontSize\(SleepyTypography\.titleLarge\.fontSize\)/);
+  assert.match(id, /fontSize\(SettingsLayout\.itemStyle\.fontSize\)/);
   assert.match(id, /fontSize\(SleepyTypography\.bodySmall\.fontSize\)/);
   assert.match(id, /fontSize\(SleepyTypography\.bodyMedium\.fontSize\)/);
   const boxes = id.match(/\.width\(48\)\.height\(48\)/g) ?? [];

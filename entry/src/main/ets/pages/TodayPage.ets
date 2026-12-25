@@ -11,7 +11,8 @@ import { ScheduleRepository } from '../model/ScheduleRepository';
 import { DateUtils, SemesterStatus } from '../utils/DateUtils';
 import { WakeUpColorScheme, SleepyThemeContext, colors, SleepyShapes, SleepyTypography, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME } from '../theme/Theme';
 import { PageStateView } from '../components/PageStateView';
-import { MainTabTitle } from '../components/SettingsLayout';
+import { MainTabTitle, SettingsLayout } from '../components/SettingsLayout';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { AppPrefs } from '../utils/AppPrefs';
 import { KEY_NEAREST_BUSY_DAY, readPrefWithoutContext } from '../utils/AppPrefs';
 import { getHolidayTransfers, STORAGE_KEY_HOLIDAY_TRANSFERS } from '../utils/AppPrefs';
@@ -68,6 +69,7 @@ export struct TodayPage {
   @State errorMessage: string = '';
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) private dockTheme: string = 'classic';
   // ── 课程配色三档 (spec §5) — 与 Android TodayScreen 同源 ──
   @StorageProp(STORAGE_KEY_COURSE_COLOR_MODE) courseColorMode: number = 0;
   @StorageProp(STORAGE_KEY_COURSE_COLOR_SEED) courseColorSeed: number = -1;
@@ -477,12 +479,15 @@ export struct TodayPage {
   @Builder TodaySectionHead() {
     Row() {
       Text(this.nearestShown ? $r('app.string.schedule_nearest_busy_day') : $r('app.string.widget_today_label'))
-        .fontSize(SleepyTypography.sectionHead.fontSize).lineHeight(SleepyTypography.sectionHead.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface)
+        .fontSize(SettingsLayout.headingStyle.fontSize).lineHeight(SettingsLayout.headingStyle.lineHeight)
+        .fontWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? FontWeight.Medium : SettingsLayout.headingStyle.fontWeight)
+        .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
         .layoutWeight(1);
       Text(this.hostContext().resourceManager.getStringSync($r('app.string.n_periods').id, this.courses.length))
-        .fontSize(SleepyTypography.smallMeta.fontSize).lineHeight(SleepyTypography.smallMeta.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
+        .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
     }
-    .width('100%');
+    .width('100%')
+    .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset });
   }
 
   private laneIndexes(row: WeekLaneRow): number[] {

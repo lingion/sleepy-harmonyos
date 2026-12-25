@@ -28,7 +28,7 @@ import { common, abilityAccessCtrl, bundleManager, PermissionRequestResult, Perm
 import { openAppDetails } from '../../utils/AppDetailsSettings';
 import { LightScheme, DarkScheme, WakeUpColorScheme, SleepyTypography, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes } from '../../theme/Theme';
 import { resolveThemeScheme } from '../../theme/ThemeResolver';
-import { SettingsLayout } from '../../components/SettingsLayout';
+import { SettingsLayout, SettingsSectionTitle } from '../../components/SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../../components/DockThemeSelector';
 
 // ─── URL 检测工具函数（完整保留 Kotlin looksLikeUrl / normalizeUrl）─────
@@ -708,17 +708,12 @@ export struct SchoolSelectScreen {
   // ── SectionHeader Builder（完整保留 Kotlin SectionHeader）────────
   @Builder
   SectionHeaderBuilder(letter: string) {
-    Row() {
-      Text(letter)
-        .fontSize(SleepyTypography.titleSmall.fontSize)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(this.safeColors().primary)
-        .backgroundColor(this.safeColors().primaryContainer)
-        .borderRadius(6)
-        .padding({ left: 10, right: 10, top: 2, bottom: 2 })
+    // 与设置页分组标题同一样式
+    Column() {
+      SettingsSectionTitle({ title: letter });
     }
     .width('100%')
-    .padding({ left: 4, right: 4, top: 8, bottom: 8 })
+    .padding({ top: 8 })
   }
 
   // ── AlphabetIndexBar Builder（完整保留 Kotlin 原版触摸+滑动跳转逻辑）─
@@ -816,8 +811,9 @@ export struct SchoolSelectScreen {
               .margin({ right: 6 })
           }
           Text(school.name)
-            .fontSize(SleepyTypography.bodyLarge.fontSize)
-            .fontWeight(FontWeight.Medium)
+            .fontSize(SettingsLayout.itemStyle.fontSize)
+            .lineHeight(SettingsLayout.itemStyle.lineHeight)
+            .fontWeight(SettingsLayout.itemStyle.fontWeight)
             .fontColor(schoolCanImport(school, JwParserRegistry.supports(school.type)) ? this.safeColors().onSurface : this.safeColors().onSurfaceVariant)
             .layoutWeight(1)
         }
@@ -868,8 +864,9 @@ export struct SchoolSelectScreen {
       // Info（完整保留 Kotlin column with url + protocol detection）
       Column() {
         Text($r('app.string.url_direct_login'))
-          .fontSize(SleepyTypography.bodyLarge.fontSize)
-          .fontWeight(FontWeight.Medium)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor(this.safeColors().primary)
 
         Text(this.query.trim())
@@ -925,9 +922,10 @@ export struct SchoolSelectScreen {
   RecentSchoolsCardBuilder() {
     Column() {
       Text($r('app.string.recent_import_schools'))
-        .fontSize(SleepyTypography.titleMedium.fontSize)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.safeColors().primary)
+        .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+        .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+        .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
+        .fontColor(this.safeColors().onSurface)
       Text($r('app.string.recent_import_schools_hint'))
         .fontSize(SleepyTypography.bodySmall.fontSize)
         .fontColor(this.safeColors().onSurfaceVariant)
@@ -1029,9 +1027,10 @@ export struct SchoolSelectScreen {
       Row() {
         Column() {
           Text($r('app.string.possible_schools'))
-            .fontSize(SleepyTypography.titleMedium.fontSize)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.safeColors().primary)
+            .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+            .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+            .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
+            .fontColor(this.safeColors().onSurface)
           Text(this.locationStatusText())
             .fontSize(SleepyTypography.bodySmall.fontSize)
             .fontColor(this.safeColors().onSurfaceVariant)
@@ -1140,8 +1139,9 @@ export struct SchoolSelectScreen {
 
       Column() {
         Text($r('app.string.custom_url_entry'))
-          .fontSize(SleepyTypography.bodyLarge.fontSize)
-          .fontWeight(FontWeight.Medium)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor(this.safeColors().primary)
         Text($r('app.string.custom_url_entry_hint'))
           .fontSize(SleepyTypography.bodySmall.fontSize)

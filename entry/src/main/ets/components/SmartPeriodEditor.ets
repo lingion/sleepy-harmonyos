@@ -27,6 +27,7 @@ import { WakeUpColorScheme, SleepyTypography, colors, SleepyShapes } from '../th
 import { TimePickerField } from './DateTimePickers';
 import { withAlpha } from '../utils/HolidayGrey';
 import { localizedText } from '../utils/LocalizedText';
+import { SettingsLayout } from './SettingsLayout';
 
 /** 分组卡片网格间距 (Android GlassButtons.kt:65 controlGap = 8.dp) */
 const GRID_GAP: number = 8;
@@ -296,8 +297,9 @@ export struct SmartPeriodEditor {
     Column() {
       // ── 输入区标题 ──
       Text($r('app.string.edit_period_input'))
-        .fontSize(SleepyTypography.titleSmall.fontSize)
-        .fontWeight(FontWeight.Medium)
+        .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+        .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+        .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
         .fontColor(this.palette().onSurface)
         .padding({ left: 4, bottom: 6 });
 
@@ -357,8 +359,9 @@ export struct SmartPeriodEditor {
       // ── Duration 分组区 (kt:182-222: slotCount=N, label=N) ──
       if (this.config.durations.length > 0) {
         Text($r('app.string.duration_assign_hint'))
-          .fontSize(SleepyTypography.titleSmall.fontSize)
-          .fontWeight(FontWeight.Medium)
+          .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+          .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+          .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
           .fontColor(this.palette().onSurface)
           .padding({ left: 4, bottom: 6 });
 
@@ -382,8 +385,9 @@ export struct SmartPeriodEditor {
       // ── Break 分组区 ──
       if (this.config.breaks.length > 0) {
         Text($r('app.string.break_assign_hint'))
-          .fontSize(SleepyTypography.titleSmall.fontSize)
-          .fontWeight(FontWeight.Medium)
+          .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+          .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+          .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
           .fontColor(this.palette().onSurface)
           .padding({ left: 4, bottom: 6 });
 
@@ -394,8 +398,9 @@ export struct SmartPeriodEditor {
 
       // ── 预览 ──
       Text($r('app.string.preview'))
-        .fontSize(SleepyTypography.titleSmall.fontSize)
-        .fontWeight(FontWeight.Medium)
+        .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+        .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+        .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
         .fontColor(this.palette().onSurface)
         .padding({ left: 4, bottom: 6 })
         .margin({ top: 16 });

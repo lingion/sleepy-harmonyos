@@ -11,6 +11,7 @@ import { chainGroups, conflictClusterKeyOfCluster, ConflictCluster, findClusters
 import { AppPrefs } from '../utils/AppPrefs';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
 import { sheetGlassOuterInset, sheetTopRadius, sheetBottomRadius, sheetScrim, sheetBackground } from './GlassDialogShell';
+import { SettingsLayout } from './SettingsLayout';
 
 /** 明细行参数 — 单个对象才能随课程刷新 */
 interface DetailRowSpec {
@@ -113,8 +114,9 @@ export struct CourseDetailSheet {
   DefaultTopPicker(course: CourseEntity) {
     Column({ space: 2 }) {
       Text(this.str($r('app.string.conflict_default_top_title')))
-        .fontSize(14)
-        .fontWeight(600)
+        .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+        .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+        .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
         .fontColor(colors(this.isDark).onSurface)
         .width('100%')
         .padding({ top: 4, bottom: 4 });

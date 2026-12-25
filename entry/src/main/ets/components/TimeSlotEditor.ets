@@ -16,7 +16,7 @@
 import { TimeTableUtils, findConflictForSlot, PeriodValidationResult } from '../utils/TimeTableUtils';
 import { TimeSlotRow, SmartPeriodConfig } from '../model/ScheduleData';
 import { SmartPeriodEditor } from './SmartPeriodEditor';
-import { SegmentedSwitcher } from './SegmentedSwitcher';
+import { SettingsChoiceControl } from './SettingsCards';
 import { TimePickerField } from './DateTimePickers';
 import { withAlpha } from '../utils/HolidayGrey';
 import { WakeUpColorScheme, colors } from '../theme/Theme';
@@ -228,11 +228,10 @@ export struct TimeSlotEditor {
 
   build() {
     Column() {
-      // ── Mode Tab Switch — Android ModeTabSwitch = SegmentedSwitcher(同款分段选择器) ──
-      SegmentedSwitcher({
+      // ── Mode Tab Switch — Android ModeTabSwitch = SettingsChoiceControl ──
+      SettingsChoiceControl({
         labels: this.modeLabels(),
         selectedIndex: this.modeIndex(),
-        isDark: this.isDark,
         onSelect: (idx: number) => {
           const target: Mode = idx === 0 ? Mode.Manual : (idx === 1 ? Mode.Auto : Mode.Bind);
           this.onModeChange(target);

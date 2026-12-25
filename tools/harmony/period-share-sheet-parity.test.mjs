@@ -50,10 +50,10 @@ test('PS9 宿主条件挂载: PeriodTableEditPage 只在 showShareSheet 为真�
   assert.match(host, /if \(this\.showShareSheet\) \{\s*PeriodTableShareSheet\(\{/);
 });
 
-test('PS4 标题 titleMedium16/24 SemiBold(600) padding h16v12 (kt:60-65)', () => {
-  assert.match(sheet, /fontSize\(SleepyTypography\.titleMedium\.fontSize\)/);
-  assert.match(sheet, /lineHeight\(SleepyTypography\.titleMedium\.lineHeight\)/);
-  assert.match(sheet, /\.fontWeight\(600\)/);
+test('PS4 标题 titleLarge 22/28 常规 padding h16v12 (kt:60-65)', () => {
+  assert.match(sheet, /fontSize\(SleepyTypography\.titleLarge\.fontSize\)/);
+  assert.match(sheet, /lineHeight\(SleepyTypography\.titleLarge\.lineHeight\)/);
+  assert.match(sheet, /period_table_share_sheet_title[\s\S]{0,260}?\.fontWeight\(FontWeight\.Normal\)/);
   assert.doesNotMatch(sheet, /\.fontSize\(14\)\.fontWeight\(600\)/, '旧 14sp 标题禁止回潮');
 });
 

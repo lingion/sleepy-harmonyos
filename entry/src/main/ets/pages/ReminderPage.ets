@@ -36,7 +36,7 @@ import { ClassDndScheduler } from '../widgets/ClassDndScheduler';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes, SleepyTypography } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
-import { SettingsCard } from '../components/SettingsCards';
+import { SettingsCard, SettingsChoiceControl } from '../components/SettingsCards';
 import {
   SettingsLayout, SettingsFooter, SettingsGroupedContent, SettingsGroupedList, SettingsListRow
 } from '../components/SettingsLayout';
@@ -57,7 +57,6 @@ import {
   ReminderSchedulePreview, loadReminderSchedulePreview,
   buildDailyPreviewText, buildBeforeClassPreviewText
 } from '../widgets/ReminderPreview';
-import { SegmentedSwitcher } from '../components/SegmentedSwitcher';
 import {
   dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap, dialogContentPadding,
@@ -673,7 +672,7 @@ struct ReminderPage {
     return buildBeforeClassPreviewText(p);
   }
 
-  /** 分段选择器文案 — 资源解析成 string(SegmentedSwitcher 收 string[]) */
+  /** 分段选择器文案 — 资源解析成 string(SettingsChoiceControl 收 string[]) */
   private modeLabels(): string[] {
     const rm = getContext(this).resourceManager;
     return [
@@ -682,7 +681,7 @@ struct ReminderPage {
     ];
   }
 
-  /** 形态切换 — 对齐 Android SegmentedSwitcher.onSelect: 写 mode, 切回横幅真停投放 */
+  /** 形态切换 — 对齐 Android SettingsChoiceControl.onSelect: 写 mode, 切回横幅真停投放 */
   private onSelectMode(mode: string): void {
     if (mode === this.beforeClassMode) {
       return;
@@ -1095,25 +1094,19 @@ struct ReminderPage {
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
                   .padding({ top: 8, bottom: 8 });
                 this.SubDivider();
-                // 形态互斥 tab(#105) — 对齐 Android SegmentedSwitcher 二选一:
+                // 形态互斥 tab(#105) — 对齐 Android SettingsChoiceControl 二选一:
                 // 横幅 = 普通可划通知(手环同步天然兼容); 流体云 = 实况卡片, 带实验标签,
                 // 用户自选即接受"系统不支持则无卡片"的代价, 不做静默回落。
                 Column() {
                   Text($r('app.string.reminder_mode_label')).fontSize(14).fontColor(colors(this.isDark).onSurface);
-                  SegmentedSwitcher({
+                  SettingsChoiceControl({
                     labels: this.modeLabels(),
                     selectedIndex: this.beforeClassMode === BEFORE_CLASS_MODE_FLUID ? 1 : 0,
-                    isDark: this.isDark,
-                    // Android containerColor = colors.surfaceContainerHighest(ReminderScreen.kt:753)
-                    containerHighest: true,
                     onSelect: (index: number): void => {
                       this.onSelectMode(index === 1 ? BEFORE_CLASS_MODE_FLUID : BEFORE_CLASS_MODE_BANNER);
                     }
                   })
-                    // Android kt:735 modifier=fillMaxWidth 无 height → SegmentedSwitcher 自身 44 高
-                    // (kt:264 非玻璃路径 .height(44)); 上下 Spacer 8 由 margin 承载
-                    .height(44)
-                    .margin({ top: 8 });
+                    .margin({ top: SettingsLayout.controlGap });
                   if (this.beforeClassMode === BEFORE_CLASS_MODE_FLUID) {
                     Row() {
                       // Android SettingsLayout.itemStyle → 14 常规

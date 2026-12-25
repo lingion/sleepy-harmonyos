@@ -34,6 +34,7 @@ import { withAlpha } from '../utils/HolidayGrey';
 import { suggestUniqueName } from './PeriodTablesPage';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { SleepyFilledTextField } from '../components/SleepyFilledTextField';
+import { SettingsLayout } from '../components/SettingsLayout';
 
 /**
  * prominent 容器 tint 档 — GlasmioChromeBridge.kt:433-441 tintColor≠Unspecified →
@@ -702,7 +703,9 @@ struct EditTablePage {
           // ── 基础信息 ──
           Column() {
             Text($r('app.string.edit_table_basic_info'))
-              .fontSize(14).fontWeight(600)
+              .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+              .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+              .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface);
             Column({ space: 12 }) {
               SleepyFilledTextField({
@@ -750,15 +753,18 @@ struct EditTablePage {
           Column() {
             // 折叠标题栏
             Row() {
-              Column() {
+              Column({ space: SettingsLayout.descriptionGap }) {
                 Text($r('app.string.edit_table_time_slots'))
-                  .fontSize(14).fontWeight(600)
+                  .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+                  .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+                  .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
                   .fontColor(colors(this.isDark).onSurface);
                 Text(getContext(this).resourceManager.getStringSync($r('app.string.n_periods').id, this.timeRows.length) + ' · ' +
                   (this.timeSlotsExpanded
                     ? getContext(this).resourceManager.getStringSync($r('app.string.collapse'))
                     : getContext(this).resourceManager.getStringSync($r('app.string.expand'))))
-                  .fontSize(12)
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize)
+                  .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
                   .fontColor(colors(this.isDark).onSurfaceVariant);
               }.alignItems(HorizontalAlign.Start).layoutWeight(1);
 
@@ -807,7 +813,8 @@ struct EditTablePage {
           // ── 节假日规则入口 — 对齐 Android AppearanceNavigationRow(settings_holiday_title_rules) ──
           Row() {
             Text($r('app.string.settings_holiday_title_rules'))
-              .fontSize(14).fontWeight(FontWeight.Medium)
+              .fontSize(SettingsLayout.itemStyle.fontSize)
+              .lineHeight(SettingsLayout.itemStyle.lineHeight)
               .fontColor(colors(this.isDark).onSurface)
               .layoutWeight(1);
             Image($r('app.media.ic_chevron_right'))
@@ -1032,7 +1039,9 @@ struct EditTablePage {
       } else {
         Column() {
           Text($r('app.string.period_table_bind_preview_title'))
-            .fontSize(24)
+            .fontSize(dialogTitleFontSize(false))
+            .lineHeight(dialogTitleLineHeight(false))
+            .fontWeight(dialogTitleWeight(false))
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ top: 24, left: 24, right: 24 });
@@ -1135,7 +1144,9 @@ struct EditTablePage {
       } else {
         Column() {
           Text($r('app.string.edit_table_delete_confirm'))
-            .fontSize(24)
+            .fontSize(dialogTitleFontSize(false))
+            .lineHeight(dialogTitleLineHeight(false))
+            .fontWeight(dialogTitleWeight(false))
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ top: 24, left: 24, right: 24 });

@@ -1594,7 +1594,7 @@ struct JwImportPage {
         // Android JwImportActivity.kt:860-865 ConfigureConfirm 标题: jw_config_title +
         // "<parsedCourses.size> import_courses" 副标题, 不是节次标题/门数文案
         Text($r('app.string.jw_config_title'))
-          .fontSize(SleepyTypography.headlineSmall.fontSize)
+          .fontSize(SleepyTypography.titleLarge.fontSize)
           .fontColor(this.colors().onSurface)
         Text(`${this.parsedCourses.length} ${getContext(this).resourceManager.getStringSync($r('app.string.import_courses'))}`)
           .fontSize(SleepyTypography.bodySmall.fontSize)
@@ -2089,7 +2089,7 @@ struct JwImportPage {
             .margin({ bottom: 12 })
           Text($r('app.string.pg_import_done'))
             .fontSize(SleepyTypography.titleLarge.fontSize)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Normal)
             .fontColor(this.colors().primary)
         }
         .width('100%')
@@ -2223,7 +2223,7 @@ struct JwImportPage {
           } else {
             Column() {
               Text($r('app.string.jw_error_dialog_title'))
-                .fontSize(SleepyTypography.headlineSmall.fontSize)
+                .fontSize(SleepyTypography.titleLarge.fontSize)
                 .fontColor(this.colors().onSurface)
                 .width('100%')
                 .margin({ bottom: 16 });
@@ -2263,7 +2263,7 @@ struct JwImportPage {
           Column() {
             Column() {
               Text($r('app.string.jw_diag_result_title'))
-                .fontSize(this.glass() ? dialogTitleFontSize(true) : SleepyTypography.headlineSmall.fontSize)
+                .fontSize(this.glass() ? dialogTitleFontSize(true) : SleepyTypography.titleLarge.fontSize)
                 .fontWeight(this.glass() ? dialogTitleWeight(true) : FontWeight.Normal)
                 .fontColor(this.colors().onSurface)
                 .width('100%')
@@ -2366,7 +2366,7 @@ struct JwImportPage {
           } else {
             Column() {
               Text($r('app.string.jw_import_report_title'))
-                .fontSize(SleepyTypography.headlineSmall.fontSize)
+                .fontSize(SleepyTypography.titleLarge.fontSize)
                 .fontColor(this.colors().onSurface)
                 .width('100%')
                 .margin({ bottom: 16 });
@@ -2471,7 +2471,7 @@ struct JwImportPage {
           } else {
           Column() {
             Text(this.catalogNoticeSchool.name)
-              .fontSize(SleepyTypography.headlineSmall.fontSize)
+              .fontSize(SleepyTypography.titleLarge.fontSize)
               .fontColor(this.colors().onSurface)
             Text(this.catalogNoticeSchool && isSchoolUnverified(this.catalogNoticeSchool)
               && schoolCanImport(this.catalogNoticeSchool, this.jwViewModel.supportsProtocol(this.catalogNoticeSchool.type))
@@ -2582,7 +2582,7 @@ struct JwImportPage {
           } else {
           Column({ space: 12 }) {
             Text($r('app.string.import_week_start'))
-              .fontSize(SleepyTypography.headlineSmall.fontSize)
+              .fontSize(SleepyTypography.titleLarge.fontSize)
               .fontColor(this.colors().onSurface)
             Text($r('app.string.jw_dated_calendar_required'))
               .fontSize(SleepyTypography.bodyMedium.fontSize).fontColor(this.colors().onSurfaceVariant)
@@ -2667,7 +2667,7 @@ struct JwImportPage {
           } else {
           Column() {
             Text($r('app.string.jw_import_exit_title'))
-              .fontSize(SleepyTypography.headlineSmall.fontSize)
+              .fontSize(SleepyTypography.titleLarge.fontSize)
               .fontColor(this.colors().onSurface)
             Text($r('app.string.jw_import_exit_message'))
               .fontSize(SleepyTypography.bodyMedium.fontSize)
@@ -2784,7 +2784,7 @@ struct JwImportPage {
             // headlineSmall24 标题 + bodyMedium 正文, TextButton 双键尾对齐
             Column() {
               Text($r('app.string.update_from_jw_title'))
-                .fontSize(SleepyTypography.headlineSmall.fontSize)
+                .fontSize(SleepyTypography.titleLarge.fontSize)
                 .fontColor(this.colors().onSurface)
                 .width('100%')
               Column({ space: 8 }) {

@@ -132,10 +132,10 @@ export struct PeriodTableShareSheet {
           .padding({ top: 22, bottom: 22 })
           .alignItems(HorizontalAlign.Center);
           Text($r('app.string.period_table_share_sheet_title'))
-            // kt:60-65 titleMedium.copy(SemiBold) = 16/24/600, padding h16 v12
-            .fontSize(SleepyTypography.titleMedium.fontSize)
-            .lineHeight(SleepyTypography.titleMedium.lineHeight)
-            .fontWeight(600)
+            // 弹层标题 22 常规, padding h16 v12
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .lineHeight(SleepyTypography.titleLarge.lineHeight)
+            .fontWeight(FontWeight.Normal)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%').padding({ left: 16, right: 16, top: 12, bottom: 12 });
 
