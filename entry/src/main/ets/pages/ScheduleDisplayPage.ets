@@ -621,21 +621,25 @@ struct ScheduleDisplayPage {
   PageBody() {
       Scroll(this.scroller) {
         Column({ space: 12 }) {
-          SettingsSectionTitle({ title: $r('app.string.settings_appearance_common') });
+          // 分组标题到卡片只留标题自带的 8, 不叠加外层 space
+          Column() {
+            SettingsSectionTitle({ title: $r('app.string.settings_appearance_common') });
 
-          // 默认课表视图 — 对齐 Android ScheduleDisplayGroups.CommonDisplaySettings
-          // 的第一个 SettingsFlatCard(标题 + 副标题 + 三选一分段)。
-          SettingsFlatCard({
-              title: $r('app.string.settings_appearance_default_view'),
-              subtitle: $r('app.string.settings_appearance_default_view_sub'),
-              options: [
-                getContext(this).resourceManager.getStringSync($r('app.string.settings_start_view_full')),
-                getContext(this).resourceManager.getStringSync($r('app.string.settings_start_view_cards')),
-                getContext(this).resourceManager.getStringSync($r('app.string.tab_today'))
-              ],
-              selectedKey: this.startViewIndex(),
-              onSelect: (index: number) => { this.setStartView(index); }
-          });
+            // 默认课表视图 — 对齐 Android ScheduleDisplayGroups.CommonDisplaySettings
+            // 的第一个 SettingsFlatCard(标题 + 副标题 + 三选一分段)。
+            SettingsFlatCard({
+                title: $r('app.string.settings_appearance_default_view'),
+                subtitle: $r('app.string.settings_appearance_default_view_sub'),
+                options: [
+                  getContext(this).resourceManager.getStringSync($r('app.string.settings_start_view_full')),
+                  getContext(this).resourceManager.getStringSync($r('app.string.settings_start_view_cards')),
+                  getContext(this).resourceManager.getStringSync($r('app.string.tab_today'))
+                ],
+                selectedKey: this.startViewIndex(),
+                onSelect: (index: number) => { this.setStartView(index); }
+            });
+          }
+          .width('100%');
 
           // 显示视图切换栏 — Android DisplaySettingsGroup(richContent=true){SettingToggleRow}
           DisplayGroupShell({ richContent: true }) {
@@ -730,14 +734,16 @@ struct ScheduleDisplayPage {
           SettingsFooter({ text: $r('app.string.settings_display_shared_footer') });
           Column() {
             SettingsSectionTitle({ title: $r('app.string.settings_display_views_section') });
-          }.padding({ top: SettingsLayout.sectionGap - SettingsLayout.cardGap });
 
-          // ── 周视图分组 (对齐 Android ScheduleDisplayScreen 的 WeekDisplaySettings) ──
-          SettingsCard({
-            title: $r('app.string.settings_start_view_full'), expanded: this.weekExpanded,
-            onToggle: (): void => { this.weekExpanded = !this.weekExpanded; },
-            content: (): void => { this.WeekContent(); }
-          });
+            // ── 周视图分组 (对齐 Android ScheduleDisplayScreen 的 WeekDisplaySettings) ──
+            SettingsCard({
+              title: $r('app.string.settings_start_view_full'), expanded: this.weekExpanded,
+              onToggle: (): void => { this.weekExpanded = !this.weekExpanded; },
+              content: (): void => { this.WeekContent(); }
+            });
+          }
+          .width('100%')
+          .padding({ top: SettingsLayout.sectionGap - SettingsLayout.cardGap });
           SettingsCard({
             title: $r('app.string.settings_start_view_cards'), expanded: this.gridExpanded,
             onToggle: (): void => { this.gridExpanded = !this.gridExpanded; },

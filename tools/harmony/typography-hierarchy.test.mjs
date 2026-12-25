@@ -86,3 +86,22 @@ test('选项放得下时等宽撑满, 放不下时按原顺序上下排', () => 
   assert.match(control, /ForEach\(this\.labels, /);
   assert.doesNotMatch(control, /minFontSize|TextOverflow|maxLines|\.reverse\(|\.sort\(/);
 });
+
+test('分组标题不放进带 space 的列, 到卡片只留标题自带的 8', () => {
+  const dir = path.join(ROOT, 'entry/src/main/ets/pages');
+  for (const name of fs.readdirSync(dir).filter((file) => file.endsWith('.ets'))) {
+    assert.doesNotMatch(read(`pages/${name}`),
+      /Column\(\{ space: [^}]*\}\) \{\s*(?:\/\/[^\n]*\n\s*)*SettingsSectionTitle\(/, name);
+  }
+  assert.match(read('pages/ScheduleDisplayPage.ets'),
+    /settings_display_views_section'\) \}\);\s*(?:\/\/[^\n]*\n\s*)*SettingsCard\(/);
+});
+
+test('下拉框标题按行标题样式', () => {
+  const dialog = read('components/CalendarImportDialog.ets');
+  const at = dialog.indexOf("Text($r('app.string.calendar_target_label'))");
+  assert.notEqual(at, -1);
+  const title = dialog.slice(at, dialog.indexOf('Select(', at));
+  assert.match(title, /itemStyle\.fontSize/);
+  assert.doesNotMatch(title, /cardTitleStyle/);
+});
