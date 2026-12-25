@@ -167,11 +167,11 @@ test('H1 Holiday edit dialog 双分支 = 共用 DatePickerField×2 + name TextFi
   assert.doesNotMatch(holiday, /EditDateRow/);
 });
 
-test('H2 transfer clear / restore buttons labelLarge14 Medium h48 r16; removed row bodyLarge16 + bodyMedium14 inline', () => {
+test('H2 transfer clear / restore buttons labelLarge14 Medium h48 r16; removed row itemStyle inline', () => {
   // kt:769-777 / :899-917
   assert.match(holiday, /Button\(\$r\('app\.string\.holiday_transfer_clear'\)\)\s*\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.match(holiday, /Button\(\$r\('app\.string\.holiday_restore'\)\)\s*\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
-  assert.match(holiday, /Text\(seg\.name\.length > 0 \? holidayDisplayName\(seg\.name\) : this\.slash\(seg\.start\)\)\s*\.fontSize\(16\)/);
+  assert.match(holiday, /Text\(seg\.name\.length > 0 \? holidayDisplayName\(seg\.name\) : this\.slash\(seg\.start\)\)\s*\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)/);
 });
 
 test('D1 CopyNameDialog = DialogActionButtons + 双分支壳 (glass max320/r34/scrim0.2|0.48/confirm槽; classic headlineSmall24/shell28 High/scrim0.6/text尾20)', () => {

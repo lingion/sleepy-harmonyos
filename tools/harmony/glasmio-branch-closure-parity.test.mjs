@@ -55,13 +55,12 @@ const structBody = (src, name) => {
 
 // ═══════════ K: Android 真源锚 ═══════════
 
-test('GBK1 Android ImportSheet 双分支: ImportMethodsGrouped/SupportedFormatsGrouped 存在, 格式标题 Glasmio 在组外 h16 bottom8', () => {
+test('GBK1 Android ImportSheet 双分支: ImportMethodsGrouped/SupportedFormatsGrouped 存在, 格式标题在组外走 SettingsSectionTitle', () => {
   const k = kt(`${KT_UI}/screen/imports/ImportSheet.kt`);
   assert.match(k, /if \(SettingsLayout\.isGlasmioSettings\) \{\s*\n\s*ImportMethodsGrouped\(/);
   assert.match(k, /if \(SettingsLayout\.isGlasmioSettings\) \{\s*\n\s*SupportedFormatsGrouped\(/);
   const grouped = k.slice(k.indexOf('private fun SupportedFormatsGrouped('));
-  assert.match(grouped, /padding\(start = 16\.dp, end = 16\.dp, bottom = 8\.dp\)/);
-  assert.match(grouped, /style = SettingsLayout\.headingStyle/);
+  assert.match(grouped, /SettingsSectionTitle\(stringResource\(R\.string\.import_supported_formats\)\)/);
   assert.match(grouped, /GlasmioPlainInfoButton\(/);
   assert.match(grouped, /showDisclosure = false/);
 });
@@ -211,12 +210,12 @@ test('GBD1 BackupPage 双分支: Glasmio 双行卡 sep=false/true + WebDav 卡 (
 
 // ═══════════ C: AboutPage ═══════════
 
-test('GBC1 AboutInfoCard 双分支 = kt InfoCard: Glasmio GroupedList+GroupedContent(h20 v16) / Material large16+padding20', () => {
+test('GBC1 AboutInfoCard 双分支 = kt InfoCard: Glasmio GroupedList+GroupedContent(cardInset v16) / Material large16+padding cardInset', () => {
   const card = structBody(about, 'AboutInfoCard');
   assert.match(card, /if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/);
   assert.match(card, /SettingsGroupedList\(\)/);
-  assert.match(card, /SettingsGroupedContent\(\{ horizontalInset: 20, verticalInset: 16 \}\)/);
-  assert.match(card, /\.padding\(20\)/);
+  assert.match(card, /SettingsGroupedContent\(\{ horizontalInset: SettingsLayout\.cardInset, verticalInset: 16 \}\)/);
+  assert.match(card, /\.padding\(SettingsLayout\.cardInset\)/);
   assert.match(card, /\.borderRadius\(SleepyShapes\.large\)/);
   // 8 张卡全部经 AboutInfoCard, 无裸 padding(20) 卡壳残留
   const uses = about.match(/AboutInfoCard\(\) \{/g) ?? [];
@@ -244,8 +243,9 @@ test('GBC2 About 行尾按钮双分支: glasmio Isolated44/20 primary (外链卡
   assert.match(lic, /if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/);
   assert.match(lic, /app\.media\.ic_description/);
   assert.match(lic, /TextDecorationType\.Underline/);
-  // 标题字重双分支 headingStyle: glass 500 / classic 600
-  assert.match(about, /private aboutTitleWeight\(\): number \{\s*return this\.dockTheme === DOCK_THEME_LIQUID_GLASS \? 500 : 600;/);
+  // 行标题两种风格同为 itemStyle 常规
+  assert.match(about, /\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
+  assert.doesNotMatch(about, /aboutTitleWeight/);
 });
 
 // ═══════════ B: CustomThemeEditorPage ═══════════
@@ -301,7 +301,7 @@ test('GBE1 DisplayGroupShell 同构壳 + hanging GroupedContent 双分支内缩 
   const shell = structBody(header, 'DisplayGroupShell');
   assert.match(shell, /if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/);
   assert.match(shell, /SettingsGroupedList\(\)/);
-  assert.match(shell, /horizontalInset: 20/);
+  assert.match(shell, /horizontalInset: SettingsLayout\.cardInset/);
   assert.match(shell, /verticalInset: 16/);
   assert.match(shell, /\.padding\(16\)/);
   assert.match(shell, /Column\(\{ space: SettingsLayout\.cardGap \}\)/);

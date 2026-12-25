@@ -145,11 +145,11 @@ test('E4 TablePicker = 共享弹窗壳 + 取消键 + 列表 max360 spacedBy2 (kt
 
   const row = fn(exp, '@Builder PickerRow(');
   // kt:530-565 clip(small8), 选中 primaryContainer/未选 surfaceContainer, v10 h8,
-  // 标题 bodyMedium+Medium maxLines2, 副标题 labelSmall11, 选中 Check18 primary
+  // 标题 itemStyle 常规 maxLines2, 副标题 labelSmall11, 选中 Check18 primary
   assert.match(row, /\.padding\(\{ top: 10, bottom: 10, left: 8, right: 8 \}\)/);
   assert.match(row, /\.borderRadius\(SleepyShapes\.small\)/);
   assert.match(row, /backgroundColor\(\$\$\.selected \? colors\(this\.isDark\)\.primaryContainer : colors\(this\.isDark\)\.surfaceContainer\)/);
-  assert.match(row, /\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
+  assert.match(row, /\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   assert.match(row, /\.maxLines\(2\)/);
   assert.match(row, /\.fontSize\(11\)/);
   assert.match(row, /ic_check'\)\)\.width\(18\)\.height\(18\)/);

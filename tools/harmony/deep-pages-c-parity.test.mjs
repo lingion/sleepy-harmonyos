@@ -118,11 +118,11 @@ test('RC6 单选择器双目标: openDailyTimePicker(target), 今日兜底7 明�
   assert.doesNotMatch(reminder, /openTomorrowTimePicker/);
 });
 
-test('RC7 时间行 bodyLarge16+Medium; 分钟输入 120 宽 min56 Highest medium12 (kt:1368-1372, 691-714)', () => {
-  // 2026-12-13 时间行改 ReminderTimeRow 委托(双分支); Material 值面 16 Medium primary 在 builder 内
+test('RC7 时间行 labelLarge14+Medium; 分钟输入 120 宽 min56 Highest medium12 (kt:1368-1372, 691-714)', () => {
+  // 2026-12-13 时间行改 ReminderTimeRow 委托(双分支); Material 值面 labelLarge Medium primary 在 builder 内
   assert.match(reminder, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_daily_time_label'\), time: this\.dailyTime,/);
   assert.match(reminder, /this\.ReminderTimeRow\(\{ label: \$r\('app\.string\.reminder_tomorrow_time_label'\), time: this\.tomorrowTime,/);
-  assert.match(reminder, /Text\(\$\$\.time\)\.fontSize\(16\)\.fontWeight\(FontWeight\.Medium\)\.fontColor\(colors\(this\.isDark\)\.primary\)/);
+  assert.match(reminder, /Text\(\$\$\.time\)\.fontSize\(SleepyTypography\.labelLarge\.fontSize\)\.fontWeight\(FontWeight\.Medium\)\.fontColor\(colors\(this\.isDark\)\.primary\)/);
   assert.doesNotMatch(reminder, /Text\(this\.dailyTime\)\.fontSize\(15\)/);
   assert.match(reminder, /\.width\(120\)\s*\n\s*\.constraintSize\(\{ minHeight: 56 \}\)/);
   assert.match(reminder, /this\.onMinutesInput\(value\)/);
@@ -131,11 +131,11 @@ test('RC7 时间行 bodyLarge16+Medium; 分钟输入 120 宽 min56 Highest mediu
   assert.match(commit, /\}, 500\)/);
 });
 
-test('RC8 实验胶囊 labelSmall11 + primary12% 底; fluid 标题 SemiBold600 (kt:756-775)', () => {
+test('RC8 实验胶囊 labelSmall11 + primary12% 底; fluid 标题 itemStyle 常规 (kt:756-775)', () => {
   assert.match(reminder, /reminder_experimental_tag'\)\)\.fontSize\(11\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.match(reminder, /withAlpha\(colors\(this\.isDark\)\.primary, 0\.12\)/);
   assert.doesNotMatch(reminder, /reminder_experimental_tag'\)\)\.fontSize\(10\)/);
-  assert.match(reminder, /reminder_fluid_title'\)\)\.fontSize\(12\)\.fontWeight\(600\)/);
+  assert.match(reminder, /reminder_fluid_title'\)\)\s*\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
 });
 
 test('RC9 字段选择: hint 作 title 在上 + tonal 值面 (SingleChoiceDropdown.kt:147-210)', () => {
@@ -192,12 +192,12 @@ test('RC11 诊断块门控 + 去设置入口 + promoted 缺失 primary (kt:906-9
   assert.match(fluid, /constraintSize\(\{ minHeight: 48 \}\)/);
 });
 
-test('RC12 假期规则卡: headingStyle token + inactive padding4 + 高级入口 tonal48 无 tableId:0 (kt:1090-1186)', () => {
-  // 2026-12-13 卡壳统一 ReminderCard 后区块截到闭包; 标题字重 Material 600 / Glasmio 500 分支
+test('RC12 假期规则卡: itemStyle token + inactive padding4 + 高级入口 tonal48 无 tableId:0 (kt:1090-1186)', () => {
+  // 2026-12-13 卡壳统一 ReminderCard 后区块截到闭包; 标题两种风格同为常规
   const card = reminder.slice(reminder.indexOf('// ── 假期规则卡 ──'), reminder.indexOf('reminder_class_dnd_title'));
   assert.ok(card.length > 0);
-  assert.match(card, /SettingsLayout\.headingStyle\.fontSize/);
-  assert.match(card, /this\.glasmioSettings\(\) \? 500 : 600/);
+  assert.match(card, /SettingsLayout\.itemStyle\.fontSize/);
+  assert.match(card, /\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   assert.doesNotMatch(card, /\.fontSize\(15\)\.fontWeight\(FontWeight\.Bold\)/);
   assert.match(card, /reminder_date_rules_inactive'\)\)\s*\n?\s*\.fontSize\(12\)\.fontColor\(colors\(this\.isDark\)\.onSurfaceVariant\)\.padding\(\{ top: 4, bottom: 4 \}\)/);
   // SleepyGlassActionButton Material 档 min40 (kt:1180-1186 无 heightIn), top4 保留

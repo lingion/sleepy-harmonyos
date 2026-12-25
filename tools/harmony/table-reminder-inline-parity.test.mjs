@@ -116,7 +116,7 @@ test('TR-H3 行集: embedded 行 showTopSeparator 恒 true + Role.Switch + 无�
   assert.match(rows, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS\s*\n\s*\? SettingsLayout\.liquidGlassGroupShapeRadius\(\) : SleepyShapes\.large/);
   assert.match(rows, /\.padding\(SettingsLayout\.cardInset\)/);
   assert.match(rows, /Row\(\{ space: 12 \}\)/);
-  assert.match(rows, /\.fontWeight\(600\)/);
+  assert.match(rows, /\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   // Glasmio 空态容器 h16 v12
   assert.match(rows, /horizontalInset: 16,\s*\n\s*verticalInset: 12,/);
 });

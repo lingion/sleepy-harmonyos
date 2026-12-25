@@ -57,14 +57,14 @@ test('H4 无静态表兜底: 页面不 import staticYearEntries, 拉取失败即
   assert.match(page, /entries\.length === 0 && isYearFetchFailed/);
 });
 
-test('H5 数据源卡: 48dp 刷新盒恒占位 + h16v6 + headingStyle (kt:307-345, :527-560)', () => {
+test('H5 数据源卡: 48dp 刷新盒恒占位 + h16v6 + cardTitleStyle (kt:307-345, :527-560)', () => {
   const card = page.match(/\/\/ ── 数据源卡[\s\S]*?backgroundColor\(colors\(this\.isDark\)\.surfaceContainer\);/)?.[0] ?? '';
   assert.ok(card.length > 0);
   assert.match(card, /\.width\(48\)\.height\(48\)/);
   assert.match(card, /LoadingProgress\(\)\.width\(18\)\.height\(18\)/);
   assert.match(card, /\.width\(20\)\.height\(20\)/);
   assert.match(card, /padding\(\{ left: 16, right: 16, top: 6, bottom: 6 \}\)/);
-  assert.match(card, /SettingsLayout\.headingStyle\.fontSize/);
+  assert.match(card, /SettingsLayout\.cardTitleStyle\.fontSize/);
   assert.ok(!card.includes('holiday_data_empty'), 'Empty hint row does not exist in Android load()');
 });
 
@@ -75,7 +75,7 @@ test('H6 调休说明卡: 卡内 holiday_makeup_title heading + spacedBy4, 无�
   assert.ok(card.length > 0);
   assert.match(card, /Column\(\{ space: 4 \}\)/);
   assert.match(card, /app\.string\.holiday_makeup_title/);
-  assert.match(card, /SettingsLayout\.headingStyle/);
+  assert.match(card, /SettingsLayout\.cardTitleStyle/);
   // SingleChoiceDropdown: title schedule_switch_table 在上 + Medium 档值面 min56/titleMedium16
   assert.match(card, /app\.string\.schedule_switch_table/);
   assert.match(card, /constraintSize\(\{ minHeight: 56 \}\)/);
@@ -116,21 +116,21 @@ test('H9 日期管理行: h16v8 + descriptionGap4 + 编辑钮 48 盒包 24 图�
   assert.ok(!page.includes("seg.id.startsWith('static_')"), 'Android lists all merged.active segments');
 });
 
-test('H10 孤儿卡: h16v12 space4 + headingStyle onSurfaceVariant + 行 v4 + 清除传 orphan (kt:731-780)', () => {
+test('H10 孤儿卡: h16v12 space4 + cardTitleStyle onSurfaceVariant + 行 v4 + 清除传 orphan (kt:731-780)', () => {
   const card = page.match(/if \(this\.orphanEntries\(\)\.length > 0\) \{[\s\S]*?surfaceContainer\);\n                \}/)?.[0] ?? '';
   assert.ok(card.length > 0);
   assert.match(card, /Column\(\{ space: 4 \}\)/);
   assert.match(card, /padding\(\{ left: 16, right: 16, top: 12, bottom: 12 \}\)/);
   assert.match(card, /padding\(\{ top: 4, bottom: 4 \}\)/);
-  assert.match(card, /SettingsLayout\.headingStyle/);
+  assert.match(card, /SettingsLayout\.cardTitleStyle/);
   assert.match(card, /saveTransfer\(entry\.sourceDate, null, 'orphan'\)/);
 });
 
-test('H11 已删除卡: SectionHeader 卡外 + h16v8 行 v6 + hairline 分隔线 (kt:490-497, :891-935)', () => {
+test('H11 已删除卡: SettingsSectionTitle 卡外 + h16v8 行 v6 + hairline 分隔线 (kt:490-497, :891-935)', () => {
   const block = page.match(/if \(this\.removedSegments\(\)\.length > 0\) \{[\s\S]*?\n                \}/)?.[0] ?? '';
   assert.ok(block.length > 0);
-  assert.match(block, /Column\(\{ space: SettingsLayout\.headerGap \}\)/);
-  assert.match(block, /SectionHeader\(\{ title: \$r\('app\.string\.holiday_removed_section'\) \}\)/);
+  assert.match(block, /Column\(\) \{\s*SettingsSectionTitle/);
+  assert.match(block, /SettingsSectionTitle\(\{ title: \$r\('app\.string\.holiday_removed_section'\) \}\)/);
   assert.match(block, /padding\(\{ left: 16, right: 16, top: 8, bottom: 8 \}\)/);
   assert.match(block, /SettingsAlpha\.hairline/);
   assert.match(block, /index !== this\.removedSegments\(\)\.length - 1/);
@@ -201,10 +201,10 @@ test('H14 段覆盖变化只重排提醒; saveTransfer 才刷小组件 (kt:159-2
   assert.match(save, /WidgetUpdater\.refreshAll/);
 });
 
-test('H15 年份导航: headingStyle + h16 边距 + 卡 h8v4; 页面内容 top16/bottom16 + cardGap (kt:264-305, :255-262)', () => {
+test('H15 年份导航: cardTitleStyle + h16 边距 + 卡 h8v4; 页面内容 top16/bottom16 + cardGap (kt:264-305, :255-262)', () => {
   const nav = page.match(/Text\(`\$\{this\.year\}`\)[\s\S]*?margin\(\{ left: 16, right: 16 \}\);/)?.[0] ?? '';
   assert.ok(nav.length > 0);
-  assert.match(nav, /SettingsLayout\.headingStyle/);
+  assert.match(nav, /SettingsLayout\.cardTitleStyle/);
   assert.match(page, /padding\(\{ left: 8, right: 8, top: 4, bottom: 4 \}\)/);
   assert.match(page, /padding\(\{ left: 16, right: 16, top: 16, bottom: 16 \}\)/);
   assert.match(page, /Column\(\{ space: SettingsLayout\.cardGap \}\)/);

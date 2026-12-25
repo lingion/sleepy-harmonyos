@@ -110,13 +110,13 @@ test('K2 kt 锚: 4 文件全部弹窗 nativeActions confirm 槽存在', () => {
   assert.match(jwDialogs, /R\.string\.jw_catalog_pending_message/);
 });
 
-test('K3 共享 helper 真源: GlassDialogShell 几何值 (320/34/0.2|0.48/17-21-600/7/16-19/h30v22-4)', () => {
+test('K3 共享 helper 真源: GlassDialogShell 几何值 (320/34/0.2|0.48/22-28-400/7/16-19/h30v22-4)', () => {
   assert.match(shell, /return glass \? 320 : 560;/);
   assert.match(shell, /return glass \? 34 : 28;/);
   assert.match(shell, /withAlpha\('#000000', isDark \? 0\.48 : 0\.2\)/);
-  assert.match(shell, /return glass \? 17 : 24;/);
-  assert.match(shell, /return glass \? 21 : 32;/);
-  assert.match(shell, /return glass \? 600 : 400;/);
+  assert.match(shell, /return SleepyTypography\.titleLarge\.fontSize;/);
+  assert.match(shell, /return SleepyTypography\.titleLarge\.lineHeight;/);
+  assert.match(shell, /function dialogTitleWeight\(glass: boolean\): number \{\s*return 400;/);
   assert.match(shell, /return glass \? 7 : 16;/);
   assert.match(shell, /return glass \? 16 : 14;/);
   assert.match(shell, /return glass \? 19 : 20;/);
