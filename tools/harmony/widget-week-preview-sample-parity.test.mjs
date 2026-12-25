@@ -45,6 +45,8 @@ const androidFallback = () => between(androidPreview,
   'internal fun WeekData.withSampleFallback(', 'suspend fun loadOtherBitmap(', 'Android withSampleFallback');
 const androidLoadOther = () => between(androidPreview,
   'suspend fun loadOtherBitmap(', 'suspend fun loadToday(', 'Android loadOtherBitmap');
+// 单列序列化: 各列课程经它算课程数、分栏与取色
+const harmonyPreviewColumn = () => between(harmonyPreview, 'function previewColumn(', 'export async function loadOtherPreview(', 'Harmony previewColumn');
 const harmonyLoadOther = () => harmonyPreview.slice(harmonyPreview.indexOf('export async function loadOtherPreview('));
 const harmonyFallbackBlock = () => between(harmonyLoadOther(),
   'let weekHasCourse: boolean', 'const withColor: boolean', 'Harmony 样例兜底段');
@@ -566,9 +568,7 @@ test('Harmony applies the fallback after the column dates are known and before a
   assert.ok(columnsLoaded >= 0 && fallback > columnsLoaded, '兜底必须在各列日期算完之后');
   for (const consumer of [
     'const courses: CourseEntity[] = dayCourses[i];',
-    'column.courseCount = courses.length;',
-    'gridDayLanes(courses,',
-    'widgetCourseColor(c, pool.filter(',
+    'columns.push(previewColumn(dow, date, courses, table, pool,',
     'const weekCourses: CourseEntity[][] = [];',
     'for (const c of weekPool) {',
     'MealBreakDetector.detectDisplayRowIndexes(timeJson, weekPool,',
@@ -576,7 +576,10 @@ test('Harmony applies the fallback after the column dates are known and before a
     const at = body.indexOf(consumer);
     assert.ok(at > fallback, `${consumer} 必须在兜底之后`);
   }
-  assert.match(body, /fc\.day = c\.day \|\| dow;/);
+  const column = harmonyPreviewColumn();
+  assert.match(column, /column\.courseCount = courses\.length;/);
+  assert.match(column, /widgetCourseColor\(c, pool\.filter\(/);
+  assert.match(column, /fc\.day = c\.day \|\| dow;/);
 });
 
 test('Harmony reports hasTable whenever the fallback ran and uses the default periods without a table', () => {
@@ -584,7 +587,7 @@ test('Harmony reports hasTable whenever the fallback ran and uses the default pe
   assert.match(body, /const sampleFallback: boolean = !weekHasCourse;/);
   assert.match(body, /'hasTable': \(table !== null \|\| sampleFallback\) \? 1 : 0,/);
   assert.doesNotMatch(body, /'hasTable': table !== null \? 1 : 0/);
-  assert.match(body, /gridDayLanes\(courses, table !== null \? table\.timeJson : DEFAULT_TIME_JSON\)/);
+  assert.match(harmonyPreviewColumn(), /gridDayLanes\(courses, table !== null \? table\.timeJson : DEFAULT_TIME_JSON\)/);
   assert.match(body, /const timeJson: string = table !== null \? table\.timeJson : DEFAULT_TIME_JSON;/);
   const samples = between(harmonyPreview, 'export function sampleCourses(', '/** 预览取色上下文', 'Harmony sampleCourses');
   assert.match(samples, /const dow: number = dayOfWeek\(today\);/);
