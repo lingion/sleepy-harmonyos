@@ -934,7 +934,7 @@ struct ReminderPage {
           .fontSize(SettingsLayout.descriptionStyle.fontSize).lineHeight(SettingsLayout.descriptionStyle.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant);
         if (this.tablesLoaded && this.tables.length === 0) {
-          // Android classic 空态 = 纯 Text(onSurfaceVariant), 无 padding 包裹
+          // Android classic 空态 = 纯 Text(onSurfaceVariant), 上下 rowInset
           Text($r('app.string.table_reminder_empty'))
             .width('100%')
             .fontSize(SettingsLayout.descriptionStyle.fontSize).lineHeight(SettingsLayout.descriptionStyle.lineHeight)
@@ -976,8 +976,8 @@ struct ReminderPage {
           interactionRole: AccessibilityRoleType.SWITCH
         });
       } else {
-        // Android classic kt:194-216 — 行 clip(liquidGlass?26:large) + surfaceContainer
-        // + toggleable(role Switch, enabled=id!in pending) + padding(cardInset) + spacedBy 12;
+        // Android classic — 行内嵌在外层 SettingsCard 里: 不带卡面与左右内距,
+        // toggleable(role Switch, enabled=id!in pending) + 上下 rowInset + 最小高 + spacedBy 12;
         // 表名 itemStyle(14/20 常规), Switch onCheckedChange=null。
         Row({ space: 12 }) {
           Text(table.name)
