@@ -170,6 +170,11 @@ export class FormBindingPayload {
   hideTime: number = 0;
   /** 长课间薄带厚度 (vp) — Android mealBreakBandPx 24dp 恒值下发 */
   mealGapExtra: number = 24;
+  /**
+   * 全量周网格: 整周七天是否有课 — 1 = 有, 0 = 没有, -1 = 本次下发不含网格脸。
+   * Android WeekGridWidgetProvider.renderBitmap 的占位判定看七天全量, 与可见星期无关。
+   */
+  weekHasCourses: number = -1;
 }
 export class FormLoadingData { loading: number = 1; }
 export class GenericCourseCard { id: number = 0; name: string = ''; room: string = ''; time: string = ''; color: string = ''; day: number = 0; alias: string = ''; }
@@ -708,6 +713,7 @@ export class WidgetPublisher {
       payload.mealRowsJson = gridFace.mealRowsJson; payload.mealGapExtra = gridFace.mealGapExtra;
       payload.smallVariant = 1;
       payload.visibleDaysJson = gridFace.visibleDaysJson;
+      payload.weekHasCourses = gridFace.weekHasCourses;
     }
     const binding = formBindingData.createFormBindingData(payload);
 
@@ -826,7 +832,7 @@ export class WidgetPublisher {
   // ═══════════════════════════════════════════════════════════════
   private async updateWeekList(formId: string, formDimension: string): Promise<void> {
     const context = this.context;
-    const data = await this.loadWeekData(context, formId, false, isNearestBusyDayWidgetWeekList(context));
+    const data = await this.loadWeekData(context, formId, isNearestBusyDayWidgetWeekList(context));
     // compact 小档 (Android SMALL 变体 <150dp 紧凑脸): daysJson 只装三天真实日期窗口
     // (compactWindowDates 方向 pref), 卡片按 payload 顺序渲染 3 列 — 列选取在 provider 单一口径。
     const weekDays: DayData[] = this.shownWeekDays(data.days, data.visibleDays);
@@ -909,7 +915,7 @@ export class WidgetPublisher {
   // ═══════════════════════════════════════════════════════════════
   private async updateWeekView(formId: string, formDimension: string): Promise<void> {
     const context = this.context;
-    const data = await this.loadWeekData(context, formId, false, isNearestBusyDayWidgetWeekList(context));
+    const data = await this.loadWeekData(context, formId, isNearestBusyDayWidgetWeekList(context));
     // compact 小档 (Android SMALL 变体 <150dp 紧凑脸): daysJson 只装三天真实日期窗口
     // (compactWindowDates 方向 pref), 卡片按 payload 顺序渲染 3 列 — 列选取在 provider 单一口径。
     const weekDays: DayData[] = this.shownWeekDays(data.days, data.visibleDays);
@@ -1025,7 +1031,9 @@ export class WidgetPublisher {
   private async publishWeekGridFullFace(formId: string, formDimension: string = '2',
     gridRect: formInfo.Rect | null = null, publish: boolean = true): Promise<FormBindingPayload> {
     const context = this.context;
-    const data = await this.loadWeekData(context, formId, true, isNearestBusyDayWidgetWeekGrid(context));
+    // 七天全量装载 — Android WeekGridWidgetProvider.loadWeekData 的 (1..7).map:
+    // 占位判定、行数 maxNode、长课间检测、学期后有课回 IN_RANGE 都看整周, 可见星期只收窄列。
+    const data = await this.loadWeekData(context, formId, isNearestBusyDayWidgetWeekGrid(context));
     const greyOf: (d: Date) => boolean = await this.greyDayFn(formId);
 
     // 外观 v110 — Android WeekGridWidgetProvider.loadWeekData 末尾 copy(appearance = Store.read)
@@ -1165,6 +1173,8 @@ export class WidgetPublisher {
     bindingPayload.minMode = 0;
     bindingPayload.smallVariant = parseInt(formDimension) === 2 ? 1 : 0;
     bindingPayload.visibleDaysJson = JSON.stringify(data.visibleDays);
+    // 占位判定口径 — Android data.days.all { it.courses.isEmpty() } 的反面, days 为七天全量
+    bindingPayload.weekHasCourses = allWeekCourses.length > 0 ? 1 : 0;
     if (publish) {
       const binding = formBindingData.createFormBindingData(bindingPayload);
       await formProvider.updateForm(formId, binding);
@@ -1556,8 +1566,7 @@ export class WidgetPublisher {
    * targetDate 所在周 (Android source.dateFor = dateOfWeekDay(display.targetDate, dow),
    * 周视图无标题文案分支); 开关关 = 内容周 currentWeek + 日期锚今天, 与现状逐字节一致。
    */
-  private async loadWeekData(context: Context, formId: string, useVisibleDays: boolean,
-    familyEnabled: boolean): Promise<WeekData> {
+  private async loadWeekData(context: Context, formId: string, familyEnabled: boolean): Promise<WeekData> {
     const today = new Date();
     const isDark = AppPrefs.isDarkMode(context);
     const themeKey = AppPrefs.getThemeKey(context);
@@ -1581,9 +1590,9 @@ export class WidgetPublisher {
       const anchorDate: Date = jump ? ctx.targetDate : today;
       const transfers: HolidayTransferEntry[] = getHolidayTransfers(context, table.id);
 
-      const daysToLoad = useVisibleDays ? visibleDays : [1, 2, 3, 4, 5, 6, 7];
+      // 恒装载周一到周日七天 — Android 三个周族数据层都是 (1..7).map, 可见星期只在出列时收窄
       const days: DayData[] = [];
-      for (const dow of daysToLoad) {
+      for (const dow of [1, 2, 3, 4, 5, 6, 7]) {
         // 列日期 — Android WidgetWeekSource.dateFor: 学期前且 NORMAL 钳到第 1 周 (预习),
         // 否则锚在 targetDate (跳转) / 今天 (NORMAL) 所在周。
         const date: Date = (ctx.semesterStatus === SemesterStatus.BEFORE_START && !jump)

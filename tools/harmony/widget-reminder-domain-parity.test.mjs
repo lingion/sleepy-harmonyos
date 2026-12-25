@@ -168,7 +168,7 @@ test('WeekList/WeekView keep the Android full-week load and narrow columns by vi
   for (const name of ['updateWeekList', 'updateWeekView']) {
     const text = body(name);
     // Android WeekListWidget.kt:189 / WeekViewWidget.kt:214 — 数据层 (1..7) 全周装载
-    assert.match(text, /loadWeekData\(context, formId, false,/, `${name} must keep full-week load`);
+    assert.match(text, /loadWeekData\(context, formId, isNearestBusyDayWidgetWeekList\(context\)\);/, `${name} must keep full-week load`);
     // Android WidgetBitmapRenderers.kt:777/1120 — 渲染列按 visibleDays 收窄
     assert.match(text, /const weekDays: DayData\[\] = this\.shownWeekDays\(data\.days, data\.visibleDays\);/, name);
     assert.match(text, /shownCompactDays\([\s\S]*?, data\.visibleDays\)/, `${name} compact face must narrow too`);
@@ -226,7 +226,9 @@ test('WeekGrid provider publishes the full-grid face alongside the today face fo
   const fullText = scheduleWidget.slice(fullStart, fullNext);
   assert.match(fullText, /bindingPayload\.minMode = 0;/);
   assert.match(fullText, /bindingPayload\.smallVariant = parseInt\(formDimension\) === 2 \? 1 : 0;/);
-  assert.match(fullText, /loadWeekData\(context, formId, true,/, 'full grid face keeps visibleDays load');
+  // Android WeekGridWidgetProvider.loadWeekData 同为 (1..7) 全周装载, 列在出列时按 visibleDays 收窄
+  assert.match(fullText, /loadWeekData\(context, formId, isNearestBusyDayWidgetWeekGrid\(context\)\);/, 'full grid face loads the full week');
+  assert.match(fullText, /const sortedDays = \[\.\.\.data\.visibleDays\]\.sort\(\(a, b\) => a - b\);/, 'full grid face narrows columns by visibleDays');
 });
 
 // ═══════════ 任务 4: 课前提醒取课口径 (行为测试) ═══════════

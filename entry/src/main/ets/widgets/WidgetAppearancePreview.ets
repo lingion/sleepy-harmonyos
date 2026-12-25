@@ -11,7 +11,9 @@
  *                 有课→该日; 都无课→样例 (保留真实 isDark/themeKey)。
  *   loadTwoDay  — 真实今明两天; 全空且 NEAREST_BUSY_DAY → 最近两个有课日 (不足两个
  *                 → [target, target+1]); 仍无 → 样例第一天 + 空第二天。
- *   loadOther   — WeekList/WeekView/WeekGrid 真实周数据 + appearance; WeekGridSmall
+ *   loadOther   — WeekList/WeekView/WeekGrid 真实周数据 + appearance; 展示周七天都没课
+ *                 (或没有课表) 时把样例放进日期等于今天的那一列, 并视为已有课表
+ *                 (Android WeekData.withSampleFallback); WeekGridSmall
  *                 → 今日脸 160×160 (Android weekGridMinimumTodayData + renderToday)。
  */
 import { Context } from '@kit.AbilityKit';
@@ -231,6 +233,17 @@ function weekColumnCourses(table: TimeTableEntity, all: CourseEntity[],
   return coursesOn(table, all, transfers, date);
 }
 
+/**
+ * 周族某星期的展示日期 — Android WidgetWeekSource.dateFor: 学期未开始且没有跳转到最近
+ * 有课日时取第 1 周的日期, 其余取锚日所在周的日期。
+ */
+function previewWeekDate(table: TimeTableEntity | null, ctx: WeekDisplayContext | null,
+  jump: boolean, anchor: Date, dow: number): Date {
+  return (ctx !== null && ctx.semesterStatus === SemesterStatus.BEFORE_START && !jump && table !== null)
+    ? DateUtils.dateOfWeek(table.startDate, 1, dow)
+    : DateUtils.dateOfWeekDay(anchor, dow);
+}
+
 /** 周族列序列化 — 与 ScheduleWidget.serialWeekColumns 同形状 (FormDayData) */
 class PreviewWeekColumn {
   dayOfWeek: number = 0;
@@ -368,13 +381,60 @@ export async function loadOtherPreview(context: Context, formId: string, formNam
   const dayCourses: CourseEntity[][] = [];
   const dayDates: Date[] = [];
   for (const dow of daysToLoad) {
-    const date: Date = (ctx !== null && ctx.semesterStatus === SemesterStatus.BEFORE_START && !jump && table !== null)
-      ? DateUtils.dateOfWeek(table.startDate, 1, dow)
-      : DateUtils.dateOfWeekDay(anchor, dow);
+    const date: Date = previewWeekDate(table, ctx, jump, anchor, dow);
     const courses: CourseEntity[] = table !== null ? weekColumnCourses(table, all, transfers, date) : [];
     dayCourses.push(courses);
     dayDates.push(date);
     for (const c of courses) { pool.push(c); }
+  }
+  // 样例兜底 — Android WeekData.withSampleFallback: 展示周里任一天有课就原样保留; 整周
+  // 没课 (或没有课表) 时, 把样例课放进日期等于今天的那一列, 并视为已有课表。
+  // 有没有课看整周七天而不是只看可见列: 安卓数据层恒给周一到周日七天, 可见星期只在
+  // 渲染时收窄。所以隐藏的那几天有课时不注入。
+  // 学期未开始时展示的是第 1 周, 没有哪一天的日期等于今天, 两端都不注入。
+  // 今天不在可见列里时样例课无列可放: WeekList/WeekView 两端都画空列; 全量网格的样例课
+  // 仍记在被隐藏的今天名下 (见下方 weekCourses), 两端都画出可见列全空的网格。
+  let weekHasCourse: boolean = pool.length > 0;
+  if (!weekHasCourse && table !== null) {
+    for (let dow = 1; dow <= 7; dow++) {
+      const date: Date = previewWeekDate(table, ctx, jump, anchor, dow);
+      if (weekColumnCourses(table, all, transfers, date).length > 0) {
+        weekHasCourse = true;
+        break;
+      }
+    }
+  }
+  const sampleFallback: boolean = !weekHasCourse;
+  const samples: CourseEntity[] = sampleFallback ? sampleCourses(context, today) : [];
+  if (sampleFallback) {
+    for (let i = 0; i < dayDates.length; i++) {
+      if (formatDate(dayDates[i]) === todayStr) {
+        dayCourses[i] = samples;
+        for (const c of samples) { pool.push(c); }
+      }
+    }
+  }
+  // 兜底之后的整周七天课程, 含被隐藏的星期 — Android WeekGridWidgetProvider.renderBitmap
+  // 的占位判定、行数 maxNode、长课间检测都读 data.days 七天全量, 可见星期只收窄列。
+  // 可见列直接取上面的结果; 被隐藏的星期在兜底时只有日期等于今天的那天带样例课,
+  // 其余情况取该日真实课程。
+  const weekCourses: CourseEntity[][] = [];
+  for (let dow = 1; dow <= 7; dow++) {
+    const shown: number = daysToLoad.indexOf(dow);
+    const date: Date = previewWeekDate(table, ctx, jump, anchor, dow);
+    let courses: CourseEntity[] = [];
+    if (shown >= 0) {
+      courses = dayCourses[shown];
+    } else if (sampleFallback) {
+      if (formatDate(date) === todayStr) { courses = samples; }
+    } else if (table !== null) {
+      courses = weekColumnCourses(table, all, transfers, date);
+    }
+    weekCourses.push(courses);
+  }
+  const weekPool: CourseEntity[] = [];
+  for (const courses of weekCourses) {
+    for (const c of courses) { weekPool.push(c); }
   }
   const withColor: boolean = formName.startsWith('WeekList');
   for (let i = 0; i < daysToLoad.length; i++) {
@@ -409,7 +469,7 @@ export async function loadOtherPreview(context: Context, formId: string, formNam
 
   const fields: Record<string, string | number> = {
     'loading': 0,
-    'hasTable': table !== null ? 1 : 0,
+    'hasTable': (table !== null || sampleFallback) ? 1 : 0,
     'isDark': scheme.isDark ? 1 : 0,
     'schemeJson': JSON.stringify(scheme),
     'daysJson': JSON.stringify(columns),
@@ -429,10 +489,9 @@ export async function loadOtherPreview(context: Context, formId: string, formNam
     // 全量网格几何 — 与 ScheduleWidget.publishWeekGridFullFace 同公式 (280×250)
     const wDp: number = APPEARANCE_PREVIEW_W_DP;
     const hDp: number = APPEARANCE_PREVIEW_GRID_H_DP;
+    // 行数取整周七天 — Android maxNode = data.days.flatMap { it.courses }.maxOfOrNull { ... }
     let maxNode: number = 1;
-    for (const courses of dayCourses) {
-      for (const c of courses) { maxNode = Math.max(maxNode, c.startNode + c.step - 1); }
-    }
+    for (const c of weekPool) { maxNode = Math.max(maxNode, c.startNode + c.step - 1); }
     const timeJson: string = table !== null ? table.timeJson : DEFAULT_TIME_JSON;
     const slots: TimeSlotData[] = parseTimeSlots(timeJson).slice(0, maxNode);
     const outerPad: number = 6;
@@ -447,7 +506,7 @@ export async function loadOtherPreview(context: Context, formId: string, formNam
     let mealRowsList: number[] = [];
     if (isGridLongBreakSpacing(context)) {
       const displayedNodeEnds: number[] = slots.map((s: TimeSlotData): number => s.node);
-      MealBreakDetector.detectDisplayRowIndexes(timeJson, pool, displayedNodeEnds)
+      MealBreakDetector.detectDisplayRowIndexes(timeJson, weekPool, displayedNodeEnds)
         .forEach((v: number): void => { mealRowsList.push(v); });
       mealRowsList.sort((a: number, b: number): number => a - b);
     }
@@ -485,6 +544,8 @@ export async function loadOtherPreview(context: Context, formId: string, formNam
     fields['mealGapExtra'] = mealGapExtra;
     fields['vertPunct'] = isVertPunctReplace(context) ? 1 : 0;
     fields['minMode'] = 0;
+    // 占位判定口径 — Android data.days.all { it.courses.isEmpty() } 的反面, days 为七天全量
+    fields['weekHasCourses'] = weekPool.length > 0 ? 1 : 0;
   }
   return fields;
 }

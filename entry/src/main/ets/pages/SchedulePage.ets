@@ -33,7 +33,7 @@ import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } f
 import { NavDockSpec, STORAGE_KEY_HOME_SHOWN } from '../components/PillNavigationBar';
 import { FloatMovePlan, planFloatMove } from '../utils/FloatOccurrenceMove';
 import { OccurrenceSaveDialogs } from '../utils/OccurrenceSaveDialogs';
-import { ScheduleToolbarPlan, resolveScheduleToolbarPlan } from '../utils/ScheduleToolbarPlan';
+import { ScheduleToolbarPlan, resolveScheduleToolbarPlan, TOOLBAR_GROUPED_ARROW } from '../utils/ScheduleToolbarPlan';
 import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
 import {
   dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
@@ -45,6 +45,13 @@ import { PageStateView } from '../components/PageStateView';
 
 // ─── ViewMode enum (对应 Kotlin ViewMode) ────────────────
 enum ViewMode { Full = 0, Cards = 1 }
+
+// ─── 课表页头部间距 (对应 Android ScheduleHeaderSpacing) ───
+// 按肉眼可见的边缘计算, 两种界面风格共用; 触摸位超出可见控件的部分不计入间距。
+/** 状态栏到顶栏可见控件 */
+const SCHEDULE_HEADER_BELOW_STATUS_BAR: number = 4;
+/** 顶栏、视图切换栏、课表内容相邻两行之间 */
+const SCHEDULE_HEADER_BETWEEN_ROWS: number = 12;
 
 @Component
 export struct SchedulePage {
@@ -101,6 +108,8 @@ export struct SchedulePage {
   private toolbarHistoryReleaseTimer: number = 0;
   /** 顶栏整行宽度 — 对齐 Android ScheduleToolbarLayout constraints.maxWidth */
   @State toolbarWidth: number = 0;
+  /** 完整周标签的文字高 — 对齐 Android TopBar labelHeight 的量测部分 (不含上下各 4 内边距) */
+  @State toolbarLabelHeight: number = 0;
   @State swiperIndex: number = 0;
   private tabsController: TabsController = new TabsController();
   /** 程序翻页的目标下标; 动画途中经过的页不算用户选周, -1 表示没有进行中的程序翻页 */
@@ -1065,17 +1074,13 @@ export struct SchedulePage {
             ],
             selectedIndex: this.viewMode as number,
             isDark: this.isDark,
-            // kt ScheduleScreen.kt:343 compactGlass = liquidGlassControlsEnabled() → occupiedHeight 32
+            // 对齐 Android ScheduleViewSwitcher: 液态玻璃控件占位高 32, 其余用组件自身高度
             occupiedHeight: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 32 : 0,
             onSelect: (index: number) => { this.viewMode = index as ViewMode; }
           })
           .width('100%')
-          // kt:346 padding h16 + v(compactGlass?4:8)
-          .padding({
-            left: 16, right: 16,
-            top: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 4 : 8,
-            bottom: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 4 : 8
-          });
+          // 对齐 Android ScheduleViewSwitcher: 上方间距由顶栏提供, 这里只负责到课表内容的间距, 两种风格相同
+          .padding({ left: 16, right: 16, bottom: SCHEDULE_HEADER_BETWEEN_ROWS });
         }
         // ── 手势包裹层 (任务2/3): 长按课程浮起拖拽换位 + 长按空格快捷加课; 周视图禁用 ──
         ScheduleGridGestureLayer({
@@ -1232,6 +1237,7 @@ export struct SchedulePage {
   }
 
   // ── 顶栏 — 对齐 Android ScheduleScreen.TopBar + ScheduleToolbarLayout ──
+  //    行高只按可见控件计算: 上留白 4, 下留白 12; 触摸位比可见控件高时在可见行内居中, 上下溢出到相邻留白。
   //    start 槽: 切换课表 → [撤回/取消撤回胶囊] → [保留缩放]; center 槽: 上一周 · 周标签 · 下一周;
   //    end 槽: 添加课程 → 分享课表。三槽同一行; 形态/边距/侧缩放由 toolbarPlan() 逐级降级, 整行按 fit 统一缩放 (不挤压文字)。
   @Builder
@@ -1246,6 +1252,7 @@ export struct SchedulePage {
           .padding({ left: 14, right: 14 })
           .onAreaChange((oldArea: Area, newArea: Area) => {
             this.toolbarLabelWidth = newArea.width as number;
+            this.toolbarLabelHeight = newArea.height as number;
           });
         Text(this.selectedWeek.toString())
           .fontSize(14)
@@ -1259,24 +1266,25 @@ export struct SchedulePage {
       .visibility(Visibility.Hidden);
 
       // 各槽直接在属性里读 toolbarPlan(): 量测宽度到位后方案才定, 按值传给子构建函数会冻结在首帧
+      // 横向位置取自方案; 纵向位置按各槽真实高度在可见行内居中, 不取方案里按触摸位行高算的纵坐标
       Row() {
         this.TopBarStartSlot();
       }
-      .position({ x: this.toolbarPlan().startX, y: this.toolbarPlan().startY })
+      .position({ x: this.toolbarPlan().startX, y: this.toolbarSideSlotY() })
       .scale({ x: this.toolbarPlan().fit, y: this.toolbarPlan().fit, centerX: 0, centerY: 0 })
       .visibility(this.toolbarSlotVisibility());
 
       Row() {
         this.TopBarCenterSlot();
       }
-      .position({ x: this.toolbarPlan().centerX, y: this.toolbarPlan().centerY })
+      .position({ x: this.toolbarPlan().centerX, y: this.toolbarCenterSlotY() })
       .scale({ x: this.toolbarPlan().fit, y: this.toolbarPlan().fit, centerX: 0, centerY: 0 })
       .visibility(this.toolbarSlotVisibility());
 
       Row() {
         this.TopBarEndSlot();
       }
-      .position({ x: this.toolbarPlan().endX, y: this.toolbarPlan().endY })
+      .position({ x: this.toolbarPlan().endX, y: this.toolbarSideSlotY() })
       .scale({ x: this.toolbarPlan().fit, y: this.toolbarPlan().fit, centerX: 0, centerY: 0 })
       .visibility(this.toolbarSlotVisibility());
 
@@ -1294,7 +1302,7 @@ export struct SchedulePage {
       }
     }
     .width('100%')
-    .height(this.toolbarPlan().height)
+    .height(this.toolbarHeaderHeight())
     .onAreaChange((oldArea: Area, newArea: Area) => {
       this.toolbarWidth = newArea.width as number;
     });
@@ -1662,6 +1670,50 @@ export struct SchedulePage {
 
   private toolbarTouchSize(scale: number): number {
     return (this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 36 : 48) * scale;
+  }
+
+  /**
+   * 顶栏可见行高 — 对齐 Android TopBar 的 visualHeight:
+   * 收拢形态固定 32; 否则取可见按钮高 (液态玻璃 36, 其余 32) 与周次胶囊高 (文字高加上下各 4) 的较大者。
+   * 结果已乘整行缩放 fit。
+   */
+  private toolbarVisualHeight(grouped: boolean, fit: number): number {
+    const fullVisualHeight: number = Math.max(
+      this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 36 : 32, this.toolbarLabelHeight + 8);
+    return (grouped ? TOOLBAR_GROUPED_ARROW : fullVisualHeight) * fit;
+  }
+
+  /** 顶栏整体高 = 状态栏下留白 + 可见行高 + 到下一行的留白 */
+  private toolbarHeaderHeight(): number {
+    const current: ScheduleToolbarPlan = this.toolbarPlan();
+    return SCHEDULE_HEADER_BELOW_STATUS_BAR + this.toolbarVisualHeight(current.grouped, current.fit) +
+      SCHEDULE_HEADER_BETWEEN_ROWS;
+  }
+
+  /**
+   * 槽在可见行内垂直居中 — 对齐 Android translationY = (行高 - 子项实高 × 整行缩放) / 2。
+   * slotHeight 是槽缩放前的真实高; 槽比可见行高时结果小于上留白, 即向上下各溢出一半。
+   */
+  private toolbarSlotY(slotHeight: number, grouped: boolean, fit: number): number {
+    return SCHEDULE_HEADER_BELOW_STATUS_BAR + (this.toolbarVisualHeight(grouped, fit) - slotHeight * fit) / 2;
+  }
+
+  /** 左右槽的纵向位置: 槽内最高的是动作钮触摸位 (撤回胶囊只有 32), 实高 = 触摸位 × 侧缩放 */
+  private toolbarSideSlotY(): number {
+    const current: ScheduleToolbarPlan = this.toolbarPlan();
+    return this.toolbarSlotY(this.toolbarTouchSize(current.sideScale), current.grouped, current.fit);
+  }
+
+  /**
+   * 中槽的纵向位置: 收拢形态实高固定 32; 完整形态的行没有固定高, 由翻周钮触摸位与周次胶囊中较高的撑开,
+   * 大字号下胶囊会高过触摸位, 所以实高要取两者较大值。
+   */
+  private toolbarCenterSlotY(): number {
+    const current: ScheduleToolbarPlan = this.toolbarPlan();
+    const slotHeight: number = current.grouped
+      ? TOOLBAR_GROUPED_ARROW
+      : Math.max(this.toolbarTouchSize(1), this.toolbarLabelHeight + 8);
+    return this.toolbarSlotY(slotHeight, current.grouped, current.fit);
   }
 
   private scheduleBottomInset(): number {

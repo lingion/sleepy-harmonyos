@@ -17,7 +17,7 @@ const addTablePage = harmony('entry/src/main/ets/pages/imports/AddTablePage.ets'
 const jwPage = harmony('entry/src/main/ets/pages/imports/JwImportPage.ets');
 const importSheet = harmony('entry/src/main/ets/components/ImportSheet.ets');
 const repository = harmony('entry/src/main/ets/model/ScheduleRepository.ets');
-const androidJwPage = android('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportActivity.kt');
+const androidJwPreview = android('app/src/main/java/com/lingion/sleepy/ui/screen/imports/JwImportPreviewStage.kt');
 const androidImportSheet = android('app/src/main/java/com/lingion/sleepy/ui/screen/imports/ImportSheet.kt');
 const androidParser = android('app/src/main/java/com/lingion/sleepy/data/parser/ScheduleParser.kt');
 const harmonyParser = harmony('entry/src/main/ets/parser/ScheduleParser.ets');
@@ -32,9 +32,9 @@ test('Harmony add-course JW route carries the selected timetable into import', (
 });
 
 test('target add flow selects groups before preview and uses shared append decision', () => {
-  assert.match(androidJwPage, /CourseSelectionSheet\([\s\S]*?buildImportPreview\([\s\S]*?tableId\s*=\s*targetTableId/);
-  assert.match(androidJwPage, /toCourseEntities\(parsedCourses,\s*targetId/);
-  assert.match(androidJwPage, /applySharedImport\(preview,\s*decision\)/);
+  assert.match(androidJwPreview, /CourseSelectionSheet\([\s\S]*?buildImportPreview\([\s\S]*?tableId\s*=\s*targetTableId/);
+  assert.match(androidJwPreview, /toCourseEntities\(parsedCourses,\s*targetId/);
+  assert.match(androidJwPreview, /applySharedImport\(preview,\s*decision\)/);
   assert.match(androidImportSheet, /rememberSaveable\(preview\.targetTableId\)\s*\{\s*mutableStateOf\(true\)\s*\}/);
   assert.match(androidImportSheet, /rememberSaveable\(preview\.targetTableId\)\s*\{\s*mutableStateOf\(false\)\s*\}/);
   assert.match(androidImportSheet, /repo\.appendImportedCourses\(/);
@@ -58,7 +58,7 @@ test('new-table and update-table flows remain distinct from target append', () =
 });
 
 test('target append and update previews preserve target calendar, source metadata and selected groups', () => {
-  assert.match(androidJwPage, /val builtPreview = buildImportPreview\([\s\S]*?parseResult = ScheduleParser\.ParseResult\([\s\S]*?maxWeek = maxOf\(configTermWeekCount/);
+  assert.match(androidJwPreview, /val builtPreview = buildImportPreview\([\s\S]*?parseResult = ScheduleParser\.ParseResult\([\s\S]*?maxWeek = maxOf\(configTermWeekCount/);
   assert.match(jwPage, /private async buildJwPreview[\s\S]*?effectivePeriodTable[\s\S]*?target\.startDate/);
   assert.match(jwPage, /this\.prepareTargetPreview\(result\.courses\)/);
   assert.match(jwPage, /this\.prepareUpdatePreview\(courses\)[\s\S]*?buildJwPreview/);

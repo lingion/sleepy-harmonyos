@@ -102,10 +102,12 @@ test('K2 kt 锚: 4 文件全部弹窗 nativeActions confirm 槽存在', () => {
   const exit = kt(`${KT_UI}/screen/imports/ExitDraftState.kt`);
   assert.match(exit, /confirmButton = \{ if \(nativeActions\) actions\(\) \}/);
   assert.match(exit, /Spacer\(Modifier\.height\(20\.dp\)\)/);
-  const jwk = kt(`${KT_UI}/screen/imports/JwImportActivity.kt`);
-  assert.match(jwk, /GlassAlertDialog as AlertDialog/);
-  assert.match(jwk, /R\.string\.update_from_jw_title/);
-  assert.match(jwk, /R\.string\.jw_catalog_pending_message/);
+  const jwPreview = kt(`${KT_UI}/screen/imports/JwImportPreviewStage.kt`);
+  assert.match(jwPreview, /GlassAlertDialog as AlertDialog/);
+  assert.match(jwPreview, /R\.string\.update_from_jw_title/);
+  const jwDialogs = kt(`${KT_UI}/screen/imports/JwImportDialogs.kt`);
+  assert.match(jwDialogs, /GlassAlertDialog as AlertDialog/);
+  assert.match(jwDialogs, /R\.string\.jw_catalog_pending_message/);
 });
 
 test('K3 共享 helper 真源: GlassDialogShell 几何值 (320/34/0.2|0.48/17-21-600/7/16-19/h30v22-4)', () => {
