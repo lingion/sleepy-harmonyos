@@ -40,7 +40,7 @@ import { CourseUpdateDiff, diffImportedCourses } from '../../model/CourseUpdate'
 import { STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes } from '../../theme/Theme';
 import { touchRecentJwSchool } from '../../jw/RecentJwSchoolsPrefs';
 import { ImportDraftEntity } from '../../model/ImportDraftData';
-import { DRAFT_PHASE_WEBVIEW_LOGIN, DRAFT_PHASE_CONFIGURE_CONFIRM,
+import { DRAFT_PHASE_WEBVIEW_LOGIN, STORAGE_KEY_JW_IMPORT_WRITTEN, DRAFT_PHASE_CONFIGURE_CONFIRM,
   JwImportDraftCodec, JwImportDraftSnapshot, JwImportDraftPeriod, requiresSchoolConfirmation } from '../../jw/JwImportDraft';
 import { JwProtocol } from '../../jw/JwProtocol';
 import { UcasDetailFetch } from '../../jw/UcasDetailFetch';
@@ -758,13 +758,16 @@ struct JwImportPage {
     if (school !== null) {
       touchRecentJwSchool(school);
     }
+    // 添加页凭此关闭; 停在报告弹窗时离开也算写入成功
+    AppStorage.setOrCreate<boolean>(STORAGE_KEY_JW_IMPORT_WRITTEN, true);
+    // 课程已经写入, 先删草稿, 不留下能重复导入的那一份
+    await this.completeImport();
+    this.activeImport = false;
     if (school !== null && isSchoolUnverified(school)) {
       this.reportDiagnosticsExpanded = false;
       this.reportDialogSchool = school;
       return;
     }
-    await this.completeImport();
-    this.activeImport = false;
     this.importFinished = true;
     this.scheduleLeave();
   }

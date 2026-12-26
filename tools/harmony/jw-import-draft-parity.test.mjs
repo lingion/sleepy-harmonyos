@@ -264,3 +264,30 @@ test('续做导入到已有课表的草稿先勾选再预览；课表已删则�
   assert.deepEqual(await restore(draft, []), [0, 2, ['config'], true]);
   assert.deepEqual(await restore(snapshot(), [7]), [0, 2, ['config'], true]);
 });
+
+/** 执行页面的收口方法，记录删草稿、标记成功、弹报告的先后。 */
+function finishPage(unverified) {
+  const events = [];
+  const self = build(page, ['finishOrReport', 'completeImport'], {
+    ...base, touchRecentJwSchool() {}, isSchoolUnverified: () => unverified,
+    STORAGE_KEY_JW_IMPORT_WRITTEN: 'jwImportWritten',
+    AppStorage: { setOrCreate: (key, value) => events.push(`${key}=${value}`) },
+    ScheduleRepository: class { async deleteImportDraft(id) { events.push(`delete ${id}`); } }
+  }, { draftId: 'd1', db: {}, activeImport: true, scheduleLeave: () => events.push('leave') });
+  Object.defineProperty(self, 'reportDialogSchool', { set: (value) => events.push(value ? 'report' : 'close') });
+  return { self, events };
+}
+
+test('课程写入后先删草稿再弹未验证学校的报告，停在弹窗上离开也不会重复导入', async () => {
+  const { self, events } = finishPage(true);
+  await self.finishOrReport(school);
+  assert.deepEqual(events, ['jwImportWritten=true', 'delete d1', 'report']);
+  assert.deepEqual([self.draftId, self.activeImport, self.importFinished ?? false], ['', false, false]);
+});
+
+test('已验证学校写入后删草稿并离开', async () => {
+  const { self, events } = finishPage(false);
+  await self.finishOrReport(school);
+  assert.deepEqual(events, ['jwImportWritten=true', 'delete d1', 'leave']);
+  assert.deepEqual([self.draftId, self.activeImport, self.importFinished], ['', false, true]);
+});

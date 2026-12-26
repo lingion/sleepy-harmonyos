@@ -21,6 +21,9 @@ export const DRAFT_PHASE_WEBVIEW_LOGIN: string = 'WEBVIEW_LOGIN';
 export const DRAFT_PHASE_CONFIGURE_CONFIRM: string = 'CONFIGURE_CONFIRM';
 export type JwImportDraftPhase = string;
 
+/** 导入页写库成功后置位, 打开草稿的添加页据此关闭。 */
+export const STORAGE_KEY_JW_IMPORT_WRITTEN: string = 'jwImportWritten';
+
 /** Android data class JwImportDraftPeriod。 */
 export interface JwImportDraftPeriod {
   node: number;
