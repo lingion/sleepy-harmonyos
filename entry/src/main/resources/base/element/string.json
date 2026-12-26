@@ -2969,10 +2969,6 @@
       "value": "打不开这个课表文件"
     },
     {
-      "name": "pg_cannot_read_file",
-      "value": "无法读取所选文件"
-    },
-    {
       "name": "pg_city_recommend_hint",
       "value": "按学校所在城市推荐, 点击即选"
     },

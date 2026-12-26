@@ -2941,10 +2941,6 @@
       "value": "この時間割ファイルを開けません"
     },
     {
-      "name": "pg_cannot_read_file",
-      "value": "選択したファイルを読み取れません"
-    },
-    {
       "name": "pg_city_recommend_hint",
       "value": "同じ都市の学校をおすすめ、タップして選択"
     },

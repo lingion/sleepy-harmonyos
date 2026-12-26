@@ -2941,10 +2941,6 @@
       "value": "打不開這個課表檔案"
     },
     {
-      "name": "pg_cannot_read_file",
-      "value": "無法讀取所選檔案"
-    },
-    {
       "name": "pg_city_recommend_hint",
       "value": "按學校所在城市推薦，點選即選"
     },

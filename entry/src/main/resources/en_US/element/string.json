@@ -2941,10 +2941,6 @@
       "value": "Cannot open this timetable file"
     },
     {
-      "name": "pg_cannot_read_file",
-      "value": "Cannot read the selected file"
-    },
-    {
       "name": "pg_city_recommend_hint",
       "value": "Recommended by your city, tap to pick"
     },

@@ -2941,10 +2941,6 @@
       "value": "No se puede abrir este archivo de horario"
     },
     {
-      "name": "pg_cannot_read_file",
-      "value": "No se puede leer el archivo seleccionado"
-    },
-    {
       "name": "pg_city_recommend_hint",
       "value": "Recomendados por tu ciudad, toca para elegir"
     },
