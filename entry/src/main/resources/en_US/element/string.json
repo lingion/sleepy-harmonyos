@@ -4409,6 +4409,18 @@
       "value": "Reminders are only scheduled a few days ahead (up to 7) and renewed when you open the app. If the app stays closed for long, reminders stop."
     },
     {
+      "name": "reminder_agent_denied",
+      "value": "The system has not allowed this app to send scheduled reminders, so class reminders, daily summaries and the first-class alarm will not go off. You can add your classes to the system calendar and let it remind you."
+    },
+    {
+      "name": "reminder_use_system_calendar",
+      "value": "Use system calendar reminders"
+    },
+    {
+      "name": "reminder_none_selected",
+      "value": "No reminder type is selected. Turn on class reminders or the daily summary below."
+    },
+    {
       "name": "reminder_class_dnd_title",
       "value": "Hold reminders during class"
     },

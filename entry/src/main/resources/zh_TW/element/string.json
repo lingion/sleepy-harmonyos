@@ -4409,6 +4409,18 @@
       "value": "提醒只提前排好未來幾天 (最多 7 天), 打開應用程式時續排; 長時間不打開應用程式, 提醒會停止。"
     },
     {
+      "name": "reminder_agent_denied",
+      "value": "系統沒有允許本應用程式傳送定時提醒，課前提醒、每日摘要和第 1 節鬧鐘都不會響。可以把課程加入系統日曆，由系統日曆提醒上課。"
+    },
+    {
+      "name": "reminder_use_system_calendar",
+      "value": "改用系統日曆提醒"
+    },
+    {
+      "name": "reminder_none_selected",
+      "value": "還沒有選擇提醒方式，請在下面開啟課前提醒或每日摘要。"
+    },
+    {
       "name": "reminder_class_dnd_title",
       "value": "上課時暫緩提醒"
     },
