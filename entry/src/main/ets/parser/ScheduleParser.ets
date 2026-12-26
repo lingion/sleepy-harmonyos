@@ -27,7 +27,7 @@
 import { CourseEntity, decodeSelectedWeeks, encodeSelectedWeeks, TimeSlotRow } from '../model/ScheduleData';
 import { DateUtils } from '../utils/DateUtils';
 import { buildTimeJsonFromRows, parseNodes } from '../utils/TimeTableUtils';
-import { detectVersion, parseNative, NativeParseResult, ParsedPeriodTable } from './SleepyNativeParser';
+import { detectVersion, parseNative, NativeParseResult, ParsedPeriodTable, TableField } from './SleepyNativeParser';
 import { parserText } from './ParserText';
 
 interface ParsedCourse {
@@ -95,6 +95,8 @@ export interface ParseResult {
   importSourceJson?: string;
   comboScheduleJson?: string;
   jwSchoolSourceJson?: string;
+  /** 来源没有写明、由解析器补上占位值的课表级字段; 缺省 = 都写明了 */
+  undeclared?: TableField[];
 }
 
 // ─── 入口 ─────────────────────────────────────────────────
@@ -147,7 +149,8 @@ export function parseSchedule(
       periodTable: native.periodTable,
       importSourceJson: native.importSourceJson,
       comboScheduleJson: native.comboScheduleJson,
-      jwSchoolSourceJson: native.jwSchoolSourceJson
+      jwSchoolSourceJson: native.jwSchoolSourceJson,
+      undeclared: native.undeclared
     };
     return result;
   }
@@ -336,7 +339,7 @@ function parseWakeUpShareText(text: string, defaultTableId: number, sourceText: 
   }
 
   return losslessWakeUp(name, startDate, parsed, harvested, intOrZero(root.tableInfo?.maxWeek),
-    originalImportSource(sourceText), originalJwSchoolSource(sourceText));
+    originalImportSource(sourceText), originalJwSchoolSource(sourceText), undeclaredFields(root.name, root.startDate ?? root.tableInfo?.startDate));
 }
 
 // ─── WakeUp JSON ──────────────────────────────────────────
@@ -353,7 +356,7 @@ function parseWakeUpJson(text: string, defaultTableId: number, defaultColor: str
   const harvested: HarvestedTime = harvestTimeFromTableInfo(root, name);
   const parsed: JsonCourses = parseCourseJsonArrayRaw(arr, defaultTableId, harvested.timeJson, defaultColor);
   return losslessWakeUp(name, startDate, parsed, harvested, intOrZero(root.tableInfo?.maxWeek),
-    originalImportSource(sourceText), originalJwSchoolSource(sourceText));
+    originalImportSource(sourceText), originalJwSchoolSource(sourceText), undeclaredFields(root.name, root.startDate));
 }
 
 /** JSON 课程数组的解析结果, dropped 为数值越界而未导入的条目 */
@@ -427,7 +430,7 @@ interface HarvestedTime {
 }
 
 function losslessWakeUp(name: string, startDate: string, parsed: JsonCourses, harvested: HarvestedTime,
-  maxWeek: number, importSourceJson: string, jwSchoolSourceJson: string): ParseResult {
+  maxWeek: number, importSourceJson: string, jwSchoolSourceJson: string, undeclared: TableField[]): ParseResult {
   let courseReach: number = 0;
   for (const course of parsed.courses) courseReach = Math.max(courseReach, course.startNode + course.step - 1);
   const declaredNodes: number = harvested.nodesPerDay;
@@ -436,8 +439,17 @@ function losslessWakeUp(name: string, startDate: string, parsed: JsonCourses, ha
     droppedLines: parsed.dropped,
     nodesPerDay: Math.max(declaredNodes, courseReach), maxWeek: maxWeek,
     periodTable: harvested.periodTable, importSourceJson: importSourceJson,
-    jwSchoolSourceJson: jwSchoolSourceJson
+    jwSchoolSourceJson: jwSchoolSourceJson,
+    undeclared: undeclared
   };
+}
+
+/** 来源里名称或开学日期为空时标为未写明 */
+function undeclaredFields(name: string | undefined, startDate: string | undefined): TableField[] {
+  const fields: TableField[] = [];
+  if ((name ?? '').trim().length === 0) { fields.push(TableField.NAME); }
+  if ((startDate ?? '').trim().length === 0) { fields.push(TableField.START_DATE); }
+  return fields;
 }
 
 function harvestTimeFromTableInfo(root: ParsedRoot, tableName: string): HarvestedTime {
@@ -601,8 +613,10 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
       fixedDate: parseFixedDate(icsText(block, 'X-SLEEPY-FIXED-DATE')?.trim()),
       weeksMarker: icsText(block, 'X-SLEEPY-WEEKS') ?? '' });
   }
+  const calendarName: string = (icsText(header, 'X-WR-CALNAME') ?? '').trim();
   if (events.length === 0) {
-    return { tableName: parserText('parse_imported_format_table', 'ICS'), startDate: DateUtils.fullDate(new Date()), courses: [] };
+    return { tableName: parserText('parse_imported_format_table', 'ICS'), startDate: DateUtils.fullDate(new Date()), courses: [],
+      undeclared: calendarName.length > 0 ? [] : [TableField.NAME] };
   }
   let earliest: Date = events[0].firstDate;
   for (const event of events) if (event.firstDate.getTime() < earliest.getTime()) earliest = event.firstDate;
@@ -725,7 +739,6 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
   let declaredNodes: number = nodes.length > 0 ? nodes[nodes.length - 1] : 0;
   let courseReach: number = 0;
   for (const course of courses) courseReach = Math.max(courseReach, course.startNode + course.step - 1);
-  const calendarName: string = (icsText(header, 'X-WR-CALNAME') ?? '').trim();
   // 文件写明总周数时采用, 课程结束周更晚则以课程为准; 没有写明保持 0
   let maxWeek: number = Math.max(0, intOrZero((icsText(header, 'X-SLEEPY-MAX-WEEK') ?? '').trim()));
   if (maxWeek > 0) {
@@ -734,6 +747,8 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
   return {
     tableName: calendarName.length > 0 ? calendarName : parserText('parse_imported_format_table', 'ICS'),
     maxWeek: maxWeek,
+    // 周次按锚点推算, 开学日期不能换成原课表的, 所以不标未写明
+    undeclared: calendarName.length > 0 ? [] : [TableField.NAME],
     startDate: localDateText(anchor),
     courses: courses,
     timeJson: buildTimeJsonFromRows(timeRows),
@@ -1435,6 +1450,7 @@ function parseSimpleText(text: string, defaultTableId: number, defaultColor: str
   return {
     tableName: parserText('pg_imported_table'),
     startDate: DateUtils.fullDate(new Date()),
+    undeclared: [TableField.NAME, TableField.START_DATE],
     courses: courses,
     timeJson: rows.length > 0 ? buildTimeJsonFromRows(rows) : '',
     nodesPerDay: Math.max(declaredNodes, courseReach),
@@ -1460,6 +1476,23 @@ function parseRange(s: string): [number, number] | null {
   const end = parseInt(parts[1]);
   if (isNaN(start) || isNaN(end)) return null;
   return [start, end];
+}
+
+/** 把起止钟点统一成 HH:mm; 任一缺失、不合法或先后颠倒时返回 null */
+function parseTimeRange(start: string, end: string): [string, string] | null {
+  const m = `${start}-${end}`.match(/(\d{1,2}):(\d{2})\s*[-–~～至\s]+\s*(\d{1,2}):(\d{2})/);
+  if (m === null) return null;
+  const sh = parseInt(m[1]);
+  const sm = parseInt(m[2]);
+  const eh = parseInt(m[3]);
+  const em = parseInt(m[4]);
+  if (sh > 23 || sm > 59 || eh > 23 || em > 59 || sh * 60 + sm >= eh * 60 + em) return null;
+  return [`${m[1].padStart(2, '0')}:${m[2]}`, `${m[3].padStart(2, '0')}:${m[4]}`];
+}
+
+function isCsvYes(value: string): boolean {
+  const v = value.toLowerCase();
+  return v === '是' || v === 'true' || v === 'yes' || v === '1';
 }
 
 // ─── CSV 解析 ─────────────────────────────────────────────
@@ -1501,6 +1534,12 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
   }
   const teacherIdx = findCol('教师', '老师', 'teacher');
   const roomIdx = findCol('教室', '位置', '地点', 'room', 'position');
+  // 时间列 (可选): 开始与结束成对出现时, 按行收下首末节的真实作息
+  const timeStartIdx = findCol('开始时间', '上课时间', '開始時間', 'start time', 'starttime', 'hora inicio');
+  const timeEndIdx = findCol('结束时间', '下课时间', '結束時間', 'end time', 'endtime', 'hora fin');
+  // 自定义时间列 (可选): 标为"是"的行, 时间属于课程自己, 不计入作息
+  const ownTimeIdx = findCol('自定义时间', '非标准时间', '自訂時間', '非標準時間', '自定義時間',
+    'own time', 'owntime', 'custom time');
   const dayIdx = findCol('星期', '周几', 'day');
   if (dayIdx === undefined) {
     throw new Error(parserText('parse_err_csv_no_day'));
@@ -1524,6 +1563,7 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
 
   const courses: CourseEntity[] = [];
   const dropped: string[] = [];
+  const nodeTimes: Map<number, [string, string]> = new Map<number, [string, string]>();
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
     if (row.length === 0 || row.every(cell => cell.trim().length === 0)) continue;
@@ -1570,6 +1610,20 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
     }
     const step = Math.max(1, nodeEnd - nodeStart + 1);
 
+    // 中间节留给恰好落在边界上的行补齐
+    const rowTime = parseTimeRange(cell(timeStartIdx), cell(timeEndIdx));
+    const ownTimeRow: boolean = isCsvYes(cell(ownTimeIdx));
+    if (!ownTimeRow && rowTime !== null) {
+      const first = nodeTimes.get(nodeStart);
+      nodeTimes.set(nodeStart, [first !== undefined ? first[0] : rowTime[0],
+        nodeEnd === nodeStart || first === undefined ? rowTime[1] : first[1]]);
+      if (nodeEnd !== nodeStart) {
+        const last = nodeTimes.get(nodeEnd);
+        nodeTimes.set(nodeEnd, [last !== undefined ? last[0] : rowTime[0], rowTime[1]]);
+      }
+    }
+    const ownTime: boolean = ownTimeRow && rowTime !== null;
+
     // 解析周次——支持多区间 "2-5,7-9,11-14" / 离散 "11,13,15" / 单周 "5" / 区间 "2-16"
     const weekRanges = parseWeekRanges(cell(weekIdx));
     if (weekRanges.length === 0) {
@@ -1600,7 +1654,10 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
         startWeek: startWeek,
         endWeek: endWeek,
         type: type,
-        color: defaultColor
+        color: defaultColor,
+        ownTime: ownTime,
+        startTime: ownTime && rowTime !== null ? rowTime[0] : '',
+        endTime: ownTime && rowTime !== null ? rowTime[1] : ''
       }));
     }
   }
@@ -1609,10 +1666,26 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
     throw new Error(parserText('parse_err_no_course'));
   }
 
+  const timeRows: TimeSlotRow[] = [];
+  let nodesPerDay: number = 0;
+  for (const node of Array.from(nodeTimes.keys()).sort((a: number, b: number): number => a - b)) {
+    const pair = nodeTimes.get(node);
+    if (pair !== undefined) {
+      timeRows.push(new TimeSlotRow(node, pair[0], pair[1], ''));
+      nodesPerDay = Math.max(nodesPerDay, node);
+    }
+  }
+  for (const course of courses) {
+    nodesPerDay = Math.max(nodesPerDay, course.startNode + course.step - 1);
+  }
+
   return {
     tableName: parserText('parse_imported_format_table', 'CSV'),
     startDate: DateUtils.fullDate(new Date()),
+    undeclared: [TableField.NAME, TableField.START_DATE],
     courses: courses,
+    timeJson: timeRows.length > 0 ? buildTimeJsonFromRows(timeRows) : '',
+    nodesPerDay: nodesPerDay,
     droppedLines: dropped
   };
 }
@@ -1799,6 +1872,7 @@ function parseHtml(text: string, defaultTableId: number, defaultColor: string): 
   return {
     tableName: parserText('parse_imported_format_table', 'HTML'),
     startDate: DateUtils.fullDate(new Date()),
+    undeclared: [TableField.NAME, TableField.START_DATE],
     courses: courses,
     droppedLines: dropped
   };

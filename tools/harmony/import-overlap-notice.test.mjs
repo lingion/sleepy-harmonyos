@@ -75,7 +75,7 @@ test('重叠卡位置与安卓一致: 预览框在提示之后, 确认框在丢�
     /import_warnings_title[\s\S]*this\.OverlapNoticeCard\(false\)/);
   assert.match(between('  ConfirmTextContent() {', 'sourceMetadata()'),
     /droppedLines[\s\S]*this\.OverlapNoticeCard\(true\)[\s\S]*this\.preview!\.warnings/);
-  assert.match(sheet, /newlyOverlappedDays\(p, this\.appendConflictsToggle, p\.targetTableId !== 0\)/);
+  assert.match(sheet, /newlyOverlappedDays\(p, this\.appendConflictsToggle,\s*p\.targetTableId !== 0 && !this\.replaceCurrentToggle\)/);
   assert.match(sheet, /daysWithHiddenLayers\(p\.courses, /);
   for (const locale of ['base', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP']) {
     const file = path.join(ROOT, `entry/src/main/resources/${locale}/element/string.json`);

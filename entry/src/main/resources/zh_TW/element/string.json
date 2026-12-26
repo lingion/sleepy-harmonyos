@@ -6847,6 +6847,18 @@
     {
       "name": "period_tables_empty",
       "value": "還沒有作息表"
+    },
+    {
+      "name": "import_replace_current",
+      "value": "覆蓋目前課表"
+    },
+    {
+      "name": "import_replace_current_sub",
+      "value": "刪除目標課表原有的課程，名稱、開學日期和作息也換成匯入的內容"
+    },
+    {
+      "name": "import_replace_body",
+      "value": "確認後，「%1$s」原有的課程會被刪除，名稱、開學日期和作息換成下面的內容。請先核對。"
     }
   ]
 }

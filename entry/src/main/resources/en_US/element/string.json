@@ -6847,6 +6847,18 @@
     {
       "name": "period_tables_empty",
       "value": "No period schedules yet"
+    },
+    {
+      "name": "import_replace_current",
+      "value": "Replace current timetable"
+    },
+    {
+      "name": "import_replace_current_sub",
+      "value": "Removes the target timetable's courses and takes the imported name, start date and class times"
+    },
+    {
+      "name": "import_replace_body",
+      "value": "Once confirmed, the courses in “%1$s” are deleted and its name, start date and class times become the values below. Check them first."
     }
   ]
 }

@@ -6879,6 +6879,18 @@
     {
       "name": "period_tables_empty",
       "value": "还没有作息表"
+    },
+    {
+      "name": "import_replace_current",
+      "value": "覆盖当前课表"
+    },
+    {
+      "name": "import_replace_current_sub",
+      "value": "删除目标课表原有的课程，名称、开学日期和作息也换成导入的内容"
+    },
+    {
+      "name": "import_replace_body",
+      "value": "确认后，「%1$s」原有的课程会被删除，名称、开学日期和作息换成下面的内容。请先核对。"
     }
   ]
 }

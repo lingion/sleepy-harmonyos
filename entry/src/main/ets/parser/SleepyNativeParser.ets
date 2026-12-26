@@ -35,6 +35,13 @@ export class ParsedPeriodTable {
 /** 课前时段允许的最小节号, 与 Android MIN_EDGE_NODE 一致 */
 const MIN_EDGE_NODE: number = -30;
 
+/** 课表级字段, 用来标出来源没有写明、由解析器补上占位值的那些 (对齐 Android TableField) */
+export enum TableField {
+  NAME = 'NAME',
+  START_DATE = 'START_DATE',
+  MAX_WEEK = 'MAX_WEEK'
+}
+
 /** sleepy-v1 解析结果 */
 export class NativeParseResult {
   tableName: string = '';
@@ -48,6 +55,8 @@ export class NativeParseResult {
   droppedLines: string[] = [];
   /** 表级提示 */
   warnings: string[] = [];
+  /** 来源没有写明的课表级字段, 覆盖课表时沿用原值 */
+  undeclared: TableField[] = [];
   /** 总周数由解析端声明; 0 = 旧路径未声明 */
   maxWeek: number = 0;
   /** groupId 已由解析端权威生成, 落库必须绕过再分配 */
@@ -466,11 +475,16 @@ export function parseNative(
 
   // ---- 表级默认与钳制(§3.5) ----
   let startDate: string = '';
+  const undeclared: TableField[] = [];
+  if (tableName.trim().length === 0) { undeclared.push(TableField.NAME); }
+  if (maxWeekRaw === null) { undeclared.push(TableField.MAX_WEEK); }
   if (startDateStr.length === 0) {
+    undeclared.push(TableField.START_DATE);
     startDate = todayMonday();
   } else {
     const parsedDate: string | null = parseDate(startDateStr);
     if (parsedDate === null) {
+      undeclared.push(TableField.START_DATE);
       warnings.push(parserText('parse_warn_start_date', startDateStr));
       startDate = todayMonday();
     } else {
@@ -672,6 +686,7 @@ export function parseNative(
   result.maxWeek = maxWeekClamped !== null ? maxWeekClamped : 20;
   result.groupIdsAuthoritative = true;
   result.periodTable = periodTable;
+  result.undeclared = undeclared;
   result.importSourceJson = importSourceJson;
   result.jwSchoolSourceJson = jwSchoolSourceJson;
   return result;

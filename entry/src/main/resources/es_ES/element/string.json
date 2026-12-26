@@ -6847,6 +6847,18 @@
     {
       "name": "period_tables_empty",
       "value": "Aún no hay tablas de periodos"
+    },
+    {
+      "name": "import_replace_current",
+      "value": "Reemplazar horario actual"
+    },
+    {
+      "name": "import_replace_current_sub",
+      "value": "Elimina los cursos del horario de destino y usa el nombre, la fecha de inicio y las horas importadas"
+    },
+    {
+      "name": "import_replace_body",
+      "value": "Al confirmar, se eliminarán los cursos de «%1$s» y su nombre, fecha de inicio y horas pasarán a ser los siguientes. Revísalos antes."
     }
   ]
 }

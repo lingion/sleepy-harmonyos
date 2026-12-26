@@ -33,9 +33,10 @@ import {
   dialogBodyFontSize, dialogBodyLineHeight
 } from './GlassDialogShell';
 import {
-  applyNewTableImport, usableComboScheduleJson, OverlapPreview, newlyOverlappedDays,
+  applyNewTableImport, applyTableReplace, usableComboScheduleJson, OverlapPreview, newlyOverlappedDays,
   externalAppendTarget
 } from '../utils/ImportApplier';
+import { ReplacePrefill, ReplaceSource, replacePrefill } from '../utils/ImportReplace';
 import { getCurrentTableId } from '../utils/AppPrefs';
 import { daysWithHiddenLayers } from './ConflictLayout';
 import { validatePeriodRows } from '../utils/TimeTableUtils';
@@ -120,6 +121,8 @@ interface ImportPreview extends OverlapPreview {
   warnings: string[];
   /** 多地点提示 — 独立区块 (对齐 main) */
   multiLocationWarnings: string[];
+  /** 覆盖课表用的原始解析值, 不带预览的兜底 */
+  replaceSource: ReplaceSource;
 }
 
 
@@ -170,6 +173,9 @@ export struct ImportSheet {
   /** ImportDecision 开关态 — 对齐 Android rememberSaveable(preview.targetTableId) 默认 true/false */
   @State backupOriginalToggle: boolean = true;
   @State appendConflictsToggle: boolean = false;
+  @State replaceCurrentToggle: boolean = false;
+  /** 非空 = 正在核对覆盖内容; 取消只清掉它, 退回预览 */
+  @State replaceDecision: ImportDecision | null = null;
   @State diagnosticsExpanded: boolean = false;
   /** 纯作息命名查重名单 — commitPreview 时种子 (Android 用 reactive tables; 预览期固定) */
   private dialogTableNames: string[] = [];
@@ -230,6 +236,8 @@ export struct ImportSheet {
     this.inputText = '';
     this.errorMsg = '';
     this.preview = null;
+    this.replaceCurrentToggle = false;
+    this.replaceDecision = null;
     this.confirmedStartDate = '';
     this.confirmedTableName = '';
     this.confirmedTimeJson = '';
@@ -274,6 +282,10 @@ export struct ImportSheet {
       this.showExistingTables = false;
       return true;
     }
+    if (this.replaceDecision !== null) {
+      this.dismissConfirm();
+      return true;
+    }
     if (this.preview !== null) {
       this.dismissPreview();
       return true;
@@ -312,6 +324,11 @@ export struct ImportSheet {
   /** 弹窗滚动区高度: 屏幕矮时给标题和按钮留出 reserve, 避免按钮被挤出屏幕 */
   private scrollMax(limit: number, reserve: number): number {
     return this.hostHeight > 0 ? Math.max(96, Math.min(limit, this.hostHeight - reserve)) : limit;
+  }
+
+  /** 预览框里标题、开关和按钮占用的高度; 有覆盖开关时多留一行, 否则矮屏上按钮会被挤出屏幕 */
+  private previewReserve(): number {
+    return this.externalResult === null ? 430 : 340;
   }
 
   private canImport(): boolean {
@@ -498,7 +515,8 @@ export struct ImportSheet {
       periodTable: base.periodTable,
       importSourceJson: base.importSourceJson,
       comboScheduleJson: base.comboScheduleJson,
-      jwSchoolSourceJson: base.jwSchoolSourceJson
+      jwSchoolSourceJson: base.jwSchoolSourceJson,
+      undeclared: base.undeclared
     };
     return copy;
   }
@@ -550,6 +568,16 @@ export struct ImportSheet {
       }
       const multiLocationWarnings: string[] = this.collectMultiLocationWarnings(result.courses);
       this.diagnosticsExpanded = false;
+      this.replaceDecision = null;
+      const replaceSource: ReplaceSource = {
+        tableName: result.tableName,
+        startDate: result.startDate,
+        timeJson: result.timeJson,
+        nodesPerDay: result.nodesPerDay,
+        maxWeek: result.maxWeek,
+        courses: result.courses,
+        undeclared: result.undeclared
+      };
       this.preview = {
         courses: result.courses,
         sourceName: result.tableName,
@@ -569,7 +597,8 @@ export struct ImportSheet {
         nodesPerDay: result.nodesPerDay ?? 0,
         multiLocationWarnings,
         effectiveTimeJson,
-        existingCourses
+        existingCourses,
+        replaceSource
       };
       this.confirmedStartDate = result.startDate || DateUtils.fullDate(new Date());
       this.confirmedTableName = result.tableName || getContext(this).resourceManager.getStringSync($r('app.string.default_table_name'));
@@ -580,6 +609,7 @@ export struct ImportSheet {
       this.confirmSmartConfig = new SmartPeriodConfig();
       this.backupOriginalToggle = true;
       this.appendConflictsToggle = false;
+      this.replaceCurrentToggle = false;
       this.periodTableOptions = (await repo.getAllPeriodTables()).map(
         (t: PeriodTableEntity): PeriodTableOption => ({ id: t.id, name: t.name, nodesPerDay: t.nodesPerDay }));
       this.periodTableTimeJsonById = new Map();
@@ -861,7 +891,8 @@ export struct ImportSheet {
   private overlapDays(confirming: boolean): number[] {
     const p = this.preview;
     if (p === null) { return []; }
-    if (!confirming) { return newlyOverlappedDays(p, this.appendConflictsToggle, p.targetTableId !== 0); }
+    if (!confirming) { return newlyOverlappedDays(p, this.appendConflictsToggle,
+      p.targetTableId !== 0 && !this.replaceCurrentToggle); }
     const bound: string | undefined = this.confirmedBindPeriodTableId === null
       ? undefined : this.periodTableTimeJsonById.get(this.confirmedBindPeriodTableId);
     return daysWithHiddenLayers(p.courses, bound ?? this.confirmedTimeJson);
@@ -873,6 +904,27 @@ export struct ImportSheet {
     return getContext(this).resourceManager.getStringSync($r('app.string.import_overlap_body').id, days);
   }
 
+  /** 按目标课表预填核对框, 这一步不写入任何内容 — 对齐 Android startReplace */
+  private async startReplace(p: ImportPreview, decision: ImportDecision): Promise<void> {
+    const repo = new ScheduleRepository(await SleepyDatabase.init(getContext(this)));
+    const table: TimeTableEntity | null = await repo.getTable(p.targetTableId);
+    if (table === null) {
+      this.errorMsg = this.str('manage_no_table');
+      return;
+    }
+    const prefill: ReplacePrefill =
+      replacePrefill(p.replaceSource, table, await repo.effectivePeriodTable(table.id));
+    this.confirmedTableName = prefill.tableName;
+    this.confirmedStartDate = prefill.startDate;
+    this.confirmedTimeJson = prefill.timeJson;
+    this.confirmedBindPeriodTableId = prefill.bindPeriodTableId;
+    this.confirmedSmartConfigJson = '';
+    this.confirmRows = parseTimeSlotRows(prefill.timeJson);
+    this.confirmSmartConfig = new SmartPeriodConfig();
+    this.confirmError = '';
+    this.replaceDecision = decision;
+  }
+
   /** 预览确认 — 对齐 Android ImportPreviewDialog.onApply: applyCourseImport(decision) */
   private async onPreviewConfirm(): Promise<void> {
     if (this.loading) { return; }
@@ -881,7 +933,14 @@ export struct ImportSheet {
     if (p === null) { return; }
     this.loading = true;
     try {
-      await this.applyCourseImport(p, { backupOriginal: this.backupOriginalToggle, appendConflicts: this.appendConflictsToggle });
+      const decision: ImportDecision = {
+        backupOriginal: this.backupOriginalToggle, appendConflicts: this.appendConflictsToggle
+      };
+      if (this.replaceCurrentToggle && this.externalResult === null) {
+        await this.startReplace(p, decision);
+      } else {
+        await this.applyCourseImport(p, decision);
+      }
     } catch (e) {
       console.error('ImportSheet: applyCourseImport failed', e);
       this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
@@ -909,7 +968,7 @@ export struct ImportSheet {
         if (this.preview) {
           if (this.preview!.courses.length === 0 && this.preview!.periodTable !== null) {
             this.PurePeriodDialog();
-          } else if (!this.addingCourses && this.preview!.targetTableId === 0) {
+          } else if (this.replaceDecision !== null || (!this.addingCourses && this.preview!.targetTableId === 0)) {
             this.ConfirmDialog();
           } else {
             this.PreviewDialog();
@@ -1586,7 +1645,7 @@ export struct ImportSheet {
               .alignItems(HorizontalAlign.Start);
             }
             .align(Alignment.TopStart)
-            .constraintSize({ maxHeight: this.scrollMax(420, 340) })
+            .constraintSize({ maxHeight: this.scrollMax(420, this.previewReserve()) })
             .width('100%')
             .scrollBar(BarState.Off);
           }
@@ -1642,7 +1701,7 @@ export struct ImportSheet {
           .padding({ left: 24, right: 24 });
         }
         .align(Alignment.TopStart)
-        .constraintSize({ maxHeight: this.scrollMax(420, 340) })
+        .constraintSize({ maxHeight: this.scrollMax(420, this.previewReserve()) })
         .width('100%')
         .scrollBar(BarState.Auto);
 
@@ -1704,7 +1763,7 @@ export struct ImportSheet {
         Row({ space: 8 }) {
           this.MetricCard($r('app.string.import_courses'), `${this.preview!.courses.length}`,
             colors(this.isDark).primaryContainer, colors(this.isDark).onPrimaryContainer);
-          if (this.preview!.targetTableId > 0) {
+          if (this.comparesExisting()) {
             this.MetricCard($r('app.string.import_conflicts'), `${this.preview!.conflicts.length}`,
               this.preview!.conflicts.length > 0 ? colors(this.isDark).errorContainer : colors(this.isDark).secondaryContainer,
               this.preview!.conflicts.length > 0 ? colors(this.isDark).onErrorContainer : colors(this.isDark).onSecondaryContainer);
@@ -1717,7 +1776,7 @@ export struct ImportSheet {
         Column() {
           this.InfoRow($r('app.string.import_table_name'), this.preview!.sourceName);
           this.InfoRow($r('app.string.import_start_date'), this.preview!.startDate);
-          if (this.preview!.targetTableId > 0) {
+          if (this.comparesExisting()) {
             this.InfoRow($r('app.string.import_suggestion'), this.preview!.conflicts.length === 0
               ? getContext(this).resourceManager.getStringSync($r('app.string.import_no_conflict'))
               : getContext(this).resourceManager.getStringSync($r('app.string.import_conflict_count').id, this.preview!.conflicts.length));
@@ -1742,7 +1801,7 @@ export struct ImportSheet {
         }
 
         // 冲突详情 — take(3) + import_conflict_more
-        if (this.preview!.conflicts.length > 0) {
+        if (this.preview!.conflicts.length > 0 && this.comparesExisting()) {
           Column() {
             Text($r('app.string.import_conflicts')).fontSize(SettingsLayout.cardTitleStyle.fontSize).fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface).margin({ bottom: 4 });
@@ -1853,9 +1912,40 @@ export struct ImportSheet {
               }.alignItems(HorizontalAlign.Start).layoutWeight(1);
               Toggle({ type: ToggleType.Switch, isOn: this.appendConflictsToggle })
                 .selectedColor(colors(this.isDark).primary)
-                .enabled(!this.loading)
+                .enabled(!this.loading && !this.replaceCurrentToggle)
                 .onChange((on: boolean) => { this.appendConflictsToggle = on; });
             }.width('100%').padding({ left: 16, right: 16 }).alignItems(VerticalAlign.Center);
+            // 教务导入走自己的更新流程, 不提供覆盖
+            if (this.externalResult === null) {
+              Row({ space: 10 }) {
+                Column() {
+                  Text($r('app.string.import_replace_current'))
+                    .fontSize(SettingsLayout.itemStyle.fontSize).lineHeight(SettingsLayout.itemStyle.lineHeight)
+                    .fontColor(colors(this.isDark).onSurface);
+                  Text($r('app.string.import_replace_current_sub'))
+                    .fontSize(SettingsLayout.descriptionStyle.fontSize).lineHeight(SettingsLayout.descriptionStyle.lineHeight).fontColor(colors(this.isDark).onSurfaceVariant);
+                }.alignItems(HorizontalAlign.Start).layoutWeight(1);
+                Toggle({ type: ToggleType.Switch, isOn: this.replaceCurrentToggle })
+                  .selectedColor(colors(this.isDark).primary)
+                  .enabled(!this.loading)
+                  .onChange((on: boolean) => { this.replaceCurrentToggle = on; });
+              }.width('100%').padding({ left: 16, right: 16 }).alignItems(VerticalAlign.Center);
+            }
+  }
+
+  /** 覆盖之后原有课程都会删除, 不再和它们比较冲突 */
+  private comparesExisting(): boolean {
+    return this.preview !== null && this.preview.targetTableId > 0 && !this.replaceCurrentToggle;
+  }
+
+  private dismissConfirm(): void {
+    if (this.loading) return;
+    this.confirmError = '';
+    if (this.replaceDecision !== null) {
+      this.replaceDecision = null;
+    } else {
+      this.preview = null;
+    }
   }
 
   private dismissPreview(): void {
@@ -1954,7 +2044,7 @@ export struct ImportSheet {
     .width('100%').height('100%')
     .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
     .justifyContent(FlexAlign.Center)
-    .onClick(() => { if (!this.loading) { this.preview = null; } });
+    .onClick(() => { this.dismissConfirm(); });
   }
 
   /** 确认弹窗 text 滚动列 — kt:1887-1955 (两分支共用) */
@@ -2016,7 +2106,7 @@ export struct ImportSheet {
             }.alignItems(HorizontalAlign.Start).width('100%');
           }
           // body hint — import_confirm_body
-          Text($r('app.string.import_confirm_body')).fontSize(12)
+          Text(this.replaceDecision !== null ? this.replaceBody() : this.str('import_confirm_body')).fontSize(12)
             .fontColor(colors(this.isDark).onSurfaceVariant).padding({ top: 8 });
           // 表名 — import_table_name (showTableName=true 常开)
           Text($r('app.string.import_table_name')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
@@ -2068,28 +2158,35 @@ export struct ImportSheet {
         .padding({ left: this.glass() ? 0 : 24, right: this.glass() ? 0 : 24 });
   }
 
+  private replaceBody(): string {
+    return getContext(this).resourceManager.getStringByNameSync('import_replace_body',
+      this.preview !== null ? this.preview.targetTableName : '');
+  }
+
   /** 确认弹窗动作组 — kt:1848-1882 actions(); glass=confirm 槽 / classic=text 尾 padding16 */
   @Builder
   ConfirmActions() {
     if (this.glass()) {
       // confirm 槽 — DialogActionButtons 自带 glass 分支与 inset16, 外面不再包 padding
       DialogActionButtons({
-        confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
+        confirmText: this.str(this.replaceDecision !== null ? 'import_replace_current' : 'import_confirm'),
+        destructive: this.replaceDecision !== null,
         confirmEnabled: !this.loading,
         onConfirm: (): void => { this.confirmOnConfirm(); },
         dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
-        onDismiss: (): void => { if (!this.loading) { this.preview = null; } },
+        onDismiss: (): void => { this.dismissConfirm(); },
         isDark: this.isDark
       })
         .width('100%');
     } else {
       Column() {
         DialogActionButtons({
-          confirmText: getContext(this).resourceManager.getStringSync($r('app.string.import_confirm')),
+          confirmText: this.str(this.replaceDecision !== null ? 'import_replace_current' : 'import_confirm'),
+          destructive: this.replaceDecision !== null,
           confirmEnabled: !this.loading,
           onConfirm: (): void => { this.confirmOnConfirm(); },
           dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
-          onDismiss: (): void => { if (!this.loading) { this.preview = null; } },
+          onDismiss: (): void => { this.dismissConfirm(); },
           isDark: this.isDark
         })
       }.width('100%').padding(16);
@@ -2143,13 +2240,20 @@ export struct ImportSheet {
     this.confirmedTimeJson = buildTimeJsonFromRows(effective);
     this.loading = true;
     try {
-      await applyNewTableImport(getContext(this), p, this.confirmedStartDate, this.confirmedTableName, this.confirmedTimeJson, this.confirmedSmartConfigJson, this.confirmedBindPeriodTableId);
+      const decision: ImportDecision | null = this.replaceDecision;
+      if (decision !== null) {
+        await applyTableReplace(getContext(this), p, p.replaceSource, p.targetTableId, this.confirmedStartDate,
+          this.confirmedTableName, this.confirmedTimeJson, this.confirmedBindPeriodTableId, decision.backupOriginal);
+        this.replaceDecision = null;
+      } else {
+        await applyNewTableImport(getContext(this), p, this.confirmedStartDate, this.confirmedTableName, this.confirmedTimeJson, this.confirmedSmartConfigJson, this.confirmedBindPeriodTableId);
+      }
       this.preview = null;
       this.importJustApplied = true;
       if (this.onImported) { this.onImported(); }
       this.showToast($r('app.string.import_success'));
     } catch (e) {
-      console.error('ImportSheet: applyNewTableImport failed', e);
+      console.error('ImportSheet: confirmed import failed', e);
       this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
     } finally { this.loading = false; }
   }
