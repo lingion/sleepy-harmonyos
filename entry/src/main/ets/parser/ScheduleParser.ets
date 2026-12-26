@@ -1503,7 +1503,7 @@ function parseTimeRange(start: string, end: string): [string, string] | null {
   return [`${m[1].padStart(2, '0')}:${m[2]}`, `${m[3].padStart(2, '0')}:${m[4]}`];
 }
 
-function isCsvYes(value: string): boolean {
+function isYesCell(value: string): boolean {
   const v = value.toLowerCase();
   return v === '是' || v === 'true' || v === 'yes' || v === '1';
 }
@@ -1625,7 +1625,7 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
 
     // 中间节留给恰好落在边界上的行补齐
     const rowTime = parseTimeRange(cell(timeStartIdx), cell(timeEndIdx));
-    const ownTimeRow: boolean = isCsvYes(cell(ownTimeIdx));
+    const ownTimeRow: boolean = isYesCell(cell(ownTimeIdx));
     if (!ownTimeRow && rowTime !== null) {
       const first = nodeTimes.get(nodeStart);
       nodeTimes.set(nodeStart, [first !== undefined ? first[0] : rowTime[0],
@@ -1979,6 +1979,11 @@ function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultCol
   const weekIdx = findCol('周次', '周数', 'weeks', 'week');
   const typeIdx = findCol('类型', 'type');
   const noteIdx = findCol('备注', 'note');
+  // 自定义时间列 (可选): 标为"是"的行, 起止时间属于课程自己
+  const ownTimeIdx = findCol('自定义时间', '非标准时间', '自訂時間', '非標準時間', '自定義時間',
+    'own time', 'owntime', 'custom time');
+  const timeStartIdx = findCol('开始时间', '上课时间', '開始時間', 'start time', 'starttime', 'hora inicio');
+  const timeEndIdx = findCol('结束时间', '下课时间', '結束時間', 'end time', 'endtime', 'hora fin');
 
   if (nodeStartIdx === undefined && nodeEndIdx === undefined && nodeIdx === undefined) {
     return [];
@@ -2042,6 +2047,9 @@ function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultCol
     const teacher = cell(teacherIdx);
     const room = cell(roomIdx);
     const note = cell(noteIdx);
+    const ownPair = isYesCell(cell(ownTimeIdx))
+      ? parseTimeRange(cell(timeStartIdx), cell(timeEndIdx))
+      : null;
 
     for (const range of weekRanges) {
       const startWeek: number = range[0];
@@ -2060,7 +2068,10 @@ function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultCol
         startWeek: startWeek,
         endWeek: endWeek,
         type: type,
-        color: defaultColor
+        color: defaultColor,
+        ownTime: ownPair !== null,
+        startTime: ownPair !== null ? ownPair[0] : '',
+        endTime: ownPair !== null ? ownPair[1] : ''
       }));
     }
   }
