@@ -1672,7 +1672,6 @@ export struct ImportSheet {
     .onClick(() => { this.dismissPreview(); });
   }
 
-  /** 预览 text 滚动列 — kt:1428-1655 (两分支共用: 警示条/指标卡/信息卡/多地点/冲突/丢弃/提示/诊断) */
   /** 超过两层的提示卡; 参数只区分宿主弹窗, 天数在构建时读状态才能跟着刷新 */
   @Builder
   OverlapNoticeCard(confirming: boolean) {
@@ -1687,6 +1686,7 @@ export struct ImportSheet {
     }
   }
 
+  /** 预览 text 滚动列 — kt:1428-1655 (两分支共用: 警示条/指标卡/信息卡/多地点/冲突/丢弃/提示/诊断) */
   @Builder
   PreviewTextContent() {
         // Android ImportPreviewDialog 滚动列首项: parserWarning 非空即出红底警示条
@@ -1974,11 +1974,11 @@ export struct ImportSheet {
               }, (line: string, idx: number) => `cfd-${idx}-${line}`);
             }.alignItems(HorizontalAlign.Start).width('100%').padding({ top: 4 });
           }
+          this.OverlapNoticeCard(true);
           // 解析警告 — 全量 bodySmall
           ForEach(this.preview!.warnings, (line: string, idx: number) => {
             Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).padding({ top: 2 });
           }, (line: string, idx: number) => `cfw-${idx}-${line}`);
-          this.OverlapNoticeCard(true);
           // sg_asset 来源建议 — Android JwSourceSuggestions: 提示保留原始配置, 不直接覆盖确认值。
           if (this.sourceMetadata() !== null) {
             Column() {

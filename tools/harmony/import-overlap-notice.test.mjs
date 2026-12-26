@@ -68,13 +68,13 @@ test('不与现有课程比较时只看导入内容', () => {
   assert.deepEqual([...newlyOverlappedDays(preview(), false, false)], [5]);
 });
 
-test('两个导入确认框都在提示之后放重叠卡, 六种语言文案齐全', () => {
+test('重叠卡位置与安卓一致: 预览框在提示之后, 确认框在丢弃行与提示之间; 六种语言文案齐全', () => {
   const sheet = fs.readFileSync(path.join(ETS, 'components/ImportSheet.ets'), 'utf8');
   const between = (from, to) => sheet.slice(sheet.indexOf(from), sheet.indexOf(to, sheet.indexOf(from)));
   assert.match(between('  PreviewTextContent() {', 'onExportDiagnostics'),
     /import_warnings_title[\s\S]*this\.OverlapNoticeCard\(false\)/);
   assert.match(between('  ConfirmTextContent() {', 'sourceMetadata()'),
-    /this\.preview!\.warnings[\s\S]*this\.OverlapNoticeCard\(true\)/);
+    /droppedLines[\s\S]*this\.OverlapNoticeCard\(true\)[\s\S]*this\.preview!\.warnings/);
   assert.match(sheet, /newlyOverlappedDays\(p, this\.appendConflictsToggle, p\.targetTableId !== 0\)/);
   assert.match(sheet, /daysWithHiddenLayers\(p\.courses, /);
   for (const locale of ['base', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP']) {
