@@ -14,7 +14,7 @@
     },
     {
       "name": "about_feedback_detail",
-      "value": "GitHub Issue でバグやアイデアを報告するか、メールで作者に連絡できます"
+      "value": "GitHub Issue またはメールで報告"
     },
     {
       "name": "about_feedback_email",
@@ -134,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "起動時に AppGallery を確認し、新バージョンがあれば「について」ページ上部にバナーを表示します"
+      "value": "起動時に確認し、新版があればこのページに表示します"
     },
     {
       "name": "about_update_checking",
@@ -1270,7 +1270,7 @@
     },
     {
       "name": "export_ics_subtitle",
-      "value": "標準 iCalendar 形式、システムカレンダー / Google / Apple Calendar にインポート可能"
+      "value": "各種カレンダーに取り込めます"
     },
     {
       "name": "export_ics_title",
@@ -1278,7 +1278,7 @@
     },
     {
       "name": "export_json_subtitle",
-      "value": "完全な時間割構造、WakeUp などの同種アプリから直接インポート可能"
+      "value": "完全な時間割。WakeUp などに取り込み可能"
     },
     {
       "name": "export_json_title",
@@ -1314,7 +1314,7 @@
     },
     {
       "name": "export_web_link_subtitle",
-      "value": "暗号化リンクを作成し、Sleepy Webで時間割をすぐ表示"
+      "value": "暗号化リンクで時間割をウェブ表示"
     },
     {
       "name": "export_web_link_title",
@@ -1534,7 +1534,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "未設定の法定祝日は法定祝日として扱われます。振替設定は現在の時間割だけに適用され、振替出勤日はデータに基づきます。設定は授業の参照元と4つの通知経路（毎日の概要、授業前通知、ライブビュー、自動DND）に反映されます。特別な学校行事がなければ、通常は設定不要です。"
+      "value": "未設定の法定祝日は休日として扱います。振替設定は現在の時間割だけに適用され、授業と各種通知に反映されます。学校独自の予定がなければ設定は不要です。"
     },
     {
       "name": "holiday_name_label",
@@ -1602,7 +1602,7 @@
     },
     {
       "name": "import_ai_subtitle",
-      "value": "プロンプトをコピーし、AI にどんな形式の時間割でも sleepy-v1 テキストに変換してもらいます"
+      "value": "プロンプトをコピーし、AI で sleepy-v1 テキストに変換します"
     },
     {
       "name": "import_ai_title",
@@ -4458,7 +4458,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "オフではすべての日に通知します。オンにすると日付の種類ごとに設定できます。日次概要、授業前通知、ライブビュー、授業中のおやすみモードに適用されます。"
+      "value": "オンにすると日付の種類ごとに設定できます。すべての通知と授業中のおやすみモードに適用されます"
     },
     {
       "name": "reminder_date_rules_title",
@@ -5366,7 +5366,7 @@
     },
     {
       "name": "settings_nearest_busy_day_sub",
-      "value": "今日の授業が終わったとき、アプリとウィジェットに直近の授業日を表示します"
+      "value": "残りの授業がないとき次の授業日を表示"
     },
     {
       "name": "settings_nearest_busy_day_trigger",
@@ -5478,7 +5478,7 @@
     },
     {
       "name": "settings_vert_punct_sub",
-      "value": "ウィジェットでコマ名を縦書き表示する際、（）《》などを縦書き用の字形に置き換えます"
+      "value": "縦書きの授業名で（）《》などを縦書き字形にします"
     },
     {
       "name": "settings_visible_days",
@@ -5542,7 +5542,7 @@
     },
     {
       "name": "settings_widget_shared_display_sub",
-      "value": "表示する曜日と、授業がないときに次の授業日を表示するかを設定します。アプリと対応ウィジェットに適用されます。"
+      "value": "表示する曜日と授業がない日の表示。アプリとウィジェット共通"
     },
     {
       "name": "settings_widget_vert_punct_experimental",
@@ -5766,7 +5766,7 @@
     },
     {
       "name": "theme_editor_manual_desc",
-      "value": "プライマリ・セカンダリ・ターシャリ・サーフェスを個別に指定"
+      "value": "メイン、アクセント、サーフェスの色を指定"
     },
     {
       "name": "theme_editor_preview",

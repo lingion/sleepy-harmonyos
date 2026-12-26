@@ -14,7 +14,7 @@
     },
     {
       "name": "about_feedback_detail",
-      "value": "透過 GitHub Issue 回報問題或提出想法，或以電子郵件聯絡作者"
+      "value": "透過 GitHub Issue 或電子郵件回報"
     },
     {
       "name": "about_feedback_email",
@@ -134,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "啟動時自動檢查應用市場，發現新版本會在「關於」頁頂部提示"
+      "value": "啟動時檢查，有新版本在本頁提示"
     },
     {
       "name": "about_update_checking",
@@ -1270,7 +1270,7 @@
     },
     {
       "name": "export_ics_subtitle",
-      "value": "標準 iCalendar 格式，可匯入系統日曆 / Google / Apple Calendar"
+      "value": "可匯入系統、Google、Apple 日曆"
     },
     {
       "name": "export_ics_title",
@@ -1278,7 +1278,7 @@
     },
     {
       "name": "export_json_subtitle",
-      "value": "完整課表結構，可被 WakeUp 課表等同類 App 直接匯入"
+      "value": "完整課表，可匯入 WakeUp 等同類 App"
     },
     {
       "name": "export_json_title",
@@ -1314,7 +1314,7 @@
     },
     {
       "name": "export_web_link_subtitle",
-      "value": "產生加密連結，開啟即可在 Sleepy Web 預覽課表"
+      "value": "加密連結，開啟即可在網頁預覽課表"
     },
     {
       "name": "export_web_link_title",
@@ -1534,7 +1534,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "未設定的法定假日仍會按法定假日處理；對應只套用於目前課表，補班日以資料為準。對應會影響課程來源及四種提醒途徑（每日摘要、課前提醒、實況窗、自動勿擾）。一般使用者不需要設定，除非學校有特殊安排。"
+      "value": "未設定的法定假日仍按放假處理。對應只套用於目前課表，會影響課程和各類提醒。一般不需要設定，學校有特殊安排時除外。"
     },
     {
       "name": "holiday_name_label",
@@ -1602,7 +1602,7 @@
     },
     {
       "name": "import_ai_subtitle",
-      "value": "複製提示詞，讓 AI 把任意形式的課表轉成 sleepy-v1 文字"
+      "value": "複製提示詞，讓 AI 把課表轉成 sleepy-v1 文字"
     },
     {
       "name": "import_ai_title",
@@ -4458,7 +4458,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "關閉時所有日期照常發送提醒；開啟後可分別設定日期類型，同時影響每日摘要、課前提醒、實況窗提醒與上課自動勿擾。"
+      "value": "開啟後可按日期類型分別設定，對所有提醒和上課自動勿擾生效"
     },
     {
       "name": "reminder_date_rules_title",
@@ -5366,7 +5366,7 @@
     },
     {
       "name": "settings_nearest_busy_day_sub",
-      "value": "今天沒有剩餘課程時，主介面和小工具自動顯示最近一個還有課的日子"
+      "value": "今天沒有剩餘課程時，顯示下一個有課日"
     },
     {
       "name": "settings_nearest_busy_day_trigger",
@@ -5478,7 +5478,7 @@
     },
     {
       "name": "settings_vert_punct_sub",
-      "value": "小工具課名直排時，將（）《》等橫排符號替換為直排形態"
+      "value": "課名直排時，（）《》等符號改用直排字形"
     },
     {
       "name": "settings_visible_days",
@@ -5542,7 +5542,7 @@
     },
     {
       "name": "settings_widget_shared_display_sub",
-      "value": "設定顯示星期，以及沒課時是否顯示最近有課的一天。這些設定同時影響 App 和適用的小工具。"
+      "value": "顯示哪些星期、沒課時顯示哪天，App 與小工具共用"
     },
     {
       "name": "settings_widget_vert_punct_experimental",
@@ -5766,7 +5766,7 @@
     },
     {
       "name": "theme_editor_manual_desc",
-      "value": "分別指定主互動色、次級強調、第三強調與表面中性色"
+      "value": "指定主色、強調色與表面中性色"
     },
     {
       "name": "theme_editor_preview",

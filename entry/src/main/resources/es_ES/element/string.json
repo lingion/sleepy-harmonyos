@@ -14,7 +14,7 @@
     },
     {
       "name": "about_feedback_detail",
-      "value": "Reporta errores o comparte ideas mediante un Issue de GitHub, o contacta al autor por correo"
+      "value": "Informa en GitHub o por correo"
     },
     {
       "name": "about_feedback_email",
@@ -134,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "Comprueba AppGallery al iniciar; aparecerá un aviso en la página Acerca cuando haya una versión nueva"
+      "value": "Comprueba al iniciar y avisa en esta página"
     },
     {
       "name": "about_update_checking",
@@ -1270,7 +1270,7 @@
     },
     {
       "name": "export_ics_subtitle",
-      "value": "Formato iCalendar estándar, importable al calendario del sistema / Google / Apple Calendar"
+      "value": "Para calendarios del sistema, Google o Apple"
     },
     {
       "name": "export_ics_title",
@@ -1278,7 +1278,7 @@
     },
     {
       "name": "export_json_subtitle",
-      "value": "Estructura completa del horario, importable directamente por WakeUp y apps similares"
+      "value": "Horario completo, compatible con WakeUp"
     },
     {
       "name": "export_json_title",
@@ -1314,7 +1314,7 @@
     },
     {
       "name": "export_web_link_subtitle",
-      "value": "Genera un enlace cifrado para ver el horario en Sleepy Web"
+      "value": "Enlace cifrado para verlo en la web"
     },
     {
       "name": "export_web_link_title",
@@ -1534,7 +1534,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "Un festivo oficial sin configurar sigue siendo festivo legal. Las asignaciones solo se aplican al horario actual y los días de recuperación proceden de los datos. Una asignación afecta al origen de los cursos y a las cuatro vías de recordatorio: resumen diario, aviso previo, Vista en vivo y DND automático. Los usuarios normales no necesitan asignarla salvo que su centro tenga una disposición especial."
+      "value": "Los festivos sin asignación siguen siendo días libres. Una asignación solo afecta a las clases y los recordatorios del horario actual. Solo la necesitas si tu centro tiene una disposición especial."
     },
     {
       "name": "holiday_name_label",
@@ -1602,7 +1602,7 @@
     },
     {
       "name": "import_ai_subtitle",
-      "value": "Copia el prompt y deja que la IA convierta tu horario, en cualquier formato, en texto sleepy-v1"
+      "value": "Copia el prompt para que la IA convierta tu horario en texto sleepy-v1"
     },
     {
       "name": "import_ai_title",
@@ -4458,7 +4458,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "Desactivado, todas las fechas siguen enviando recordatorios. Activado, puedes configurar cada tipo. Afecta resúmenes diarios, avisos antes de clase, Vista en vivo y No molestar en clase."
+      "value": "Configura cada tipo de fecha. Se aplica a todos los recordatorios y a No molestar en clase"
     },
     {
       "name": "reminder_date_rules_title",
@@ -5366,7 +5366,7 @@
     },
     {
       "name": "settings_nearest_busy_day_sub",
-      "value": "Muestra el día más cercano con clases en la app y los widgets cuando no queden clases hoy"
+      "value": "Salta al próximo día con clases si hoy no quedan"
     },
     {
       "name": "settings_nearest_busy_day_trigger",
@@ -5478,7 +5478,7 @@
     },
     {
       "name": "settings_vert_punct_sub",
-      "value": "Cuando los nombres se muestren en vertical en los widgets, cambia ( ) 《 》 por sus formas verticales"
+      "value": "Usa formas verticales de ( ) 《 》 en los nombres verticales"
     },
     {
       "name": "settings_visible_days",
@@ -5542,7 +5542,7 @@
     },
     {
       "name": "settings_widget_shared_display_sub",
-      "value": "Elige los días visibles y si se muestra el próximo día con clases. Afecta a la aplicación y a los widgets compatibles."
+      "value": "Días visibles y qué mostrar sin clases, en la app y los widgets"
     },
     {
       "name": "settings_widget_vert_punct_experimental",
@@ -5766,7 +5766,7 @@
     },
     {
       "name": "theme_editor_manual_desc",
-      "value": "Define principal, secundario, terciario y neutro de superficie uno a uno"
+      "value": "Define los colores principal, de acento y de superficie"
     },
     {
       "name": "theme_editor_preview",

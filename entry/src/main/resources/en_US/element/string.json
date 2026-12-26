@@ -14,7 +14,7 @@
     },
     {
       "name": "about_feedback_detail",
-      "value": "Report bugs or share ideas via GitHub Issue, or contact the author by email"
+      "value": "Report on GitHub or by email"
     },
     {
       "name": "about_feedback_email",
@@ -134,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "Checks AppGallery on app start; a banner appears on the About page when a new version is found"
+      "value": "Checks on start and shows new versions here"
     },
     {
       "name": "about_update_checking",
@@ -1270,7 +1270,7 @@
     },
     {
       "name": "export_ics_subtitle",
-      "value": "Standard iCalendar format, importable to system calendar / Google / Apple Calendar"
+      "value": "For system, Google or Apple Calendar"
     },
     {
       "name": "export_ics_title",
@@ -1278,7 +1278,7 @@
     },
     {
       "name": "export_json_subtitle",
-      "value": "Full schedule structure, directly importable by WakeUp and similar apps"
+      "value": "Full schedule, importable by WakeUp and similar"
     },
     {
       "name": "export_json_title",
@@ -1314,7 +1314,7 @@
     },
     {
       "name": "export_web_link_subtitle",
-      "value": "Create an encrypted link to preview this schedule in Sleepy Web"
+      "value": "Encrypted link to preview on the web"
     },
     {
       "name": "export_web_link_title",
@@ -1534,7 +1534,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "An unconfigured public holiday remains a legal holiday. Mappings are scoped to the current timetable, and make-up workdays come from the data. A mapping affects the course source and all four reminder paths: daily summary, before-class reminder, Live View, and automatic DND. Ordinary users do not need a mapping unless their school has a special arrangement."
+      "value": "Public holidays without a mapping stay days off. A mapping applies only to the current timetable and affects its classes and reminders. You only need one if your school has a special arrangement."
     },
     {
       "name": "holiday_name_label",
@@ -1602,7 +1602,7 @@
     },
     {
       "name": "import_ai_subtitle",
-      "value": "Copy a prompt and let AI turn a timetable in any form into sleepy-v1 text"
+      "value": "Copy a prompt so AI can turn your timetable into sleepy-v1 text"
     },
     {
       "name": "import_ai_title",
@@ -4458,7 +4458,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "When off, every date still sends reminders. When on, configure date types separately. This affects daily summaries, before-class reminders, Live View, and class DND."
+      "value": "Set each date type separately. Applies to all reminders and class DND"
     },
     {
       "name": "reminder_date_rules_title",
@@ -5366,7 +5366,7 @@
     },
     {
       "name": "settings_nearest_busy_day_sub",
-      "value": "Show the nearest day with classes in the app and widgets when no classes remain today"
+      "value": "Jump to the next class day when none remain today"
     },
     {
       "name": "settings_nearest_busy_day_trigger",
@@ -5478,7 +5478,7 @@
     },
     {
       "name": "settings_vert_punct_sub",
-      "value": "When course names render vertically in widgets, swap ( ) 《 》 for vertical forms"
+      "value": "Use vertical forms of ( ) 《 》 in vertical course names"
     },
     {
       "name": "settings_visible_days",
@@ -5542,7 +5542,7 @@
     },
     {
       "name": "settings_widget_shared_display_sub",
-      "value": "Choose which days to show and whether to show the next day with classes. These settings affect the app and supported widgets."
+      "value": "Days shown and what appears on free days, for the app and widgets"
     },
     {
       "name": "settings_widget_vert_punct_experimental",
@@ -5766,7 +5766,7 @@
     },
     {
       "name": "theme_editor_manual_desc",
-      "value": "Set primary, secondary, tertiary and surface colors one by one"
+      "value": "Set primary, accent and surface colors"
     },
     {
       "name": "theme_editor_preview",
