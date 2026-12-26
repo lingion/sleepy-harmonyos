@@ -713,7 +713,8 @@ export struct SchoolSelectScreen {
       SettingsSectionTitle({ title: letter });
     }
     .width('100%')
-    .padding({ top: 8 })
+    // 加上列表行距 2, 合计 16
+    .padding({ top: 14 })
   }
 
   // ── AlphabetIndexBar Builder（完整保留 Kotlin 原版触摸+滑动跳转逻辑）─
