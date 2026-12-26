@@ -942,10 +942,11 @@ test('BK3 导入面板按返回键逐层关闭, 三个宿主页都接上', () =>
   const back = runnable(body(src(ISP), '  private handleBack()'), '', { ImportFormat: {} });
   const calls = [];
   const self = { visible: true, errorMsg: 'e', loading: false, showCourseSelection: true, detailFormat: 1, showExistingTables: true, preview: {},
+    externalTarget: {}, dismissExternalTarget() { calls.push('ext'); this.externalTarget = null; },
     onCourseSelectionDismissed() { calls.push('sel'); this.showCourseSelection = false; },
     dismissPreview() { calls.push('pre'); this.preview = null; } };
-  for (let i = 0; i < 5; i++) assert.equal(back.call(self), true, String(i));
-  assert.deepEqual(calls, ['sel', 'pre']);
+  for (let i = 0; i < 6; i++) assert.equal(back.call(self), true, String(i));
+  assert.deepEqual(calls, ['ext', 'sel', 'pre']);
   assert.equal(self.errorMsg, '');
   assert.equal(self.detailFormat, null);
   assert.equal(self.showExistingTables, false);

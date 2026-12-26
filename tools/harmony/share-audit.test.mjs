@@ -703,7 +703,7 @@ test('导入面板: 新建课表成功后关掉预览并通知页面, 复制提�
 test('导入面板: 弹窗卡片接住点击, 矮屏限高, 可用状态变化会重建行', () => {
   const s = read('components/ImportSheet.ets');
   assert.doesNotMatch(s, /HitTestMode\.Transparent|Blank\(\)\.height|fileIo\.readTextSync/);
-  assert.equal((s.match(/\.onClick\(\(\): void => \{\}\)/g) ?? []).length, 12, '六个弹窗各有两种外观');
+  assert.equal((s.match(/\.onClick\(\(\): void => \{\}\)/g) ?? []).length, 13, '六个弹窗各有两种外观, 导入目标询问框两种外观共用一个');
   assert.match(s, /this\.hostHeight - reserve/);
   assert.match(s, /ForEach\(\[this\.canImport\(\)\]/);
   assert.match(s, /ForEach\(\[`\$\{this\.textExpanded\}-\$\{this\.canImport\(\)\}`\]/);

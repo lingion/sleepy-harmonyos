@@ -25,6 +25,24 @@ export interface NewTableImportSource {
   groupIdsAuthoritative: boolean;
 }
 
+/**
+ * 外部内容可以追加到哪张课表: 当前选中的, 否则默认, 再否则第一张 (即课表页正在显示的那张)。
+ * 对齐 Android externalAppendTarget。
+ */
+export async function externalAppendTarget(
+  repo: ScheduleRepository,
+  currentId: number | null
+): Promise<TimeTableEntity | null> {
+  if (currentId !== null) {
+    const current: TimeTableEntity | null = await repo.getTable(currentId);
+    if (current !== null) { return current; }
+  }
+  const fallback: TimeTableEntity | null = await repo.getDefaultTable();
+  if (fallback !== null) { return fallback; }
+  const tables: TimeTableEntity[] = await repo.getAllTables();
+  return tables.length > 0 ? tables[0] : null;
+}
+
 /** 重叠提示要用的预览字段 */
 export interface OverlapPreview {
   courses: CourseEntity[];

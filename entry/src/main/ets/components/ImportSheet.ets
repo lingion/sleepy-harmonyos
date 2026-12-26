@@ -33,8 +33,10 @@ import {
   dialogBodyFontSize, dialogBodyLineHeight
 } from './GlassDialogShell';
 import {
-  applyNewTableImport, usableComboScheduleJson, NewTableImportSource, OverlapPreview, newlyOverlappedDays
+  applyNewTableImport, usableComboScheduleJson, NewTableImportSource, OverlapPreview, newlyOverlappedDays,
+  externalAppendTarget
 } from '../utils/ImportApplier';
+import { getCurrentTableId } from '../utils/AppPrefs';
 import { daysWithHiddenLayers } from './ConflictLayout';
 import { validatePeriodRows } from '../utils/TimeTableUtils';
 import { decodeImportText, FILE_ENCODING_MESSAGE } from '../utils/ImportTextDecoder';
@@ -198,6 +200,11 @@ export struct ImportSheet {
   @State pendingSelectionCourses: CourseEntity[] = [];
   /** 是否显示逐组勾选弹窗 — 对齐 Android pendingSelection != null */
   @State showCourseSelection: boolean = false;
+  /** 非空 = 正在问外部内容要新建还是追加到这张课表 */
+  @State externalTarget: TimeTableEntity | null = null;
+  private externalStaged: ParseResult | null = null;
+  /** 询问框里选了追加时的目标课表; 0 = 沿用宿主页传入的目标 */
+  private appendTableId: number = 0;
   @Prop isDark: boolean = false;
   /**
    * 解析器警示条 — 对齐 Android ImportSheet.kt:1390 ImportPreviewDialog(parserWarning)
@@ -242,6 +249,9 @@ export struct ImportSheet {
     this.pendingSelection = null;
     this.pendingSelectionCourses = [];
     this.showCourseSelection = false;
+    this.externalTarget = null;
+    this.externalStaged = null;
+    this.appendTableId = 0;
   }
 
   /** 按叠放顺序从上往下关一层; 导入进行中吞掉返回键 */
@@ -249,6 +259,10 @@ export struct ImportSheet {
     if (!this.visible) return false;
     if (this.errorMsg !== '') {
       this.errorMsg = '';
+      return true;
+    }
+    if (this.externalTarget !== null) {
+      this.dismissExternalTarget();
       return true;
     }
     if (this.showCourseSelection) {
@@ -280,7 +294,7 @@ export struct ImportSheet {
     }
     if (this.externalText.trim().length > 0) {
       // 页面创建时就带着外部文本(@Watch 不触发初始值, 这里补一次) → 直接解析进导入预览
-      this.buildPreview(this.externalText);
+      this.buildPreview(this.externalText, true);
     }
   }
 
@@ -326,16 +340,18 @@ export struct ImportSheet {
    */
   onExternalTextChange(): void {
     if (this.externalText.trim().length > 0) {
-      this.buildPreview(this.externalText);
+      this.buildPreview(this.externalText, true);
     }
   }
 
   /**
    * 文本 → 解析 → 预览入口 — 对齐 Android buildImportPreview(text, ...) + acceptPreview(p)。
    */
-  async buildPreview(text: string): Promise<void> {
+  async buildPreview(text: string, external: boolean = false): Promise<void> {
     this.loading = true;
     this.errorMsg = '';
+    this.externalTarget = null;
+    this.appendTableId = 0;
     try {
       if (!text.trim()) { this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_content_empty')); return; }
       const payload: string = WakeUpShareClient.looksLikeShareCode(text)
@@ -347,7 +363,11 @@ export struct ImportSheet {
         this.preview = null;
         return;
       }
-      await this.acceptPreview(result);
+      if (external) {
+        await this.acceptExternalPreview(result);
+      } else {
+        await this.acceptPreview(result);
+      }
     } catch (e) {
       console.error('ImportSheet: buildPreview failed', e);
       this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_failed').id, e instanceof Error ? e.message : String(e));
@@ -364,6 +384,46 @@ export struct ImportSheet {
     }
   }
 
+  /** 加课页传入目标, 或询问框里选了追加 */
+  private addingToTable(): boolean {
+    return this.addingCourses || this.appendTableId > 0;
+  }
+
+  /** 外部文件或分享文字: 已有课表时先问新建还是追加 */
+  private async acceptExternalPreview(result: ParseResult): Promise<void> {
+    let target: TimeTableEntity | null = null;
+    // 纯作息表和空课表没有可追加的课程
+    if (!this.addingCourses && result.courses.length > 0) {
+      const repo = new ScheduleRepository(await SleepyDatabase.init(getContext(this)));
+      target = await externalAppendTarget(repo, getCurrentTableId(getContext(this)));
+    }
+    if (target === null) {
+      await this.acceptPreview(result);
+      return;
+    }
+    this.externalStaged = result;
+    this.externalTarget = target;
+  }
+
+  private async chooseExternal(append: boolean): Promise<void> {
+    const staged: ParseResult | null = this.externalStaged;
+    const target: TimeTableEntity | null = this.externalTarget;
+    if (staged === null || target === null) { return; }
+    this.dismissExternalTarget();
+    this.appendTableId = append ? target.id : 0;
+    this.loading = true;
+    try {
+      await this.acceptPreview(staged);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private dismissExternalTarget(): void {
+    this.externalStaged = null;
+    this.externalTarget = null;
+  }
+
   /**
    * 解析结果 → 预览 — 对齐 Android acceptPreview(value)。
    *
@@ -373,11 +433,11 @@ export struct ImportSheet {
    *   - 非加课模式 → 直接 commitPreview 进预览
    */
   private async acceptPreview(result: ParseResult): Promise<void> {
-    if (this.addingCourses && result.courses.length === 0) {
+    if (this.addingToTable() && result.courses.length === 0) {
       this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.import_content_empty'));
       return;
     }
-    if (this.addingCourses) {
+    if (this.addingToTable()) {
       this.pendingSelection = result;
       this.pendingSelectionCourses = result.courses;
       this.showCourseSelection = true;
@@ -461,7 +521,7 @@ export struct ImportSheet {
   private async commitPreview(result: ParseResult): Promise<void> {
     try {
       const repo = new ScheduleRepository(await SleepyDatabase.init(getContext(this)));
-      const targetTableId: number = this.targetTableId;
+      const targetTableId: number = this.appendTableId > 0 ? this.appendTableId : this.targetTableId;
       const target = targetTableId > 0 ? await repo.getTable(targetTableId) : null;
       if (targetTableId > 0 && target === null) {
         this.errorMsg = getContext(this).resourceManager.getStringSync($r('app.string.manage_no_table'));
@@ -852,12 +912,13 @@ export struct ImportSheet {
         if (this.preview) {
           if (this.preview!.courses.length === 0 && this.preview!.periodTable !== null) {
             this.PurePeriodDialog();
-          } else if (!this.addingCourses) {
+          } else if (!this.addingCourses && this.preview!.targetTableId === 0) {
             this.ConfirmDialog();
           } else {
             this.PreviewDialog();
           }
         }
+        if (this.externalTarget !== null) { this.ExternalImportTargetDialog(); }
         // 从现有课表加课对话框 — 对齐 Android showExistingTables
         if (this.showExistingTables) { this.ExistingTablesDialog(); }
         // 格式详情弹窗 — 对齐 Android detailFormat 非空时挂载 FormatDetailDialog
@@ -2184,6 +2245,64 @@ export struct ImportSheet {
       },
       dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
       onDismiss: (): void => { if (!this.loading) { this.preview = null; } },
+      isDark: this.isDark
+    })
+      .width('100%');
+  }
+
+  // ════ 外部内容导入目标询问框 (对齐 Android ExternalImportTargetDialog) ════
+  @Builder
+  ExternalImportTargetDialog() {
+    Column() {
+      Column() {
+        Column() {
+          Text($r('app.string.import_external_title'))
+            .fontSize(dialogTitleFontSize(this.glass()))
+            .lineHeight(dialogTitleLineHeight(this.glass()))
+            .fontWeight(dialogTitleWeight(this.glass()))
+            .fontColor(colors(this.isDark).onSurface)
+            .width('100%')
+            .margin({ bottom: dialogTitleGap(this.glass()) });
+          Text(getContext(this).resourceManager.getStringSync($r('app.string.import_external_body').id, this.externalTarget!.name))
+            .fontSize(dialogBodyFontSize(this.glass()))
+            .lineHeight(dialogBodyLineHeight(this.glass()))
+            .fontColor(colors(this.isDark).onSurfaceVariant)
+            .width('100%');
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .padding(dialogContentPadding(this.glass()));
+        if (this.glass()) {
+          this.ExternalTargetActions();
+        } else {
+          Column() {
+            this.ExternalTargetActions();
+          }.width('100%').padding({ left: 16, right: 16, bottom: 16 });
+        }
+      }
+      .width(this.glass() ? '100%' : dialogShellWideWidth())
+      .constraintSize({ maxWidth: dialogShellMaxWidth(this.glass()) })
+      .borderRadius(dialogShellRadius(this.glass()))
+      .backgroundColor(dialogShellBackground(this.glass(), this.isDark))
+      .backgroundBlurStyle(dialogShellBlur(this.glass()))
+      .margin({ left: this.glass() ? 24 : 0, right: this.glass() ? 24 : 0 })
+      .onClick((): void => {});
+    }
+    .width('100%').height('100%')
+    .backgroundColor(dialogShellScrim(this.glass(), this.isDark))
+    .justifyContent(FlexAlign.Center)
+    .onClick((): void => { this.dismissExternalTarget(); });
+  }
+
+  @Builder
+  ExternalTargetActions() {
+    DialogActionButtons({
+      confirmText: getContext(this).resourceManager.getStringSync($r('app.string.create_table_title')),
+      onConfirm: (): void => { this.chooseExternal(false); },
+      thirdText: getContext(this).resourceManager.getStringSync($r('app.string.import_external_append')),
+      onThird: (): void => { this.chooseExternal(true); },
+      dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+      onDismiss: (): void => { this.dismissExternalTarget(); },
       isDark: this.isDark
     })
       .width('100%');

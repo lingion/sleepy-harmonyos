@@ -1737,6 +1737,18 @@
       "value": "(will be created as a new schedule)"
     },
     {
+      "name": "import_external_title",
+      "value": "Where should this go?"
+    },
+    {
+      "name": "import_external_body",
+      "value": "Create a new timetable, or add these courses to “%1$s”."
+    },
+    {
+      "name": "import_external_append",
+      "value": "Add to current timetable"
+    },
+    {
       "name": "import_overlap_title",
       "value": "More than two courses overlap"
     },

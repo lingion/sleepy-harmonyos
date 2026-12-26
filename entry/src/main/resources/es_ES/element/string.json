@@ -1737,6 +1737,18 @@
       "value": "(se creará como un horario nuevo)"
     },
     {
+      "name": "import_external_title",
+      "value": "¿Dónde importar?"
+    },
+    {
+      "name": "import_external_body",
+      "value": "Crea un horario nuevo o añade estos cursos a «%1$s»."
+    },
+    {
+      "name": "import_external_append",
+      "value": "Añadir al horario actual"
+    },
+    {
       "name": "import_overlap_title",
       "value": "Más de dos cursos superpuestos"
     },

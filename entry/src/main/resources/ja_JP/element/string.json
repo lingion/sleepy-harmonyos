@@ -1737,6 +1737,18 @@
       "value": "（新しい時間割として作成されます）"
     },
     {
+      "name": "import_external_title",
+      "value": "インポート先"
+    },
+    {
+      "name": "import_external_body",
+      "value": "新しい時間割を作成するか、「%1$s」に授業を追加できます。"
+    },
+    {
+      "name": "import_external_append",
+      "value": "現在の時間割に追加"
+    },
+    {
       "name": "import_overlap_title",
       "value": "授業が3層以上重なっています"
     },
