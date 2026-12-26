@@ -318,3 +318,168 @@ test('关掉课程勾选按离开处理，已解析的课程保留', () => {
   assert.deepEqual([self.showCourseSelection, self.showExitConfirm, self.stage, self.parsedCourses, self.selectedCourses],
     [false, true, 2, [1, 2], []]);
 });
+
+// ─── 添加课表页的草稿入口 ─────────────────────────────────
+
+const sheetSource = read('components/ImportDraftSheet.ets');
+const addPageSource = read('pages/imports/AddTablePage.ets');
+
+/** 假的草稿表：订阅后要调 emit 才回数据，好观察读到之前的状态。 */
+function draftDao(rows) {
+  const dao = {
+    rows, listeners: [], deleted: [],
+    observeAll(onChange) {
+      dao.listeners.push(onChange);
+      return () => { dao.listeners = dao.listeners.filter((l) => l !== onChange); };
+    },
+    emit() { dao.listeners.forEach((l) => l(dao.rows.slice())); },
+    async deleteById(id) {
+      dao.deleted.push(id);
+      dao.rows = dao.rows.filter((r) => r.id !== id);
+      dao.emit();
+    }
+  };
+  return dao;
+}
+
+const draftRow = (id, name, updatedAt) => ({
+  id, updatedAt, payloadJson: JwImportDraftCodec.toJson(snapshot({ school: { ...school, name } }))
+});
+
+function draftSheet(dao, self = {}) {
+  const calls = { dismissed: 0, handler: null };
+  const sheet = build(sheetSource,
+    ['aboutToAppear', 'aboutToDisappear', 'load', 'showRows', 'handleBack', 'askDelete', 'confirmDelete'],
+    { ...base, JwImportDraftCodec, SleepyDatabase: { init: async () => ({ importDraftDao: dao }) } },
+    {
+      drafts: [], loaded: false, pendingDelete: null, database: null, unsubscribe: null, closed: false,
+      onDismiss: () => { calls.dismissed++; },
+      registerBackHandler: (handler) => { calls.handler = handler; },
+      ...self
+    });
+  return { sheet, calls };
+}
+
+test('草稿列表读到之前不当作空；读不出的不列出，顺序跟数据库一致，离开时退订', async () => {
+  const dao = draftDao([draftRow('new', '新校', 2000), { id: 'broken', updatedAt: 1500, payloadJson: '{}' },
+    draftRow('old', '旧校', 1000)]);
+  const { sheet } = draftSheet(dao);
+  sheet.aboutToAppear();
+  await settle();
+  assert.equal(sheet.loaded, false);
+  dao.emit();
+  assert.equal(sheet.loaded, true);
+  assert.deepEqual(sheet.drafts.map((d) => [d.id, d.schoolName, d.savedAt]), [['new', '新校', 2000], ['old', '旧校', 1000]]);
+  sheet.aboutToDisappear();
+  assert.equal(dao.listeners.length, 0);
+});
+
+test('数据库还没打开就关掉列表时不留订阅', async () => {
+  const dao = draftDao([]);
+  const { sheet } = draftSheet(dao);
+  sheet.aboutToAppear();
+  sheet.aboutToDisappear();
+  await settle();
+  assert.equal(dao.listeners.length, 0);
+});
+
+test('删除要确认：返回键先关确认框再关列表，确认后只删这一份且列表不关', async () => {
+  const dao = draftDao([draftRow('a', '甲', 2000), draftRow('b', '乙', 1000)]);
+  const { sheet, calls } = draftSheet(dao);
+  sheet.aboutToAppear();
+  await settle();
+  dao.emit();
+  sheet.askDelete(sheet.drafts[1]);
+  assert.equal(calls.handler(), true);
+  assert.equal(sheet.pendingDelete, null);
+  assert.equal(calls.dismissed, 0);
+  assert.deepEqual(dao.deleted, []);
+  sheet.askDelete(sheet.drafts[1]);
+  sheet.confirmDelete();
+  await settle();
+  assert.deepEqual(dao.deleted, ['b']);
+  assert.deepEqual(sheet.drafts.map((d) => d.id), ['a']);
+  assert.equal(calls.dismissed, 0);
+  assert.equal(calls.handler(), true);
+  assert.equal(calls.dismissed, 1);
+});
+
+test('保存时间按应用语言写成日期加时分秒', () => {
+  const seen = [];
+  const sheet = build(sheetSource, ['localeTag', 'savedAtText'], {
+    ...base,
+    getContext: () => ({ resourceManager: { getStringSync: (id, text) => `${id}|${text}` } }),
+    i18n: { System: { getAppPreferredLanguage: () => 'en', getSystemRegion: () => 'US' } },
+    intl: { DateTimeFormat: class {
+      constructor(tag, options) { seen.push(tag, options); }
+      format() { return 'WHEN'; }
+    } }
+  }, {});
+  assert.equal(sheet.savedAtText(0), 'app.string.import_draft_saved_at|WHEN');
+  assert.equal(seen[0], 'en-US');
+  assert.deepEqual(seen[1], { year: 'numeric', month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit' });
+});
+
+function addPage(self = {}) {
+  const pushed = [];
+  const store = new Map();
+  let imported = 0;
+  let reads = 0;
+  const page = build(addPageSource, ['onPageShow', 'onBackPress', 'restoreDraft', 'finishDraftImport'], {
+    ...base,
+    AppStorage: { get: (k) => store.get(k), setOrCreate: (k, v) => store.set(k, v) },
+    STORAGE_KEY_JW_IMPORT_WRITTEN: 'jwImportWritten',
+    JW_IMPORT_PAGE_URL: 'pages/imports/JwImportPage',
+    router: { pushUrl: async (options) => { pushed.push(options); } }
+  }, {
+    showDrafts: true, jwImportLaunched: true, draftImportLaunched: false,
+    draftBackHandler: null, sheetBackHandler: null,
+    onImported: () => { imported++; },
+    readRouterParams: async () => { reads++; },
+    ...self
+  });
+  return { page, pushed, store, imported: () => imported, reads: () => reads };
+}
+
+test('续做草稿打开导入页；没写入就留在添加页，写入后只关闭一次', () => {
+  const { page, pushed, store, imported } = addPage();
+  store.set('jwImportWritten', true);
+  page.restoreDraft('d1');
+  assert.deepEqual(pushed, [{ url: 'pages/imports/JwImportPage', params: { draftId: 'd1' } }]);
+  assert.equal(page.showDrafts, false);
+  assert.equal(page.jwImportLaunched, false);
+  assert.equal(store.get('jwImportWritten'), false);
+  page.onPageShow();
+  assert.equal(imported(), 0);
+
+  page.restoreDraft('d1');
+  store.set('jwImportWritten', true);
+  page.onPageShow();
+  page.onPageShow();
+  assert.equal(imported(), 1);
+  assert.equal(store.get('jwImportWritten'), false);
+});
+
+test('添加页返回键先交给草稿列表，列表没开时才交给导入面板', () => {
+  const order = [];
+  const { page } = addPage({
+    draftBackHandler: () => { order.push('drafts'); return true; },
+    sheetBackHandler: () => { order.push('sheet'); return false; }
+  });
+  assert.equal(page.onBackPress(), true);
+  page.showDrafts = false;
+  assert.equal(page.onBackPress(), false);
+  assert.deepEqual(order, ['drafts', 'sheet']);
+});
+
+test('草稿入口挂在添加页顶栏右侧，液态玻璃用圆角图标', () => {
+  assert.match(addPageSource, /actions: \(\): void => \{ this\.DraftAction\(\); \}/);
+  assert.match(addPageSource, /ic_inventory_2_rounded'\) : \$r\('app\.media\.ic_inventory_2'\)/);
+  assert.match(addPageSource, /accessibilityText\(\$r\('app\.string\.import_drafts'\)\)/);
+  assert.match(sheetSource, /ic_restore_rounded'\) : \$r\('app\.media\.ic_restore'\)/);
+  assert.match(sheetSource, /ic_delete_rounded'\) : \$r\('app\.media\.ic_delete'\)/);
+  for (const icon of ['ic_inventory_2', 'ic_inventory_2_rounded', 'ic_restore', 'ic_restore_rounded']) {
+    assert.ok(fs.existsSync(path.join(ETS, `../resources/base/media/${icon}.svg`)), icon);
+  }
+});
