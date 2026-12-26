@@ -26,7 +26,7 @@
 
 import { CourseEntity, decodeSelectedWeeks, encodeSelectedWeeks, TimeSlotRow } from '../model/ScheduleData';
 import { DateUtils } from '../utils/DateUtils';
-import { buildTimeJsonFromRows } from '../utils/TimeTableUtils';
+import { buildTimeJsonFromRows, parseNodes } from '../utils/TimeTableUtils';
 import { detectVersion, parseNative, NativeParseResult, ParsedPeriodTable } from './SleepyNativeParser';
 import { parserText } from './ParserText';
 
@@ -47,6 +47,8 @@ interface ParsedCourse {
   type?: number | string;
   selectedWeeks?: string;
   color?: string;
+  colorMode?: number | string;
+  isIrregularNode?: boolean | string;
   fixedDate?: string;
   ownTime?: boolean;
   startTime?: string;
@@ -318,22 +320,22 @@ function parseWakeUpShareText(text: string, defaultTableId: number, sourceText: 
     ?? DateUtils.fullDate(new Date());
 
   const courseDetailJsonStr: string | null = root.courseDetailJson ?? null;
-  let courses: CourseEntity[];
+  const harvested: HarvestedTime = harvestTimeFromTableInfo(root, name);
+  let parsed: JsonCourses;
   if (courseDetailJsonStr) {
     // courseDetailJson 是 URL-encoded JSON 字符串
     // decodeURIComponent 不处理 + → space，需要手动替换
     const decoded = decodeURIComponent(courseDetailJsonStr.replace(/\+/g, ' '));
-    courses = parseCourseJsonArray(decoded, defaultTableId);
+    parsed = parseCourseJsonArray(decoded, defaultTableId, harvested.timeJson);
   } else {
     const arr: ParsedCourse[] = root.courses ?? root.tableInfo?.courses ?? [];
     if (!arr || !Array.isArray(arr)) {
       throw new Error(parserText('parse_err_no_course_list'));
     }
-    courses = parseCourseJsonArrayRaw(arr, defaultTableId);
+    parsed = parseCourseJsonArrayRaw(arr, defaultTableId, harvested.timeJson);
   }
 
-  const harvested: HarvestedTime = harvestTimeFromTableInfo(root, name);
-  return losslessWakeUp(name, startDate, courses, harvested, intOrZero(root.tableInfo?.maxWeek),
+  return losslessWakeUp(name, startDate, parsed, harvested, intOrZero(root.tableInfo?.maxWeek),
     originalImportSource(sourceText), originalJwSchoolSource(sourceText));
 }
 
@@ -348,27 +350,49 @@ function parseWakeUpJson(text: string, defaultTableId: number, defaultColor: str
   if (root.courses === undefined && (timeList === undefined || timeList.length === 0)) {
     throw new Error(parserText('parse_err_no_course_list'));
   }
-  const courses: CourseEntity[] = parseCourseJsonArrayRaw(arr, defaultTableId, defaultColor);
   const harvested: HarvestedTime = harvestTimeFromTableInfo(root, name);
-  return losslessWakeUp(name, startDate, courses, harvested, intOrZero(root.tableInfo?.maxWeek),
+  const parsed: JsonCourses = parseCourseJsonArrayRaw(arr, defaultTableId, harvested.timeJson, defaultColor);
+  return losslessWakeUp(name, startDate, parsed, harvested, intOrZero(root.tableInfo?.maxWeek),
     originalImportSource(sourceText), originalJwSchoolSource(sourceText));
 }
 
-function parseCourseJsonArray(jsonStr: string, tableId: number): CourseEntity[] {
+/** JSON 课程数组的解析结果, dropped 为数值越界而未导入的条目 */
+interface JsonCourses {
+  courses: CourseEntity[];
+  dropped: string[];
+}
+
+function parseCourseJsonArray(jsonStr: string, tableId: number, timeJson: string): JsonCourses {
   const arr: ParsedCourse[] = JSON.parse(jsonStr) as ParsedCourse[];
   if (!Array.isArray(arr)) {
     throw new Error(parserText('parse_err_no_course_list'));
   }
-  return parseCourseJsonArrayRaw(arr, tableId);
+  return parseCourseJsonArrayRaw(arr, tableId, timeJson);
 }
 
-function parseCourseJsonArrayRaw(arr: ParsedCourse[], tableId: number,
-  defaultColor: string = '#FF6750A4'): CourseEntity[] {
-  return arr.map((el: ParsedCourse) => {
+function parseCourseJsonArrayRaw(arr: ParsedCourse[], tableId: number, timeJson: string,
+  defaultColor: string = '#FF6750A4'): JsonCourses {
+  const declaredNodes: Set<number> = new Set<number>();
+  if (timeJson.length > 0) {
+    for (const row of parseNodes(timeJson)) declaredNodes.add(row.node);
+  }
+  const courses: CourseEntity[] = [];
+  const dropped: string[] = [];
+  for (const el of arr) {
     const ownStart: string = el.startTime ?? '';
     const ownEnd: string = el.endTime ?? '';
     const ownTime: boolean = ownStart.trim().length > 0 && ownEnd.trim().length > 0;
-    return new CourseEntity({
+    const irregularNode: boolean = el.isIrregularNode === true || el.isIrregularNode === 'true';
+    const day: number = numberOr(el.day, 1);
+    const startNode: number = numberOr(el.startNode, 1);
+    const step: number = numberOr(el.step, 1);
+    const nodeOk: boolean = startNode >= 1 || irregularNode || ownTime || declaredNodes.has(startNode);
+    if (day < 1 || day > 7 || step < 1 || !nodeOk) {
+      dropped.push(JSON.stringify(el).substring(0, 40));
+      continue;
+    }
+    const colorMode: number = numberOr(el.colorMode, 0);
+    courses.push(new CourseEntity({
       id: 0,
       groupId: el.groupId ?? '',
       tableId: tableId,
@@ -378,19 +402,22 @@ function parseCourseJsonArrayRaw(arr: ParsedCourse[], tableId: number,
       room: el.position ?? el.room ?? '',
       note: el.note ?? '',
       alias: el.alias ?? '',
-      day: intOrZero(el.day) || 1,
-      startNode: intOrZero(el.startNode) || 1,
-      step: intOrZero(el.step) || 1,
-      startWeek: intOrZero(el.startWeek) || 1,
-      endWeek: intOrZero(el.endWeek) || 16,
+      day: day,
+      startNode: startNode,
+      step: step,
+      startWeek: numberOr(el.startWeek, 1),
+      endWeek: numberOr(el.endWeek, 16),
       type: intOrZero(el.type) || 0,
       selectedWeeks: encodeSelectedWeeks(decodeSelectedWeeks(el.selectedWeeks ?? '') ?? new Set<number>()),
       color: el.color ?? defaultColor,
+      colorMode: colorMode >= 0 && colorMode <= 2 ? colorMode : 0,
+      isIrregularNode: irregularNode,
       ownTime: ownTime,
       startTime: ownTime ? ownStart : '',
       endTime: ownTime ? ownEnd : ''
-    });
-  });
+    }));
+  }
+  return { courses: courses, dropped: dropped };
 }
 
 interface HarvestedTime {
@@ -399,13 +426,14 @@ interface HarvestedTime {
   periodTable: ParsedPeriodTable | null;
 }
 
-function losslessWakeUp(name: string, startDate: string, courses: CourseEntity[], harvested: HarvestedTime,
+function losslessWakeUp(name: string, startDate: string, parsed: JsonCourses, harvested: HarvestedTime,
   maxWeek: number, importSourceJson: string, jwSchoolSourceJson: string): ParseResult {
   let courseReach: number = 0;
-  for (const course of courses) courseReach = Math.max(courseReach, course.startNode + course.step - 1);
+  for (const course of parsed.courses) courseReach = Math.max(courseReach, course.startNode + course.step - 1);
   const declaredNodes: number = harvested.nodesPerDay;
   return {
-    tableName: name, startDate: startDate, courses: courses, timeJson: harvested.timeJson,
+    tableName: name, startDate: startDate, courses: parsed.courses, timeJson: harvested.timeJson,
+    droppedLines: parsed.dropped,
     nodesPerDay: Math.max(declaredNodes, courseReach), maxWeek: maxWeek,
     periodTable: harvested.periodTable, importSourceJson: importSourceJson,
     jwSchoolSourceJson: jwSchoolSourceJson
@@ -476,9 +504,13 @@ function parseFixedDate(value: string | undefined): string | null {
  *   - 从 RRULE COUNT 计算结束周
  */
 function parseIcs(text: string, defaultTableId: number, defaultColor: string): ParseResult {
+  // 先归一换行并展开折行(RFC 5545 §3.1), 后续按单行读取
+  const unfolded: string = text.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '');
+  const header: string = unfolded.split('BEGIN:VEVENT')[0];
+  const isSleepyIcs: boolean = /^PRODID:-\/\/Sleepy\/\//m.test(header);
   const events: IcsEvent[] = [];
   const nodeTimes: Map<number, [string, string]> = new Map<number, [string, string]>();
-  const rawEvents: string[] = text.split('BEGIN:VEVENT').slice(1);
+  const rawEvents: string[] = unfolded.split('BEGIN:VEVENT').slice(1);
   for (const rawEvent of rawEvents) {
     const end = rawEvent.indexOf('END:VEVENT');
     const block = end > 0 ? rawEvent.substring(0, end) : rawEvent;
@@ -511,26 +543,46 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
       (parseIcsCalendarDate((utcStart ? localIcsStamp(untilMatch[1]) : untilMatch[1]).substring(0, 8)) ?? firstDate);
     const deltaDays: number = Math.round((untilDate.getTime() - firstDate.getTime()) / 86400000);
     const lastDate: Date = addLocalDays(firstDate, deltaDays - deltaDays % 7);
-    harvestIcsNodeTimes(block, startNode, step, nodeTimes);
+    const ownFlag: boolean = icsText(block, 'X-SLEEPY-OWN-TIME') === 'TRUE';
+    if (!ownFlag && icsText(block, 'X-SLEEPY-NO-TIME') !== 'TRUE') {
+      harvestIcsNodeTimes(block, startNode, step, nodeTimes);
+    }
 
+    const sleepyTeacher: string | null = icsText(block, 'X-SLEEPY-TEACHER');
+    // 旧版 Sleepy 导出省略空的教室和教师行, 不能按行号读, 改按内容识别
+    const legacyRest: string[] | null = isSleepyIcs && sleepyTeacher === null && explicitNode !== null
+      ? descLines.slice(1).map((line: string): string => line.trim()).filter((line: string): boolean => line.length > 0)
+      : null;
     let teacher: string = '';
-    if (descLines.length >= 3) {
+    if (sleepyTeacher !== null) {
+      teacher = sleepyTeacher;
+    } else if (legacyRest !== null) {
+      const others: string[] = legacyRest.filter((line: string): boolean => !ICS_TIME_LINE.test(line));
+      const roomIndex: number = location.trim().length > 0 ? others.indexOf(location.trim()) : -1;
+      if (roomIndex >= 0) others.splice(roomIndex, 1);
+      teacher = others.length > 0 ? others[0] : '';
+    } else if (descLines.length >= 3) {
       teacher = descLines[2].trim();
     } else if (description.startsWith('老师：') || description.startsWith('老师:')) {
       teacher = descLines.join(' ').substring(3).trim();
     }
     let room: string = location;
-    if (descLines.length >= 2 && descLines[1].trim().length > 0) {
+    if (isSleepyIcs && (sleepyTeacher !== null || legacyRest !== null)) {
+      room = icsText(block, 'LOCATION') ?? '';
+    } else if (descLines.length >= 2 && descLines[1].trim().length > 0) {
       room = descLines[1].trim();
     } else if (location.length > 0 && teacher.length > 0 && location.endsWith(teacher)) {
       room = location.substring(0, location.length - teacher.length).trim();
     }
-    const ownMatch: RegExpExecArray | null = descLines.length > 3
-      ? /(\d{1,2}:\d{2})-(\d{1,2}:\d{2})/.exec(descLines[3].trim()) : null;
+    // 自定义时间: 新版看 X-SLEEPY-OWN-TIME 并取事件起止时间, 旧版看 DESCRIPTION 里的时间行
+    let ownMatch: RegExpExecArray | null = null;
+    for (const line of legacyRest ?? descLines.slice(3)) {
+      ownMatch = ownMatch ?? ICS_TIME_LINE.exec(line.trim());
+    }
     let ownStart: string = ownMatch !== null ? ownMatch[1] : '';
     let ownEnd: string = ownMatch !== null ? ownMatch[2] : '';
     // 没写节次的外部日历: 节次只能估算, 实际起止时间按自定义时间保留
-    if (explicitNode === null) {
+    if (explicitNode === null || ownFlag) {
       const start: string = normalizeIcsHm(extractIcsDateTime(block, 'DTSTART')?.split('T')[1]?.substring(0, 4) ?? '');
       const end: string = normalizeIcsHm(extractIcsDateTime(block, 'DTEND')?.split('T')[1]?.substring(0, 4) ?? '');
       if (start.length > 0 && end.length > 0 && start < end) {
@@ -541,18 +593,25 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
 
     events.push({ name: summary, day: day, startNode: startNode, step: step, teacher: teacher, room: room,
       firstDate: firstDate, lastDate: lastDate, interval: interval,
-      ownStart: ownStart, ownEnd: ownEnd });
+      ownStart: ownStart, ownEnd: ownEnd, note: icsText(block, 'X-SLEEPY-NOTE') ?? '',
+      fixedDate: parseFixedDate(icsText(block, 'X-SLEEPY-FIXED-DATE')?.trim()),
+      weeksMarker: icsText(block, 'X-SLEEPY-WEEKS') ?? '' });
   }
   if (events.length === 0) {
     return { tableName: parserText('parse_imported_format_table', 'ICS'), startDate: DateUtils.fullDate(new Date()), courses: [] };
   }
   let earliest: Date = events[0].firstDate;
   for (const event of events) if (event.firstDate.getTime() < earliest.getTime()) earliest = event.firstDate;
-  const anchor: Date = mondayOfDate(earliest);
+  // 锚点: 优先用导出时写下的开学日期, 否则取最早一次课, 归到所在周的周一
+  const declaredStart: string | null = parseFixedDate(icsText(header, 'X-SLEEPY-START-DATE')?.trim());
+  const anchor: Date = mondayOfDate(
+    (declaredStart === null ? null : parseIcsCalendarDate(declaredStart.replace(/-/g, ''))) ?? earliest);
   const groups: Map<string, IcsEvent[]> = new Map<string, IcsEvent[]>();
+  // 隔周与每周、备注、固定日期、指定周集合不同的事件各自成组; 带周集合标记的组另按教室区分
   for (const event of events) {
     const key: string = JSON.stringify([event.name, event.day, event.startNode, event.step, event.teacher,
-      event.ownStart, event.ownEnd]);
+      event.ownStart, event.ownEnd, event.interval, event.note, event.fixedDate, event.weeksMarker,
+      event.weeksMarker.length > 0 ? event.room : '']);
     const list: IcsEvent[] = groups.get(key) ?? [];
     list.push(event);
     groups.set(key, list);
@@ -564,22 +623,58 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
       const bw: number = icsWeekOf(anchor, b.firstDate);
       return aw - bw || a.lastDate.getTime() - b.lastDate.getTime() || a.room.localeCompare(b.room);
     });
-    const emit = (startWeek: number, endWeek: number, type: number, room: string, source: IcsEvent): void => {
+    const emit = (startWeek: number, endWeek: number, type: number, room: string, source: IcsEvent,
+      selectedWeeks: string = ''): void => {
       courses.push(new CourseEntity({ id: 0, groupId: '', tableId: defaultTableId, courseName: source.name,
-        teacher: source.teacher, room: room, note: '', day: source.day, startNode: source.startNode,
+        teacher: source.teacher, room: room, note: source.note, fixedDate: source.fixedDate, day: source.day, startNode: source.startNode,
         step: source.step, startWeek: startWeek, endWeek: endWeek, type: type, color: defaultColor,
         ownTime: source.ownStart.length > 0 && source.ownEnd.length > 0,
-        startTime: source.ownStart, endTime: source.ownEnd }));
+        startTime: source.ownStart, endTime: source.ownEnd, selectedWeeks: selectedWeeks }));
     };
-    // 隔周重复的事件自身就是一段单周或双周, 按它的起始周奇偶独立成行, 不参与下面的跨事件合并;
-    // 只发生一次的事件 (起止同周) 不论 INTERVAL 都按普通单周次处理。
+    const lead: IcsEvent = group[0];
+    if (lead.weeksMarker.length > 0) {
+      // 指定周次: 以实际存在的事件周还原
+      const weeks: Set<number> = new Set<number>();
+      for (const event of group) {
+        const week: number = icsWeekOf(anchor, event.firstDate);
+        if (week > 0) weeks.add(week);
+      }
+      if (weeks.size > 0) {
+        const marked: number[] = Array.from(weeks);
+        emit(marked[0], marked[marked.length - 1], 3, lead.room, lead, encodeSelectedWeeks(weeks));
+        continue;
+      }
+    }
+    if (lead.fixedDate !== null) {
+      emit(icsWeekOf(anchor, lead.firstDate), icsWeekOf(anchor, group[group.length - 1].lastDate), 0, lead.room, lead);
+      continue;
+    }
+    if (lead.interval === 2) {
+      // 隔周事件按起始周奇偶定单双周; 同教室且正好隔两周衔接的段合并, 中间有空档的保持独立行。
+      // 合并后仍只发生一次的按普通单周次处理。
+      let source: IcsEvent = lead;
+      let from: number = icsWeekOf(anchor, lead.firstDate);
+      let to: number = icsWeekOf(anchor, lead.lastDate);
+      for (const event of group.slice(1)) {
+        const nextFrom: number = icsWeekOf(anchor, event.firstDate);
+        const nextTo: number = icsWeekOf(anchor, event.lastDate);
+        if (event.room === source.room && nextFrom % 2 === from % 2 && nextFrom - to <= 2) {
+          to = Math.max(to, nextTo);
+          continue;
+        }
+        emit(from, to, from === to ? 0 : (from % 2 !== 0 ? 1 : 2), source.room, source);
+        source = event;
+        from = nextFrom;
+        to = nextTo;
+      }
+      emit(from, to, from === to ? 0 : (from % 2 !== 0 ? 1 : 2), source.room, source);
+      continue;
+    }
     const list: IcsEvent[] = [];
     for (const event of group) {
       const startWeek: number = icsWeekOf(anchor, event.firstDate);
       const endWeek: number = icsWeekOf(anchor, event.lastDate);
-      if (event.interval === 2 && endWeek > startWeek) {
-        emit(startWeek, endWeek, startWeek % 2 === 1 ? 1 : 2, event.room, event);
-      } else if (event.interval > 2 && endWeek > startWeek) {
+      if (event.interval > 2 && endWeek > startWeek) {
         // 周类型表达不了三周及以上的间隔, 逐个发生周成行
         for (let week: number = startWeek; week <= endWeek; week += event.interval) {
           emit(week, week, 0, event.room, event);
@@ -625,8 +720,15 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
   let declaredNodes: number = nodes.length > 0 ? nodes[nodes.length - 1] : 0;
   let courseReach: number = 0;
   for (const course of courses) courseReach = Math.max(courseReach, course.startNode + course.step - 1);
+  const calendarName: string = (icsText(header, 'X-WR-CALNAME') ?? '').trim();
+  // 文件写明总周数时采用, 课程结束周更晚则以课程为准; 没有写明保持 0
+  let maxWeek: number = Math.max(0, intOrZero((icsText(header, 'X-SLEEPY-MAX-WEEK') ?? '').trim()));
+  if (maxWeek > 0) {
+    for (const course of courses) maxWeek = Math.max(maxWeek, course.endWeek);
+  }
   return {
-    tableName: parserText('parse_imported_format_table', 'ICS'),
+    tableName: calendarName.length > 0 ? calendarName : parserText('parse_imported_format_table', 'ICS'),
+    maxWeek: maxWeek,
     startDate: localDateText(anchor),
     courses: courses,
     timeJson: buildTimeJsonFromRows(timeRows),
@@ -638,7 +740,11 @@ export interface IcsSlotKey { name: string; day: number; node: number; step: num
 interface IcsEvent {
   name: string; day: number; startNode: number; step: number; teacher: string; room: string;
   firstDate: Date; lastDate: Date; interval: number; ownStart: string; ownEnd: string;
+  note: string; fixedDate: string | null; weeksMarker: string;
 }
+
+/** DESCRIPTION 里单独成行的自定义时间 */
+const ICS_TIME_LINE: RegExp = /^(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/;
 
 function parseIcsCalendarDate(text: string): Date | null {
   if (!/^\d{8}$/.test(text)) return null;
@@ -745,6 +851,12 @@ function extractIcsField(block: string, name: string): string | null {
   const match = regex.exec(block);
   if (!match || match.length < 2) return null;
   return match[1].replace(/\n /g, '').trim();
+}
+
+/** 取字段并还原转义, 没有该字段返回 null */
+function icsText(block: string, name: string): string | null {
+  const value: string | null = extractIcsField(block, name);
+  return value === null ? null : unescapeIcsLines(value).join('\n');
 }
 
 /** 按 ICS 文本规则还原转义 (反斜杠、逗号、分号), 按转义换行切成多行 */
@@ -1792,6 +1904,11 @@ function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultCol
 }
 
 // ─── Helper ────────────────────────────────────────────────
+/** 缺省或 null 取默认值, 写了但读不成数字按 0 */
+function numberOr(v: Object | undefined, fallback: number): number {
+  return v === undefined || v === null ? fallback : intOrZero(v);
+}
+
 function intOrZero(v: Object | undefined): number {
   if (v === undefined || v === null) return 0;
   if (typeof v === 'number') return v;
