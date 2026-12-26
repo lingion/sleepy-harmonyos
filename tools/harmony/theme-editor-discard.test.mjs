@@ -90,7 +90,7 @@ test('顶栏返回走确认入口, 确认框有挂载, 放弃即离开', () => {
 
 test('放弃确认文案六种语言与安卓一致', () => {
   const android = process.env.SLEEPY_ANDROID_ROOT;
-  const dirs = { base: 'values-en', en_US: 'values-en', zh_CN: 'values', zh_TW: 'values-zh-rTW', es_ES: 'values-es', ja_JP: 'values-ja' };
+  const dirs = { base: 'values', en_US: 'values-en', zh_CN: 'values', zh_TW: 'values-zh-rTW', es_ES: 'values-es', ja_JP: 'values-ja' };
   for (const [locale, dir] of Object.entries(dirs)) {
     const json = JSON.parse(fs.readFileSync(new URL(`../resources/${locale}/element/string.json`, ROOT), 'utf8'));
     const xml = fs.readFileSync(`${android}/app/src/main/res/${dir}/strings.xml`, 'utf8');

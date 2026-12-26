@@ -5314,19 +5314,19 @@
     },
     {
       "name": "settings_migration_import_not_backup",
-      "value": "Import failed: this file is not a Sleepy backup"
+      "value": "导入失败：所选文件不是 Sleepy 备份"
     },
     {
       "name": "settings_migration_import_newer",
-      "value": "Import failed: the backup was made by a newer Sleepy. Update the app first"
+      "value": "导入失败：备份来自更新版本的 Sleepy，请先升级应用"
     },
     {
       "name": "settings_migration_import_damaged",
-      "value": "Import failed: the backup file is damaged"
+      "value": "导入失败：备份文件已损坏"
     },
     {
       "name": "settings_migration_import_skipped",
-      "value": "Unrecognized content was skipped: %1$s"
+      "value": "已忽略无法识别的内容：%1$s"
     },
     {
       "name": "settings_migration_import_merge",
@@ -5782,15 +5782,15 @@
     },
     {
       "name": "theme_editor_discard_title",
-      "value": "Discard changes?"
+      "value": "放弃修改?"
     },
     {
       "name": "theme_editor_discard_body",
-      "value": "Your changes to this theme have not been saved."
+      "value": "这次对主题的改动还没有保存。"
     },
     {
       "name": "theme_editor_discard_action",
-      "value": "Discard"
+      "value": "放弃"
     },
     {
       "name": "theme_editor_from_seed",

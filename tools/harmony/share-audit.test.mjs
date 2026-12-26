@@ -731,7 +731,7 @@ test('恢复成功时在结果下面另起一行列出忽略掉的内容, 没有
 
 test('恢复相关新文案六种语言与安卓一致', () => {
   const root = process.env.SLEEPY_ANDROID_ROOT;
-  const pairs = [['base', 'values-en'], ['en_US', 'values-en'], ['zh_CN', 'values'], ['zh_TW', 'values-zh-rTW'],
+  const pairs = [['base', 'values'], ['en_US', 'values-en'], ['zh_CN', 'values'], ['zh_TW', 'values-zh-rTW'],
     ['es_ES', 'values-es'], ['ja_JP', 'values-ja']];
   for (const [mine, theirs] of pairs) {
     const harmony = new Map(JSON.parse(fs.readFileSync(
