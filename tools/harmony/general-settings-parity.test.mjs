@@ -50,25 +50,28 @@ const builder = (src, name) => {
 
 // ── Android 真源防回退 ──
 
-test('GS-K1 语言 = GlassLanguageMenu 首项无分组标题; SingleChoiceDropdown Medium 档 (kt:75-90, SingleChoiceDropdown:147)', () => {
+test('GS-K1 语言 = SettingsGroupedList 内的 GlassLanguageMenu, 首项无分组标题; SingleChoiceDropdown Medium 档', () => {
   const src = kt(`${KT_UI}/screen/mine/GeneralSettingsScreen.kt`);
-  assert.match(src, /GlassLanguageMenu\(/);
+  assert.match(src, /SettingsGroupedList \{\s*com\.lingion\.sleepy\.ui\.component\.liquidglass\.GlassLanguageMenu\(/);
+  assert.match(src, /padding\(horizontal = SettingsLayout\.cardInset, vertical = SettingsLayout\.controlGap\)/);
   assert.match(src, /title = stringResource\(R\.string\.settings_language\)/);
   const dd = kt(`${KT_UI}/component/liquidglass/SingleChoiceDropdown.kt`);
   assert.match(dd, /val buttonHeight = ButtonDefaults\.MediumContainerHeight/);
-  assert.match(dd, /verticalArrangement = Arrangement\.spacedBy\(8\.dp\)/);
-  assert.match(dd, /style = MaterialTheme\.typography\.titleSmall/);
+  assert.match(dd, /verticalArrangement = Arrangement\.spacedBy\(SettingsLayout\.controlGap\)/);
+  assert.match(dd, /Text\(title, style = SettingsLayout\.itemStyle, color = MaterialTheme\.colorScheme\.onSurface\)/);
   assert.match(dd, /contentPaddingFor\(buttonHeight, hasEndIcon = true\)/);
   const lm = kt(`${KT_UI}/component/liquidglass/GlassLanguageMenu.kt`);
   assert.match(lm, /\) = SingleChoiceDropdown\(/);
 });
 
-test('GS-K2 编辑卡双分支 + TextField isError/supportingText + SegmentedSwitcher Highest (kt:115-158)', () => {
+test('GS-K2 编辑卡两种风格同一结构 + TextField isError/supportingText + 卡内选择轨道 Highest', () => {
   const src = kt(`${KT_UI}/screen/mine/GeneralSettingsScreen.kt`);
-  assert.match(src, /SettingsGroupedContent\(horizontalInset = 20\.dp, verticalInset = 16\.dp/);
-  assert.match(src, /clip\(SleepyTheme\.shapes\.large\)\.background\(colors\.surfaceContainer\)\.padding\(16\.dp\)/);
-  assert.match(src, /verticalArrangement = Arrangement\.spacedBy\(12\.dp\)/);
-  assert.match(src, /containerColor = colors\.surfaceContainerHighest/);
+  assert.match(src, /SettingsGroupedList \{\s*SettingsGroupedContent\(verticalInset = SettingsLayout\.rowInset, content = editorContent\)/);
+  assert.doesNotMatch(src, /\.padding\(16\.dp\)/);
+  assert.match(kt(`${KT_UI}/component/SettingsLayout.kt`), /val rowInset[^\n]*Spacing\.sm/);
+  assert.match(src, /SettingsChoiceControl\(/);
+  assert.doesNotMatch(src, /onPage = true/);
+  assert.match(kt(`${KT_UI}/component/SettingsCards.kt`), /containerColor = if \(onPage\) null else colors\.surfaceContainerHighest/);
   assert.match(src, /isError = customDepth\.toIntOrNull\(\)\?\.let \{ it > 0 \} != true/);
   assert.match(src, /supportingText = \{ Text\(stringResource\(R\.string\.settings_undo_count_hint\)\) \}/);
   assert.match(src, /label = \{ Text\(stringResource\(R\.string\.settings_undo_depth_label\)\) \}/);
@@ -77,9 +80,10 @@ test('GS-K2 编辑卡双分支 + TextField isError/supportingText + SegmentedSwi
 
 // ── 鸿蒙实现契约 ──
 
-test('GS-H1 语言: 标题 itemStyle 常规 onSurface + spacedBy8; Select Medium 档 56/16/28 胶囊 h24v16', () => {
+test('GS-H1 语言: SettingsGroupedList 卡面 + 标题 itemStyle 常规 onSurface + 间距与上下内距 controlGap; Select Medium 档 56/16/28 胶囊 h24v16', () => {
   const lang = page.slice(page.indexOf('── 语言'), page.indexOf('── 性能'));
-  assert.match(lang, /Column\(\{ space: 8 \}\)/);
+  assert.match(lang, /SettingsGroupedList\(\) \{\s*Column\(\{ space: SettingsLayout\.controlGap \}\)/);
+  assert.match(lang, /left: SettingsLayout\.cardInset,\s*right: SettingsLayout\.cardInset,\s*top: SettingsLayout\.controlGap,\s*bottom: SettingsLayout\.controlGap/);
   assert.match(lang, /SettingsLayout\.itemStyle\.fontSize/);
   assert.match(lang, /\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   assert.match(lang, /\.fontColor\(colors\(this\.isDark\)\.onSurface\)/);
@@ -102,13 +106,10 @@ test('GS-H2 性能: settingsSection 间距 sectionGap-cardGap + SettingsGroupedL
   assert.match(page, /AppPrefs\.setHighRefresh\(value\);\s*\/\/[^\n]*\n\s*applyHighRefreshRate\(value\);/);
 });
 
-test('GS-H3 编辑卡双分支: Glasmio GroupedContent(cardInset v16) / classic large16+surfaceContainer+padding16 space12, 内容共享 UndoEditorContent', () => {
+test('GS-H3 编辑卡两种风格同一结构: SettingsGroupedList + GroupedContent(cardInset, 上下 rowInset)', () => {
   const edit = page.slice(page.indexOf('── 编辑操作'), page.indexOf('.padding({ top: SettingsLayout.pageInset'));
-  assert.match(edit, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS/);
-  assert.match(edit, /SettingsGroupedContent\(\{\s*horizontalInset: SettingsLayout\.cardInset,\s*verticalInset: 16,/);
-  assert.match(edit, /Column\(\{ space: SettingsLayout\.cardGap \}\)/);
-  assert.match(edit, /\.borderRadius\(SettingsLayout\.groupShapeRadius\(\)\)/);
-  assert.match(edit, /\.backgroundColor\(SettingsLayout\.groupColor\(this\.isDark\)\)/);
+  assert.match(edit, /SettingsGroupedList\(\) \{\s*SettingsGroupedContent\(\{\s*horizontalInset: SettingsLayout\.cardInset,\s*verticalInset: SettingsLayout\.rowInset,/);
+  assert.doesNotMatch(edit, /dockTheme|\.padding\(SettingsLayout\.cardInset\)/);
   const content = builder(page, 'UndoEditorContent');
   assert.ok(content.length > 0, 'UndoEditorContent builder 缺失');
   assert.match(content, /settings_undo_depth/);
@@ -116,8 +117,7 @@ test('GS-H3 编辑卡双分支: Glasmio GroupedContent(cardInset v16) / classic 
   assert.match(content, /SettingsLayout\.itemStyle\.fontSize/);
   assert.match(content, /this\.UndoModeSwitcher\(\)/);
   assert.match(content, /if \(this\.undoDepth > 0\)/);
-  // 双分支都消费同一 builder
-  assert.equal((edit.match(/this\.UndoEditorContent\(\)/g) ?? []).length, 2);
+  assert.equal((edit.match(/this\.UndoEditorContent\(\)/g) ?? []).length, 1);
 });
 
 test('GS-H4 UndoModeSwitcher 走 SettingsChoiceControl(卡内轨道 Highest); 三档语义 0/-1/输入值兜底 5', () => {

@@ -1,19 +1,11 @@
 // ScheduleDisplayPage ↔ Android ScheduleDisplayScreen/ScheduleDisplayGroups 契约 (2026-12-13)。
 // Android 真源: git -C ~/sleepy show github/main:<path> (2821323d2)。
-//   Screen kt:186-247: 单 Scroll + Column(spacedBy cardGap) + padding(bottom = Spacing.lg + navExtra);
-//     SettingsSection(common, first) / SettingsSection(views) {
-//       SettingsCard(week){WeekDisplaySettings} / SettingsCard(grid){GridDisplaySettings} /
-//       AppearanceNavigationRow / SettingsCard(conflict){DisplaySettingsGroup(rich=true){
-//         ScheduleDisplayContent(CONFLICT)}} / SettingsCard(holiday){HolidayDisplaySettings} }。
-//   Groups kt:44-70 DisplaySettingsGroup: Glasmio → SettingsGroupedList{rich?GroupedContent(h20 v16):裸};
-//     Material → Surface(shapes.large, surfaceContainer){Column padding16 spacedBy12}。
-//   Groups kt:254/302 Week/Grid = DisplaySettingsGroup(rich=true){ Content(section) ← Column(spacedBy8); 行集 };
-//   Groups kt:381 Holiday = DisplaySettingsGroup(rich=true){ 开关×3 + 样式标题 + Switcher(v12, Highest) } 无内层列;
-//   Screen kt:121-131 CONFLICT Switcher containerColor=Highest; Groups kt:307-317/400-410 同;
-//   Groups kt:352-356 晚间时间 = TimePickerField(value, label="", width150) 共享非 compact 字段;
-//   SettingsLayout kt:59/61 LocalSettingsRowsAlreadyInset=false / LocalMaterialOptionRowInset=0 根默认;
-//   SettingsLayout kt:452-530 SettingsPreferenceEntry Glasmio: minH 68/52, v12/8, h alreadyInset?0:16,
-//     trailing Spacer12, leading Box(h4)+Spacer12。
+//   DisplaySettingsGroup = SettingsGroupedList(content): 只给卡面, 行自带内距, 不再有 richContent 与第二层内距。
+//   DisplayBlock: 滑杆、多选控件等非标准行的内距(左右 displayBlockInset, 上下 rowInset, 间距 cardGap)。
+//   Week/Grid/Conflict/Holiday 直接放进折叠卡 SettingsCard, 不再套 DisplaySettingsGroup。
+//   多选控件统一走 SettingsChoiceControl(轨道高 44, 卡内 surfaceContainerHighest)。
+//   晚间时间 = TimePickerField(value, label="", width150) 共享非 compact 字段。
+//   SettingsPreferenceEntry 液态玻璃: 最小高 minRowHeight, 文字列上下 rowInset, 前导图标无额外左右内距。
 // 红绿: SCHEDULE_DISPLAY_PARITY_ROOT 指向 git show HEAD 导出树时红, 工作树绿。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -52,37 +44,51 @@ const builder = (src, name) => {
   return src.slice(j, k + 1);
 };
 
-test('SD-K1 Android 四组均经 DisplaySettingsGroup(richContent=true), CONFLICT 无子标题 (Screen kt:236, Groups kt:254/302/381)', () => {
+test('SD-K1 Android 分组只给卡面, Week/Grid/Holiday/Conflict 直接用 DisplayBlock, 只有 ALL 画子标题', () => {
   const groups = kt(`${KT_MINE}/ScheduleDisplayGroups.kt`);
   const screen = kt(`${KT_MINE}/ScheduleDisplayScreen.kt`);
+  assert.match(groups, /internal fun DisplaySettingsGroup\(content: @Composable ColumnScope\.\(\) -> Unit\) = SettingsGroupedList\(content\)/);
+  assert.match(groups, /internal fun DisplayBlock[\s\S]{0,300}?\.padding\(horizontal = displayBlockInset\(\), vertical = SettingsLayout\.rowInset\),\s*verticalArrangement = Arrangement\.spacedBy\(SettingsLayout\.cardGap\)/);
   for (const fn of ['WeekDisplaySettings', 'GridDisplaySettings', 'HolidayDisplaySettings']) {
     const i = groups.indexOf(`internal fun ${fn}(`);
     assert.ok(i >= 0, fn);
-    assert.match(groups.slice(i, i + 1600), /DisplaySettingsGroup\(richContent = true\)/, fn);
+    const next = groups.indexOf('internal fun ', i + 20);
+    const body = groups.slice(i, next < 0 ? groups.length : next);
+    assert.match(body, /DisplayBlock \{/, fn);
+    assert.doesNotMatch(body, /DisplaySettingsGroup/, fn);
   }
-  const conflict = screen.slice(screen.indexOf('settings_conflict_style'), screen.indexOf('settings_appearance_holidays'));
-  assert.match(conflict, /DisplaySettingsGroup\(richContent = true\)/);
-  assert.match(conflict, /DisplayStyleSection\.CONFLICT/);
-  // section != ALL 时不画 labelMedium 子标题
+  const conflictStart = screen.search(/title = stringResource\(R\.string\.settings_conflict_style\),\s*expanded/);
+  assert.ok(conflictStart >= 0, 'conflict card');
+  const conflict = screen.slice(conflictStart, screen.indexOf('settings_appearance_holidays', conflictStart));
+  assert.match(conflict, /DisplayBlock \{\s*ScheduleDisplayContent\(\s*section = DisplayStyleSection\.CONFLICT/);
+  assert.doesNotMatch(conflict, /DisplaySettingsGroup/);
+  // section != ALL 时不画子标题
   const content = screen.slice(screen.indexOf('fun ScheduleDisplayContent('));
   assert.match(content, /if \(section == DisplayStyleSection\.ALL\) \{\s*\/\/[\s\S]*?Text\(/);
 });
 
-test('SD-K2 Android 三处 SegmentedSwitcher containerColor=Highest; trigger 分段无覆写 (Screen kt:121-131, Groups kt:307-317/400-410)', () => {
+test('SD-K2 Android 四处多选走 SettingsChoiceControl: 轨道 44, 卡内 Highest, 调用处不覆写', () => {
   const screen = kt(`${KT_MINE}/ScheduleDisplayScreen.kt`);
   const groups = kt(`${KT_MINE}/ScheduleDisplayGroups.kt`);
-  const conflict = screen.slice(screen.indexOf('settings_conflict_stack'));
-  assert.match(conflict.slice(0, 900), /containerColor = MaterialTheme\.colorScheme\.surfaceContainerHighest/);
-  const grid = groups.slice(groups.indexOf('settings_grid_sub_room'));
-  assert.match(grid.slice(0, 700), /containerColor = MaterialTheme\.colorScheme\.surfaceContainerHighest/);
-  const holiday = groups.slice(groups.indexOf('settings_holiday_style_grey'));
-  assert.match(holiday.slice(0, 700), /containerColor = MaterialTheme\.colorScheme\.surfaceContainerHighest/);
-  const trigger = groups.slice(groups.indexOf('settings_nearest_busy_day_trigger\''));
-  const triggerBlock = trigger.slice(0, trigger.indexOf('SettingToggleRow', 100));
-  assert.ok(!/containerColor/.test(triggerBlock), 'trigger switcher keeps default surfaceContainer');
+  const cards = kt(`${KT_UI}/component/SettingsCards.kt`);
+  assert.match(cards, /trackHeight = 44\.dp,\s*containerColor = if \(onPage\) null else colors\.surfaceContainerHighest/);
+  for (const [src, key] of [
+    // 冲突样式的选项列表写在控件前面, 用选中下标定位控件内部
+    [screen, 'options.mapIndexed { index, (_, label) -> index to label }'],
+    [groups, 'R.string.settings_grid_sub_room)'],
+    [groups, 'R.string.settings_holiday_style_grey)'],
+    [groups, 'R.string.settings_nearest_busy_day_trigger_after_classes)'],
+  ]) {
+    const at = src.indexOf(key);
+    assert.ok(at >= 0, key);
+    const start = src.lastIndexOf('SettingsChoiceControl(', at);
+    assert.ok(start >= 0 && at - start < 500, key);
+    const call = src.slice(start, src.indexOf('onSelect', at) + 200);
+    assert.doesNotMatch(call, /containerColor|onPage = true/, key);
+  }
 });
 
-test('SD-K3 Android 晚间时间 = 共享 TimePickerField(label="", width150), 内层 Content Column spacedBy8 (Groups kt:352-356, Screen kt:68)', () => {
+test('SD-K3 Android 晚间时间 = 共享 TimePickerField(label="", width150), 内层 Content Column 间距 cardGap', () => {
   const groups = kt(`${KT_MINE}/ScheduleDisplayGroups.kt`);
   const evening = groups.slice(groups.indexOf('settings_grid_evening_start'));
   assert.match(evening.slice(0, 700), /TimePickerField\(/);
@@ -90,33 +96,40 @@ test('SD-K3 Android 晚间时间 = 共享 TimePickerField(label="", width150), �
   assert.match(evening.slice(0, 700), /Modifier\.width\(150\.dp\)/);
   const screen = kt(`${KT_MINE}/ScheduleDisplayScreen.kt`);
   const content = screen.slice(screen.indexOf('fun ScheduleDisplayContent('), screen.indexOf('@OptIn'));
-  assert.match(content, /Column\(modifier = modifier, verticalArrangement = Arrangement\.spacedBy\(8\.dp\)\)/);
+  assert.match(content, /Column\(modifier = modifier, verticalArrangement = Arrangement\.spacedBy\(SettingsLayout\.cardGap\)\)/);
 });
 
-test('SD-H1 DisplayGroupShell 双分支: Glasmio GroupedList+GroupedContent(cardInset v16) / Material large16+surfaceContainer+padding16 space cardGap', () => {
+test('SD-H1 DisplayGroupShell 只包 SettingsGroupedList; DisplayBlock 给非标准行内距', () => {
   const i = page.indexOf('struct DisplayGroupShell {');
   assert.ok(i >= 0, 'DisplayGroupShell missing');
-  const shell = page.slice(page.lastIndexOf('@Component', i), page.indexOf('@Entry', i));
-  assert.match(shell, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS/);
-  assert.match(shell, /SettingsGroupedList\(\) \{/);
-  assert.match(shell, /horizontalInset: SettingsLayout\.cardInset,\s*verticalInset: 16/);
-  assert.match(shell, /Column\(\{ space: SettingsLayout\.cardGap \}\)/);
-  assert.match(shell, /\.padding\(16\)/);
-  assert.match(shell, /\.borderRadius\(SleepyShapes\.large\)/);
-  assert.match(shell, /\.backgroundColor\(colors\(this\.isDark\)\.surfaceContainer\)/);
+  const shell = page.slice(i, page.indexOf('@Component', i));
+  assert.match(shell, /build\(\) \{\s*SettingsGroupedList\(\) \{\s*this\.content\(\)\s*\}\s*\}/);
+  assert.doesNotMatch(page, /richContent|SettingsGroupedContent\(/);
+  const j = page.indexOf('struct DisplayBlock {');
+  assert.ok(j >= 0, 'DisplayBlock missing');
+  const block = page.slice(j, page.indexOf('@Entry', j));
+  assert.match(block, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS \? SettingsLayout\.cardInset : this\.materialInset/);
+  assert.match(block, /Column\(\{ space: SettingsLayout\.cardGap \}\)/);
+  assert.match(block, /top: SettingsLayout\.rowInset,\s*bottom: SettingsLayout\.rowInset/);
+  // 直接放进分组列表的行与块必须显式带上经典样式的左右内距
+  const body = page.slice(page.indexOf('PageBody() {'), page.indexOf('private cardBlockInset('));
+  assert.equal((body.match(/DisplayGroupShell\(\) \{/g) ?? []).length, 3);
+  const toggles = (body.match(/this\.ToggleRow\(\{/g) ?? []).length;
+  assert.equal(toggles, 9);
+  assert.equal((body.match(/rowInset: SettingsLayout\.cardInset \}\);/g) ?? []).length, toggles);
+  assert.match(body, /DisplayBlock\(\{ materialInset: SettingsLayout\.cardInset \}\)/);
+  assert.equal((body.match(/this\.GroupDivider\(\);/g) ?? []).length, 2);
 });
 
-test('SD-H2 四个 content builder 全部经 DisplayGroupShell(rich=true), 无裸卡壳/多余闭合层', () => {
+test('SD-H2 四个 content builder 直接放进折叠卡: 无第二层分组, 非标准行走 DisplayBlock', () => {
   for (const name of ['WeekContent', 'GridContent', 'ConflictContent', 'HolidayContent']) {
     const body = builder(page, name);
-    assert.match(body, /DisplayGroupShell\(\{ richContent: true \}\)/, `${name} must route through shell`);
-    assert.ok(!/\.borderRadius\(SleepyShapes\.large\)/.test(body), `${name} has bare card shell`);
+    assert.doesNotMatch(body, /DisplayGroupShell|SettingsGroupedList/, name);
+    assert.equal((body.match(/DisplayBlock\(\) \{/g) ?? []).length, 1, name);
+    assert.doesNotMatch(body, /space: 8 \}|SleepyShapes\.large|rowInset: SettingsLayout\.cardInset/, name);
   }
-  // WEEK/GRID/CONFLICT 内层 Column spacedBy8 = Android ScheduleDisplayContent; HOLIDAY 无内层列
-  assert.match(builder(page, 'WeekContent'), /Column\(\{ space: 8 \}\)/);
-  assert.match(builder(page, 'GridContent'), /Column\(\{ space: 8 \}\)/);
-  assert.match(builder(page, 'ConflictContent'), /Column\(\{ space: 8 \}\)/);
-  assert.ok(!/Column\(\{ space: 8 \}\)/.test(builder(page, 'HolidayContent')), 'Holiday has no inner spaced column');
+  // 副信息多选与两条滑杆同在一个块里
+  assert.match(builder(page, 'GridContent'), /DisplayBlock\(\) \{[\s\S]*settings_pill_corner[\s\S]*settings_grid_sub_info[\s\S]*\n    \}\n\s*this\.ToggleRow\(\{ label: \$r\('app\.string\.settings_grid_alias'\)/);
 });
 
 test('SD-H3 四处多选一走 SettingsChoiceControl, 卡内轨道 Highest', () => {
@@ -161,24 +174,29 @@ test('SD-H7 SettingsGroupedContent Provide rowsAlreadyInset=true; SettingsGroupe
   assert.match(list, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS\s*\n\s*\? SettingsLayout\.liquidGlassGroupShapeRadius\(\) : SettingsLayout\.groupShapeRadius\(\)/);
 });
 
-test('SD-H8 SettingsPreferenceEntry Glasmio 分支: minH 68/52 + v12/8 + h alreadyInset?0:16 + trailing Spacer12 + leading h4+Spacer12 (kt:452-530)', () => {
+test('SD-H8 SettingsPreferenceEntry 液态玻璃: 最小高 minRowHeight, 文字列上下 rowInset, 前导 + Spacer12', () => {
   const entry = layout.slice(layout.indexOf('export struct SettingsPreferenceEntry'), layout.indexOf('export struct SettingsSection {'));
   assert.match(entry, /@Consume\('settingsRowsAlreadyInset'\) rowsAlreadyInset: boolean;/);
-  assert.match(entry, /\(this\.hasDescription\(\) \|\| this\.hasContent\) \? 68 : SettingsLayout\.minRowHeight/);
-  assert.match(entry, /\(this\.hasDescription\(\) \|\| this\.hasContent\) \? 12 : 8/);
+  assert.match(entry, /\.constraintSize\(\{ minHeight: SettingsLayout\.minRowHeight \}\)/);
+  assert.doesNotMatch(entry, /\b68\b|glassVerticalPadding|\? 12 : 8|left: 4, right: 4/);
+  assert.match(entry, /\.layoutWeight\(1\)\s*\.alignItems\(HorizontalAlign\.Start\)\s*\.padding\(\{ top: SettingsLayout\.rowInset, bottom: SettingsLayout\.rowInset \}\)/);
   assert.match(entry, /\(this\.hasLeadingInset \|\| this\.rowsAlreadyInset\) \? 0 : SettingsLayout\.cardInset/);
-  assert.match(entry, /\.padding\(\{ left: 4, right: 4 \}\)/);
   assert.match(entry, /Column\(\)\.width\(12\)/);
-  // kt:452-530 Entry 本体无 showDisclosure/chevron — 箭头只在 SettingsListRow Glasmio trailing (kt:370-381)
+  assert.equal((entry.match(/\.opacity\(SettingsLayout\.enabledAlpha\(this\.isInteractive\)\)/g) ?? []).length, 2);
+  // Entry 本体无 showDisclosure/chevron — 箭头只在 SettingsListRow 液态玻璃尾部
   assert.doesNotMatch(entry, /ic_chevron_right/);
   assert.doesNotMatch(entry, /showDisclosure/);
   const trailing = layout.slice(layout.indexOf('struct SettingsRowGlassTrailing'), layout.indexOf('export struct SettingsGroupedList'));
-  assert.match(trailing, /\.width\(8\)\s*\n\s*\.constraintSize\(\{ minHeight: 22 \}\)/);
+  assert.match(trailing, /\.width\(16\)\s*\n\s*\.constraintSize\(\{ minHeight: 22 \}\)/);
   assert.match(trailing, /SettingsLayout\.tertiaryContentColor\(this\.isDark\)/);
+  assert.match(layout, /static tertiaryContentColor\(isDark: boolean\): string \{\s*return withAlpha\(colors\(isDark\)\.onSurfaceVariant, SettingsAlpha\.highContent\);/);
   const ktLayout = kt(`${KT_UI}/component/SettingsLayout.kt`);
-  assert.match(ktLayout, /val minimumHeight = if \(hasDescription \|\| content != null\) 68\.dp else 52\.dp/);
-  assert.match(ktLayout, /padding\(vertical = if \(content != null \|\| hasDescription\) 12\.dp else 8\.dp\)/);
-  assert.match(ktLayout, /tertiaryContent = MaterialTheme\.colorScheme\.onSurfaceVariant\.copy\(alpha = \.72f\)/);
+  const ktEntry = ktLayout.slice(ktLayout.indexOf('fun SettingsPreferenceEntry('), ktLayout.indexOf('fun SettingsSection('));
+  assert.match(ktEntry, /\.heightIn\(min = SettingsLayout\.minRowHeight\)/);
+  assert.doesNotMatch(ktEntry, /68\.dp/);
+  assert.match(ktEntry, /modifier = Modifier\.weight\(1f\)\.padding\(vertical = SettingsLayout\.rowInset\)/);
+  assert.match(ktEntry, /Box\(Modifier\.alpha\(if \(enabled\) 1f else SleepyTheme\.Alpha\.disabled\)\) \{ leading\(\) \}/);
+  assert.match(ktLayout, /tertiaryContent = MaterialTheme\.colorScheme\.onSurfaceVariant\.copy\(alpha = SleepyTheme\.Alpha\.highContent\)/);
 });
 
 test('SD-H9 ToggleRow Glasmio 走 SettingsPreferenceEntry(trailing Switch/整行翻转/Role.Switch), Material 走 SettingToggleRow', () => {
@@ -190,12 +208,16 @@ test('SD-H9 ToggleRow Glasmio 走 SettingsPreferenceEntry(trailing Switch/整行
   assert.match(row, /SettingToggleRow\(\{/);
 });
 
-test('SD-H10 灰显样式标题两种风格一致走 itemStyle; 实验室说明双分支保留', () => {
+test('SD-H10 灰显样式标题走 itemStyle; 说明文字两种风格同一画法, 不用页脚组件', () => {
   const grid = builder(page, 'GridContent');
-  const exp = grid.slice(grid.indexOf('settings_appearance_advanced_experimental') - 200);
-  assert.match(exp, /SettingsFooter\(\{ text: \$r\('app\.string\.settings_appearance_advanced_experimental'\) \}\)/);
-  assert.match(exp, /Divider\(\)\.color\(SettingsLayout\.separatorColor\(this\.isDark\)\)/);
-  const holiday = builder(page, 'HolidayContent');
-  assert.doesNotMatch(holiday, /SettingsFooter\(\{ text: \$r\('app\.string\.settings_holiday_style'\) \}\)/);
-  assert.match(holiday, /Text\(\$r\('app\.string\.settings_holiday_style'\)\)\s*\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)[\s\S]*SettingsChoiceControl\(\{/);
+  assert.match(grid, /Divider\(\)\.color\(SettingsLayout\.separatorColor\(this\.isDark\)\);\s*Text\(\$r\('app\.string\.settings_appearance_advanced_experimental'\)\)[\s\S]*?top: SettingsLayout\.rowInset \}\);/);
+  assert.match(grid, /this\.setGridAdaptive\(v\);\s*\}, showTopSeparator: false \}\)/);
+  for (const name of ['GridContent', 'HolidayContent', 'VisibleDaysContent']) {
+    assert.doesNotMatch(builder(page, name), /SettingsFooter/, name);
+  }
+  assert.match(builder(page, 'VisibleDaysContent'), /descriptionStyle\.fontSize[\s\S]*?left: this\.cardBlockInset\(\), right: this\.cardBlockInset\(\)/);
+  assert.match(builder(page, 'HolidayContent'), /Text\(\$r\('app\.string\.settings_holiday_style'\)\)\s*\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)[\s\S]*SettingsChoiceControl\(\{/);
+  const groups = kt(`${KT_MINE}/ScheduleDisplayGroups.kt`);
+  assert.doesNotMatch(groups, /SettingsFooter/);
+  assert.match(groups, /HorizontalDivider\(color = SettingsLayout\.separatorColor\(\)\)\s*Text\(\s*stringResource\(R\.string\.settings_appearance_advanced_experimental\)/);
 });
