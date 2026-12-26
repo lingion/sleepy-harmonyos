@@ -139,7 +139,9 @@ const routeAliases = {
   ScheduleDisplay: 'ScheduleDisplay',
   TableReminder: 'Reminder',
 };
-assert.equal(androidRoutes.length, 27);
+assert.equal(androidRoutes.length, 28);
+assert.ok(androidRoutes.includes('CustomThemeEditor'));
+assert.match(fs.readFileSync('entry/src/main/ets/pages/AppearancePage.ets', 'utf8'), /url:\s*'pages\/CustomThemeEditorPage'/);
 assert.equal(pagesManifest.src.length, 25);
 for (const route of expectedPages) {
   const page = routeAliases[route] ?? route;
