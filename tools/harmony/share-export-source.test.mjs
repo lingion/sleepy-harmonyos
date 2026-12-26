@@ -1,5 +1,6 @@
 // 分享弹窗与导出页交给编码器的内容: 绑定独立作息表时按当天生效的作息导出。
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -222,9 +223,9 @@ test('超长链接提示的六种语言文案与安卓一致', () => {
   for (const [locale, dir] of Object.entries(dirs)) {
     const items = JSON.parse(fs.readFileSync(
       path.join(ROOT, `entry/src/main/resources/${locale}/element/string.json`), 'utf8')).string;
-    const res = path.join(process.env.SLEEPY_ANDROID_ROOT, 'app/src/main/res', dir);
-    const android = fs.readdirSync(res).map((f) => fs.readFileSync(path.join(res, f), 'utf8'))
-      .map((x) => /name="export_link_too_large">([^<]*)</.exec(x)?.[1]).find((x) => x !== undefined);
+    const xml = execFileSync('git', ['-C', process.env.SLEEPY_ANDROID_ROOT, 'show', `github/main:app/src/main/res/${dir}/strings.xml`],
+      { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const android = /name="export_link_too_large">([^<]*)</.exec(xml)?.[1];
     assert.ok(android, `安卓 ${dir} 缺少文案`);
     assert.equal(items.find((x) => x.name === 'export_link_too_large')?.value, android, locale);
   }

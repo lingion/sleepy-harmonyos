@@ -1,6 +1,7 @@
 // 自定义主题编辑器离开前的未保存修改确认。直接执行页面里的方法体, 不依赖真机。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
@@ -93,7 +94,8 @@ test('放弃确认文案六种语言与安卓一致', () => {
   const dirs = { base: 'values', en_US: 'values-en', zh_CN: 'values', zh_TW: 'values-zh-rTW', es_ES: 'values-es', ja_JP: 'values-ja' };
   for (const [locale, dir] of Object.entries(dirs)) {
     const json = JSON.parse(fs.readFileSync(new URL(`../resources/${locale}/element/string.json`, ROOT), 'utf8'));
-    const xml = fs.readFileSync(`${android}/app/src/main/res/${dir}/strings.xml`, 'utf8');
+    const xml = execFileSync('git', ['-C', android, 'show', `github/main:app/src/main/res/${dir}/strings.xml`],
+      { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
     for (const key of ['theme_editor_discard_title', 'theme_editor_discard_body', 'theme_editor_discard_action']) {
       const want = xml.match(new RegExp(`<string name="${key}"[^>]*>([\\s\\S]*?)</string>`))[1].replace(/\\'/g, "'");
       assert.equal(json.string.find((s) => s.name === key)?.value, want, `${locale} ${key}`);

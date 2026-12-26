@@ -2,6 +2,7 @@
 // 能执行的纯逻辑直接执行 .ets 源码, 原生接口用按 SDK 声明行为编写的替身;
 // 只能在界面里体现的约束用源码结构断言。
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import nodeCrypto from 'node:crypto';
 import nodeZlib from 'node:zlib';
@@ -736,7 +737,8 @@ test('恢复相关新文案六种语言与安卓一致', () => {
   for (const [mine, theirs] of pairs) {
     const harmony = new Map(JSON.parse(fs.readFileSync(
       new URL(`../../entry/src/main/resources/${mine}/element/string.json`, import.meta.url))).string.map((v) => [v.name, v.value]));
-    const xml = fs.readFileSync(`${root}/app/src/main/res/${theirs}/strings.xml`, 'utf8');
+    const xml = execFileSync('git', ['-C', root, 'show', `github/main:app/src/main/res/${theirs}/strings.xml`],
+      { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
     for (const key of ['settings_migration_import_skipped', 'settings_migration_import_not_backup',
       'settings_migration_import_newer', 'settings_migration_import_damaged']) {
       const value = xml.match(new RegExp(`name="${key}"[^>]*>([^<]*)<`))[1].replace(/\\(['"])/g, '$1');
