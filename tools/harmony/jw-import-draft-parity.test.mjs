@@ -181,3 +181,58 @@ test('保存途中草稿被删除，迟到的自动保存同样不写回', async
   await settle();
   assert.equal(store.state.rows.size, 0);
 });
+
+test('确认目录提示时换了学校，不沿用上一所学校的适配器和导入来源', () => {
+  const unverified = createJwSchoolInfo('B', '乙校', 'https://jw2.example/', 'wisedu', 'unverified');
+  const run = (selectedSchool) => {
+    const self = build(page, ['confirmCatalogNotice'], {
+      ...base, isSchoolUnverified: () => true, schoolCanImport: () => true, Stage: { WebViewLogin: 1 }
+    }, {
+      catalogNoticeSchool: unverified, catalogNoticeForDiagnostics: false, selectedSchool, incomingDraftId: 'd',
+      selectedSgAdapterId: 'old', importSourceJson: 'source', jwViewModel: { supportsProtocol: () => true }
+    });
+    self.confirmCatalogNotice();
+    return [self.selectedSchool.name, self.selectedSgAdapterId, self.importSourceJson];
+  };
+  assert.deepEqual(run(school), ['乙校', '', '']);
+  assert.deepEqual(run(null), ['乙校', '', '']);
+  assert.deepEqual(run(unverified), ['乙校', 'old', 'source']);
+});
+
+test('网页里选定的适配器记入草稿；排错模式不记', () => {
+  const run = (diagnosticSchool) => {
+    let saves = 0;
+    const self = build(page, ['onSgAdapterSelected'], base,
+      { diagnosticSchool, selectedSgAdapterId: '', checkpointDraft: () => { saves++; } });
+    self.onSgAdapterSelected('adapter-2');
+    return [self.selectedSgAdapterId, saves];
+  };
+  assert.deepEqual(run(null), ['adapter-2', 1]);
+  assert.deepEqual(run(school), ['', 0]);
+  assert.match(page, /initialSgAdapterId: this\.diagnosticSchool !== null \? '' : this\.selectedSgAdapterId,/);
+  assert.match(page, /onSgAdapterSelected: this\.onSgAdapterSelected,/);
+});
+
+test('进入网页时按草稿恢复适配器，编号失效时重新让用户选', () => {
+  const restoreSource = read('jw/JwSgAssetBridge.ets').match(/static restoreChoice\([\s\S]*?\n  \}/)[0];
+  const bridge = vm.runInThisContext(`(${compile(`class B { ${restoreSource} }
+    function singleOrNull(list) { return list.length === 1 ? list[0] : null; }`)
+    .replace(/^/, 'function(){')}; return B; })`)();
+  const entries = [{ adapterId: 'a', importUrl: 'https://a/' }, { adapterId: 'b', importUrl: 'https://b/' }];
+  const run = (list, initialSgAdapterId) => {
+    const reported = [];
+    const self = build(web, ['restoreSgAdapter'], { ...base, JwSgAssetBridge: bridge }, {
+      sgAdapters: list, sgAdapterChoice: null, sgChooserVisible: false, initialSgAdapterId,
+      currentUrl: 'school', webSourceUrl: 'school', isSg: () => true,
+      onSgAdapterSelected: (id) => reported.push(id)
+    });
+    self.restoreSgAdapter();
+    return [self.sgAdapterChoice?.adapterId ?? null, self.sgChooserVisible, self.webSourceUrl, reported];
+  };
+  assert.deepEqual(run(entries, 'b'), ['b', false, 'https://b/', ['b']]);
+  assert.deepEqual(run(entries, 'gone'), [null, true, 'school', ['']]);
+  assert.deepEqual(run(entries, ''), [null, true, 'school', ['']]);
+  assert.deepEqual(run([entries[0]], ''), ['a', false, 'https://a/', ['a']]);
+  assert.match(member(web, 'aboutToAppear'), /this\.restoreSgAdapter\(\);/);
+  assert.match(member(web, 'onAdapterChosen'), /this\.onSgAdapterSelected\(entry\.adapterId\);/);
+});

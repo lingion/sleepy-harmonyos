@@ -1142,12 +1142,26 @@ struct JwImportPage {
         return;
       }
       this.diagnosticSchool = null;
+      // 换了学校就丢掉上一所的适配器和导入来源
+      if (this.selectedSchool?.name !== school.name) {
+        this.selectedSgAdapterId = '';
+        this.importSourceJson = '';
+      }
       this.selectedSchool = school;
       this.activeImport = this.incomingDraftId.length > 0;
       this.stage = Stage.WebViewLogin;
       this.errorMsg = "";
     }
   }
+
+  /** 网页里选定的适配器随草稿保存, 排错模式不记 */
+  private onSgAdapterSelected = (adapterId: string): void => {
+    if (this.diagnosticSchool !== null) {
+      return;
+    }
+    this.selectedSgAdapterId = adapterId;
+    this.checkpointDraft();
+  };
 
   // ─── WebView HTML 抓取回调（完整保留 Kotlin onHtmlCaptured）───
   private onHtmlCaptured = (html: string, school: JwSchoolInfo, periods: PeriodInfo[],
@@ -2144,6 +2158,8 @@ struct JwImportPage {
           JwWebViewLoginScreen({
             school: (this.diagnosticSchool ?? this.selectedSchool) as JwSchoolInfo,
             diagnosticOnly: this.diagnosticSchool !== null,
+            initialSgAdapterId: this.diagnosticSchool !== null ? '' : this.selectedSgAdapterId,
+            onSgAdapterSelected: this.onSgAdapterSelected,
             onHtmlCaptured: this.onHtmlCaptured,
             onBack: () => {
               this.leaveWebView();
