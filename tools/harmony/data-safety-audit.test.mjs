@@ -266,3 +266,73 @@ test('异常原文只进日志, 不直接显示给用户', () => {
     assert.doesNotMatch(src(`pages/${name}.ets`), /(message:|this\.error =|this\.errorMessage =) e instanceof Error/, name);
   }
 });
+
+// ───────────── 删默认课表的继任与当前课表交接 ─────────────
+
+async function threeTables() {
+  const env = await makeRepo({
+    preferences: memoryPreferences(),
+    'utils/CalendarAlarmScheduler': {
+      CalendarAlarmScheduler: class { async cancelForTables() { return new Map(); } async republish() {} },
+    },
+  });
+  const ids = [];
+  for (const createdAt of [1, 2, 3]) {
+    ids.push(await env.repo.insertTable(table(env, { name: `表${createdAt}`, createdAt, isDefault: createdAt === 1 })));
+  }
+  const prefs = env.at('utils/AppPrefs');
+  env.UndoManager.clear();
+  return {
+    env, ids,
+    current: () => prefs.getCurrentTableId({}),
+    select: (id) => prefs.setCurrentTableId({}, id),
+    defaultId: async () => (await env.db.timeTableDao.getDefault())?.id ?? null,
+  };
+}
+
+test('删掉默认且当前的课表, 默认和当前交给最新创建的那张', async () => {
+  const { env, ids, current, select, defaultId } = await threeTables();
+  select(ids[0]);
+  await env.repo.deleteTable(ids[0]);
+  assert.equal(await defaultId(), ids[2]);
+  assert.equal(current(), ids[2]);
+});
+
+test('删的不是默认课表时默认不动; 最后一张删掉后清掉当前选中', async () => {
+  const { env, ids, current, select, defaultId } = await threeTables();
+  select(ids[1]);
+  await env.repo.deleteTable(ids[1]);
+  assert.equal(await defaultId(), ids[0]);
+  assert.equal(current(), ids[0]);
+  await env.repo.deleteTable(ids[2]);
+  await env.repo.deleteTable(ids[0]);
+  assert.equal(current(), null);
+});
+
+test('撤回删掉当前课表会重新选中它, 重做再次交接', async () => {
+  const { env, ids, current, select, defaultId } = await threeTables();
+  select(ids[0]);
+  await env.repo.deleteTable(ids[0]);
+  await env.repo.restoreLastSnapshot();
+  assert.equal(current(), ids[0]);
+  assert.equal(await defaultId(), ids[0]);
+  await env.repo.redoLastUndo();
+  assert.equal(current(), ids[2]);
+});
+
+test('撤回时两边课表都在, 保留撤回点之后的切表', async () => {
+  const { env, ids, current, select } = await threeTables();
+  select(ids[0]);
+  await env.repo.insertTable(table(env, { name: '表4', createdAt: 4, isDefault: false }));
+  select(ids[1]);
+  await env.repo.restoreLastSnapshot();
+  assert.equal(current(), ids[1]);
+});
+
+test('覆盖恢复清旧课表时不另指继任者, 也不改当前选中', async () => {
+  const { env, ids, current, select, defaultId } = await threeTables();
+  select(ids[0]);
+  await env.db.runInTransaction(() => env.repo.deleteTable(ids[0], false));
+  assert.equal(await defaultId(), null);
+  assert.equal(current(), ids[0]);
+});

@@ -485,22 +485,33 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
   // 删表与库外数据清理走仓库真实源码, 才能看出它在事务里动了哪些回滚不了的东西
   const repoSource = read('model/ScheduleRepository.ets');
   const realRepo = new Function('UndoManager', 'TableSideData', 'prefsContextOrNull', 'getHolidayTransfers',
-    'setHolidayTransfers', 'clearHolidayTransfers', 'CalendarAlarmScheduler', ts.transpileModule(
-      `class R {${['  async deleteTable(', '  async purgeTableSideData(', '  private async swapTableSideData(']
+    'setHolidayTransfers', 'clearHolidayTransfers', 'CalendarAlarmScheduler',
+    'getCurrentTableId', 'setCurrentTableId', 'clearCurrentTableId', ts.transpileModule(
+      `class R {${['  async deleteTable(', '  private async deleteAndHandOver(', '  async purgeTableSideData(', '  private async swapTableSideData(']
         .map((signature) => `${method(repoSource, signature)}\n  }`).join('\n')}\n}`,
       { compilerOptions: { target: 'ES2022' } }).outputText + '\nreturn R.prototype;')(
     { attachSideData: () => {} },
     class { constructor(tableId, transfers, alarms) { Object.assign(this, { tableId, transfers, alarms }); } },
     () => ({}), (_c, id) => state.transfers.get(id) ?? [], () => {}, clearHolidayTransfers,
-    class { async cancelForTables(ids) { state.cancelled.push(ids); return new Map(); } });
+    class { async cancelForTables(ids) { state.cancelled.push(ids); return new Map(); } },
+    () => null, () => {}, () => {});
   class ScheduleRepository {
     async getAllTables() { return [...state.tables]; }
     async getAllPeriodTables() { return [...state.periods]; }
-    constructor() { this.tableDao = { deleteById: async (id) => { state.tables = state.tables.filter((t) => t.id !== id); } }; }
+    constructor() {
+      this.database = db;
+      this.tableDao = {
+        deleteById: async (id) => { state.tables = state.tables.filter((t) => t.id !== id); },
+        getDefault: async () => state.tables.find((t) => t.isDefault) ?? null,
+        getAll: async () => [...state.tables],
+        setDefault: async (id) => { for (const t of state.tables) t.isDefault = t.id === id; },
+      };
+    }
     async captureForUndo() {}
     async cancelCalendarAlarms(id) { state.cancelled.push([id]); }
     notifyAllTables() {} notifyTable() {} notifyWidget() {}
     async deleteTable(...args) { state.deleteArgs.push(args); return realRepo.deleteTable.apply(this, args); }
+    deleteAndHandOver(id) { return realRepo.deleteAndHandOver.call(this, id); }
     purgeTableSideData(ids) { return realRepo.purgeTableSideData.call(this, ids); }
     swapTableSideData(entries) { return realRepo.swapTableSideData.call(this, entries); }
     async deletePeriodTable(id) { state.periods = state.periods.filter((t) => t.id !== id); }
@@ -1215,7 +1226,7 @@ test('课表提交后设置恢复出错, 只标记设置失败而不是整次导
 
 test('删除课表、弃置新表、删除日程与关闭闹钟选项都撤掉该课表的闹钟', () => {
   const repo = read('model/ScheduleRepository.ets');
-  assert.match(method(repo, '  async deleteTable('), /deleteById\(id\)[\s\S]*if \(purgeOutsideDb\)[\s\S]*await this\.purgeTableSideData\(\[id\]\)/);
+  assert.match(method(repo, '  async deleteTable('), /if \(purgeOutsideDb\) \{\s*await this\.deleteAndHandOver\(id\);[\s\S]*await this\.purgeTableSideData\(\[id\]\);\s*\} else \{/);
   assert.match(method(repo, '  private async swapTableSideData('), /scheduler\.cancelForTables\(\[entry\.tableId\]\)/);
   assert.match(method(repo, '  async discardNewTable('), /runInTransaction[\s\S]*await this\.cancelCalendarAlarms\(id\)/);
   assert.match(method(repo, '  private async cancelCalendarAlarms('), /new CalendarAlarmScheduler\(ctx\)\.cancelForTables\(\[id\]\)/);
