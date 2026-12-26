@@ -102,3 +102,31 @@ test('导出前把回车归一为换行, 不让它切断整行', () => {
   assert.equal(result.courses[0].note, '带电脑\n交作业');
   assert.deepEqual(result.droppedLines, []);
 });
+
+test('合并作息表时课前时段原样保留并排在第 1 节之前', () => {
+  const merged = timeUtils.parseTimeSlotRows(timeUtils.mergeMostComplete('', EDGE_JSON, 2));
+  assert.deepEqual(merged.map((r) => r.node), [-1, 0, 1, 2]);
+  assert.deepEqual(shape(merged).slice(0, 2),
+    [[-1, '06:30', '07:10', 'before'], [0, '07:20', '08:00', 'before']]);
+});
+
+test('课前时段: 来入方缺时间时沿用现有行', () => {
+  const current = '[{"node":0,"start":"07:20","end":"08:00","edge":"before"}]';
+  const incoming = '[{"node":0,"start":"","end":"","edge":"before"}]';
+  const merged = timeUtils.parseTimeSlotRows(timeUtils.mergeMostComplete(current, incoming, 1));
+  assert.deepEqual(shape(merged)[0], [0, '07:20', '08:00', 'before']);
+  assert.deepEqual(merged.map((r) => r.node), [0, 1]);
+});
+
+test('合并出的标准节次保留来源行的 edge 标记', () => {
+  const json = '[{"node":1,"start":"08:00","end":"08:45"},{"node":2,"start":"21:00","end":"","edge":"after"}]';
+  const merged = timeUtils.parseTimeSlotRows(timeUtils.mergeMostComplete('', json, 0));
+  assert.equal(merged[1].edgeClass, 'after');
+});
+
+test('补节次时只参照第 1 节之后的行, 不接在课前时段后面', () => {
+  const json = '[{"node":0,"start":"09:00","end":"09:40","edge":"before"}]';
+  const merged = timeUtils.parseTimeSlotRows(timeUtils.mergeMostComplete('', json, 1));
+  assert.deepEqual(merged.map((r) => r.node), [0, 1]);
+  assert.equal(merged[1].start, '08:00');
+});

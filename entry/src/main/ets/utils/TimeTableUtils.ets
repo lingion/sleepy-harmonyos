@@ -507,7 +507,7 @@ export function mergeMostComplete(currentJson: string, incomingJson: string, req
   if (declared === 0 && requiredNodeCount <= 0) {
     return DEFAULT_TIME_JSON;
   }
-  const count: number = Math.max(declared, requiredNodeCount);
+  const count: number = Math.max(declared, requiredNodeCount, 1);
   const defaultRows: Map<number, TimeSlotRow> = new Map<number, TimeSlotRow>();
   for (const r of parseTimeSlotRows(DEFAULT_TIME_JSON)) {
     defaultRows.set(r.node, r);
@@ -533,6 +533,16 @@ export function mergeMostComplete(currentJson: string, incomingJson: string, req
     }
   }
   const rows: TimeSlotRow[] = [];
+  // 课前时段(节号 <=0)不在 1..count 内, 原样带过来, 否则导入确认页会丢掉它们
+  const edgeKeys: number[] = Array.from(nodeKeys).filter((n: number): boolean => n < 1)
+    .sort((a: number, b: number): number => a - b);
+  for (const node of edgeKeys) {
+    const incomingRow: TimeSlotRow | undefined = inc.get(node);
+    const complete: boolean = incomingRow !== undefined &&
+      incomingRow.start.trim().length > 0 && incomingRow.end.trim().length > 0;
+    const row: TimeSlotRow = (complete ? incomingRow : (cur.get(node) ?? incomingRow)) as TimeSlotRow;
+    rows.push(new TimeSlotRow(node, row.start, row.end, row.edgeClass));
+  }
   for (let node = 1; node <= count; node++) {
     const incomingRow: TimeSlotRow | undefined = inc.get(node);
     const currentRow: TimeSlotRow | undefined = cur.get(node);
@@ -542,7 +552,10 @@ export function mergeMostComplete(currentJson: string, incomingJson: string, req
     const end: string | null = incomingRow && incomingRow.end.trim().length > 0
       ? incomingRow.end
       : (currentRow && currentRow.end.trim().length > 0 ? currentRow.end : null);
-    const previous: TimeSlotRow | null = rows.length > 0 ? rows[rows.length - 1] : null;
+    // 兜底时间只接在标准节次之后, 课前时段不算上一节
+    const previous: TimeSlotRow | null = rows.length > 0 && rows[rows.length - 1].node >= 1
+      ? rows[rows.length - 1] : null;
+    const edgeClass: string = incomingRow?.edgeClass || currentRow?.edgeClass || '';
     // 下一节的来源开始时间
     let nextStart: number = -1;
     for (const entry of Array.from(sourceStarts.entries())) {
@@ -554,12 +567,13 @@ export function mergeMostComplete(currentJson: string, incomingJson: string, req
     const candidate: TimeSlotRow = new TimeSlotRow(
       node,
       start !== null ? start : fallback.start,
-      end !== null ? end : fallback.end
+      end !== null ? end : fallback.end,
+      edgeClass
     );
     // 保留显式的来源时钟(哪怕它有错, 交给确认框的校验器报错);
     // 生成值不能把不完整的来源行变成不可能的区间。
     const usable: boolean = (start !== null && end !== null) || fitsImportedGap(candidate, previous, nextStart);
-    rows.push(usable ? candidate : new TimeSlotRow(node, start ?? '', end ?? ''));
+    rows.push(usable ? candidate : new TimeSlotRow(node, start ?? '', end ?? '', edgeClass));
   }
   return buildTimeJsonFromRows(rows);
 }
