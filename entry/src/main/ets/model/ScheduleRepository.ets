@@ -1159,36 +1159,37 @@ export class ScheduleRepository {
     authoritativeGroups: boolean,
     backupName: string
   ): Promise<number> {
-    const table: TimeTableEntity | null = await this.tableDao.getById(tableId);
-    if (table === null) {
-      throw new Error('Target timetable no longer exists');
-    }
-    const bound: PeriodTableEntity | null = table.periodTableId !== null
-      ? await this.periodTableDao.getById(table.periodTableId)
-      : null;
-    const effectiveTimeJson: string = bound !== null ? bound.timeJson : table.timeJson;
-    const effectiveNodesPerDay: number = bound !== null ? bound.nodesPerDay : table.nodesPerDay;
-    const existing: CourseEntity[] = await this.courseDao.getByTable(tableId);
-    let incomingMaxEnd: number = 0;
-    for (const c of incoming) {
-      const end: number = c.startNode + c.step - 1;
-      if (end > incomingMaxEnd) { incomingMaxEnd = end; }
-    }
-    const extended: string = timeJsonForAppend(
-      effectiveTimeJson, incomingTimeJson, Math.max(incomingNodes, incomingMaxEnd), bound !== null);
-    const accepted: CourseEntity[] = selectIncoming(incoming, existing, appendConflicts, extended);
-    if (accepted.length === 0) { return 0; }
-    // 覆核: 课程必须都有对应作息行 (Android requireImportPeriodCoverage → slot_time_required)
-    const missingNode: number | null = firstMissingCourseNode(accepted, parseTimeSlotRows(extended));
-    if (missingNode !== null) {
-      const ctx: Context | null = prefsContextOrNull();
-      const msg: string = ctx !== null
-        ? ctx.resourceManager.getStringByNameSync('slot_time_required', missingNode)
-        : `slot_time_required:${missingNode}`;
-      throw new Error(msg);
-    }
-    await this.captureForUndo();
-    await this.database.runInTransaction<void>(async (): Promise<void> => {
+    // 读取、冲突过滤、节次覆核与撤销快照和写入同一事务, 中间不会插进别的改动
+    const added: number = await this.database.runInTransaction<number>(async (): Promise<number> => {
+      const table: TimeTableEntity | null = await this.tableDao.getById(tableId);
+      if (table === null) {
+        throw new Error('Target timetable no longer exists');
+      }
+      const bound: PeriodTableEntity | null = table.periodTableId !== null
+        ? await this.periodTableDao.getById(table.periodTableId)
+        : null;
+      const effectiveTimeJson: string = bound !== null ? bound.timeJson : table.timeJson;
+      const effectiveNodesPerDay: number = bound !== null ? bound.nodesPerDay : table.nodesPerDay;
+      const existing: CourseEntity[] = await this.courseDao.getByTable(tableId);
+      let incomingMaxEnd: number = 0;
+      for (const c of incoming) {
+        const end: number = c.startNode + c.step - 1;
+        if (end > incomingMaxEnd) { incomingMaxEnd = end; }
+      }
+      const extended: string = timeJsonForAppend(
+        effectiveTimeJson, incomingTimeJson, Math.max(incomingNodes, incomingMaxEnd), bound !== null);
+      const accepted: CourseEntity[] = selectIncoming(incoming, existing, appendConflicts, extended);
+      if (accepted.length === 0) { return 0; }
+      // 覆核: 课程必须都有对应作息行 (Android requireImportPeriodCoverage → slot_time_required)
+      const missingNode: number | null = firstMissingCourseNode(accepted, parseTimeSlotRows(extended));
+      if (missingNode !== null) {
+        const ctx: Context | null = prefsContextOrNull();
+        const msg: string = ctx !== null
+          ? ctx.resourceManager.getStringByNameSync('slot_time_required', missingNode)
+          : `slot_time_required:${missingNode}`;
+        throw new Error(msg);
+      }
+      await this.captureForUndo();
       if (backupOriginal) {
         const tableNames: string[] = (await this.tableDao.getAll()).map((t: TimeTableEntity): string => t.name);
         const periodNames: string[] = (await this.periodTableDao.getAll()).map((p: PeriodTableEntity): string => p.name);
@@ -1252,12 +1253,14 @@ export class ScheduleRepository {
       await this.tableDao.update(table);
       // The import result, never its backup, remains the active timetable.
       await this.tableDao.setDefault(tableId);
+      return accepted.length;
     });
+    if (added === 0) { return 0; }
     this.notifyAllTables();
     this.notifyTable(tableId);
     this.notifyCoursesForTable(tableId);
     this.notifyWidget();
-    return accepted.length;
+    return added;
   }
 
   /**
