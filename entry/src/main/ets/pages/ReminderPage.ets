@@ -38,7 +38,7 @@ import { withAlpha } from '../utils/HolidayGrey';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { SettingsCard, SettingsChoiceControl } from '../components/SettingsCards';
 import {
-  SettingsLayout, SettingsFooter, SettingsGroupedContent, SettingsGroupedList, SettingsListRow
+  SettingsLayout, SettingsGroupedContent, SettingsGroupedList, SettingsListRow
 } from '../components/SettingsLayout';
 import {
   STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS
@@ -910,22 +910,17 @@ struct ReminderPage {
 
   @Builder
   TableReminderContent() {
-    // Android TableReminderContent(TableReminderScreen.kt:171-273) 双分支:
-    // isGlasmioSettings → 行集(空态 SettingsGroupedContent h16 v12) + 卡内 SettingsFooter;
-    // 否则 → 说明(12 号)在顶 + 空态 + 平铺行; 卡面与左右内距由外层 SettingsCard 提供, 不再卡里套卡。
+    // Android TableReminderContent(embeddedInGroup = true): 两种风格都是说明在顶、行集在下;
+    // 卡面由外层 SettingsCard 提供, 不再卡里套分组列表, 也不用页脚。
+    // 液态玻璃卡不给左右内距, 说明自带 cardInset 与底部 controlGap; 经典样式由卡片给左右内距。
     if (this.glasmioSettings()) {
       Column() {
-        SettingsGroupedList() {
-          this.TableReminderRows(true)
-        }
-        // Android: 脚注在分组列表下方; embeddedInGroup 时 AccordionContent 是裸 Column,
-        // Glasmio 分支 LocalSettingsRowsAlreadyInset=false → GlasmioGroupedTableFooter,
-        // Material 承载同位脚注(padding h16 v8, descriptionStyle)。
-        SettingsFooter({
-          text: this.masterEnabled
-            ? $r('app.string.table_reminder_subtitle')
-            : $r('app.string.table_reminder_master_off')
-        });
+        Text(this.tableReminderSubtitle())
+          .width('100%')
+          .fontSize(SettingsLayout.descriptionStyle.fontSize).lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+          .fontColor(colors(this.isDark).onSurfaceVariant)
+          .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset, bottom: SettingsLayout.controlGap });
+        this.TableReminderRows(true)
       }
       .width('100%')
     } else {
@@ -1002,8 +997,8 @@ struct ReminderPage {
   @Builder
   TableReminderEmptyText() {
     Text($r('app.string.table_reminder_empty'))
-      .fontSize(SettingsLayout.itemStyle.fontSize)
-      .lineHeight(SettingsLayout.itemStyle.lineHeight)
+      .fontSize(SettingsLayout.descriptionStyle.fontSize)
+      .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
       .fontColor(colors(this.isDark).onSurfaceVariant);
   }
 
@@ -1064,7 +1059,7 @@ struct ReminderPage {
                 this.applyNotifications();
               } });
               if (this.beforeClassEnabled) {
-                this.SubDivider();
+                this.SubDivider(false);
                 Row() {
                   Text($r('app.string.reminder_before_minutes_label')).fontSize(14).fontColor(colors(this.isDark).onSurface);
                   Blank();
@@ -1095,7 +1090,7 @@ struct ReminderPage {
                 Text(this.beforeClassPreviewText())
                   .fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant)
                   .padding({ bottom: SettingsLayout.rowInset });
-                this.SubDivider();
+                this.SubDivider(false);
                 // 形态互斥 tab(#105) — 对齐 Android SettingsChoiceControl 二选一:
                 // 横幅 = 普通可划通知(手环同步天然兼容); 流体云 = 实况卡片, 带实验标签,
                 // 用户自选即接受"系统不支持则无卡片"的代价, 不做静默回落。
@@ -1131,7 +1126,7 @@ struct ReminderPage {
                   }
                 }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset });
                 if (this.fluidEnabled) {
-                  this.SubDivider();
+                  this.SubDivider(false);
                   Column() {
                     Text($r('app.string.reminder_fluid_fields')).fontSize(14).fontColor(colors(this.isDark).onSurface);
                     // Android SingleChoiceDropdown: title(=fields_hint, titleSmall)在上,
@@ -1245,7 +1240,7 @@ struct ReminderPage {
                 this.applyNotifications();
               } });
               if (this.dailyEnabled) {
-                this.SubDivider();
+                this.SubDivider(true);
                 // ── 今日摘要 — 对齐 Android ReminderScreen.kt 第 1047-1060 行 ──
                 this.ToggleRow({ title: $r('app.string.reminder_daily_today_toggle_title'), subtitle: $r('app.string.reminder_daily_today_toggle_sub'), checked: this.todayEnabled, onCheckedChange: (on: boolean) => {
                   this.todayEnabled = on;
@@ -1253,7 +1248,7 @@ struct ReminderPage {
                   this.applyNotifications();
                 } });
                 this.ReminderTimeRow({ label: $r('app.string.reminder_daily_time_label'), time: this.dailyTime, example: this.todayPreviewText(), onTap: (): void => { this.openDailyTimePicker(DailyReminderTimeTarget.Today); } })
-                this.SubDivider();
+                this.SubDivider(true);
                 // ── 明日预告 — 对齐 Android ReminderScreen.kt 第 1072-1087 行 ──
                 this.ToggleRow({ title: $r('app.string.reminder_tomorrow_toggle_title'), subtitle: $r('app.string.reminder_tomorrow_toggle_sub'), checked: this.tomorrowEnabled, onCheckedChange: (on: boolean) => {
                   this.tomorrowEnabled = on;
@@ -1297,7 +1292,7 @@ struct ReminderPage {
             .constraintSize({ minHeight: SettingsLayout.minRowHeight })
             .padding({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset });
             if (this.dateRulesEnabled) {
-              this.SubDivider();
+              this.SubDivider(true);
               this.ToggleRow({ title: $r('app.string.reminder_date_rules_public_holiday'), subtitle: '', checked: this.publicHolidayReminder, onCheckedChange: (on: boolean) => {
                 this.publicHolidayReminder = on;
                 HolidayReminderPolicy.setPublicHolidayEnabled(getContext(this), on);
@@ -1421,12 +1416,12 @@ struct ReminderPage {
     }
   }
 
-  /** Material IconBox — Box 36 clip(small) primaryContainer + Icon 20 onPrimaryContainer (kt:1490-1502) */
+  /** Material IconBox — Box 28 clip(small) primaryContainer + Icon 18 onPrimaryContainer */
   @Builder SwitchRowIconBox(icon: string) {
     Row() {
-      this.SwitchRowIcon(icon, 20)
+      this.SwitchRowIcon(icon, 18)
     }
-    .width(36).height(36).borderRadius(SleepyShapes.small)
+    .width(28).height(28).borderRadius(SleepyShapes.small)
     .backgroundColor(colors(this.isDark).primaryContainer)
     .justifyContent(FlexAlign.Center);
   }
@@ -1519,8 +1514,12 @@ struct ReminderPage {
   @Builder SwitchRow($$: ReminderSwitchRowParams) {
     Row({ space: 12 }) {
       if (this.glasmioSettings()) {
-        // Android IconBox Glasmio 分支(kt:1481-1484): 裸 Icon 23dp tint=color(primary), 无底板
-        this.SwitchRowIcon($$.icon, 23)
+        // Android IconBox Glasmio 分支: 28 方框居中放 23dp 图标 tint=color(primary), 无底板, 两种风格文字起点一致
+        Row() {
+          this.SwitchRowIcon($$.icon, 23)
+        }
+        .width(28).height(28)
+        .justifyContent(FlexAlign.Center);
       } else {
         this.SwitchRowIconBox($$.icon)
       }
@@ -1546,12 +1545,13 @@ struct ReminderPage {
     this.ReminderToggleRow({ title: $$.title, subtitle: $$.subtitle, checked: $$.checked, onCheckedChange: $$.onCheckedChange })
   }
 
-  @Builder SubDivider() {
-    // Android SubDivider(ReminderScreen.kt:1503-1509): isGlasmioSettings 直接 return 不画线;
-    // 否则 HorizontalDivider(color = outline.copy(alpha = hairline 0.3)), 厚度 1dp
-    if (!this.glasmioSettings()) {
+  @Builder SubDivider(beforeListRow: boolean) {
+    // Android SubDivider: 液态玻璃的列表行自带顶部分隔线, 后面跟列表行时不重复画;
+    // 后面跟输入行、多选等其他内容时仍要画, 玻璃用 separatorColor, 经典用 outline 0.3
+    if (!(this.glasmioSettings() && beforeListRow)) {
       Row().width('100%').height(1)
-        .backgroundColor(withAlpha(colors(this.isDark).outline, 0.3));
+        .backgroundColor(this.glasmioSettings()
+          ? SettingsLayout.separatorColor(this.isDark) : withAlpha(colors(this.isDark).outline, 0.3));
     }
   }
 }
