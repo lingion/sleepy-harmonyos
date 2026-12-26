@@ -144,7 +144,7 @@ test('H12 卡片圆角统一 cardRadius(): glass 26 / classic shapes.large16, �
   assert.equal(cardTwenties.length, 0);
 });
 
-test('H13 弹窗双分支: classic = M3 Button min40 胶囊 r20 h24v8 尾对齐 spacedBy8 + 删除块 text 内; glass = 壳 helper + DAB(save/cancel/third delete_range) confirm 槽 (kt:955-1048)', () => {
+test('H13 弹窗双分支: classic 与 glass 共用 DAB(save/cancel/third delete_range) 一组三键, classic 放在滚动区之外 (HolidayRangeEditDialog)', () => {
   const dlg = page.match(/HolidayRangeEditDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(dlg.length > 0);
   const glassAt = dlg.indexOf('if (this.glass()) {');
@@ -152,15 +152,16 @@ test('H13 弹窗双分支: classic = M3 Button min40 胶囊 r20 h24v8 尾对齐 
   assert.ok(glassAt >= 0 && elseAt > glassAt, 'HolidayRangeEditDialog 必须有 glass/classic 双分支');
   const glass = dlg.slice(glassAt, elseAt);
   const classic = dlg.slice(elseAt);
-  // classic: M3 默认 Button min40 胶囊 r20 + h24v8 + labelLarge14, 尾对齐 spacedBy8 (kt:1040-1048)
-  const row = classic.match(/Row\(\{ space: 8 \}\) \{[\s\S]*?justifyContent\(FlexAlign\.End\);/)?.[0] ?? '';
-  assert.ok(row.length > 0);
-  assert.equal((row.match(/borderRadius\(20\)/g) ?? []).length, 2);
-  assert.equal((row.match(/constraintSize\(\{ minHeight: 40 \}\)/g) ?? []).length, 2);
-  assert.equal((row.match(/padding\(\{ left: 24, right: 24, top: 8, bottom: 8 \}\)/g) ?? []).length, 2);
-  // classic 删除块在 text 内仅 !editIsNew (kt:1017-1024)
-  assert.match(classic, /if \(!this\.editIsNew\) \{/);
-  assert.match(classic, /destructive: true/);
+  // classic: 只有一组三键, 位于滚动区之后, 参数与 glass 一致
+  assert.equal((classic.match(/DialogActionButtons\(\{/g) ?? []).length, 1);
+  assert.match(classic, /Scroll\(\) \{[\s\S]*?\.scrollBar\(BarState\.Off\);[\s\S]*?DialogActionButtons\(\{/);
+  assert.match(classic, /confirmText: getContext\(this\)\.resourceManager\.getStringSync\(\$r\('app\.string\.save'\)\)/);
+  assert.match(classic, /confirmEnabled: this\.editDatesValid\(\)/);
+  assert.match(classic, /dismissText: getContext\(this\)\.resourceManager\.getStringSync\(\$r\('app\.string\.cancel'\)\)/);
+  assert.match(classic, /thirdText: this\.editIsNew \? '' : getContext\(this\)\.resourceManager\.getStringSync\(\$r\('app\.string\.holiday_delete_range'\)\)/);
+  assert.match(classic, /thirdDestructive: true/);
+  assert.doesNotMatch(classic, /Button\(\$r\(/);
+  assert.doesNotMatch(classic, /borderRadius\(20\)/);
   // classic 壳几何原样: 84% / padding24 / r28 / surfaceContainerHigh
   assert.match(classic, /\.width\('84%'\)/);
   assert.match(classic, /\.padding\(24\)/);

@@ -6285,6 +6285,10 @@
       "value": "本周无课"
     },
     {
+      "name": "widget_wide_grid_no_course",
+      "value": "这几天没有课程"
+    },
+    {
       "name": "widget_edit_compact_title",
       "value": "三天窗口"
     },
@@ -6355,6 +6359,10 @@
     {
       "name": "widget_scroll_dialog_title",
       "value": "开启强制滚动（实验）？"
+    },
+    {
+      "name": "today_section_title",
+      "value": "今日课程"
     },
     {
       "name": "widget_today_label",

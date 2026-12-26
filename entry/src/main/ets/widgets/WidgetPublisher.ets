@@ -1449,6 +1449,9 @@ export class WidgetPublisher {
     const todayDay = data.days.find((d: DayData): boolean => d.isToday);
     if (todayDay) {
       await this.scheduleNextBoundary(formId, todayDay.courses, todayDay.timeJson);
+    } else {
+      // 跳到最近有课日后没有今天这一列, 仍排午夜刷新
+      await this.scheduleNextBoundary(formId, [], '');
     }
     hilog.info(DOMAIN, TAG, `TwoDay updated: days=${data.days.length}, hasTable=${data.hasTable}, todayFirst=${todayFirst ? 1 : 0}`);
   }

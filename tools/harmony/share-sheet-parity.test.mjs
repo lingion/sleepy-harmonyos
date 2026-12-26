@@ -3,9 +3,9 @@
 //   ShareScheduleSheet.kt — ModalBottomSheet 默认壳 (M3 rc01 字节码: scrim 0.32,
 //     surfaceContainerLow, 顶部 28, DragHandle 32×4 extraLarge28 onSurfaceVariant@0.4 v22);
 //     标题 titleMedium.copy(SemiBold)=16/600 padding h16v12;
-//   ExportScreen.kt:583-629 ExportItem — Row h16v14 + Box44 medium12 primaryContainer
-//     + Icon24 onPrimaryContainer + controlGap12 + Column spacedBy(descriptionGap4)
-//     + headingStyle(titleSmall14+SemiBold600) + bodySmall12;
+//   ExportScreen.kt ExportItem — Row h cardInset v12 + Box28 small primaryContainer
+//     + Icon18 onPrimaryContainer + controlGap12 + Column spacedBy(descriptionGap4)
+//     + itemStyle + bodySmall12;
 //   CourseEntity.kt:152-171 — nodeString 默认 course_node_format("$start-$end" 单参 %1$s),
 //     shortNodeString 默认 course_period_range(两数字参 %1$d/%2$d);
 //   EdgePeek.kt:119 — labelMedium.copy(fontWeight=SemiBold, fontSize=11*scale)。
@@ -65,7 +65,7 @@ test('SS4 标题 = titleLarge 22 常规; padding h16v12', () => {
   assert.match(sheet, /padding\(\{ left: 16, right: 16, top: 12, bottom: 12 \}\)/);
 });
 
-test('SS5 ExportItem 双分支: Material 24/44 r12 primaryContainer; Glasmio 裸 23 accent=primary (kt:590-601/610-621)', () => {
+test('SS5 ExportItem 双分支: Material 18/28 small primaryContainer; Glasmio 裸 23 accent=primary (kt:590-601/610-621)', () => {
   const item = fnBody(sheet, '  ExportItem(icon: Resource');
   const elseIdx = item.indexOf('} else {');
   assert.ok(elseIdx > 0, 'ExportItem 必须有 dockTheme 双分支');
@@ -78,28 +78,28 @@ test('SS5 ExportItem 双分支: Material 24/44 r12 primaryContainer; Glasmio 裸
   assert.match(sheet, /@Builder\s+ExportGlassLeading\(icon: Resource\)/);
   assert.match(sheet, /\.width\(23\)\.height\(23\)\.fillColor\(colors\(this\.isDark\)\.primary\)/);
   assert.doesNotMatch(glass, /\.width\(44\)\.height\(44\)/);
-  // Material: 24/44/r12 primaryContainer 原样保留
-  assert.match(material, /\.width\(24\)\.height\(24\)\.fillColor\(colors\(this\.isDark\)\.onPrimaryContainer\)/);
+  // Material: 18/28/small primaryContainer
+  assert.match(material, /\.width\(18\)\.height\(18\)\.fillColor\(colors\(this\.isDark\)\.onPrimaryContainer\)/);
   assert.doesNotMatch(material, /\.width\(23\)\.height\(23\)/);
-  assert.match(material, /\.width\(44\)\.height\(44\)\.borderRadius\(12\)/);
+  assert.match(material, /\.width\(28\)\.height\(28\)\.borderRadius\(SleepyShapes\.small\)/);
   assert.match(material, /backgroundColor\(colors\(this\.isDark\)\.primaryContainer\)/);
 });
 
-test('SS6 ExportItem 标题 headingStyle token + 副标题 bodySmall token + spacedBy4 (kt:622-627)', () => {
+test('SS6 ExportItem 标题 itemStyle token + 副标题 bodySmall token + spacedBy4 (kt:622-627)', () => {
   const item = fnBody(sheet, '  ExportItem(icon: Resource');
   assert.match(sheet, /import \{ SettingsLayout, SettingsPreferenceEntry \} from '\.\/SettingsLayout'/);
-  assert.match(item, /SettingsLayout\.headingStyle\.fontSize/);
-  assert.match(item, /SettingsLayout\.headingStyle\.fontWeight/);
+  assert.match(item, /SettingsLayout\.itemStyle\.fontSize/);
+  assert.match(item, /SettingsLayout\.itemStyle\.fontWeight/);
   assert.match(item, /SleepyTypography\.bodySmall\.fontSize/);
   assert.match(item, /Column\(\{ space: 4 \}\)/);
   assert.doesNotMatch(item, /\.fontSize\(15\)\.fontWeight\(FontWeight\.Medium\)/);
   assert.doesNotMatch(item, /margin\(\{ top: 2 \}\)/);
 });
 
-test('SS7 ExportItem 行 padding h16v14 + controlGap12 + Divider hairline 保留', () => {
+test('SS7 ExportItem 行 padding cardInset v12 + controlGap + Divider hairline 保留', () => {
   const item = fnBody(sheet, '  ExportItem(icon: Resource');
-  assert.match(item, /padding\(\{ left: 16, right: 16, top: 14, bottom: 14 \}\)/);
-  assert.match(item, /margin\(\{ left: 12 \}\)/);
+  assert.match(item, /padding\(\{ left: SettingsLayout\.cardInset, right: SettingsLayout\.cardInset, top: 12, bottom: 12 \}\)/);
+  assert.match(item, /margin\(\{ left: SettingsLayout\.controlGap \}\)/);
   assert.match(sheet, /\.height\(0\.5\)/);
   assert.match(sheet, /\.opacity\(0\.3\)/);
 });

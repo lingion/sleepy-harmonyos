@@ -1106,7 +1106,7 @@ struct HolidaySettingsPage {
 
       if (this.glass()) {
         // glass 壳 — kt:955-1048 HolidayRangeEditDialog: NativeGlassAlertContent 几何,
-        // 标题默认 → glass 17/21 SemiBold; text = 滚动列 spacedBy12 (删除块仅 classic);
+        // 标题默认 → glass 17/21 SemiBold; text = 滚动列 spacedBy12;
         // confirm 槽 = DialogActionButtons(save/cancel/third=delete_range thirdDestructive,
         // kt:1027-1039), 自带 glass 分支与 inset16, 外面不再包 padding。
         Column() {
@@ -1170,39 +1170,19 @@ struct HolidaySettingsPage {
         .flexShrink(1)
         .scrollBar(BarState.Off);
 
-        if (!this.editIsNew) {
-          // kt:1017-1024 删除 = DialogActionButtons(destructive) 单键 (classic 才在 text 内)
-          DialogActionButtons({
-            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.holiday_delete_range')),
-            onConfirm: (): void => { this.deleteRange(); },
-            destructive: true,
-            isDark: this.isDark
-          })
-            .width('100%');
-        }
-
-        // kt:1040-1048 confirm=Button(save, enabled=datesValid) / dismiss=FilledTonalButton(cancel)
-        // M3 rc01 默认 Button: MinHeight=40 (ButtonSmallTokens, javap 实证), shape=CornerFull 胶囊,
-        // ContentPadding=h24v8, labelLarge14 Medium; AlertDialog FlowRow 尾对齐 spacedBy8
-      Row({ space: 8 }) {
-        Button($r('app.string.cancel'))
-          .fontSize(14).fontWeight(FontWeight.Medium)
-          .fontColor(colors(this.isDark).onSecondaryContainer)
-          .backgroundColor(colors(this.isDark).secondaryContainer)
-          .borderRadius(20)
-          .constraintSize({ minHeight: 40 })
-          .padding({ left: 24, right: 24, top: 8, bottom: 8 })
-          .onClick(() => { this.editTarget = null; });
-        Button($r('app.string.save'))
-          .fontSize(14).fontWeight(FontWeight.Medium)
-          .fontColor(colors(this.isDark).onPrimary)
-          .backgroundColor(colors(this.isDark).primary)
-          .borderRadius(20)
-          .constraintSize({ minHeight: 40 })
-          .padding({ left: 24, right: 24, top: 8, bottom: 8 })
-          .enabled(this.editDatesValid())
-          .onClick(() => { this.saveRange(); });
-      }.width('100%').justifyContent(FlexAlign.End);
+        // 经典样式的动作组放在滚动区之外, 参数与 glass 分支一致 (删除段 = 第三键)
+        DialogActionButtons({
+          confirmText: getContext(this).resourceManager.getStringSync($r('app.string.save')),
+          onConfirm: (): void => { this.saveRange(); },
+          confirmEnabled: this.editDatesValid(),
+          dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+          onDismiss: (): void => { this.editTarget = null; },
+          thirdText: this.editIsNew ? '' : getContext(this).resourceManager.getStringSync($r('app.string.holiday_delete_range')),
+          onThird: (): void => { this.deleteRange(); },
+          thirdDestructive: true,
+          isDark: this.isDark
+        })
+          .width('100%');
       }
       .width('84%')
       .constraintSize({ maxWidth: dialogShellMaxWidth(false), maxHeight: '90%' })

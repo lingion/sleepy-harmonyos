@@ -25,15 +25,33 @@ function body(name) {
 }
 
 test('Android boundary families are the window-anchor widgets only', () => {
-  const list = androidScheduler.slice(
-    androidScheduler.indexOf('BOUNDARY_FAMILIES'),
-    androidScheduler.indexOf('/** 纯函数'));
-  for (const cls of ['TodayWidgetReceiver', 'TodaySmallWidgetReceiver',
-    'TwoDayWidgetReceiver', 'TwoDaySmallWidgetReceiver', 'WeekGridSmallWidgetProvider']) {
-    assert.ok(list.includes(cls), `${cls} missing from Android BOUNDARY_FAMILIES`);
+  assert.match(androidScheduler, /BOUNDARY_FAMILIES: List<Class<\*>> = ALL_WIDGET_VARIANTS\s*\.map \{ it\.receiverClass \}\s*\.filter \{\s*TodayWidgetReceiver::class\.java\.isAssignableFrom\(it\) \|\|\s*TwoDayWidgetReceiver::class\.java\.isAssignableFrom\(it\) \|\|\s*it == WeekGridSmallWidgetProvider::class\.java\s*\}/);
+  // 按登记表展开: 两个基类本身、它们的子类、WeekGrid 小档
+  const widgetDir = 'app/src/main/java/com/lingion/sleepy/widget';
+  const registered = [...android(`${widgetDir}/WidgetVariantInfo.kt`)
+    .matchAll(/WidgetVariantInfo\((\w+)::class\.java/g)].map((m) => m[1]);
+  const family = registered.filter((cls) => {
+    if (['TodayWidgetReceiver', 'TwoDayWidgetReceiver', 'WeekGridSmallWidgetProvider'].includes(cls)) return true;
+    if (!/^(Today|TwoDay)/.test(cls)) return false;
+    return new RegExp(`class ${cls} : (TodayWidgetReceiver|TwoDayWidgetReceiver)\\(\\)`)
+      .test(android(`${widgetDir}/${cls}.kt`));
+  });
+  assert.deepEqual(family.sort(), ['TodaySmallWidgetReceiver', 'TodayWideWidgetReceiver', 'TodayWidgetReceiver',
+    'TwoDaySmallWidgetReceiver', 'TwoDayWideWidgetReceiver', 'TwoDayWidgetReceiver', 'WeekGridSmallWidgetProvider']);
+});
+
+test('every boundary family card reaches a pipeline that arms boundaries', () => {
+  const dispatch = body('dispatch');
+  for (const [card, call] of [['TodayWidgetCard', 'updateToday'], ['TodaySmallWidgetCard', 'updateToday'],
+    ['TodayWideWidgetCard', 'updateToday'], ['TwoDayWidgetCard', 'updateTwoDay'], ['TwoDaySmallWidgetCard', 'updateTwoDay'],
+    ['TwoDayWideWidgetCard', 'updateTwoDay'], ['WeekGridSmallWidgetCard', 'updateWeekGrid']]) {
+    assert.match(dispatch, new RegExp(`case '${card}':(?:\\s*case '\\w+':)*\\s*await this\\.${call}\\(`), card);
   }
-  assert.ok(!list.includes('WeekListWidgetReceiver'));
-  assert.ok(!list.includes('WeekViewWidgetReceiver'));
+});
+
+test('TwoDay without a today column still arms midnight like any placed Android widget', () => {
+  assert.match(androidScheduler, /ALL_WIDGET_VARIANTS\.any \{[\s\S]*?candidates \+= wideBoundaryEpoch\(now\.toLocalDate\(\)\.plusDays\(1\)\.atStartOfDay\(\)\)/);
+  assert.match(body('updateTwoDay'), /if \(todayDay\) \{\s*await this\.scheduleNextBoundary\(formId, todayDay\.courses, todayDay\.timeJson\);\s*\} else \{[^}]*await this\.scheduleNextBoundary\(formId, \[\], ''\);\s*\}/);
 });
 
 test('Today and TwoDay arm the next course boundary, WeekList/WeekView/WeekGrid only arm midnight', () => {

@@ -8,7 +8,7 @@
 //   EditTablePage: RebindConfirm/DeleteConfirm
 //   PeriodTableEditPage: SavePreview/DeleteConfirm
 // glass 壳几何 = GlassAlertDialog(GlassOverlays.kt:103-215) + NativeGlassAlertContent
-//   (GlassOverlayContent.kt:168-216): max320/r34/h30v22-4/标题17-21 SemiBold/Spacer7/正文16-19/
+//   (GlassOverlayContent.kt NativeGlassAlertContent): max320/r34/h30v22-4/标题17-21 SemiBold/Spacer7/正文14-20/
 //   scrim 0.2/0.48; actions 移壳底 confirm 槽, text 尾 Spacer+actions 仅 classic。
 // P2: PendingPolicyBanner 26:large16 (kt:58); EditTable/PeriodEdit 保存/删除 Glasmio Large50
 //   Capsule 档 (GlasmioChromeBridge.kt:404-499 + GlasmioButtonDefaults.LargeHeight=50 字节码);
@@ -39,6 +39,19 @@ const periodEdit = read('entry/src/main/ets/pages/PeriodTableEditPage.ets');
 const shellHelpers = readWork('entry/src/main/ets/components/GlassDialogShell.ets');
 const settingsCards = readWork('entry/src/main/ets/components/SettingsCards.ets');
 
+/** 安卓源切片: 两端锚点都必须存在 */
+const between = (src, from, to) => {
+  const i = src.indexOf(from);
+  const j = src.indexOf(to, i + from.length);
+  assert.ok(i >= 0 && j > i, `slice ${from}`);
+  return src.slice(i, j);
+};
+/** 安卓源里标题等引用了 R.string.<id> 的 AlertDialog 调用段 */
+const dialogWith = (src, id) => {
+  const hit = src.split(/\bAlertDialog\(/).slice(1).find((d) => d.includes(`R.string.${id})`));
+  assert.ok(hit, `AlertDialog ${id}`);
+  return hit;
+};
 const builder = (src, name) => src.match(new RegExp(name + '\\(\\) \\{[\\s\\S]*?\\n  \\}'))?.[0] ?? '';
 // 顶层双分支收口 = 与 if (dialogActionsInConfirmSlot…) 同缩进的 } else {
 // (WidgetEdit ConfirmDialog 外包 if(showConfirmDialog) 缩进 8, 其余页缩进 6;
@@ -109,75 +122,93 @@ function assertConfirmSlotDialog(src, name, classicWidth, extraClassic) {
 
 // ═══════════ K: Android 真源锚 (git show 现场抽取, 行号证据) ═══════════
 
-test('K1 glass 壳几何真源: GlassOverlays scrim 0.2/0.48 + FlClashGlassShape(34); GlassOverlayContent max320/h30v22-4/17-21 SemiBold/Spacer7/16-19', () => {
+test('K1 glass 壳几何真源: GlassOverlays scrim 0.2/0.48 + FlClashGlassShape(34); GlassOverlayContent max320/h30v22-4/17-21 SemiBold/Spacer7/14-20', () => {
   const overlays = kt(`${KT_UI}/component/liquidglass/GlassOverlays.kt`).split('\n');
   assert.match(overlays[57], /NativeLightModalDimAmount = 0\.2f/);
   assert.match(overlays[58], /NativeDarkModalDimAmount = 0\.48f/);
   assert.match(overlays[138], /carrierShape = shape \?: FlClashGlassShape\(34f\)/);
-  const content = kt(`${KT_UI}/component/liquidglass/GlassOverlayContent.kt`).split('\n');
-  assert.match(content[177], /widthIn\(max = 320\.dp\)\.fillMaxWidth\(\)/);
-  assert.match(content[181], /padding\(start = 30\.dp, end = 30\.dp, top = 22\.dp, bottom = 4\.dp\)/);
-  assert.match(content[193], /fontSize = 17\.sp, lineHeight = 21\.sp/);
-  assert.match(content[194], /fontWeight = FontWeight\.SemiBold/);
-  assert.match(content[197], /Spacer\(Modifier\.height\(7\.dp\)\)/);
-  assert.match(content[205], /fontSize = 16\.sp, lineHeight = 19\.sp/);
+  const content = kt(`${KT_UI}/component/liquidglass/GlassOverlayContent.kt`);
+  const alert = between(content, 'internal fun NativeGlassAlertContent(', 'private enum class AlertActionSlot');
+  assert.match(alert, /widthIn\(max = 320\.dp\)\.fillMaxWidth\(\)/);
+  assert.match(alert, /padding\(start = 30\.dp, end = 30\.dp, top = 22\.dp, bottom = 4\.dp\)/);
+  assert.match(alert, /fontSize = SleepyTextStyle\.glassBody\(\)\.fontSize, lineHeight = 21\.sp,\s*fontWeight = FontWeight\.SemiBold/);
+  assert.match(kt(`${KT_UI}/theme/Theme.kt`), /fun glassBody\(\) = TextStyle\(fontSize = 17\.sp, lineHeight = 21\.sp\)/);
+  assert.match(alert, /if \(text != null\) Spacer\(Modifier\.height\(7\.dp\)\)/);
+  assert.match(alert, /fontSize = 14\.sp, lineHeight = 20\.sp/);
   // 共享 helper 与真源一致
   assert.match(shellHelpers, /return glass \? 34 : 28;/);
   assert.match(shellHelpers, /return glass \? 320 : 560;/);
   assert.match(shellHelpers, /withAlpha\('#000000', isDark \? 0\.48 : 0\.2\)/);
   assert.match(shellHelpers, /return \{ left: 30, right: 30, top: 22, bottom: 4 \};/);
+  assert.match(shellHelpers, /function dialogBodyFontSize\(glass: boolean\): number \{\s*return 14;/);
+  assert.match(shellHelpers, /function dialogBodyLineHeight\(glass: boolean\): number \{\s*return 20;/);
 });
 
-test('K2 各弹窗 confirm 槽/text 尾真源: ColorPicker 145/148; AddCourse 991/608; CT 380/387; WE 75-82; ET 562/577/622/628; PE 426/433/469/475', () => {
+test('K2 各弹窗 confirm 槽/text 尾真源: ColorPicker/AddCourse/CustomTheme/WidgetEdit/EditTable/PeriodTableEdit, 对话框列距与经典间隔 descriptionGap', () => {
   const cp = kt(`${KT_UI}/component/ColorPickerDialog.kt`).split('\n');
   assert.match(cp[79], /val nativeActions = LocalUiStyle\.current == UiStyle\.LiquidGlass/);
   assert.match(cp[144], /if \(!nativeActions\) actions\(\)/);
   assert.match(cp[147], /confirmButton = \{ if \(nativeActions\) actions\(\) \}/);
-  const ac = kt(`${KT_UI}/screen/edit/AddCourseScreen.kt`).split('\n');
-  assert.match(ac[990], /confirmButton = \{ if \(nativeActions\) deleteActions\(\) \}/);
-  assert.match(ac[607], /confirmButton = \{ if \(nativeActions\) groupColorActions\(\) \}/);
-  assert.match(ac[1993], /FlClashGlassShape\(12f\) else SleepyTheme\.shapes\.medium/);
-  const ct = kt(`${KT_UI}/screen/mine/CustomThemeEditorScreen.kt`).split('\n');
-  assert.match(ct[379], /if \(!nativeDialogActions\)/);
-  assert.match(ct[386], /confirmButton = \{ if \(nativeDialogActions\) actions\(\) \}/);
+  const ac = kt(`${KT_UI}/screen/edit/AddCourseScreen.kt`);
+  assert.match(dialogWith(ac, 'confirm_delete'), /confirmButton = \{ if \(nativeActions\) deleteActions\(\) \}/);
+  assert.match(ac, /confirmButton = \{ if \(nativeActions\) groupColorActions\(\) \}/);
+  const edge = between(ac, 'private fun EdgeCandidatePickerDialog(', 'private fun NewEdgeSlotDialog(');
+  assert.match(edge, /FlClashGlassShape\(12f\) else SleepyTheme\.shapes\.medium/);
+  const ct = kt(`${KT_UI}/screen/mine/CustomThemeEditorScreen.kt`);
+  const ctDelete = dialogWith(ct, 'theme_editor_delete_confirm');
+  assert.match(ctDelete, /if \(!nativeDialogActions\)/);
+  assert.match(ctDelete, /confirmButton = \{ if \(nativeDialogActions\) actions\(\) \}/);
   const we = kt(`${KT_UI}/screen/widget/WidgetEditScrollSection.kt`).split('\n');
   assert.match(we[81], /confirmButton = \{ if \(nativeDialogActions\) actions\(\) \}/);
-  const wa = kt(`${KT_UI}/screen/widget/WidgetEditAppearanceSection.kt`).split('\n');
-  assert.match(wa[394], /ColorPickerDialog\(/);
-  const et = kt(`${KT_UI}/screen/mine/EditTableScreen.kt`).split('\n');
-  assert.match(et[561], /confirmButton = \{ if \(nativeDialogActions\) actions\(\) \}/);
-  assert.match(et[576], /if \(!nativeDialogActions\)/);
-  assert.match(et[621], /if \(!nativeDialogActions\)/);
-  assert.match(et[627], /confirmButton = \{ if \(nativeDialogActions\) actions\(\) \}/);
-  const pe = kt(`${KT_UI}/screen/mine/PeriodTableEditScreen.kt`).split('\n');
-  assert.match(pe[425], /if \(!nativeDialogActions\)/);
-  assert.match(pe[432], /confirmButton = \{ if \(nativeDialogActions\) actions\(\) \}/);
-  assert.match(pe[468], /if \(!nativeDialogActions\)/);
-  assert.match(pe[474], /confirmButton = \{ if \(nativeDialogActions\) actions\(\) \}/);
+  const wa = kt(`${KT_UI}/screen/widget/WidgetEditAppearanceSection.kt`);
+  assert.equal((wa.match(/^\s+ColorPickerDialog\(/gm) ?? []).length, 1);
+  const et = kt(`${KT_UI}/screen/mine/EditTableScreen.kt`);
+  const pe = kt(`${KT_UI}/screen/mine/PeriodTableEditScreen.kt`);
+  const pairs = [[et, 'edit_table_delete_confirm'], [et, 'period_table_bind_preview_title'],
+    [pe, 'period_table_save_preview_title'], [pe, 'period_table_delete_confirm']];
+  for (const [src, id] of pairs) {
+    const d = dialogWith(src, id);
+    assert.match(d, /if \(!nativeDialogActions\)/, id);
+    assert.match(d, /confirmButton = \{ if \(nativeDialogActions\) actions\(\) \}/, id);
+    assert.match(d, /spacedBy\(SettingsLayout\.descriptionGap\)/, id);
+    assert.match(d, /Spacer\(modifier = Modifier\.height\(SettingsLayout\.descriptionGap\)\)/, id);
+  }
+  // 鸿蒙: 四个弹窗的正文列距与经典动作间隔同档
+  for (const [src, name] of [[editTable, 'RebindConfirmDialog'], [editTable, 'DeleteConfirmDialog'],
+    [periodEdit, 'SavePreviewDialog'], [periodEdit, 'DeleteConfirmDialog']]) {
+    const dlg = builder(src, name);
+    assert.match(dlg, /Column\(\{ space: SettingsLayout\.descriptionGap \}\)/, name);
+    assert.doesNotMatch(dlg, /Column\(\{ space: 8 \}\)/, name);
+  }
+  for (const name of ['SavePreviewDialog', 'DeleteConfirmDialog']) {
+    const c = classicSlice(builder(periodEdit, name));
+    assert.match(c, /Row\(\)\.height\(SettingsLayout\.descriptionGap\);/, name);
+    assert.doesNotMatch(c, /margin\(\{ top: 8 \}\)/, name);
+  }
 });
 
-test('K3 P2 真源: Banner kt:58 26:large; PE kt:180/187 Isolated + 219/241 卡26; ET kt:513/528/533 Rounded/tint; PE kt:334/348/355; Bridge 404/416/434/367/373', () => {
-  const banner = kt(`${KT_UI}/screen/mine/PendingPolicyBanner.kt`).split('\n');
-  assert.match(banner[57], /FlClashGlassShape\(26f\) else SleepyTheme\.shapes\.large/);
-  const pe = kt(`${KT_UI}/screen/mine/PeriodTableEditScreen.kt`).split('\n');
-  assert.match(pe[179], /GlasmioIsolatedIconButton\(/);
-  assert.match(pe[186], /GlasmioIsolatedIconButton\(/);
-  assert.match(pe[218], /FlClashGlassShape\(26f\) else SleepyTheme\.shapes\.extraLarge/);
-  assert.match(pe[240], /FlClashGlassShape\(26f\) else SleepyTheme\.shapes\.extraLarge/);
-  assert.match(pe[333], /Icons\.Rounded\.Check else Icons\.Outlined\.Check/);
-  assert.match(pe[347], /tintColor = colors\.error/);
-  assert.match(pe[354], /Icons\.Rounded\.Delete else Icons\.Outlined\.Delete/);
-  const et = kt(`${KT_UI}/screen/mine/EditTableScreen.kt`).split('\n');
-  assert.match(et[512], /Icons\.Rounded\.Check else Icons\.Outlined\.Check/);
-  assert.match(et[527], /tintColor = colors\.error/);
-  assert.match(et[532], /Icons\.Rounded\.Delete else Icons\.Outlined\.Delete/);
-  const bridge = kt(`${KT_UI}/component/liquidglass/GlasmioChromeBridge.kt`).split('\n');
-  assert.match(bridge[366], /internal fun GlasmioIsolatedIconButton\(/);
-  assert.match(bridge[372], /iconSize: Dp = 20\.dp/);
-  assert.match(bridge[403], /internal fun GlasmioProminentActionButton\(/);
-  assert.match(bridge[415], /GlasmioButtonSize\.Large -> GlasmioButtonDefaults\.LargeHeight/);
-  assert.match(bridge[433], /defaultGlassColors\(isDark, tintColor\)/);
-  assert.match(bridge[457], /internal fun SleepyGlassActionButton\(/);
+test('K3 P2 真源: Banner 26:large; PE Isolated + 卡26; ET/PE Rounded/tint; Bridge prominent Large + 14/20 标签', () => {
+  const themeKt = kt(`${KT_UI}/theme/Theme.kt`);
+  assert.match(themeKt, /val glassCardShape = FlClashGlassShape\(26f\)/);
+  const banner = kt(`${KT_UI}/screen/mine/PendingPolicyBanner.kt`);
+  assert.match(banner, /SleepyTheme\.glassCardShape else SleepyTheme\.shapes\.large/);
+  const pe = kt(`${KT_UI}/screen/mine/PeriodTableEditScreen.kt`);
+  assert.equal((pe.match(/^\s*GlasmioIsolatedIconButton\(/gm) ?? []).length, 2);
+  assert.equal((pe.match(/SleepyTheme\.glassCardShape else SleepyTheme\.shapes\.extraLarge/g) ?? []).length, 2);
+  const et = kt(`${KT_UI}/screen/mine/EditTableScreen.kt`);
+  for (const src of [pe, et]) {
+    assert.match(src, /SleepyGlassActionButton\([\s\S]*?Icons\.Rounded\.Check else Icons\.Outlined\.Check/);
+    assert.match(src, /tintColor = colors\.error,[\s\S]*?Icons\.Rounded\.Delete else Icons\.Outlined\.Delete/);
+  }
+  assert.equal((et.match(/heightIn\(min = SleepyTheme\.Buttons\.regularHeight\)/g) ?? []).length, 2);
+  assert.match(themeKt, /val regularHeight = 48\.dp/);
+  const bridge = kt(`${KT_UI}/component/liquidglass/GlasmioChromeBridge.kt`);
+  const isolated = between(bridge, 'internal fun GlasmioIsolatedIconButton(', 'internal fun GlasmioProminentActionButton(');
+  assert.match(isolated, /iconSize: Dp = 20\.dp/);
+  const prominent = between(bridge, 'internal fun GlasmioProminentActionButton(', 'internal fun SleepyGlassActionButton(');
+  assert.match(prominent, /GlasmioButtonSize\.Large -> GlasmioButtonDefaults\.LargeHeight/);
+  assert.match(prominent, /defaultGlassColors\(isDark, tintColor\)/);
+  assert.match(prominent, /fontSize = 14\.sp, lineHeight = 20\.sp/);
   // 共享 IsolatedIconButton 组件几何 = 44 盒 / 20 图标 (字节码实证口径)
   assert.match(settingsCards, /const GLASMIO_ISOLATED_ICON_BOX: number = 44;/);
   assert.match(settingsCards, /const GLASMIO_ISOLATED_ICON_SIZE: number = 20;/);
@@ -296,12 +327,12 @@ test('P6 EditTable 2 弹窗 glass confirm 槽 + classic 84%/28/High/shadow16 保
   assert.match(glassSlice(rebind), /period_table_bind_preview_body/);
 });
 
-test('P7 PeriodEdit 2 弹窗 glass confirm 槽 + classic 84%/extraLarge/High/shadow16/Spacer12 保留 + 8行截断插值', () => {
+test('P7 PeriodEdit 2 弹窗 glass confirm 槽 + classic 84%/extraLarge/High/shadow16/descriptionGap 间隔 + 8行截断插值', () => {
   for (const name of ['SavePreviewDialog', 'DeleteConfirmDialog']) {
     const dlg = assertConfirmSlotDialog(periodEdit, name, '84%', (c, label) => {
       assert.match(c, /\.borderRadius\(SleepyShapes\.extraLarge\)/, label);
       assert.match(c, /\.shadow\(\{ radius: 16, color: '#20000000' \}\)/, label);
-      assert.match(c, /Row\(\)\.height\(12\)/, label + ' classic Spacer12 保留');
+      assert.match(c, /Row\(\)\.height\(SettingsLayout\.descriptionGap\)/, label + ' classic 间隔');
       assert.match(c, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 24 \}\)/, label + ' classic actions padding 保留');
     });
     assert.match(glassSlice(dlg), /fontSize\(dialogBodyFontSize\(true\)\)/, name);
@@ -322,14 +353,14 @@ test('P7 PeriodEdit 2 弹窗 glass confirm 槽 + classic 84%/extraLarge/High/sha
 
 // ═══════════ P2 补充任务: 圆角/按钮档 ═══════════
 
-// Glasmio Large 档断言 (GlassButtons.kt 字节码: LargeHeight=50/hPad20/spacedBy4/Capsule/17-18 W510)
+// Glasmio Large 档断言 (GlassButtons.kt 字节码: LargeHeight=50/hPad20/spacedBy4/Capsule/W510; 标签 14/20 见 GlasmioChromeBridge)
 function assertGlasmioLarge(block, label, tint, contentExpr) {
   assert.match(block, /\.type\(ButtonType\.Capsule\)/, label + ' Capsule');
   assert.match(block, /\.constraintSize\(\{ minHeight: 50 \}\)/, label + ' Large=50');
   assert.match(block, /\.padding\(\{ left: 20, right: 20 \}\)/, label + ' hPad20');
   assert.match(block, /Row\(\{ space: 4 \}\)/, label + ' spacedBy4');
-  assert.match(block, /\.fontSize\(17\)/, label + ' 17sp');
-  assert.match(block, /\.lineHeight\(18\)/, label + ' 18lh');
+  assert.match(block, /\.fontSize\(14\)/, label + ' 14sp');
+  assert.match(block, /\.lineHeight\(20\)/, label + ' 20lh');
   assert.match(block, /\.fontWeight\(510\)/, label + ' W510');
   assert.match(block, new RegExp('app\\.media\\.ic_' + (tint === 'check' ? 'check' : 'delete') + '_rounded'), label + ' Rounded 图标');
   assert.match(block, /\.width\(20\)\.height\(20\)/, label + ' Icon20');
@@ -343,7 +374,7 @@ test('P8 EditTable PendingPolicyBanner glass 26 / classic 16 (PendingPolicyBanne
   assert.match(banner, /backgroundColor\(colors\(this\.isDark\)\.secondaryContainer\)/);
 });
 
-test('P9 EditTable 保存/删除 glass Glasmio Large 档 + 删除 error tint 继承; classic min40 h24v8 r16 原样', () => {
+test('P9 EditTable 保存/删除 glass Glasmio Large 档 + 删除 error tint 继承; classic min48 h24v8 r16', () => {
   const saveBlock = editTable.match(/\/\/ ── 保存按钮[\s\S]*?\/\/ ── 删除按钮/)?.[0] ?? '';
   assert.ok(saveBlock.length > 0);
   const split = saveBlock.indexOf('} else {');
@@ -353,7 +384,7 @@ test('P9 EditTable 保存/删除 glass Glasmio Large 档 + 删除 error tint 继
   assert.match(saveGlass, /if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\)/);
   assertGlasmioLarge(saveGlass, 'ET save', 'check', /glasmioProminentContainer\(colors\(this\.isDark\)\.primary, this\.isDark\)/);
   assert.match(saveGlass, /glasmioProminentContent\(colors\(this\.isDark\)\.primary\)/);
-  assert.match(saveClassic, /\.constraintSize\(\{ minHeight: 40 \}\)/);
+  assert.match(saveClassic, /\.constraintSize\(\{ minHeight: 48 \}\)/);
   assert.match(saveClassic, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 8 \}\)/);
   assert.match(saveClassic, /\.borderRadius\(16\)/);
   assert.match(saveClassic, /backgroundColor\(colors\(this\.isDark\)\.primary\)/);
@@ -368,7 +399,7 @@ test('P9 EditTable 保存/删除 glass Glasmio Large 档 + 删除 error tint 继
   assert.match(delGlass, /glasmioProminentContent\(colors\(this\.isDark\)\.error\)/);
   assert.doesNotMatch(delGlass, /\.fontColor\(colors\(this\.isDark\)\.onErrorContainer\)/);
   assert.match(delClassic, /backgroundColor\(colors\(this\.isDark\)\.errorContainer\)/);
-  assert.match(delClassic, /\.constraintSize\(\{ minHeight: 40 \}\)/);
+  assert.match(delClassic, /\.constraintSize\(\{ minHeight: 48 \}\)/);
   assert.match(delClassic, /\.borderRadius\(16\)/);
   // prominent 配色 helper 口径 (GlassTokensKt/NavigationMaterialRendererKt 字节码)
   assert.match(editTable, /function glasmioProminentContainer\(tintHex: string, isDark: boolean\): string \{\s*return withAlpha\(tintHex, isDark \? 0\.76 : 0\.84\);/);

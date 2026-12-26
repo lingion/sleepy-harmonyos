@@ -18,7 +18,6 @@ import { applyHighRefreshRate } from '../utils/HighRefreshRate';
 import { SettingToggleRow, SettingsChoiceControl } from '../components/SettingsCards';
 import { SettingsLayout, SettingsGroupedList, SettingsGroupedContent, SettingsSectionTitle } from '../components/SettingsLayout';
 import { SleepyFilledTextField } from '../components/SleepyFilledTextField';
-import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { UndoManager, getUndoDepth, setUndoDepth } from '../model/UndoManager';
 
 @Entry
@@ -36,7 +35,6 @@ struct GeneralSettingsPage {
   @State customDepth: string = '5';
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
-  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
   /** 内容区滚动偏移 — 驱动 SleepySubpageScaffold 顶栏滚动变色 (对应 Android nestedScroll 接线) */
   @State scrollY: number = 0;
@@ -110,17 +108,26 @@ struct GeneralSettingsPage {
       Scroll(this.scroller) {
         Column({ space: SettingsLayout.cardGap }) {
           // ── 语言 — Android GlassLanguageMenu = SingleChoiceDropdown(title, ...):
-          // LazyColumn 首项无分组标题; Column spacedBy8 { title(titleSmall Medium onSurface); 值面 }
-          // (SingleChoiceDropdown.kt:147-152), 值面 = FilledTonalButton Medium 档 ──
-          Column({ space: 8 }) {
-            Text($r('app.string.settings_language'))
-              .fontSize(SettingsLayout.itemStyle.fontSize)
-              .lineHeight(SettingsLayout.itemStyle.lineHeight)
-              .fontWeight(SettingsLayout.itemStyle.fontWeight)
-              .fontColor(colors(this.isDark).onSurface);
-            this.LanguageMenu();
+          // LazyColumn 首项无分组标题; SettingsGroupedList 卡面内标题与值面间距 controlGap,
+          // 左右 cardInset, 上下 controlGap; 值面 = FilledTonalButton Medium 档 ──
+          SettingsGroupedList() {
+            Column({ space: SettingsLayout.controlGap }) {
+              Text($r('app.string.settings_language'))
+                .fontSize(SettingsLayout.itemStyle.fontSize)
+                .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                .fontWeight(SettingsLayout.itemStyle.fontWeight)
+                .fontColor(colors(this.isDark).onSurface);
+              this.LanguageMenu();
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start)
+            .padding({
+              left: SettingsLayout.cardInset,
+              right: SettingsLayout.cardInset,
+              top: SettingsLayout.controlGap,
+              bottom: SettingsLayout.controlGap
+            });
           }
-          .width('100%').alignItems(HorizontalAlign.Start);
 
           // ── 性能 — Android settingsSection(settings_performance): 标题贴内容, 段前补 sectionGap - cardGap ──
           Column() {
@@ -138,29 +145,15 @@ struct GeneralSettingsPage {
           .width('100%')
           .padding({ top: SettingsLayout.sectionGap - SettingsLayout.cardGap });
 
-          // ── 编辑操作 — Android settingsSection(settings_editing) + Material 卡片(padding 16, 内部间距 cardGap) ──
+          // ── 编辑操作 — Android settingsSection(settings_editing) + SettingsGroupedList{SettingsGroupedContent}, 两种风格同一结构 ──
           Column() {
             SettingsSectionTitle({ title: $r('app.string.settings_editing') });
-            if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
-              // Android kt:154-156 isGlasmioSettings → SettingsGroupedList {
-              //   SettingsGroupedContent(horizontalInset cardInset, verticalInset 16, editorContent) }
-              SettingsGroupedList() {
-                SettingsGroupedContent({
-                  horizontalInset: SettingsLayout.cardInset,
-                  verticalInset: 16,
-                  content: (): void => { this.UndoEditorContent(); }
-                });
-              }
-            } else {
-              // Android kt:157 classic → clip(shapes.large)+surfaceContainer+padding16, spacedBy12
-              Column({ space: SettingsLayout.cardGap }) {
-                this.UndoEditorContent()
-              }
-              .width('100%')
-              .alignItems(HorizontalAlign.Start)
-              .padding(SettingsLayout.cardInset)
-              .borderRadius(SettingsLayout.groupShapeRadius())
-              .backgroundColor(SettingsLayout.groupColor(this.isDark));
+            SettingsGroupedList() {
+              SettingsGroupedContent({
+                horizontalInset: SettingsLayout.cardInset,
+                verticalInset: SettingsLayout.rowInset,
+                content: (): void => { this.UndoEditorContent(); }
+              });
             }
           }
           .width('100%')

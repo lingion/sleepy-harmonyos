@@ -6245,6 +6245,10 @@
       "value": "本週無課"
     },
     {
+      "name": "widget_wide_grid_no_course",
+      "value": "這幾天沒有課程"
+    },
+    {
       "name": "widget_edit_compact_title",
       "value": "三天視窗"
     },
@@ -6315,6 +6319,10 @@
     {
       "name": "widget_scroll_dialog_title",
       "value": "開啟強制捲動（實驗）？"
+    },
+    {
+      "name": "today_section_title",
+      "value": "今日課程"
     },
     {
       "name": "widget_today_label",

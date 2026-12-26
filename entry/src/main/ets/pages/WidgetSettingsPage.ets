@@ -4,6 +4,7 @@ import { SleepyThemeContext, colors, SleepySpacing, SleepyShapes, STORAGE_KEY_IS
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { formInfo, formProvider } from '@kit.FormKit';
 import { SettingsCard, SettingToggleRow } from '../components/SettingsCards';
+import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import {
   SettingsGroupedList, SettingsLayout, SettingsListRow, SettingsSectionTitle
 } from '../components/SettingsLayout';
@@ -30,6 +31,7 @@ struct WidgetSettingsPage {
   @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
+  @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
   private scroller: Scroller = new Scroller();
 
   async aboutToAppear(): Promise<void> {
@@ -174,7 +176,7 @@ struct WidgetSettingsPage {
       label: $r('app.string.settings_widget_colorless'),
       subtitle: $r('app.string.settings_widget_colorless_sub'),
       checked: this.widgetColorless,
-      showTopSeparator: false,
+      showTopSeparator: this.dockTheme === DOCK_THEME_LIQUID_GLASS,
       onCheckedChange: (value: boolean): void => {
         this.widgetColorless = value;
         AppPrefs.setWidgetColorless(value);
@@ -185,8 +187,6 @@ struct WidgetSettingsPage {
       label: $r('app.string.settings_widget_separator'),
       subtitle: $r('app.string.settings_widget_separator_sub'),
       checked: this.widgetSeparator,
-      // kt WidgetSettingsScreen.kt:175 (fe93a0060) — 该行不画顶分隔线
-      showTopSeparator: false,
       onCheckedChange: (value: boolean): void => {
         this.widgetSeparator = value;
         AppPrefs.setWidgetSeparator(value);

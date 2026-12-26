@@ -334,10 +334,9 @@ test('直接放在分组列表里的开关行与单选行显式给出左右内�
     for (const c of calls) assert.match(c, /rowInset: SettingsLayout\.cardInset/, `${f}\n${c}`);
   }
   assert.match(read('pages/WidgetSettingsPage.ets'), /SettingsGroupedList\(\) \{\s*SettingToggleRow\(\{\s*rowInset: SettingsLayout\.cardInset/);
-  // 液态玻璃的富内容分组已经内缩 20, 行不能再叠加一层
   const display = read('pages/ScheduleDisplayPage.ets');
-  assert.equal((display.match(/hasLeadingInset: \$\$\.hasLeadingInset \?\? true/g) ?? []).length, 2);
-  assert.match(display, /hasLeadingInset: false, showTopSeparator: day > 1/);
+  // 常用设置直接放进分组列表的九行自带左右内距; 折叠卡里的行由卡片提供
+  assert.equal((display.match(/rowInset: SettingsLayout\.cardInset/g) ?? []).length, 9);
 });
 
 test('说明文字左对齐, 不落到默认居中', () => {
@@ -359,7 +358,7 @@ test('说明文字左对齐, 不落到默认居中', () => {
   // 内容由外部传入的卡片外壳, 扫描看不到子项, 由外壳统一左对齐
   for (const [f, names] of [['components/SettingsLayout.ets', ['SettingsGroupedList', 'SettingsGroupedContent']],
     ['components/SettingsCards.ets', ['SettingsCard', 'SettingsFlatCard']], ['pages/ReminderPage.ets', ['ReminderCardShell']],
-    ['pages/ScheduleDisplayPage.ets', ['DisplayGroupShell']], ['pages/PeriodHeaderSettingsPage.ets', ['DisplayGroupShell']]]) {
+    ['pages/ScheduleDisplayPage.ets', ['DisplayBlock']], ['pages/PeriodHeaderSettingsPage.ets', ['DisplayGroupShell']]]) {
     for (const n of names) {
       const s = read(f).match(new RegExp(`^(?:export )?struct ${n} \\{[\\s\\S]*?^\\}`, 'm'))[0];
       const holders = [...s.matchAll(/^( *)Column\([^)]*\) \{\n(?:(?!^\1\}).*\n)*?\s*this\.content\(\)\n\1\}((?:\n\1 *\..*)*)/gm)];
@@ -367,7 +366,7 @@ test('说明文字左对齐, 不落到默认居中', () => {
       for (const h of holders) assert.match(h[2], /\.alignItems\(HorizontalAlign\.Start\)/, `${f} ${n}`);
     }
   }
-  assert.match(read('pages/GeneralSettingsPage.ets'), /this\.UndoEditorContent\(\)\s*\}\s*\.width\('100%'\)\s*\.alignItems\(HorizontalAlign\.Start\)/);
+  assert.match(read('pages/GeneralSettingsPage.ets'), /SettingsGroupedContent\(\{[^}]*this\.UndoEditorContent\(\);/);
 });
 
 test('可靠性文案按资源编号取值, 没有空的点击处理', () => {

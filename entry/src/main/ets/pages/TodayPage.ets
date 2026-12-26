@@ -349,7 +349,7 @@ export struct TodayPage {
     Stack() {
     Column() {
       Scroll() {
-        Column({ space: this.compactPane ? 12 : 16 }) {
+        Column({ space: 12 }) {
           this.TodayHeader();
 
           if (this.hasPeriodConflict) {
@@ -478,7 +478,7 @@ export struct TodayPage {
 
   @Builder TodaySectionHead() {
     Row() {
-      Text(this.nearestShown ? $r('app.string.schedule_nearest_busy_day') : $r('app.string.widget_today_label'))
+      Text(this.nearestShown ? $r('app.string.schedule_nearest_busy_day') : $r('app.string.today_section_title'))
         .fontSize(SettingsLayout.headingStyle.fontSize).lineHeight(SettingsLayout.headingStyle.lineHeight)
         .fontWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? FontWeight.Medium : SettingsLayout.headingStyle.fontWeight)
         .fontColor(SettingsLayout.secondaryContentColor(this.isDark))
@@ -487,7 +487,7 @@ export struct TodayPage {
         .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight).fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).primary);
     }
     .width('100%')
-    .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset });
+    .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset, top: 12 });
   }
 
   private laneIndexes(row: WeekLaneRow): number[] {
@@ -509,13 +509,13 @@ export struct TodayPage {
 
   /** 冲突行 — 栏间竖线随整行高度, 与周视图同一外框 */
   @Builder TodayConflictRow(row: WeekLaneRow) {
-    WeekLaneFrame({ laneCount: row.laneCount, gap: 6, lineColor: this.hairlineColor() }) {
-      Row({ space: 6 }) {
+    WeekLaneFrame({ laneCount: row.laneCount, gap: 8, lineColor: this.hairlineColor() }) {
+      Row({ space: 8 }) {
         ForEach(this.laneIndexes(row), (lane: number) => {
           if (lane > 0) {
             Column().width(0.5).height(0);
           }
-          Column({ space: 6 }) {
+          Column({ space: 8 }) {
             ForEach(this.laneCoursesOf(row, lane), (course: CourseEntity) => {
               this.TodayStackedCourseCard(course);
             }, (course: CourseEntity) => courseKey(course));
@@ -534,7 +534,7 @@ export struct TodayPage {
       .fontSize(SleepyTypography.labelMedium.fontSize).lineHeight(SleepyTypography.labelMedium.lineHeight)
       .fontWeight(FontWeight.Medium).fontColor(spec.fg)
       .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
-      .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+      .padding({ left: 12, right: 12, top: 4, bottom: 4 })
       .borderRadius(SleepyShapes.medium)
       .backgroundColor(spec.bg);
   }
@@ -563,28 +563,28 @@ export struct TodayPage {
       if (this.weekStatus === SemesterStatus.BEFORE_START) {
         Text($r('app.string.semester_not_started'))
           .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
-          .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
+          .fontWeight(600).textAlign(TextAlign.Center).fontColor(colors(this.isDark).onSurface);
         Text($r('app.string.today_semester_out_hint'))
           .fontSize(SleepyTypography.bodyMedium.fontSize).lineHeight(SleepyTypography.bodyMedium.lineHeight)
-          .fontColor(colors(this.isDark).onSurfaceVariant);
+          .textAlign(TextAlign.Center).fontColor(colors(this.isDark).onSurfaceVariant);
       } else if (this.weekStatus === SemesterStatus.AFTER_END) {
         Text($r('app.string.semester_ended'))
           .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
-          .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
+          .fontWeight(600).textAlign(TextAlign.Center).fontColor(colors(this.isDark).onSurface);
         Text($r('app.string.today_semester_out_hint'))
           .fontSize(SleepyTypography.bodyMedium.fontSize).lineHeight(SleepyTypography.bodyMedium.lineHeight)
-          .fontColor(colors(this.isDark).onSurfaceVariant);
+          .textAlign(TextAlign.Center).fontColor(colors(this.isDark).onSurfaceVariant);
       } else {
         Text($r('app.string.schedule_no_course_today'))
           .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight)
-          .fontWeight(FontWeight.Medium).fontColor(colors(this.isDark).onSurface);
+          .fontWeight(600).textAlign(TextAlign.Center).fontColor(colors(this.isDark).onSurface);
         Text($r('app.string.today_no_course'))
           .fontSize(SleepyTypography.bodyMedium.fontSize).lineHeight(SleepyTypography.bodyMedium.lineHeight)
-          .fontColor(colors(this.isDark).onSurfaceVariant);
+          .textAlign(TextAlign.Center).fontColor(colors(this.isDark).onSurfaceVariant);
       }
     }
     .width('100%')
-    .padding(32)
+    .padding(24)
     .alignItems(HorizontalAlign.Center)
     .borderRadius(SleepyShapes.large)
     .backgroundColor(colors(this.isDark).surfaceContainer);

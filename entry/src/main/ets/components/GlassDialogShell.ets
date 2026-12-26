@@ -5,7 +5,7 @@
  *   GlassOverlayContent.kt:168-216 NativeGlassAlertContent:
  *     宽 max 320, 内容 padding start/end 30 top 22 bottom 4;
  *     标题 titleMedium.copy(17/21 SemiBold), 标题→正文 Spacer 7;
- *     正文 bodyMedium.copy(16/19);
+ *     正文 bodyMedium.copy(14/20);
  *   GlassOverlays.kt:58-59 NativeLightModalDimAmount 0.2 / NativeDarkModalDimAmount 0.48;
  *   动作组自带 inset16 (NativeGlassAlertActionMetrics), 故壳 bottom 只补 4。
  *
@@ -66,13 +66,13 @@ export function dialogTitleGap(glass: boolean): number {
   return glass ? 7 : 16;
 }
 
-/** 正文字号/行高: glass bodyMedium.copy(16/19); Material bodyMedium 14/20 */
+/** 正文字号/行高: 两种风格一致, bodyMedium 14/20 */
 export function dialogBodyFontSize(glass: boolean): number {
-  return glass ? 16 : 14;
+  return 14;
 }
 
 export function dialogBodyLineHeight(glass: boolean): number {
-  return glass ? 19 : 20;
+  return 20;
 }
 
 /** 内容区 padding: glass h30 top22 bottom4 (动作组自带 inset16); Material 全 24 */

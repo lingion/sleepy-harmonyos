@@ -20,7 +20,7 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { picker } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
-import { colors, SleepyTypography } from '../theme/Theme';
+import { colors, SleepyTypography, SleepyShapes } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 import { SettingsLayout, SettingsPreferenceEntry } from './SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
@@ -256,27 +256,27 @@ export struct ShareScheduleSheet {
     } else {
       Row() {
         Row() {
-          Image(icon).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+          Image(icon).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
         }
-        .width(44).height(44).borderRadius(12)
+        .width(28).height(28).borderRadius(SleepyShapes.small)
         .backgroundColor(colors(this.isDark).primaryContainer)
         .justifyContent(FlexAlign.Center);
 
-        // kt:622-627 — spacedBy(descriptionGap=4) + headingStyle(14/600) + bodySmall(12)
+        // kt ExportItem — spacedBy(descriptionGap=4) + itemStyle + bodySmall(12)
         Column({ space: 4 }) {
           Text(title)
-            .fontSize(SettingsLayout.headingStyle.fontSize)
-            .lineHeight(SettingsLayout.headingStyle.lineHeight)
-            .fontWeight(SettingsLayout.headingStyle.fontWeight)
+            .fontSize(SettingsLayout.itemStyle.fontSize)
+            .lineHeight(SettingsLayout.itemStyle.lineHeight)
+            .fontWeight(SettingsLayout.itemStyle.fontWeight)
             .fontColor(colors(this.isDark).onSurface);
           Text(subtitle)
             .fontSize(SleepyTypography.bodySmall.fontSize)
             .lineHeight(SleepyTypography.bodySmall.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant);
         }
-        .layoutWeight(1).margin({ left: 12 }).alignItems(HorizontalAlign.Start);
+        .layoutWeight(1).margin({ left: SettingsLayout.controlGap }).alignItems(HorizontalAlign.Start);
       }
-      .width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
+      .width('100%').padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset, top: 12, bottom: 12 })
       .onClick(onClick);
     }
   }

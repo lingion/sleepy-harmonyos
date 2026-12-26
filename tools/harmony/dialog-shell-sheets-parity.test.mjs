@@ -1,7 +1,7 @@
 // 弹窗壳 LiquidGlass 双分支存在性契约 — dialog_shell_sheets 属地 4 文件 (2026-12-13)。
 // Android 真源: git -C ~/sleepy show github/main:<path> (= 2821323d2)。
 // 权威几何: GlassOverlayContent.kt:168-216 NativeGlassAlertContent
-//   (宽 max320 / r34 / 内容 h30 v22-4 / 标题 17/21 SemiBold / 标题→正文 7 / 正文 16/19),
+//   (宽 max320 / r34 / 内容 h30 v22-4 / 标题 17/21 SemiBold / 标题→正文 7 / 正文 14/20),
 //   scrim NativeLight/DarkModalDimAmount 0.2/0.48 (GlassOverlays.kt:58-59);
 //   动作组 inset16 gap8 (NativeGlassAlertActionMetrics kt:85-91),
 //   TextButton/GlassButton 在 confirm/dismiss 槽收敛 NativeGlassAlertActionButton
@@ -72,13 +72,14 @@ const assertShellHelpers = (glass) => {
 
 // ═══════════ K: Android 真源锚 (git show 抽取) ═══════════
 
-test('K1 kt 锚: NativeGlassAlertContent 320/h30v22-4/17-21/16-19 + 动作组 inset16 + 槽位收敛', () => {
+test('K1 kt 锚: NativeGlassAlertContent 320/h30v22-4/17-21/14-20 + 动作组 inset16 + 槽位收敛', () => {
   const overlay = kt(`${KT_UI}/component/liquidglass/GlassOverlayContent.kt`);
   assert.match(overlay, /internal fun NativeGlassAlertContent\(/);
   assert.match(overlay, /widthIn\(max = 320\.dp\)\.fillMaxWidth\(\)/);
   assert.match(overlay, /padding\(start = 30\.dp, end = 30\.dp, top = 22\.dp, bottom = 4\.dp\)/);
-  assert.match(overlay, /fontSize = 17\.sp, lineHeight = 21\.sp/);
-  assert.match(overlay, /fontSize = 16\.sp, lineHeight = 19\.sp/);
+  assert.match(overlay, /fun nativeGlassAlertActionTextStyle\(\)[^=]*= MaterialTheme\.typography\.labelLarge\.copy\(\s*fontSize = SleepyTextStyle\.glassBody\(\)\.fontSize, lineHeight = 21\.sp, fontWeight = FontWeight\.Medium/);
+  assert.match(kt(`${KT_UI}/theme/Theme.kt`), /fun glassBody\(\) = TextStyle\(fontSize = 17\.sp, lineHeight = 21\.sp\)/);
+  assert.match(overlay, /ProvideTextStyle\(MaterialTheme\.typography\.bodyMedium\.copy\(\s*fontSize = 14\.sp, lineHeight = 20\.sp/);
   assert.match(overlay, /val inset = 16\.dp/);
   assert.match(overlay, /internal fun NativeGlassAlertActionButton\(/);
   assert.match(overlay, /containerColor = actionColor\.copy\(alpha = \.12f\), contentColor = actionColor/);
@@ -98,7 +99,12 @@ test('K2 kt 锚: 4 文件全部弹窗 nativeActions confirm 槽存在', () => {
   const hol = kt(`${KT_UI}/screen/mine/HolidaySettingsScreen.kt`);
   assert.match(hol, /thirdText = if \(isNew\) null else stringResource\(R\.string\.holiday_delete_range\)/);
   assert.match(hol, /thirdDestructive = true/);
-  assert.match(hol, /if \(!isNew && !nativeActions\) \{/);
+  assert.doesNotMatch(hol, /if \(!isNew && !nativeActions\)/);
+  const holAt = hol.indexOf('val actions: @Composable () -> Unit');
+  assert.ok(holAt >= 0);
+  const holDialog = hol.slice(holAt);
+  assert.match(holDialog, /verticalScroll\(rememberScrollState\(\)\)[\s\S]*?if \(!nativeActions\) actions\(\)/);
+  assert.match(holDialog, /confirmButton = \{ if \(nativeActions\) actions\(\) \}/);
   const exit = kt(`${KT_UI}/screen/imports/ExitDraftState.kt`);
   assert.match(exit, /confirmButton = \{ if \(nativeActions\) actions\(\) \}/);
   assert.match(exit, /Spacer\(Modifier\.height\(20\.dp\)\)/);
@@ -110,7 +116,7 @@ test('K2 kt 锚: 4 文件全部弹窗 nativeActions confirm 槽存在', () => {
   assert.match(jwDialogs, /R\.string\.jw_catalog_pending_message/);
 });
 
-test('K3 共享 helper 真源: GlassDialogShell 几何值 (320/34/0.2|0.48/22-28-400/7/16-19/h30v22-4)', () => {
+test('K3 共享 helper 真源: GlassDialogShell 几何值 (320/34/0.2|0.48/22-28-400/7/14-20/h30v22-4)', () => {
   assert.match(shell, /return glass \? 320 : 560;/);
   assert.match(shell, /return glass \? 34 : 28;/);
   assert.match(shell, /withAlpha\('#000000', isDark \? 0\.48 : 0\.2\)/);
@@ -118,8 +124,8 @@ test('K3 共享 helper 真源: GlassDialogShell 几何值 (320/34/0.2|0.48/22-28
   assert.match(shell, /return SleepyTypography\.titleLarge\.lineHeight;/);
   assert.match(shell, /function dialogTitleWeight\(glass: boolean\): number \{\s*return 400;/);
   assert.match(shell, /return glass \? 7 : 16;/);
-  assert.match(shell, /return glass \? 16 : 14;/);
-  assert.match(shell, /return glass \? 19 : 20;/);
+  assert.match(shell, /function dialogBodyFontSize\(glass: boolean\): number \{\s*return 14;/);
+  assert.match(shell, /function dialogBodyLineHeight\(glass: boolean\): number \{\s*return 20;/);
   assert.match(shell, /return \{ left: 30, right: 30, top: 22, bottom: 4 \};/);
   assert.match(shell, /return glass \? BlurStyle\.COMPONENT_THICK : BlurStyle\.NONE;/);
 });
@@ -287,7 +293,7 @@ test('I6 解析按钮双分支: glass 无固定 48 高(min50 Glasmio Large + 16 
 
 // ═══════════ H: HolidaySettingsPage (kt:955-1048) ═══════════
 
-test('H1 HolidayRangeEditDialog 双分支: glass 壳 helper + confirm 槽 DAB(save enabled=datesValid / cancel / third=delete_range thirdDestructive); text 无删除块; classic 原样', () => {
+test('H1 HolidayRangeEditDialog 双分支: glass 壳 helper + confirm 槽 DAB(save enabled=datesValid / cancel / third=delete_range thirdDestructive); text 无删除块; classic 同一组三键', () => {
   const dlg = builder(holiday, 'HolidayRangeEditDialog');
   const glass = glassBranch(dlg);
   assertShellHelpers(glass);

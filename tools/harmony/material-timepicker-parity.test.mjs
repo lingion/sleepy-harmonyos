@@ -447,10 +447,10 @@ test('TPC1 TimePickerField: kt:536-538 初值 substringBefore/After ?: 8/0; kt:5
   assert.match(tp, /autoCancel: true/);
 });
 
-test('TPC2 ReminderScreen: kt:1289-1343 reminder_pick_time / action_confirm / action_cancel / 今日7明日22', () => {
+test('TPC2 ReminderScreen: reminder_pick_time / 安卓确认键 ok (鸿蒙 action_confirm 同文案) / action_cancel / 今日7明日22', () => {
   const k = kt('app/src/main/java/com/lingion/sleepy/ui/screen/mine/ReminderScreen.kt');
   assert.match(k, /R\.string\.reminder_pick_time/);
-  assert.match(k, /R\.string\.action_confirm/);
+  assert.match(k, /confirmText = stringResource\(R\.string\.ok\),[\s\S]{0,1500}?R\.string\.reminder_pick_time/);
   assert.match(k, /R\.string\.action_cancel/);
   assert.match(k, /if \(target == DailyReminderTimeTarget\.Today\) 7 else 22/);
   // 2026-12-17: 弹窗入参直接写在 openDailyTimePicker 的 builder: MaterialTimePickerDialog({...}) 里 (agc-runtime-contract C1)

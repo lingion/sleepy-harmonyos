@@ -859,7 +859,7 @@ struct ExportPage {
   @Builder ExportItem(icon: string, title: ResourceStr, subtitle: ResourceStr,
     showTopSeparator: boolean, onClick: () => void) {
     if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
-      // kt:590-601 — Glasmio 分支 SettingsPreferenceEntry(裸 Icon 23 accent, 无 44 底板/无 600 字重/无 v14)
+      // kt ExportItem Glasmio 分支 SettingsPreferenceEntry(裸 Icon 23 accent, 无底板)
       SettingsPreferenceEntry({
         title: title,
         description: subtitle,
@@ -873,15 +873,12 @@ struct ExportPage {
       SettingsListRow({
         title: title,
         subtitle: subtitle,
-        // kt:625 标题 = SettingsLayout.headingStyle = titleSmall 14 + SemiBold(600)
-        titleFontWeight: SettingsLayout.headingStyle.fontWeight,
         showTopSeparator: showTopSeparator,
         onActivated: onClick,
         hasOnClick: true,
         leading: (): void => { this.ExportLeading(icon); },
         hasLeading: true,
-        showDisclosure: 0,
-        verticalPadding: 14
+        showDisclosure: 0
       });
     }
   }
@@ -904,23 +901,23 @@ struct ExportPage {
   }
 
   @Builder ExportLeading(icon: string) {
-    // kt:610-621 Box 44×44 medium12 primaryContainer, Icon 默认 24 tint onPrimaryContainer
+    // kt ExportItem: Box 28×28 small primaryContainer, Icon 18 tint onPrimaryContainer
     Row() {
       if (icon === 'code') {
-        Image($r('app.media.ic_code')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_code')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       } else if (icon === 'share') {
-        Image($r('app.media.ic_share')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_share')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       } else if (icon === 'link') {
-        Image($r('app.media.ic_link')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_link')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       } else if (icon === 'star') {
-        Image($r('app.media.ic_star')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_star')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       } else if (icon === 'smart_toy') {
-        Image($r('app.media.ic_smart_toy')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_smart_toy')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       } else {
-        Image($r('app.media.ic_calendar_month')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_calendar_month')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       }
     }
-    .width(44).height(44).borderRadius(SleepyShapes.medium)
+    .width(28).height(28).borderRadius(SleepyShapes.small)
     .backgroundColor(colors(this.isDark).primaryContainer)
     .justifyContent(FlexAlign.Center);
   }

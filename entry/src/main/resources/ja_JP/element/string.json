@@ -6245,6 +6245,10 @@
       "value": "今週は授業なし"
     },
     {
+      "name": "widget_wide_grid_no_course",
+      "value": "この期間は授業がありません"
+    },
+    {
       "name": "widget_edit_compact_title",
       "value": "3日間ウィンドウ"
     },
@@ -6315,6 +6319,10 @@
     {
       "name": "widget_scroll_dialog_title",
       "value": "強制スクロールを有効にしますか（実験的）？"
+    },
+    {
+      "name": "today_section_title",
+      "value": "今日の授業"
     },
     {
       "name": "widget_today_label",

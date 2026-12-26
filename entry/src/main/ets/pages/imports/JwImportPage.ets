@@ -2187,7 +2187,7 @@ struct JwImportPage {
       if (this.errorMsg) {
         Column() {
           if (this.glass()) {
-            // glass 壳 — GlassAlertDialog: 标题默认 17/21 SemiBold, 正文 16/19;
+            // glass 壳 — GlassAlertDialog: 标题默认 17/21 SemiBold, 正文 14/20;
             // confirm 槽 = DialogActionButtons(confirm=jw_err_dismiss, third=jw_diag_export_btn),
             // 自带 glass 分支与 inset16; text 区不渲染 actions 与 Spacer20 (kt:1502)
             Column() {
@@ -2409,7 +2409,7 @@ struct JwImportPage {
       if (this.catalogNoticeSchool) {
         Column() {
           if (this.glass()) {
-            // glass 壳 — kt:1327 GlassAlertDialog: 标题默认 → 17/21 SemiBold, 正文 16/19;
+            // glass 壳 — kt:1327 GlassAlertDialog: 标题默认 → 17/21 SemiBold, 正文 14/20;
             // confirm=mayTry?jw_catalog_try:jw_pending_close, dismiss 仅 mayTry(jw_pending_close);
             // TextButton 槽 → NativeGlassAlertActionButton (mayTry 双键 equalCells / pending 单键 inset16)
             Column() {
@@ -2623,7 +2623,7 @@ struct JwImportPage {
         Column() {
           if (this.glass()) {
             // glass 壳 — ExitDraftState.kt:83-113: NativeGlassAlertContent,
-            // 标题默认 → 17/21 SemiBold, 正文 16/19; confirm 槽 = DialogActionButtons
+            // 标题默认 → 17/21 SemiBold, 正文 14/20; confirm 槽 = DialogActionButtons
             // 三键 (delete destructive / continue / keep, kt:86-97), 自带 glass 分支与 inset16;
             // text 区不渲染 actions 与 Spacer20。
             Column() {

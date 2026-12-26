@@ -265,7 +265,7 @@ export struct AccordionHeaderRow {
 //   Column(fillMaxWidth).clip(cardShape).background(surfaceContainer) {
 //     AccordionHeader(expanded, onToggle) { Text(title, itemStyle, onSurface) }
 //     AccordionContent(expanded) {
-//       Column(padding(start/end = cardInset, top = headerGap, bottom = cardInset)) { content() }
+//       Column(padding(start/end = cardInset)) { content() } — 上下内距由每个内容块自带
 //     }
 //   }
 // cardShape 非 LiquidGlass 分支 = SleepyTheme.shapes.large
@@ -352,9 +352,7 @@ export struct SettingsCard {
           .alignItems(HorizontalAlign.Start)
           .padding({
             left: SettingsLayout.cardInset,
-            right: SettingsLayout.cardInset,
-            top: SettingsLayout.headerGap,
-            bottom: SettingsLayout.cardInset
+            right: SettingsLayout.cardInset
           })
         }
       }
@@ -690,10 +688,9 @@ export struct SettingsChoiceControl {
     return (this.segmentWidth() + CHOICE_SEGMENT_PAD) * this.labels.length + SleepySpacing.xs <= this.containerWidth;
   }
 
-  /** Android: 液态玻璃至少 48; 经典 = (标签行高 + 16) 至少 44 */
+  /** Android: 两种风格都至少 44; 经典 = (标签行高 + 16) 至少 44, 液态玻璃由轨道高 44 撑起 */
   private controlHeight(): number {
-    const minimum: number = this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 48 : CHOICE_CONTROL_MIN_HEIGHT;
-    return Math.max(SleepyTypography.labelLarge.lineHeight + SleepySpacing.md, minimum);
+    return Math.max(SleepyTypography.labelLarge.lineHeight + SleepySpacing.md, CHOICE_CONTROL_MIN_HEIGHT);
   }
 
   private select(index: number): void {
@@ -711,6 +708,7 @@ export struct SettingsChoiceControl {
           selectedIndex: this.selectedIndex,
           isDark: this.isDark,
           containerHighest: !this.onPage,
+          requestedTrackHeight: CHOICE_CONTROL_MIN_HEIGHT,
           onSelect: (index: number): void => { this.select(index); }
         })
           .width('100%')

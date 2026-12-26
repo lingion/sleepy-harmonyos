@@ -6245,6 +6245,10 @@
       "value": "Sin clases esta semana"
     },
     {
+      "name": "widget_wide_grid_no_course",
+      "value": "No hay clases estos días"
+    },
+    {
       "name": "widget_edit_compact_title",
       "value": "Ventana de 3 días"
     },
@@ -6315,6 +6319,10 @@
     {
       "name": "widget_scroll_dialog_title",
       "value": "¿Activar el desplazamiento forzado (experimental)?"
+    },
+    {
+      "name": "today_section_title",
+      "value": "Clases de hoy"
     },
     {
       "name": "widget_today_label",

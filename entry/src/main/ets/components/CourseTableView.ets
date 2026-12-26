@@ -2209,7 +2209,7 @@ export struct FullWeekView {
         .width('100%')
         .alignItems(VerticalAlign.Top)
         // 顶部间距由课表页头部统一提供 (对齐 Android FullWeekView 的 WeekStrip)
-        .padding({ left: 16, right: 16, bottom: 6 })
+        .padding({ left: 16, right: 16, bottom: 12 })
         .onAreaChange((_old: Area, area: Area): void => {
           this.stripW = area.width as number;
         });

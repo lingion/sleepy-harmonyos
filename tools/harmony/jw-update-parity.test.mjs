@@ -79,9 +79,9 @@ test('draft round trip uses phase and retains all editable source fields', () =>
 test('ICS follows Android semester anchoring, occurrence merging and period harvesting', () => {
   const androidParser = android('app/src/main/java/com/lingion/sleepy/data/parser/ScheduleParser.kt');
   const harmonyParser = harmony('entry/src/main/ets/parser/ScheduleParser.ets');
-  assert.match(androidParser, /events\.minOf \{ it\.firstDate \}\.with\(java\.time\.DayOfWeek\.MONDAY\)/);
+  assert.match(androidParser, /\(declaredStart \?: events\.minOf \{ it\.firstDate \}\)\.with\(java\.time\.DayOfWeek\.MONDAY\)/);
   assert.match(androidParser, /harvestNodeTimes\(/);
-  assert.match(harmonyParser, /const anchor:\s*Date\s*=\s*mondayOfDate\(earliest\)/);
+  assert.match(harmonyParser, /const anchor:\s*Date\s*=\s*mondayOfDate\(\s*\(declaredStart === null \? null : [^;]*\) \?\? earliest\)/);
   assert.match(harmonyParser, /harvestIcsNodeTimes\(/);
   assert.match(harmonyParser, /interface IcsSlotKey|class IcsSlotKey/);
   assert.match(harmonyParser, /allSingleSameParitySpaced2/);

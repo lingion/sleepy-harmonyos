@@ -23,7 +23,7 @@ import { TimeSlotEditor, PeriodTableOption } from './TimeSlotEditor';
 import { DatePickerField } from './DateTimePickers';
 import { DialogActionButtons } from './DialogActionButtons';
 import { SettingsGroupedList, SettingsGroupedContent, SettingsListRow, SettingsLayout, SettingsSectionTitle } from './SettingsLayout';
-import { GlasmioPlainDisclosureButton, GlasmioPlainInfoButton, AccordionHeaderRow } from './SettingsCards';
+import { GlasmioPlainDisclosureButton, AccordionHeaderRow } from './SettingsCards';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 import {
   dialogShellWidth, dialogShellWideWidth,
@@ -54,147 +54,6 @@ enum ImportFormat { WAKEUP_SHARE, WAKEUP_JSON, ICS, CSV, HTML, PLAIN }
 @Builder
 function emptyImportBuilder() {
   Stack();
-}
-
-/**
- * ImportFormatRow — Android ImportSheet.kt:1096-1180 FormatRow (Material 分支)。
- * BoxWithConstraints(padding v3) + rememberTextMeasurer 三档排布:
- *   regularInlineFits = minimumNameWidth <= (maxWidth - bullet - touchTarget48 - 24) * .45
- *   compactInlineFits = maxWidth >= bullet + nameWidth + minimumDescriptionWidth + 48 + 12
- *   stackText = 两者皆否 → Column(spacedBy 2); regular → weight .9/1.1; compact → 名宽实测 + desc weight1
- * 行尾 = IconButton 默认 48 盒 + Info 20 onSurfaceVariant (glasmio 分支由 GlassFormatRow 承载)。
- * nameStyle = bodySmall Medium; descriptionStyle = bodySmall; minimumDescriptionWidth 上限 fontSize*4。
- */
-@Component
-struct ImportFormatRow {
-  @Prop name: string = '';
-  @Prop desc: string = '';
-  @Prop isDark: boolean = false;
-  onDetail?: () => void;
-
-  /** 容器可用宽度 — onAreaChange 实测, 对应 Android BoxWithConstraints.maxWidth */
-  @State private containerWidth: number = 0;
-
-  /** Android rememberTextMeasurer 的 ArkUI 对应 — 真实字体度量 */
-  private measure(text: string, weight: number | FontWeight,
-    fontSize: number = SleepyTypography.bodySmall.fontSize): number {
-    const measured: SizeOptions = this.getUIContext().getMeasureUtils().measureTextSize({
-      textContent: text,
-      fontSize: fontSize,
-      fontWeight: weight
-    });
-    return this.getUIContext().px2vp(Number(measured.width));
-  }
-
-  private nameWidth(): number {
-    return this.measure(this.name, SettingsLayout.itemStyle.fontWeight, SettingsLayout.itemStyle.fontSize);
-  }
-
-  /** Android name.split(' ').maxOf { word -> measure(word) } */
-  private minimumNameWidth(): number {
-    let widest: number = 0;
-    for (const word of this.name.split(' ')) {
-      const w: number = this.measure(word, SettingsLayout.itemStyle.fontWeight, SettingsLayout.itemStyle.fontSize);
-      if (w > widest) { widest = w; }
-    }
-    return widest;
-  }
-
-  private bulletWidth(): number {
-    return this.measure('•', FontWeight.Normal);
-  }
-
-  /** Android coerceAtMost(descriptionStyle.fontSize * 4f) */
-  private minimumDescriptionWidth(): number {
-    return Math.min(this.measure(this.desc, FontWeight.Normal), SleepyTypography.bodySmall.fontSize * 4);
-  }
-
-  private regularInlineFits(): boolean {
-    const regularNameWidth: number =
-      (this.containerWidth - this.bulletWidth() - 48 - 24) * 0.45;
-    return this.minimumNameWidth() <= regularNameWidth;
-  }
-
-  private compactInlineFits(): boolean {
-    return this.containerWidth >=
-      this.bulletWidth() + this.nameWidth() + this.minimumDescriptionWidth() + 48 + 12;
-  }
-
-  private stackText(): boolean {
-    return !this.regularInlineFits() && !this.compactInlineFits();
-  }
-
-  build() {
-    Column() {
-      Row({ space: this.regularInlineFits() ? 8 : 4 }) {
-        Text('•')
-          .fontSize(SleepyTypography.bodySmall.fontSize)
-          .lineHeight(SleepyTypography.bodySmall.lineHeight)
-          .fontColor(colors(this.isDark).primary)
-        if (this.stackText()) {
-          Column({ space: 2 }) {
-            Text(this.name)
-              .fontSize(SettingsLayout.itemStyle.fontSize)
-              .lineHeight(SettingsLayout.itemStyle.lineHeight)
-              .fontWeight(SettingsLayout.itemStyle.fontWeight)
-              .fontColor(colors(this.isDark).onSurface)
-              .width('100%')
-            Text(this.desc)
-              .fontSize(SleepyTypography.bodySmall.fontSize)
-              .lineHeight(SleepyTypography.bodySmall.lineHeight)
-              .fontColor(colors(this.isDark).onSurfaceVariant)
-              .width('100%')
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-        } else if (this.regularInlineFits()) {
-          Text(this.name)
-            .fontSize(SettingsLayout.itemStyle.fontSize)
-            .lineHeight(SettingsLayout.itemStyle.lineHeight)
-            .fontWeight(SettingsLayout.itemStyle.fontWeight)
-            .fontColor(colors(this.isDark).onSurface)
-            .layoutWeight(0.9)
-          Text(this.desc)
-            .fontSize(SleepyTypography.bodySmall.fontSize)
-            .lineHeight(SleepyTypography.bodySmall.lineHeight)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .layoutWeight(1.1)
-        } else {
-          Text(this.name)
-            .fontSize(SettingsLayout.itemStyle.fontSize)
-            .lineHeight(SettingsLayout.itemStyle.lineHeight)
-            .fontWeight(SettingsLayout.itemStyle.fontWeight)
-            .fontColor(colors(this.isDark).onSurface)
-            .width(this.nameWidth())
-          Text(this.desc)
-            .fontSize(SleepyTypography.bodySmall.fontSize)
-            .lineHeight(SleepyTypography.bodySmall.lineHeight)
-            .fontColor(colors(this.isDark).onSurfaceVariant)
-            .layoutWeight(1)
-        }
-        // Android IconButton 默认 48 触控盒 + Icons.Outlined.Info 20 onSurfaceVariant
-        Row() {
-          Image($r('app.media.ic_info'))
-            .width(20).height(20)
-            .fillColor(colors(this.isDark).onSurfaceVariant)
-        }
-        .width(48).height(48)
-        .justifyContent(FlexAlign.Center)
-        .alignItems(VerticalAlign.Center)
-        .accessibilityText($r('app.string.format_detail_content_desc'))
-        .onClick(() => {
-          if (this.onDetail !== undefined) { this.onDetail(); }
-        })
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-    }
-    .width('100%')
-    .padding({ top: 3, bottom: 3 })
-    .onAreaChange((_oldArea: Area, newArea: Area): void => {
-      this.containerWidth = Number(newArea.width);
-    })
-  }
 }
 
 /**
@@ -1004,7 +863,7 @@ export struct ImportSheet {
   ErrorDialog() {
     Column() {
       if (this.glass()) {
-        // glass 壳 — kt:287 GlassAlertDialog: 标题默认 17/21 SemiBold, 正文 16/19 max320 滚动;
+        // glass 壳 — kt:287 GlassAlertDialog: 标题默认 17/21 SemiBold, 正文 14/20 max320 滚动;
         // confirm 槽 = TextButton(jw_err_dismiss) → NativeGlassAlertActionButton 单键 inset16
         Column() {
           Column() {
@@ -1181,23 +1040,6 @@ export struct ImportSheet {
           }
         }
         .width('100%')
-
-        // kt:525 Spacer(20) — 两分支共用
-        Column().height(20)
-
-        // ── Glasmio 格式组 SupportedFormatsGrouped (kt:962-995): 标题在组外 h16 bottom8 ──
-        Column() {
-          SettingsSectionTitle({ title: $r('app.string.import_supported_formats') });
-          SettingsGroupedList() {
-            this.GlassFormatRow($r('app.string.format_plain'), $r('app.string.format_plain_desc'), ImportFormat.PLAIN, false);
-            this.GlassFormatRow($r('app.string.format_wakeup_share'), $r('app.string.format_wakeup_desc'), ImportFormat.WAKEUP_SHARE, true);
-            this.GlassFormatRow($r('app.string.format_wakeup_json'), $r('app.string.format_json_desc'), ImportFormat.WAKEUP_JSON, true);
-            this.GlassFormatRow($r('app.string.format_ics'), $r('app.string.format_ics_desc'), ImportFormat.ICS, true);
-            this.GlassFormatRow($r('app.string.format_csv'), $r('app.string.format_csv_desc'), ImportFormat.CSV, true);
-            this.GlassFormatRow($r('app.string.format_html'), $r('app.string.format_html_desc'), ImportFormat.HTML, true);
-          }
-        }
-        .width('100%')
       } else {
         // ── Material 方法列 (kt:389-521): classic 无卡壳裸列 ──
         Column() {
@@ -1252,32 +1094,24 @@ export struct ImportSheet {
             '', (): void => { this.importFile(); });
         }
         .width('100%')
+      }
 
-        // kt:525 Spacer(20)
+        // kt:525 Spacer(20) — 两分支共用
         Column().height(20)
 
-        // ── Material 格式卡 (kt:527-576): clip large16 + surfaceContainer + padding14, 标题在卡内 bottom8 ──
+        // ── 支持格式组 SupportedFormatsGrouped, 两种风格共用: 标题在组外 ──
         Column() {
-          Text($r('app.string.import_supported_formats'))
-            .fontSize(SettingsLayout.cardTitleStyle.fontSize)
-            .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
-            .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
-            .fontColor(colors(this.isDark).onSurface)
-            .width('100%').textAlign(TextAlign.Start)
-            .padding({ bottom: 8 });
-          this.MaterialFormatRow(ImportFormat.PLAIN);
-          this.MaterialFormatRow(ImportFormat.WAKEUP_SHARE);
-          this.MaterialFormatRow(ImportFormat.WAKEUP_JSON);
-          this.MaterialFormatRow(ImportFormat.ICS);
-          this.MaterialFormatRow(ImportFormat.CSV);
-          this.MaterialFormatRow(ImportFormat.HTML);
+          SettingsSectionTitle({ title: $r('app.string.import_supported_formats') });
+          SettingsGroupedList() {
+            this.FormatRow($r('app.string.format_plain'), $r('app.string.format_plain_desc'), ImportFormat.PLAIN, false);
+            this.FormatRow($r('app.string.format_wakeup_share'), $r('app.string.format_wakeup_desc'), ImportFormat.WAKEUP_SHARE, true);
+            this.FormatRow($r('app.string.format_wakeup_json'), $r('app.string.format_json_desc'), ImportFormat.WAKEUP_JSON, true);
+            this.FormatRow($r('app.string.format_ics'), $r('app.string.format_ics_desc'), ImportFormat.ICS, true);
+            this.FormatRow($r('app.string.format_csv'), $r('app.string.format_csv_desc'), ImportFormat.CSV, true);
+            this.FormatRow($r('app.string.format_html'), $r('app.string.format_html_desc'), ImportFormat.HTML, true);
+          }
         }
         .width('100%')
-        .padding(14)
-        .borderRadius(SleepyShapes.large)
-        .backgroundColor(colors(this.isDark).surfaceContainer)
-        .clip(true)
-      }
     }.width('100%').padding({ left: SettingsLayout.pageInset, right: SettingsLayout.pageInset, top: 8, bottom: 24 });
   }
 
@@ -1375,46 +1209,27 @@ export struct ImportSheet {
     .alignItems(VerticalAlign.Center)
   }
 
-  /** Glasmio 格式行 — kt SupportedFormatsGrouped: SettingsListRow(name, subtitle, trailing PlainInfo44, sep, 无 onClick) */
+  /** 格式行 — kt SupportedFormatsGrouped: 整行打开详情, 行尾 info 图标只作提示 */
   @Builder
-  GlassFormatRow(name: ResourceStr, desc: ResourceStr, format: ImportFormat, showTopSeparator: boolean) {
+  FormatRow(name: ResourceStr, desc: ResourceStr, format: ImportFormat, showTopSeparator: boolean) {
     SettingsListRow({
       title: name,
       subtitle: desc,
       showTopSeparator: showTopSeparator,
       showDisclosure: 0,
-      trailing: (): void => { this.GlassFormatTrailing(format); },
+      onActivated: (): void => { this.detailFormat = format; },
+      hasOnClick: true,
+      trailing: (): void => { this.FormatInfoIcon(); },
       hasTrailing: true
     });
   }
 
   @Builder
-  GlassFormatTrailing(format: ImportFormat) {
-    GlasmioPlainInfoButton({
-      contentDesc: $r('app.string.format_detail_content_desc'),
-      onActivated: (): void => { this.detailFormat = format; }
-    })
-  }
-
-  /** Material 格式行 — ImportFormatRow 组件 (真实字体度量三档排布, kt:1096-1180) */
-  @Builder
-  MaterialFormatRow(format: ImportFormat) {
-    ImportFormatRow({
-      name: getContext(this).resourceManager.getStringSync(this.formatNameRes(format)),
-      desc: getContext(this).resourceManager.getStringSync(this.formatDescRes(format)),
-      isDark: this.isDark,
-      onDetail: (): void => { this.detailFormat = format; }
-    })
-  }
-
-  /** 格式描述资源 — kt SupportedFormatsGrouped rows Triple 第二项 */
-  private formatDescRes(f: ImportFormat): Resource {
-    if (f === ImportFormat.WAKEUP_SHARE) { return $r('app.string.format_wakeup_desc'); }
-    if (f === ImportFormat.WAKEUP_JSON) { return $r('app.string.format_json_desc'); }
-    if (f === ImportFormat.ICS) { return $r('app.string.format_ics_desc'); }
-    if (f === ImportFormat.CSV) { return $r('app.string.format_csv_desc'); }
-    if (f === ImportFormat.HTML) { return $r('app.string.format_html_desc'); }
-    return $r('app.string.format_plain_desc');
+  FormatInfoIcon() {
+    Image($r('app.media.ic_info'))
+      .width(20).height(20)
+      .fillColor(colors(this.isDark).onSurfaceVariant)
+      .accessibilityText($r('app.string.format_detail_content_desc'));
   }
 
   @Builder

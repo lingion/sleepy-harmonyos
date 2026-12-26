@@ -2,8 +2,8 @@
 // Android 真源 worktree /tmp/parity/android-main @ b356e2349:
 //   kt:57-65 标题 titleMedium.copy(SemiBold)=16/24/600, padding h16 v12;
 //   kt:66-97 两个 ExportItem (Star/Code) + HorizontalDivider 0.5 hairline0.3 h16;
-//   ExportScreen.kt:583-629 ExportItem = Box44 medium12 primaryContainer + Icon24
-//     + controlGap12 + Column spacedBy(descriptionGap4) + headingStyle + bodySmall;
+//   ExportScreen.kt ExportItem = Box28 small primaryContainer + Icon18
+//     + controlGap12 + Column spacedBy(descriptionGap4) + itemStyle + bodySmall;
 //   M3 ModalBottomSheet (rc01 字节码): scrim0.32 / surfaceContainerLow / 顶角28 /
 //     DragHandle 32×4 extraLarge28 onSurfaceVariant@0.4 v22。
 // 红绿: PERIOD_SHARE_PARITY_ROOT 指向 git show HEAD 导出树时红, 工作树绿。
@@ -57,7 +57,7 @@ test('PS4 标题 titleLarge 22/28 常规 padding h16v12 (kt:60-65)', () => {
   assert.doesNotMatch(sheet, /\.fontSize\(14\)\.fontWeight\(600\)/, '旧 14sp 标题禁止回潮');
 });
 
-test('PS5 ExportItem 双分支: Material 24/44 medium12; Glasmio 裸 23 accent=primary (kt:590-601/610-621)', () => {
+test('PS5 ExportItem 双分支: Material 18/28 small; Glasmio 裸 23 accent=primary (kt:590-601/610-621)', () => {
   const start = sheet.indexOf('  ExportItem(icon: Resource');
   assert.ok(start > 0);
   const item = sheet.slice(start);
@@ -71,22 +71,22 @@ test('PS5 ExportItem 双分支: Material 24/44 medium12; Glasmio 裸 23 accent=p
   assert.match(sheet, /@Builder\s+ExportGlassLeading\(icon: Resource\)/);
   assert.match(sheet, /\.width\(23\)\.height\(23\)\.fillColor\(colors\(this\.isDark\)\.primary\)/);
   assert.doesNotMatch(glass, /\.width\(44\)\.height\(44\)/);
-  assert.match(material, /\.width\(24\)\.height\(24\)\.fillColor\(colors\(this\.isDark\)\.onPrimaryContainer\)/);
-  assert.match(material, /\.width\(44\)\.height\(44\)\.borderRadius\(SleepyShapes\.medium\)/);
+  assert.match(material, /\.width\(18\)\.height\(18\)\.fillColor\(colors\(this\.isDark\)\.onPrimaryContainer\)/);
+  assert.match(material, /\.width\(28\)\.height\(28\)\.borderRadius\(SleepyShapes\.small\)/);
   assert.doesNotMatch(material, /\.width\(23\)\.height\(23\)/);
 });
 
-test('PS6 ExportItem 文字 = headingStyle token + bodySmall token + space4 (kt:623-627)', () => {
-  assert.match(sheet, /fontSize\(SettingsLayout\.headingStyle\.fontSize\)/);
-  assert.match(sheet, /fontWeight\(SettingsLayout\.headingStyle\.fontWeight\)/);
+test('PS6 ExportItem 文字 = itemStyle token + bodySmall token + space4 (kt:623-627)', () => {
+  assert.match(sheet, /fontSize\(SettingsLayout\.itemStyle\.fontSize\)/);
+  assert.match(sheet, /fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   assert.match(sheet, /fontSize\(SleepyTypography\.bodySmall\.fontSize\)/);
   assert.match(sheet, /Column\(\{ space: SettingsLayout\.descriptionGap \}\)/);
   assert.doesNotMatch(sheet, /\.margin\(\{ top: 2 \}\)/);
 });
 
-test('PS7 行 padding h16v14 + controlGap12 + 底部24 + Divider 0.5 hairline0.3 h16', () => {
-  assert.match(sheet, /\.padding\(\{ left: 16, right: 16, top: 14, bottom: 14 \}\)/);
-  assert.match(sheet, /\.margin\(\{ left: 12 \}\)/);
+test('PS7 行 padding cardInset v12 + controlGap + 底部24 + Divider 0.5 hairline0.3 h16', () => {
+  assert.match(sheet, /\.padding\(\{ left: SettingsLayout\.cardInset, right: SettingsLayout\.cardInset, top: 12, bottom: 12 \}\)/);
+  assert.match(sheet, /\.margin\(\{ left: SettingsLayout\.controlGap \}\)/);
   assert.match(sheet, /\.padding\(\{ bottom: 24 \}\)/);
   assert.match(sheet, /\.height\(0\.5\)/);
   assert.match(sheet, /\.opacity\(0\.3\)/);

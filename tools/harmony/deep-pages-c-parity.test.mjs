@@ -229,7 +229,7 @@ test('RC13 总开关行无 min52, 课前/每日行 min52; attention 按钮 min40
 });
 
 test('RC14 SubDivider = 1vp + outline30%; 页面内容 top16 (kt:1500-1506, 574-579)', () => {
-  assert.match(reminder, /@Builder SubDivider\(\) \{\s*\n[\s\S]*?\.height\(1\)\s*\n?\s*\.backgroundColor\(withAlpha\(colors\(this\.isDark\)\.outline, 0\.3\)\)/);
+  assert.match(reminder, /@Builder SubDivider\(beforeListRow: boolean\) \{\s*\n[\s\S]*?\.height\(1\)\s*\n?\s*\.backgroundColor\(this\.glasmioSettings\(\)\s*\? SettingsLayout\.separatorColor\(this\.isDark\) : withAlpha\(colors\(this\.isDark\)\.outline, 0\.3\)\)/);
   assert.doesNotMatch(reminder, /opacity\(0\.15\)/);
   assert.match(reminder, /\.padding\(\{ left: 16, right: 16, top: 16, bottom: 16 \}\)/);
 });
