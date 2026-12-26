@@ -649,6 +649,22 @@ test('覆盖恢复的包里没有节次列位置时保留本机的, 有则按包
   assert.equal(replaced.get('widget_wide_grid_label_side_8'), 'LEFT');
 });
 
+test('覆盖恢复的包只带一部分小组件数据时, 没带的显示设置保留本机的, 本机绑定不保留', async () => {
+  const { api, codec, fileOf } = loadBackupArchive();
+  fileOf('widget_instance_prefs').set('widget_wide_grid_label_side_7', 'RIGHT')
+    .set('widget_scroll_enabled_7', false).set('widget_compact_today_first_7', true)
+    .set('widget_table_binding_7', 99);
+  const bytes = codec.encodeBackupPackage({ periodTables: [], timeTables: [{ id: 1, name: 'a' }], courses: [],
+    importDrafts: [] }, { widget_scroll_prefs: { scroll_8: true } }, 1).bytes;
+  await api.BackupArchive.importFrom(backupContext, bytes, api.BackupImportMode.OVERWRITE);
+  const instance = fileOf('widget_instance_prefs');
+  assert.equal(instance.get('widget_scroll_enabled_8'), true);
+  assert.ok(!instance.has('widget_scroll_enabled_7'), '包里带了滚动设置就整体替换');
+  assert.equal(instance.get('widget_wide_grid_label_side_7'), 'RIGHT');
+  assert.equal(instance.get('widget_compact_today_first_7'), true);
+  assert.ok(!instance.has('widget_table_binding_7'), '旧课表已删, 绑定不能留');
+});
+
 // ───────────── 恢复结果与失败原因 ─────────────
 
 const emptyDb = { periodTables: [], timeTables: [], courses: [], importDrafts: [] };

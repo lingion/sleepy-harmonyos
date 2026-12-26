@@ -487,6 +487,18 @@ export class BackupArchive {
       mappedBindings[key] = sideMapped[key];
     }
     const nextWidgetInstance: Record<string, PrefScalar> = {};
+    // 安卓包按文件分别恢复: 包里没带的显示设置保留本机的; 绑定指向已删的旧课表, 不留
+    if (replaceAll && decoded.prefFiles[PREF_FILE_WIDGET_INSTANCE] === undefined
+      && Object.keys(mappedBindings).length > 0) {
+      const local: Record<string, PrefScalar> = readPrefFile(context, PREF_FILE_WIDGET_INSTANCE);
+      for (const key of Object.keys(local)) {
+        if ((key.startsWith(HARMONY_SCROLL_PREFIX) && decoded.prefFiles[PREF_FILE_WIDGET_SCROLL] === undefined)
+          || (key.startsWith(HARMONY_COMPACT_PREFIX) && decoded.prefFiles[PREF_FILE_WIDGET_COMPACT] === undefined)
+          || (key.startsWith(HARMONY_WIDE_SIDE_PREFIX) && decoded.prefFiles[PREF_FILE_WIDGET_WIDE_GRID] === undefined)) {
+          nextWidgetInstance[key] = local[key];
+        }
+      }
+    }
     for (const key of Object.keys(widgetInstance)) {
       nextWidgetInstance[key] = widgetInstance[key];
     }
