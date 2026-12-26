@@ -298,3 +298,26 @@ test('预览开关默认关闭, 教务导入不提供, 取消核对只退回预�
   assert.equal(sheet.match(/scrollMax\(420, this\.previewReserve\(\)\)/g).length, 2, '两种外观都给第三行开关留出高度');
   assert.equal(sheet.match(/destructive: this\.replaceDecision !== null/g).length, 2);
 });
+
+test('CSV 的时间列成为作息, 自定义时间的行只归课程自己', () => {
+  const { parseSchedule } = app().from('parser/ScheduleParser');
+  const csv = (...rows) => parseSchedule(['课程名,教师,教室,星期,开始节数,结束节数,周次,开始时间,结束时间,自定义时间', ...rows].join('\n'), 1, '#FF0000');
+  const slots = (result) => JSON.parse(result.timeJson).map((s) => `${s.node} ${s.start}-${s.end}`);
+
+  const single = csv('数学,张三,A101,1,1,1,1-16,8:30,09:15,', '英语,张三,A101,1,2,2,1-16,09:20,10:05,');
+  assert.deepEqual(slots(single), ['1 08:30-09:15', '2 09:20-10:05']);
+  assert.equal(single.nodesPerDay, 2);
+
+  // 跨节的行只给出首末节的外边界, 单节的行再补准
+  const mixed = csv('数学,张三,A101,1,1,2,1-16,08:30,10:05,', '英语,张三,A101,2,1,1,1-16,08:30,09:15,');
+  assert.deepEqual(slots(mixed), ['1 08:30-09:15', '2 08:30-10:05']);
+
+  const own = csv('讲座,张三,A101,3,5,6,1-16,18:10,19:40,是');
+  assert.equal(own.timeJson, '');
+  assert.deepEqual([own.courses[0].ownTime, own.courses[0].startTime, own.courses[0].endTime], [true, '18:10', '19:40']);
+  assert.equal(own.nodesPerDay, 6);
+
+  const bad = csv('数学,张三,A101,1,1,1,1-16,10:00,09:00,', '英语,张三,A101,1,2,2,1-16,25:00,26:00,');
+  assert.equal(bad.timeJson, '');
+  assert.equal(bad.courses.length, 2);
+});

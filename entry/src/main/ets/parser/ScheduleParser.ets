@@ -1478,6 +1478,23 @@ function parseRange(s: string): [number, number] | null {
   return [start, end];
 }
 
+/** 把起止钟点统一成 HH:mm; 任一缺失、不合法或先后颠倒时返回 null */
+function parseTimeRange(start: string, end: string): [string, string] | null {
+  const m = `${start}-${end}`.match(/(\d{1,2}):(\d{2})\s*[-–~～至\s]+\s*(\d{1,2}):(\d{2})/);
+  if (m === null) return null;
+  const sh = parseInt(m[1]);
+  const sm = parseInt(m[2]);
+  const eh = parseInt(m[3]);
+  const em = parseInt(m[4]);
+  if (sh > 23 || sm > 59 || eh > 23 || em > 59 || sh * 60 + sm >= eh * 60 + em) return null;
+  return [`${m[1].padStart(2, '0')}:${m[2]}`, `${m[3].padStart(2, '0')}:${m[4]}`];
+}
+
+function isCsvYes(value: string): boolean {
+  const v = value.toLowerCase();
+  return v === '是' || v === 'true' || v === 'yes' || v === '1';
+}
+
 // ─── CSV 解析 ─────────────────────────────────────────────
 /**
  * 解析 CSV 格式课表。
@@ -1517,6 +1534,12 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
   }
   const teacherIdx = findCol('教师', '老师', 'teacher');
   const roomIdx = findCol('教室', '位置', '地点', 'room', 'position');
+  // 时间列 (可选): 开始与结束成对出现时, 按行收下首末节的真实作息
+  const timeStartIdx = findCol('开始时间', '上课时间', '開始時間', 'start time', 'starttime', 'hora inicio');
+  const timeEndIdx = findCol('结束时间', '下课时间', '結束時間', 'end time', 'endtime', 'hora fin');
+  // 自定义时间列 (可选): 标为"是"的行, 时间属于课程自己, 不计入作息
+  const ownTimeIdx = findCol('自定义时间', '非标准时间', '自訂時間', '非標準時間', '自定義時間',
+    'own time', 'owntime', 'custom time');
   const dayIdx = findCol('星期', '周几', 'day');
   if (dayIdx === undefined) {
     throw new Error(parserText('parse_err_csv_no_day'));
@@ -1540,6 +1563,7 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
 
   const courses: CourseEntity[] = [];
   const dropped: string[] = [];
+  const nodeTimes: Map<number, [string, string]> = new Map<number, [string, string]>();
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
     if (row.length === 0 || row.every(cell => cell.trim().length === 0)) continue;
@@ -1586,6 +1610,20 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
     }
     const step = Math.max(1, nodeEnd - nodeStart + 1);
 
+    // 中间节留给恰好落在边界上的行补齐
+    const rowTime = parseTimeRange(cell(timeStartIdx), cell(timeEndIdx));
+    const ownTimeRow: boolean = isCsvYes(cell(ownTimeIdx));
+    if (!ownTimeRow && rowTime !== null) {
+      const first = nodeTimes.get(nodeStart);
+      nodeTimes.set(nodeStart, [first !== undefined ? first[0] : rowTime[0],
+        nodeEnd === nodeStart || first === undefined ? rowTime[1] : first[1]]);
+      if (nodeEnd !== nodeStart) {
+        const last = nodeTimes.get(nodeEnd);
+        nodeTimes.set(nodeEnd, [last !== undefined ? last[0] : rowTime[0], rowTime[1]]);
+      }
+    }
+    const ownTime: boolean = ownTimeRow && rowTime !== null;
+
     // 解析周次——支持多区间 "2-5,7-9,11-14" / 离散 "11,13,15" / 单周 "5" / 区间 "2-16"
     const weekRanges = parseWeekRanges(cell(weekIdx));
     if (weekRanges.length === 0) {
@@ -1616,7 +1654,10 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
         startWeek: startWeek,
         endWeek: endWeek,
         type: type,
-        color: defaultColor
+        color: defaultColor,
+        ownTime: ownTime,
+        startTime: ownTime && rowTime !== null ? rowTime[0] : '',
+        endTime: ownTime && rowTime !== null ? rowTime[1] : ''
       }));
     }
   }
@@ -1625,11 +1666,26 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
     throw new Error(parserText('parse_err_no_course'));
   }
 
+  const timeRows: TimeSlotRow[] = [];
+  let nodesPerDay: number = 0;
+  for (const node of Array.from(nodeTimes.keys()).sort((a: number, b: number): number => a - b)) {
+    const pair = nodeTimes.get(node);
+    if (pair !== undefined) {
+      timeRows.push(new TimeSlotRow(node, pair[0], pair[1], ''));
+      nodesPerDay = Math.max(nodesPerDay, node);
+    }
+  }
+  for (const course of courses) {
+    nodesPerDay = Math.max(nodesPerDay, course.startNode + course.step - 1);
+  }
+
   return {
     tableName: parserText('parse_imported_format_table', 'CSV'),
     startDate: DateUtils.fullDate(new Date()),
     undeclared: [TableField.NAME, TableField.START_DATE],
     courses: courses,
+    timeJson: timeRows.length > 0 ? buildTimeJsonFromRows(timeRows) : '',
+    nodesPerDay: nodesPerDay,
     droppedLines: dropped
   };
 }
