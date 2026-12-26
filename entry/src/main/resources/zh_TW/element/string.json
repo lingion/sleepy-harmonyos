@@ -5745,6 +5745,18 @@
       "value": "刪除後使用該主題的頁面與小工具將回落到預設主題「淡紫」。"
     },
     {
+      "name": "theme_editor_discard_title",
+      "value": "放棄修改?"
+    },
+    {
+      "name": "theme_editor_discard_body",
+      "value": "這次對主題的改動還沒有儲存。"
+    },
+    {
+      "name": "theme_editor_discard_action",
+      "value": "放棄"
+    },
+    {
       "name": "theme_editor_from_seed",
       "value": "選主色產生整套"
     },

@@ -5745,6 +5745,18 @@
       "value": "Pages and widgets using it will fall back to the default Lilac theme."
     },
     {
+      "name": "theme_editor_discard_title",
+      "value": "Discard changes?"
+    },
+    {
+      "name": "theme_editor_discard_body",
+      "value": "Your changes to this theme have not been saved."
+    },
+    {
+      "name": "theme_editor_discard_action",
+      "value": "Discard"
+    },
+    {
       "name": "theme_editor_from_seed",
       "value": "Build from a primary color"
     },

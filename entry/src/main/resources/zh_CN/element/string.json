@@ -5745,6 +5745,18 @@
       "value": "删除后使用该主题的页面与小组件将回落到默认主题「淡紫」。"
     },
     {
+      "name": "theme_editor_discard_title",
+      "value": "放弃修改?"
+    },
+    {
+      "name": "theme_editor_discard_body",
+      "value": "这次对主题的改动还没有保存。"
+    },
+    {
+      "name": "theme_editor_discard_action",
+      "value": "放弃"
+    },
+    {
       "name": "theme_editor_from_seed",
       "value": "选主色生成整套"
     },

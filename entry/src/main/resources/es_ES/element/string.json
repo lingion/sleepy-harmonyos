@@ -5745,6 +5745,18 @@
       "value": "Las páginas y widgets que lo usen volverán al tema predeterminado «Lila»."
     },
     {
+      "name": "theme_editor_discard_title",
+      "value": "¿Descartar los cambios?"
+    },
+    {
+      "name": "theme_editor_discard_body",
+      "value": "Los cambios de este tema no se han guardado."
+    },
+    {
+      "name": "theme_editor_discard_action",
+      "value": "Descartar"
+    },
+    {
       "name": "theme_editor_from_seed",
       "value": "Crear desde un color principal"
     },

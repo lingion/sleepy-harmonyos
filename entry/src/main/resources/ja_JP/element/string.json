@@ -5745,6 +5745,18 @@
       "value": "使用中のページとウィジェットは既定の「ライラック」に戻ります。"
     },
     {
+      "name": "theme_editor_discard_title",
+      "value": "変更を破棄しますか?"
+    },
+    {
+      "name": "theme_editor_discard_body",
+      "value": "このテーマへの変更は保存されていません。"
+    },
+    {
+      "name": "theme_editor_discard_action",
+      "value": "破棄"
+    },
+    {
       "name": "theme_editor_from_seed",
       "value": "メイン色から一式生成"
     },
