@@ -135,7 +135,7 @@ test('J5 catalogNotice: pending_close for both roles; dismiss only when mayTry; 
   assert.doesNotMatch(jw, /app\.string\.action_close'\)\)\s*\.fontSize\(SleepyTypography\.bodyMedium/);
 });
 
-test('H1 Holiday edit dialog 双分支 = 共用 DatePickerField×2 + name TextField + min48 radios; classic 壳 28/scrim0.6 + text 内删除 DAB; glass 壳 helper + confirm 槽 DAB(save/cancel/third delete)', () => {
+test('H1 Holiday edit dialog 双分支 = 共用 DatePickerField×2 + name TextField + min48 radios; classic 壳 28/scrim0.6, 滚动区外一组三键 DAB; glass 壳 helper + confirm 槽 DAB(save/cancel/third delete)', () => {
   // HolidaySettingsScreen.kt:955-1048 — nativeActions 分支内断言 (H13 同步)
   const dlg = holiday.match(/HolidayRangeEditDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(dlg.length > 0);
@@ -151,11 +151,12 @@ test('H1 Holiday edit dialog 双分支 = 共用 DatePickerField×2 + name TextFi
   assert.ok(glassAt >= 0 && elseAt > glassAt);
   const glass = dlg.slice(glassAt, elseAt);
   const classic = dlg.slice(elseAt);
-  // classic: 壳 28 + text 内删除 DAB(destructive) + save/cancel 尾对齐
+  // classic: 壳 28 + 一组 DAB(save/cancel/third 删除, thirdDestructive)
   assert.match(classic, /\.borderRadius\(28\)/);
-  assert.match(classic, /DialogActionButtons\(\{/);
-  assert.match(classic, /destructive: true/);
-  // glass: 壳 helper + confirm 槽 DAB (thirdDestructive), 不再有 text 内删除块
+  assert.equal((classic.match(/DialogActionButtons\(\{/g) ?? []).length, 1);
+  assert.match(classic, /thirdDestructive: true/);
+  assert.match(classic, /onThird: \(\): void => \{ this\.deleteRange\(\); \}/);
+  // glass: 壳 helper + confirm 槽 DAB (thirdDestructive)
   assert.match(glass, /dialogShellMaxWidth\(true\)/);
   assert.match(glass, /dialogShellRadius\(true\)/);
   assert.match(glass, /dialogContentPadding\(true\)/);

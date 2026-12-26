@@ -149,7 +149,7 @@ test('PE7 保存两段式 = pendingSave 快照先建, confirmSave 消费快照�
   assert.doesNotMatch(confirm, /buildTimeJsonFromRows/);
 });
 
-test('PE8 保存/删除按钮 = classic min40 h24v8 large16 + glass Glasmio Large50 Capsule; disabled 0.12/0.38; 删除仅 !unsavedNew (kt:298-357)', () => {
+test('PE8 保存/删除按钮 = classic min40 h24v8 large16 + glass Glasmio Large50 Capsule (标签 14/20); disabled 0.12/0.38; 删除仅 !unsavedNew (kt:298-357)', () => {
   const saveBlock = edit.match(/\/\/ ── 保存按钮[\s\S]*?\/\/ ── 删除按钮/)?.[0] ?? '';
   assert.ok(saveBlock.length > 0);
   const saveSplit = saveBlock.indexOf('} else {');
@@ -169,8 +169,8 @@ test('PE8 保存/删除按钮 = classic min40 h24v8 large16 + glass Glasmio Larg
   assert.match(saveGlass, /\.constraintSize\(\{ minHeight: 50 \}\)/);
   assert.match(saveGlass, /\.padding\(\{ left: 20, right: 20 \}\)/);
   assert.match(saveGlass, /Row\(\{ space: 4 \}\)/);
-  assert.match(saveGlass, /\.fontSize\(17\)/);
-  assert.match(saveGlass, /\.lineHeight\(18\)/);
+  assert.match(saveGlass, /\.fontSize\(14\)/);
+  assert.match(saveGlass, /\.lineHeight\(20\)/);
   assert.match(saveGlass, /\.fontWeight\(510\)/);
   assert.match(saveGlass, /app\.media\.ic_check_rounded/);
   assert.match(saveGlass, /glasmioProminentContainer\(colors\(this\.isDark\)\.primary, this\.isDark\)/);
