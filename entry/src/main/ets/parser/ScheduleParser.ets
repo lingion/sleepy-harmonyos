@@ -278,7 +278,9 @@ function startsWithAnyTag(s: string, ...tags: string[]): boolean {
 /**
  * 判断是否为 CSV：
  * 1) 第一行包含某种列分隔符 (与切分共用)，且第二行也存在
- * 2) 包含常见表头：课程/课程名/名称/course/name + 教师/老师/teacher + 星期/周几/day/周次
+ * 2) 包含课程列，再加教师列或星期列 (教师列可缺)
+ * 首行没有半角逗号、又缺教师列时要求更严：全角标点也常见于普通说明文字，
+ * 所以必需的四列都要有，且第二行按同一种分隔符切出的格数与表头相同
  */
 function isLikelyCsv(s: string): boolean {
   if ((s.match(/\n/g) || []).length < 1) {
@@ -291,7 +293,18 @@ function isLikelyCsv(s: string): boolean {
   const hasCourse = firstLine.includes('课程') || firstLine.includes('course') || firstLine.includes('name');
   const hasTeacher = firstLine.includes('教师') || firstLine.includes('老师') || firstLine.includes('teacher');
   const hasDay = firstLine.includes('星期') || firstLine.includes('周几') || firstLine.includes('day') || firstLine.includes('周次');
-  return hasCourse && hasTeacher && hasDay;
+  if (firstLine.includes(',')) {
+    return hasCourse && (hasTeacher || hasDay);
+  }
+  if (hasTeacher) {
+    return hasCourse && hasDay;
+  }
+  const rows = parseCsvRows(s);
+  if (rows.length < 2 || rows[0].length !== rows[1].length) {
+    return false;
+  }
+  const required: RegExp[] = [/课程|course|name/i, /星期|周几|day/i, /节|node|class/i, /周次|周数|week/i];
+  return rows[0].length >= required.length && required.every(column => rows[0].some(c => column.test(c)));
 }
 
 // ─── WakeUp 分享文本格式 ──────────────────────────────────
@@ -1490,7 +1503,7 @@ function parseTimeRange(start: string, end: string): [string, string] | null {
   return [`${m[1].padStart(2, '0')}:${m[2]}`, `${m[3].padStart(2, '0')}:${m[4]}`];
 }
 
-function isCsvYes(value: string): boolean {
+function isYesCell(value: string): boolean {
   const v = value.toLowerCase();
   return v === '是' || v === 'true' || v === 'yes' || v === '1';
 }
@@ -1612,7 +1625,7 @@ function parseCsv(text: string, defaultTableId: number, defaultColor: string): P
 
     // 中间节留给恰好落在边界上的行补齐
     const rowTime = parseTimeRange(cell(timeStartIdx), cell(timeEndIdx));
-    const ownTimeRow: boolean = isCsvYes(cell(ownTimeIdx));
+    const ownTimeRow: boolean = isYesCell(cell(ownTimeIdx));
     if (!ownTimeRow && rowTime !== null) {
       const first = nodeTimes.get(nodeStart);
       nodeTimes.set(nodeStart, [first !== undefined ? first[0] : rowTime[0],
@@ -1966,6 +1979,11 @@ function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultCol
   const weekIdx = findCol('周次', '周数', 'weeks', 'week');
   const typeIdx = findCol('类型', 'type');
   const noteIdx = findCol('备注', 'note');
+  // 自定义时间列 (可选): 标为"是"的行, 起止时间属于课程自己
+  const ownTimeIdx = findCol('自定义时间', '非标准时间', '自訂時間', '非標準時間', '自定義時間',
+    'own time', 'owntime', 'custom time');
+  const timeStartIdx = findCol('开始时间', '上课时间', '開始時間', 'start time', 'starttime', 'hora inicio');
+  const timeEndIdx = findCol('结束时间', '下课时间', '結束時間', 'end time', 'endtime', 'hora fin');
 
   if (nodeStartIdx === undefined && nodeEndIdx === undefined && nodeIdx === undefined) {
     return [];
@@ -2029,6 +2047,9 @@ function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultCol
     const teacher = cell(teacherIdx);
     const room = cell(roomIdx);
     const note = cell(noteIdx);
+    const ownPair = isYesCell(cell(ownTimeIdx))
+      ? parseTimeRange(cell(timeStartIdx), cell(timeEndIdx))
+      : null;
 
     for (const range of weekRanges) {
       const startWeek: number = range[0];
@@ -2047,7 +2068,10 @@ function parseHtmlTableRows(rows: string[][], defaultTableId: number, defaultCol
         startWeek: startWeek,
         endWeek: endWeek,
         type: type,
-        color: defaultColor
+        color: defaultColor,
+        ownTime: ownPair !== null,
+        startTime: ownPair !== null ? ownPair[0] : '',
+        endTime: ownPair !== null ? ownPair[1] : ''
       }));
     }
   }
