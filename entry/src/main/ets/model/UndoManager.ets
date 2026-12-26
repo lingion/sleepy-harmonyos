@@ -121,6 +121,8 @@ export class TableSideData {
   tableId: number = 0;
   transfers: HolidayTransferEntry[] = [];
   alarms: reminderAgentManager.ReminderRequest[] = [];
+  /** 只换闹钟: 调休安排不动, 撤回时也不会盖掉之后的改动 */
+  alarmsOnly: boolean = false;
 
   constructor(tableId: number, transfers: HolidayTransferEntry[],
     alarms: reminderAgentManager.ReminderRequest[]) {

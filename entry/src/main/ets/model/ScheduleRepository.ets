@@ -16,7 +16,7 @@ import { ImportDraftDao } from '../database/ImportDraftDao';
 import { CalendarImportRecordDao } from '../database/CalendarImportRecordDao';
 import { CourseColorDao } from '../database/CourseColorDao';
 import { CourseEntity, TimeTableEntity, TimeSlotRow } from './ScheduleData';
-import { PeriodTableEntity, dropOrphanRuleSlots, mergePeriodRowEdits } from './PeriodTableData';
+import { PeriodTableEntity, dropOrphanRuleSlots, hydrateTable, mergePeriodRowEdits } from './PeriodTableData';
 import { ImportDraftEntity } from './ImportDraftData';
 import { CalendarImportRecordEntity } from './CalendarImportRecordData';
 import { CourseColorEntity, GLOBAL_TABLE_KEY } from './CourseColorData';
@@ -719,15 +719,18 @@ export class ScheduleRepository {
     const previous: TableSideData[] = [];
     for (const entry of entries) {
       const taken: TableSideData = new TableSideData(entry.tableId, [], []);
-      try {
-        taken.transfers = getHolidayTransfers(ctx, entry.tableId).slice();
-        if (entry.transfers.length > 0) {
-          setHolidayTransfers(ctx, entry.tableId, entry.transfers);
-        } else {
-          clearHolidayTransfers(ctx, entry.tableId);
+      taken.alarmsOnly = entry.alarmsOnly;
+      if (!entry.alarmsOnly) {
+        try {
+          taken.transfers = getHolidayTransfers(ctx, entry.tableId).slice();
+          if (entry.transfers.length > 0) {
+            setHolidayTransfers(ctx, entry.tableId, entry.transfers);
+          } else {
+            clearHolidayTransfers(ctx, entry.tableId);
+          }
+        } catch (e) {
+          console.error('ScheduleRepository: swap holiday transfers failed', e);
         }
-      } catch (e) {
-        console.error('ScheduleRepository: swap holiday transfers failed', e);
       }
       try {
         const scheduler: CalendarAlarmScheduler = new CalendarAlarmScheduler(ctx);
@@ -1243,34 +1246,9 @@ export class ScheduleRepository {
       }
       await this.captureForUndo();
       if (backupOriginal) {
-        const tableNames: string[] = (await this.tableDao.getAll()).map((t: TimeTableEntity): string => t.name);
-        const periodNames: string[] = (await this.periodTableDao.getAll()).map((p: PeriodTableEntity): string => p.name);
-        const name: string = suggestUniqueName(backupName, tableNames, periodNames);
-        // Freeze the effective bell schedule so a later shared-schedule update cannot change the backup.
-        const backup: TimeTableEntity = new TimeTableEntity({
-          id: 0,
-          name: name,
-          startDate: table.startDate,
-          maxWeek: table.maxWeek,
-          nodesPerDay: effectiveNodesPerDay,
-          timeJson: effectiveTimeJson,
-          color: table.color,
-          isDefault: false,
-          periodTableId: null,
-          smartConfigJson: bound !== null ? bound.smartConfigJson : table.smartConfigJson,
-          importSourceJson: table.importSourceJson,
-          preBindSnapshotJson: '',
-          reminderEnabled: false,
-          reminderOverride: null,
-          jwSchoolSourceJson: '',
-          jwSchoolSourceVerified: false,
-          createdAt: Date.now()
-        });
-        const backupId: number = await this.insertTableForImport(backup);
-        const backupCourses: CourseEntity[] = existing.map((c: CourseEntity): CourseEntity => {
-          return this.copyCourseForTable(c, backupId, c.groupId);
-        });
-        await this.insertCoursesForImport(backupCourses);
+        const effective: TimeTableEntity = bound === null ? table
+          : table.withPeriodFields(bound.nodesPerDay, bound.timeJson, bound.smartConfigJson);
+        await this.insertImportBackup(effective, existing, backupName);
       }
       // Imported group IDs must not merge with a group already present in the target.
       const groups: Map<string, string> = new Map();
@@ -1313,6 +1291,146 @@ export class ScheduleRepository {
     this.notifyCoursesForTable(tableId);
     this.notifyWidget();
     return added;
+  }
+
+  /**
+   * 导入改动课表之前先复制一份, 返回备份的课表 id; 须在导入事务里调用。
+   * 对齐 Android insertImportBackup。effective 是套用绑定作息后的课表。
+   */
+  private async insertImportBackup(
+    effective: TimeTableEntity, existing: CourseEntity[], backupName: string
+  ): Promise<number> {
+    const tableNames: string[] = (await this.tableDao.getAll()).map((t: TimeTableEntity): string => t.name);
+    const periodNames: string[] = (await this.periodTableDao.getAll()).map((p: PeriodTableEntity): string => p.name);
+    // Freeze the effective bell schedule so a later shared-schedule update cannot change the backup.
+    const backup: TimeTableEntity = new TimeTableEntity({
+      id: 0,
+      name: suggestUniqueName(backupName, tableNames, periodNames),
+      startDate: effective.startDate,
+      maxWeek: effective.maxWeek,
+      nodesPerDay: effective.nodesPerDay,
+      timeJson: effective.timeJson,
+      color: effective.color,
+      isDefault: false,
+      periodTableId: null,
+      smartConfigJson: effective.smartConfigJson,
+      importSourceJson: effective.importSourceJson,
+      preBindSnapshotJson: '',
+      reminderEnabled: false,
+      reminderOverride: null,
+      jwSchoolSourceJson: '',
+      jwSchoolSourceVerified: false,
+      createdAt: Date.now()
+    });
+    const backupId: number = await this.insertTableForImport(backup);
+    await this.insertCoursesForImport(existing.map((c: CourseEntity): CourseEntity => {
+      return this.copyCourseForTable(c, backupId, c.groupId);
+    }));
+    return backupId;
+  }
+
+  /**
+   * 用导入内容覆盖一张课表的名称、开学日期、作息与课程, 全部写入共用一个事务。
+   * 课表 id、颜色与提醒设置保留; 共享作息表只会换绑, 不会被改写。
+   * 对齐 Android replaceTableWithImport。
+   */
+  async replaceTableWithImport(
+    tableId: number,
+    imported: TimeTableEntity,
+    courses: CourseEntity[],
+    periodTable: PeriodTableEntity | null,
+    bindPeriodTableId: number | null,
+    keepGroups: boolean,
+    backupName: string | null
+  ): Promise<void> {
+    if (courses.length === 0) {
+      throw new Error('Replacing a timetable needs at least one course');
+    }
+    if (imported.maxWeek <= 0) {
+      throw new Error('Week count must be positive');
+    }
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      const table: TimeTableEntity | null = await this.tableDao.getById(tableId);
+      if (table === null) {
+        throw new Error('Target timetable no longer exists');
+      }
+      const bound: PeriodTableEntity | null = bindPeriodTableId !== null
+        ? await this.periodTableDao.getById(bindPeriodTableId) : null;
+      if (bindPeriodTableId !== null && bound === null) {
+        throw new Error('Selected period table no longer exists');
+      }
+      const coverageJson: string = bound !== null ? bound.timeJson
+        : (periodTable !== null ? periodTable.timeJson : imported.timeJson);
+      const missing: number | null = firstMissingCourseNode(courses, parseTimeSlotRows(coverageJson));
+      if (missing !== null) {
+        const ctx: Context | null = prefsContextOrNull();
+        throw new Error(ctx !== null
+          ? ctx.resourceManager.getStringByNameSync('slot_time_required', missing)
+          : `slot_time_required:${missing}`);
+      }
+      await this.captureForUndo();
+      if (backupName !== null) {
+        const current: PeriodTableEntity | null = table.periodTableId !== null
+          ? await this.periodTableDao.getById(table.periodTableId) : null;
+        const existing: CourseEntity[] = await this.courseDao.getByTable(tableId);
+        const backupId: number = await this.insertImportBackup(hydrateTable(table, current), existing, backupName);
+        // 插入失败时接口可能只返回 -1 而不抛错, 所以删除之前先确认备份真的写进去了
+        if ((await this.courseDao.getByTable(backupId)).length !== existing.length) {
+          throw new Error('Backup was not saved');
+        }
+      }
+      // 删除之前读名册: 再次导入的同名课程沿用原来的颜色
+      const roster: Map<string, string> = await this.knownNameRoster();
+      const otherNames: string[] = (await this.tableDao.getAll())
+        .filter((t: TimeTableEntity): boolean => t.id !== tableId)
+        .map((t: TimeTableEntity): string => t.name);
+      const periodNames: string[] = (await this.periodTableDao.getAll()).map((p: PeriodTableEntity): string => p.name);
+      const name: string = imported.name === table.name ? table.name
+        : suggestUniqueName(imported.name, otherNames, periodNames);
+      let periodId: number | null = bindPeriodTableId;
+      if (periodId === null && periodTable !== null) {
+        periodId = await this.periodTableDao.insert(new PeriodTableEntity({
+          name: suggestUniqueName(periodTable.name, otherNames.concat([name]), periodNames),
+          nodesPerDay: periodTable.nodesPerDay,
+          timeJson: periodTable.timeJson,
+          smartConfigJson: periodTable.smartConfigJson,
+          comboScheduleJson: periodTable.comboScheduleJson
+        }));
+        if (periodId <= 0) { throw new Error('Period table was not saved'); }
+      }
+      const rows: CourseEntity[] = courses.map((c: CourseEntity): CourseEntity => {
+        return this.copyCourseForTable(c, tableId, c.groupId);
+      });
+      const prepared: CourseEntity[] = keepGroups ? rows : this.assignGroupIds(rows, roster);
+      await this.courseDao.deleteByTableId(tableId);
+      const ids: number[] = await this.courseDao.insertAll(prepared);
+      if (ids.length !== prepared.length || ids.some((id: number): boolean => id <= 0)) { throw new Error('Courses were not saved'); }
+      await this.persistNewGroupHuesForNewRows(prepared);
+      table.name = name;
+      table.startDate = imported.startDate;
+      table.maxWeek = imported.maxWeek;
+      table.nodesPerDay = imported.nodesPerDay;
+      table.timeJson = imported.timeJson;
+      table.smartConfigJson = imported.smartConfigJson;
+      table.periodTableId = periodId;
+      table.preBindSnapshotJson = '';
+      table.importSourceJson = imported.importSourceJson;
+      table.jwSchoolSourceJson = imported.jwSchoolSourceJson;
+      table.jwSchoolSourceVerified = imported.jwSchoolSourceVerified;
+      await this.tableDao.update(table);
+      await this.tableDao.setDefault(tableId);
+    });
+    // 以前导入系统日历时排的第一节闹钟对应旧课程, 清掉; 原值挂到撤回快照上
+    const alarms: TableSideData = new TableSideData(tableId, [], []);
+    alarms.alarmsOnly = true;
+    UndoManager.attachSideData(await this.swapTableSideData([alarms]));
+    // 课表页优先显示选中的课表, 只设默认不会切过去
+    const context: Context | null = prefsContextOrNull();
+    if (context !== null) { setCurrentTableId(context, tableId); }
+    this.notifyAllTables();
+    this.notifyTable(tableId);
+    this.notifyCoursesForTable(tableId);
+    this.notifyWidget();
   }
 
   /**
