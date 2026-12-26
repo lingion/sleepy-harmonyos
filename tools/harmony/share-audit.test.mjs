@@ -633,6 +633,22 @@ test('恢复安卓包时写回小组件外观, 节次列位置换成本机键, �
   assert.ok(!state.prefs.has('widget_wide_grid'), '鸿蒙不读的文件不落盘');
 });
 
+test('覆盖恢复的包里没有节次列位置时保留本机的, 有则按包内整体替换', async () => {
+  const restore = async (files) => {
+    const env = loadBackupArchive();
+    env.fileOf('widget_instance_prefs').set('widget_wide_grid_label_side_7', 'RIGHT');
+    // 有课表才算覆盖恢复
+    const full = env.codec.encodeBackupPackage({ periodTables: [], timeTables: [{ id: 1, name: 'a' }], courses: [],
+      importDrafts: [] }, files, 1).bytes;
+    await env.api.BackupArchive.importFrom(backupContext, full, env.api.BackupImportMode.OVERWRITE);
+    return env.fileOf('widget_instance_prefs');
+  };
+  assert.equal((await restore({})).get('widget_wide_grid_label_side_7'), 'RIGHT');
+  const replaced = await restore({ widget_wide_grid: { side_8: 'LEFT' } });
+  assert.ok(!replaced.has('widget_wide_grid_label_side_7'));
+  assert.equal(replaced.get('widget_wide_grid_label_side_8'), 'LEFT');
+});
+
 // ───────────── 恢复结果与失败原因 ─────────────
 
 const emptyDb = { periodTables: [], timeTables: [], courses: [], importDrafts: [] };

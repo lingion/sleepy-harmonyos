@@ -493,8 +493,12 @@ export class BackupArchive {
     for (const key of Object.keys(mappedBindings)) {
       nextWidgetInstance[key] = mappedBindings[key];
     }
-    const nextPrefFiles: PrefFiles = mergePrefFiles(
-      decoded.prefFiles, PREF_FILE_WIDGET_INSTANCE, nextWidgetInstance);
+    // 包里没有任何小组件实例数据时不能凭空造出空文件, 否则覆盖恢复会清掉本机的绑定与节次列位置
+    const hasWidgetInstance: boolean = decoded.prefFiles[PREF_FILE_WIDGET_INSTANCE] !== undefined
+      || Object.keys(nextWidgetInstance).length > 0;
+    const nextPrefFiles: PrefFiles = hasWidgetInstance
+      ? mergePrefFiles(decoded.prefFiles, PREF_FILE_WIDGET_INSTANCE, nextWidgetInstance)
+      : decoded.prefFiles;
 
     // 包内存在的偏好文件才处理; 覆盖模式整文件替换 (设备专用键保留), 合并模式只写同名键
     for (const fileName of Object.keys(nextPrefFiles)) {
