@@ -873,6 +873,10 @@
       "value": "Edit"
     },
     {
+      "name": "course_detail_name_separator",
+      "value": ", "
+    },
+    {
       "name": "course_detail_edit_course",
       "value": "Edit this class"
     },
@@ -1731,6 +1735,14 @@
     {
       "name": "import_new_table_hint",
       "value": "(will be created as a new schedule)"
+    },
+    {
+      "name": "import_overlap_title",
+      "value": "More than two courses overlap"
+    },
+    {
+      "name": "import_overlap_body",
+      "value": "%1$s: all of them are kept. The timetable shows two layers; tap “+N” to see the rest."
     },
     {
       "name": "import_no_conflict",

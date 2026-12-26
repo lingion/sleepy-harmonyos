@@ -873,6 +873,10 @@
       "value": "Editar"
     },
     {
+      "name": "course_detail_name_separator",
+      "value": ", "
+    },
+    {
       "name": "course_detail_edit_course",
       "value": "Editar esta clase"
     },
@@ -1731,6 +1735,14 @@
     {
       "name": "import_new_table_hint",
       "value": "(se creará como un horario nuevo)"
+    },
+    {
+      "name": "import_overlap_title",
+      "value": "Más de dos cursos superpuestos"
+    },
+    {
+      "name": "import_overlap_body",
+      "value": "%1$s: se conservan todos. El horario muestra dos capas; toca «+N» para ver el resto."
     },
     {
       "name": "import_no_conflict",

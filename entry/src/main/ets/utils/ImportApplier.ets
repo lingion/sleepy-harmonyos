@@ -10,6 +10,8 @@ import { DateUtils } from './DateUtils';
 import { parseTimeSlotRows } from './TimeTableUtils';
 import { ParsedPeriodTable } from '../parser/SleepyNativeParser';
 import { validateSchedule } from '../model/EffectivePeriodResolver';
+import { selectIncoming } from './CourseImportPolicy';
+import { daysWithHiddenLayers } from '../components/ConflictLayout';
 
 /** 入参面 — ImportPreview (ImportSheet) 与教务直连组装对象共同满足的解析结果字段 */
 export interface NewTableImportSource {
@@ -21,6 +23,30 @@ export interface NewTableImportSource {
   comboScheduleJson: string;
   periodTable: ParsedPeriodTable | null;
   groupIdsAuthoritative: boolean;
+}
+
+/** 重叠提示要用的预览字段 */
+export interface OverlapPreview {
+  courses: CourseEntity[];
+  /** 目标课表现有课程; 新建流为空 */
+  existingCourses: CourseEntity[];
+  /** 冲突判定用的有效作息 */
+  effectiveTimeJson: string;
+}
+
+/** 这次导入之后超过两层的星期; 追加时只列新造成的。对齐 Android newlyOverlappedDays。 */
+export function newlyOverlappedDays(
+  preview: OverlapPreview,
+  appendConflicts: boolean,
+  comparesExisting: boolean
+): number[] {
+  const timeJson: string = preview.effectiveTimeJson;
+  if (!comparesExisting) { return daysWithHiddenLayers(preview.courses, timeJson); }
+  const existing: CourseEntity[] = preview.existingCourses;
+  const added: CourseEntity[] = selectIncoming(preview.courses, existing, appendConflicts, timeJson);
+  const before: number[] = daysWithHiddenLayers(existing, timeJson);
+  return daysWithHiddenLayers(existing.concat(added), timeJson)
+    .filter((day: number): boolean => before.indexOf(day) < 0);
 }
 
 /** usableComboScheduleJson — 组合规则与确认作息不兼容时丢弃组合, 不阻断导入 (Android ImportSheet.kt 文件级) */

@@ -873,6 +873,10 @@
       "value": "編輯"
     },
     {
+      "name": "course_detail_name_separator",
+      "value": "、"
+    },
+    {
       "name": "course_detail_edit_course",
       "value": "編輯這節課"
     },
@@ -1731,6 +1735,14 @@
     {
       "name": "import_new_table_hint",
       "value": "（將作為新課表建立）"
+    },
+    {
+      "name": "import_overlap_title",
+      "value": "課程重疊超過兩層"
+    },
+    {
+      "name": "import_overlap_body",
+      "value": "%1$s：課程都會保留，課表上直接顯示兩層，其餘點「+N」查看。"
     },
     {
       "name": "import_no_conflict",

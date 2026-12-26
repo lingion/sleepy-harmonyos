@@ -32,7 +32,10 @@ import {
   dialogContentPadding, dialogShellBackground, dialogShellBlur,
   dialogBodyFontSize, dialogBodyLineHeight
 } from './GlassDialogShell';
-import { applyNewTableImport, usableComboScheduleJson, NewTableImportSource } from '../utils/ImportApplier';
+import {
+  applyNewTableImport, usableComboScheduleJson, NewTableImportSource, OverlapPreview, newlyOverlappedDays
+} from '../utils/ImportApplier';
+import { daysWithHiddenLayers } from './ConflictLayout';
 import { validatePeriodRows } from '../utils/TimeTableUtils';
 import { decodeImportText, FILE_ENCODING_MESSAGE } from '../utils/ImportTextDecoder';
 import { FILE_TOO_LARGE_MESSAGE, readBytesFromUri } from '../parser/TransferFile';
@@ -98,7 +101,7 @@ const MAX_IMPORT_FILE_BYTES: number = 5 * 1024 * 1024;
 /** 课程冲突 */
 interface CourseConflict { incoming: CourseEntity; existing: CourseEntity; }
 
-interface ImportPreview extends NewTableImportSource {
+interface ImportPreview extends NewTableImportSource, OverlapPreview {
   /** parseResult.tableName 原样 (可能为空) */
   sourceName: string;
   /** parse timeJson 原样 (兜底 DEFAULT_TIME_JSON) */
@@ -117,6 +120,7 @@ interface ImportPreview extends NewTableImportSource {
   multiLocationWarnings: string[];
   /** 冲突判定/追加统计用的有效作息 (timeJsonForAppend 结果) */
   effectiveTimeJson: string;
+  existingCourses: CourseEntity[];
 }
 
 
@@ -476,8 +480,10 @@ export struct ImportSheet {
       const requiredNodes: number = Math.max(importedNodes, courseMaxNode);
       const effectiveTimeJson: string = timeJsonForAppend(targetTimeJson, result.timeJson ?? '', requiredNodes, bound !== null);
       let conflicts: CourseConflict[] = [];
+      let existingCourses: CourseEntity[] = [];
       if (target !== null) {
         const existing: CourseEntity[] = await repo.getCourses(targetTableId);
+        existingCourses = existing;
         conflicts = result.courses.map((incoming: CourseEntity): CourseConflict | null => {
           for (const ex of existing) {
             if (policyConflicts(incoming, ex, effectiveTimeJson)) { return { incoming, existing: ex }; }
@@ -505,7 +511,8 @@ export struct ImportSheet {
         warnings: result.warnings ?? [],
         nodesPerDay: result.nodesPerDay ?? 0,
         multiLocationWarnings,
-        effectiveTimeJson
+        effectiveTimeJson,
+        existingCourses
       };
       this.confirmedStartDate = result.startDate || DateUtils.fullDate(new Date());
       this.confirmedTableName = result.tableName || getContext(this).resourceManager.getStringSync($r('app.string.default_table_name'));
@@ -791,6 +798,22 @@ export struct ImportSheet {
     } catch (e) {
       console.error('ImportSheet: toast failed', e);
     }
+  }
+
+  /** 重叠提示的星期; 确认框跟随绑定表或手动节次, 预览框跟随追加冲突开关 */
+  private overlapDays(confirming: boolean): number[] {
+    const p = this.preview;
+    if (p === null) { return []; }
+    if (!confirming) { return newlyOverlappedDays(p, this.appendConflictsToggle, p.targetTableId !== 0); }
+    const bound: string | undefined = this.confirmedBindPeriodTableId === null
+      ? undefined : this.periodTableTimeJsonById.get(this.confirmedBindPeriodTableId);
+    return daysWithHiddenLayers(p.courses, bound ?? this.confirmedTimeJson);
+  }
+
+  private overlapBody(confirming: boolean): string {
+    const days: string = this.overlapDays(confirming)
+      .map((day: number): string => this.localDay(day)).join(this.str('course_detail_name_separator'));
+    return getContext(this).resourceManager.getStringSync($r('app.string.import_overlap_body').id, days);
   }
 
   /** 预览确认 — 对齐 Android ImportPreviewDialog.onApply: applyCourseImport(decision) */
@@ -1592,6 +1615,20 @@ export struct ImportSheet {
   }
 
   /** 预览 text 滚动列 — kt:1428-1655 (两分支共用: 警示条/指标卡/信息卡/多地点/冲突/丢弃/提示/诊断) */
+  /** 超过两层的提示卡; 参数只区分宿主弹窗, 天数在构建时读状态才能跟着刷新 */
+  @Builder
+  OverlapNoticeCard(confirming: boolean) {
+    if (this.overlapDays(confirming).length > 0) {
+      Column({ space: 4 }) {
+        Text($r('app.string.import_overlap_title')).fontSize(SettingsLayout.cardTitleStyle.fontSize).fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
+          .fontColor(colors(this.isDark).onSecondaryContainer);
+        Text(`• ${this.overlapBody(confirming)}`).fontSize(SleepyTypography.bodySmall.fontSize)
+          .lineHeight(SleepyTypography.bodySmall.lineHeight).fontColor(colors(this.isDark).onSecondaryContainer);
+      }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 12 }).alignItems(HorizontalAlign.Start)
+       .borderRadius(this.glass() ? 26 : 16).backgroundColor(colors(this.isDark).secondaryContainer);
+    }
+  }
+
   @Builder
   PreviewTextContent() {
         // Android ImportPreviewDialog 滚动列首项: parserWarning 非空即出红底警示条
@@ -1695,6 +1732,8 @@ export struct ImportSheet {
           }.width('100%').padding(14).alignItems(HorizontalAlign.Start).borderRadius(16)
            .backgroundColor(colors(this.isDark).secondaryContainer);
         }
+
+        this.OverlapNoticeCard(false);
 
         if (this.onExportDiagnostics !== undefined) {
           Column({ space: 4 }) {
@@ -1881,6 +1920,7 @@ export struct ImportSheet {
           ForEach(this.preview!.warnings, (line: string, idx: number) => {
             Text(line).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant).padding({ top: 2 });
           }, (line: string, idx: number) => `cfw-${idx}-${line}`);
+          this.OverlapNoticeCard(true);
           // sg_asset 来源建议 — Android JwSourceSuggestions: 提示保留原始配置, 不直接覆盖确认值。
           if (this.sourceMetadata() !== null) {
             Column() {

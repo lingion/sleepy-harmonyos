@@ -873,6 +873,10 @@
       "value": "編集"
     },
     {
+      "name": "course_detail_name_separator",
+      "value": "、"
+    },
+    {
       "name": "course_detail_edit_course",
       "value": "この授業を編集"
     },
@@ -1731,6 +1735,14 @@
     {
       "name": "import_new_table_hint",
       "value": "（新しい時間割として作成されます）"
+    },
+    {
+      "name": "import_overlap_title",
+      "value": "授業が3層以上重なっています"
+    },
+    {
+      "name": "import_overlap_body",
+      "value": "%1$s：授業はすべて保持されます。時間割には2層まで表示され、残りは「+N」から確認できます。"
     },
     {
       "name": "import_no_conflict",
