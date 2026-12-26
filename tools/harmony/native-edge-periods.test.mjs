@@ -50,6 +50,14 @@ const parse = (text) => parser.parseNative(text, 0, '', text);
 const file = (...lines) => ['#sleepy-v1', 'T表|2026-09-07|20|12', ...lines].join('\n');
 const shape = (rows) => rows.map((r) => [r.node, r.start, r.end, r.edgeClass ?? '']);
 
+test('第二个 T 表头进丢弃列表并给出二次表头提示', () => {
+  const result = parse(file('C高数|1|1|1-16', 'T另一张表|2026-09-07|20|12'));
+  assert.equal(result.tableName, '表');
+  assert.equal(result.droppedLines.length, 1);
+  const single = parse(file('C高数|1|1|1-16'));
+  assert.equal(result.warnings.length, single.warnings.length + 1);
+});
+
 test('导出前把回车归一为换行, 不让它切断整行', () => {
   assert.equal(exporter.sleepyEscape('a\r\nb\rc'), 'a\\nb\\nc');
   const text = exporter.exportNativeFile('表', '2026-09-07', 20, 12, '',

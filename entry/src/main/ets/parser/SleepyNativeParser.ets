@@ -490,6 +490,7 @@ export function parseNative(
   const seenExactLines: Set<string> = new Set<string>();
   let seenCourseLines: boolean = false;
   let secondTableHeader: boolean = false;
+  let tableRowConsumed: boolean = false;
   let chkLine: string = '';
 
   for (let rawIdx: number = bodyStart; rawIdx < lines.length; rawIdx++) {
@@ -521,11 +522,13 @@ export function parseNative(
     const prefix: string = line.substring(0, 1).toUpperCase();
 
     if (prefix === 'T') {
-      // 首次 T 行已被 pass 1 消化(tSeen=true), 这里跳过它; 二次 T 行入 dropped
-      if (tSeen) {
+      // 首次 T 行已被 pass 1 消化, 这里跳过它; 二次 T 行入 dropped 并提示
+      if (tSeen && !tableRowConsumed) {
+        tableRowConsumed = true;
         continue;
       }
       dropped.push(shorten(line));
+      secondTableHeader = true;
     } else if (prefix === 'Z') {
       // z|chk=crc32:xxxxxxxx — 记录, 结束时校验
       chkLine = line;
