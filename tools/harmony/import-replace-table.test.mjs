@@ -286,3 +286,15 @@ test('解析器标出来源没写明的字段', () => {
   assert.deepEqual(marks('课程名称,星期,开始节数,结束节数,老师,地点,周数\n数学,1,1,2,张,A101,1-16'), ['NAME', 'START_DATE']);
 });
 
+test('预览开关默认关闭, 教务导入不提供, 取消核对只退回预览', () => {
+  const sheet = fs.readFileSync(path.join(ETS, 'components/ImportSheet.ets'), 'utf8');
+  assert.match(sheet, /@State replaceCurrentToggle: boolean = false;/);
+  assert.match(sheet, /if \(this\.externalResult === null\) \{\s*Row\(\{ space: 10 \}\) \{\s*Column\(\) \{\s*Text\(\$r\('app\.string\.import_replace_current'\)\)/);
+  const start = sheet.match(/private async startReplace[\s\S]*?\n  \}/)[0];
+  assert.doesNotMatch(start, /applyTableReplace|replaceTableWithImport/);
+  const cancel = sheet.match(/private dismissConfirm[\s\S]*?\n  \}/)[0];
+  assert.match(cancel, /if \(this\.replaceDecision !== null\) \{\s*this\.replaceDecision = null;\s*\} else/);
+  assert.ok(sheet.indexOf('if (this.replaceDecision !== null) {\n      this.dismissConfirm()') < sheet.indexOf('if (this.preview !== null) {\n      this.dismissPreview()'));
+  assert.equal(sheet.match(/scrollMax\(420, this\.previewReserve\(\)\)/g).length, 2, '两种外观都给第三行开关留出高度');
+  assert.equal(sheet.match(/destructive: this\.replaceDecision !== null/g).length, 2);
+});

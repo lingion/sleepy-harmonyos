@@ -6847,6 +6847,18 @@
     {
       "name": "period_tables_empty",
       "value": "時限表はまだありません"
+    },
+    {
+      "name": "import_replace_current",
+      "value": "現在の時間割を置き換える"
+    },
+    {
+      "name": "import_replace_current_sub",
+      "value": "対象の時間割の授業を削除し、名前・開始日・時限もインポート内容に置き換えます"
+    },
+    {
+      "name": "import_replace_body",
+      "value": "確定すると「%1$s」の授業は削除され、名前・開始日・時限が以下の内容に置き換わります。先に確認してください。"
     }
   ]
 }

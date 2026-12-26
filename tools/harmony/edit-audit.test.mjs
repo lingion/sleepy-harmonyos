@@ -713,7 +713,7 @@ test('导入弹窗: 新建课表落库成功后关闭确认框并通知外层, �
       console: { error() {} }, $r: (k) => ({ id: k }), getContext: () => ({ resourceManager: { getStringSync: (r) => r.id } }),
       firstMissingCourseNode: () => null, validatePeriodRows: () => ({ kind: 'valid' }), buildTimeJsonFromRows: () => '[]',
       parseTimeSlotRows: () => [], applyNewTableImport: apply });
-    const self = { loading: false, preview: { courses: [] }, confirmedStartDate: '2026-09-07', confirmRows: [], errorMsg: '',
+    const self = { loading: false, preview: { courses: [] }, replaceDecision: null, confirmedStartDate: '2026-09-07', confirmRows: [], errorMsg: '',
       confirmedBindPeriodTableId: null, onImported: () => log.push('imported'), showToast: () => log.push('toast') };
     await fn.call(self);
     return [self.preview === null, log.join(), self.errorMsg !== '', self.loading];
@@ -942,11 +942,12 @@ test('BK3 导入面板按返回键逐层关闭, 三个宿主页都接上', () =>
   const back = runnable(body(src(ISP), '  private handleBack()'), '', { ImportFormat: {} });
   const calls = [];
   const self = { visible: true, errorMsg: 'e', loading: false, showCourseSelection: true, detailFormat: 1, showExistingTables: true, preview: {},
+    replaceDecision: {}, dismissConfirm() { calls.push('rep'); this.replaceDecision = null; },
     externalTarget: {}, dismissExternalTarget() { calls.push('ext'); this.externalTarget = null; },
     onCourseSelectionDismissed() { calls.push('sel'); this.showCourseSelection = false; },
     dismissPreview() { calls.push('pre'); this.preview = null; } };
-  for (let i = 0; i < 6; i++) assert.equal(back.call(self), true, String(i));
-  assert.deepEqual(calls, ['ext', 'sel', 'pre']);
+  for (let i = 0; i < 7; i++) assert.equal(back.call(self), true, String(i));
+  assert.deepEqual(calls, ['ext', 'sel', 'rep', 'pre'], '核对覆盖内容时按返回键先退回预览');
   assert.equal(self.errorMsg, '');
   assert.equal(self.detailFormat, null);
   assert.equal(self.showExistingTables, false);

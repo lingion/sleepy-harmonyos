@@ -102,7 +102,7 @@ test('只有外部内容入口会问; 返回键、预览目标和弹窗分派跟
   assert.match(sheet, /if \(external\) \{\s*await this\.acceptExternalPreview\(result\);/);
   assert.match(sheet, /if \(this\.externalTarget !== null\) \{\s*this\.dismissExternalTarget\(\);\s*return true;/);
   assert.match(sheet, /const targetTableId: number = this\.appendTableId > 0 \? this\.appendTableId : this\.targetTableId;/);
-  assert.match(sheet, /else if \(!this\.addingCourses && this\.preview!\.targetTableId === 0\) \{\s*this\.ConfirmDialog\(\);/);
+  assert.match(sheet, /else if \(this\.replaceDecision !== null \|\| \(!this\.addingCourses && this\.preview!\.targetTableId === 0\)\) \{\s*this\.ConfirmDialog\(\);/);
   assert.match(sheet, /if \(this\.externalTarget !== null\) \{ this\.ExternalImportTargetDialog\(\); \}/);
 });
 

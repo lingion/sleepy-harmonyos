@@ -215,7 +215,7 @@ test('I2 PreviewDialog 双分支: glass 壳 helper + confirm 槽整组(开关区
   assert.doesNotMatch(glass, /\.padding\(16\)/);
   // 开关行 h16 是 classic 不变量 (行内自带), glass 容器只补 top16
   const switches = builder(importSheet, 'PreviewOptionSwitches');
-  assert.equal((switches.match(/padding\(\{ left: 16, right: 16 \}\)/g) ?? []).length, 2);
+  assert.equal((switches.match(/padding\(\{ left: 16, right: 16 \}\)/g) ?? []).length, 3);
   // glass text 区 (PreviewTextContent) 不含开关与动作
   const text = builder(importSheet, 'PreviewTextContent');
   assert.doesNotMatch(text, /PreviewOptionSwitches/);
