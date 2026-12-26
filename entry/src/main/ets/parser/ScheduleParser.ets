@@ -853,7 +853,7 @@ function harvestIcsNodeTimes(block: string, startNode: number, step: number,
 /** 东北大学教学块: 起止分钟数与它占用的节次 */
 interface NeuBlock { start: number; end: number; nodeCount: number; firstNode: number; }
 
-/** 事件起止时刻在当天的分钟数; 缺失、无法解析或起不早于止返回 null */
+/** 事件起止时刻在当天的分钟数; 缺失或无法解析返回 null */
 function icsEventMinutes(block: string): [number, number] | null {
   const dtstart: string | null = extractIcsDateTime(block, 'DTSTART');
   const dtend: string | null = extractIcsDateTime(block, 'DTEND');
@@ -861,9 +861,7 @@ function icsEventMinutes(block: string): [number, number] | null {
   try {
     const start: [number, number] = parseIcsTimeOfDay(dtstart.split('T')[1]?.substring(0, 6) ?? '');
     const end: [number, number] = parseIcsTimeOfDay(dtend.split('T')[1]?.substring(0, 6) ?? '');
-    const from: number = start[0] * 60 + start[1];
-    const to: number = end[0] * 60 + end[1];
-    return from < to ? [from, to] : null;
+    return [start[0] * 60 + start[1], end[0] * 60 + end[1]];
   } catch (e) {
     return null;
   }
@@ -878,7 +876,8 @@ function analyzeNeuBlocks(text: string): NeuBlock[] {
   for (const rawEvent of text.split('BEGIN:VEVENT').slice(1)) {
     const end: number = rawEvent.indexOf('END:VEVENT');
     const times: [number, number] | null = icsEventMinutes(end > 0 ? rawEvent.substring(0, end) : rawEvent);
-    if (times === null) continue;
+    // 起不早于止的事件不参与推导教学块, 但仍按起点块落节次
+    if (times === null || times[0] >= times[1]) continue;
     ends.set(times[0], Math.min(ends.get(times[0]) ?? times[1], times[1]));
   }
   const starts: number[] = Array.from(ends.keys()).sort((a: number, b: number): number => a - b);

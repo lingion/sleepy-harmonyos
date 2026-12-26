@@ -84,3 +84,13 @@ test('显式节次优先; 终点对不上任何块时按起点块的每节时长
   assert.deepEqual(result.courses.map((c) => [c.courseName, c.startNode, c.step]),
     [['甲', 1, 2], ['乙', 1, 3], ['丙', 9, 2]]);
 });
+
+test('起止时刻相同的事件仍按起点块占一节, 不丢课', () => {
+  const event = (name, start, end) => ['BEGIN:VEVENT', `SUMMARY:${name}`, `DTSTART:20260907T${start}00`,
+    `DTEND:20260907T${end}00`, 'END:VEVENT'];
+  const result = parse(['BEGIN:VCALENDAR', 'PRODID:-//NEU_Wisedu2Wakeup//CN',
+    ...event('甲', '0800', '0940'), ...event('乙', '0800', '0800'), 'END:VCALENDAR'].join('\r\n'));
+  assert.deepEqual(result.courses.map((c) => [c.courseName, c.startNode, c.step]),
+    [['甲', 1, 2], ['乙', 1, 1]]);
+  assert.equal(result.nodesPerDay, 2);
+});
