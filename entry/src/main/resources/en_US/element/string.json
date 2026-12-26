@@ -653,10 +653,6 @@
       "value": "Enter a course name"
     },
     {
-      "name": "cmp_native_copied",
-      "value": "Sleepy native format copied to clipboard"
-    },
-    {
       "name": "cmp_native_file_sub",
       "value": "A .txt file with a crc32 checksum line, for archiving or transfer"
     },
@@ -1287,14 +1283,6 @@
     {
       "name": "export_json_title",
       "value": "WakeUp-compatible JSON"
-    },
-    {
-      "name": "export_native_subtitle",
-      "value": "Full backup · smallest size · recommended for migration"
-    },
-    {
-      "name": "export_native_title",
-      "value": "Sleepy Native"
     },
     {
       "name": "export_no_table",

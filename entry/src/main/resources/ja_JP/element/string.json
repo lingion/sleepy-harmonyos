@@ -653,10 +653,6 @@
       "value": "授業名を入力してください"
     },
     {
-      "name": "cmp_native_copied",
-      "value": "Sleepy ネイティブ形式をクリップボードにコピーしました"
-    },
-    {
       "name": "cmp_native_file_sub",
       "value": "crc32 チェック行付きの .txt ファイル。保存や転送に使えます"
     },
@@ -1287,14 +1283,6 @@
     {
       "name": "export_json_title",
       "value": "WakeUp 互換 JSON"
-    },
-    {
-      "name": "export_native_subtitle",
-      "value": "完全バックアップ · 最小サイズ · 移行に最適"
-    },
-    {
-      "name": "export_native_title",
-      "value": "Sleepy ネイティブ"
     },
     {
       "name": "export_no_table",

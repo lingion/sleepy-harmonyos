@@ -408,17 +408,6 @@ export function exportNativeFileFromTable(
     table.timeJson, courses, null, importSourceJson, jwSchoolSourceJson);
 }
 
-/** 从 TimeTableEntity + 课程列表导出分享文本形态 */
-export function exportNativeShareTextFromTable(
-  table: TimeTableEntity,
-  courses: CourseEntity[],
-  importSourceJson: string = '',
-  jwSchoolSourceJson: string = ''
-): string {
-  return exportNativeShareText(table.name, table.startDate, table.maxWeek, table.nodesPerDay,
-    table.timeJson, courses, null, importSourceJson, jwSchoolSourceJson);
-}
-
 /** 作息表单独导出 — sleepy-v1 纯 P 区块文本（marker 包裹，无 T/C 行） */
 export function exportPeriodTableShareText(pt: PeriodTableExport): string {
   return `【来自Sleepy】\n作息分享：\n\n<<<SLEEPY-BEGIN>>>\n${buildPeriodOnlyBody(pt)}\n<<<SLEEPY-END>>>`;

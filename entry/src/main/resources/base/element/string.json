@@ -665,10 +665,6 @@
       "value": "请填写课程名称"
     },
     {
-      "name": "cmp_native_copied",
-      "value": "Sleepy 原生格式已复制到剪贴板"
-    },
-    {
       "name": "cmp_native_file_sub",
       "value": "带 crc32 校验行的 .txt 文件，可存档或传输"
     },
@@ -1307,14 +1303,6 @@
     {
       "name": "export_json_title",
       "value": "WakeUp 兼容 JSON"
-    },
-    {
-      "name": "export_native_subtitle",
-      "value": "完整备份·体积最小·推荐迁移分享"
-    },
-    {
-      "name": "export_native_title",
-      "value": "Sleepy 原生格式"
     },
     {
       "name": "export_no_table",

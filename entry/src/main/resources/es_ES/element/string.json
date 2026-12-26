@@ -653,10 +653,6 @@
       "value": "Introduce el nombre de la asignatura"
     },
     {
-      "name": "cmp_native_copied",
-      "value": "Formato nativo de Sleepy copiado al portapapeles"
-    },
-    {
       "name": "cmp_native_file_sub",
       "value": "Archivo .txt con línea de verificación crc32, para archivar o transferir"
     },
@@ -1287,14 +1283,6 @@
     {
       "name": "export_json_title",
       "value": "JSON compatible con WakeUp"
-    },
-    {
-      "name": "export_native_subtitle",
-      "value": "Copia completa · tamaño mínimo · ideal para migrar"
-    },
-    {
-      "name": "export_native_title",
-      "value": "Nativo de Sleepy"
     },
     {
       "name": "export_no_table",
