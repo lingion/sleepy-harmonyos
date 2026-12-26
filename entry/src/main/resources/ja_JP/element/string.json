@@ -6321,6 +6321,10 @@
       "value": "強制スクロールを有効にしますか（実験的）？"
     },
     {
+      "name": "today_section_title",
+      "value": "今日の授業"
+    },
+    {
       "name": "widget_today_label",
       "value": "今日の授業"
     },

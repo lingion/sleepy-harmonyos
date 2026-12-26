@@ -6361,6 +6361,10 @@
       "value": "开启强制滚动（实验）？"
     },
     {
+      "name": "today_section_title",
+      "value": "今日课程"
+    },
+    {
       "name": "widget_today_label",
       "value": "今日课程 · 大"
     },

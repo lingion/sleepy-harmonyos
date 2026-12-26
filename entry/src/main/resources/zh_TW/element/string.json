@@ -6321,6 +6321,10 @@
       "value": "開啟強制捲動（實驗）？"
     },
     {
+      "name": "today_section_title",
+      "value": "今日課程"
+    },
+    {
       "name": "widget_today_label",
       "value": "今日課程"
     },

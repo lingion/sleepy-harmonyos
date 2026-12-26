@@ -6321,6 +6321,10 @@
       "value": "¿Activar el desplazamiento forzado (experimental)?"
     },
     {
+      "name": "today_section_title",
+      "value": "Clases de hoy"
+    },
+    {
       "name": "widget_today_label",
       "value": "Clases de hoy"
     },

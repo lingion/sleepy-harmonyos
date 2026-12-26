@@ -6321,6 +6321,10 @@
       "value": "Enable forced scrolling (experimental)?"
     },
     {
+      "name": "today_section_title",
+      "value": "Today's Classes"
+    },
+    {
       "name": "widget_today_label",
       "value": "Today's Classes"
     },
