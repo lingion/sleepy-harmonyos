@@ -243,7 +243,7 @@ export struct JwWebViewLoginScreen {
   /** 抓取/页面错误上抛父页面 — 父页面统一弹窗 (确定 + 导出排查全量包); summary 为抓取失败时的摘要, 否则 null */
   onCaptureFailed: (message: string, summary: JwCaptureDiagnosticSummary | null) => void = () => {};
   /** 草稿里记下的拾光适配器编号, 空串表示没有 */
-  initialSgAdapterId: string = '';
+  @Prop initialSgAdapterId: string = '';
   onSgAdapterSelected: (adapterId: string) => void = () => {};
   /** 系统返回键只送达 @Entry 页面, 由父页面回调本组件逐层处理。 */
   registerBackHandler: (handler: () => boolean) => void = () => {};
