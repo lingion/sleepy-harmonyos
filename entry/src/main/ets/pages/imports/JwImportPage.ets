@@ -560,7 +560,8 @@ struct JwImportPage {
       datedCourseOrigin: this.parsedDatedCourseOrigin,
       importSourceJson: this.importSourceJson,
       selectedSgAdapterId: this.selectedSgAdapterId,
-      comboScheduleJson: this.configComboScheduleJson
+      comboScheduleJson: this.configComboScheduleJson,
+      targetTableId: this.targetTableId > 0 ? this.targetTableId : 0
     };
     return snapshot;
   }

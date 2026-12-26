@@ -56,3 +56,26 @@ test('只填一半或先后颠倒的节次时间随草稿原样保留，节号�
   assert.equal(JwImportDraftCodec.fromJson(
     JwImportDraftCodec.toJson(snapshot({ periods: [{ node: 0, start: '08:00', end: '08:45' }] }))), null);
 });
+
+test('目标课表随草稿保存；新课表导入与旧草稿读出为 0', () => {
+  assert.equal(JwImportDraftCodec.fromJson(JwImportDraftCodec.toJson(snapshot({ targetTableId: 7 }))).targetTableId, 7);
+  const fresh = JwImportDraftCodec.toJson(snapshot());
+  assert.equal(JSON.parse(fresh).targetTableId, undefined);
+  assert.equal(JwImportDraftCodec.fromJson(fresh).targetTableId, 0);
+  const negative = JSON.parse(fresh);
+  negative.targetTableId = -3;
+  assert.equal(JwImportDraftCodec.fromJson(JSON.stringify(negative)).targetTableId, 0);
+});
+
+test('恢复备份时目标课表换成新编号，没有对应课表就改为新建导入', () => {
+  const stored = JwImportDraftCodec.toJson(snapshot({ targetTableId: 7 }));
+  const ids = new Map([[7, 42]]);
+  assert.equal(JSON.parse(JwImportDraftCodec.remapTargetTable(stored, ids)).targetTableId, 42);
+  const dropped = JSON.parse(JwImportDraftCodec.remapTargetTable(stored, new Map()));
+  assert.equal('targetTableId' in dropped, false);
+  assert.equal(dropped.tableName, '课表');
+  const fresh = JwImportDraftCodec.toJson(snapshot());
+  assert.equal(JwImportDraftCodec.remapTargetTable(fresh, ids), fresh);
+  assert.equal(JwImportDraftCodec.remapTargetTable('not json', ids), 'not json');
+  assert.equal(JwImportDraftCodec.remapTargetTable('', ids), '');
+});
