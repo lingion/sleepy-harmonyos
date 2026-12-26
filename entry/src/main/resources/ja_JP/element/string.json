@@ -14,7 +14,7 @@
     },
     {
       "name": "about_feedback_detail",
-      "value": "GitHub Issue でバグやアイデアを報告するか、メールで作者に連絡できます"
+      "value": "GitHub Issue またはメールで報告"
     },
     {
       "name": "about_feedback_email",
@@ -134,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "起動時に AppGallery を確認し、新バージョンがあれば「について」ページ上部にバナーを表示します"
+      "value": "起動時に確認し、新版があればこのページに表示します"
     },
     {
       "name": "about_update_checking",
@@ -653,10 +653,6 @@
       "value": "授業名を入力してください"
     },
     {
-      "name": "cmp_native_copied",
-      "value": "Sleepy ネイティブ形式をクリップボードにコピーしました"
-    },
-    {
       "name": "cmp_native_file_sub",
       "value": "crc32 チェック行付きの .txt ファイル。保存や転送に使えます"
     },
@@ -871,6 +867,10 @@
     {
       "name": "course_detail_edit",
       "value": "編集"
+    },
+    {
+      "name": "course_detail_name_separator",
+      "value": "、"
     },
     {
       "name": "course_detail_edit_course",
@@ -1270,7 +1270,7 @@
     },
     {
       "name": "export_ics_subtitle",
-      "value": "標準 iCalendar 形式、システムカレンダー / Google / Apple Calendar にインポート可能"
+      "value": "各種カレンダーに取り込めます"
     },
     {
       "name": "export_ics_title",
@@ -1278,19 +1278,11 @@
     },
     {
       "name": "export_json_subtitle",
-      "value": "完全な時間割構造、WakeUp などの同種アプリから直接インポート可能"
+      "value": "完全な時間割。WakeUp などに取り込み可能"
     },
     {
       "name": "export_json_title",
       "value": "WakeUp 互換 JSON"
-    },
-    {
-      "name": "export_native_subtitle",
-      "value": "完全バックアップ · 最小サイズ · 移行に最適"
-    },
-    {
-      "name": "export_native_title",
-      "value": "Sleepy ネイティブ"
     },
     {
       "name": "export_no_table",
@@ -1322,7 +1314,7 @@
     },
     {
       "name": "export_web_link_subtitle",
-      "value": "暗号化リンクを作成し、Sleepy Webで時間割をすぐ表示"
+      "value": "暗号化リンクで時間割をウェブ表示"
     },
     {
       "name": "export_web_link_title",
@@ -1542,7 +1534,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "未設定の法定祝日は法定祝日として扱われます。振替設定は現在の時間割だけに適用され、振替出勤日はデータに基づきます。設定は授業の参照元と4つの通知経路（毎日の概要、授業前通知、ライブビュー、自動DND）に反映されます。特別な学校行事がなければ、通常は設定不要です。"
+      "value": "未設定の法定祝日は休日として扱います。振替設定は現在の時間割だけに適用され、授業と各種通知に反映されます。学校独自の予定がなければ設定は不要です。"
     },
     {
       "name": "holiday_name_label",
@@ -1610,7 +1602,7 @@
     },
     {
       "name": "import_ai_subtitle",
-      "value": "プロンプトをコピーし、AI にどんな形式の時間割でも sleepy-v1 テキストに変換してもらいます"
+      "value": "プロンプトをコピーし、AI で sleepy-v1 テキストに変換します"
     },
     {
       "name": "import_ai_title",
@@ -1731,6 +1723,26 @@
     {
       "name": "import_new_table_hint",
       "value": "（新しい時間割として作成されます）"
+    },
+    {
+      "name": "import_external_title",
+      "value": "インポート先"
+    },
+    {
+      "name": "import_external_body",
+      "value": "新しい時間割を作成するか、「%1$s」に授業を追加できます。"
+    },
+    {
+      "name": "import_external_append",
+      "value": "現在の時間割に追加"
+    },
+    {
+      "name": "import_overlap_title",
+      "value": "授業が3層以上重なっています"
+    },
+    {
+      "name": "import_overlap_body",
+      "value": "%1$s：授業はすべて保持されます。時間割には2層まで表示され、残りは「+N」から確認できます。"
     },
     {
       "name": "import_no_conflict",
@@ -2889,18 +2901,6 @@
       "value": "バックアップを書き出しました"
     },
     {
-      "name": "pg_backup_invalid_json",
-      "value": "バックアップファイルが有効な JSON ではありません"
-    },
-    {
-      "name": "pg_backup_newer_version",
-      "value": "このバックアップは新しいバージョンの Sleepy のものです。完全に復元できない可能性があります。"
-    },
-    {
-      "name": "pg_backup_not_sleepy",
-      "value": "Sleepy のバックアップファイルではありません"
-    },
-    {
       "name": "pg_backup_title",
       "value": "バックアップと復元"
     },
@@ -2939,10 +2939,6 @@
     {
       "name": "pg_cannot_open_file",
       "value": "この時間割ファイルを開けません"
-    },
-    {
-      "name": "pg_cannot_read_file",
-      "value": "選択したファイルを読み取れません"
     },
     {
       "name": "pg_city_recommend_hint",
@@ -4462,7 +4458,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "オフではすべての日に通知します。オンにすると日付の種類ごとに設定できます。日次概要、授業前通知、ライブビュー、授業中のおやすみモードに適用されます。"
+      "value": "オンにすると日付の種類ごとに設定できます。すべての通知と授業中のおやすみモードに適用されます"
     },
     {
       "name": "reminder_date_rules_title",
@@ -5285,6 +5281,22 @@
       "value": "取り込み失敗：バックアップを読み込めません"
     },
     {
+      "name": "settings_migration_import_not_backup",
+      "value": "取り込み失敗：Sleepy のバックアップではありません"
+    },
+    {
+      "name": "settings_migration_import_newer",
+      "value": "取り込み失敗：新しいバージョンのバックアップです。アプリを更新してください"
+    },
+    {
+      "name": "settings_migration_import_damaged",
+      "value": "取り込み失敗：バックアップが破損しています"
+    },
+    {
+      "name": "settings_migration_import_skipped",
+      "value": "認識できない内容をスキップしました：%1$s"
+    },
+    {
       "name": "settings_migration_import_merge",
       "value": "統合"
     },
@@ -5354,7 +5366,7 @@
     },
     {
       "name": "settings_nearest_busy_day_sub",
-      "value": "今日の授業が終わったとき、アプリとウィジェットに直近の授業日を表示します"
+      "value": "残りの授業がないとき次の授業日を表示"
     },
     {
       "name": "settings_nearest_busy_day_trigger",
@@ -5466,7 +5478,7 @@
     },
     {
       "name": "settings_vert_punct_sub",
-      "value": "ウィジェットでコマ名を縦書き表示する際、（）《》などを縦書き用の字形に置き換えます"
+      "value": "縦書きの授業名で（）《》などを縦書き字形にします"
     },
     {
       "name": "settings_visible_days",
@@ -5530,7 +5542,7 @@
     },
     {
       "name": "settings_widget_shared_display_sub",
-      "value": "表示する曜日と、授業がないときに次の授業日を表示するかを設定します。アプリと対応ウィジェットに適用されます。"
+      "value": "表示する曜日と授業がない日の表示。アプリとウィジェット共通"
     },
     {
       "name": "settings_widget_vert_punct_experimental",
@@ -5539,6 +5551,10 @@
     {
       "name": "share_link_generate_failed",
       "value": "共有リンクを作成できませんでした。もう一度お試しください。"
+    },
+    {
+      "name": "export_link_too_large",
+      "value": "時間割が大きすぎてリンクにできません。ファイルで共有してください"
     },
     {
       "name": "share_sheet_title",
@@ -5725,6 +5741,18 @@
       "value": "使用中のページとウィジェットは既定の「ライラック」に戻ります。"
     },
     {
+      "name": "theme_editor_discard_title",
+      "value": "変更を破棄しますか?"
+    },
+    {
+      "name": "theme_editor_discard_body",
+      "value": "このテーマへの変更は保存されていません。"
+    },
+    {
+      "name": "theme_editor_discard_action",
+      "value": "破棄"
+    },
+    {
       "name": "theme_editor_from_seed",
       "value": "メイン色から一式生成"
     },
@@ -5738,7 +5766,7 @@
     },
     {
       "name": "theme_editor_manual_desc",
-      "value": "プライマリ・セカンダリ・ターシャリ・サーフェスを個別に指定"
+      "value": "メイン、アクセント、サーフェスの色を指定"
     },
     {
       "name": "theme_editor_preview",

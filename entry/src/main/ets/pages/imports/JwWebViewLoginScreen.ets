@@ -242,6 +242,9 @@ export struct JwWebViewLoginScreen {
   onBack: () => void = () => {};
   /** 抓取/页面错误上抛父页面 — 父页面统一弹窗 (确定 + 导出排查全量包); summary 为抓取失败时的摘要, 否则 null */
   onCaptureFailed: (message: string, summary: JwCaptureDiagnosticSummary | null) => void = () => {};
+  /** 草稿里记下的拾光适配器编号, 空串表示没有 */
+  @Prop initialSgAdapterId: string = '';
+  onSgAdapterSelected: (adapterId: string) => void = () => {};
   /** 系统返回键只送达 @Entry 页面, 由父页面回调本组件逐层处理。 */
   registerBackHandler: (handler: () => boolean) => void = () => {};
   registerDiagnosticCollector: (collector: JwDiagnosticCollector) => void = () => {};
@@ -351,10 +354,23 @@ export struct JwWebViewLoginScreen {
         this.sgInputText = snapshot.defaultText;
       }
     };
-    // Android JwWebViewLoginScreen.kt:884-886 — 多适配器进页即弹选择。
-    if (this.isSg() && this.sgAdapters.length > 0) {
+    this.restoreSgAdapter();
+  }
+
+  /** Android restoreChoice: 草稿里的适配器或唯一适配器直接选中, 否则进页即弹选择。 */
+  private restoreSgAdapter(): void {
+    if (!this.isSg()) {
+      return;
+    }
+    const choice: SchoolEntry | null = JwSgAssetBridge.restoreChoice(this.sgAdapters, this.initialSgAdapterId);
+    this.sgAdapterChoice = choice;
+    if (choice !== null) {
+      this.webSourceUrl = choice.importUrl;
+      this.currentUrl = choice.importUrl;
+    } else if (this.sgAdapters.length > 0) {
       this.sgChooserVisible = true;
     }
+    this.onSgAdapterSelected(choice !== null ? choice.adapterId : '');
   }
 
   /**
@@ -640,6 +656,7 @@ export struct JwWebViewLoginScreen {
   private onAdapterChosen(entry: SchoolEntry): void {
     this.cancelCapture();
     this.sgAdapterChoice = entry;
+    this.onSgAdapterSelected(entry.adapterId);
     this.sgChooserVisible = false;
     this.webSourceUrl = entry.importUrl;
     this.currentUrl = entry.importUrl;

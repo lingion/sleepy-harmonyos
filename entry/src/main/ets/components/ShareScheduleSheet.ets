@@ -10,7 +10,7 @@
  *
  * 五个条目（对齐 Android ui/component/ShareScheduleSheet.kt, #520 之后顺序）：
  *   1. 分享网页预览链接 —— SleepyShareLinkCodec 加密链接(复制到剪贴板, #520)
- *   2. Sleepy 原生格式 —— sleepy-v1 分享文本(复制到剪贴板)
+ *   2. Sleepy 原生格式 —— .sleepy 文件导出
  *   3. 分享文本 —— sleepy-v1 分享文本(复制到剪贴板)
  *   4. WakeUp JSON —— 文件导出
  *   5. ICS 日历 —— 文件导出
@@ -26,8 +26,11 @@ import { SettingsLayout, SettingsPreferenceEntry } from './SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 import { exportWakeUpJson, exportIcs } from '../parser/ScheduleExporter';
 import { getHolidayTransfers } from '../utils/AppPrefs';
-import { exportNativeShareTextFromTable } from '../parser/SleepyNativeExporter';
-import { encodeScheduleLink } from '../parser/SleepyShareLinkCodec';
+import { exportNativeFile, exportNativeShareText } from '../parser/SleepyNativeExporter';
+import { ExportSource } from '../parser/ExportSource';
+import { SleepyDatabase } from '../database/SleepyDatabase';
+import { ScheduleRepository } from '../model/ScheduleRepository';
+import { encodeScheduleLink, SHARE_LINK_TOO_LARGE } from '../parser/SleepyShareLinkCodec';
 import { safeExportFileName, writeTextToUri } from '../parser/TransferFile';
 import {
   sheetScrim, sheetBackground, sheetBottomRadius, sheetGlassOuterInset, sheetTopRadius
@@ -95,7 +98,7 @@ export struct ShareScheduleSheet {
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.cmp_saved_file').id, fileName) });
     } catch (e) {
       console.error('[ShareScheduleSheet] saveFile failed', e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.table_reminder_save_failed')) });
+      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.export_failed')) });
     } finally {
       this.busy = false;
     }
@@ -105,59 +108,107 @@ export struct ShareScheduleSheet {
     return this.table?.name ?? '';
   }
 
-  /** 1. Sleepy 原生格式（分享文本） */
+  /** 绑定独立作息表时, 各格式都按当天生效的作息导出, 与导出页一致 */
+  private async exportSource(table: TimeTableEntity): Promise<ExportSource> {
+    const boundId: number | null = table.periodTableId;
+    if (boundId === null || boundId === 0) {
+      return new ExportSource(table, null);
+    }
+    const db: SleepyDatabase = await SleepyDatabase.init(getContext(this));
+    const repo: ScheduleRepository = new ScheduleRepository(db);
+    return new ExportSource(table, await repo.getPeriodTable(boundId));
+  }
+
+  /** 弹层里的异常没有别处兜底, 在这里告知用户 */
+  private exportFailed(error: Error): void {
+    console.error('[ShareScheduleSheet] share failed', error);
+    promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.export_failed')) });
+  }
+
+  /** 1. Sleepy 原生格式文件 */
   private async shareNative(): Promise<void> {
-    if (!this.table) {
+    const table: TimeTableEntity | null = this.table;
+    if (!table) {
       return;
     }
-    const text: string = exportNativeShareTextFromTable(
-      this.table, this.courses, this.table.importSourceJson, this.table.jwSchoolSourceJson);
-    await this.copyText(text, getContext(this).resourceManager.getStringSync($r('app.string.cmp_native_copied')));
+    try {
+      const source: ExportSource = await this.exportSource(table);
+      const content: string = exportNativeFile(table.name, table.startDate, table.maxWeek,
+        source.table.nodesPerDay, source.table.timeJson, this.courses, source.periodTable,
+        table.importSourceJson, table.jwSchoolSourceJson);
+      await this.saveFile(`sleepy_${safeExportFileName(this.tableName())}_${this.stamp()}.sleepy`, content);
+    } catch (e) {
+      this.exportFailed(e as Error);
+    }
   }
 
   /** 2. 分享文本 */
   private async shareText(): Promise<void> {
-    if (!this.table) {
+    const table: TimeTableEntity | null = this.table;
+    if (!table) {
       return;
     }
-    const text: string = exportNativeShareTextFromTable(
-      this.table, this.courses, this.table.importSourceJson, this.table.jwSchoolSourceJson);
-    await this.copyText(text, getContext(this).resourceManager.getStringSync($r('app.string.cmp_sharetext_copied')));
+    try {
+      const source: ExportSource = await this.exportSource(table);
+      const text: string = exportNativeShareText(table.name, table.startDate, table.maxWeek,
+        source.table.nodesPerDay, source.table.timeJson, this.courses, source.periodTable,
+        table.importSourceJson, table.jwSchoolSourceJson);
+      await this.copyText(text, getContext(this).resourceManager.getStringSync($r('app.string.cmp_sharetext_copied')));
+    } catch (e) {
+      this.exportFailed(e as Error);
+    }
   }
 
   /** 3. WakeUp JSON 文件 */
   private async exportJson(): Promise<void> {
-    if (!this.table) {
+    const table: TimeTableEntity | null = this.table;
+    if (!table) {
       return;
     }
-    const content: string = exportWakeUpJson(this.table, this.courses);
-    await this.saveFile(`sleepy_${safeExportFileName(this.tableName())}_${this.stamp()}.json`, content);
+    try {
+      const source: ExportSource = await this.exportSource(table);
+      const content: string = exportWakeUpJson(source.table, this.courses);
+      await this.saveFile(`sleepy_${safeExportFileName(this.tableName())}_${this.stamp()}.json`, content);
+    } catch (e) {
+      this.exportFailed(e as Error);
+    }
   }
 
   /** 4. ICS 日历文件 */
   private async exportIcsFile(): Promise<void> {
-    if (!this.table) {
+    const table: TimeTableEntity | null = this.table;
+    if (!table) {
       return;
     }
-    const content: string = exportIcs(this.table, this.courses,
-      getHolidayTransfers(getContext(this), this.table.id));
-    await this.saveFile(`sleepy_${safeExportFileName(this.tableName())}_${this.stamp()}.ics`, content);
+    try {
+      const source: ExportSource = await this.exportSource(table);
+      const content: string = exportIcs(source.table, this.courses,
+        getHolidayTransfers(getContext(this), table.id));
+      await this.saveFile(`sleepy_${safeExportFileName(this.tableName())}_${this.stamp()}.ics`, content);
+    } catch (e) {
+      this.exportFailed(e as Error);
+    }
   }
 
   /** 分享网页预览链接 (#520) */
   private async shareWebLink(): Promise<void> {
-    if (!this.table) {
+    const table: TimeTableEntity | null = this.table;
+    if (!table) {
       return;
     }
     let link: string;
     try {
+      const source: ExportSource = await this.exportSource(table);
       link = await encodeScheduleLink(
-        this.table.name, this.table.startDate, this.table.maxWeek,
-        this.table.nodesPerDay, this.table.timeJson, this.courses
+        table.name, table.startDate, table.maxWeek,
+        source.table.nodesPerDay, source.table.timeJson, this.courses, source.periodTable
       );
     } catch (e) {
-      console.error('[ShareScheduleSheet] encodeScheduleLink failed', e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.share_link_generate_failed')) });
+      if ((e as Error).message === SHARE_LINK_TOO_LARGE) {
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.export_link_too_large')) });
+      } else {
+        this.exportFailed(e as Error);
+      }
       return;
     }
     // 写剪贴板的成败由 copyText 自己提示
@@ -195,8 +246,8 @@ export struct ShareScheduleSheet {
           this.ExportItem($r('app.media.ic_link'), getContext(this).resourceManager.getStringSync($r('app.string.export_web_link_title')),
             getContext(this).resourceManager.getStringSync($r('app.string.export_web_link_subtitle')), () => { this.shareWebLink(); });
           this.Divider();
-          this.ExportItem($r('app.media.ic_star'), getContext(this).resourceManager.getStringSync($r('app.string.export_native_title')),
-            getContext(this).resourceManager.getStringSync($r('app.string.export_native_subtitle')), () => { this.shareNative(); });
+          this.ExportItem($r('app.media.ic_star'), getContext(this).resourceManager.getStringSync($r('app.string.settings_export_native_file_title')),
+            getContext(this).resourceManager.getStringSync($r('app.string.settings_export_native_file_sub')), () => { this.shareNative(); });
           this.Divider();
           this.ExportItem($r('app.media.ic_share'), getContext(this).resourceManager.getStringSync($r('app.string.export_share_title')),
             getContext(this).resourceManager.getStringSync($r('app.string.export_share_subtitle')), () => { this.shareText(); });

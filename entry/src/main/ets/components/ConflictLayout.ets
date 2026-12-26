@@ -1048,6 +1048,58 @@ export function hiddenLayerCount(layerCount: number): number {
   return Math.max(layerCount - 2, 0);
 }
 
+/** 至少有一周的重叠层数超过默认显示层数的星期, 升序。导入前用来提示, 课程可以还没有 id。 */
+export function daysWithHiddenLayers(courses: CourseEntity[], timeJson: string): number[] {
+  const byDay: Map<number, CourseEntity[]> = new Map<number, CourseEntity[]>();
+  for (let i = 0; i < courses.length; i++) {
+    // 分层按 id 区分课程, 未落库的课 id 全是 0, 用副本编号
+    const copy: CourseEntity = withId(courses[i], i + 1);
+    const list: CourseEntity[] | undefined = byDay.get(copy.day);
+    if (list === undefined) {
+      byDay.set(copy.day, [copy]);
+    } else {
+      list.push(copy);
+    }
+  }
+  const out: number[] = [];
+  for (const day of Array.from(byDay.keys()).sort((a: number, b: number): number => a - b)) {
+    if (hasHiddenLayerWeek(byDay.get(day) as CourseEntity[], timeJson)) {
+      out.push(day);
+    }
+  }
+  return out;
+}
+
+/** 同时上课的一组课, 必在其中某门课的首周、次周(单双周)或列出的周次里同时出现 */
+function hasHiddenLayerWeek(dayCourses: CourseEntity[], timeJson: string): boolean {
+  const weeks: Set<number> = new Set<number>();
+  for (const c of dayCourses) {
+    const explicit: Set<number> | null = c.explicitWeeks();
+    if (explicit !== null) {
+      for (const w of Array.from(explicit.values())) {
+        weeks.add(w);
+      }
+    }
+    weeks.add(c.startWeek);
+    weeks.add(c.startWeek + 1);
+  }
+  return Array.from(weeks.values()).some((week: number): boolean => {
+    const active: CourseEntity[] = dayCourses.filter((c: CourseEntity): boolean => c.inWeek(week));
+    return findClusters(active, timeJson).some((cluster: ConflictCluster): boolean =>
+      hiddenLayerCount(chainGroups(cluster.courses).length) > 0);
+  });
+}
+
+function withId(c: CourseEntity, id: number): CourseEntity {
+  return new CourseEntity({
+    id: id, groupId: c.groupId, tableId: c.tableId, courseName: c.courseName, day: c.day,
+    startNode: c.startNode, step: c.step, startWeek: c.startWeek, endWeek: c.endWeek,
+    type: c.type, selectedWeeks: c.selectedWeeks, ownTime: c.ownTime,
+    isIrregularNode: c.isIrregularNode, isIrregularTime: c.isIrregularTime,
+    startTime: c.startTime, endTime: c.endTime, fixedDate: c.fixedDate
+  });
+}
+
 /**
  * 成员课 id → 其所在图层的代表 id (maxWith 语义)。
  * 气泡弹窗点选任意成员时反查该层在轮换序中的位置。

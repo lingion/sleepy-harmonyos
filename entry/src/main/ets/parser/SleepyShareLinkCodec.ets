@@ -19,6 +19,8 @@ import { deflateRaw, inflateRawBounded, utf8Decode, utf8Encode } from '../utils/
 export const SHARE_LINK_BASE_URL: string = 'https://sleepy.is-my.app/preview/';
 export const SHARE_HASH_PREFIX: string = '#share=';
 export const SHARE_FORMAT_VERSION: number = 0x01;
+/** 超出链接容量时抛出的错误信息, 界面据此提示改用文件分享 */
+export const SHARE_LINK_TOO_LARGE: string = 'Schedule payload exceeds share link limit.';
 
 const IV_LENGTH: number = 12;
 const GCM_TAG_BYTES: number = 16;
@@ -81,7 +83,7 @@ export async function encodeToken(
   }
   const compressed: Uint8Array = deflateRaw(utf8Encode(trimmed));
   if (compressed.byteLength > MAX_COMPRESSED_BYTES) {
-    throw new Error('Schedule payload exceeds share link limit.');
+    throw new Error(SHARE_LINK_TOO_LARGE);
   }
 
   let nonce: Uint8Array;

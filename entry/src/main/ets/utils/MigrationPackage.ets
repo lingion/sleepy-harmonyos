@@ -29,10 +29,11 @@ export const PREF_FILE_WIDGET_BINDINGS: string = 'widget_bindings';
 export const PREF_FILE_WIDGET_SCROLL: string = 'widget_scroll_prefs';
 export const PREF_FILE_WIDGET_COMPACT: string = 'widget_compact_window_prefs';
 export const PREF_FILE_WIDGET_TODAY_NAV: string = 'widget_today_nav';
+export const PREF_FILE_WIDGET_TODAY_APPEARANCE: string = 'widget_today_appearance';
+export const PREF_FILE_WIDGET_WIDE_GRID: string = 'widget_wide_grid';
 
 export const ERR_NOT_SLEEPY: string = 'MIGRATION_NOT_SLEEPY';
 export const ERR_NEWER_VERSION: string = 'MIGRATION_NEWER_VERSION';
-export const ERR_INVALID: string = 'MIGRATION_INVALID';
 
 const ANDROID_MODULE_NAMES: string[] = ['database', 'preferences', 'widgets', 'persisted_state', 'credentials'];
 const APPLIED_PREF_FILES: string[] = [
@@ -42,7 +43,9 @@ const APPLIED_PREF_FILES: string[] = [
   PREF_FILE_WIDGET_BINDINGS,
   PREF_FILE_WIDGET_SCROLL,
   PREF_FILE_WIDGET_COMPACT,
-  PREF_FILE_WIDGET_TODAY_NAV
+  PREF_FILE_WIDGET_TODAY_NAV,
+  PREF_FILE_WIDGET_TODAY_APPEARANCE,
+  PREF_FILE_WIDGET_WIDE_GRID
 ];
 /** Android 模块归属 (对位 MigrationPrefsFileMap): preferences = sleepy_prefs + custom_themes; widgets = 小组件文件。 */
 const PREFERENCE_MODULE_FILES: string[] = [PREF_FILE_SLEEPY_PREFS, PREF_FILE_CUSTOM_THEMES];
@@ -51,6 +54,8 @@ const WIDGET_MODULE_FILES: string[] = [
   PREF_FILE_WIDGET_SCROLL,
   PREF_FILE_WIDGET_COMPACT,
   PREF_FILE_WIDGET_TODAY_NAV,
+  PREF_FILE_WIDGET_TODAY_APPEARANCE,
+  PREF_FILE_WIDGET_WIDE_GRID,
   PREF_FILE_WIDGET_INSTANCE
 ];
 /* Android 端只读取 Long 类型的每实例键 (widget_bindings 的 app_widget_*, 今日导航的 today_nav_*), 写入必须为 LONG 信封。 */
@@ -389,7 +394,7 @@ export function decodeBackupPackage(bytes: Uint8Array): BackupPackageDecoded {
   for (const entry of entries) {
     if (entry.name === MIGRATION_ENTRY_MANIFEST) manifestData = entry.data;
   }
-  if (manifestData === null) throw new Error(ERR_INVALID);
+  if (manifestData === null) throw new Error(ERR_NOT_SLEEPY);
   const manifest: PkgManifest = JSON.parse(utf8Decode(manifestData)) as PkgManifest;
   if (manifest.format !== MIGRATION_FORMAT) throw new Error(ERR_NOT_SLEEPY);
   if ((manifest.version ?? 0) > MIGRATION_VERSION) throw new Error(ERR_NEWER_VERSION);
@@ -415,10 +420,9 @@ export function decodeBackupPackage(bytes: Uint8Array): BackupPackageDecoded {
         prefFiles[fileName] = decoded.files[fileName];
       }
       dropped += decoded.dropped;
-    } else {
-      ignored.push(base);
     }
   }
+  ignored.sort();
   return {
     createdAt: manifest.createdAt ?? 0,
     db: db,

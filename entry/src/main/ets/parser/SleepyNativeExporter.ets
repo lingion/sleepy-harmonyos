@@ -21,7 +21,9 @@ interface NodeTime {
 // ─── SleepyNativeFormat（纯函数层）──────────────────────────────────────────
 
 /** 导出端转义 8 字符：\ | " \n \t < { ( */
-export function sleepyEscape(s: string): string {
+export function sleepyEscape(value: string): string {
+  // 回车会被导入端当作换行切断整行; 归一为换行再转义, 不引入旧版本不认识的新转义
+  const s: string = value.indexOf('\r') >= 0 ? value.replace(/\r\n/g, '\n').replace(/\r/g, '\n') : value;
   if (s.length === 0) {
     return s;
   }
@@ -403,17 +405,6 @@ export function exportNativeFileFromTable(
   jwSchoolSourceJson: string = ''
 ): string {
   return exportNativeFile(table.name, table.startDate, table.maxWeek, table.nodesPerDay,
-    table.timeJson, courses, null, importSourceJson, jwSchoolSourceJson);
-}
-
-/** 从 TimeTableEntity + 课程列表导出分享文本形态 */
-export function exportNativeShareTextFromTable(
-  table: TimeTableEntity,
-  courses: CourseEntity[],
-  importSourceJson: string = '',
-  jwSchoolSourceJson: string = ''
-): string {
-  return exportNativeShareText(table.name, table.startDate, table.maxWeek, table.nodesPerDay,
     table.timeJson, courses, null, importSourceJson, jwSchoolSourceJson);
 }
 

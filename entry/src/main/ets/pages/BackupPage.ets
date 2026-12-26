@@ -11,7 +11,7 @@
  *   - Android 用 MediaStore 写公共 Downloads; 鸿蒙端用 picker 让用户自己选保存位置
  *   - WebDAV 口令用 HUKS AES-256-GCM 加密后落盘, 对应 Android 的 AndroidKeyStore AES/GCM
  *   - 本地/远端导入读入后先 BackupArchive.parse 预解析 + 100MB 上限(Android 检查在
- *     MigrationExecutor.import 内), 版本过新报 pg_backup_newer_version 本地化文案
+ *     MigrationExecutor.import 内), 版本过新报 settings_migration_import_newer 本地化文案
  */
 import { router, promptAction, LengthMetrics } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
@@ -302,6 +302,10 @@ struct BackupPage {
         done = getContext(this).resourceManager.getStringSync($r('app.string.pg_backup_settings_failed').id);
       } else if (report.tablesKept) {
         done = getContext(this).resourceManager.getStringSync($r('app.string.pg_backup_no_tables_kept').id);
+      }
+      if (report.ignoredModules.length > 0) {
+        done = done + '\n' + getContext(this).resourceManager.getStringSync(
+          $r('app.string.settings_migration_import_skipped').id, report.ignoredModules.join(', '));
       }
       promptAction.showToast({ message: done });
     } catch (e) {

@@ -14,7 +14,7 @@
     },
     {
       "name": "about_feedback_detail",
-      "value": "Report bugs or share ideas via GitHub Issue, or contact the author by email"
+      "value": "Report on GitHub or by email"
     },
     {
       "name": "about_feedback_email",
@@ -134,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "Checks AppGallery on app start; a banner appears on the About page when a new version is found"
+      "value": "Checks on start and shows new versions here"
     },
     {
       "name": "about_update_checking",
@@ -653,10 +653,6 @@
       "value": "Enter a course name"
     },
     {
-      "name": "cmp_native_copied",
-      "value": "Sleepy native format copied to clipboard"
-    },
-    {
       "name": "cmp_native_file_sub",
       "value": "A .txt file with a crc32 checksum line, for archiving or transfer"
     },
@@ -871,6 +867,10 @@
     {
       "name": "course_detail_edit",
       "value": "Edit"
+    },
+    {
+      "name": "course_detail_name_separator",
+      "value": ", "
     },
     {
       "name": "course_detail_edit_course",
@@ -1270,7 +1270,7 @@
     },
     {
       "name": "export_ics_subtitle",
-      "value": "Standard iCalendar format, importable to system calendar / Google / Apple Calendar"
+      "value": "For system, Google or Apple Calendar"
     },
     {
       "name": "export_ics_title",
@@ -1278,19 +1278,11 @@
     },
     {
       "name": "export_json_subtitle",
-      "value": "Full schedule structure, directly importable by WakeUp and similar apps"
+      "value": "Full schedule, importable by WakeUp and similar"
     },
     {
       "name": "export_json_title",
       "value": "WakeUp-compatible JSON"
-    },
-    {
-      "name": "export_native_subtitle",
-      "value": "Full backup · smallest size · recommended for migration"
-    },
-    {
-      "name": "export_native_title",
-      "value": "Sleepy Native"
     },
     {
       "name": "export_no_table",
@@ -1322,7 +1314,7 @@
     },
     {
       "name": "export_web_link_subtitle",
-      "value": "Create an encrypted link to preview this schedule in Sleepy Web"
+      "value": "Encrypted link to preview on the web"
     },
     {
       "name": "export_web_link_title",
@@ -1542,7 +1534,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "An unconfigured public holiday remains a legal holiday. Mappings are scoped to the current timetable, and make-up workdays come from the data. A mapping affects the course source and all four reminder paths: daily summary, before-class reminder, Live View, and automatic DND. Ordinary users do not need a mapping unless their school has a special arrangement."
+      "value": "Public holidays without a mapping stay days off. A mapping applies only to the current timetable and affects its classes and reminders. You only need one if your school has a special arrangement."
     },
     {
       "name": "holiday_name_label",
@@ -1610,7 +1602,7 @@
     },
     {
       "name": "import_ai_subtitle",
-      "value": "Copy a prompt and let AI turn a timetable in any form into sleepy-v1 text"
+      "value": "Copy a prompt so AI can turn your timetable into sleepy-v1 text"
     },
     {
       "name": "import_ai_title",
@@ -1731,6 +1723,26 @@
     {
       "name": "import_new_table_hint",
       "value": "(will be created as a new schedule)"
+    },
+    {
+      "name": "import_external_title",
+      "value": "Where should this go?"
+    },
+    {
+      "name": "import_external_body",
+      "value": "Create a new timetable, or add these courses to “%1$s”."
+    },
+    {
+      "name": "import_external_append",
+      "value": "Add to current timetable"
+    },
+    {
+      "name": "import_overlap_title",
+      "value": "More than two courses overlap"
+    },
+    {
+      "name": "import_overlap_body",
+      "value": "%1$s: all of them are kept. The timetable shows two layers; tap “+N” to see the rest."
     },
     {
       "name": "import_no_conflict",
@@ -2889,18 +2901,6 @@
       "value": "Backup exported"
     },
     {
-      "name": "pg_backup_invalid_json",
-      "value": "The backup file is not valid JSON"
-    },
-    {
-      "name": "pg_backup_newer_version",
-      "value": "This backup comes from a newer Sleepy version and may not restore completely."
-    },
-    {
-      "name": "pg_backup_not_sleepy",
-      "value": "Not a Sleepy backup file"
-    },
-    {
       "name": "pg_backup_title",
       "value": "Backup & restore"
     },
@@ -2939,10 +2939,6 @@
     {
       "name": "pg_cannot_open_file",
       "value": "Cannot open this timetable file"
-    },
-    {
-      "name": "pg_cannot_read_file",
-      "value": "Cannot read the selected file"
     },
     {
       "name": "pg_city_recommend_hint",
@@ -4462,7 +4458,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "When off, every date still sends reminders. When on, configure date types separately. This affects daily summaries, before-class reminders, Live View, and class DND."
+      "value": "Set each date type separately. Applies to all reminders and class DND"
     },
     {
       "name": "reminder_date_rules_title",
@@ -5285,6 +5281,22 @@
       "value": "Import failed: backup file could not be read"
     },
     {
+      "name": "settings_migration_import_not_backup",
+      "value": "Import failed: this file is not a Sleepy backup"
+    },
+    {
+      "name": "settings_migration_import_newer",
+      "value": "Import failed: the backup was made by a newer Sleepy. Update the app first"
+    },
+    {
+      "name": "settings_migration_import_damaged",
+      "value": "Import failed: the backup file is damaged"
+    },
+    {
+      "name": "settings_migration_import_skipped",
+      "value": "Unrecognized content was skipped: %1$s"
+    },
+    {
       "name": "settings_migration_import_merge",
       "value": "Merge"
     },
@@ -5354,7 +5366,7 @@
     },
     {
       "name": "settings_nearest_busy_day_sub",
-      "value": "Show the nearest day with classes in the app and widgets when no classes remain today"
+      "value": "Jump to the next class day when none remain today"
     },
     {
       "name": "settings_nearest_busy_day_trigger",
@@ -5466,7 +5478,7 @@
     },
     {
       "name": "settings_vert_punct_sub",
-      "value": "When course names render vertically in widgets, swap ( ) 《 》 for vertical forms"
+      "value": "Use vertical forms of ( ) 《 》 in vertical course names"
     },
     {
       "name": "settings_visible_days",
@@ -5530,7 +5542,7 @@
     },
     {
       "name": "settings_widget_shared_display_sub",
-      "value": "Choose which days to show and whether to show the next day with classes. These settings affect the app and supported widgets."
+      "value": "Days shown and what appears on free days, for the app and widgets"
     },
     {
       "name": "settings_widget_vert_punct_experimental",
@@ -5539,6 +5551,10 @@
     {
       "name": "share_link_generate_failed",
       "value": "Could not create the share link. Please try again."
+    },
+    {
+      "name": "export_link_too_large",
+      "value": "This timetable is too large for a link. Share it as a file instead."
     },
     {
       "name": "share_sheet_title",
@@ -5725,6 +5741,18 @@
       "value": "Pages and widgets using it will fall back to the default Lilac theme."
     },
     {
+      "name": "theme_editor_discard_title",
+      "value": "Discard changes?"
+    },
+    {
+      "name": "theme_editor_discard_body",
+      "value": "Your changes to this theme have not been saved."
+    },
+    {
+      "name": "theme_editor_discard_action",
+      "value": "Discard"
+    },
+    {
       "name": "theme_editor_from_seed",
       "value": "Build from a primary color"
     },
@@ -5738,7 +5766,7 @@
     },
     {
       "name": "theme_editor_manual_desc",
-      "value": "Set primary, secondary, tertiary and surface colors one by one"
+      "value": "Set primary, accent and surface colors"
     },
     {
       "name": "theme_editor_preview",

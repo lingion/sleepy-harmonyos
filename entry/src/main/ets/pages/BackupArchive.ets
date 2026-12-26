@@ -6,6 +6,7 @@
  *   + modules/widgets.json + modules/persisted_state.json
  *   - database    periodTables / timeTables / courses / importDrafts, 字段名与 Android Room 实体一致
  *   - preferences sleepy_prefs 与 custom_themes 两个文件, 值带 Android 类型信封
+ *   - widgets 小组件绑定、开关、今日外观与大尺寸周视图节次列位置
  *   - WebDAV 口令存放在 sleepy_webdav, 不进包 (Android 端凭据同样不进包)
  *   - widget_instance_prefs 与 Android widget_bindings 在数字实例 ID 处互通, 表 ID 导入时重映射
  * 兼容读取: 旧版鸿蒙单文件 JSON 备份仍可恢复。
@@ -22,12 +23,13 @@ import { ScheduleRepository } from '../model/ScheduleRepository';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { PeriodTableEntity } from '../model/PeriodTableData';
 import { ImportDraftEntity } from '../model/ImportDraftData';
+import { JwImportDraftCodec } from '../jw/JwImportDraft';
 import {
   BackupPackageDecoded, BackupPackageEncoded, ERR_NEWER_VERSION, ERR_NOT_SLEEPY,
   PkgCourse, PkgDatabase, PkgImportDraft, PkgPeriodTable, PkgTimeTable, PrefFiles, PrefScalar,
   PREF_FILE_CUSTOM_THEMES, PREF_FILE_SLEEPY_PREFS, PREF_FILE_WIDGET_BINDINGS,
   PREF_FILE_WIDGET_COMPACT, PREF_FILE_WIDGET_INSTANCE, PREF_FILE_WIDGET_SCROLL,
-  PREF_FILE_WIDGET_TODAY_NAV, decodeBackupPackage, decodeLegacyBackupJson,
+  PREF_FILE_WIDGET_TODAY_APPEARANCE, PREF_FILE_WIDGET_TODAY_NAV, PREF_FILE_WIDGET_WIDE_GRID, decodeBackupPackage, decodeLegacyBackupJson,
   encodeBackupPackage, isExcludedPrefKey, isZipBytes
 } from '../utils/MigrationPackage';
 import { utf8Decode } from '../utils/MigrationZip';
@@ -53,6 +55,8 @@ export class BackupImportReport {
   tablesKept: boolean = false;
   /** 课表已写入, 之后的设置或提醒恢复出错 */
   settingsFailed: boolean = false;
+  /** 包里本版本认不出的模块名, 已排序 */
+  ignoredModules: string[] = [];
 }
 
 /** 每张课表的调休安排键前缀, 与 AppPrefs 的 transferKey 一致 */
@@ -64,9 +68,12 @@ const ANDROID_SCROLL_PREFIX = 'scroll_';
 const ANDROID_COMPACT_PREFIX = 'compact_today_first_';
 const HARMONY_SCROLL_PREFIX = 'widget_scroll_enabled_';
 const HARMONY_COMPACT_PREFIX = 'widget_compact_today_first_';
+const ANDROID_WIDE_SIDE_PREFIX = 'side_';
+const HARMONY_WIDE_SIDE_PREFIX = 'widget_wide_grid_label_side_';
 const ANDROID_WIDGET_ID_MAX: number = 2147483647;
 /* 仅 Android 端使用、鸿蒙不读取的每实例文件: 导入时映射进 widget_instance_prefs 后跳过, 避免写出无用文件。 */
-const ANDROID_ONLY_WIDGET_FILES: string[] = [PREF_FILE_WIDGET_BINDINGS, PREF_FILE_WIDGET_SCROLL, PREF_FILE_WIDGET_COMPACT];
+const ANDROID_ONLY_WIDGET_FILES: string[] = [PREF_FILE_WIDGET_BINDINGS, PREF_FILE_WIDGET_SCROLL, PREF_FILE_WIDGET_COMPACT,
+  PREF_FILE_WIDGET_WIDE_GRID];
 
 /** Android widgetId → tableId; 鸿蒙用 formId 作键, 数字 formId 与 Android widgetId 对位迁移。 */
 function mapAndroidWidgetBindings(values: Record<string, PrefScalar>,
@@ -105,7 +112,21 @@ function isAndroidWidgetIdKey(rawId: string): boolean {
   return id > 0 && id <= ANDROID_WIDGET_ID_MAX;
 }
 
-/** 鸿蒙每实例键 → Android 每 widgetId 键 (绑定 Long / 滚动与紧凑 Boolean), 仅导出 Android 可识别的数字 ID。 */
+/** 节次列位置两端键名不同; 取值只认 LEFT / RIGHT, 免得把坏值写进本机。 */
+function mapWideGridSides(values: Record<string, PrefScalar>, fromPrefix: string,
+  toPrefix: string): Record<string, PrefScalar> {
+  const mapped: Record<string, PrefScalar> = {};
+  for (const key of Object.keys(values)) {
+    if (!key.startsWith(fromPrefix)) continue;
+    const rawId: string = key.substring(fromPrefix.length);
+    const side: PrefScalar = values[key];
+    if (!isAndroidWidgetIdKey(rawId) || (side !== 'LEFT' && side !== 'RIGHT')) continue;
+    mapped[toPrefix + rawId] = side;
+  }
+  return mapped;
+}
+
+/** 鸿蒙每实例键 → Android 每 widgetId 键 (绑定 Long / 滚动与紧凑 Boolean / 节次列位置 String), 仅导出 Android 可识别的数字 ID。 */
 function deriveAndroidWidgetFiles(widgetInstance: Record<string, PrefScalar>): PrefFiles {
   const bindings: Record<string, PrefScalar> = {};
   const scroll: Record<string, PrefScalar> = {};
@@ -133,6 +154,8 @@ function deriveAndroidWidgetFiles(widgetInstance: Record<string, PrefScalar>): P
   files[PREF_FILE_WIDGET_BINDINGS] = bindings;
   files[PREF_FILE_WIDGET_SCROLL] = scroll;
   files[PREF_FILE_WIDGET_COMPACT] = compact;
+  files[PREF_FILE_WIDGET_WIDE_GRID] = mapWideGridSides(widgetInstance,
+    HARMONY_WIDE_SIDE_PREFIX, ANDROID_WIDE_SIDE_PREFIX);
   return files;
 }
 
@@ -364,6 +387,7 @@ export class BackupArchive {
     const widgetInstance: Record<string, PrefScalar> = readPrefFile(context, PREF_FILE_WIDGET_INSTANCE);
     prefFiles[PREF_FILE_WIDGET_INSTANCE] = widgetInstance;
     prefFiles[PREF_FILE_WIDGET_TODAY_NAV] = readPrefFile(context, PREF_FILE_WIDGET_TODAY_NAV);
+    prefFiles[PREF_FILE_WIDGET_TODAY_APPEARANCE] = readPrefFile(context, PREF_FILE_WIDGET_TODAY_APPEARANCE);
     const androidWidgetFiles: PrefFiles = deriveAndroidWidgetFiles(widgetInstance);
     for (const fileName of Object.keys(androidWidgetFiles)) {
       prefFiles[fileName] = androidWidgetFiles[fileName];
@@ -377,23 +401,17 @@ export class BackupArchive {
 
   /** 解析备份字节 (ZIP 包或旧版 JSON); 失败时抛出可直接展示的错误文案 */
   static parse(bytes: Uint8Array, context: Context): BackupPackageDecoded {
-    if (bytes.length === 0) {
-      throw new Error(context.resourceManager.getStringByNameSync('pg_cannot_read_file'));
-    }
     const zip: boolean = isZipBytes(bytes);
     try {
       return zip ? decodeBackupPackage(bytes) : decodeLegacyBackupJson(utf8Decode(bytes));
     } catch (e) {
       const code: string = e instanceof Error ? e.message : '';
       console.error('BackupArchive: parse failed', code);
-      if (code === ERR_NOT_SLEEPY) {
-        throw new Error(context.resourceManager.getStringByNameSync('pg_backup_not_sleepy'));
-      }
-      if (code === ERR_NEWER_VERSION) {
-        throw new Error(context.resourceManager.getStringByNameSync('pg_backup_newer_version'));
-      }
-      const text: string = zip ? 'pg_cannot_read_file' : 'pg_backup_invalid_json';
-      throw new Error(context.resourceManager.getStringByNameSync(text));
+      // 与安卓同一归类: 不是 ZIP 又读不出旧版 JSON 的按不是备份, ZIP 读到一半出错的按损坏
+      let key: string = zip ? 'settings_migration_import_damaged' : 'settings_migration_import_not_backup';
+      if (code === ERR_NOT_SLEEPY) key = 'settings_migration_import_not_backup';
+      if (code === ERR_NEWER_VERSION) key = 'settings_migration_import_newer';
+      throw new Error(context.resourceManager.getStringByNameSync(key));
     }
   }
 
@@ -408,6 +426,7 @@ export class BackupArchive {
     // 包里没有课表时覆盖恢复不清任何本机数据, 按追加处理
     const replaceData: boolean = overwrite && (decoded.db.timeTables ?? []).length > 0;
     report.tablesKept = overwrite && !replaceData;
+    report.ignoredModules = decoded.ignoredModules;
     // 整次恢复是一个撤回动作, 且要么全部写入要么保持原样
     let keepLocalSelection: boolean = false;
     const replacedTableIds: number[] = replaceData
@@ -462,15 +481,36 @@ export class BackupArchive {
     for (const key of Object.keys(compactMapped)) {
       mappedBindings[key] = compactMapped[key];
     }
+    const sideMapped: Record<string, PrefScalar> = mapWideGridSides(
+      decoded.prefFiles[PREF_FILE_WIDGET_WIDE_GRID] ?? {}, ANDROID_WIDE_SIDE_PREFIX, HARMONY_WIDE_SIDE_PREFIX);
+    for (const key of Object.keys(sideMapped)) {
+      mappedBindings[key] = sideMapped[key];
+    }
     const nextWidgetInstance: Record<string, PrefScalar> = {};
+    // 安卓包按文件分别恢复: 包里没带的显示设置保留本机的; 绑定指向已删的旧课表, 不留
+    if (replaceAll && decoded.prefFiles[PREF_FILE_WIDGET_INSTANCE] === undefined
+      && Object.keys(mappedBindings).length > 0) {
+      const local: Record<string, PrefScalar> = readPrefFile(context, PREF_FILE_WIDGET_INSTANCE);
+      for (const key of Object.keys(local)) {
+        if ((key.startsWith(HARMONY_SCROLL_PREFIX) && decoded.prefFiles[PREF_FILE_WIDGET_SCROLL] === undefined)
+          || (key.startsWith(HARMONY_COMPACT_PREFIX) && decoded.prefFiles[PREF_FILE_WIDGET_COMPACT] === undefined)
+          || (key.startsWith(HARMONY_WIDE_SIDE_PREFIX) && decoded.prefFiles[PREF_FILE_WIDGET_WIDE_GRID] === undefined)) {
+          nextWidgetInstance[key] = local[key];
+        }
+      }
+    }
     for (const key of Object.keys(widgetInstance)) {
       nextWidgetInstance[key] = widgetInstance[key];
     }
     for (const key of Object.keys(mappedBindings)) {
       nextWidgetInstance[key] = mappedBindings[key];
     }
-    const nextPrefFiles: PrefFiles = mergePrefFiles(
-      decoded.prefFiles, PREF_FILE_WIDGET_INSTANCE, nextWidgetInstance);
+    // 包里没有任何小组件实例数据时不能凭空造出空文件, 否则覆盖恢复会清掉本机的绑定与节次列位置
+    const hasWidgetInstance: boolean = decoded.prefFiles[PREF_FILE_WIDGET_INSTANCE] !== undefined
+      || Object.keys(nextWidgetInstance).length > 0;
+    const nextPrefFiles: PrefFiles = hasWidgetInstance
+      ? mergePrefFiles(decoded.prefFiles, PREF_FILE_WIDGET_INSTANCE, nextWidgetInstance)
+      : decoded.prefFiles;
 
     // 包内存在的偏好文件才处理; 覆盖模式整文件替换 (设备专用键保留), 合并模式只写同名键
     for (const fileName of Object.keys(nextPrefFiles)) {
@@ -606,6 +646,7 @@ export class BackupArchive {
     }
 
     // 草稿主键是业务字符串 ID, 同 ID 视为同一草稿, 两种模式都是 upsert
+    // 课表在两种模式下都换了新编号, 草稿里的目标课表要跟着换
     for (const d of draftRows) {
       const id: string = d.id ?? '';
       if (id.length === 0) continue;
@@ -613,7 +654,7 @@ export class BackupArchive {
         id: id,
         sourceType: d.sourceType ?? '',
         sourceUrl: d.sourceUrl ?? '',
-        payloadJson: d.payloadJson ?? '',
+        payloadJson: JwImportDraftCodec.remapTargetTable(d.payloadJson ?? '', tableIdMap),
         createdAt: d.createdAt ?? Date.now(),
         updatedAt: d.updatedAt ?? Date.now()
       }));

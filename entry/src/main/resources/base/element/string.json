@@ -22,7 +22,7 @@
     },
     {
       "name": "about_feedback_detail",
-      "value": "提交 Bug 或新想法到 GitHub Issue，或通过邮件联系作者"
+      "value": "通过 GitHub Issue 或邮件反馈"
     },
     {
       "name": "about_feedback_email",
@@ -142,7 +142,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "启动时自动检查应用市场，发现新版本会在「关于」页顶部提示"
+      "value": "启动时检查，有新版本在本页提示"
     },
     {
       "name": "about_update_checking",
@@ -665,10 +665,6 @@
       "value": "请填写课程名称"
     },
     {
-      "name": "cmp_native_copied",
-      "value": "Sleepy 原生格式已复制到剪贴板"
-    },
-    {
       "name": "cmp_native_file_sub",
       "value": "带 crc32 校验行的 .txt 文件，可存档或传输"
     },
@@ -887,6 +883,10 @@
     {
       "name": "course_detail_edit",
       "value": "编辑"
+    },
+    {
+      "name": "course_detail_name_separator",
+      "value": "、"
     },
     {
       "name": "course_detail_edit_course",
@@ -1290,7 +1290,7 @@
     },
     {
       "name": "export_ics_subtitle",
-      "value": "标准 iCalendar 格式，可导入系统日历 / Google / Apple Calendar"
+      "value": "可导入系统、Google、Apple 日历"
     },
     {
       "name": "export_ics_title",
@@ -1298,19 +1298,11 @@
     },
     {
       "name": "export_json_subtitle",
-      "value": "完整课表结构，可被 WakeUp 课表等同类 App 直接导入"
+      "value": "完整课表，可导入 WakeUp 等同类 App"
     },
     {
       "name": "export_json_title",
       "value": "WakeUp 兼容 JSON"
-    },
-    {
-      "name": "export_native_subtitle",
-      "value": "完整备份·体积最小·推荐迁移分享"
-    },
-    {
-      "name": "export_native_title",
-      "value": "Sleepy 原生格式"
     },
     {
       "name": "export_no_table",
@@ -1342,7 +1334,7 @@
     },
     {
       "name": "export_web_link_subtitle",
-      "value": "生成加密链接，打开即在 Sleepy Web 预览课表"
+      "value": "加密链接，打开即可在网页预览课表"
     },
     {
       "name": "export_web_link_title",
@@ -1550,7 +1542,7 @@
     },
     {
       "name": "holiday_makeup_subtitle",
-      "value": "每张课表单独设置。未设置的放假日按当天星期取课，不会替你猜。"
+      "value": "每张课表单独设置。未设置的放假日按当天星期取课，不会猜测。"
     },
     {
       "name": "holiday_makeup_title",
@@ -1562,7 +1554,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "未配置的法定节假日仍按法定节假日处理；映射仅对当前课表生效，补班日以数据为准。映射会影响课程来源和四种提醒路径（每日摘要、课前提醒、实况窗、自动勿扰）。普通用户无需设置，除非学校有特殊安排。"
+      "value": "未配置的法定节假日仍按放假处理。映射只对当前课表生效，会影响课程和各类提醒。一般无需设置，学校有特殊安排时除外。"
     },
     {
       "name": "holiday_name_label",
@@ -1630,7 +1622,7 @@
     },
     {
       "name": "import_ai_subtitle",
-      "value": "复制提示词，让 AI 把任意形式的课表转成 sleepy-v1 文本"
+      "value": "复制提示词，让 AI 把课表转成 sleepy-v1 文本"
     },
     {
       "name": "import_ai_title",
@@ -1751,6 +1743,26 @@
     {
       "name": "import_new_table_hint",
       "value": "（将作为新课表创建）"
+    },
+    {
+      "name": "import_external_title",
+      "value": "导入到哪张课表"
+    },
+    {
+      "name": "import_external_body",
+      "value": "可以新建一张课表，也可以把课程追加到「%1$s」。"
+    },
+    {
+      "name": "import_external_append",
+      "value": "追加到当前课表"
+    },
+    {
+      "name": "import_overlap_title",
+      "value": "课程重叠超过两层"
+    },
+    {
+      "name": "import_overlap_body",
+      "value": "%1$s：课程都会保留，课表上直接显示两层，其余点「+N」查看。"
     },
     {
       "name": "import_no_conflict",
@@ -2917,18 +2929,6 @@
       "value": "备份已导出"
     },
     {
-      "name": "pg_backup_invalid_json",
-      "value": "备份文件不是有效的 JSON"
-    },
-    {
-      "name": "pg_backup_newer_version",
-      "value": "备份来自更高版本的 Sleepy，当前版本可能无法完整恢复。"
-    },
-    {
-      "name": "pg_backup_not_sleepy",
-      "value": "不是 Sleepy 备份文件"
-    },
-    {
       "name": "pg_backup_title",
       "value": "备份与恢复"
     },
@@ -2967,10 +2967,6 @@
     {
       "name": "pg_cannot_open_file",
       "value": "打不开这个课表文件"
-    },
-    {
-      "name": "pg_cannot_read_file",
-      "value": "无法读取所选文件"
     },
     {
       "name": "pg_city_recommend_hint",
@@ -4490,7 +4486,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "关闭时所有日期照常发送提醒；开启后可分别设置日期类型，同时影响每日摘要、课前提醒、实况窗提醒和上课自动勿扰。"
+      "value": "开启后可按日期类型分别设置，对所有提醒和上课自动勿扰生效"
     },
     {
       "name": "reminder_date_rules_title",
@@ -5317,6 +5313,22 @@
       "value": "导入失败：备份文件无法读取"
     },
     {
+      "name": "settings_migration_import_not_backup",
+      "value": "导入失败：所选文件不是 Sleepy 备份"
+    },
+    {
+      "name": "settings_migration_import_newer",
+      "value": "导入失败：备份来自更新版本的 Sleepy，请先升级应用"
+    },
+    {
+      "name": "settings_migration_import_damaged",
+      "value": "导入失败：备份文件已损坏"
+    },
+    {
+      "name": "settings_migration_import_skipped",
+      "value": "已忽略无法识别的内容：%1$s"
+    },
+    {
       "name": "settings_migration_import_merge",
       "value": "合并导入"
     },
@@ -5386,7 +5398,7 @@
     },
     {
       "name": "settings_nearest_busy_day_sub",
-      "value": "今天没有剩余课程时，主界面和小组件自动显示最近一个还有课的日子"
+      "value": "今天没有剩余课程时，显示下一个有课日"
     },
     {
       "name": "settings_nearest_busy_day_trigger",
@@ -5498,7 +5510,7 @@
     },
     {
       "name": "settings_vert_punct_sub",
-      "value": "小组件课名竖排时，将（）《》等横排符号替换为竖排形态"
+      "value": "课名竖排时，（）《》等符号改用竖排字形"
     },
     {
       "name": "settings_visible_days",
@@ -5562,7 +5574,7 @@
     },
     {
       "name": "settings_widget_shared_display_sub",
-      "value": "Choose which days to show and whether to show the next day with classes. These settings affect the app and supported widgets."
+      "value": "显示哪些星期、没课时显示哪天，App 与小组件共用"
     },
     {
       "name": "settings_widget_vert_punct_experimental",
@@ -5571,6 +5583,10 @@
     {
       "name": "share_link_generate_failed",
       "value": "生成分享链接失败，请重试"
+    },
+    {
+      "name": "export_link_too_large",
+      "value": "课表过大，超出链接容量，请改用文件分享"
     },
     {
       "name": "share_sheet_title",
@@ -5765,6 +5781,18 @@
       "value": "删除后使用该主题的页面与小组件将回落到默认主题「淡紫」。"
     },
     {
+      "name": "theme_editor_discard_title",
+      "value": "放弃修改?"
+    },
+    {
+      "name": "theme_editor_discard_body",
+      "value": "这次对主题的改动还没有保存。"
+    },
+    {
+      "name": "theme_editor_discard_action",
+      "value": "放弃"
+    },
+    {
       "name": "theme_editor_from_seed",
       "value": "选主色生成整套"
     },
@@ -5778,7 +5806,7 @@
     },
     {
       "name": "theme_editor_manual_desc",
-      "value": "分别指定主交互色、次级强调、第三强调与表面中性色"
+      "value": "指定主色、强调色与表面中性色"
     },
     {
       "name": "theme_editor_preview",

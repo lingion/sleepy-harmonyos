@@ -145,15 +145,18 @@ export class UndoSnapshot {
   courses: CourseEntity[] = [];
   /** 默认课表 id。null = 无默认表 */
   defaultTableId: number | null = null;
+  /** 快照时选中的课表 id。null = 未选 */
+  currentTableId: number | null = null;
   /** 应用本快照时要换回去的库外数据, 只记本动作清掉过的课表 */
   sideData: TableSideData[] = [];
 
   constructor(periodTables: PeriodTableEntity[], tables: TimeTableEntity[],
-    courses: CourseEntity[], defaultTableId: number | null) {
+    courses: CourseEntity[], defaultTableId: number | null, currentTableId: number | null) {
     this.periodTables = periodTables;
     this.tables = tables;
     this.courses = courses;
     this.defaultTableId = defaultTableId;
+    this.currentTableId = currentTableId;
   }
 }
 
@@ -217,12 +220,10 @@ export class UndoManager {
   }
 
   /**
-   * 写库前拍快照 — 对齐 Android `capture(tables, courses, defaultTableId, periodTables)`。
-   *
-   * 顺序与 Android 一致: tables / courses / defaultTableId / periodTables。
+   * 写库前拍快照 — 对齐 Android `capture(tables, courses, defaultTableId, periodTables, currentTableId)`。
    */
   static capture(tables: TimeTableEntity[], courses: CourseEntity[],
-    defaultTableId: number | null, periodTables: PeriodTableEntity[]): void {
+    defaultTableId: number | null, periodTables: PeriodTableEntity[], currentTableId: number | null): void {
     if (UndoManager.restoringValue || UndoManager.maxDepthValue === 0) return;
     // 新用户动作 = 历史从 redo 分叉 — redo 立即作废(标准 undo/redo 语义)。
     // restore 期间捕获本就被抑制, 这里只管非 restore 的正常写路径。
@@ -232,7 +233,8 @@ export class UndoManager {
       if (UndoManager.batchCaptured) { UndoManager.broadcast(); return; }
       UndoManager.batchCaptured = true;
     }
-    const snap: UndoSnapshot = new UndoSnapshot(periodTables, tables, courses, defaultTableId);
+    const snap: UndoSnapshot = new UndoSnapshot(periodTables, tables, courses, defaultTableId,
+      currentTableId);
     UndoManager.undoStack = UndoManager.trimmed(UndoManager.undoStack.concat([snap]));
     UndoManager.broadcast();
   }

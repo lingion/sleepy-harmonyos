@@ -40,7 +40,7 @@ test('target add flow selects groups before preview and uses shared append decis
   assert.match(androidImportSheet, /repo\.appendImportedCourses\(/);
   assert.match(jwPage, /private onCourseSelectionConfirmed\([\s\S]*?if\s*\(this\.targetTableId\s*>\s*0\s*&&\s*!this\.updateTable\)[\s\S]*?this\.jwImportPreview\s*=/);
   assert.match(jwPage, /toCourseEntities\(courses, this\.targetTableId/);
-  assert.match(importSheet, /if\s*\(this\.addingCourses\)\s*\{\s*this\.pendingSelection\s*=\s*result/);
+  assert.match(importSheet, /if\s*\(this\.addingToTable\(\)\)\s*\{\s*this\.pendingSelection\s*=\s*result/);
   assert.match(importSheet, /backupOriginalToggle:\s*boolean\s*=\s*true/);
   assert.match(importSheet, /appendConflictsToggle:\s*boolean\s*=\s*false/);
   assert.match(importSheet, /repo\.appendImportedCourses\(/);

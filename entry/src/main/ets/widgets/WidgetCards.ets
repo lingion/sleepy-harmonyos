@@ -790,13 +790,13 @@ export struct TodayWidgetCard {
     return maxStack * TODAY_ROW_H_VP + (maxStack - 1) * 3;
   }
 
-  /** 课程名字号 — Android renderTodayRegular:528/553: 单课行 13sp, 冲突栏内 10sp (meta = name - 2);
+  /** 课程名字号 — Android renderTodayRegular:528/553: 单课行 11sp, 冲突栏内 10sp (meta = name - 2);
    * 只看窗内行 (渲染器只画 visibleCourses 的行) */
   private rowNameFontNum(): number {
     for (const row of this.windowedRows()) {
       if (row.laneCount > 1) { return 10; }
     }
-    return 13;
+    return 11;
   }
 
   private rowNameFontVp(): string {

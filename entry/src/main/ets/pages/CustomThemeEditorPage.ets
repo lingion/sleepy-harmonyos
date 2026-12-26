@@ -112,6 +112,9 @@ struct CustomThemeEditorPage {
   @State pickerHueBaseline: number = 0;
 
   @State showDeleteConfirm: boolean = false;
+  @State showDiscardConfirm: boolean = false;
+  /** 进页时的草稿, 判断有没有未保存的改动 */
+  private initialDraft: CustomTheme | null = null;
   @State manualExpanded: boolean = false;
   @State scrollY: number = 0;
 
@@ -143,6 +146,7 @@ struct CustomThemeEditorPage {
           this.draftSurfaceHue = editing.surfaceHue;
           this.draftSurfaceChroma = editing.surfaceChroma;
           this.draftCreatedAt = editing.createdAt;
+          this.initialDraft = this.currentDraft();
           return;
         }
       }
@@ -158,22 +162,49 @@ struct CustomThemeEditorPage {
       this.draftSurfaceHue = DEFAULT_SURFACE_HUE;
       this.draftSurfaceChroma = DEFAULT_SURFACE_CHROMA;
       this.draftCreatedAt = Math.floor(Date.now() / 1000);
+      this.initialDraft = this.currentDraft();
     } catch (e) {
       console.error('CustomThemeEditorPage: aboutToAppear failed', e);
     }
   }
 
-  // ── 系统返回键: 弹层开着时先关弹层, 都没开才退出编辑器 ──
+  // ── 系统返回键: 弹层开着时先关弹层, 有改动先确认, 否则退出编辑器 ──
   onBackPress(): boolean | void {
     if (this.pickingRole.length > 0) {
       this.pickingRole = '';
+      return true;
+    }
+    if (this.showDiscardConfirm) {
+      this.showDiscardConfirm = false;
       return true;
     }
     if (this.showDeleteConfirm) {
       this.showDeleteConfirm = false;
       return true;
     }
+    if (this.isDirty()) {
+      this.showDiscardConfirm = true;
+      return true;
+    }
     return false;
+  }
+
+  private isDirty(): boolean {
+    const initial: CustomTheme | null = this.initialDraft;
+    if (initial === null) return false;
+    const draft: CustomTheme = this.currentDraft();
+    return draft.name !== initial.name || draft.primary !== initial.primary ||
+      draft.secondary !== initial.secondary || draft.tertiary !== initial.tertiary ||
+      draft.surfaceHue !== initial.surfaceHue || draft.surfaceChroma !== initial.surfaceChroma;
+  }
+
+  /** 顶栏返回入口 */
+  private requestBack(): void {
+    if (this.isDirty()) {
+      this.showDiscardConfirm = true;
+      return;
+    }
+    router.back();
   }
 
   // ── 草稿快照 ──
@@ -336,7 +367,7 @@ struct CustomThemeEditorPage {
       Column() {
         SleepySubpageScaffold({
           title: this.isEditing ? $r('app.string.theme_custom_edit') : $r('app.string.theme_new'),
-          onBack: (): void => { router.back(); },
+          onBack: (): void => { this.requestBack(); },
           contentOffsetY: this.scrollY,
           content: (): void => { this.PageBody(); }
         })
@@ -347,6 +378,11 @@ struct CustomThemeEditorPage {
       // ── 取色器弹窗 ──
       if (this.pickingRole.length > 0) {
         this.ColorPickerDialog();
+      }
+
+      // ── 放弃修改确认 ──
+      if (this.showDiscardConfirm) {
+        this.DiscardConfirmDialog();
       }
 
       // ── 删除确认 ──
@@ -965,6 +1001,90 @@ struct CustomThemeEditorPage {
       context.fillStyle = 'rgba(255, 255, 255, 0.95)';
       context.fillRect(bx - coreW / 2, 0, coreW, h);
     }
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  //  放弃修改确认 — 外壳与删除确认一致
+  // ═══════════════════════════════════════════════════════════
+  @Builder
+  DiscardConfirmDialog() {
+    Column() {
+      if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
+        // glass 壳 actions 在 confirm 槽, classic 在正文尾部
+        Column() {
+          Column() {
+            Text($r('app.string.theme_editor_discard_title'))
+              .fontSize(dialogTitleFontSize(true))
+              .lineHeight(dialogTitleLineHeight(true))
+              .fontWeight(dialogTitleWeight(true))
+              .fontColor(colors(this.isDark).onSurface)
+              .width('100%')
+              .margin({ bottom: dialogTitleGap(true) });
+            Column({ space: 8 }) {
+              Text($r('app.string.theme_editor_discard_body'))
+                .fontSize(dialogBodyFontSize(true))
+                .lineHeight(dialogBodyLineHeight(true))
+                .fontColor(colors(this.isDark).onSurfaceVariant)
+                .width('100%');
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start);
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(dialogContentPadding(true));
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.theme_editor_discard_action')),
+            onConfirm: (): void => { this.showDiscardConfirm = false; router.back(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.showDiscardConfirm = false; },
+            destructive: true,
+            isDark: this.isDark
+          })
+            .width('100%');
+        }
+        .width(dialogShellWidth(true))
+        .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
+        .backgroundColor(dialogShellBackground(true, this.isDark))
+        .backgroundBlurStyle(dialogShellBlur(true))
+        .borderRadius(dialogShellRadius(true))
+        .margin({ left: 24, right: 24 })
+        .onClick((): void => {});
+      } else {
+        Column() {
+          Text($r('app.string.theme_editor_discard_title'))
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .fontColor(colors(this.isDark).onSurface)
+            .padding({ left: 24, right: 24, top: 24 });
+
+          Text($r('app.string.theme_editor_discard_body'))
+            .fontSize(14).fontColor(colors(this.isDark).onSurfaceVariant)
+            .padding({ left: 24, right: 24, top: 14 });
+
+          Column().height(12);
+          DialogActionButtons({
+            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.theme_editor_discard_action')),
+            onConfirm: (): void => { this.showDiscardConfirm = false; router.back(); },
+            dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+            onDismiss: (): void => { this.showDiscardConfirm = false; },
+            destructive: true,
+            isDark: this.isDark
+          })
+          .padding({ left: 24, right: 24, top: 8, bottom: 24 });
+        }
+        .width('84%')
+        .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
+        .alignItems(HorizontalAlign.Start)
+        .borderRadius(28)
+        .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+        .shadow({ radius: 16, color: '#20000000' })
+        .onClick((): void => {});
+      }
+    }
+    .width('100%').height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(dialogShellScrim(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
+    .onClick(() => { this.showDiscardConfirm = false; });
   }
 
   // ═══════════════════════════════════════════════════════════

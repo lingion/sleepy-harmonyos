@@ -932,15 +932,18 @@ struct HolidaySettingsPage {
               ForEach(this.dateManagementRows(), (row: HolidayDateRow) => {
                 Row() {
                   Column({ space: SettingsLayout.descriptionGap }) {
-                    Text(row.seg.name.length > 0 ? holidayDisplayName(row.seg.name) : this.segmentDateLabel(row.seg))
+                    Text(row.seg.name.trim().length > 0 ? holidayDisplayName(row.seg.name) : this.segmentDateLabel(row.seg))
                       .fontSize(SettingsLayout.itemStyle.fontSize)
                       .lineHeight(SettingsLayout.itemStyle.lineHeight)
                       .fontWeight(SettingsLayout.itemStyle.fontWeight)
                       .fontColor(colors(this.isDark).onSurface);
-                    Text(this.segmentDateLabel(row.seg))
-                      .fontSize(SettingsLayout.descriptionStyle.fontSize)
-                      .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
-                      .fontColor(colors(this.isDark).onSurfaceVariant);
+                    // 无名称时标题已是日期, 不再重复一行
+                    if (row.seg.name.trim().length > 0) {
+                      Text(this.segmentDateLabel(row.seg))
+                        .fontSize(SettingsLayout.descriptionStyle.fontSize)
+                        .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+                        .fontColor(colors(this.isDark).onSurfaceVariant);
+                    }
                     Text(this.typeLabel(row.seg.type))
                       .fontSize(SettingsLayout.descriptionStyle.fontSize)
                       .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
@@ -952,7 +955,7 @@ struct HolidaySettingsPage {
                       .accessibilityText($r('app.string.holiday_transfer_edit_segment'));
                   }.width(48).height(48)
                    .onClick(() => { this.openSegmentEditor(row.seg); });
-                }.width('100%').padding({ top: 8, bottom: 8, left: 16, right: 16 })
+                }.width('100%').padding({ top: 12, bottom: 12, left: 16, right: 16 })
                  .alignItems(VerticalAlign.Center)
                  .borderRadius(this.cardRadius()).backgroundColor(colors(this.isDark).surfaceContainer);
               }, (row: HolidayDateRow) => JSON.stringify([row.key, row.seg]));

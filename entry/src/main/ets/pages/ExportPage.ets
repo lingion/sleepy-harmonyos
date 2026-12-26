@@ -52,6 +52,7 @@ import {
 } from '../utils/SystemCalendarManager';
 import { exportWakeUpJson, exportIcs } from '../parser/ScheduleExporter';
 import { getHolidayTransfers } from '../utils/AppPrefs';
+import { periodExportOf } from '../parser/ExportSource';
 import {
   exportNativeFile,
   exportNativeShareText,
@@ -59,7 +60,7 @@ import {
   exportPeriodTableShareText,
   PeriodTableExport as PeriodTableExportModel
 } from '../parser/SleepyNativeExporter';
-import { encodeScheduleLink } from '../parser/SleepyShareLinkCodec';
+import { encodeScheduleLink, SHARE_LINK_TOO_LARGE } from '../parser/SleepyShareLinkCodec';
 import { safeExportFileName, writeTextToUri } from '../parser/TransferFile';
 import {
   buildXiaoaiPresetData,
@@ -238,7 +239,7 @@ struct ExportPage {
     if (period === null) {
       return null;
     }
-    return new PeriodTableExportModel(period.id, period.name, period.nodesPerDay, period.timeJson);
+    return periodExportOf(period);
   }
 
   /**
@@ -246,7 +247,7 @@ struct ExportPage {
    * (TimeTableEntity.kt:89-94): 绑定存在时 nodesPerDay/timeJson/smartConfigJson
    * 以绑定表的当日生效值覆盖; 未绑定原样返回。
    * 所有课表导出与分享入口都用它: 原始 table 的兼容列在绑定作息表改动后不会回写,
-   * 直接导出会带出过期节次时间。原生格式的 P 区块仍携带作息表基准时间。
+   * 直接导出会带出过期节次时间。原生格式的 P 区块同样取当日生效值。
    */
   private hydratedTable(): TimeTableEntity | null {
     const table: TimeTableEntity | null = this.currentTable();
@@ -512,7 +513,7 @@ struct ExportPage {
     const table: TimeTableEntity | null = this.hydratedTable();
     if (table === null) return;
     const content: string = exportNativeShareText(table.name, table.startDate, table.maxWeek,
-      table.nodesPerDay, table.timeJson, this.courses, null,
+      table.nodesPerDay, table.timeJson, this.courses, this.currentBoundPeriodExport(),
       table.importSourceJson, table.jwSchoolSourceJson);
     await this.copyExportText(content);
   }
@@ -535,7 +536,8 @@ struct ExportPage {
       );
     } catch (e) {
       console.error('ExportPage: encodeScheduleLink failed', e);
-      this.toastResource($r('app.string.share_link_generate_failed'));
+      this.toastResource((e as Error).message === SHARE_LINK_TOO_LARGE
+        ? $r('app.string.export_link_too_large') : $r('app.string.share_link_generate_failed'));
       return;
     }
     // 写剪贴板的成败由 copyLinkText 自己提示

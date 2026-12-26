@@ -211,8 +211,8 @@ test('RC12 假期规则卡: itemStyle token + 单句说明 + 高级入口 tonal4
   assert.doesNotMatch(card, /\.fontSize\(15\)\.fontWeight\(FontWeight\.Bold\)/);
   // 同卡一句说明只出现一次
   assert.doesNotMatch(card, /reminder_date_rules_(inactive|advanced_subtitle)/);
-  // SleepyGlassActionButton Material 档 min40 (kt:1180-1186 无 heightIn), 与上一行的间距由行内距提供
-  assert.match(card, /reminder_date_rules_advanced_button'\)\)[\s\S]*?\.width\('100%'\)\.constraintSize\(\{ minHeight: 40 \}\)\.margin\(\{ bottom: SettingsLayout\.rowInset \}\)/);
+  // SleepyGlassActionButton Material 档 min40 (kt:1180-1186 无 heightIn), 上下各留行内距 (lingion/sleepy#574)
+  assert.match(card, /reminder_date_rules_advanced_button'\)\)[\s\S]*?\.width\('100%'\)\.constraintSize\(\{ minHeight: 40 \}\)\.margin\(\{ top: SettingsLayout\.rowInset, bottom: SettingsLayout\.rowInset \}\)/);
   assert.match(card, /\.backgroundColor\(colors\(this\.isDark\)\.secondaryContainer\)/);
   assert.match(card, /router\.pushUrl\(\{ url: 'pages\/HolidaySettingsPage' \}\)/);
   assert.doesNotMatch(card, /tableId: 0/);

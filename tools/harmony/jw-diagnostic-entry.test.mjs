@@ -222,6 +222,8 @@ test('正常导入照旧进入勾选', async () => {
   assert.equal(self.parsedCourses.length, 2);
   assert.equal(self.stage, Stage.ConfigureConfirm);
   assert.equal(log.opened, 1);
+  // 抓到课程即进入可保留草稿的状态。
+  assert.equal(self.activeImport, true);
 });
 
 for (const diagnose of [true, false]) {

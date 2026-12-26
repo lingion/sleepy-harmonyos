@@ -40,7 +40,7 @@ import { CourseUpdateDiff, diffImportedCourses } from '../../model/CourseUpdate'
 import { STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes } from '../../theme/Theme';
 import { touchRecentJwSchool } from '../../jw/RecentJwSchoolsPrefs';
 import { ImportDraftEntity } from '../../model/ImportDraftData';
-import { DRAFT_PHASE_WEBVIEW_LOGIN, DRAFT_PHASE_CONFIGURE_CONFIRM,
+import { DRAFT_PHASE_WEBVIEW_LOGIN, STORAGE_KEY_JW_IMPORT_WRITTEN, DRAFT_PHASE_CONFIGURE_CONFIRM,
   JwImportDraftCodec, JwImportDraftSnapshot, JwImportDraftPeriod, requiresSchoolConfirmation } from '../../jw/JwImportDraft';
 import { JwProtocol } from '../../jw/JwProtocol';
 import { UcasDetailFetch } from '../../jw/UcasDetailFetch';
@@ -242,6 +242,8 @@ struct JwImportPage {
   /** Android JwSourceSuggestions(importSourceJson) remember — 配置页来源建议数据源 */
   @State configSourceMeta: Record<string, Object> | null = null;
   private incomingDraftId: string = '';
+  /** 首次保存尚未成功的草稿编号: 重试和连点复用它, 不多建行 */
+  private pendingDraftId: string = '';
   private shsmuStartReply: ((value: string) => void) | null = null;
   private configTimeJson: string = "";
   @State configRows: ImportTimeSlotRow[] = [];
@@ -560,7 +562,8 @@ struct JwImportPage {
       datedCourseOrigin: this.parsedDatedCourseOrigin,
       importSourceJson: this.importSourceJson,
       selectedSgAdapterId: this.selectedSgAdapterId,
-      comboScheduleJson: this.configComboScheduleJson
+      comboScheduleJson: this.configComboScheduleJson,
+      targetTableId: this.targetTableId > 0 ? this.targetTableId : 0
     };
     return snapshot;
   }
@@ -575,14 +578,21 @@ struct JwImportPage {
 
   /** Android handleExitChoice(KeepDraft): 无草稿先建, 有草稿即更新, 然后返回 */
   private keepDraftAndExit(): void {
-    const id: string = this.draftId.length > 0 ? this.draftId : util.generateRandomUUID(true);
-    this.draftId = id;
+    let id: string = this.draftId;
+    if (id.length === 0) {
+      if (this.pendingDraftId.length === 0) {
+        this.pendingDraftId = util.generateRandomUUID(true);
+      }
+      id = this.pendingDraftId;
+    }
     this.persistSnapshot(id, true);
   }
 
   /** 落盘快照 — keep=true 时完成后返回上一页(Android KeepDraft → finish) */
   private async persistSnapshot(id: string, keep: boolean): Promise<void> {
     let ok: boolean = false;
+    // 在任何等待之前判定: 已认领的草稿若被删掉, 迟到的保存不能把它写回来
+    const create: boolean = id !== this.draftId;
     try {
       if (!this.db) {
         this.db = await SleepyDatabase.init(getContext(this));
@@ -605,8 +615,10 @@ struct JwImportPage {
       });
       if (existing !== null) {
         await repo.updateImportDraft(entity);
-      } else {
+      } else if (create) {
         await repo.saveImportDraft(entity);
+        this.draftId = id;
+        this.pendingDraftId = '';
       }
       ok = true;
     } catch (e) {
@@ -642,8 +654,12 @@ struct JwImportPage {
   /** Android requestExit: 活跃导入 → 三选确认; 否则直接返回 */
   private requestExit(): void {
     if (this.isApplying) return;
-    if (this.incomingDraftId.length === 0) this.leavePage();
-    else if (this.activeImport) {
+    // 更新已有课表从不写草稿
+    if (this.updateTable) {
+      this.leavePage();
+      return;
+    }
+    if (this.activeImport) {
       this.showExitConfirm = true;
     } else {
       this.leavePage();
@@ -667,6 +683,9 @@ struct JwImportPage {
         return;
       }
       this.draftId = draftId;
+      // 目标课表可能已被删除, 删了就按新建课表续做
+      this.targetTableId = snapshot.targetTableId > 0 && (await repo.getTable(snapshot.targetTableId)) !== null
+        ? snapshot.targetTableId : 0;
       this.parsedSchool = snapshot.school;
       this.selectedSchool = snapshot.school;
       this.parsedCourses = snapshot.courses;
@@ -699,7 +718,11 @@ struct JwImportPage {
       if (snapshot.phase === DRAFT_PHASE_CONFIGURE_CONFIRM) {
         this.selectedCourses = this.jwViewModel.toCourseEntities(snapshot.courses, 0, '#FF6750A4');
         this.stage = Stage.ConfigureConfirm;
-        this.showConfigDialog();
+        if (this.targetTableId > 0) {
+          this.openCourseSelection();
+        } else {
+          this.showConfigDialog();
+        }
       } else if (requiresSchoolConfirmation(snapshot)) {
         this.catalogNoticeSchool = snapshot.school;
         this.stage = Stage.SelectSchool;
@@ -739,13 +762,16 @@ struct JwImportPage {
     if (school !== null) {
       touchRecentJwSchool(school);
     }
+    // 添加页凭此关闭; 停在报告弹窗时离开也算写入成功
+    AppStorage.setOrCreate<boolean>(STORAGE_KEY_JW_IMPORT_WRITTEN, true);
+    // 课程已经写入, 先删草稿, 不留下能重复导入的那一份
+    await this.completeImport();
+    this.activeImport = false;
     if (school !== null && isSchoolUnverified(school)) {
       this.reportDiagnosticsExpanded = false;
       this.reportDialogSchool = school;
       return;
     }
-    await this.completeImport();
-    this.activeImport = false;
     this.importFinished = true;
     this.scheduleLeave();
   }
@@ -1130,12 +1156,26 @@ struct JwImportPage {
         return;
       }
       this.diagnosticSchool = null;
+      // 换了学校就丢掉上一所的适配器和导入来源
+      if (this.selectedSchool?.name !== school.name) {
+        this.selectedSgAdapterId = '';
+        this.importSourceJson = '';
+      }
       this.selectedSchool = school;
       this.activeImport = this.incomingDraftId.length > 0;
       this.stage = Stage.WebViewLogin;
       this.errorMsg = "";
     }
   }
+
+  /** 网页里选定的适配器随草稿保存, 排错模式不记 */
+  private onSgAdapterSelected = (adapterId: string): void => {
+    if (this.diagnosticSchool !== null) {
+      return;
+    }
+    this.selectedSgAdapterId = adapterId;
+    this.checkpointDraft();
+  };
 
   // ─── WebView HTML 抓取回调（完整保留 Kotlin onHtmlCaptured）───
   private onHtmlCaptured = (html: string, school: JwSchoolInfo, periods: PeriodInfo[],
@@ -1247,7 +1287,7 @@ struct JwImportPage {
       }
       this.configTableName = JwSourceTableName.resolve(htmlForParse, effectiveType, school.name) ??
         getContext(this).resourceManager.getStringSync($r('app.string.jw_import_title').id, school.name);
-      this.activeImport = this.incomingDraftId.length > 0;
+      this.activeImport = true;
 
       // 根据课程实际节次数生成行；
       // 如果 WebView 抓到 periods 则预填，否则空行让用户填
@@ -1992,13 +2032,13 @@ struct JwImportPage {
     });
   }
 
-  // ─── 勾选关闭 → 放弃本次导入 ───
+  // ─── 勾选关闭 → 按离开处理, 已解析的课程留给草稿 ───
   private onCourseSelectionDismissed(): void {
     this.showCourseSelection = false;
     this.statusMsg = "";
-    this.stage = Stage.SelectSchool;
-    this.parsedCourses = [];
+    // 清空勾选结果, 选"继续编辑"时重新弹勾选
     this.selectedCourses = [];
+    this.requestExit();
   }
 
   // ─── 执行实际导入操作（完整保留 Kotlin scope.launch 导入逻辑）───
@@ -2132,6 +2172,8 @@ struct JwImportPage {
           JwWebViewLoginScreen({
             school: (this.diagnosticSchool ?? this.selectedSchool) as JwSchoolInfo,
             diagnosticOnly: this.diagnosticSchool !== null,
+            initialSgAdapterId: this.diagnosticSchool !== null ? '' : this.selectedSgAdapterId,
+            onSgAdapterSelected: this.onSgAdapterSelected,
             onHtmlCaptured: this.onHtmlCaptured,
             onBack: () => {
               this.leaveWebView();

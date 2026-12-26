@@ -33,7 +33,8 @@ import { resolveThemeScheme } from '../theme/ThemeResolver';
 import {
   getCourseColorModeWithoutContext, getCourseColorSeedHueWithoutContext,
   getThemeKeyWithoutContext, isDarkModeWithoutContext, prefsContextOrNull,
-  clearHolidayTransfers, setHolidayTransfers, getCurrentTableIdWithoutContext
+  clearHolidayTransfers, setHolidayTransfers, getCurrentTableIdWithoutContext,
+  getCurrentTableId, setCurrentTableId, clearCurrentTableId
 } from '../utils/AppPrefs';
 import { resolveReminderTableScope } from '../widgets/ReminderTableScope';
 import { diff as rowKeyDiff, courseEquals, courseListEquals, tableEquals, tableEqualsForSave, periodEquals, DiffResult } from './RowKeyDiffer';
@@ -123,7 +124,8 @@ export class ScheduleRepository {
       await this.tableDao.getAll(),
       await this.courseDao.getAll(),
       (await this.tableDao.getDefault())?.id ?? null,
-      await this.periodTableDao.getAll()
+      await this.periodTableDao.getAll(),
+      this.selectedTableId()
     );
   }
 
@@ -133,8 +135,15 @@ export class ScheduleRepository {
       await this.periodTableDao.getAll(),
       await this.tableDao.getAll(),
       await this.courseDao.getAll(),
-      (await this.tableDao.getDefault())?.id ?? null
+      (await this.tableDao.getDefault())?.id ?? null,
+      this.selectedTableId()
     );
+  }
+
+  /** 当前选中的课表 id; 无上下文或未选时为 null */
+  private selectedTableId(): number | null {
+    const context: Context | null = prefsContextOrNull();
+    return context === null ? null : getCurrentTableId(context);
   }
 
   /**
@@ -147,6 +156,7 @@ export class ScheduleRepository {
    * 对齐 Kotlin `private suspend fun applySnapshot(snap)`，整库恢复共用一次提交。
    */
   private async applySnapshot(snap: UndoSnapshot): Promise<void> {
+    const presentIds: number[] = (await this.tableDao.getAll()).map((t: TimeTableEntity): number => t.id);
     await this.database.runInTransaction<void>(async (): Promise<void> => {
       await this.courseDao.deleteAll();
       await this.tableDao.deleteAll();
@@ -158,6 +168,23 @@ export class ScheduleRepository {
         await this.tableDao.setDefault(snap.defaultTableId);
       }
     });
+    this.restoreSelection(snap, presentIds);
+  }
+
+  /**
+   * 当时的当前课表因本次恢复重新出现, 或现在的当前课表因恢复消失时, 选中项跟随快照;
+   * 否则保留撤回点之后的切表 (对位 Android applySnapshot)。
+   */
+  private restoreSelection(snap: UndoSnapshot, presentIds: number[]): void {
+    const context: Context | null = prefsContextOrNull();
+    const previous: number | null = snap.currentTableId;
+    if (context === null || previous === null) return;
+    const restoredIds: number[] = snap.tables.map((t: TimeTableEntity): number => t.id);
+    if (restoredIds.indexOf(previous) < 0) return;
+    const current: number | null = getCurrentTableId(context);
+    if (presentIds.indexOf(previous) < 0 || current === null || restoredIds.indexOf(current) < 0) {
+      setCurrentTableId(context, previous);
+    }
   }
 
   /**
@@ -644,14 +671,39 @@ export class ScheduleRepository {
   async deleteTable(id: number, purgeOutsideDb: boolean = true): Promise<void> {
     // 删表前拍快照 — 撤回后这张表连同它的课一起回来(对齐 Android deleteTable)
     await this.captureForUndo();
-    await this.tableDao.deleteById(id);
     if (purgeOutsideDb) {
+      await this.deleteAndHandOver(id);
       // issue#44: 同步清该表调休映射(SharedPreferences 孤儿 key 防残留) — Android :500 同款
       await this.purgeTableSideData([id]);
+    } else {
+      // 覆盖恢复已在事务里且马上整库重建: 不另指继任者, 事务也不能嵌套
+      await this.tableDao.deleteById(id);
     }
     this.notifyAllTables();
     this.notifyTable(id);
     this.notifyWidget();
+  }
+
+  /**
+   * 删表并交接: 删的是默认表时在同一事务里指定最新创建的一张继任, 否则界面、小组件、
+   * 提醒会各自回落到不同的表; 删的是当前选中表时改选默认表。
+   */
+  private async deleteAndHandOver(id: number): Promise<void> {
+    await this.database.runInTransaction<void>(async (): Promise<void> => {
+      const wasDefault: boolean = (await this.tableDao.getDefault())?.id === id;
+      await this.tableDao.deleteById(id);
+      if (!wasDefault) return;
+      const rest: TimeTableEntity[] = await this.tableDao.getAll();
+      if (rest.length > 0) await this.tableDao.setDefault(rest[0].id);
+    });
+    const context: Context | null = prefsContextOrNull();
+    if (context === null || getCurrentTableId(context) !== id) return;
+    const successor: TimeTableEntity | null = await this.tableDao.getDefault();
+    if (successor !== null) {
+      setCurrentTableId(context, successor.id);
+    } else {
+      clearCurrentTableId(context);
+    }
   }
 
   /** 清掉这些课表在库外的调休安排与闹钟, 原值挂到撤回快照上 */
@@ -1159,36 +1211,37 @@ export class ScheduleRepository {
     authoritativeGroups: boolean,
     backupName: string
   ): Promise<number> {
-    const table: TimeTableEntity | null = await this.tableDao.getById(tableId);
-    if (table === null) {
-      throw new Error('Target timetable no longer exists');
-    }
-    const bound: PeriodTableEntity | null = table.periodTableId !== null
-      ? await this.periodTableDao.getById(table.periodTableId)
-      : null;
-    const effectiveTimeJson: string = bound !== null ? bound.timeJson : table.timeJson;
-    const effectiveNodesPerDay: number = bound !== null ? bound.nodesPerDay : table.nodesPerDay;
-    const existing: CourseEntity[] = await this.courseDao.getByTable(tableId);
-    let incomingMaxEnd: number = 0;
-    for (const c of incoming) {
-      const end: number = c.startNode + c.step - 1;
-      if (end > incomingMaxEnd) { incomingMaxEnd = end; }
-    }
-    const extended: string = timeJsonForAppend(
-      effectiveTimeJson, incomingTimeJson, Math.max(incomingNodes, incomingMaxEnd), bound !== null);
-    const accepted: CourseEntity[] = selectIncoming(incoming, existing, appendConflicts, extended);
-    if (accepted.length === 0) { return 0; }
-    // 覆核: 课程必须都有对应作息行 (Android requireImportPeriodCoverage → slot_time_required)
-    const missingNode: number | null = firstMissingCourseNode(accepted, parseTimeSlotRows(extended));
-    if (missingNode !== null) {
-      const ctx: Context | null = prefsContextOrNull();
-      const msg: string = ctx !== null
-        ? ctx.resourceManager.getStringByNameSync('slot_time_required', missingNode)
-        : `slot_time_required:${missingNode}`;
-      throw new Error(msg);
-    }
-    await this.captureForUndo();
-    await this.database.runInTransaction<void>(async (): Promise<void> => {
+    // 读取、冲突过滤、节次覆核与撤销快照和写入同一事务, 中间不会插进别的改动
+    const added: number = await this.database.runInTransaction<number>(async (): Promise<number> => {
+      const table: TimeTableEntity | null = await this.tableDao.getById(tableId);
+      if (table === null) {
+        throw new Error('Target timetable no longer exists');
+      }
+      const bound: PeriodTableEntity | null = table.periodTableId !== null
+        ? await this.periodTableDao.getById(table.periodTableId)
+        : null;
+      const effectiveTimeJson: string = bound !== null ? bound.timeJson : table.timeJson;
+      const effectiveNodesPerDay: number = bound !== null ? bound.nodesPerDay : table.nodesPerDay;
+      const existing: CourseEntity[] = await this.courseDao.getByTable(tableId);
+      let incomingMaxEnd: number = 0;
+      for (const c of incoming) {
+        const end: number = c.startNode + c.step - 1;
+        if (end > incomingMaxEnd) { incomingMaxEnd = end; }
+      }
+      const extended: string = timeJsonForAppend(
+        effectiveTimeJson, incomingTimeJson, Math.max(incomingNodes, incomingMaxEnd), bound !== null);
+      const accepted: CourseEntity[] = selectIncoming(incoming, existing, appendConflicts, extended);
+      if (accepted.length === 0) { return 0; }
+      // 覆核: 课程必须都有对应作息行 (Android requireImportPeriodCoverage → slot_time_required)
+      const missingNode: number | null = firstMissingCourseNode(accepted, parseTimeSlotRows(extended));
+      if (missingNode !== null) {
+        const ctx: Context | null = prefsContextOrNull();
+        const msg: string = ctx !== null
+          ? ctx.resourceManager.getStringByNameSync('slot_time_required', missingNode)
+          : `slot_time_required:${missingNode}`;
+        throw new Error(msg);
+      }
+      await this.captureForUndo();
       if (backupOriginal) {
         const tableNames: string[] = (await this.tableDao.getAll()).map((t: TimeTableEntity): string => t.name);
         const periodNames: string[] = (await this.periodTableDao.getAll()).map((p: PeriodTableEntity): string => p.name);
@@ -1252,12 +1305,14 @@ export class ScheduleRepository {
       await this.tableDao.update(table);
       // The import result, never its backup, remains the active timetable.
       await this.tableDao.setDefault(tableId);
+      return accepted.length;
     });
+    if (added === 0) { return 0; }
     this.notifyAllTables();
     this.notifyTable(tableId);
     this.notifyCoursesForTable(tableId);
     this.notifyWidget();
-    return accepted.length;
+    return added;
   }
 
   /**

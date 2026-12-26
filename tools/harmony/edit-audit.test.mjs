@@ -255,6 +255,43 @@ test('导入中途写入失败时不留下半张课表', async () => {
   assert.deepEqual((await env.repo.getAllTables()).map((t) => t.id), [id]);
 });
 
+test('追加导入: 读目标、挑冲突、查节次与撤销快照都在写入事务里', async () => {
+  const env = await makeRepo();
+  const id = await env.repo.insertTable(table(env));
+  await env.db.courseDao.insert(course(env, id));
+  env.UndoManager.clear();
+  // 事务外读到的旧数据会让冲突过滤和备份漏掉同时发生的改动
+  let inTransaction = false;
+  let committed = false;
+  const outside = [];
+  const rawExec = env.sqlite.exec.bind(env.sqlite);
+  const rawPrepare = env.sqlite.prepare.bind(env.sqlite);
+  env.sqlite.exec = (sql) => {
+    rawExec(sql);
+    if (sql === 'BEGIN') inTransaction = true;
+    if (sql === 'COMMIT') { inTransaction = false; committed = true; }
+  };
+  env.sqlite.prepare = (sql) => {
+    // 提交之后的查询是通知界面用的, 不算
+    if (!inTransaction && !committed) outside.push(sql);
+    return rawPrepare(sql);
+  };
+  const added = await env.repo.appendImportedCourses(
+    id, [course(env, 0, { courseName: '英语', day: 2 })], TIME, 4, true, false, true, '备份');
+  assert.equal(added, 1);
+  assert.deepEqual(outside, []);
+});
+
+test('追加导入: 全部冲突时不写库也不记撤销点', async () => {
+  const env = await makeRepo();
+  const id = await env.repo.insertTable(table(env));
+  await env.db.courseDao.insert(course(env, id));
+  env.UndoManager.clear();
+  assert.equal(await env.repo.appendImportedCourses(id, [course(env, 0)], TIME, 4, true, false, true, '备份'), 0);
+  assert.equal(env.UndoManager.hasSnapshot, false);
+  assert.deepEqual((await env.repo.getAllTables()).map((t) => t.id), [id]);
+});
+
 test('导入更新后课表列表观察者会收到新周数', async () => {
   const env = await makeRepo();
   const id = await env.repo.insertTable(table(env, { maxWeek: 5 }));
@@ -905,10 +942,11 @@ test('BK3 导入面板按返回键逐层关闭, 三个宿主页都接上', () =>
   const back = runnable(body(src(ISP), '  private handleBack()'), '', { ImportFormat: {} });
   const calls = [];
   const self = { visible: true, errorMsg: 'e', loading: false, showCourseSelection: true, detailFormat: 1, showExistingTables: true, preview: {},
+    externalTarget: {}, dismissExternalTarget() { calls.push('ext'); this.externalTarget = null; },
     onCourseSelectionDismissed() { calls.push('sel'); this.showCourseSelection = false; },
     dismissPreview() { calls.push('pre'); this.preview = null; } };
-  for (let i = 0; i < 5; i++) assert.equal(back.call(self), true, String(i));
-  assert.deepEqual(calls, ['sel', 'pre']);
+  for (let i = 0; i < 6; i++) assert.equal(back.call(self), true, String(i));
+  assert.deepEqual(calls, ['ext', 'sel', 'pre']);
   assert.equal(self.errorMsg, '');
   assert.equal(self.detailFormat, null);
   assert.equal(self.showExistingTables, false);

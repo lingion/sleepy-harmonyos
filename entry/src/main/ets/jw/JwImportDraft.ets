@@ -21,6 +21,9 @@ export const DRAFT_PHASE_WEBVIEW_LOGIN: string = 'WEBVIEW_LOGIN';
 export const DRAFT_PHASE_CONFIGURE_CONFIRM: string = 'CONFIGURE_CONFIRM';
 export type JwImportDraftPhase = string;
 
+/** 导入页写库成功后置位, 打开草稿的添加页据此关闭。 */
+export const STORAGE_KEY_JW_IMPORT_WRITTEN: string = 'jwImportWritten';
+
 /** Android data class JwImportDraftPeriod。 */
 export interface JwImportDraftPeriod {
   node: number;
@@ -49,6 +52,8 @@ export interface JwImportDraftSnapshot {
   termWeekText: string | null;
   /** Optional source-provided date-aware timetable combination. */
   comboScheduleJson: string;
+  /** 导入目标课表; 0 表示新建课表。 */
+  targetTableId: number;
 }
 
 /** LocalDate.toString() 形态的 "YYYY-MM-DD"。 */
@@ -152,7 +157,42 @@ export class JwImportDraftCodec {
     root['importSourceJson'] = snapshot.importSourceJson;
     root['selectedSgAdapterId'] = snapshot.selectedSgAdapterId;
     root['comboScheduleJson'] = snapshot.comboScheduleJson;
+    if (snapshot.targetTableId > 0) {
+      root['targetTableId'] = snapshot.targetTableId;
+    }
     return JSON.stringify(root);
+  }
+
+  /** 恢复备份后课表换了编号; 找不到对应课表时去掉目标, 按新建导入。 */
+  static remapTargetTable(json: string, tableIds: Map<number, number>): string {
+    try {
+      const parsed: Object | null = parseJsonOrNull(json);
+      if (parsed === null) {
+        return json;
+      }
+      const root: Record<string, Object> | null = asJsonObject(parsed);
+      if (root === null) {
+        return json;
+      }
+      const target: number = optIntOf(root, 'targetTableId', 0);
+      if (target <= 0) {
+        return json;
+      }
+      const mapped: number | undefined = tableIds.get(target);
+      // ArkTS 禁用 delete, 去掉键只能另建对象
+      const out: Record<string, Object> = {};
+      for (const key of Object.keys(root)) {
+        if (key !== 'targetTableId') {
+          out[key] = root[key];
+        }
+      }
+      if (mapped !== undefined) {
+        out['targetTableId'] = mapped;
+      }
+      return JSON.stringify(out);
+    } catch (e) {
+      return json;
+    }
   }
 
   /** Returns null for an unsupported schema or any invalid/incomplete external payload. */
@@ -263,6 +303,7 @@ export class JwImportDraftCodec {
         importSourceJson: importSourceJson,
         selectedSgAdapterId: jsonString(root, 'selectedSgAdapterId'),
         comboScheduleJson: jsonString(root, 'comboScheduleJson'),
+        targetTableId: Math.max(0, optIntOf(root, 'targetTableId', 0)),
       };
       return snapshot;
     } catch (e) {
@@ -499,18 +540,11 @@ export class JwImportDraftCodec {
     const node: number = optIntOf(json, 'node', 0);
     const start: string = jsonString(json, 'start');
     const end: string = jsonString(json, 'end');
+    // 未填完或颠倒的时间是编辑中的输入, 确认页写库前才校验
     if (node < 1) {
       return null;
     }
-    if (start.trim().length === 0 && end.trim().length === 0) {
-      const period: JwImportDraftPeriod = { node: node, start: start, end: end };
-      return period;
-    }
-    const timeRe: RegExp = new RegExp('^\\d{2}:\\d{2}$');
-    if (timeRe.test(start) && timeRe.test(end) && start < end) {
-      const period: JwImportDraftPeriod = { node: node, start: start, end: end };
-      return period;
-    }
-    return null;
+    const period: JwImportDraftPeriod = { node: node, start: start, end: end };
+    return period;
   }
 }

@@ -106,11 +106,11 @@ test('H8 TransferRow: ArrowForward18 + Spacer10 + Medium 档下拉; 未映射值
   assert.ok(!label.includes('holiday_makeup_unset'), 'unset label only lives in menu options');
 });
 
-test('H9 日期管理行: h16v8 + descriptionGap4 + 编辑钮 48 盒包 24 图标 (kt:575-620)', () => {
+test('H9 日期管理行: h16v12 + descriptionGap4 + 编辑钮 48 盒包 24 图标 (kt:575-620)', () => {
   const rows = page.match(/ForEach\(this\.dateManagementRows\(\)[\s\S]*?\(row: HolidayDateRow\)(?:: string)? =>\s*JSON\.stringify\([^\n]*\);/)?.[0] ?? '';
   assert.ok(rows.length > 0);
   assert.match(rows, /Column\(\{ space: SettingsLayout\.descriptionGap \}\)/);
-  assert.match(rows, /padding\(\{ top: 8, bottom: 8, left: 16, right: 16 \}\)/);
+  assert.match(rows, /padding\(\{ top: 12, bottom: 12, left: 16, right: 16 \}\)/);
   assert.match(rows, /\.width\(48\)\.height\(48\)/);
   assert.match(rows, /\.width\(24\)\.height\(24\)/);
   assert.ok(!page.includes("seg.id.startsWith('static_')"), 'Android lists all merged.active segments');

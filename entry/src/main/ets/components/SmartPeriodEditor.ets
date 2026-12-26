@@ -301,7 +301,7 @@ export struct SmartPeriodEditor {
         .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
         .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
         .fontColor(this.palette().onSurface)
-        .padding({ left: 4, bottom: 6 });
+        .padding({ bottom: 12 });
 
       // ── 每节时长 + 总节数 ──
       Row({ space: 8 }) {
@@ -323,7 +323,7 @@ export struct SmartPeriodEditor {
           .layoutWeight(1);
       }
       .width('100%')
-      .margin({ bottom: 6 });
+      .margin({ bottom: 8 });
 
       // ── 第一节开始时间 (kt:143-149: TimePickerField 非 compact, fillMaxWidth + bottom 12) ──
       TimePickerField({
@@ -341,7 +341,7 @@ export struct SmartPeriodEditor {
           .fontSize(14)
           .fontColor(this.palette().error)
           .width('100%')
-          .padding({ left: 4, right: 4, top: 8, bottom: 8 });
+          .padding({ bottom: 12 });
       }
 
       // ── 添加课时 chips (kt:161-179) ──
@@ -354,7 +354,8 @@ export struct SmartPeriodEditor {
         });
       }
       .width('100%')
-      .margin({ bottom: 12 });
+      // 按钮高 32 且没有 48 触控外框, 行下自留间距
+      .margin({ bottom: 8 });
 
       // ── Duration 分组区 (kt:182-222: slotCount=N, label=N) ──
       if (this.config.durations.length > 0) {
@@ -363,7 +364,7 @@ export struct SmartPeriodEditor {
           .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
           .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
           .fontColor(this.palette().onSurface)
-          .padding({ left: 4, bottom: 6 });
+          .padding({ bottom: 12 });
 
         ForEach(this.config.durations, (d: DurationOption, groupIdx: number) => {
           this.AssignmentGroupSectionBuilder(false, groupIdx);
@@ -380,7 +381,8 @@ export struct SmartPeriodEditor {
         });
       }
       .width('100%')
-      .margin({ bottom: 12 });
+      // 按钮高 32 且没有 48 触控外框, 行下自留间距
+      .margin({ bottom: 8 });
 
       // ── Break 分组区 ──
       if (this.config.breaks.length > 0) {
@@ -389,7 +391,7 @@ export struct SmartPeriodEditor {
           .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
           .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
           .fontColor(this.palette().onSurface)
-          .padding({ left: 4, bottom: 6 });
+          .padding({ bottom: 12 });
 
         ForEach(this.config.breaks, (br: BreakOption, groupIdx: number) => {
           this.AssignmentGroupSectionBuilder(true, groupIdx);
@@ -402,8 +404,8 @@ export struct SmartPeriodEditor {
         .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
         .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
         .fontColor(this.palette().onSurface)
-        .padding({ left: 4, bottom: 6 })
-        .margin({ top: 16 });
+        .padding({ bottom: 12 })
+        .margin({ top: 12 });
 
       this.PreviewListBuilder();
     }
@@ -423,7 +425,7 @@ export struct SmartPeriodEditor {
     .borderRadius(SleepyShapes.medium)
     .backgroundColor(this.palette().surfaceContainerLow)
     .padding(12)
-    .margin({ top: 6, bottom: 6 });
+    .margin({ bottom: 12 });
   }
 
   /** 分组头: 颜色圆点 + 名称 + 分钟数字段 + 删除 (kt:402-439) */
@@ -463,7 +465,7 @@ export struct SmartPeriodEditor {
       });
     }
     .width('100%')
-    .margin({ bottom: 8 });
+    .margin({ bottom: 12 });
   }
 
   /** 位置卡片网格: Grid 原生控件, 列数按宽自适应 (kt:441-481) */
@@ -544,7 +546,7 @@ export struct SmartPeriodEditor {
         .textAlign(TextAlign.Center)
         .padding(12);
     } else {
-      Column({ space: 2 }) {
+      Column({ space: 4 }) {
         ForEach(this.config.derive(), (slot: TimeSlotRow, i: number) => {
           this.PreviewRowBuilder(slot, i);
         }, (slot: TimeSlotRow) => `${slot.node}-${slot.start}-${slot.end}`);

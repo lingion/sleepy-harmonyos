@@ -509,6 +509,9 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
   const header: string = unfolded.split('BEGIN:VEVENT')[0];
   const isSleepyIcs: boolean = /^PRODID:-\/\/Sleepy\/\//m.test(header);
   const events: IcsEvent[] = [];
+  // 东北大学导出把一天分成若干教学块, 午休与晚间间隔不占节次; 节次与作息按块整表重建, 不逐事件收割
+  const isNeuIcs: boolean = /^PRODID:.*NEU_Wisedu2Wakeup/im.test(unfolded);
+  const neuBlocks: NeuBlock[] = isNeuIcs ? analyzeNeuBlocks(unfolded) : [];
   const nodeTimes: Map<number, [string, string]> = new Map<number, [string, string]>();
   const rawEvents: string[] = unfolded.split('BEGIN:VEVENT').slice(1);
   for (const rawEvent of rawEvents) {
@@ -524,7 +527,8 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     // 第 2/3/4 行分别是教室、教师、自定义时间
     const descLines: string[] = unescapeIcsLines(description);
     const explicitNode: [number, number] | null = extractIcsExplicitNode(description);
-    const timeInfo: [number, number] | null = explicitNode !== null ? explicitNode : extractIcsTime(block);
+    const timeInfo: [number, number] | null = explicitNode !== null ? explicitNode :
+      (isNeuIcs ? neuSpanFor(neuBlocks, block) : extractIcsTime(block));
     if (!timeInfo) continue;
     const startNode: number = timeInfo[0];
     const step: number = timeInfo[1];
@@ -544,7 +548,7 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     const deltaDays: number = Math.round((untilDate.getTime() - firstDate.getTime()) / 86400000);
     const lastDate: Date = addLocalDays(firstDate, deltaDays - deltaDays % 7);
     const ownFlag: boolean = icsText(block, 'X-SLEEPY-OWN-TIME') === 'TRUE';
-    if (!ownFlag && icsText(block, 'X-SLEEPY-NO-TIME') !== 'TRUE') {
+    if (!isNeuIcs && !ownFlag && icsText(block, 'X-SLEEPY-NO-TIME') !== 'TRUE') {
       harvestIcsNodeTimes(block, startNode, step, nodeTimes);
     }
 
@@ -582,7 +586,7 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     let ownStart: string = ownMatch !== null ? ownMatch[1] : '';
     let ownEnd: string = ownMatch !== null ? ownMatch[2] : '';
     // 没写节次的外部日历: 节次只能估算, 实际起止时间按自定义时间保留
-    if (explicitNode === null || ownFlag) {
+    if ((explicitNode === null && !isNeuIcs) || ownFlag) {
       const start: string = normalizeIcsHm(extractIcsDateTime(block, 'DTSTART')?.split('T')[1]?.substring(0, 4) ?? '');
       const end: string = normalizeIcsHm(extractIcsDateTime(block, 'DTEND')?.split('T')[1]?.substring(0, 4) ?? '');
       if (start.length > 0 && end.length > 0 && start < end) {
@@ -712,9 +716,10 @@ function parseIcs(text: string, defaultTableId: number, defaultColor: string): P
     }
   }
   const timeRows: TimeSlotRow[] = [];
-  const nodes: number[] = Array.from(nodeTimes.keys()).sort((a: number, b: number): number => a - b);
+  const timeMap: Map<number, [string, string]> = isNeuIcs ? buildNeuTimetable(neuBlocks) : nodeTimes;
+  const nodes: number[] = Array.from(timeMap.keys()).sort((a: number, b: number): number => a - b);
   for (const node of nodes) {
-    const value: [string, string] | undefined = nodeTimes.get(node);
+    const value: [string, string] | undefined = timeMap.get(node);
     if (value !== undefined) timeRows.push(new TimeSlotRow(node, value[0], value[1], ''));
   }
   let declaredNodes: number = nodes.length > 0 ? nodes[nodes.length - 1] : 0;
@@ -843,6 +848,78 @@ function harvestIcsNodeTimes(block: string, startNode: number, step: number,
     out.set(startNode, [start, first?.[1] ?? end]);
     out.set(endNode, [last?.[0] ?? start, end]);
   }
+}
+
+/** 东北大学教学块: 起止分钟数与它占用的节次 */
+interface NeuBlock { start: number; end: number; nodeCount: number; firstNode: number; }
+
+/** 事件起止时刻在当天的分钟数; 缺失或无法解析返回 null */
+function icsEventMinutes(block: string): [number, number] | null {
+  const dtstart: string | null = extractIcsDateTime(block, 'DTSTART');
+  const dtend: string | null = extractIcsDateTime(block, 'DTEND');
+  if (dtstart === null || dtend === null) return null;
+  try {
+    const start: [number, number] = parseIcsTimeOfDay(dtstart.split('T')[1]?.substring(0, 6) ?? '');
+    const end: [number, number] = parseIcsTimeOfDay(dtend.split('T')[1]?.substring(0, 6) ?? '');
+    return [start[0] * 60 + start[1], end[0] * 60 + end[1]];
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * 每个开始时刻对应一个原子块, 终点取该时刻最早的结束(更晚的结束属于连排课)。
+ * 块宽按每节 50 分钟四舍五入, 节次跨块累加。
+ */
+function analyzeNeuBlocks(text: string): NeuBlock[] {
+  const ends: Map<number, number> = new Map<number, number>();
+  for (const rawEvent of text.split('BEGIN:VEVENT').slice(1)) {
+    const end: number = rawEvent.indexOf('END:VEVENT');
+    const times: [number, number] | null = icsEventMinutes(end > 0 ? rawEvent.substring(0, end) : rawEvent);
+    // 起不早于止的事件不参与推导教学块, 但仍按起点块落节次
+    if (times === null || times[0] >= times[1]) continue;
+    ends.set(times[0], Math.min(ends.get(times[0]) ?? times[1], times[1]));
+  }
+  const starts: number[] = Array.from(ends.keys()).sort((a: number, b: number): number => a - b);
+  const blocks: NeuBlock[] = [];
+  let firstNode: number = 1;
+  for (const start of starts) {
+    const end: number = ends.get(start) ?? start;
+    const nodeCount: number = Math.max(1, Math.round((end - start) / 50));
+    blocks.push({ start: start, end: end, nodeCount: nodeCount, firstNode: firstNode });
+    firstNode += nodeCount;
+  }
+  return blocks;
+}
+
+/** 终点正好是后面某块的终点时跨块取节次, 否则按起点块的每节时长折算 */
+function neuSpanFor(blocks: NeuBlock[], block: string): [number, number] | null {
+  const times: [number, number] | null = icsEventMinutes(block);
+  if (times === null) return null;
+  const i: number = blocks.findIndex((b: NeuBlock): boolean => b.start === times[0]);
+  if (i < 0) return null;
+  const from: NeuBlock = blocks[i];
+  const j: number = blocks.findIndex((b: NeuBlock): boolean => b.end === times[1]);
+  if (j > i) return [from.firstNode, blocks[j].firstNode + blocks[j].nodeCount - from.firstNode];
+  const perNode: number = (from.end - from.start) / from.nodeCount;
+  return [from.firstNode, Math.max(1, Math.round((times[1] - times[0]) / perNode))];
+}
+
+/** 块内均分出每节起止, 块间空档不产生节次 */
+function buildNeuTimetable(blocks: NeuBlock[]): Map<number, [string, string]> {
+  const out: Map<number, [string, string]> = new Map<number, [string, string]>();
+  const clock = (seconds: number): string => {
+    const minutes: number = Math.floor(Math.round(seconds) / 60);
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  };
+  for (const block of blocks) {
+    const perNode: number = (block.end - block.start) * 60 / block.nodeCount;
+    for (let k: number = 0; k < block.nodeCount; k++) {
+      out.set(block.firstNode + k,
+        [clock(block.start * 60 + k * perNode), clock(block.start * 60 + (k + 1) * perNode)]);
+    }
+  }
+  return out;
 }
 
 function extractIcsField(block: string, name: string): string | null {

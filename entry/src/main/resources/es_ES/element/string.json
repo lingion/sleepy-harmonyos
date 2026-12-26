@@ -14,7 +14,7 @@
     },
     {
       "name": "about_feedback_detail",
-      "value": "Reporta errores o comparte ideas mediante un Issue de GitHub, o contacta al autor por correo"
+      "value": "Informa en GitHub o por correo"
     },
     {
       "name": "about_feedback_email",
@@ -134,7 +134,7 @@
     },
     {
       "name": "about_update_check_detail",
-      "value": "Comprueba AppGallery al iniciar; aparecerá un aviso en la página Acerca cuando haya una versión nueva"
+      "value": "Comprueba al iniciar y avisa en esta página"
     },
     {
       "name": "about_update_checking",
@@ -653,10 +653,6 @@
       "value": "Introduce el nombre de la asignatura"
     },
     {
-      "name": "cmp_native_copied",
-      "value": "Formato nativo de Sleepy copiado al portapapeles"
-    },
-    {
       "name": "cmp_native_file_sub",
       "value": "Archivo .txt con línea de verificación crc32, para archivar o transferir"
     },
@@ -871,6 +867,10 @@
     {
       "name": "course_detail_edit",
       "value": "Editar"
+    },
+    {
+      "name": "course_detail_name_separator",
+      "value": ", "
     },
     {
       "name": "course_detail_edit_course",
@@ -1270,7 +1270,7 @@
     },
     {
       "name": "export_ics_subtitle",
-      "value": "Formato iCalendar estándar, importable al calendario del sistema / Google / Apple Calendar"
+      "value": "Para calendarios del sistema, Google o Apple"
     },
     {
       "name": "export_ics_title",
@@ -1278,19 +1278,11 @@
     },
     {
       "name": "export_json_subtitle",
-      "value": "Estructura completa del horario, importable directamente por WakeUp y apps similares"
+      "value": "Horario completo, compatible con WakeUp"
     },
     {
       "name": "export_json_title",
       "value": "JSON compatible con WakeUp"
-    },
-    {
-      "name": "export_native_subtitle",
-      "value": "Copia completa · tamaño mínimo · ideal para migrar"
-    },
-    {
-      "name": "export_native_title",
-      "value": "Nativo de Sleepy"
     },
     {
       "name": "export_no_table",
@@ -1322,7 +1314,7 @@
     },
     {
       "name": "export_web_link_subtitle",
-      "value": "Genera un enlace cifrado para ver el horario en Sleepy Web"
+      "value": "Enlace cifrado para verlo en la web"
     },
     {
       "name": "export_web_link_title",
@@ -1542,7 +1534,7 @@
     },
     {
       "name": "holiday_mapping_explanation",
-      "value": "Un festivo oficial sin configurar sigue siendo festivo legal. Las asignaciones solo se aplican al horario actual y los días de recuperación proceden de los datos. Una asignación afecta al origen de los cursos y a las cuatro vías de recordatorio: resumen diario, aviso previo, Vista en vivo y DND automático. Los usuarios normales no necesitan asignarla salvo que su centro tenga una disposición especial."
+      "value": "Los festivos sin asignación siguen siendo días libres. Una asignación solo afecta a las clases y los recordatorios del horario actual. Solo la necesitas si tu centro tiene una disposición especial."
     },
     {
       "name": "holiday_name_label",
@@ -1610,7 +1602,7 @@
     },
     {
       "name": "import_ai_subtitle",
-      "value": "Copia el prompt y deja que la IA convierta tu horario, en cualquier formato, en texto sleepy-v1"
+      "value": "Copia el prompt para que la IA convierta tu horario en texto sleepy-v1"
     },
     {
       "name": "import_ai_title",
@@ -1731,6 +1723,26 @@
     {
       "name": "import_new_table_hint",
       "value": "(se creará como un horario nuevo)"
+    },
+    {
+      "name": "import_external_title",
+      "value": "¿Dónde importar?"
+    },
+    {
+      "name": "import_external_body",
+      "value": "Crea un horario nuevo o añade estos cursos a «%1$s»."
+    },
+    {
+      "name": "import_external_append",
+      "value": "Añadir al horario actual"
+    },
+    {
+      "name": "import_overlap_title",
+      "value": "Más de dos cursos superpuestos"
+    },
+    {
+      "name": "import_overlap_body",
+      "value": "%1$s: se conservan todos. El horario muestra dos capas; toca «+N» para ver el resto."
     },
     {
       "name": "import_no_conflict",
@@ -2889,18 +2901,6 @@
       "value": "Copia exportada"
     },
     {
-      "name": "pg_backup_invalid_json",
-      "value": "El archivo de copia no es JSON válido"
-    },
-    {
-      "name": "pg_backup_newer_version",
-      "value": "Esta copia proviene de una versión más reciente de Sleepy y puede no restaurarse por completo."
-    },
-    {
-      "name": "pg_backup_not_sleepy",
-      "value": "No es un archivo de copia de Sleepy"
-    },
-    {
       "name": "pg_backup_title",
       "value": "Copia de seguridad y restauración"
     },
@@ -2939,10 +2939,6 @@
     {
       "name": "pg_cannot_open_file",
       "value": "No se puede abrir este archivo de horario"
-    },
-    {
-      "name": "pg_cannot_read_file",
-      "value": "No se puede leer el archivo seleccionado"
     },
     {
       "name": "pg_city_recommend_hint",
@@ -4462,7 +4458,7 @@
     },
     {
       "name": "reminder_date_rules_subtitle",
-      "value": "Desactivado, todas las fechas siguen enviando recordatorios. Activado, puedes configurar cada tipo. Afecta resúmenes diarios, avisos antes de clase, Vista en vivo y No molestar en clase."
+      "value": "Configura cada tipo de fecha. Se aplica a todos los recordatorios y a No molestar en clase"
     },
     {
       "name": "reminder_date_rules_title",
@@ -5285,6 +5281,22 @@
       "value": "Error al importar: no se pudo leer la copia"
     },
     {
+      "name": "settings_migration_import_not_backup",
+      "value": "Error al importar: el archivo no es una copia de Sleepy"
+    },
+    {
+      "name": "settings_migration_import_newer",
+      "value": "Error al importar: la copia es de una versión más reciente. Actualiza la app"
+    },
+    {
+      "name": "settings_migration_import_damaged",
+      "value": "Error al importar: la copia está dañada"
+    },
+    {
+      "name": "settings_migration_import_skipped",
+      "value": "Se omitió contenido no reconocido: %1$s"
+    },
+    {
       "name": "settings_migration_import_merge",
       "value": "Fusionar"
     },
@@ -5354,7 +5366,7 @@
     },
     {
       "name": "settings_nearest_busy_day_sub",
-      "value": "Muestra el día más cercano con clases en la app y los widgets cuando no queden clases hoy"
+      "value": "Salta al próximo día con clases si hoy no quedan"
     },
     {
       "name": "settings_nearest_busy_day_trigger",
@@ -5466,7 +5478,7 @@
     },
     {
       "name": "settings_vert_punct_sub",
-      "value": "Cuando los nombres se muestren en vertical en los widgets, cambia ( ) 《 》 por sus formas verticales"
+      "value": "Usa formas verticales de ( ) 《 》 en los nombres verticales"
     },
     {
       "name": "settings_visible_days",
@@ -5530,7 +5542,7 @@
     },
     {
       "name": "settings_widget_shared_display_sub",
-      "value": "Elige los días visibles y si se muestra el próximo día con clases. Afecta a la aplicación y a los widgets compatibles."
+      "value": "Días visibles y qué mostrar sin clases, en la app y los widgets"
     },
     {
       "name": "settings_widget_vert_punct_experimental",
@@ -5539,6 +5551,10 @@
     {
       "name": "share_link_generate_failed",
       "value": "No se pudo crear el enlace para compartir. Inténtalo de nuevo."
+    },
+    {
+      "name": "export_link_too_large",
+      "value": "El horario es demasiado grande para un enlace. Compártelo como archivo."
     },
     {
       "name": "share_sheet_title",
@@ -5725,6 +5741,18 @@
       "value": "Las páginas y widgets que lo usen volverán al tema predeterminado «Lila»."
     },
     {
+      "name": "theme_editor_discard_title",
+      "value": "¿Descartar los cambios?"
+    },
+    {
+      "name": "theme_editor_discard_body",
+      "value": "Los cambios de este tema no se han guardado."
+    },
+    {
+      "name": "theme_editor_discard_action",
+      "value": "Descartar"
+    },
+    {
       "name": "theme_editor_from_seed",
       "value": "Crear desde un color principal"
     },
@@ -5738,7 +5766,7 @@
     },
     {
       "name": "theme_editor_manual_desc",
-      "value": "Define principal, secundario, terciario y neutro de superficie uno a uno"
+      "value": "Define los colores principal, de acento y de superficie"
     },
     {
       "name": "theme_editor_preview",
