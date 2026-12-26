@@ -679,6 +679,9 @@ struct JwImportPage {
         return;
       }
       this.draftId = draftId;
+      // 目标课表可能已被删除, 删了就按新建课表续做
+      this.targetTableId = snapshot.targetTableId > 0 && (await repo.getTable(snapshot.targetTableId)) !== null
+        ? snapshot.targetTableId : 0;
       this.parsedSchool = snapshot.school;
       this.selectedSchool = snapshot.school;
       this.parsedCourses = snapshot.courses;
@@ -711,7 +714,11 @@ struct JwImportPage {
       if (snapshot.phase === DRAFT_PHASE_CONFIGURE_CONFIRM) {
         this.selectedCourses = this.jwViewModel.toCourseEntities(snapshot.courses, 0, '#FF6750A4');
         this.stage = Stage.ConfigureConfirm;
-        this.showConfigDialog();
+        if (this.targetTableId > 0) {
+          this.openCourseSelection();
+        } else {
+          this.showConfigDialog();
+        }
       } else if (requiresSchoolConfirmation(snapshot)) {
         this.catalogNoticeSchool = snapshot.school;
         this.stage = Stage.SelectSchool;

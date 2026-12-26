@@ -236,3 +236,31 @@ test('进入网页时按草稿恢复适配器，编号失效时重新让用户�
   assert.match(member(web, 'aboutToAppear'), /this\.restoreSgAdapter\(\);/);
   assert.match(member(web, 'onAdapterChosen'), /this\.onSgAdapterSelected\(entry\.adapterId\);/);
 });
+
+/** 执行页面的 restoreDraft：仓储里有一份草稿，目标课表是否还在由 tables 决定。 */
+async function restore(draft, tables) {
+  const calls = [];
+  const self = build(page, ['restoreDraft'], {
+    ...base, SleepyDatabase: { init: async () => ({}) },
+    ScheduleRepository: class {
+      async getImportDraft() { return { payloadJson: JwImportDraftCodec.toJson(draft) }; }
+      async getTable(id) { return tables.includes(id) ? { id } : null; }
+    },
+    JwImportDraftCodec, DRAFT_PHASE_CONFIGURE_CONFIRM, requiresSchoolConfirmation: () => false,
+    ImportTimeSlotRow: class {}, TimeSlotRow: class {}, resolveAutoPeriodConfig: () => ({}),
+    SmartPeriodConfig: class { static fromJson() { return null; } }, buildTimeJsonFromRows: () => '[]',
+    JwImportPage: { maxEndWeekText: () => '' }, Stage: { SelectSchool: 0, WebViewLogin: 1, ConfigureConfirm: 2 }
+  }, {
+    targetTableId: 0, stage: 0, jwViewModel: { toCourseEntities: () => ['course'] },
+    showConfigDialog: () => calls.push('config'), openCourseSelection: () => calls.push('selection')
+  });
+  await self.restoreDraft('d');
+  return [self.targetTableId, self.stage, calls, self.activeImport];
+}
+
+test('续做导入到已有课表的草稿先勾选再预览；课表已删则改为新建', async () => {
+  const draft = snapshot({ targetTableId: 7 });
+  assert.deepEqual(await restore(draft, [7]), [7, 2, ['selection'], true]);
+  assert.deepEqual(await restore(draft, []), [0, 2, ['config'], true]);
+  assert.deepEqual(await restore(snapshot(), [7]), [0, 2, ['config'], true]);
+});
