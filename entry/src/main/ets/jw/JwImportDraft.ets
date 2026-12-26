@@ -499,18 +499,11 @@ export class JwImportDraftCodec {
     const node: number = optIntOf(json, 'node', 0);
     const start: string = jsonString(json, 'start');
     const end: string = jsonString(json, 'end');
+    // 未填完或颠倒的时间是编辑中的输入, 确认页写库前才校验
     if (node < 1) {
       return null;
     }
-    if (start.trim().length === 0 && end.trim().length === 0) {
-      const period: JwImportDraftPeriod = { node: node, start: start, end: end };
-      return period;
-    }
-    const timeRe: RegExp = new RegExp('^\\d{2}:\\d{2}$');
-    if (timeRe.test(start) && timeRe.test(end) && start < end) {
-      const period: JwImportDraftPeriod = { node: node, start: start, end: end };
-      return period;
-    }
-    return null;
+    const period: JwImportDraftPeriod = { node: node, start: start, end: end };
+    return period;
   }
 }
