@@ -34,7 +34,6 @@ export const PREF_FILE_WIDGET_WIDE_GRID: string = 'widget_wide_grid';
 
 export const ERR_NOT_SLEEPY: string = 'MIGRATION_NOT_SLEEPY';
 export const ERR_NEWER_VERSION: string = 'MIGRATION_NEWER_VERSION';
-export const ERR_INVALID: string = 'MIGRATION_INVALID';
 
 const ANDROID_MODULE_NAMES: string[] = ['database', 'preferences', 'widgets', 'persisted_state', 'credentials'];
 const APPLIED_PREF_FILES: string[] = [
@@ -395,7 +394,7 @@ export function decodeBackupPackage(bytes: Uint8Array): BackupPackageDecoded {
   for (const entry of entries) {
     if (entry.name === MIGRATION_ENTRY_MANIFEST) manifestData = entry.data;
   }
-  if (manifestData === null) throw new Error(ERR_INVALID);
+  if (manifestData === null) throw new Error(ERR_NOT_SLEEPY);
   const manifest: PkgManifest = JSON.parse(utf8Decode(manifestData)) as PkgManifest;
   if (manifest.format !== MIGRATION_FORMAT) throw new Error(ERR_NOT_SLEEPY);
   if ((manifest.version ?? 0) > MIGRATION_VERSION) throw new Error(ERR_NEWER_VERSION);
@@ -421,10 +420,9 @@ export function decodeBackupPackage(bytes: Uint8Array): BackupPackageDecoded {
         prefFiles[fileName] = decoded.files[fileName];
       }
       dropped += decoded.dropped;
-    } else {
-      ignored.push(base);
     }
   }
+  ignored.sort();
   return {
     createdAt: manifest.createdAt ?? 0,
     db: db,

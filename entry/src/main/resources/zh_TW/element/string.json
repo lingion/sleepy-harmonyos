@@ -2901,18 +2901,6 @@
       "value": "備份已匯出"
     },
     {
-      "name": "pg_backup_invalid_json",
-      "value": "備份檔案不是有效的 JSON"
-    },
-    {
-      "name": "pg_backup_newer_version",
-      "value": "備份來自較新版本的 Sleepy，目前版本可能無法完整還原。"
-    },
-    {
-      "name": "pg_backup_not_sleepy",
-      "value": "不是 Sleepy 備份檔案"
-    },
-    {
       "name": "pg_backup_title",
       "value": "備份與恢復"
     },
@@ -5295,6 +5283,22 @@
     {
       "name": "settings_migration_import_fail",
       "value": "匯入失敗：備份檔案無法讀取"
+    },
+    {
+      "name": "settings_migration_import_not_backup",
+      "value": "匯入失敗：所選檔案不是 Sleepy 備份"
+    },
+    {
+      "name": "settings_migration_import_newer",
+      "value": "匯入失敗：備份來自更新版本的 Sleepy，請先更新應用程式"
+    },
+    {
+      "name": "settings_migration_import_damaged",
+      "value": "匯入失敗：備份檔案已損壞"
+    },
+    {
+      "name": "settings_migration_import_skipped",
+      "value": "已略過無法辨識的內容：%1$s"
     },
     {
       "name": "settings_migration_import_merge",

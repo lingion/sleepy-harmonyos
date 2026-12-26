@@ -2901,18 +2901,6 @@
       "value": "Backup exported"
     },
     {
-      "name": "pg_backup_invalid_json",
-      "value": "The backup file is not valid JSON"
-    },
-    {
-      "name": "pg_backup_newer_version",
-      "value": "This backup comes from a newer Sleepy version and may not restore completely."
-    },
-    {
-      "name": "pg_backup_not_sleepy",
-      "value": "Not a Sleepy backup file"
-    },
-    {
       "name": "pg_backup_title",
       "value": "Backup & restore"
     },
@@ -5295,6 +5283,22 @@
     {
       "name": "settings_migration_import_fail",
       "value": "Import failed: backup file could not be read"
+    },
+    {
+      "name": "settings_migration_import_not_backup",
+      "value": "Import failed: this file is not a Sleepy backup"
+    },
+    {
+      "name": "settings_migration_import_newer",
+      "value": "Import failed: the backup was made by a newer Sleepy. Update the app first"
+    },
+    {
+      "name": "settings_migration_import_damaged",
+      "value": "Import failed: the backup file is damaged"
+    },
+    {
+      "name": "settings_migration_import_skipped",
+      "value": "Unrecognized content was skipped: %1$s"
     },
     {
       "name": "settings_migration_import_merge",

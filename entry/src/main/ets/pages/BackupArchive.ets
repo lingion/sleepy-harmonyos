@@ -55,6 +55,8 @@ export class BackupImportReport {
   tablesKept: boolean = false;
   /** 课表已写入, 之后的设置或提醒恢复出错 */
   settingsFailed: boolean = false;
+  /** 包里本版本认不出的模块名, 已排序 */
+  ignoredModules: string[] = [];
 }
 
 /** 每张课表的调休安排键前缀, 与 AppPrefs 的 transferKey 一致 */
@@ -399,23 +401,17 @@ export class BackupArchive {
 
   /** 解析备份字节 (ZIP 包或旧版 JSON); 失败时抛出可直接展示的错误文案 */
   static parse(bytes: Uint8Array, context: Context): BackupPackageDecoded {
-    if (bytes.length === 0) {
-      throw new Error(context.resourceManager.getStringByNameSync('pg_cannot_read_file'));
-    }
     const zip: boolean = isZipBytes(bytes);
     try {
       return zip ? decodeBackupPackage(bytes) : decodeLegacyBackupJson(utf8Decode(bytes));
     } catch (e) {
       const code: string = e instanceof Error ? e.message : '';
       console.error('BackupArchive: parse failed', code);
-      if (code === ERR_NOT_SLEEPY) {
-        throw new Error(context.resourceManager.getStringByNameSync('pg_backup_not_sleepy'));
-      }
-      if (code === ERR_NEWER_VERSION) {
-        throw new Error(context.resourceManager.getStringByNameSync('pg_backup_newer_version'));
-      }
-      const text: string = zip ? 'pg_cannot_read_file' : 'pg_backup_invalid_json';
-      throw new Error(context.resourceManager.getStringByNameSync(text));
+      // 与安卓同一归类: 不是 ZIP 又读不出旧版 JSON 的按不是备份, ZIP 读到一半出错的按损坏
+      let key: string = zip ? 'settings_migration_import_damaged' : 'settings_migration_import_not_backup';
+      if (code === ERR_NOT_SLEEPY) key = 'settings_migration_import_not_backup';
+      if (code === ERR_NEWER_VERSION) key = 'settings_migration_import_newer';
+      throw new Error(context.resourceManager.getStringByNameSync(key));
     }
   }
 
@@ -430,6 +426,7 @@ export class BackupArchive {
     // 包里没有课表时覆盖恢复不清任何本机数据, 按追加处理
     const replaceData: boolean = overwrite && (decoded.db.timeTables ?? []).length > 0;
     report.tablesKept = overwrite && !replaceData;
+    report.ignoredModules = decoded.ignoredModules;
     // 整次恢复是一个撤回动作, 且要么全部写入要么保持原样
     let keepLocalSelection: boolean = false;
     const replacedTableIds: number[] = replaceData

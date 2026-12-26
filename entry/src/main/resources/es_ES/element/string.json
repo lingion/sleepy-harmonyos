@@ -2901,18 +2901,6 @@
       "value": "Copia exportada"
     },
     {
-      "name": "pg_backup_invalid_json",
-      "value": "El archivo de copia no es JSON válido"
-    },
-    {
-      "name": "pg_backup_newer_version",
-      "value": "Esta copia proviene de una versión más reciente de Sleepy y puede no restaurarse por completo."
-    },
-    {
-      "name": "pg_backup_not_sleepy",
-      "value": "No es un archivo de copia de Sleepy"
-    },
-    {
       "name": "pg_backup_title",
       "value": "Copia de seguridad y restauración"
     },
@@ -5295,6 +5283,22 @@
     {
       "name": "settings_migration_import_fail",
       "value": "Error al importar: no se pudo leer la copia"
+    },
+    {
+      "name": "settings_migration_import_not_backup",
+      "value": "Error al importar: el archivo no es una copia de Sleepy"
+    },
+    {
+      "name": "settings_migration_import_newer",
+      "value": "Error al importar: la copia es de una versión más reciente. Actualiza la app"
+    },
+    {
+      "name": "settings_migration_import_damaged",
+      "value": "Error al importar: la copia está dañada"
+    },
+    {
+      "name": "settings_migration_import_skipped",
+      "value": "Se omitió contenido no reconocido: %1$s"
     },
     {
       "name": "settings_migration_import_merge",

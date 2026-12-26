@@ -2901,18 +2901,6 @@
       "value": "バックアップを書き出しました"
     },
     {
-      "name": "pg_backup_invalid_json",
-      "value": "バックアップファイルが有効な JSON ではありません"
-    },
-    {
-      "name": "pg_backup_newer_version",
-      "value": "このバックアップは新しいバージョンの Sleepy のものです。完全に復元できない可能性があります。"
-    },
-    {
-      "name": "pg_backup_not_sleepy",
-      "value": "Sleepy のバックアップファイルではありません"
-    },
-    {
       "name": "pg_backup_title",
       "value": "バックアップと復元"
     },
@@ -5295,6 +5283,22 @@
     {
       "name": "settings_migration_import_fail",
       "value": "取り込み失敗：バックアップを読み込めません"
+    },
+    {
+      "name": "settings_migration_import_not_backup",
+      "value": "取り込み失敗：Sleepy のバックアップではありません"
+    },
+    {
+      "name": "settings_migration_import_newer",
+      "value": "取り込み失敗：新しいバージョンのバックアップです。アプリを更新してください"
+    },
+    {
+      "name": "settings_migration_import_damaged",
+      "value": "取り込み失敗：バックアップが破損しています"
+    },
+    {
+      "name": "settings_migration_import_skipped",
+      "value": "認識できない内容をスキップしました：%1$s"
     },
     {
       "name": "settings_migration_import_merge",

@@ -622,6 +622,86 @@ test('恢复安卓包时写回小组件外观, 节次列位置换成本机键, �
   assert.ok(!state.prefs.has('widget_wide_grid'), '鸿蒙不读的文件不落盘');
 });
 
+// ───────────── 恢复结果与失败原因 ─────────────
+
+const emptyDb = { periodTables: [], timeTables: [], courses: [], importDrafts: [] };
+
+function withExtraModules(codec, zip, names) {
+  const base = zip.zipRead(codec.encodeBackupPackage(emptyDb, {}, 1).bytes);
+  return zip.zipStore([...base, ...names.map((name) => new zip.ZipEntry(`modules/${name}.json`, zip.utf8Encode('{}')))], 1);
+}
+
+test('认不出的模块按名字排序记进恢复结果, 安卓自己的模块名不算', async () => {
+  const { api, codec } = loadBackupArchive();
+  const zip = makeLoader({})('utils/MigrationZip.ets');
+  const bytes = withExtraModules(codec, zip, ['zeta', 'credentials', 'alpha']);
+  const report = await api.BackupArchive.importFrom(backupContext, bytes, api.BackupImportMode.MERGE);
+  assert.deepEqual([...report.ignoredModules], ['alpha', 'zeta']);
+});
+
+test('读取失败区分不是备份、版本更新与文件损坏', () => {
+  const { api, codec } = loadBackupArchive();
+  const zip = makeLoader({})('utils/MigrationZip.ets');
+  const pack = (entries) => zip.zipStore(entries.map(([n, t]) => new zip.ZipEntry(n, zip.utf8Encode(t))), 1);
+  const manifest = (version, format = 'sleepy-migration') => JSON.stringify({ format, version });
+  const reason = (bytes) => {
+    try {
+      api.BackupArchive.parse(bytes, backupContext);
+    } catch (e) {
+      return e.message;
+    }
+    return 'ok';
+  };
+  const good = codec.encodeBackupPackage(emptyDb, {}, 1).bytes;
+  const notBackup = 'settings_migration_import_not_backup';
+  const damaged = 'settings_migration_import_damaged';
+  assert.equal(reason(new Uint8Array(0)), notBackup);
+  assert.equal(reason(zip.utf8Encode('hello')), notBackup);
+  assert.equal(reason(zip.utf8Encode('{"format":"other"}')), notBackup);
+  assert.equal(reason(pack([['readme.txt', 'x']])), notBackup);
+  assert.equal(reason(pack([['manifest.json', manifest(1, 'other')]])), notBackup);
+  assert.equal(reason(pack([['manifest.json', manifest(2)]])), 'settings_migration_import_newer');
+  assert.equal(reason(zip.utf8Encode('{"format":"sleepy-backup","version":2}')), 'settings_migration_import_newer');
+  assert.equal(reason(good.subarray(0, good.length - 10)), damaged);
+  assert.equal(reason(pack([['manifest.json', '{']])), damaged);
+  assert.equal(reason(pack([['manifest.json', manifest(1)], ['modules/database.json', '[']])), damaged);
+});
+
+test('恢复成功时在结果下面另起一行列出忽略掉的内容, 没有忽略就不加', async () => {
+  const run = async (ignoredModules) => {
+    const toasts = [];
+    const body = method(read('pages/BackupPage.ets'), 'private async runImport(');
+    const Page = new Function('BackupArchive', 'republishRestoredPrefs', 'WidgetUpdater', 'promptAction', 'getContext', '$r',
+      ts.transpileModule(`class P {${body}\n  }\n}`, { compilerOptions: { target: 'ES2022' } }).outputText + '\nreturn P;')(
+      { importFrom: async () => ({ timeTables: 1, courses: 2, ignoredModules, settingsFailed: false, tablesKept: false }) },
+      () => {}, { refreshAll: async () => {} }, { showToast: (o) => toasts.push(o.message) },
+      () => ({ resourceManager: { getStringSync: (name, ...args) => `${name}(${args.join('|')})` } }),
+      (name) => ({ id: name.replace('app.string.', '') }));
+    const page = Object.assign(new Page(), { pendingImportBytes: new Uint8Array([1]), busy: false });
+    await page.runImport(0);
+    return toasts[0];
+  };
+  assert.equal(await run([]), 'settings_migration_import_done(1|2)');
+  assert.equal(await run(['alpha', 'zeta']),
+    'settings_migration_import_done(1|2)\nsettings_migration_import_skipped(alpha, zeta)');
+});
+
+test('恢复相关新文案六种语言与安卓一致', () => {
+  const root = process.env.SLEEPY_ANDROID_ROOT;
+  const pairs = [['base', 'values-en'], ['en_US', 'values-en'], ['zh_CN', 'values'], ['zh_TW', 'values-zh-rTW'],
+    ['es_ES', 'values-es'], ['ja_JP', 'values-ja']];
+  for (const [mine, theirs] of pairs) {
+    const harmony = new Map(JSON.parse(fs.readFileSync(
+      new URL(`../../entry/src/main/resources/${mine}/element/string.json`, import.meta.url))).string.map((v) => [v.name, v.value]));
+    const xml = fs.readFileSync(`${root}/app/src/main/res/${theirs}/strings.xml`, 'utf8');
+    for (const key of ['settings_migration_import_skipped', 'settings_migration_import_not_backup',
+      'settings_migration_import_newer', 'settings_migration_import_damaged']) {
+      const value = xml.match(new RegExp(`name="${key}"[^>]*>([^<]*)<`))[1].replace(/\\(['"])/g, '$1');
+      assert.equal(harmony.get(key), value, `${mine} ${key}`);
+    }
+  }
+});
+
 // ───────────── 备份页 ─────────────
 
 const method = (src, head) => {

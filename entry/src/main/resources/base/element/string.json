@@ -2929,18 +2929,6 @@
       "value": "备份已导出"
     },
     {
-      "name": "pg_backup_invalid_json",
-      "value": "备份文件不是有效的 JSON"
-    },
-    {
-      "name": "pg_backup_newer_version",
-      "value": "备份来自更高版本的 Sleepy，当前版本可能无法完整恢复。"
-    },
-    {
-      "name": "pg_backup_not_sleepy",
-      "value": "不是 Sleepy 备份文件"
-    },
-    {
       "name": "pg_backup_title",
       "value": "备份与恢复"
     },
@@ -5327,6 +5315,22 @@
     {
       "name": "settings_migration_import_fail",
       "value": "导入失败：备份文件无法读取"
+    },
+    {
+      "name": "settings_migration_import_not_backup",
+      "value": "Import failed: this file is not a Sleepy backup"
+    },
+    {
+      "name": "settings_migration_import_newer",
+      "value": "Import failed: the backup was made by a newer Sleepy. Update the app first"
+    },
+    {
+      "name": "settings_migration_import_damaged",
+      "value": "Import failed: the backup file is damaged"
+    },
+    {
+      "name": "settings_migration_import_skipped",
+      "value": "Unrecognized content was skipped: %1$s"
     },
     {
       "name": "settings_migration_import_merge",
