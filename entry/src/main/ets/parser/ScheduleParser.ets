@@ -278,7 +278,9 @@ function startsWithAnyTag(s: string, ...tags: string[]): boolean {
 /**
  * 判断是否为 CSV：
  * 1) 第一行包含某种列分隔符 (与切分共用)，且第二行也存在
- * 2) 包含常见表头：课程/课程名/名称/course/name + 教师/老师/teacher + 星期/周几/day/周次
+ * 2) 包含课程列，再加教师列或星期列 (教师列可缺)
+ * 首行没有半角逗号、又缺教师列时要求更严：全角标点也常见于普通说明文字，
+ * 所以必需的四列都要有，且第二行按同一种分隔符切出的格数与表头相同
  */
 function isLikelyCsv(s: string): boolean {
   if ((s.match(/\n/g) || []).length < 1) {
@@ -291,7 +293,18 @@ function isLikelyCsv(s: string): boolean {
   const hasCourse = firstLine.includes('课程') || firstLine.includes('course') || firstLine.includes('name');
   const hasTeacher = firstLine.includes('教师') || firstLine.includes('老师') || firstLine.includes('teacher');
   const hasDay = firstLine.includes('星期') || firstLine.includes('周几') || firstLine.includes('day') || firstLine.includes('周次');
-  return hasCourse && hasTeacher && hasDay;
+  if (firstLine.includes(',')) {
+    return hasCourse && (hasTeacher || hasDay);
+  }
+  if (hasTeacher) {
+    return hasCourse && hasDay;
+  }
+  const rows = parseCsvRows(s);
+  if (rows.length < 2 || rows[0].length !== rows[1].length) {
+    return false;
+  }
+  const required: RegExp[] = [/课程|course|name/i, /星期|周几|day/i, /节|node|class/i, /周次|周数|week/i];
+  return rows[0].length >= required.length && required.every(column => rows[0].some(c => column.test(c)));
 }
 
 // ─── WakeUp 分享文本格式 ──────────────────────────────────
