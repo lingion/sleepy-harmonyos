@@ -1411,7 +1411,7 @@ test('内置节假日名称按语言显示, 未改名保存时写回原值', () 
     for (const loc of ['en_US', 'es_ES']) assert.doesNotMatch(of(localeContext(loc)).holidayDisplayName(n), HAN, n);
   }
   const page = read('pages/HolidaySettingsPage.ets');
-  assert.equal((page.match(/Text\((?:g|row\.seg|seg)\.name\.length > 0 \? holidayDisplayName\(/g) ?? []).length, 3);
+  assert.equal((page.match(/Text\((?:g|row\.seg|seg)\.name(?:\.trim\(\))?\.length > 0 \? holidayDisplayName\(/g) ?? []).length, 3);
   assert.match(page, /this\.editName = holidayDisplayName\(seg\.name\)/);
   assert.match(method(page, '  private saveRange('), /holidayNameToStore\(target\.name, this\.editName\)/);
 });
