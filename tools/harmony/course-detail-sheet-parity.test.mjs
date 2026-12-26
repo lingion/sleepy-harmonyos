@@ -155,11 +155,11 @@ test('CD3 置顶行 = min48 + padding(v8) + space8 + 整行 onClick (kt:214-227)
   assert.doesNotMatch(body, /\.height\(48\)/, '固定高 48 禁止回潮 (kt heightIn min)');
 });
 
-test('CD4 编辑按钮 = min48 无额外 margin (kt:146-153, 间距由 spacedBy12 提供)', () => {
+test('CD4 编辑按钮 = min48, 上方在 spacedBy12 之外再留 4 (lingion/sleepy#572)', () => {
   const btn = detail.slice(detail.indexOf("Button(this.str($r('app.string.course_detail_edit_course')))"));
   const body = btn.slice(0, btn.indexOf('.onClick'));
   assert.match(body, /\.constraintSize\(\{ minHeight: 48 \}\)/);
-  assert.doesNotMatch(body, /\.margin\(\{ top: 4 \}\)/);
+  assert.match(body, /\.margin\(\{ top: 4 \}\)/);
   assert.doesNotMatch(body, /\.height\(48\)/);
 });
 
@@ -217,9 +217,24 @@ test('CD9 壳双分支: classic M3 三件套 (scrim0.32/Low/28/DragHandle) + gla
   assert.match(detail, /\.borderRadius\(16\)/);
 });
 
-test('CD10 行文本 bodyMedium14 单行省略 + 卡片标题 14 半粗 padding(v4) (kt:196-201/243-249)', () => {
+test('CD10 行文本 bodyMedium14 单行省略 + 卡片标题 14 半粗 仅上边距 4 (kt:196-201/243-249)', () => {
   assert.match(detail, /\.fontSize\(SettingsLayout\.cardTitleStyle\.fontSize\)[\s\S]{0,160}?\.fontWeight\(SettingsLayout\.cardTitleStyle\.fontWeight\)/);
-  assert.match(detail, /\.padding\(\{ top: 4, bottom: 4 \}\)/);
+  assert.match(detail, /Column\(\{ space: 4 \}\) \{\s*Text\(this\.str\(\$r\('app\.string\.conflict_default_top_title'\)\)\)/);
+  assert.match(detail, /\.padding\(\{ top: 4 \}\);/);
   assert.match(detail, /\.maxLines\(1\)/);
   assert.match(detail, /TextOverflow\.Ellipsis/);
+});
+
+test('CD18 标题完整显示课名一次: 不限行, 无重复的课程行 (lingion/sleepy#569)', () => {
+  const titleAt = detail.indexOf('.fontSize(22)');
+  const title = detail.slice(titleAt, detail.indexOf('Column({ space: 12 })', titleAt));
+  assert.doesNotMatch(title, /maxLines|textOverflow/);
+  assert.match(title, /\.padding\(\{ left: 16, right: 16, bottom: 8 \}\)/);
+  assert.doesNotMatch(detail, /course_field_name/);
+});
+
+test('CD19 正文左右 16、时间胶囊上下 4 (lingion/sleepy#572)', () => {
+  assert.doesNotMatch(detail, /left: 20, right: 20/);
+  assert.match(detail, /\.padding\(\{ left: 16, right: 16 \}\);/);
+  assert.match(detail, /\.padding\(\{ left: 12, right: 12, top: 4, bottom: 4 \}\);/);
 });

@@ -112,14 +112,14 @@ export struct CourseDetailSheet {
 
   @Builder
   DefaultTopPicker(course: CourseEntity) {
-    Column({ space: 2 }) {
+    Column({ space: 4 }) {
       Text(this.str($r('app.string.conflict_default_top_title')))
         .fontSize(SettingsLayout.cardTitleStyle.fontSize)
         .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
         .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
         .fontColor(colors(this.isDark).onSurface)
         .width('100%')
-        .padding({ top: 4, bottom: 4 });
+        .padding({ top: 4 });
       ForEach(this.clusterLayers(course), (layer: CourseEntity[]) => {
         Row({ space: 8 }) {
           Radio({ value: String(layer[0].id), group: `detail_default_top_${course.id}` })
@@ -200,11 +200,10 @@ export struct CourseDetailSheet {
               .fontSize(22)
               .fontWeight(FontWeight.Normal)
               .fontColor(colors(this.isDark).onSurface)
-              .maxLines(3)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              // 弹层里只有标题显示课名, 必须能读全, 不限行
               .width('100%')
               // 标题随内容滚动不吸顶, 不设底色, 与拖动条区域同为弹层本体色
-              .padding({ left: 16, right: 16, top: 16, bottom: 12 });
+              .padding({ left: 16, right: 16, bottom: 8 });
 
             Column({ space: 12 }) {
               if (this.chipText(this.course) !== '') {
@@ -213,10 +212,9 @@ export struct CourseDetailSheet {
                   .fontColor(colors(this.isDark).onSecondaryContainer)
                   .backgroundColor(colors(this.isDark).secondaryContainer)
                   .borderRadius(12)
-                  .padding({ left: 12, right: 12, top: 6, bottom: 6 });
+                  .padding({ left: 12, right: 12, top: 4, bottom: 4 });
               }
 
-              this.DetailRow({ label: this.str($r('app.string.course_field_name')), text: this.course.courseName.trim() !== '' ? this.course.courseName : '—' });
               if (this.course.teacher.trim() !== '') {
                 this.DetailRow({ label: this.str($r('app.string.course_field_teacher')), text: this.course.teacher });
               }
@@ -246,6 +244,7 @@ export struct CourseDetailSheet {
                   .backgroundColor(colors(this.isDark).primary)
                   .borderRadius(24)
                   .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                  .margin({ top: 4 })
                   .onClick(() => { if (this.course && this.onEdit) { this.onEdit(this.course); } });
               } else {
                 Button(this.str($r('app.string.course_detail_edit_course')))
@@ -257,12 +256,13 @@ export struct CourseDetailSheet {
                   .fontColor(colors(this.isDark).onPrimary)
                   .backgroundColor(colors(this.isDark).primary)
                   .borderRadius(16)
+                  .margin({ top: 4 })
                   .onClick(() => { if (this.course && this.onEdit) { this.onEdit(this.course); } });
               }
 
             }
             .width('100%')
-            .padding({ left: 20, right: 20, top: 12, bottom: 12 });
+            .padding({ left: 16, right: 16 });
           }
           .width('100%')
           .padding({ bottom: 24 });
