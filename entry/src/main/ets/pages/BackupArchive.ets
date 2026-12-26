@@ -6,6 +6,7 @@
  *   + modules/widgets.json + modules/persisted_state.json
  *   - database    periodTables / timeTables / courses / importDrafts, 字段名与 Android Room 实体一致
  *   - preferences sleepy_prefs 与 custom_themes 两个文件, 值带 Android 类型信封
+ *   - widgets 小组件绑定、开关、今日外观与大尺寸周视图节次列位置
  *   - WebDAV 口令存放在 sleepy_webdav, 不进包 (Android 端凭据同样不进包)
  *   - widget_instance_prefs 与 Android widget_bindings 在数字实例 ID 处互通, 表 ID 导入时重映射
  * 兼容读取: 旧版鸿蒙单文件 JSON 备份仍可恢复。
@@ -28,7 +29,7 @@ import {
   PkgCourse, PkgDatabase, PkgImportDraft, PkgPeriodTable, PkgTimeTable, PrefFiles, PrefScalar,
   PREF_FILE_CUSTOM_THEMES, PREF_FILE_SLEEPY_PREFS, PREF_FILE_WIDGET_BINDINGS,
   PREF_FILE_WIDGET_COMPACT, PREF_FILE_WIDGET_INSTANCE, PREF_FILE_WIDGET_SCROLL,
-  PREF_FILE_WIDGET_TODAY_NAV, decodeBackupPackage, decodeLegacyBackupJson,
+  PREF_FILE_WIDGET_TODAY_APPEARANCE, PREF_FILE_WIDGET_TODAY_NAV, PREF_FILE_WIDGET_WIDE_GRID, decodeBackupPackage, decodeLegacyBackupJson,
   encodeBackupPackage, isExcludedPrefKey, isZipBytes
 } from '../utils/MigrationPackage';
 import { utf8Decode } from '../utils/MigrationZip';
@@ -65,9 +66,12 @@ const ANDROID_SCROLL_PREFIX = 'scroll_';
 const ANDROID_COMPACT_PREFIX = 'compact_today_first_';
 const HARMONY_SCROLL_PREFIX = 'widget_scroll_enabled_';
 const HARMONY_COMPACT_PREFIX = 'widget_compact_today_first_';
+const ANDROID_WIDE_SIDE_PREFIX = 'side_';
+const HARMONY_WIDE_SIDE_PREFIX = 'widget_wide_grid_label_side_';
 const ANDROID_WIDGET_ID_MAX: number = 2147483647;
 /* 仅 Android 端使用、鸿蒙不读取的每实例文件: 导入时映射进 widget_instance_prefs 后跳过, 避免写出无用文件。 */
-const ANDROID_ONLY_WIDGET_FILES: string[] = [PREF_FILE_WIDGET_BINDINGS, PREF_FILE_WIDGET_SCROLL, PREF_FILE_WIDGET_COMPACT];
+const ANDROID_ONLY_WIDGET_FILES: string[] = [PREF_FILE_WIDGET_BINDINGS, PREF_FILE_WIDGET_SCROLL, PREF_FILE_WIDGET_COMPACT,
+  PREF_FILE_WIDGET_WIDE_GRID];
 
 /** Android widgetId → tableId; 鸿蒙用 formId 作键, 数字 formId 与 Android widgetId 对位迁移。 */
 function mapAndroidWidgetBindings(values: Record<string, PrefScalar>,
@@ -106,7 +110,21 @@ function isAndroidWidgetIdKey(rawId: string): boolean {
   return id > 0 && id <= ANDROID_WIDGET_ID_MAX;
 }
 
-/** 鸿蒙每实例键 → Android 每 widgetId 键 (绑定 Long / 滚动与紧凑 Boolean), 仅导出 Android 可识别的数字 ID。 */
+/** 节次列位置两端键名不同; 取值只认 LEFT / RIGHT, 免得把坏值写进本机。 */
+function mapWideGridSides(values: Record<string, PrefScalar>, fromPrefix: string,
+  toPrefix: string): Record<string, PrefScalar> {
+  const mapped: Record<string, PrefScalar> = {};
+  for (const key of Object.keys(values)) {
+    if (!key.startsWith(fromPrefix)) continue;
+    const rawId: string = key.substring(fromPrefix.length);
+    const side: PrefScalar = values[key];
+    if (!isAndroidWidgetIdKey(rawId) || (side !== 'LEFT' && side !== 'RIGHT')) continue;
+    mapped[toPrefix + rawId] = side;
+  }
+  return mapped;
+}
+
+/** 鸿蒙每实例键 → Android 每 widgetId 键 (绑定 Long / 滚动与紧凑 Boolean / 节次列位置 String), 仅导出 Android 可识别的数字 ID。 */
 function deriveAndroidWidgetFiles(widgetInstance: Record<string, PrefScalar>): PrefFiles {
   const bindings: Record<string, PrefScalar> = {};
   const scroll: Record<string, PrefScalar> = {};
@@ -134,6 +152,8 @@ function deriveAndroidWidgetFiles(widgetInstance: Record<string, PrefScalar>): P
   files[PREF_FILE_WIDGET_BINDINGS] = bindings;
   files[PREF_FILE_WIDGET_SCROLL] = scroll;
   files[PREF_FILE_WIDGET_COMPACT] = compact;
+  files[PREF_FILE_WIDGET_WIDE_GRID] = mapWideGridSides(widgetInstance,
+    HARMONY_WIDE_SIDE_PREFIX, ANDROID_WIDE_SIDE_PREFIX);
   return files;
 }
 
@@ -365,6 +385,7 @@ export class BackupArchive {
     const widgetInstance: Record<string, PrefScalar> = readPrefFile(context, PREF_FILE_WIDGET_INSTANCE);
     prefFiles[PREF_FILE_WIDGET_INSTANCE] = widgetInstance;
     prefFiles[PREF_FILE_WIDGET_TODAY_NAV] = readPrefFile(context, PREF_FILE_WIDGET_TODAY_NAV);
+    prefFiles[PREF_FILE_WIDGET_TODAY_APPEARANCE] = readPrefFile(context, PREF_FILE_WIDGET_TODAY_APPEARANCE);
     const androidWidgetFiles: PrefFiles = deriveAndroidWidgetFiles(widgetInstance);
     for (const fileName of Object.keys(androidWidgetFiles)) {
       prefFiles[fileName] = androidWidgetFiles[fileName];
@@ -462,6 +483,11 @@ export class BackupArchive {
     }
     for (const key of Object.keys(compactMapped)) {
       mappedBindings[key] = compactMapped[key];
+    }
+    const sideMapped: Record<string, PrefScalar> = mapWideGridSides(
+      decoded.prefFiles[PREF_FILE_WIDGET_WIDE_GRID] ?? {}, ANDROID_WIDE_SIDE_PREFIX, HARMONY_WIDE_SIDE_PREFIX);
+    for (const key of Object.keys(sideMapped)) {
+      mappedBindings[key] = sideMapped[key];
     }
     const nextWidgetInstance: Record<string, PrefScalar> = {};
     for (const key of Object.keys(widgetInstance)) {

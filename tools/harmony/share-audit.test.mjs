@@ -504,6 +504,7 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
     purgeTableSideData(ids) { return realRepo.purgeTableSideData.call(this, ids); }
     swapTableSideData(entries) { return realRepo.swapTableSideData.call(this, entries); }
     async deletePeriodTable(id) { state.periods = state.periods.filter((t) => t.id !== id); }
+    async getCourses(id) { return state.courses.filter((c) => c.tableId === id); }
     async insertTable(t) { t.id = state.next++; state.tables.push(t); return t.id; }
     async insertPeriodTable(t) { t.id = state.next++; state.periods.push(t); return t.id; }
     async insertCourses(c) { if (failAt === 'courses') throw new Error('disk full'); state.courses.push(...c); }
@@ -590,6 +591,35 @@ test('覆盖恢复中途失败时本机课表仍在', async () => {
   await assert.rejects(api.BackupArchive.importFrom(backupContext, packTwoTables(codec), api.BackupImportMode.OVERWRITE), /disk full/);
   assert.deepEqual(state.tables.map((t) => t.name), ['旧']);
   assert.deepEqual(state.batch, ['begin', 'end']);
+});
+
+// ───────────── 完整备份: 小组件外观与大尺寸周视图设置 ─────────────
+
+test('导出带上今日小组件外观与大尺寸周视图的节次列位置, 文件名与键名按安卓', async () => {
+  const { api, codec, fileOf } = loadBackupArchive();
+  fileOf('widget_today_appearance').set('12', 80).set('course_marker_12', true)
+    .set('remaining_capsule_12', false).set('bg_color_12', '#FF112233').set('custom_bg_colors', '#FF112233');
+  fileOf('widget_instance_prefs').set('widget_wide_grid_label_side_12', 'RIGHT');
+  const decoded = codec.decodeBackupPackage(await api.BackupArchive.exportAll(backupContext));
+  assert.deepEqual({ ...decoded.prefFiles.widget_today_appearance }, {
+    12: 80, course_marker_12: true, remaining_capsule_12: false, bg_color_12: '#FF112233', custom_bg_colors: '#FF112233',
+  });
+  assert.deepEqual({ ...decoded.prefFiles.widget_wide_grid }, { side_12: 'RIGHT' });
+});
+
+test('恢复安卓包时写回小组件外观, 节次列位置换成本机键, 认不出的值不写', async () => {
+  const { api, codec, fileOf, state } = loadBackupArchive();
+  const bytes = codec.encodeBackupPackage({ periodTables: [], timeTables: [], courses: [], importDrafts: [] }, {
+    widget_today_appearance: { 12: 60, course_marker_12: true },
+    widget_wide_grid: { side_12: 'RIGHT', side_13: 'UP', side_x: 'LEFT' },
+  }, 1).bytes;
+  await api.BackupArchive.importFrom(backupContext, bytes, api.BackupImportMode.OVERWRITE);
+  assert.equal(fileOf('widget_today_appearance').get('12'), 60);
+  assert.equal(fileOf('widget_today_appearance').get('course_marker_12'), true);
+  const instance = fileOf('widget_instance_prefs');
+  assert.equal(instance.get('widget_wide_grid_label_side_12'), 'RIGHT');
+  assert.ok(!instance.has('widget_wide_grid_label_side_13') && !instance.has('widget_wide_grid_label_side_x'));
+  assert.ok(!state.prefs.has('widget_wide_grid'), '鸿蒙不读的文件不落盘');
 });
 
 // ───────────── 备份页 ─────────────
