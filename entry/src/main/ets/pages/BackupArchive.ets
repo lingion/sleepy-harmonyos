@@ -22,6 +22,7 @@ import { ScheduleRepository } from '../model/ScheduleRepository';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
 import { PeriodTableEntity } from '../model/PeriodTableData';
 import { ImportDraftEntity } from '../model/ImportDraftData';
+import { JwImportDraftCodec } from '../jw/JwImportDraft';
 import {
   BackupPackageDecoded, BackupPackageEncoded, ERR_NEWER_VERSION, ERR_NOT_SLEEPY,
   PkgCourse, PkgDatabase, PkgImportDraft, PkgPeriodTable, PkgTimeTable, PrefFiles, PrefScalar,
@@ -606,6 +607,7 @@ export class BackupArchive {
     }
 
     // 草稿主键是业务字符串 ID, 同 ID 视为同一草稿, 两种模式都是 upsert
+    // 课表在两种模式下都换了新编号, 草稿里的目标课表要跟着换
     for (const d of draftRows) {
       const id: string = d.id ?? '';
       if (id.length === 0) continue;
@@ -613,7 +615,7 @@ export class BackupArchive {
         id: id,
         sourceType: d.sourceType ?? '',
         sourceUrl: d.sourceUrl ?? '',
-        payloadJson: d.payloadJson ?? '',
+        payloadJson: JwImportDraftCodec.remapTargetTable(d.payloadJson ?? '', tableIdMap),
         createdAt: d.createdAt ?? Date.now(),
         updatedAt: d.updatedAt ?? Date.now()
       }));

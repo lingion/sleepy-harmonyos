@@ -459,6 +459,9 @@ test('WebDAV 口令经密钥服务加密后能原样读回, 密钥丢失时要�
 
 // ───────────── 备份恢复: 按课表编号存放的偏好 ─────────────
 
+// 草稿编解码依赖整套解析器, 每个用例重新转译太慢, 只加载一次
+let draftModule = null;
+
 function loadBackupArchive({ local = [], failAt = '' } = {}) {
   const state = { tables: [...local], courses: [], periods: [], next: 100, tx: [], batch: [], transfers: new Map(), prefs: new Map(), cancelled: [], deleteArgs: [] };
   const fileOf = (name) => {
@@ -466,7 +469,7 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
     return state.prefs.get(name);
   };
   const db = {
-    importDraftDao: { deleteAll: async () => {}, upsert: async () => {}, getAll: async () => [] },
+    importDraftDao: { deleteAll: async () => {}, upsert: async (d) => { state.drafts?.push(d); }, getAll: async () => [] },
     async runInTransaction(work) {
       const before = [[...state.tables], [...state.courses], [...state.periods]];
       state.tx.push('begin');
@@ -504,7 +507,7 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
     async insertPeriodTable(t) { t.id = state.next++; state.periods.push(t); return t.id; }
     async insertCourses(c) { if (failAt === 'courses') throw new Error('disk full'); state.courses.push(...c); }
   }
-  const load = makeLoader({
+  const native = {
     '@kit.ArkData': { preferences: { getPreferencesSync: (_c, o) => {
       const m = fileOf(o.name);
       return { getAllSync: () => Object.fromEntries(m), clearSync: () => m.clear(), putSync: (k, v) => m.set(k, v), flush: async () => {} };
@@ -521,7 +524,9 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
       if (failAt === 'settings') throw new Error('prefs broken');
       state.transfers.set(id, v); fileOf('sleepy_prefs').set(`holiday_transfer_${id}`, JSON.stringify(v));
     } },
-  });
+  };
+  draftModule ??= makeLoader(native)('jw/JwImportDraft.ets');
+  const load = makeLoader({ ...native, '../jw/JwImportDraft': draftModule });
   return { api: load('pages/BackupArchive.ets'), codec: load('utils/MigrationPackage.ets'), state, fileOf, ScheduleRepository };
 }
 
@@ -548,6 +553,26 @@ test('覆盖恢复后当前课表与调休安排跟随新编号, 全部写库在
   assert.deepEqual(state.tx, ['begin', 'commit']);
   assert.deepEqual(state.batch, ['begin', 'end']);
 });
+
+for (const mode of ['OVERWRITE', 'MERGE']) {
+  test(`${mode} 恢复后草稿的目标课表跟随新编号, 包内没有的课表改为新建导入`, async () => {
+    const { api, codec, state } = loadBackupArchive({ local: [{ id: 7, name: '本机' }] });
+    const stored = [];
+    state.drafts = stored;
+    const pack = codec.encodeBackupPackage({
+      periodTables: [], courses: [], timeTables: [{ id: 7, name: '乙', maxWeek: 20 }],
+      importDrafts: [
+        { id: 'a', payloadJson: '{"targetTableId":7,"tableName":"甲"}' },
+        { id: 'b', payloadJson: '{"targetTableId":99,"tableName":"丙"}' },
+      ],
+    }, { sleepy_prefs: {} }, 1).bytes;
+    await api.BackupArchive.importFrom(backupContext, pack, api.BackupImportMode[mode]);
+    const newId = state.tables.find((t) => t.name === '乙').id;
+    assert.notEqual(newId, 7);
+    assert.deepEqual(stored.map((d) => JSON.parse(d.payloadJson)),
+      [{ targetTableId: newId, tableName: '甲' }, { tableName: '丙' }]);
+  });
+}
 
 test('合并恢复不改本机当前课表, 也不把别人的调休安排写到本机同编号课表', async () => {
   const { api, codec, state, fileOf } = loadBackupArchive({ local: [{ id: 7, name: '本机' }] });
