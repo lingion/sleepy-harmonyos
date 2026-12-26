@@ -99,7 +99,7 @@ test('SLR-K2 Android Entry Glasmio 本体无 showDisclosure/chevron; Material �
   assert.doesNotMatch(material, /showDisclosure/);
 });
 
-test('SLR-K3 Android ExportItem Glasmio = Entry(裸 Icon 23 accent), Material = 44 底板 + headingStyle + v14 (kt:583-629)', () => {
+test('SLR-K3 Android ExportItem Glasmio = Entry(裸 Icon 23 accent), Material = 28 底板 + itemStyle + v12', () => {
   const ktExport = kt(`${KT_UI}/screen/mine/ExportScreen.kt`);
   const i = ktExport.indexOf('internal fun ExportItem(');
   assert.ok(i >= 0);
@@ -109,8 +109,12 @@ test('SLR-K3 Android ExportItem Glasmio = Entry(裸 Icon 23 accent), Material = 
   const glass = body.slice(0, body.indexOf('val colors = MaterialTheme.colorScheme'));
   assert.doesNotMatch(glass, /44\.dp/);
   assert.doesNotMatch(glass, /headingStyle/);
-  assert.match(body, /padding\(horizontal = 16\.dp, vertical = 14\.dp\)/);
-  assert.match(body, /style = SettingsLayout\.headingStyle/);
+  assert.match(body, /\.padding\(horizontal = SettingsLayout\.cardInset, vertical = 12\.dp\)/);
+  assert.match(body, /\.size\(28\.dp\)\s*\.clip\(SleepyTheme\.shapes\.small\)\s*\.background\(colors\.primaryContainer\)/);
+  assert.match(body, /modifier = Modifier\.size\(18\.dp\)/);
+  assert.match(body, /Spacer\(modifier = Modifier\.size\(SettingsLayout\.controlGap\)\)/);
+  assert.match(body, /Text\(text = title, style = SettingsLayout\.itemStyle, color = colors\.onSurface\)/);
+  assert.doesNotMatch(body, /headingStyle/);
   const bridge = kt(`${KT_UI}/component/liquidglass/GlasmioChromeBridge.kt`);
   assert.match(bridge, /val accent = MaterialTheme\.colorScheme\.primary/);
 });
@@ -141,7 +145,7 @@ test('SLR-H1 SettingsListRow Glasmio 分支委托 Entry, 不传 titleFontWeight/
   assert.match(row, /private glassTrailingVisible\(\): boolean \{\s*\n\s*return this\.hasDetail\(\) \|\| this\.hasTrailing \|\| this\.disclosureVisible\(\);/);
 });
 
-test('SLR-H2 SettingsRowGlassTrailing = Row space16 + detail itemStyle + chevron Box(w8,minH22) 22 tertiary', () => {
+test('SLR-H2 SettingsRowGlassTrailing = Row space16 + detail itemStyle + chevron Box(w16,minH22) 22 tertiary', () => {
   const i = layout.indexOf('struct SettingsRowGlassTrailing {');
   assert.ok(i >= 0, 'SettingsRowGlassTrailing 组件必须存在');
   const body = layout.slice(i, layout.indexOf('export struct SettingsGroupedList', i));
@@ -166,7 +170,7 @@ test('SLR-H3 SettingsPreferenceEntry 本体无 showDisclosure/chevron (kt:452-53
   assert.doesNotMatch(material, /showDisclosure/);
 });
 
-test('SLR-H4 ExportPage.ExportItem 双分支: Glasmio Entry(23 primary) / Material SettingsListRow(600+v14+44)', () => {
+test('SLR-H4 ExportPage.ExportItem 双分支: Glasmio Entry(23 primary) / Material SettingsListRow(itemStyle+v12+28)', () => {
   const item = builderBody(exportPage, '@Builder ExportItem(');
   const glassIdx = item.indexOf('if (this.dockTheme === DOCK_THEME_LIQUID_GLASS)');
   assert.ok(glassIdx > 0);
@@ -179,8 +183,22 @@ test('SLR-H4 ExportPage.ExportItem 双分支: Glasmio Entry(23 primary) / Materi
   assert.doesNotMatch(glass, /titleFontWeight/);
   assert.doesNotMatch(glass, /verticalPadding/);
   assert.match(material, /SettingsListRow\(\{/);
-  assert.match(material, /titleFontWeight: SettingsLayout\.headingStyle\.fontWeight/);
-  assert.match(material, /verticalPadding: 14/);
+  assert.doesNotMatch(material, /titleFontWeight:/);
+  assert.doesNotMatch(material, /verticalPadding:/);
+  const tile = builderBody(exportPage, '@Builder ExportLeading(');
+  assert.match(tile, /\.width\(28\)\.height\(28\)\.borderRadius\(SleepyShapes\.small\)/);
+  assert.equal((tile.match(/\.width\(18\)\.height\(18\)\.fillColor\(colors\(this\.isDark\)\.onPrimaryContainer\)/g) ?? []).length, 6);
+  // 两个分享弹窗复用同一行几何
+  for (const [name, src] of [['ShareScheduleSheet', shareSheet], ['PeriodTableShareSheet', periodSheet]]) {
+    const row = builderBody(src, 'ExportItem(icon: Resource');
+    const classic = row.slice(row.indexOf('} else {'));
+    assert.match(classic, /\.width\(18\)\.height\(18\)\.fillColor\(colors\(this\.isDark\)\.onPrimaryContainer\)/, name);
+    assert.match(classic, /\.width\(28\)\.height\(28\)\.borderRadius\(SleepyShapes\.small\)/, name);
+    assert.match(classic, /\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)\s*\.lineHeight\(SettingsLayout\.itemStyle\.lineHeight\)\s*\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/, name);
+    assert.doesNotMatch(classic, /headingStyle/, name);
+    assert.match(classic, /\.margin\(\{ left: SettingsLayout\.controlGap \}\)/, name);
+    assert.match(classic, /\.padding\(\{ left: SettingsLayout\.cardInset, right: SettingsLayout\.cardInset, top: 12, bottom: 12 \}\)/, name);
+  }
   const leading = builderBody(exportPage, '@Builder ExportGlassLeading(');
   const icons = leading.match(/\.width\(23\)\.height\(23\)\.fillColor\(colors\(this\.isDark\)\.primary\)/g) ?? [];
   assert.equal(icons.length, 6, '六个图标全部 Glasmio 23 primary');

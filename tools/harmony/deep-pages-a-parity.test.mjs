@@ -90,21 +90,19 @@ test('E1 分区结构 = settingsSection(sharing first → calendar_assistants), 
   assert.match(period, /this\.doExportPeriodJson\(\)/);
 });
 
-test('E2 ExportItem = headingStyle600 + v14 + leading 44 medium12 Icon24 (kt:583-629)', () => {
+test('E2 ExportItem = itemStyle + v12 + leading 28 small Icon18 (kt ExportItem)', () => {
   const item = fn(exp, '@Builder ExportItem(');
-  // kt:625 标题 SettingsLayout.headingStyle = titleSmall14 + SemiBold(600)
-  assert.match(item, /titleFontWeight: SettingsLayout\.headingStyle\.fontWeight/);
-  // kt:606 padding(horizontal16, vertical14); 无右侧箭头(leading 自绘)
-  assert.match(item, /verticalPadding: 14/);
+  // 标题走列表行默认 itemStyle, 上下留白走默认 rowVerticalPadding(12); 无右侧箭头(leading 自绘)
+  assert.doesNotMatch(item, /titleFontWeight:/);
+  assert.doesNotMatch(item, /verticalPadding:/);
   assert.match(item, /showDisclosure: 0/);
   const leading = fn(exp, '@Builder ExportLeading(');
-  // kt:610-621 Box 44×44 clip(medium12) primaryContainer, Icon 默认 24 tint onPrimaryContainer
-  assert.match(leading, /\.width\(44\)\.height\(44\)\.borderRadius\(SleepyShapes\.medium\)/);
+  assert.match(leading, /\.width\(28\)\.height\(28\)\.borderRadius\(SleepyShapes\.small\)/);
   assert.match(leading, /backgroundColor\(colors\(this\.isDark\)\.primaryContainer\)/);
-  const iconSizes = leading.match(/\.width\(24\)\.height\(24\)\.fillColor\(colors\(this\.isDark\)\.onPrimaryContainer\)/g) ?? [];
-  assert.equal(iconSizes.length, 6, '六个图标全部 24dp');
-  // 旧 20dp 图标禁止回潮
-  assert.doesNotMatch(leading, /\.width\(20\)\.height\(20\)/);
+  const iconSizes = leading.match(/\.width\(18\)\.height\(18\)\.fillColor\(colors\(this\.isDark\)\.onPrimaryContainer\)/g) ?? [];
+  assert.equal(iconSizes.length, 6, '六个图标全部 18dp');
+  // 旧 20dp / 24dp 图标禁止回潮
+  assert.doesNotMatch(leading, /\.width\((20|24)\)\.height\((20|24)\)/);
 });
 
 test('E3 InfoCard = primaryContainer large16 padding16, 标题14半粗 + ExpandMore24 + 副标题12 gap4 (kt:191-241)', () => {

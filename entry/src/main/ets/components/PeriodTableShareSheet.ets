@@ -196,28 +196,28 @@ export struct PeriodTableShareSheet {
     } else {
       Row() {
         Row() {
-          // kt ExportScreen.kt:610-621 Box44 medium12 primaryContainer + Icon 默认 24
-          Image(icon).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+          // kt ExportItem: Box28 small primaryContainer + Icon18
+          Image(icon).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
         }
-        .width(44).height(44).borderRadius(SleepyShapes.medium)
+        .width(28).height(28).borderRadius(SleepyShapes.small)
         .backgroundColor(colors(this.isDark).primaryContainer)
         .justifyContent(FlexAlign.Center);
 
-        // kt:623-627 Column spacedBy(descriptionGap=4) + headingStyle + bodySmall
+        // kt ExportItem: Column spacedBy(descriptionGap=4) + itemStyle + bodySmall
         Column({ space: SettingsLayout.descriptionGap }) {
           Text(title)
-            .fontSize(SettingsLayout.headingStyle.fontSize)
-            .lineHeight(SettingsLayout.headingStyle.lineHeight)
-            .fontWeight(SettingsLayout.headingStyle.fontWeight)
+            .fontSize(SettingsLayout.itemStyle.fontSize)
+            .lineHeight(SettingsLayout.itemStyle.lineHeight)
+            .fontWeight(SettingsLayout.itemStyle.fontWeight)
             .fontColor(colors(this.isDark).onSurface);
           Text(subtitle)
             .fontSize(SleepyTypography.bodySmall.fontSize)
             .lineHeight(SleepyTypography.bodySmall.lineHeight)
             .fontColor(colors(this.isDark).onSurfaceVariant);
         }
-        .layoutWeight(1).margin({ left: 12 }).alignItems(HorizontalAlign.Start);
+        .layoutWeight(1).margin({ left: SettingsLayout.controlGap }).alignItems(HorizontalAlign.Start);
       }
-      .width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
+      .width('100%').padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset, top: 12, bottom: 12 })
       .onClick(onClick);
     }
   }
