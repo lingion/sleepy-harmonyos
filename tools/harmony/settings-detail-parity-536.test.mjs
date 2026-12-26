@@ -2,12 +2,11 @@
 // Android 真源: git -C ~/sleepy show github/main:<path> (2821323d2, 含 fe93a0060)。
 //   ReminderScreen.kt:1199 上课自动勿扰行 showTopSeparator = false;
 //   ReminderScreen.kt:1384 ReminderToggleRow 参数默认 true; :1405 透传 SettingsListRow。
-//   WidgetSettingsScreen.kt:175 settings_widget_separator 行 showTopSeparator = false,
-//     刷新按钮后的条件 HorizontalDivider 已删 (import 一并删除)。
-//   WebDavBackupControls.kt:378 AlertDialog shape = webDavDialogShape();
-//     :422-424 LiquidGlass → FlClashGlassShape(26f), 否则 SleepyTheme.shapes.extraLarge(28)。
+//   WidgetSettingsScreen.kt colorless 行 showTopSeparator = SettingsLayout.isGlasmioSettings,
+//     separator 行默认画线; 刷新按钮后的条件 HorizontalDivider 已删。
+//   WebDavBackupControls.kt WebDavRemoteBackupDialog 不传 shape, 圆角取 GlassAlertDialog 默认值。
 // 鸿蒙对位: ReminderPage.ets (HEAD 已对齐, 防回归锁定) / WidgetSettingsPage.ets /
-//   BackupPage.ets RemoteBackupDialog (dockTheme 分支 26/28, 其余弹窗保持 28)。
+//   BackupPage.ets RemoteBackupDialog (弹窗壳令牌: 玻璃 34 / Material 28)。
 // 红绿: SETTINGS_536_PARITY_ROOT 指向 git show HEAD 导出树时红, 工作树绿。
 // kt 断言恒从主仓 github/main 抽取, 不依赖 /tmp/parity/android-main 旧基线。
 import assert from 'node:assert/strict';
@@ -57,22 +56,30 @@ test('K3 ReminderToggleRow 透传 SettingsListRow (kt:1405)', () => {
   assert.match(body, /showTopSeparator = showTopSeparator,/);
 });
 
-test('K4 WidgetSettingsScreen separator 行 false (kt:175) 且 HorizontalDivider 清零', () => {
+test('K4 WidgetSettingsScreen 分隔线: colorless 行随风格, separator 行默认画线, HorizontalDivider 清零', () => {
   const src = kt(`${KT_DIR}/screen/mine/WidgetSettingsScreen.kt`);
-  const block = toggleRowBlock(src, 'R.string.settings_widget_separator)');
-  assert.match(block, /showTopSeparator = false,/);
+  assert.match(toggleRowBlock(src, 'R.string.settings_widget_colorless),'), /showTopSeparator = SettingsLayout\.isGlasmioSettings,/);
+  assert.doesNotMatch(toggleRowBlock(src, 'R.string.settings_widget_separator),'), /showTopSeparator/);
+  assert.match(toggleRowBlock(src, 'R.string.settings_widget_vert_punct_experimental)'), /showTopSeparator = false,/);
   assert.doesNotMatch(src, /HorizontalDivider/, '刷新按钮后的条件分隔线与 import 均已删除');
 });
 
-test('K5 WebDavRemoteBackupDialog shape = webDavDialogShape (kt:378) + 26/28 分支 (kt:422-424)', () => {
+test('K5 WebDavRemoteBackupDialog 走 GlassAlertDialog 默认圆角 (玻璃 34 / Material extraLarge)', () => {
   const src = kt(`${KT_DIR}/screen/mine/WebDavBackupControls.kt`);
-  const dlg = src.slice(src.indexOf('internal fun WebDavRemoteBackupDialog('), src.indexOf('private fun webDavDialogShape'));
-  assert.match(dlg, /shape = webDavDialogShape\(\),/);
-  const helper = src.slice(src.indexOf('private fun webDavDialogShape'));
-  const body = helper.slice(0, helper.indexOf('\n\n'));
-  assert.match(body, /LocalUiStyle\.current == UiStyle\.LiquidGlass/);
-  assert.match(body, /FlClashGlassShape\(26f\)/);
-  assert.match(body, /else SleepyTheme\.shapes\.extraLarge/);
+  const from = src.indexOf('internal fun WebDavRemoteBackupDialog(');
+  assert.ok(from >= 0);
+  const dlg = src.slice(from);
+  assert.match(src, /import com\.lingion\.sleepy\.ui\.component\.liquidglass\.GlassAlertDialog as AlertDialog/);
+  assert.match(dlg, /AlertDialog\(\s*onDismissRequest = \{ if \(!busy\) onDismiss\(\) \},/);
+  assert.doesNotMatch(dlg, /shape = webDavDialogShape|FlClashGlassShape/);
+  const overlays = kt(`${KT_DIR}/component/liquidglass/GlassOverlays.kt`);
+  assert.match(overlays, /shape = shape \?: AlertDialogDefaults\.shape,/);
+  assert.match(overlays, /val carrierShape = shape \?: FlClashGlassShape\(34f\)/);
+  const page = read('entry/src/main/ets/pages/BackupPage.ets');
+  const remote = page.slice(page.indexOf('@Builder RemoteBackupDialog()'), page.indexOf('@Builder WebDavGlassBusySpinner()'));
+  assert.ok(remote.length > 0);
+  assert.match(remote, /\.borderRadius\(dialogShellRadius\(this\.isGlass\(\)\)\)/);
+  assert.match(readShared('entry/src/main/ets/components/GlassDialogShell.ets'), /return glass \? 34 : 28;/);
 });
 
 test('K6 Android SleepyTheme.shapes.extraLarge = 28 (Theme.kt:345)', () => {
@@ -92,10 +99,12 @@ test('S1 ReminderPage 上课自动勿扰行 showTopSeparator=false (2026-12-13 �
   assert.match(block, /ClassDndScheduler\.setEnabled\(getContext\(this\), on\);\s*this\.applyNotifications\(\);\s*\}, showTopSeparator: false \}\)/);
 });
 
-test('S2 WidgetSettingsPage separator 行 showTopSeparator: false, 页内无独立分隔线', () => {
+test('S2 WidgetSettingsPage 分隔线: colorless 行随风格, separator 行默认画线, 页内无独立分隔线', () => {
   const src = read('entry/src/main/ets/pages/WidgetSettingsPage.ets');
-  const block = toggleRowBlock(src, 'app.string.settings_widget_separator\'');
-  assert.match(block, /showTopSeparator: false,/);
+  assert.match(toggleRowBlock(src, "app.string.settings_widget_colorless'"), /showTopSeparator: this\.dockTheme === DOCK_THEME_LIQUID_GLASS,/);
+  assert.doesNotMatch(toggleRowBlock(src, "app.string.settings_widget_separator'"), /showTopSeparator/);
+  assert.match(toggleRowBlock(src, "app.string.settings_widget_vert_punct_experimental'"), /showTopSeparator: false,/);
+  assert.match(src, /@StorageProp\(STORAGE_KEY_DOCK_THEME\) dockTheme: string = DOCK_THEME_CLASSIC;/);
   assert.doesNotMatch(src, /Divider/, '对齐 kt 删除条件 HorizontalDivider 后的形态');
 });
 
