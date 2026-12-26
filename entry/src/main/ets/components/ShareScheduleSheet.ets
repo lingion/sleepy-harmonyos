@@ -30,7 +30,7 @@ import { exportNativeFile, exportNativeShareText } from '../parser/SleepyNativeE
 import { ExportSource } from '../parser/ExportSource';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
-import { encodeScheduleLink } from '../parser/SleepyShareLinkCodec';
+import { encodeScheduleLink, SHARE_LINK_TOO_LARGE } from '../parser/SleepyShareLinkCodec';
 import { safeExportFileName, writeTextToUri } from '../parser/TransferFile';
 import {
   sheetScrim, sheetBackground, sheetBottomRadius, sheetGlassOuterInset, sheetTopRadius
@@ -204,8 +204,11 @@ export struct ShareScheduleSheet {
         source.table.nodesPerDay, source.table.timeJson, this.courses, source.periodTable
       );
     } catch (e) {
-      console.error('[ShareScheduleSheet] encodeScheduleLink failed', e);
-      promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.share_link_generate_failed')) });
+      if ((e as Error).message === SHARE_LINK_TOO_LARGE) {
+        promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.export_link_too_large')) });
+      } else {
+        this.exportFailed(e as Error);
+      }
       return;
     }
     // 写剪贴板的成败由 copyText 自己提示

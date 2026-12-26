@@ -60,7 +60,7 @@ import {
   exportPeriodTableShareText,
   PeriodTableExport as PeriodTableExportModel
 } from '../parser/SleepyNativeExporter';
-import { encodeScheduleLink } from '../parser/SleepyShareLinkCodec';
+import { encodeScheduleLink, SHARE_LINK_TOO_LARGE } from '../parser/SleepyShareLinkCodec';
 import { safeExportFileName, writeTextToUri } from '../parser/TransferFile';
 import {
   buildXiaoaiPresetData,
@@ -536,7 +536,8 @@ struct ExportPage {
       );
     } catch (e) {
       console.error('ExportPage: encodeScheduleLink failed', e);
-      this.toastResource($r('app.string.share_link_generate_failed'));
+      this.toastResource((e as Error).message === SHARE_LINK_TOO_LARGE
+        ? $r('app.string.export_link_too_large') : $r('app.string.share_link_generate_failed'));
       return;
     }
     // 写剪贴板的成败由 copyLinkText 自己提示

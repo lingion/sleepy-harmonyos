@@ -72,6 +72,7 @@ function globals(log, overrides = {}) {
     SleepyDatabase: { init: async () => ({}) },
     ScheduleRepository: class { async getPeriodTable(id) { assert.equal(id, 7); return bound; } },
     ExportSource: source().ExportSource,
+    SHARE_LINK_TOO_LARGE: 'TOO_LARGE',
     periodExportOf: source().periodExportOf,
     safeExportFileName: (n) => n,
     exportStamp: () => 'S',
@@ -182,4 +183,49 @@ test('导出页的分享文本带 P 区块', async () => {
   const log = newLog();
   await page(log).doShareNativeText();
   assertDayEffective(log.copied[0]);
+});
+
+const failing = (message) => ({ encodeScheduleLink: async () => { throw new Error(message); } });
+
+test('链接超长时弹窗与导出页都提示改用文件分享', async () => {
+  const fromSheet = newLog();
+  await sheet(fromSheet, failing('TOO_LARGE')).shareWebLink();
+  const fromPage = newLog();
+  const subject = component('pages/ExportPage.ets', ['doShareWebLink'], globals(fromPage, failing('TOO_LARGE')));
+  subject.coursesReady = async () => true;
+  subject.hydratedTable = () => table();
+  subject.currentBoundPeriodExport = () => null;
+  subject.toastResource = (r) => fromPage.toasts.push(String(r));
+  await subject.doShareWebLink();
+  assert.deepEqual(fromSheet.toasts, ['export_link_too_large']);
+  assert.deepEqual(fromPage.toasts, ['export_link_too_large']);
+  assert.equal(fromSheet.copied.length, 0);
+});
+
+test('链接生成的其他失败: 弹窗提示导出失败, 导出页提示生成链接失败', async () => {
+  const fromSheet = newLog();
+  await sheet(fromSheet, failing('crypto')).shareWebLink();
+  const fromPage = newLog();
+  const subject = component('pages/ExportPage.ets', ['doShareWebLink'], globals(fromPage, failing('crypto')));
+  subject.coursesReady = async () => true;
+  subject.hydratedTable = () => table();
+  subject.currentBoundPeriodExport = () => null;
+  subject.toastResource = (r) => fromPage.toasts.push(String(r));
+  await subject.doShareWebLink();
+  assert.deepEqual(fromSheet.toasts, ['export_failed']);
+  assert.deepEqual(fromPage.toasts, ['share_link_generate_failed']);
+});
+
+test('超长链接提示的六种语言文案与安卓一致', () => {
+  const dirs = { base: 'values', zh_CN: 'values-zh-rCN', zh_TW: 'values-zh-rTW', en_US: 'values-en',
+    es_ES: 'values-es', ja_JP: 'values-ja' };
+  for (const [locale, dir] of Object.entries(dirs)) {
+    const items = JSON.parse(fs.readFileSync(
+      path.join(ROOT, `entry/src/main/resources/${locale}/element/string.json`), 'utf8')).string;
+    const res = path.join(process.env.SLEEPY_ANDROID_ROOT, 'app/src/main/res', dir);
+    const android = fs.readdirSync(res).map((f) => fs.readFileSync(path.join(res, f), 'utf8'))
+      .map((x) => /name="export_link_too_large">([^<]*)</.exec(x)?.[1]).find((x) => x !== undefined);
+    assert.ok(android, `安卓 ${dir} 缺少文案`);
+    assert.equal(items.find((x) => x.name === 'export_link_too_large')?.value, android, locale);
+  }
 });

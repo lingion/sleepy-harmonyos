@@ -5553,6 +5553,10 @@
       "value": "生成分享链接失败，请重试"
     },
     {
+      "name": "export_link_too_large",
+      "value": "课表过大，超出链接容量，请改用文件分享"
+    },
+    {
       "name": "share_sheet_title",
       "value": "分享课表"
     },

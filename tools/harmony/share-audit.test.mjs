@@ -177,7 +177,7 @@ test('标准实现生成的令牌能解码, 压缩后与解压后的上限都生
   assert.equal(await codec.decodeToken(seal('#sleepy-v1\n课表')), '#sleepy-v1\n课表');
   await assert.rejects(codec.decodeToken(seal('#sleepy-v1\n' + 'a'.repeat(524288))), /exceeds safety limit/);
   await assert.rejects(codec.encodeToken('#sleepy-v1\n' + nodeCrypto.randomBytes(70000).toString('base64')),
-    /exceeds share link limit/);
+    (error) => error.message === codec.SHARE_LINK_TOO_LARGE && /exceeds share link limit/.test(error.message));
 });
 
 // ── 导出页与分享弹窗 ────────────────────────────────────────────────
@@ -207,10 +207,11 @@ test('生成链接失败与写剪贴板失败使用不同提示, 六种语言齐
     assert.notEqual(map.get('share_link_generate_failed'), map.get('pg_copy_failed'));
     assert.notEqual(map.get('share_link_generate_failed'), map.get('cmp_copy_failed'));
   }
-  for (const [file, signature] of [['pages/ExportPage.ets', 'private async doShareWebLink()'],
-    ['components/ShareScheduleSheet.ets', 'private async shareWebLink()']]) {
+  for (const [file, signature, failure] of [
+    ['pages/ExportPage.ets', 'private async doShareWebLink()', /share_link_generate_failed/],
+    ['components/ShareScheduleSheet.ets', 'private async shareWebLink()', /exportFailed/]]) {
     const method = body(read(file), signature);
-    assert.match(method, /share_link_generate_failed/, file);
+    assert.match(method, failure, file);
     assert.doesNotMatch(method, /copy_failed/, file);
   }
 });

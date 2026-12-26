@@ -5553,6 +5553,10 @@
       "value": "Could not create the share link. Please try again."
     },
     {
+      "name": "export_link_too_large",
+      "value": "This timetable is too large for a link. Share it as a file instead."
+    },
+    {
       "name": "share_sheet_title",
       "value": "Share Schedule"
     },

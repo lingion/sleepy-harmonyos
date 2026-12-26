@@ -5553,6 +5553,10 @@
       "value": "No se pudo crear el enlace para compartir. Inténtalo de nuevo."
     },
     {
+      "name": "export_link_too_large",
+      "value": "El horario es demasiado grande para un enlace. Compártelo como archivo."
+    },
+    {
       "name": "share_sheet_title",
       "value": "Compartir horario"
     },
