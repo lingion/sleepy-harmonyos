@@ -291,3 +291,30 @@ test('已验证学校写入后删草稿并离开', async () => {
   assert.deepEqual(events, ['jwImportWritten=true', 'delete d1', 'leave']);
   assert.deepEqual([self.draftId, self.activeImport, self.importFinished], ['', false, true]);
 });
+
+function exitPage(patch) {
+  const self = build(page, ['requestExit', 'onCourseSelectionDismissed'], { ...base, Stage: { SelectSchool: 0 } }, {
+    isApplying: false, updateTable: false, activeImport: true, incomingDraftId: '', showExitConfirm: false,
+    left: 0, leavePage() { this.left++; }, ...patch
+  });
+  return self;
+}
+
+test('新抓取到课程后离开同样询问保留草稿；更新模式与未抓取时直接离开', () => {
+  const ask = (patch) => {
+    const self = exitPage(patch);
+    self.requestExit();
+    return [self.showExitConfirm, self.left];
+  };
+  assert.deepEqual(ask({}), [true, 0]);
+  assert.deepEqual(ask({ updateTable: true }), [false, 1]);
+  assert.deepEqual(ask({ activeImport: false }), [false, 1]);
+  assert.deepEqual(ask({ isApplying: true }), [false, 0]);
+});
+
+test('关掉课程勾选按离开处理，已解析的课程保留', () => {
+  const self = exitPage({ showCourseSelection: true, stage: 2, parsedCourses: [1, 2], selectedCourses: [1] });
+  self.onCourseSelectionDismissed();
+  assert.deepEqual([self.showCourseSelection, self.showExitConfirm, self.stage, self.parsedCourses, self.selectedCourses],
+    [false, true, 2, [1, 2], []]);
+});

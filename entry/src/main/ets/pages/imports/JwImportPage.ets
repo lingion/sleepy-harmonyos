@@ -654,8 +654,12 @@ struct JwImportPage {
   /** Android requestExit: 活跃导入 → 三选确认; 否则直接返回 */
   private requestExit(): void {
     if (this.isApplying) return;
-    if (this.incomingDraftId.length === 0) this.leavePage();
-    else if (this.activeImport) {
+    // 更新已有课表从不写草稿
+    if (this.updateTable) {
+      this.leavePage();
+      return;
+    }
+    if (this.activeImport) {
       this.showExitConfirm = true;
     } else {
       this.leavePage();
@@ -1283,7 +1287,7 @@ struct JwImportPage {
       }
       this.configTableName = JwSourceTableName.resolve(htmlForParse, effectiveType, school.name) ??
         getContext(this).resourceManager.getStringSync($r('app.string.jw_import_title').id, school.name);
-      this.activeImport = this.incomingDraftId.length > 0;
+      this.activeImport = true;
 
       // 根据课程实际节次数生成行；
       // 如果 WebView 抓到 periods 则预填，否则空行让用户填
@@ -2028,13 +2032,13 @@ struct JwImportPage {
     });
   }
 
-  // ─── 勾选关闭 → 放弃本次导入 ───
+  // ─── 勾选关闭 → 按离开处理, 已解析的课程留给草稿 ───
   private onCourseSelectionDismissed(): void {
     this.showCourseSelection = false;
     this.statusMsg = "";
-    this.stage = Stage.SelectSchool;
-    this.parsedCourses = [];
+    // 清空勾选结果, 选"继续编辑"时重新弹勾选
     this.selectedCourses = [];
+    this.requestExit();
   }
 
   // ─── 执行实际导入操作（完整保留 Kotlin scope.launch 导入逻辑）───
