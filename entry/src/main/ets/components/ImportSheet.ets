@@ -33,7 +33,7 @@ import {
   dialogBodyFontSize, dialogBodyLineHeight
 } from './GlassDialogShell';
 import {
-  applyNewTableImport, usableComboScheduleJson, NewTableImportSource, OverlapPreview, newlyOverlappedDays,
+  applyNewTableImport, usableComboScheduleJson, OverlapPreview, newlyOverlappedDays,
   externalAppendTarget
 } from '../utils/ImportApplier';
 import { getCurrentTableId } from '../utils/AppPrefs';
@@ -103,7 +103,7 @@ const MAX_IMPORT_FILE_BYTES: number = 5 * 1024 * 1024;
 /** 课程冲突 */
 interface CourseConflict { incoming: CourseEntity; existing: CourseEntity; }
 
-interface ImportPreview extends NewTableImportSource, OverlapPreview {
+interface ImportPreview extends OverlapPreview {
   /** parseResult.tableName 原样 (可能为空) */
   sourceName: string;
   /** parse timeJson 原样 (兜底 DEFAULT_TIME_JSON) */
@@ -120,9 +120,6 @@ interface ImportPreview extends NewTableImportSource, OverlapPreview {
   warnings: string[];
   /** 多地点提示 — 独立区块 (对齐 main) */
   multiLocationWarnings: string[];
-  /** 冲突判定/追加统计用的有效作息 (timeJsonForAppend 结果) */
-  effectiveTimeJson: string;
-  existingCourses: CourseEntity[];
 }
 
 

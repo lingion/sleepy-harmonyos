@@ -44,8 +44,7 @@ export async function externalAppendTarget(
 }
 
 /** 重叠提示要用的预览字段 */
-export interface OverlapPreview {
-  courses: CourseEntity[];
+export interface OverlapPreview extends NewTableImportSource {
   /** 目标课表现有课程; 新建流为空 */
   existingCourses: CourseEntity[];
   /** 冲突判定用的有效作息 */
