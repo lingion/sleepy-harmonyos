@@ -579,6 +579,20 @@ export function mergeMostComplete(currentJson: string, incomingJson: string, req
 }
 
 /**
+ * 宽松时钟解析 — 对齐 Android parseFlexibleLocalTime: 接受 "8:00" 与带秒写法。
+ * 归一为 "HH:mm"; 秒读不出按 0, 超出范围视为无效。
+ */
+function flexibleClock(raw: string): string | null {
+  const parts: string[] = raw.trim().split(':');
+  if (parts.length < 2 || !/^\d+$/.test(parts[0]) || !/^\d+$/.test(parts[1])) return null;
+  const hour: number = Number(parts[0]);
+  const minute: number = Number(parts[1]);
+  const second: number = parts.length > 2 && /^\d+$/.test(parts[2]) ? Number(parts[2]) : 0;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+/**
  * 课程的有效时间区间 — 对齐 Android TimeTableUtils.effectiveCourseTime。
  *
  * 非常规时间的课用自己声明的起止; 其余按节次从作息表取首节 start 与末节 end。
@@ -593,10 +607,9 @@ export function effectiveCourseTime(
   timeJson: string
 ): [string, string] | null {
   if (isIrregularTime) {
-    const s: string = startTime.trim();
-    const e: string = endTime.trim();
-    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s)) return null;
-    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(e)) return null;
+    const s: string | null = flexibleClock(startTime);
+    const e: string | null = flexibleClock(endTime);
+    if (s === null || e === null) return null;
     return [s, e];
   }
   if (step <= 0) return null;

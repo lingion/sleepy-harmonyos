@@ -234,13 +234,15 @@ function sortByAfterRowIndex(list: Break[]): void {
  */
 function courseCrosses(course: CourseEntity, leftNode: number, rightNode: number,
   gapStart: number, gapEnd: number, timeJson: string): boolean {
+  // 导入课可能只标了 ownTime, 两个标记任一成立都按课程自己的时间判断
+  const ownClock: boolean = course.ownTime || course.isIrregularTime;
   // Android kotlin:78 常规节次整段覆盖 → 直接判跨越
-  if (!course.isIrregularTime && course.startNode <= leftNode && course.startNode + course.step - 1 >= rightNode) {
+  if (!ownClock && course.startNode <= leftNode && course.startNode + course.step - 1 >= rightNode) {
     return true;
   }
   // Android kotlin:79-80 effectiveCourseTime 取有效时间; 取不到 → 本课程不判跨越
   const interval: [string, string] | null = effectiveCourseTime(
-    course.isIrregularTime, course.startTime, course.endTime,
+    ownClock, course.startTime, course.endTime,
     course.startNode, course.step, timeJson);
   if (interval === null) {
     return false;
