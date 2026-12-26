@@ -78,7 +78,7 @@ test('SLR-K1 Android SettingsListRow Glasmio 委托 Entry, trailing 条件 = det
   assert.match(body, /trailing = if \(!detail\.isNullOrBlank\(\) \|\| trailing != null \|\| showDisclosure\)/);
   assert.match(body, /horizontalArrangement = Arrangement\.spacedBy\(16\.dp\)/);
   assert.match(body, /Text\(detail, style = SettingsLayout\.itemStyle, color = SettingsLayout\.secondaryContentColor\(\)\)/);
-  assert.match(body, /Box\(Modifier\.width\(8\.dp\)\.heightIn\(min = 22\.dp\), contentAlignment = Alignment\.Center\)/);
+  assert.match(body, /Box\(Modifier\.width\(16\.dp\)\.heightIn\(min = 22\.dp\), contentAlignment = Alignment\.Center\)/);
   assert.match(body, /requiredSize\(22\.dp\)/);
   assert.match(body, /tint = LocalGlassColors\.current\.tertiaryContent/);
   // Glasmio 委托不传 titleFontWeight / verticalPadding
@@ -149,7 +149,7 @@ test('SLR-H2 SettingsRowGlassTrailing = Row space16 + detail itemStyle + chevron
   assert.match(body, /Text\(this\.detail\)\s*\n\s*\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)/);
   assert.match(body, /\.fontColor\(SettingsLayout\.secondaryContentColor\(this\.isDark\)\)/);
   assert.match(body, /Image\(\$r\('app\.media\.ic_chevron_right'\)\)\s*\n\s*\.width\(22\)\.height\(22\)\s*\n\s*\.fillColor\(SettingsLayout\.tertiaryContentColor\(this\.isDark\)\)/);
-  assert.match(body, /\.width\(8\)\s*\n\s*\.constraintSize\(\{ minHeight: 22 \}\)/);
+  assert.match(body, /\.width\(16\)\s*\n\s*\.constraintSize\(\{ minHeight: 22 \}\)/);
   assert.match(body, /\.alignItems\(VerticalAlign\.Center\)/);
 });
 
