@@ -1,0 +1,61 @@
+// sleepy-v1 的课前时段(节号 <=0)、回车归一、二次表头, 以及作息表合并对课前时段的保留。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import test from 'node:test';
+import { createRequire } from 'node:module';
+
+const ROOT = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
+const require = createRequire(new URL('../../package.json', import.meta.url));
+const ts = require('typescript');
+const ETS = path.join(ROOT, 'entry/src/main/ets');
+
+const cache = new Map();
+function load(file) {
+  if (cache.has(file)) return cache.get(file).exports;
+  const module = { exports: {} };
+  cache.set(file, module);
+  const stubs = {
+    '@kit.AbilityKit': {},
+    '../utils/AppPrefs': { prefsContextOrNull: () => null },
+    './AppPrefs': { prefsContextOrNull: () => null },
+  };
+  const requireLocal = (id) => {
+    if (stubs[id]) return stubs[id];
+    assert.ok(id.startsWith('.'), `缺少替身: ${id}`);
+    return load(`${path.resolve(path.dirname(file), id)}.ets`);
+  };
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 }
+  }).outputText;
+  vm.runInThisContext(`(function(require,module,exports){${code}\n})`, { filename: file })(
+    requireLocal, module, module.exports);
+  return module.exports;
+}
+
+const parser = load(path.join(ETS, 'parser/SleepyNativeParser.ets'));
+const exporter = load(path.join(ETS, 'parser/SleepyNativeExporter.ets'));
+const timeUtils = load(path.join(ETS, 'utils/TimeTableUtils.ets'));
+const { CourseEntity } = load(path.join(ETS, 'model/ScheduleData.ets'));
+
+const EDGE_JSON = '[{"node":-1,"start":"06:30","end":"07:10","edge":"before"},' +
+  '{"node":0,"start":"07:20","end":"08:00","edge":"before"},' +
+  '{"node":1,"start":"08:20","end":"09:05"}]';
+
+const course = (name, startNode, extra = {}) => new CourseEntity({
+  courseName: name, day: 1, startNode: startNode, step: 1, startWeek: 1, endWeek: 16, ...extra,
+});
+const parse = (text) => parser.parseNative(text, 0, '', text);
+const file = (...lines) => ['#sleepy-v1', 'T表|2026-09-07|20|12', ...lines].join('\n');
+const shape = (rows) => rows.map((r) => [r.node, r.start, r.end, r.edgeClass ?? '']);
+
+test('导出前把回车归一为换行, 不让它切断整行', () => {
+  assert.equal(exporter.sleepyEscape('a\r\nb\rc'), 'a\\nb\\nc');
+  const text = exporter.exportNativeFile('表', '2026-09-07', 20, 12, '',
+    [course('高数', 1, { note: '带电脑\r交作业' })]);
+  assert.ok(!text.includes('\r'));
+  const result = parse(text);
+  assert.equal(result.courses[0].note, '带电脑\n交作业');
+  assert.deepEqual(result.droppedLines, []);
+});
