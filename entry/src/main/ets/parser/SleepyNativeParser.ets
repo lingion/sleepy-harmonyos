@@ -32,6 +32,9 @@ export class ParsedPeriodTable {
   }
 }
 
+/** 课前时段允许的最小节号, 与 Android MIN_EDGE_NODE 一致 */
+const MIN_EDGE_NODE: number = -30;
+
 /** sleepy-v1 解析结果 */
 export class NativeParseResult {
   tableName: string = '';
@@ -218,7 +221,7 @@ export function todayMonday(): string {
 
 /** `S` / `S-E` → (startNode, endNode); 连接号也接受 U+2013; 形状非法 → null */
 export function parseNodeSpan(s: string): [number, number] | null {
-  const m: RegExpExecArray | null = new RegExp('^(\\d+)(?:[-\u2013](\\d+))?$').exec(s.trim());
+  const m: RegExpExecArray | null = new RegExp('^(-?\\d+)\\s*(?:[-\u2013]\\s*(-?\\d+))?$').exec(s.trim());
   if (m === null) {
     return null;
   }
@@ -491,6 +494,8 @@ export function parseNative(
   let seenCourseLines: boolean = false;
   let secondTableHeader: boolean = false;
   let tableRowConsumed: boolean = false;
+  // 课前节号(<=0)只有在文件里声明了对应时间行时才保留, 否则仍按原规则钳到第 1 节
+  const edgeNodes: Set<number> = declaredEdgeNodes(lines.slice(bodyStart));
   let chkLine: string = '';
 
   for (let rawIdx: number = bodyStart; rawIdx < lines.length; rawIdx++) {
@@ -555,7 +560,7 @@ export function parseNative(
     } else if (prefix === 'C') {
       seenCourseLines = true;
       seenExactLines.add(line);
-      parseCourseLine(line, defaultTableId, defaultColor, courses, tokenByIndex, dropped, warnings);
+      parseCourseLine(line, defaultTableId, defaultColor, courses, tokenByIndex, dropped, warnings, edgeNodes);
     } else {
       // 未知行类型(v2 信号)或无前缀垃圾 → dropped(诚实上报)
       dropped.push(shorten(line));
@@ -672,6 +677,34 @@ export function parseNative(
   return result;
 }
 
+/** 文件里声明过时间行(N 或 Pn)的课前节号 */
+function declaredEdgeNodes(body: string[]): Set<number> {
+  const times: Map<number, TimePair> = new Map<number, TimePair>();
+  const periodTimes: Map<number, TimePair> = new Map<number, TimePair>();
+  const ignored: string[] = [];
+  for (const raw of body) {
+    const line: string = raw.trim();
+    const upper: string = line.toUpperCase();
+    if (upper.startsWith('PN')) {
+      parsePeriodNodeLine(line.substring(2), periodTimes, ignored);
+    } else if (upper.startsWith('N')) {
+      parseNodeLine(line, times, ignored);
+    }
+  }
+  const result: Set<number> = new Set<number>();
+  for (const node of Array.from(times.keys())) {
+    if (node <= 0) {
+      result.add(node);
+    }
+  }
+  for (const node of Array.from(periodTimes.keys())) {
+    if (node <= 0) {
+      result.add(node);
+    }
+  }
+  return result;
+}
+
 // ─── N 行 (§5) ──────────────────────────────────────────────────────────────
 
 function parseNodeLine(line: string, nodeTimes: Map<number, TimePair>, dropped: string[]): void {
@@ -680,7 +713,7 @@ function parseNodeLine(line: string, nodeTimes: Map<number, TimePair>, dropped: 
   const nodeNo: number | null = cols.length > 0 ? parseIntOrNull(cols[0]) : null;
   const start: string | null = cols.length > 1 ? parseClock(cols[1]) : null;
   const end: string | null = cols.length > 2 ? parseClock(cols[2]) : null;
-  const ok: boolean = nodeNo !== null && nodeNo > 0 && start !== null && end !== null && start < end;
+  const ok: boolean = nodeNo !== null && nodeNo >= MIN_EDGE_NODE && start !== null && end !== null && start < end;
   if (!ok) {
     dropped.push(shorten(line));
     return;
@@ -720,7 +753,7 @@ function parsePeriodNodeLine(body: string, nodeTimes: Map<number, TimePair>, dro
   const nodeNo: number | null = cols.length > 0 ? parseIntOrNull(cols[0]) : null;
   const start: string | null = cols.length > 1 ? parseClock(cols[1]) : null;
   const end: string | null = cols.length > 2 ? parseClock(cols[2]) : null;
-  const ok: boolean = nodeNo !== null && nodeNo > 0 && start !== null && end !== null && start < end;
+  const ok: boolean = nodeNo !== null && nodeNo >= MIN_EDGE_NODE && start !== null && end !== null && start < end;
   if (!ok) {
     dropped.push(shorten(`Pn${body}`));
     return;
@@ -741,7 +774,8 @@ function parseCourseLine(
   courses: CourseEntity[],
   tokenByIndex: Map<number, string>,
   dropped: string[],
-  warnings: string[]
+  warnings: string[],
+  edgeNodes: Set<number>
 ): void {
   let cols: string[] = splitRespectingEscape(line.substring(1));
   // 全角｜次级分隔符: 仅当半角切分列数 < 10 且全角重切恰好补齐到规范列数(10 或 11=带别名)时(§7.6)
@@ -801,8 +835,9 @@ function parseCourseLine(
     nodeEnd = t;
     markClamped(line, dropped);
   }
-  if (nodeStart < 1) {
+  if (nodeStart < 1 && !edgeNodes.has(nodeStart)) {
     nodeStart = 1;
+    nodeEnd = Math.max(nodeEnd, nodeStart);
     markClamped(line, dropped);
   }
   const step: number = nodeEnd - nodeStart + 1;
@@ -918,6 +953,7 @@ function parseCourseLine(
   course.day = day;
   course.startNode = nodeStart;
   course.step = step;
+  course.isIrregularNode = nodeStart <= 0;
   course.startWeek = wStart;
   course.endWeek = wEnd;
   course.type = weekSpec.type;
@@ -1014,7 +1050,8 @@ function serializeNodes(nodeTimes: Map<number, TimePair>): string {
   const parts: string[] = [];
   for (const node of keys) {
     const pair: TimePair = nodeTimes.get(node) as TimePair;
-    parts.push(`{"node":${node},"start":"${pair.start}","end":"${pair.end}"}`);
+    const edge: string = node <= 0 ? ',"edge":"before"' : '';
+    parts.push(`{"node":${node},"start":"${pair.start}","end":"${pair.end}"${edge}}`);
   }
   return `[${parts.join(',')}]`;
 }

@@ -50,6 +50,41 @@ const parse = (text) => parser.parseNative(text, 0, '', text);
 const file = (...lines) => ['#sleepy-v1', 'T表|2026-09-07|20|12', ...lines].join('\n');
 const shape = (rows) => rows.map((r) => [r.node, r.start, r.end, r.edgeClass ?? '']);
 
+test('课前时段往返后节号、节次时间与 edge 标记都保留', () => {
+  const courses = [course('晨跑', -1), course('早读', 0), course('高数', 1)];
+  const text = exporter.exportNativeFile('表', '2026-09-07', 20, 12, EDGE_JSON, courses,
+    new exporter.PeriodTableExport(3, '作息', 12, EDGE_JSON));
+  const result = parse(text);
+  assert.deepEqual(result.courses.map((c) => [c.courseName, c.startNode, c.step, c.isIrregularNode]).sort((a, b) => a[1] - b[1]),
+    [['晨跑', -1, 1, true], ['早读', 0, 1, true], ['高数', 1, 1, false]]);
+  assert.deepEqual(JSON.parse(result.timeJson), JSON.parse(EDGE_JSON));
+  assert.deepEqual(JSON.parse(result.periodTable.timeJson), JSON.parse(EDGE_JSON));
+  assert.deepEqual(result.droppedLines, []);
+});
+
+test('跨 0 的节次区间可解析, 低于 -30 的时间行丢弃', () => {
+  const result = parse(file('N-30|01:00|01:30', 'N-31|00:10|00:40', 'N-1|06:30|07:10',
+    'N0|07:20|08:00', 'C早课|1|-1-0|1-16'));
+  assert.deepEqual(result.courses.map((c) => [c.startNode, c.step]), [[-1, 2]]);
+  assert.deepEqual(JSON.parse(result.timeJson).map((r) => r.node), [-30, -1, 0]);
+  assert.equal(result.droppedLines.length, 1);
+});
+
+test('只在 Pn 里声明的课前节号同样保留', () => {
+  const result = parse(file('P作息|1|12', 'Pn0|07:20|08:00', 'C早读|1|0|1-16'));
+  assert.equal(result.courses[0].startNode, 0);
+});
+
+test('未声明时间行的课前节号钳到第 1 节并上报', () => {
+  const one = parse(file('C早读|1|0|1-16'));
+  assert.deepEqual([one.courses[0].startNode, one.courses[0].step, one.courses[0].isIrregularNode], [1, 1, false]);
+  assert.equal(one.droppedLines.length, 1);
+  const range = parse(file('C早读|1|-2--1|1-16'));
+  assert.deepEqual([range.courses[0].startNode, range.courses[0].step], [1, 1]);
+  const spanning = parse(file('C早读|1|0-2|1-16'));
+  assert.deepEqual([spanning.courses[0].startNode, spanning.courses[0].step], [1, 2]);
+});
+
 test('第二个 T 表头进丢弃列表并给出二次表头提示', () => {
   const result = parse(file('C高数|1|1|1-16', 'T另一张表|2026-09-07|20|12'));
   assert.equal(result.tableName, '表');
