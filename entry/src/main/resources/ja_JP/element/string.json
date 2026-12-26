@@ -6245,6 +6245,10 @@
       "value": "今週は授業なし"
     },
     {
+      "name": "widget_wide_grid_no_course",
+      "value": "この期間は授業がありません"
+    },
+    {
       "name": "widget_edit_compact_title",
       "value": "3日間ウィンドウ"
     },

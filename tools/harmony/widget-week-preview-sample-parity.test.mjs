@@ -245,15 +245,16 @@ test('Harmony has no column to inject into when today is hidden or the previewed
 const androidGrid = android(`${ANDROID_WIDGET}/WeekGridWidgetProvider.kt`);
 
 test('Android full week grid judges emptiness, row count and semester status on all seven days', () => {
-  const emptyBranch = androidGrid.indexOf('if (!data.hasTable || data.days.isEmpty() || data.days.all { it.courses.isEmpty() }) {');
+  assert.match(androidGrid, /fun weekGridEmptyState\(data: WeekData\): WeekGridEmptyState\? = when \{\s*data\.hasTable && data\.days\.any \{ it\.courses\.isNotEmpty\(\) \} -> null\s*data\.semesterStatus != DateUtils\.SemesterStatus\.IN_RANGE -> WeekGridEmptyState\.OUT_OF_SEMESTER\s*!data\.hasTable \|\| data\.days\.isEmpty\(\) -> WeekGridEmptyState\.NO_TABLE\s*else -> WeekGridEmptyState\.NO_COURSE/);
+  assert.match(androidGrid, /WeekGridEmptyState\.NO_COURSE ->\s*R\.string\.widget_week_no_course to R\.string\.today_rest/);
+  const judged = androidGrid.indexOf('val emptyState = weekGridEmptyState(data)');
   const narrowed = androidGrid.indexOf('val sortedDays = data.visibleDays.sorted()');
-  assert.ok(emptyBranch >= 0, '安卓网格占位判定不再是 hasTable / days 全量口径');
-  assert.ok(narrowed >= 0 && narrowed < emptyBranch, '可见星期只决定列, 不参与占位判定');
+  assert.ok(narrowed >= 0 && narrowed < judged, '可见星期只决定列, 不参与占位判定');
   // 行数与长课间检测同样取七天全量, 被隐藏的课也会撑起空网格的行数
   assert.match(androidGrid, /val maxNode = \(data\.days\.flatMap \{ it\.courses \}\s*\.maxOfOrNull \{ it\.startNode \+ it\.step - 1 \} \?: allSlots\.size\)\s*\.coerceAtLeast\(1\)/);
   assert.match(androidGrid, /val allCourses = data\.days\.flatMap \{ it\.courses \}/);
   assert.match(androidGrid, /MealBreakDetector\.detect\(timeJson, allCourses\)/);
-  assert.doesNotMatch(between(androidGrid, 'val sortedDays = data.visibleDays.sorted()', 'data.days.all { it.courses.isEmpty() }', 'Android 网格布局段'),
+  assert.doesNotMatch(between(androidGrid, 'val sortedDays = data.visibleDays.sorted()', 'val emptyState = weekGridEmptyState(data)', 'Android 网格布局段'),
     /data\.days\.filter/);
   // 列按可见星期取, 当天数据从七天里按星期查
   assert.match(androidGrid, /for \(\(idx, dow\) in sortedDays\.withIndex\(\)\) \{\s*val cellX = [^\n]+\s*val dayData = data\.days\.firstOrNull \{ it\.dayOfWeek == dow \}/);

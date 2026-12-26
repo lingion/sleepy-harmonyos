@@ -1779,15 +1779,13 @@ export struct WeekGridWidgetCard {
         .fontSize('15fp')
         .fontWeight(FontWeight.Bold)
         .fontColor(this.schemeOnSurface())
-      // 有课表、本周无课时只留一行, 不再提示打开应用建课表
-      if (this.semesterStatus !== 0 || !this.hasTable) {
-        Column().height('4vp')
-        Text(this.semesterStatus !== 0
-          ? $r('app.string.today_semester_out_hint')
-          : $r('app.string.widget_open_sleepy'))
-          .fontSize('11fp')
-          .fontColor(this.schemeOnSurfaceVariant())
-      }
+      // 第二行: 学期外提示 / 本周无课时好好休息 / 没有课表时打开应用
+      Column().height('4vp')
+      Text(this.semesterStatus !== 0
+        ? $r('app.string.today_semester_out_hint')
+        : (this.hasTable ? $r('app.string.today_rest') : $r('app.string.widget_open_sleepy')))
+        .fontSize('11fp')
+        .fontColor(this.schemeOnSurfaceVariant())
     }
     .width('100%')
     .layoutWeight(1)
@@ -2975,6 +2973,11 @@ export struct WeekGridWideWidgetCard {
     return this.semesterStatus !== 0
       && this.parseDays().every((d: WideDayItem): boolean => d.courses.length === 0);
   }
+  /** 学期内展示的几天都没课 → 网格照画, 中央说明没有课程 (Android emptyMessageRes) */
+  private shownDaysEmpty(): boolean {
+    return this.semesterStatus === 0
+      && this.parseDays().every((d: WideDayItem): boolean => d.courses.length === 0);
+  }
   /** 宽网格日期标签恒显示。 */
   private dayDateLabel(d: WideDayItem): string { return d.dateStr; }
   private periodsSorted(): WidePeriodItem[] {
@@ -3291,6 +3294,11 @@ export struct WeekGridWideWidgetCard {
           .width(`${this.labelW()}vp`)
           .height(`${this.bodyH()}vp`)
           .position({ x: `${this.leftLabels() ? 0 : this.bodyR()}vp`, y: `${this.bodyT()}vp` })
+        }
+        if (this.shownDaysEmpty()) {
+          Text(this.vertical() ? $r('app.string.widget_week_no_course') : $r('app.string.widget_wide_grid_no_course'))
+            .fontSize('12fp')
+            .fontColor(this.schemeOnSurface())
         }
       }
     }

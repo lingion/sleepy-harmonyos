@@ -6285,6 +6285,10 @@
       "value": "本周无课"
     },
     {
+      "name": "widget_wide_grid_no_course",
+      "value": "这几天没有课程"
+    },
+    {
       "name": "widget_edit_compact_title",
       "value": "三天窗口"
     },
