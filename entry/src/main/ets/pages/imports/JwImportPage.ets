@@ -242,6 +242,8 @@ struct JwImportPage {
   /** Android JwSourceSuggestions(importSourceJson) remember — 配置页来源建议数据源 */
   @State configSourceMeta: Record<string, Object> | null = null;
   private incomingDraftId: string = '';
+  /** 首次保存尚未成功的草稿编号: 重试和连点复用它, 不多建行 */
+  private pendingDraftId: string = '';
   private shsmuStartReply: ((value: string) => void) | null = null;
   private configTimeJson: string = "";
   @State configRows: ImportTimeSlotRow[] = [];
@@ -576,14 +578,21 @@ struct JwImportPage {
 
   /** Android handleExitChoice(KeepDraft): 无草稿先建, 有草稿即更新, 然后返回 */
   private keepDraftAndExit(): void {
-    const id: string = this.draftId.length > 0 ? this.draftId : util.generateRandomUUID(true);
-    this.draftId = id;
+    let id: string = this.draftId;
+    if (id.length === 0) {
+      if (this.pendingDraftId.length === 0) {
+        this.pendingDraftId = util.generateRandomUUID(true);
+      }
+      id = this.pendingDraftId;
+    }
     this.persistSnapshot(id, true);
   }
 
   /** 落盘快照 — keep=true 时完成后返回上一页(Android KeepDraft → finish) */
   private async persistSnapshot(id: string, keep: boolean): Promise<void> {
     let ok: boolean = false;
+    // 在任何等待之前判定: 已认领的草稿若被删掉, 迟到的保存不能把它写回来
+    const create: boolean = id !== this.draftId;
     try {
       if (!this.db) {
         this.db = await SleepyDatabase.init(getContext(this));
@@ -606,8 +615,10 @@ struct JwImportPage {
       });
       if (existing !== null) {
         await repo.updateImportDraft(entity);
-      } else {
+      } else if (create) {
         await repo.saveImportDraft(entity);
+        this.draftId = id;
+        this.pendingDraftId = '';
       }
       ok = true;
     } catch (e) {

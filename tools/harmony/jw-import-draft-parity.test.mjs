@@ -79,3 +79,105 @@ test('恢复备份时目标课表换成新编号，没有对应课表就改为�
   assert.equal(JwImportDraftCodec.remapTargetTable('not json', ids), 'not json');
   assert.equal(JwImportDraftCodec.remapTargetTable('', ids), '');
 });
+
+// ─── 页面方法 ─────────────────────────────────────────────
+
+const page = read('pages/imports/JwImportPage.ets');
+const web = read('pages/imports/JwWebViewLoginScreen.ets');
+
+/** 取出组件里的一个成员，从声明行到缩进两格的右花括号。 */
+function member(source, name) {
+  const lines = source.split('\n');
+  const from = lines.findIndex((line) =>
+    new RegExp(`^  (?:private |static |async )*${name}(?:\\(| = \\()`).test(line));
+  assert.ok(from >= 0, `缺少方法 ${name}`);
+  const to = lines.findIndex((line, index) => index >= from && /^  \};?$/.test(line));
+  return lines.slice(from, to + 1).join('\n');
+}
+
+/** 用页面或组件的真实方法拼一个对象，依赖由 scope 提供。 */
+function build(source, names, scope, self) {
+  const keys = Object.keys(scope);
+  const body = compile(`class Harness {\n${names.map((name) => member(source, name)).join('\n')}\n}\nmodule.exports = Harness;`);
+  const module = { exports: {} };
+  vm.runInThisContext(`(function(module,exports,${keys.join(',')}){${body}\n})`)(
+    module, module.exports, ...keys.map((k) => scope[k]));
+  return Object.assign(new module.exports(), self);
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+const context = { resourceManager: { getStringSync: (r) => r.id ?? r } };
+const base = { getContext: () => context, $r: (id) => ({ id }), console: { log() {}, warn() {}, error() {} } };
+
+/** 只保留草稿表的假仓储；failures 让前几次写入失败。 */
+function draftStore(failures = 0) {
+  const rows = new Map();
+  const state = { rows, failures, inserts: 0 };
+  class ScheduleRepository {
+    async getImportDraft(id) { return rows.get(id) ?? null; }
+    async saveImportDraft(row) {
+      if (state.failures > 0) { state.failures--; throw new Error('disk full'); }
+      state.inserts++;
+      rows.set(row.id, row);
+    }
+    async updateImportDraft(row) { if (rows.has(row.id)) rows.set(row.id, row); }
+    async deleteImportDraft(id) { rows.delete(id); }
+  }
+  class ImportDraftEntity { constructor(fields) { Object.assign(this, fields); } }
+  return { state, ScheduleRepository, ImportDraftEntity };
+}
+
+function draftPage(store) {
+  const log = { left: 0 };
+  let next = 0;
+  const self = build(page, ['checkpointDraft', 'keepDraftAndExit', 'persistSnapshot'], {
+    ...base, ScheduleRepository: store.ScheduleRepository, ImportDraftEntity: store.ImportDraftEntity,
+    JwImportDraftCodec: { toJson: () => '{}' }, util: { generateRandomUUID: () => `id-${++next}` }
+  }, {
+    draftId: '', pendingDraftId: '', db: {}, errorMsg: '', showExitConfirm: true,
+    buildSnapshot: () => ({ school }), leavePage: () => { log.left++; }
+  });
+  return { self, log };
+}
+
+test('首次保留草稿写入失败后重试仍会新建，成功后才认领草稿编号', async () => {
+  const store = draftStore(1);
+  const { self, log } = draftPage(store);
+  self.keepDraftAndExit();
+  await settle();
+  assert.deepEqual([self.draftId, log.left, store.state.rows.size], ['', 0, 0]);
+  self.keepDraftAndExit();
+  await settle();
+  assert.deepEqual([self.draftId, log.left, [...store.state.rows.keys()]], ['id-1', 1, ['id-1']]);
+});
+
+test('连点两次保留草稿只生成一份', async () => {
+  const store = draftStore();
+  const { self } = draftPage(store);
+  self.keepDraftAndExit();
+  self.keepDraftAndExit();
+  await settle();
+  assert.equal(store.state.rows.size, 1);
+});
+
+test('已被删除的草稿不会被后续的自动保存写回来', async () => {
+  const store = draftStore();
+  const { self, log } = draftPage(store);
+  self.draftId = 'gone';
+  self.checkpointDraft();
+  await settle();
+  assert.equal(store.state.rows.size, 0);
+  self.keepDraftAndExit();
+  await settle();
+  assert.deepEqual([store.state.rows.size, log.left], [0, 1]);
+});
+
+test('保存途中草稿被删除，迟到的自动保存同样不写回', async () => {
+  const store = draftStore();
+  const { self } = draftPage(store);
+  self.draftId = 'gone';
+  self.checkpointDraft();
+  self.draftId = '';
+  await settle();
+  assert.equal(store.state.rows.size, 0);
+});
