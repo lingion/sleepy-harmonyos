@@ -344,15 +344,15 @@ test('隐藏切换栏时顶栏仍在, 它自带的下留白 12 直接落到课�
   }
 });
 
-test('周视图摘要条: 不再自带顶部留白, 只留底部 6', () => {
+test('周视图摘要条: 不再自带顶部留白, 只留底部 12', () => {
   const androidWeek = androidTable.slice(androidTable.indexOf('fun FullWeekView('));
   assert.match(androidWeek,
-    /WeekStrip\([\s\S]*?modifier = Modifier\.padding\(start = 16\.dp, end = 16\.dp, bottom = 6\.dp\)\s*\)/);
+    /WeekStrip\([\s\S]*?modifier = Modifier\.padding\(start = 16\.dp, end = 16\.dp, bottom = 12\.dp\)\s*\)/);
   assert.doesNotMatch(androidWeek, /modifier = Modifier\.padding\(horizontal = 16\.dp, vertical = 6\.dp\)/);
 
   const weekView = tableView.slice(tableView.indexOf('export struct FullWeekView'));
   const strip = weekView.match(/\/\/ 七天摘要条[\s\S]*?\.onAreaChange/)?.[0] ?? '';
   assert.ok(strip.length > 0, '找不到七天摘要条');
   const paddings = strip.match(/\.padding\(\{[\s\S]*?\}\)/g) ?? [];
-  assert.deepEqual(paddings, ['.padding({ left: 16, right: 16, bottom: 6 })']);
+  assert.deepEqual(paddings, ['.padding({ left: 16, right: 16, bottom: 12 })']);
 });
