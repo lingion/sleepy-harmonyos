@@ -285,7 +285,7 @@ export struct TimeSlotEditor {
   @Builder
   BindTabBuilder() {
     Scroll() {
-      Column({ space: 6 }) {
+      Column({ space: 8 }) {
         this.BindChoiceRow(null,
           getContext(this).resourceManager.getStringSync($r('app.string.period_table_unbound')), '');
         ForEach(this.bindOptions(), (opt: PeriodTableOption) => {
@@ -315,7 +315,8 @@ export struct TimeSlotEditor {
       }
     }
     .width('100%')
-    .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+    .padding({ left: 12, right: 12, top: 12, bottom: 12 })
+    .constraintSize({ minHeight: 48 })
     .borderRadius(12)
     .backgroundColor(this.selectedLocal === id ? this.palette().primaryContainer : this.palette().surface)
     .alignItems(VerticalAlign.Center)
@@ -350,10 +351,10 @@ export struct TimeSlotEditor {
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .padding({ left: 12, right: 12, bottom: 6 });
+      .padding({ left: 16, right: 16, bottom: 8 });
 
       // Rows
-      Column({ space: 10 }) {
+      Column({ space: 8 }) {
         ForEach(this.rows, (row: TimeSlotRow) => {
           this.ManualRowBuilder(row.node);
         }, (row: TimeSlotRow) => row.node.toString());
@@ -361,13 +362,13 @@ export struct TimeSlotEditor {
       .width('100%')
       .borderRadius(16)
       .backgroundColor(this.palette().surfaceContainerLow)
-      .padding(10);
+      .padding(8);
     }
   }
 
   /** Android TimeSlotRowItem: 行容器 clip(medium12)+bg(空白 secondaryContainer/冲突 errorContainer@0.4/正常 surface)
-   *  +padding(h10,v8)+spacedBy8; 节次标签 width44 bodyMedium; TimePickerField compact weight1;
-   *  删除 IconButton size48 内 icon20(不可删 Spacer width48); 空白注脚/冲突文案 padding(start12,end12,bottom4) bodySmall */
+   *  +padding(h8,v8)+spacedBy8; 节次标签 width44 bodyMedium; TimePickerField compact weight1;
+   *  删除 IconButton size48 内 icon20(不可删 Spacer width48); 空白注脚/冲突文案 padding(start8,end8,bottom4) bodySmall */
   @Builder
   ManualRowBuilder(node: number) {
     Column() {
@@ -421,17 +422,17 @@ export struct TimeSlotEditor {
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+      .padding({ left: 8, right: 8, top: 8, bottom: 8 })
       .borderRadius(12)
       .backgroundColor(this.rowContainerColor(this.rowOf(node)));
 
-      // 空白行注脚 — padding(start12,end12,bottom4) bodySmall onSurfaceVariant
+      // 空白行注脚 — padding(start8,end8,bottom4) bodySmall onSurfaceVariant
       if (this.isBlankRow(this.rowOf(node))) {
         Text($r('app.string.timeslot_row_blank_hint'))
           .fontSize(12)
           .fontColor(this.palette().onSurfaceVariant)
           .width('100%')
-          .padding({ left: 12, right: 12, bottom: 4 });
+          .padding({ left: 8, right: 8, bottom: 4 });
       }
       // 冲突文案 — bodySmall error, 同注脚几何
       if (this.rowConflictMessage(this.rowOf(node)).length > 0) {
@@ -439,7 +440,7 @@ export struct TimeSlotEditor {
           .fontSize(12)
           .fontColor(this.palette().error)
           .width('100%')
-          .padding({ left: 12, right: 12, bottom: 4 });
+          .padding({ left: 8, right: 8, bottom: 4 });
       }
     }
     .width('100%');
