@@ -1314,8 +1314,8 @@ struct ReminderPage {
                 this.applyNotifications();
               } });
               Button($r('app.string.reminder_date_rules_advanced_button'))
-                // Android SleepyGlassActionButton(tonal, fillMaxWidth.padding(top 4)) Material 档
-                .width('100%').constraintSize({ minHeight: 40 }).margin({ bottom: SettingsLayout.rowInset })
+                // Android SleepyGlassActionButton(tonal, fillMaxWidth.padding(vertical rowInset)) Material 档
+                .width('100%').constraintSize({ minHeight: 40 }).margin({ top: SettingsLayout.rowInset, bottom: SettingsLayout.rowInset })
                 .fontSize(14).fontWeight(FontWeight.Medium)
                 .padding({ left: 24, right: 24, top: 8, bottom: 8 })
                 .borderRadius(SleepyShapes.large)
