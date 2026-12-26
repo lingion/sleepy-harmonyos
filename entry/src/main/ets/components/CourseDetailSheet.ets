@@ -196,7 +196,7 @@ export struct CourseDetailSheet {
             .width('100%')
             .padding({ top: 22, bottom: 22 })
             .alignItems(HorizontalAlign.Center);
-            Text(this.course.courseName.length > 0 ? this.course.courseName : this.str($r('app.string.course_detail_title')))
+            Text(this.course.courseName.trim().length > 0 ? this.course.courseName : this.str($r('app.string.course_detail_title')))
               .fontSize(22)
               .fontWeight(FontWeight.Normal)
               .fontColor(colors(this.isDark).onSurface)

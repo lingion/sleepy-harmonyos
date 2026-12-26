@@ -238,3 +238,7 @@ test('CD19 正文左右 16、时间胶囊上下 4 (lingion/sleepy#572)', () => {
   assert.match(detail, /\.padding\(\{ left: 16, right: 16 \}\);/);
   assert.match(detail, /\.padding\(\{ left: 12, right: 12, top: 4, bottom: 4 \}\);/);
 });
+
+test('CD20 课名全是空白时标题回落为固定文字 (对齐 Android ifBlank)', () => {
+  assert.match(detail, /Text\(this\.course\.courseName\.trim\(\)\.length > 0 \? this\.course\.courseName :/);
+});
