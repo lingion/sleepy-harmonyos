@@ -16,19 +16,34 @@
 | `fdf8f44` | feat(grid): 网格卡片文字(课程名/副信息)三项设置接入普通卡片与冲突簇卡片 |
 | `2c411eb` | test(grid): 移植网格卡片文字/节次栏尺寸偏好读写的往返与收口用例 |
 | `539de26` | feat(grid): 新增「卡片文字」设置页, 节次表头页补字号/宽度两条滑杆 |
+| `77890b4` | docs(grid): 安卓 v1.1.3 对照基线改到 6def7b58d, 补写对照报告 |
+| `1fffa61` | test(grid): 新增 resolveMeasuredHeights 纯函数, 锁住"行数上限当实际行数"这类缺陷 |
+| `87feb78` | fix(grid): 卡片文字改用真实测量定高/定位, 不再把行数上限当实际行数 |
+| `9315d60` | fix(grid): 网格内容总宽改用容器实测值, 打掉与 dayColW 的循环依赖 |
+| `4ec9393` | perf(grid): headerColumnSize() 按输入缓存, 不重复做真实测量 |
+| `b876e46` | perf(grid): 卡片文字真实测量按课程名/副信息各自的输入缓存 |
+| `b52edc7` | fix(grid): 卡片文字设置页预览改用真实网格尺寸, 并补上缺失的 innerW |
+| `b771391` | test(parity): 修复基线跟进后过时的安卓路由计数, 以及安卓源码路径默认值 |
+| `bfff7dc` | fix(grid): 卡片文字设置页预览改用真实课程卡取色, 容器横向可滚动居中 |
+| `48213d7` | fix(grid): 节次栏设置页预览改走真实求解函数, 响应字号/宽度滑杆 |
 
-加上本篇报告与基线文件改动所在的那次提交(docs(grid): 安卓 v1.1.3 对照基线改到 6def7b58d,
-补写对照报告), `git status --short` 在最后一次提交后为空(工作区干净, 无未提交改动)。
+`77890b4` 之后是两轮代码走查发现的修复(逐行审过 `411ca8e..2c411eb` 区间, 以及 `539de26`
+落地后的既有预览实现): 卡片文字定高定位的真实测量缺陷、水平连续定位/副信息高度限制的接线
+核对、网格总宽的循环依赖、两处性能缓存、两个设置页预览改用真实网格参数与真实课程卡外观、
+基线跟进后过时的安卓路由计数与安卓源码路径默认值。`git status --short` 在最后一次提交后
+为空(工作区干净, 无未提交改动)。
 
-基线从 `c4fb6cdc` 改到 `6def7b58d` 前后, 本仓 `tools/harmony/*.test.mjs` 全量结果完全一致:
-1150 项, 1137 通过、12 失败、1 跳过。失败清单逐条比对两次运行完全相同(`feature-parity`、
-`jw-target-import-parity`、`jw-update-parity`、`schedule-header-spacing-parity`、
-`widget-boundary-family-parity`、`widget-configure-route-parity`、
-`widget-week-preview-sample-parity`、ICS 导出扩展字段、GBK2 chrome 几何, 以及三条六语言
-文案断言), 说明这 12 项失败与本次基线跨越的提交区间(含 932c0c43c)无关, 是与网格卡片文字/
-节次栏这个任务范围正交的既有问题(教务类 jw-target-import/jw-update 已注明由另一条线程负责;
-其余为 widget、ICS、通用设置文案等不在本次改动文件列表内的子系统), 不在本轮处理范围, 也
-不是基线切换暴露出的新回归。
+截至 `48213d7`(本报告最新一次更新), 设 `SLEEPY_ANDROID_ROOT=/Users/lingion_k/sleepy
+SLEEPY_ANDROID_REVISION=v1.1.3` 后跑本仓 `tools/harmony/*.test.mjs` 全量: 1228 项, 1227
+通过、1 失败、0 跳过。这一失败(`glasmio-branch-closure-parity.test.mjs` 的 GBK2)是另一条
+「液态玻璃 chrome 分支闭包」工作线(2026-12-13)的契约测试, 按设计跟着安卓 `github/main` 的
+实时头走(文件头注释自述"红绿"机制), 与本任务(932c0c43c/#576)完全无关, 不在本轮处理范围。
+此前报告的「12 项失败」里, `feature-parity`/`schedule-header-spacing-parity` 两项经核实
+是测试基础设施本身的缺陷(过时的安卓路由计数、按相对路径反推安卓仓导致在本仓常见的
+worktree 布局下崩溃), 已在 `b771391` 修掉; `jw-target-import-parity`/`jw-update-parity`
+经核实是同一类相对路径问题, 但这两个文件属于教务类改动, 按任务分工由另一条线程负责, 本轮
+未触碰; `widget-*`/ICS 扩展字段/三条六语言文案断言等经核实只需要设上面两个环境变量即可通过,
+不是真的代码缺陷, 不在此一一列出。
 
 ## 二、逐条对照
 
@@ -49,12 +64,12 @@
 | `GridMetrics.gridHeaderColumn`(字号/宽度滑杆汇合, 三行按实际字号重新实测列宽) | `components/CourseTableView.ets` headerColumnSize/headerColumnFont/headerColumnPlacements | 已一致 |
 | legacy 两行渲染 `textSize = scale * textScale` | `CourseTableView.ets` legacyInk/legacyHideScale/LegacyHead | 已一致 |
 | `GridCardTextLayout.subMaxHeight/tops/align` | `utils/GridCardTextLayout.ets` | 已一致, 见 `grid-card-text-layout.test.mjs` |
-| `GridCardTextLayout.left`(按实际笔画范围连续定位水平位置) | `utils/GridCardTextLayout.ets` left() 已移植但渲染层未使用 | 平台差异, 见第三节 |
+| `GridCardTextLayout.left`(按实际笔画范围连续定位水平位置) | `utils/GridCardTextLayout.ets` left() + `components/GridCardTextView.ets` 已接线使用 | 已一致, 近似说明见第三节第 1 条 |
 | `GridCardText` composable(课程名/副信息共用渲染, 字号叠乘 scale, maxLines 用设置值) | `components/GridCardTextView.ets` | 已一致(普通卡片与冲突簇卡片共用) |
 | 普通课程卡 (`CourseOverlayCard`) 消费 `GridCardTextSpec` | `CourseTableView.ets` cardNameLines/cardSubLines/CourseOverlayCard | 已一致 |
 | 冲突簇卡片消费同一份 `GridCardTextSpec` | `ConflictCards.ets` ConflictCourseCardView | 已一致 |
 | 添加/编辑课程页预览消费 `GridCardTextSpec` | — | 不适用, 见第四节 `AddCourseScreen.kt` 一行 |
-| `GridTextSettingsScreen`(字号/行数/位置四条滑杆×两段文字, 预览, 恢复默认) | `pages/GridTextSettingsPage.ets` | 已一致, 预览卡片尺寸简化见第三节 |
+| `GridTextSettingsScreen`(字号/行数/位置四条滑杆×两段文字, 预览, 恢复默认) | `pages/GridTextSettingsPage.ets` | 已一致, 预览卡片取真实网格尺寸与真实课程卡外观 |
 | `PeriodHeaderSettingsScreen` 新增字号/宽度两条滑杆与「恢复默认字号和栏宽」 | `pages/PeriodHeaderSettingsPage.ets` | 已一致 |
 | 「卡片文字」入口排在「节次表头」之前 | `pages/ScheduleDisplayPage.ets` | 已一致 |
 | 六种语言文案 (`grid_text_*`/`appearance_header_width`/`appearance_header_size_note`/`appearance_reset_defaults`/`appearance_reset_header_size`) | `resources/{base,zh_CN,zh_TW,en_US,es_ES,ja_JP}/element/string.json` | 已一致(上一轮会话落地) |
@@ -63,17 +78,17 @@
 
 ## 三、平台差异(安卓能做、鸿蒙做不到或简化处理的地方)
 
-1. **卡片文字水平位置(x)不是连续滑动**。安卓按实际笔画范围(ink bounds, 逐行测量后取并集)连续
-   定位文本在卡片内的水平位置; ArkUI 的 `measure.measureTextSize` 只能测单行文字的整串宽度,
-   测不出多行文字换行后每一行各自的笔画范围, 没有等价 API。本端 `GridCardTextLayout.align(x)`
-   按安卓同款阈值退化成三档文字对齐(`x<0.25` 左、`x>0.75` 右、其余居中), **默认值 0.5(居中)
-   与安卓外观完全一致**; 用户把滑杆拖到非默认位置时, 水平位置按三档跳变而不是连续滑动。
-   `left()` 函数本身已经 1:1 移植且有测试覆盖, 只是渲染层暂未使用(需要真实设备上逐行测量
-   API 才能用上, 留作后续若鸿蒙补齐该能力再接入)。
-2. **「卡片文字」设置页的预览卡片尺寸是固定的代表性值**, 不像安卓 `rememberGridPreviewMetrics`
-   那样与真实网格的日列宽、行高逐帧同源。字号/行数/位置三项设置在预览里的效果不受影响,
-   只是预览卡片本身的宽高比例未必等于用户当前网格的实际卡片比例。
-3. 本机没有鸿蒙设备/模拟器, 所有改动都没有在真机上看过界面效果; 两个新滑杆与新设置页的交互、
+1. **卡片文字水平位置(x)的块定位已连续, 但笔画范围是近似值**。本端 `GridCardTextLayout.left()`
+   已经接到 `GridCardTextView.ets` 里, 拖动滑杆时文本块的位置和安卓一样连续移动, 不再是三档
+   跳变(走查修复, 见 `87feb78`)。剩下的唯一差距: 安卓按实际笔画范围(ink bounds, 逐行测量后
+   取并集)定位; ArkUI 的 `measure.measureTextSize` 只能测单行文字的整串宽度, 测不出多行文字
+   换行后每一行各自的笔画范围, 已查过的无等价 API 见 `GridCardTextView.ets` 文件头注释
+   (`@ohos.measure.d.ts`/`@ohos.graphics.text.d.ts`/`component/text_common.d.ts` 三处)。
+   本端退而求其次, 用测得的整串宽度(含换行后最宽一行)近似笔画范围, **默认值 0.5(居中)与
+   安卓外观完全一致**; 只有在块内有大片空白的换行文本、且滑杆拖到非默认位置时, 笔画边界与
+   块边界之间会有亚像素级别的差异, 不是三档跳变。多行文字内部的行间对齐(`align(x)`, 对应
+   安卓 `middleNameAlign`)两端都是离散的左/中/右三档, 并非差异。
+2. 本机没有鸿蒙设备/模拟器, 所有改动都没有在真机上看过界面效果; 两个新滑杆与新设置页的交互、
    排布也没有做可视化走查, 只核对了代码结构与既有测试。编译是否通过以线上 CI 为准。
 
 ## 四、c4fb6cdc..v1.1.3 区间其余提交核对(教务类 #578/#579/#580/#590 由另一条线程负责, 不在此列)
@@ -111,7 +126,17 @@ adopt 完成/新增时段三个确定时点显式调用, 并用 `landingPendingI
 2. **新增两个 @StorageProp 订阅与 `@State` 字段的可见行为未经视觉走查**, 包括: 节次栏字号/
    宽度滑杆的列宽动画、三行布局字号滑杆联动悬挂排布的视觉效果、「卡片文字」设置页八条滑杆
    的联动预览。建议先过一遍线上 CI 的编译与现有 UI 回归测试, 再上真机核对。
-3. "设置页预览: 同一宽度/字号函数..." 等既有测试仅核对了 `PeriodHeaderSettingsPage.ets`
-   既有预览逻辑未被破坏, 没有新增对新两条滑杆预览数值的断言(两条滑杆本身不影响预览区域的
-   五样式卡渲染, 预览区域本来就不随字号/宽度滑杆变化, 这点与安卓 `HeaderStylePreviews` 的
-   范围一致, 不是遗漏)。
+3. **(勘误, `48213d7` 已修复)** 本报告曾在这里写"两条滑杆本身不影响预览区域的五样式卡渲染,
+   这点与安卓 `HeaderStylePreviews` 的范围一致, 不是遗漏"——这条判断是错的: 安卓
+   `HeaderStylePreviews` 其实是把 `fontScale`/`widthScale` 一起放进 `GridHeaderSpec`, 再经
+   `rememberGridPreviewMetrics().header(spec)` 走与真实网格相同的 `gridHeaderColumn`/
+   `periodHeaderColumnSize` 求解, 拖动两个滑杆时 5 个样式预览卡会真的跟着变。本端原先的
+   `previewWidth`/`previewFont` 各自按 `scale=1` 估算自然列宽、只按卡高定字号, 确实完全不认
+   这两个滑杆, 是真实缺口。已在 `48213d7` 改为调用与网格相同的 `periodHeaderColumnSizeVp`,
+   `period-header-parity.test.mjs` 的"设置页预览"一条已更新为核对这条真实求解路径与两个滑杆
+   确实被传入, 不再是"预览区域本来就不随滑杆变化"这个误判。legacy 布局的字号此前整段硬编码
+   12/11sp, 同一提交里也改成跟着对应样式的真实求解 `textScale` 走。
+4. **节次栏设置页预览的总宽与网格整体缩放依赖 `GridPreviewEnvironment` 快照**(网格最近一次
+   真实显示时发布)。冷启动直接从通知跳进「节次表头」设置页、从未显示过网格的那一帧, 总宽
+   退回固定近似值 360vp(覆盖常见机型宽度), 缩放退回 1; 这个退回路径只核对了数值计算, 没有
+   在真机上验证冷启动场景下 5 个样式预览卡的实际视觉效果。
