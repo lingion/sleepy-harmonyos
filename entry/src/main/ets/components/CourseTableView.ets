@@ -390,6 +390,35 @@ export struct CardsGridView {
   /** 行表与带位的输入有变化: 版本号递增, 各缓存在下次读取时重算 */
   private onLayoutInput(): void {
     this.layoutVersion++;
+    // 节次行、权重或长课间带数量可能跟着变了 (courses/allCourses/slots/visibleDays/timeJson/
+    // longBreakPref/autoHideEveningPref/eveningStartPref 任一变化都会走到这里) — 快照里这三项
+    // 输入也要跟着刷新, 不然预览页读到的还是变化前的节次行表。
+    this.publishPreviewEnvironment();
+  }
+
+  /**
+   * 发布网格最近一次真实测到的输入快照(视口高度/内容总宽/节次行与权重/长课间带数量) ——
+   * 对齐安卓 GridEnvironment.last 的记法: 只记外部输入, 不记算好的尺寸。行高、间隙、列宽、
+   * 缩放和圆角都是"设置", 预览页按当前设置用 GridPreviewEnvironment.ets 的纯函数现算,
+   * 不跟着这份快照走 —— 这样只改行高/自适应高度/长课间带/圆角/网格缩放(这些都不触发下面
+   * 任何一个 onAreaChange)时, 预览也能跟着变, 不会显示发布时刻的旧值。
+   * 调用点: viewport 高度、持栏 Row 内容总宽的 onAreaChange, 日列宽的 onAreaChange(顺带刷新,
+   * 见调用处注释), 以及 onLayoutInput()(节次行/权重/长课间带数量的全部输入来源)。
+   */
+  private publishPreviewEnvironment(): void {
+    const env: GridPreviewEnvironment = new GridPreviewEnvironment();
+    env.viewportHeightDp = this.viewportH;
+    env.contentAreaWidthDp = this.gridRowAreaW;
+    const rows: RenderRow[] = this.renderRows();
+    env.renderRows = rows;
+    const base: number[] | null = this.baseWeights();
+    const weights: number[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      weights.push(base !== null && i < base.length ? base[i] : 1);
+    }
+    env.slotWeights = weights;
+    env.mealBandCount = this.bandAfterIndex().size;
+    publishGridPreviewEnvironment(env);
   }
 
   /** 持久置顶覆盖 — 读 AppPrefs 后 prune (删课后失效键清理) */
@@ -1490,17 +1519,10 @@ export struct CardsGridView {
             .height(this.gridHeight())
             .onAreaChange((oldArea: Area, newArea: Area) => {
               this.dayColW = newArea.width as number;
-              // 发布真实网格尺寸快照 (设置页「卡片文字」预览消费, 932c0c43c/#576「设置页预览与
-              // 课表网格采用同一套尺寸」走查补齐): 与安卓 GridEnvironment.last 同样只在网格
-              // 真正测到新尺寸时才更新, 预览页按需读取, 不逐帧重算。
-              const env: GridPreviewEnvironment = new GridPreviewEnvironment();
-              env.slotHeightDp = this.slotH();
-              env.rowGapDp = this.gapH();
-              env.dayColWidthDp = this.dayColW;
-              env.scale = this.effScale();
-              env.cornerRatio = this.cornerRatioPref;
-              env.totalContentWidthDp = this.gridContentWidth();
-              publishGridPreviewEnvironment(env);
+              // 日列宽本身不是快照要存的输入(行高/间隙/列宽/缩放/圆角都按当前设置现算, 见
+              // publishPreviewEnvironment 注释), 这里只是把输入快照也顺带刷新一次, 不漏掉
+              // "日列宽先于视口高度/内容总宽测到"这一帧。
+              this.publishPreviewEnvironment();
             });
           }, (day: number) => `grid-${day}-${this.visibleDays.length}`);
         }
@@ -1508,6 +1530,7 @@ export struct CardsGridView {
         .padding({ left: 8 * this.effScale(), right: 8 * this.effScale() })
         .onAreaChange((oldArea: Area, newArea: Area) => {
           this.gridRowAreaW = newArea.width as number;
+          this.publishPreviewEnvironment();
         });
       }
       .align(Alignment.TopStart)
@@ -1518,6 +1541,7 @@ export struct CardsGridView {
       })
       .onAreaChange((oldArea: Area, newArea: Area) => {
         this.viewportH = newArea.height as number;
+        this.publishPreviewEnvironment();
       });
     }
     .width('100%')
