@@ -25,6 +25,48 @@ export function subMaxHeight(height: number, maxLines: number, nameLineHeight: n
   return Math.min(Math.max(value, 0), height);
 }
 
+/** resolveMeasuredHeights 的输出: 两段文字各自实际占用的高度 (已按可用空间收口)。 */
+export class GridCardTextMeasuredHeights {
+  name: number = 0;
+  sub: number = 0;
+}
+
+/**
+ * 用测量得到的实际高度(而非"最多能放几行"的行数上限乘行高估算)算两段文字各自占用的高度。
+ *
+ * 对齐安卓 GridCardText.kt 的 Layout 测量顺序(932c0c43c/#576): 副信息先量, 可用高度按
+ * [subMaxHeight] 收口(行数调大后仍给课程名留一行); 课程名再用剩余高度量, 两者的测量结果都要
+ * 先夹到各自的可用高度里 — 对应安卓 Compose 的 Constraints.maxHeight 收口(Placeable 的高度
+ * 不会超过测量时给的 maxHeight, 即使实际文字内容更高)。
+ *
+ * [measuredNameHeight]/[measuredSubHeight] 必须来自对同一组字号/行高/宽度/行数上限的真实测量
+ * (如 MeasureUtils.measureTextSize 的结果), 不能是按行数估算的值 — 这正是本函数要解决的缺陷:
+ * 调用方曾经把"最多能放几行"的上限(如 6)当成实际行数喂给 [tops], 高卡片里只有一行的课程名被
+ * 当成多行, 剩余高度算成 0, 课程名从居中跳到卡片顶端。
+ */
+export function resolveMeasuredHeights(
+  height: number,
+  measuredNameHeight: number,
+  measuredSubHeight: number,
+  hasSub: boolean,
+  subMaxLines: number,
+  nameLineHeight: number,
+  subLineHeight: number,
+): GridCardTextMeasuredHeights {
+  const out: GridCardTextMeasuredHeights = new GridCardTextMeasuredHeights();
+  const clampedName: number = Math.min(Math.max(measuredNameHeight, 0), height);
+  if (!hasSub) {
+    out.name = clampedName;
+    out.sub = 0;
+    return out;
+  }
+  const subAvail: number = subMaxHeight(height, subMaxLines, nameLineHeight, subLineHeight);
+  out.sub = Math.min(Math.max(measuredSubHeight, 0), subAvail);
+  const nameAvail: number = Math.max(height - out.sub, 0);
+  out.name = Math.min(Math.max(measuredNameHeight, 0), nameAvail);
+  return out;
+}
+
 /**
  * 两段文字的顶边。位置更靠上的一段排在上面, 相同则课程名在上;
  * 剩余高度按各自的比例分配, 因此任何取值下两段都不重叠, 也不超出卡片。

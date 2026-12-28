@@ -73,3 +73,56 @@ test('水平位置把笔画从一侧移到另一侧, 随 x 单调变化', () => 
   assert.equal(G.align(0), 'left');
   assert.equal(G.align(1), 'right');
 });
+
+// resolveMeasuredHeights: 修复"把 nameLines(最多能放几行的上限)当成实际行数" 的缺陷
+// (GridCardTextView.ets 原先用 nameLines * 13 * nameScale 当课程名高度; nameLines 是调用方传入的
+// 上限 linesThatFit, 不是真实行数, 高卡片里一行的课程名会被按上限算出虚高, 剩余高度归零,
+// 课程名从居中跳到卡片顶端)。本组测试直接喂"真实测量得到的高度", 而不是行数估算。
+test('高卡片+默认设置+一行课程名: 课程名高度等于测量值(不是行数上限), 在副信息上方的剩余空间居中', () => {
+  const G = load();
+  const height = 200;
+  const measuredNameH = 13; // 真实测量: 只有一行
+  const measuredSubH = 11; // 真实测量: 副信息一行
+  const h = G.resolveMeasuredHeights(height, measuredNameH, measuredSubH, true, 2, 13, 11);
+  // 旧公式会算成 nameLines(上限, 默认 6) * 13 = 78, 本测试锁住正确值 13
+  assert.equal(h.name, 13);
+  assert.equal(h.sub, 11);
+  const t = G.tops(height, h.name, h.sub, 0.5, 1);
+  // 副信息贴底 (subY=1), 课程名在副信息以上的剩余空间里居中 (nameY=0.5)
+  assert.equal(t.sub, height - measuredSubH);
+  assert.equal(t.name, Math.round((t.sub - measuredNameH) * 0.5));
+});
+
+test('两行课程名: 高度跟着测量值变成两倍, 居中位置相应下移', () => {
+  const G = load();
+  const height = 200;
+  const measuredNameH = 26; // 真实测量: 两行
+  const measuredSubH = 11;
+  const h = G.resolveMeasuredHeights(height, measuredNameH, measuredSubH, true, 2, 13, 11);
+  assert.equal(h.name, 26);
+  assert.equal(h.sub, 11);
+  const t = G.tops(height, h.name, h.sub, 0.5, 1);
+  assert.equal(t.name, Math.round((height - measuredSubH - measuredNameH) * 0.5));
+});
+
+test('无副信息: 副信息高度强制为 0, 课程名用整卡高度收口测量值', () => {
+  const G = load();
+  const height = 200;
+  const measuredNameH = 13;
+  const h = G.resolveMeasuredHeights(height, measuredNameH, /* measuredSubHeight 应被忽略 */ 999, false, 2, 13, 11);
+  assert.equal(h.sub, 0);
+  assert.equal(h.name, 13);
+});
+
+test('课程名放不下: 测量高度超过剩余空间时收口到剩余空间, 不会把副信息挤出卡片', () => {
+  const G = load();
+  const height = 20;
+  const measuredSubH = 11; // 一行副信息吃掉 11
+  const measuredNameH = 26; // 两行课程名量出来要 26, 但只剩 9
+  const h = G.resolveMeasuredHeights(height, measuredNameH, measuredSubH, true, 2, 13, 11);
+  assert.equal(h.sub, 11);
+  assert.equal(h.name, height - measuredSubH); // 收口到剩余的 9, 不是测量值 26
+  const t = G.tops(height, h.name, h.sub, 0.5, 1);
+  assert.ok(t.name >= 0 && t.name + h.name <= height);
+  assert.ok(t.sub >= 0 && t.sub + h.sub <= height);
+});
