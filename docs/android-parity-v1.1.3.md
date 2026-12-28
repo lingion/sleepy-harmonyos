@@ -26,24 +26,43 @@
 | `b771391` | test(parity): 修复基线跟进后过时的安卓路由计数, 以及安卓源码路径默认值 |
 | `bfff7dc` | fix(grid): 卡片文字设置页预览改用真实课程卡取色, 容器横向可滚动居中 |
 | `48213d7` | fix(grid): 节次栏设置页预览改走真实求解函数, 响应字号/宽度滑杆 |
+| `93cd84f` | fix(grid): 修正卡片文字组件与设置页的 ArkTS 编译错误 |
+| `d275ed6` | test(parity): 路由与页面数量跟到安卓 v1.1.3 并锁定卡片文字入口 |
+| `9f40de1` | fix(grid): 卡片文字的测量语句移出 build 以通过 ArkTS 编译 |
+| `9f03b2c` | docs(grid): 对照报告与代码现状同步, 修好的项不再写成平台差异 |
+| `71b6860` | test(parity): 去掉安卓已删除按钮的几何断言 |
+| `f931d44` | fix(grid): 消除 GridTextSettingsPage 预览 ForEach 生成函数里的局部变量 |
+| `ebb3ec4` | fix(grid): 课程名/副信息行数上限按可用高度收口, 不再直接用设置值 |
+| `ef605f5` | fix(grid): 卡片文字测量改用渲染时实际生效的字号, 文本框宽度向上取整 |
+| `2718d2f` | test(parity): 新增全仓检查, 禁止 build()/@Builder 直接声明局部变量 |
+| `ce89282` | fix(grid): 预览卡高度公式改用等权重行的真实折算, 不再套用不同含义的安卓公式 |
+| `8aa3fed` | test(parity): forbidden-patterns 覆盖 ForEach/LazyForEach 界面生成函数的直接局部变量声明 |
+| `68e92e7` | fix(grid): 预览快照只存输入, 行高/间隙/列宽/缩放/圆角按当前设置现算 |
+| `365e8e7` | fix(grid): 两个设置页预览的列宽/总宽/缩放改用与真实网格共用的计算, 跟着节次栏设置变化 |
 
-`77890b4` 之后是两轮代码走查发现的修复(逐行审过 `411ca8e..2c411eb` 区间, 以及 `539de26`
-落地后的既有预览实现): 卡片文字定高定位的真实测量缺陷、水平连续定位/副信息高度限制的接线
-核对、网格总宽的循环依赖、两处性能缓存、两个设置页预览改用真实网格参数与真实课程卡外观、
-基线跟进后过时的安卓路由计数与安卓源码路径默认值。`git status --short` 在最后一次提交后
-为空(工作区干净, 无未提交改动)。
+`77890b4` 之后是三轮代码走查与补修(逐行审过 `411ca8e..2c411eb` 区间、`539de26` 落地后的
+既有预览实现、以及"设置页预览与课表网格采用同一套尺寸"这条快照过期缺陷): 卡片文字定高定位的
+真实测量缺陷、水平连续定位/副信息高度限制的接线核对、网格总宽的循环依赖、两处性能缓存、
+ArkTS 编译错误(`build()`/`@Builder` 里不许直接声明局部变量, 含两条全仓检查
+`forbidden-patterns.test.mjs` 新增的 build 局部变量/ForEach·LazyForEach 生成函数局部变量
+两项扫描)、预览卡高度公式套错了含义不同的安卓公式、卡片文字测量未按渲染时实际生效字号、
+课程名/副信息行数上限未按可用高度收口、预览快照只在日列宽变化时发布导致改行高/自适应高度/
+长课间带/圆角/网格缩放时预览显示旧值、两个设置页预览的列宽/总宽/缩放各自写死近似值不认
+节次栏设置、以及基线跟进后过时的安卓路由计数与安卓源码路径默认值。`git status --short` 在
+最后一次提交后为空(工作区干净, 无未提交改动)。
 
-截至 `48213d7`(本报告最新一次更新), 设 `SLEEPY_ANDROID_ROOT=/Users/lingion_k/sleepy
-SLEEPY_ANDROID_REVISION=v1.1.3` 后跑本仓 `tools/harmony/*.test.mjs` 全量: 1228 项, 1227
-通过、1 失败、0 跳过。这一失败(`glasmio-branch-closure-parity.test.mjs` 的 GBK2)是另一条
-「液态玻璃 chrome 分支闭包」工作线(2026-12-13)的契约测试, 按设计跟着安卓 `github/main` 的
-实时头走(文件头注释自述"红绿"机制), 与本任务(932c0c43c/#576)完全无关, 不在本轮处理范围。
-此前报告的「12 项失败」里, `feature-parity`/`schedule-header-spacing-parity` 两项经核实
-是测试基础设施本身的缺陷(过时的安卓路由计数、按相对路径反推安卓仓导致在本仓常见的
-worktree 布局下崩溃), 已在 `b771391` 修掉; `jw-target-import-parity`/`jw-update-parity`
-经核实是同一类相对路径问题, 但这两个文件属于教务类改动, 按任务分工由另一条线程负责, 本轮
-未触碰; `widget-*`/ICS 扩展字段/三条六语言文案断言等经核实只需要设上面两个环境变量即可通过,
-不是真的代码缺陷, 不在此一一列出。
+截至 `365e8e7`(本报告最新一次更新), 设 `SLEEPY_ANDROID_ROOT=/Users/lingion_k/sleepy
+SLEEPY_ANDROID_REVISION=v1.1.3` 后跑本仓 `tools/harmony/*.mjs` 全量: 1384 项, 1381 通过、
+3 失败、0 跳过。这 3 条失败(`check-route-parity.mjs`/`check-theme-parity.mjs`/
+`verify-fixes.mjs`)都不是 `node:test` 写的用例, 而是独立脚本直接 `assert` 路由数/主题数/
+修复点数等于安卓仓当前计数, 失败原因是这几个计数随安卓仓后续提交(本任务范围之外的改动)
+继续往前走而漂移, 与本任务(932c0c43c/#576)涉及的文件和逻辑无关, 性质与 `b771391` 修过的
+那批"测试基础设施按相对路径/固定计数核对安卓仓"的缺陷相同, 不在 932c0c43c(#576) 这项任务
+的处理范围内, 不逐条展开。
+此前报告提到的 `glasmio-branch-closure-parity.test.mjs` GBK2 契约测试(跟着安卓
+`github/main` 实时头走)在设了 `SLEEPY_ANDROID_REVISION=v1.1.3` 固定修订号后本次未失败。
+`jw-target-import-parity`/`jw-update-parity` 等教务类文件按任务分工由另一条线程负责, 这次
+改动没有触碰, 也未在上面的失败列表中出现。
 
 ## 二、逐条对照
 
@@ -136,7 +155,24 @@ adopt 完成/新增时段三个确定时点显式调用, 并用 `landingPendingI
    `period-header-parity.test.mjs` 的"设置页预览"一条已更新为核对这条真实求解路径与两个滑杆
    确实被传入, 不再是"预览区域本来就不随滑杆变化"这个误判。legacy 布局的字号此前整段硬编码
    12/11sp, 同一提交里也改成跟着对应样式的真实求解 `textScale` 走。
-4. **节次栏设置页预览的总宽与网格整体缩放依赖 `GridPreviewEnvironment` 快照**(网格最近一次
-   真实显示时发布)。冷启动直接从通知跳进「节次表头」设置页、从未显示过网格的那一帧, 总宽
-   退回固定近似值 360vp(覆盖常见机型宽度), 缩放退回 1; 这个退回路径只核对了数值计算, 没有
-   在真机上验证冷启动场景下 5 个样式预览卡的实际视觉效果。
+4. **(已在 `68e92e7`/`365e8e7` 修复, 原记法已过时)** 本报告曾在这里写"节次栏设置页预览的
+   总宽与网格整体缩放依赖 `GridPreviewEnvironment` 快照, 冷启动从未显示过网格时退回固定近似值
+   360vp/缩放 1"——这个记法本身揭示的是一个比"退回值写死"更深的缺陷: 快照原先在日列宽
+   `onAreaChange` 时一次性发布算好的 `slotHeightDp`/`rowGapDp`/`scale`/`cornerRatio`/
+   `dayColWidthDp`, 只改行高、自适应高度、长课间带、圆角或网格缩放(这些都不触发日列宽的
+   `onAreaChange`)时快照不会更新, 两个设置页的预览会显示发布时刻的旧值, 不只是冷启动这一帧
+   退回值不准的问题。已对齐安卓 `GridEnvironment.last`/`rememberGridPreviewMetrics` 的记法
+   改写 `utils/GridPreviewEnvironment.ets`: 快照只存外部输入(视口高度/内容总宽/节次行与权重/
+   长课间带数量), 行高/间隙/列宽/缩放/圆角都按当前设置用
+   `resolveSlotHeightDp`/`resolveRowGapDp`/`resolveContentWidthDp`/`resolveDayColumnWidthDp`/
+   `resolveHeaderSlots`/`resolveHeaderMinContentHeightDp`/`PeriodHeaderGeometry.ets` 新增的
+   `resolveHeaderColumnBaseFont`/`resolveHeaderColumnWidthDp` 这组纯函数随时现算, 真实网格
+   `CourseTableView` 与两个设置页预览共用同一份实现。冷启动从未显示过网格时, 新增
+   `currentOrSampleGridPreviewEnvironment()` 按当前屏幕尺寸调用 `sampleGridPreviewEnvironment()`
+   退回样例(十二节课、55 分钟一节), 取不到屏幕尺寸时再退回一份固定近似值, 不再写死
+   110/70/360 这类与屏幕无关的游离常量; `GridTextSettingsPage` 的卡片预览日列宽现在会随
+   `PeriodHeaderSettingsPage` 的节次栏样式/布局/悬挂/显示 X/隐藏时间/时间对齐/字号滑杆/
+   宽度滑杆八项设置变化(节次栏变宽, 日列宽随之变窄), 此前完全不认这些设置。`grid-preview-
+   environment.test.mjs` 已按新字段/新函数整份重写(49 条用例), 覆盖行高三段式、长课间带
+   扣除、列宽随节次栏宽度变化、冷启动退回样例等路径。仍未在真机上验证冷启动场景与节次栏
+   设置变化时 5 个样式预览卡/「卡片文字」预览卡的实际视觉效果, 见第五节第 2 条。
