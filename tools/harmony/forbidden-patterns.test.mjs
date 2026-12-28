@@ -28,6 +28,17 @@ test('不用测试框架的 AbilityDelegator 取上下文: 正式环境取不到
   assert.deepEqual(find(/abilityDelegatorRegistry|getAbilityDelegator/g), []);
 });
 
+test('Record 字面量的键要加引号: 不加引号 ArkTS 编译不过', () => {
+  assert.deepEqual(find(/Record<string,[^=;{]*>\s*=\s*\{([^{}]*)\}/g, (t, m) => /(^|[,{\n])\s*[A-Za-z_]\w*\s*:/.test(m[1])), []);
+});
+
+test('同一个文件不重复导入同一行: 重复标识符编译不过', () => {
+  assert.deepEqual(files.flatMap(({ name, text }) => {
+    const lines = text.split('\n').filter((l) => /^import .* from /.test(l)).map((l) => l.trim());
+    return lines.filter((l, i) => lines.indexOf(l) !== i).map((l) => `${name}: ${l}`);
+  }), []);
+});
+
 test('不向卡片推空对象: 卡面不会因此重新取数', () => {
   assert.deepEqual(find(/createFormBindingData\(\s*(\{\s*\})?\s*\)/g), []);
 });

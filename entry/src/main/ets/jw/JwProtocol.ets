@@ -186,6 +186,10 @@ export class JwProtocol {
   static readonly TYPE_BOYA_PP: string = "boya_pp";
   static readonly TYPE_WHUT: string = "whut";
   static readonly TYPE_SG_ASSET: string = "sg_asset";
+  /** Banner 个人课表。学校入口归属和登录后导入分别验证。 */
+  static readonly TYPE_BANNER: string = "banner";
+  /** Stud.IP 个人课表。学校入口归属和登录后导入分别验证。 */
+  static readonly TYPE_STUDIP: string = "studip";
   static readonly TYPE_JW_HOME: string = "jw_home";
   static readonly TYPE_CLASSIC_EAMS: string = "classic_eams";
   static readonly TYPE_KUST: string = "kust";
@@ -543,6 +547,10 @@ export class JwProtocol {
         return "武汉理工大学";
       case JwProtocol.TYPE_SG_ASSET:
         return "拾光适配脚本";
+      case JwProtocol.TYPE_BANNER:
+        return "Ellucian Banner 自助服务（美/加高校）";
+      case JwProtocol.TYPE_STUDIP:
+        return "Stud.IP（德语区高校）";
       case JwProtocol.TYPE_JW_HOME:
         return "教务主页";
       case JwProtocol.TYPE_LOGIN:
@@ -633,6 +641,10 @@ export class JwProtocol {
       case JwProtocol.TYPE_SCU:
       case JwProtocol.TYPE_NEU:
       case JwProtocol.TYPE_WHUT:
+        return "other";
+      case JwProtocol.TYPE_BANNER:
+        return "other";
+      case JwProtocol.TYPE_STUDIP:
         return "other";
       case JwProtocol.TYPE_SG_ASSET:
         return "other";

@@ -518,9 +518,21 @@ export const CHAOXING_FETCH_JS: string =
   "    var text = await response.text();\n" +
   "    var finalUrl = response.url ? new URL(response.url, location.href) : target;\n" +
   "    if (finalUrl.origin !== location.origin || /\\/(?:login|cas|sso)(?:\\/|$)/i.test(finalUrl.pathname) ||\n" +
-  "        loginHtml(text) || response.status === 401 || response.status === 403) throw sessionError();\n" +
-  "    if (!response.ok && !(allowMissing && response.status === 404)) throw Error('教务请求失败 HTTP ' + response.status);\n" +
-  "    return {text:text,missing:response.status === 404};\n" +
+  "        loginHtml(text)) throw sessionError();\n" +
+  "    // Staff-only endpoints answer a logged-in student with HTTP 400 \"Student Access Denied\".\n" +
+  "    var denied = !response.ok && /student access denied/i.test(text);\n" +
+  "    if (!denied && (response.status === 401 || response.status === 403)) throw sessionError();\n" +
+  "    var missing = denied || response.status === 404;\n" +
+  "    if (!response.ok && !(allowMissing && missing)) throw Error('教务请求失败 HTTP ' + response.status);\n" +
+  "    return {text:text,missing:missing,denied:denied};\n" +
+  "  }\n" +
+  "  async function firstAvailable(paths, usable) {\n" +
+  "    var result;\n" +
+  "    for (var i = 0; i < paths.length; i++) {\n" +
+  "      result = await get(base + paths[i],i < paths.length - 1);\n" +
+  "      if (!result.missing && usable(result.text)) return result;\n" +
+  "    }\n" +
+  "    return result;\n" +
   "  }\n" +
   "  function json(result) {\n" +
   "    var value;\n" +
@@ -538,9 +550,12 @@ export const CHAOXING_FETCH_JS: string =
   "    if (explicit.length > 1) throw Error('课表页存在多个已选学期');\n" +
   "    return options.length === 1 ? String(options[0].value) : '';\n" +
   "  }\n" +
-  "  function context(doc, live) {\n" +
+  "  function context(doc, live, timetable) {\n" +
   "    function field(id) { var element = doc.querySelector(id); return element ? String(element.value || '') : ''; }\n" +
-  "    return {xhid:field('#xhid'),xqid:field('#xqdm'),xnxq:selectedTerm(doc.querySelector('#xnxq1'),live)};\n" +
+  "    var select = doc.querySelector('#xnxq1');\n" +
+  "    // The portal home reuses #xhid for the account id, so read it only from a timetable page:\n" +
+  "    // one known by its address, or one that has the semester control.\n" +
+  "    return {xhid:timetable || select ? field('#xhid') : '',xqid:field('#xqdm'),xnxq:selectedTerm(select,live)};\n" +
   "  }\n" +
   "  function merge(primary, fallback) {\n" +
   "    return {xhid:primary.xhid || fallback.xhid || '',xqid:primary.xqid || fallback.xqid || '',\n" +
@@ -564,7 +579,7 @@ export const CHAOXING_FETCH_JS: string =
   "      var source = sources[j], body = source.doc.body && source.doc.body.innerHTML || '';\n" +
   "      var address = new URL(source.url,location.href);\n" +
   "      if (/\\/(?:login|cas|sso)(?:\\/|$)/i.test(address.pathname) || loginHtml(body)) throw sessionError();\n" +
-  "      var current = context(source.doc,true);\n" +
+  "      var current = context(source.doc,true,/\\/queryKbForXsd(?:\\/|$)/i.test(address.pathname));\n" +
   "      if (!current.xhid) current.xhid = address.searchParams.get('xhid') || '';\n" +
   "      if (!current.xhid && source.doc === document) {\n" +
   "        var found = body.match(/xhid['\":\\s=]+['\"]?([A-Za-z0-9_-]{60,})/);\n" +
@@ -606,19 +621,21 @@ export const CHAOXING_FETCH_JS: string =
   "    var result = await get(base + '/pkgl/xskb/queryKbForGrdb?sf_request_type=ajax',true);\n" +
   "    var rows;\n" +
   "    if (result.missing || result.text.trim().startsWith('<')) {\n" +
+  "      // Students denied by the staff endpoint go straight to the student ones.\n" +
+  "      var roots = ['/pkgl/xskb','/xsd/pkgl/xskb'];\n" +
+  "      if (result.denied) roots.reverse();\n" +
   "      if (!selected.xhid || !selected.xnxq) {\n" +
-  "        var page = await get(base + '/pkgl/xskb/queryKbForXsd');\n" +
-  "        if (!page.text.trim().startsWith('<')) throw Error('旧版课表入口响应无效');\n" +
+  "        var page = await firstAvailable(roots.map(function(root){return root + '/queryKbForXsd';}),\n" +
+  "          function(text){return text.trim().startsWith('<');});\n" +
+  "        if (!page.text.trim().startsWith('<')) throw Error('课表入口响应无效');\n" +
   "        var doc = new DOMParser().parseFromString(page.text,'text/html');\n" +
-  "        selected = merge(live,merge(context(doc,false),selected));\n" +
+  "        selected = merge(live,merge(context(doc,false,true),selected));\n" +
   "      }\n" +
   "      if (!selected.xhid || !selected.xnxq) throw Error('请先打开我的课表并明确选择学期后导入');\n" +
   "      var params = '?xnxq=' + encodeURIComponent(selected.xnxq) + '&xhid=' + encodeURIComponent(selected.xhid) +\n" +
   "        '&xqdm=' + encodeURIComponent(selected.xqid) + '&zdzc=&zxzc=&xskbxslx=0';\n" +
-  "      result = await get(base + '/pkgl/xskb/sdpkkbList' + params,true);\n" +
-  "      if (result.missing || result.text.trim().startsWith('<')) {\n" +
-  "        result = await get(base + '/xsd/pkgl/xskb/sdpkkbList' + params);\n" +
-  "      }\n" +
+  "      result = await firstAvailable(roots.map(function(root){return root + '/sdpkkbList' + params;}),\n" +
+  "        function(text){return !text.trim().startsWith('<');});\n" +
   "    }\n" +
   "    var payload = json(result);\n" +
   "    rows = Array.isArray(payload) ? payload : payload && (payload.data || payload.rows);\n" +
@@ -1318,3 +1335,49 @@ export const SEU_WISEDU_PATCH: string =
   "  var selectedCode = selected && (selected.value || selected.getAttribute('value'));\n" +
   "  if (selectedCode) xnxq = String(selectedCode);\n" +
   "  var selects = document.querySelectorAll('select');";
+
+/** Stud.IP（德语区高校）核心 REST 课表抓取脚本。Android 真源逐字节同源移植。 */
+export const STUDIP_FETCH_JS: string =
+  "\n" +
+  "(function(){\n" +
+  "  function get(path) {\n" +
+  "    return fetch('/api.php/' + path, {credentials:'include'}).then(function(response){\n" +
+  "      if (!response.ok) throw new Error('STUDIP_HTTP_' + response.status);\n" +
+  "      return response.json();\n" +
+  "    });\n" +
+  "  }\n" +
+  "  function post(result) {\n" +
+  "    window.__sleepyBridge.onWiseduResult(JSON.stringify(result));\n" +
+  "  }\n" +
+  "  function selectedSemester() {\n" +
+  "    var chooser = document.querySelector('select[name=\"semester_id\"]');\n" +
+  "    return chooser ? chooser.value : new URLSearchParams(location.search).get('semester_id');\n" +
+  "  }\n" +
+  "  return Promise.resolve().then(function(){\n" +
+  "    var term = selectedSemester();\n" +
+  "    var validId = /^[a-f0-9]{32}$/;\n" +
+  "    if (!validId.test(term)) throw new Error('请进入 Stud.IP 个人课表并选择学期');\n" +
+  "    return get('user').then(function(user){\n" +
+  "      var id = user && (user.user_id || user.id ||\n" +
+  "        (user.attributes && (user.attributes.user_id || user.attributes.id)));\n" +
+  "      if (!validId.test(id)) throw new Error('请先登录 Stud.IP');\n" +
+  "      return Promise.all([get('semester/' + term), get('user/' + id + '/schedule/' + term)]);\n" +
+  "    }).then(function(values){\n" +
+  "      if (term !== selectedSemester()) throw new Error('所选学期已变化，请重新导入');\n" +
+  "      var semester = values[0];\n" +
+  "      var schedule = values[1];\n" +
+  "      if (!semester || semester.id !== term || !Number.isSafeInteger(semester.seminars_begin) ||\n" +
+  "          !Number.isSafeInteger(semester.seminars_end) || semester.seminars_begin <= 0 ||\n" +
+  "          semester.seminars_end <= semester.seminars_begin) throw new Error('无法确认所选学期的授课日期');\n" +
+  "      if (!schedule || typeof schedule !== 'object' || Object.keys(schedule).some(function(day){\n" +
+  "        return !/^[0-6]$/.test(day);\n" +
+  "      })) throw new Error('无法识别 Stud.IP 课表');\n" +
+  "      return {sleepyStudIp:true, schedule:schedule, semesterBegin:semester.seminars_begin,\n" +
+  "        semesterEnd:semester.seminars_end};\n" +
+  "    });\n" +
+  "  }).then(function(payload){\n" +
+  "    post({ok:true, data:JSON.stringify(payload)});\n" +
+  "  }, function(error){\n" +
+  "    post({ok:false, err:String(error)});\n" +
+  "  });\n" +
+  "})();\n";

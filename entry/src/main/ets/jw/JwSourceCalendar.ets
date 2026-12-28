@@ -1,6 +1,8 @@
 import { JwProtocol } from './JwProtocol';
 import { JwThuCapturePayload } from './JwThuparser';
 import { JwShsmuCaptureCalendar } from './JwShsmuCaptureCalendar';
+import { JwBannerParser } from './JwBannerParser';
+import { StudIpTeachingPeriod, studIpTeachingPeriod } from './JwStudIpParser';
 import { CalendarDate, parseSourceDate, mondayOf, jsonHas, jsonOptObject, jsonOptArray,
   jsonOptString, parseJsonOrNull, asJsonObject } from './JwParserSupport';
 
@@ -74,6 +76,10 @@ export class JwSourceCalendar {
       const root: Record<string, Object> | null = asJsonObject(parsed);
       if (root === null) {
         return 0;
+      }
+      if (type === JwProtocol.TYPE_STUDIP) {
+        const period: StudIpTeachingPeriod | null = studIpTeachingPeriod(root);
+        return period === null ? 0 : period.weeks;
       }
       if (type === JwProtocol.TYPE_SG_ASSET) {
         if (optBooleanOf(root, 'sleepySgAsset', false)) {
@@ -179,8 +185,27 @@ export class JwSourceCalendar {
       const monday: CalendarDate | null = JwShsmuCaptureCalendar.resolve(root);
       return monday === null ? '' : formatCalendarDate(monday);
     }
+    if (type === JwProtocol.TYPE_STUDIP) {
+      const parsed: Object | null = parseJsonOrNull(source);
+      if (parsed === null) {
+        return '';
+      }
+      const root: Record<string, Object> | null = asJsonObject(parsed);
+      if (root === null) {
+        return '';
+      }
+      const period: StudIpTeachingPeriod | null = studIpTeachingPeriod(root);
+      return period === null ? '' : formatCalendarDate(period.monday);
+    }
     let declared: string | null = null;
-    if (type === JwProtocol.TYPE_CCIBE) {
+    if (type === JwProtocol.TYPE_BANNER) {
+      try {
+        const termStartDate: string = new JwBannerParser(source).termStartDate;
+        declared = termStartDate.length === 0 ? null : termStartDate;
+      } catch (e) {
+        declared = null;
+      }
+    } else if (type === JwProtocol.TYPE_CCIBE) {
       const parsed: Object | null = parseJsonOrNull(source);
       if (parsed !== null) {
         const root: Record<string, Object> | null = asJsonObject(parsed);
