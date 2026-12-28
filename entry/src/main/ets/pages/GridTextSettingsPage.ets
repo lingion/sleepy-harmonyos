@@ -42,7 +42,7 @@ import {
   resolveContentWidthDp, resolveDayColumnWidthDp, resolveHeaderSlots, resolveHeaderMinContentHeightDp,
   previewCardOuterWidthDp, previewCardOuterHeightDp, previewCardInnerWidthDp, previewCardInnerHeightDp,
 } from '../utils/GridPreviewEnvironment';
-import { HeaderMeasureFn, HeaderSlotInput, resolveHeaderColumnWidthDp } from '../utils/PeriodHeaderGeometry';
+import { HeaderMeasureFn, resolveHeaderColumnWidthDp } from '../utils/PeriodHeaderGeometry';
 import {
   getPeriodHeaderStyle, getPeriodHeaderLayout, getPeriodHeaderHanging, isPeriodHeaderShowX,
   isPeriodHeaderHideTime, getPeriodHeaderTimeAlignment, getPeriodHeaderFontScale, getPeriodHeaderWidthScale,

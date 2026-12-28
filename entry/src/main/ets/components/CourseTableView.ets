@@ -43,12 +43,12 @@ import { STORAGE_KEY_PERIOD_HEADER_STYLE,
   STORAGE_KEY_PERIOD_HEADER_WIDTH_SCALE } from '../utils/PeriodHeaderFormatter';
 import { localizedText } from '../utils/LocalizedText';
 import { HeaderSlotInput, HeaderMeasureFn, LegacyDashRowInk, LegacyDashColumn, LegacyDashColumnVertical,
-  PeriodHeaderMetrics, PeriodHeaderPlacement, PeriodHeaderAdaptiveFont, HeaderRowConstraint,
+  PeriodHeaderMetrics, PeriodHeaderPlacement, PeriodHeaderAdaptiveFont,
   PERIOD_HEADER_CARD_PAD_DP, HEADER_BASE_LABEL_SP, HEADER_BASE_TIME_SP,
   HEADER_LABEL_WEIGHT, HEADER_TIME_WEIGHT, headerLabelFor,
   headerTimeFontSp, headerLabelFontSp, legacyRowInkFor, legacyDashColumnPx, legacyCenteredColumnPx,
   legacyColumnVerticalFit,
-  solveColumnPlacement, solvePlacement, computeHeaderFont, headerFontForColumn,
+  solveColumnPlacement, solvePlacement, computeHeaderFont,
   PeriodHeaderSizeResult, periodHeaderColumnSizeVp, resolveGridContentWidthVp,
   resolveHeaderColumnBaseFont } from '../utils/PeriodHeaderGeometry';
 import { GridCardTextSpec, getGridCardText, STORAGE_KEY_GRID_CARD_TEXT_VERSION } from '../utils/GridCardTextSpec';

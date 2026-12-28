@@ -307,7 +307,7 @@ struct PeriodHeaderSettingsPage {
    *  PreviewLegacyInk, 不调用这个方法), base 不可能是 null; 仍写一条防御式默认值,
    *  避免把 null 泄漏到调用方当作可空处理。 */
   private previewFont(): PeriodHeaderAdaptiveFont {
-    const base: PeriodHeaderAdaptiveFont | null = this.previewBaseFont(this.style);
+    const base: PeriodHeaderAdaptiveFont | null = this.previewBaseFont(this.headerStyle);
     if (base === null) {
       return new PeriodHeaderAdaptiveFont(headerTimeFontSp(1), headerLabelFontSp(1));
     }
