@@ -29,6 +29,7 @@ function env(G, overrides) {
   e.dayColWidthDp = overrides.dayColWidthDp ?? 100;
   e.scale = overrides.scale ?? 1;
   e.cornerRatio = overrides.cornerRatio ?? 1;
+  e.totalContentWidthDp = overrides.totalContentWidthDp ?? 0;
   return e;
 }
 
@@ -39,7 +40,7 @@ test('网格从未发布快照时, getGridPreviewEnvironment 返回 null', () =>
 
 test('publishGridPreviewEnvironment 后, getGridPreviewEnvironment 能原样读回同一份快照', () => {
   const G = load();
-  const e = env(G, { slotHeightDp: 72, rowGapDp: 5, dayColWidthDp: 120, scale: 1.1, cornerRatio: 0.8 });
+  const e = env(G, { slotHeightDp: 72, rowGapDp: 5, dayColWidthDp: 120, scale: 1.1, cornerRatio: 0.8, totalContentWidthDp: 360 });
   G.publishGridPreviewEnvironment(e);
   const got = G.getGridPreviewEnvironment();
   assert.equal(got.slotHeightDp, 72);
@@ -47,6 +48,7 @@ test('publishGridPreviewEnvironment 后, getGridPreviewEnvironment 能原样读�
   assert.equal(got.dayColWidthDp, 120);
   assert.equal(got.scale, 1.1);
   assert.equal(got.cornerRatio, 0.8);
+  assert.equal(got.totalContentWidthDp, 360);
 });
 
 test('再次 publish 会覆盖上一份快照, 不是累加或忽略', () => {

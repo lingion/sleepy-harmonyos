@@ -23,6 +23,10 @@ export class GridPreviewEnvironment {
   scale: number = 1;
   /** 卡片圆角系数 cornerRatioPref */
   cornerRatio: number = 1;
+  /** 网格内容总宽(节次栏+全部日列+列间距), 已乘 effScale — 与 CardsGridView.gridContentWidth()
+   *  同口径, 供节次栏设置页预览按真实总宽求解列宽上限(periodHeaderColumnSizeVp 的 totalWidthVp
+   *  入参)。 */
+  totalContentWidthDp: number = 0;
 }
 
 let lastGridPreviewEnvironment: GridPreviewEnvironment | null = null;

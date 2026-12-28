@@ -168,11 +168,17 @@ test('网格消费: 八键订阅 + 实测列宽/字号 (禁 68 硬钉) + 双布�
 
 test('设置页预览: 同一宽度/字号函数 + hanging/showX/hideTime/center 全参传递', () => {
   const page = read('entry/src/main/ets/pages/PeriodHeaderSettingsPage.ets');
-  assert.match(page, /threeLineWidthVp\(slots, key, 1, measure, this\.hangingUnits, this\.showX\)/,
-    '预览宽度必须与网格同函数同参 (HeaderStylePreviews styleWidths)');
-  assert.match(page, /legacyTimeWidthVp\(slots, key, 1, measure, this\.showX, this\.hideTime, this\.timeAlignment === 'center'\)/);
-  assert.match(page, /headerFontForPreview\(maxW, 52\)/, '五样式统一字号 = max 宽 × 52 高 forPreview');
-  assert.match(page, /Math\.max\(raw, 46\)/, 'contentWidths coerceAtLeast(46)');
+  // 2026-12-28 走查修复: previewWidth/previewFont 原先各自按 scale=1 用 threeLineWidthVp/
+  // legacyTimeWidthVp 估算自然列宽, 再用 headerFontForPreview(maxW, 52) 只按高度算字号 —
+  // 两者都完全不认 periodHeaderFontScale/periodHeaderWidthScale 这两个滑杆, 拖动时 5 个
+  // 样式预览卡纹丝不动。现在改为走与网格完全相同的 periodHeaderColumnSizeVp 统一求解函数,
+  // 这条断言原来检查的就是"预览有没有复用共享的估算函数", 现在改成核对新的真实求解路径,
+  // 并核对两个滑杆真的传进去了(不是只停在偏好读写层)。
+  assert.match(page, /periodHeaderColumnSizeVp\(/, '预览列宽/字号必须走与网格相同的统一取舍函数');
+  assert.match(page, /this\.periodHeaderFontScale, this\.periodHeaderWidthScale/,
+    '预览必须真正传入字号/宽度两个滑杆, 拖动时要跟着变');
+  assert.doesNotMatch(page, /threeLineWidthVp|legacyTimeWidthVp|headerFontForPreview/,
+    '旧的按 scale=1 估算自然列宽/只按高度定字号的写法必须删除, 不能新旧两套并存');
   assert.match(page, /solvePlacement\(m, this\.hangingUnits\)/, '预览逐卡 solvePlacement');
   assert.ok(!page.includes('hangingOffset'), '旧 ±half 平移近似必须删除 (端点异锚模型)');
 });

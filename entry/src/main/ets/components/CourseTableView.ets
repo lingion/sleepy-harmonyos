@@ -1499,6 +1499,7 @@ export struct CardsGridView {
               env.dayColWidthDp = this.dayColW;
               env.scale = this.effScale();
               env.cornerRatio = this.cornerRatioPref;
+              env.totalContentWidthDp = this.gridContentWidth();
               publishGridPreviewEnvironment(env);
             });
           }, (day: number) => `grid-${day}-${this.visibleDays.length}`);
