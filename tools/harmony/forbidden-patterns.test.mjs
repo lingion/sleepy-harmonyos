@@ -421,3 +421,136 @@ test('扫描函数自检: 能抓到 build() 里直接写的 const/let, 不误报
 `;
   assert.equal(findDirectLocalDeclsInBuilders(normalMethod).length, 0, '普通方法(不是 build()/@Builder)里的局部变量不应误报');
 });
+
+// 组件里访问的 this.成员 必须在该组件自己身上有声明: 名字打错、字段改名漏改引用点, 这类问题
+// ArkTS 编译器只在"访问方找不到任何同名声明"时才报错, 一旦组件里凑巧另有一个同名但类型不对
+// 的东西(或者压根没人覆盖到这条分支), 编译能过, 真机运行时才会在对应交互路径上崩溃或读到
+// undefined(PeriodHeaderSettingsPage.previewFont 曾经把 this.headerStyle 误写成 this.style,
+// 该页面状态变量其实叫 headerStyle, 线上编译报出 "Property 'style' does not exist" 才发现)。
+// 本检查只覆盖 @Component struct 自身(不含继承 — 本仓库的 @Component struct 一律不 extends
+// 其他组件), 按花括号深度把声明收窄到"直接挂在组件身上的成员"(@State/@Prop/@Link 等装饰器
+// 字段、get/set、箭头函数字段、async 方法、可选回调 `onFoo?: ...`), 已排除 getUIContext 等
+// ArkUI 基类自带的 API。
+
+const THIS_MEMBER_BUILTINS = new Set(['getUIContext', 'context', 'queryNavDestinationInfo', 'getUniqueId']);
+const COMPONENT_MEMBER_DECL_RE = /^(?:@\w+(?:\([^)]*\))?\s*)*(?:private\s+|public\s+|protected\s+|readonly\s+|static\s+|get\s+|set\s+|async\s+)*(\w+)\s*\??\s*[:(<=]/;
+
+/** 找出文件里每个 "@Component\nstruct Xxx {" 的组件名与函数体(花括号配平, 不是行首裸 "}"
+ *  这种容易被嵌套花括号骗过的简化写法)。本仓库 @Component struct 一律不带装饰器参数、
+ *  紧跟 struct 关键字, 不处理其余写法(没有这样的写法)。 */
+function findComponentScopes(text) {
+  const scopes = [];
+  const headRe = /@Component\s*\n\s*(?:export\s+)?struct\s+(\w+)\s*\{/g;
+  let m;
+  while ((m = headRe.exec(text))) {
+    const name = m[1];
+    const braceAt = m.index + m[0].length - 1;
+    let depth = 0;
+    let k = braceAt;
+    for (; k < text.length; k++) {
+      if (text[k] === '{') depth++;
+      else if (text[k] === '}') { depth--; if (depth === 0) break; }
+    }
+    scopes.push({ name, bodyStart: braceAt + 1, body: text.slice(braceAt + 1, k) });
+  }
+  return scopes;
+}
+
+/** 组件函数体里花括号深度为 0 的那一层才是"直接挂在组件身上的成员声明"; 深度 >0 的
+ *  const/let、方法内部的字段赋值不计入声明(也不应该, 那些是局部变量或普通赋值)。 */
+function declaredComponentMembers(body) {
+  const declared = new Set();
+  let depth = 0;
+  for (const line of body.split('\n')) {
+    if (depth === 0) {
+      const dm = COMPONENT_MEMBER_DECL_RE.exec(line.trim());
+      if (dm) declared.add(dm[1]);
+    }
+    depth += (line.match(/\{/g) ?? []).length - (line.match(/\}/g) ?? []).length;
+  }
+  return declared;
+}
+
+function findUndeclaredThisMembers(text) {
+  const bad = [];
+  for (const { name, body, bodyStart } of findComponentScopes(text)) {
+    const declared = declaredComponentMembers(body);
+    for (const m of body.matchAll(/this\.(\w+)/g)) {
+      const member = m[1];
+      if (declared.has(member) || THIS_MEMBER_BUILTINS.has(member)) continue;
+      bad.push({ component: name, member, index: bodyStart + m.index });
+    }
+  }
+  return bad;
+}
+
+test('组件里 this.成员 必须在该组件身上有声明(八种常见字段写法都认, 排除 getUIContext 等基类 API)', () => {
+  const bad = files.flatMap(({ name, text }) => findUndeclaredThisMembers(text)
+    .map((b) => `${name}:${lineOf(text, b.index)} ${b.component} 没有声明 ${b.member}, 却被 this.${b.member} 访问`));
+  assert.deepEqual(bad, []);
+});
+
+test('扫描函数自检: 能抓到改名漏改的 this.成员, 对八种常见字段写法(可选回调/get/箭头函数字段/async 方法等)不误报', () => {
+  const renamedStateMissed = `
+@Component
+struct PeriodHeaderSettingsPage {
+  @State headerStyle: string = 'arabic';
+  private styleCode(key: string): number {
+    return key.length;
+  }
+  private previewFont(): number {
+    return this.styleCode(this.style);
+  }
+}
+`;
+  assert.equal(findUndeclaredThisMembers(renamedStateMissed).length, 1,
+    '状态变量叫 headerStyle, 误写成 this.style 要抓到(对齐 365e8e7 线上编译报出的真实事故)');
+
+  const eightFieldStylesNoFalsePositive = `
+@Component
+struct Widget {
+  @State count: number = 0;
+  @Prop label: string = '';
+  @Link isDark: boolean;
+  @BuilderParam content: () => void;
+  readonly fixedWidth: number = 100;
+  onPushFailed?: (error: Error) => void;
+  private onTap = (e: ClickEvent): void => {
+    this.count += 1;
+  };
+  private async load(): Promise<void> {
+    await this.refresh();
+  }
+  private async refresh(): Promise<void> {}
+  get doubled(): number { return this.count * 2; }
+  build() {
+    Column() {
+      Text(this.label)
+        .onClick(() => {
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/X' }).catch(this.onPushFailed);
+          this.onTap({} as ClickEvent);
+        });
+      Text(String(this.doubled));
+      Text(String(this.isDark));
+      this.content();
+    }
+    .width(this.fixedWidth);
+  }
+}
+`;
+  assert.equal(findUndeclaredThisMembers(eightFieldStylesNoFalsePositive).length, 0,
+    '@State/@Prop/@Link/@BuilderParam/readonly 字段, 可选回调字段, 箭头函数字段, async 方法, get 访问器, getUIContext 基类 API 都不应误报');
+
+  const commentOnlyMentionNotCounted = `
+@Component
+struct Widget {
+  @State value: string = '';
+  private openPicker(): void {
+    // 写成 this.NotAField() 只是注释里提到的反面写法, 不是真实调用
+    this.value = 'x';
+  }
+}
+`;
+  assert.equal(findUndeclaredThisMembers(strip(commentOnlyMentionNotCounted)).length, 0,
+    '注释里提到的 this.xxx 不应计入: 真实扫描前都先经过本文件顶部的 strip() 把注释变成等长空白, 这里用同一个 strip() 处理 fixture 再喂给自检函数');
+});
