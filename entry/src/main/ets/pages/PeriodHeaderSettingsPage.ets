@@ -29,10 +29,13 @@ import {
   getPeriodHeaderHanging, setPeriodHeaderHanging,
   isPeriodHeaderShowX, setPeriodHeaderShowX,
   isPeriodHeaderHideTime, setPeriodHeaderHideTime,
-  getPeriodHeaderTimeAlignment, setPeriodHeaderTimeAlignment
+  getPeriodHeaderTimeAlignment, setPeriodHeaderTimeAlignment,
+  getPeriodHeaderFontScale, setPeriodHeaderFontScale,
+  getPeriodHeaderWidthScale, setPeriodHeaderWidthScale,
+  PERIOD_HEADER_SIZE_RANGE_MIN, PERIOD_HEADER_SIZE_RANGE_MAX
 } from '../utils/PeriodHeaderFormatter';
 import { SettingsFlatCard, SettingToggleRow } from '../components/SettingsCards';
-import { SettingsLayout, SettingsGroupedList, SettingsGroupedContent } from '../components/SettingsLayout';
+import { SettingsLayout, SettingsGroupedList, SettingsGroupedContent, SettingsFooter } from '../components/SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { HeaderSlotInput, HeaderMeasureFn, PeriodHeaderAdaptiveFont, PeriodHeaderMetrics, PeriodHeaderPlacement,
@@ -44,6 +47,11 @@ import { HeaderSlotInput, HeaderMeasureFn, PeriodHeaderAdaptiveFont, PeriodHeade
 // 表头样式档位 — 与 Android HeaderStylePreviews (PeriodHeaderSettingsScreen.kt:194-200) 同序
 const STYLE_KEYS: string[] = ['arabic', 'chinese', 'financial', 'circled', 'roman'];
 const STYLE_CAPTIONS: string[] = ['1  2  3', '一  二  三', '壹  贰  叁', '①  ②  ③', 'Ⅰ  Ⅱ  Ⅲ'];
+
+/** 百分比文案 — 对齐安卓 GridTextSettingsScreen.kt percent(value) = "${(value*100).roundToInt()}%" */
+export function percentText(value: number): string {
+  return `${Math.round(value * 100)}%`;
+}
 
 /**
  * DisplayGroupShell — Android DisplaySettingsGroup(ScheduleDisplayGroups.kt:44-70) 双分支
@@ -104,6 +112,8 @@ struct PeriodHeaderSettingsPage {
   @State showX: boolean = false;
   @State hideTime: boolean = false;
   @State timeAlignment: string = 'dash';
+  @State periodHeaderFontScale: number = 1;
+  @State periodHeaderWidthScale: number = 1;
   @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -125,6 +135,8 @@ struct PeriodHeaderSettingsPage {
       this.showX = isPeriodHeaderShowX(ctx);
       this.hideTime = isPeriodHeaderHideTime(ctx);
       this.timeAlignment = getPeriodHeaderTimeAlignment(ctx);
+      this.periodHeaderFontScale = getPeriodHeaderFontScale(ctx);
+      this.periodHeaderWidthScale = getPeriodHeaderWidthScale(ctx);
     } catch (e) {
       console.error('PeriodHeaderSettingsPage: load failed', e);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_op_failed')) });
@@ -165,6 +177,31 @@ struct PeriodHeaderSettingsPage {
     if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
       setPeriodHeaderHanging(getContext(this), rounded);
     }
+  }
+
+  /** 字号/宽度两个滑杆 — 0.05 步进, 拖动改状态, 松手落库 (对齐安卓 SteppedDisplaySlider step=0.05f) */
+  private onFontScaleChange(value: number, mode: SliderChangeMode): void {
+    const snapped: number = Math.round(value * 20) / 20;
+    this.periodHeaderFontScale = snapped;
+    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+      setPeriodHeaderFontScale(getContext(this), snapped);
+    }
+  }
+
+  private onWidthScaleChange(value: number, mode: SliderChangeMode): void {
+    const snapped: number = Math.round(value * 20) / 20;
+    this.periodHeaderWidthScale = snapped;
+    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+      setPeriodHeaderWidthScale(getContext(this), snapped);
+    }
+  }
+
+  /** 恢复默认 — 字号/宽度两个滑杆归 1 (对齐安卓 appearance_reset_header_size) */
+  private resetHeaderSize(): void {
+    this.periodHeaderFontScale = 1;
+    this.periodHeaderWidthScale = 1;
+    setPeriodHeaderFontScale(getContext(this), 1);
+    setPeriodHeaderWidthScale(getContext(this), 1);
   }
 
   // ─── 预览几何 — 与 Android HeaderStylePreviews 逐层相等 (同一 threeLineWidthDp/legacyTimeWidthDp/forPreview) ───
@@ -325,6 +362,23 @@ struct PeriodHeaderSettingsPage {
           selectedKey: this.headerLayout === 'three_line' ? 1 : 0,
           onSelect: (index: number): void => { this.selectLayout(index === 1 ? 'three_line' : 'legacy'); }
         });
+        Column() {
+          DisplayGroupShell() {
+            Column({ space: SettingsLayout.cardGap }) {
+              Text(`${getContext(this).resourceManager.getStringSync($r('app.string.appearance_text_size').id)} ${percentText(this.periodHeaderFontScale)}`)
+                .fontSize(SettingsLayout.itemStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
+              Slider({ value: this.periodHeaderFontScale, min: PERIOD_HEADER_SIZE_RANGE_MIN, max: PERIOD_HEADER_SIZE_RANGE_MAX, step: 0.05 })
+                .width('100%').height(40).selectedColor(colors(this.isDark).primary)
+                .onChange((value: number, mode: SliderChangeMode): void => { this.onFontScaleChange(value, mode); });
+              Text(`${getContext(this).resourceManager.getStringSync($r('app.string.appearance_header_width').id)} ${percentText(this.periodHeaderWidthScale)}`)
+                .fontSize(SettingsLayout.itemStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
+              Slider({ value: this.periodHeaderWidthScale, min: PERIOD_HEADER_SIZE_RANGE_MIN, max: PERIOD_HEADER_SIZE_RANGE_MAX, step: 0.05 })
+                .width('100%').height(40).selectedColor(colors(this.isDark).primary)
+                .onChange((value: number, mode: SliderChangeMode): void => { this.onWidthScaleChange(value, mode); });
+            }.width('100%').alignItems(HorizontalAlign.Start);
+          }
+          SettingsFooter({ text: $r('app.string.appearance_header_size_note') });
+        }.width('100%');
         DisplayGroupShell() {
           SettingToggleRow({
             label: $r('app.string.appearance_header_show_x'), checked: this.showX,
@@ -372,6 +426,14 @@ struct PeriodHeaderSettingsPage {
             onSelect: (index: number): void => { this.selectTimeAlignment(index === 1 ? 'center' : 'dash'); }
           });
         }
+        Button($r('app.string.appearance_reset_header_size'))
+          .fontSize(14).fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).primary)
+          .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+          .constraintSize({ minHeight: 40 })
+          .borderRadius(16)
+          .width('100%')
+          .onClick((): void => { this.resetHeaderSize(); });
       }.width('100%').padding(16);
     }
     .align(Alignment.TopStart).width('100%').height('100%').scrollBar(BarState.Off)
