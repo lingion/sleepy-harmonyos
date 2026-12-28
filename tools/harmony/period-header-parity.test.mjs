@@ -132,17 +132,22 @@ test('列宽函数: three 投影 16/12 + 2pad; legacy hideTime 下限 36; 与 Ko
   assert.equal(G.legacyTimeWidthVp(slots, 'arabic', 1, measure, false, true, false), 36);
 });
 
-test('网格消费: 六键订阅 + 实测列宽 (禁 68 硬钉) + 双布局 Cell + 整列共享', () => {
+test('网格消费: 八键订阅 + 实测列宽/字号 (禁 68 硬钉) + 双布局 Cell + 整列共享', () => {
   const view = read('entry/src/main/ets/components/CourseTableView.ets');
   for (const key of ['STORAGE_KEY_PERIOD_HEADER_LAYOUT', 'STORAGE_KEY_PERIOD_HEADER_HANGING',
     'STORAGE_KEY_PERIOD_HEADER_SHOW_X', 'STORAGE_KEY_PERIOD_HEADER_HIDE_TIME',
-    'STORAGE_KEY_PERIOD_HEADER_TIME_ALIGNMENT']) {
+    'STORAGE_KEY_PERIOD_HEADER_TIME_ALIGNMENT', 'STORAGE_KEY_PERIOD_HEADER_FONT_SCALE',
+    'STORAGE_KEY_PERIOD_HEADER_WIDTH_SCALE']) {
     assert.ok(view.includes(key), `网格必须订阅 ${key} (Android SingleTimeHeadCell 直读 AppPrefs)`);
   }
   assert.ok(!/const TIME_W: number = 68/.test(view), '68dp 硬钉是 Android 明令禁止的 (禁硬钉 68dp)');
   assert.match(view, /threeLineWidthVp\(slots/, 'three_line 列宽走共享函数');
   assert.match(view, /legacyTimeWidthVp\(slots/, 'legacy 列宽走共享函数');
-  assert.match(view, /Math\.max\(raw, 46 \* scale\)/, 'coerceAtLeast(d(46))');
+  // 932c0c43c/#576: 列宽/字号改由 periodHeaderColumnSizeVp 统一取舍 (46dp 下限并入 solve 的
+  // minWidthDp, 不再是单独的 Math.max(raw, 46*scale) 硬钉), 字号与宽度两个滑杆必须真正传入。
+  assert.match(view, /periodHeaderColumnSizeVp\(/, '列宽/字号必须走统一取舍函数 PeriodHeaderColumnSizing');
+  assert.match(view, /this\.periodHeaderFontScale, this\.periodHeaderWidthScale/,
+    '字号/宽度两个滑杆必须真正传进取舍函数, 不能只停在偏好读写层');
   assert.match(view, /ThreeLineHead|ThreeLineInk/, '三行渲染分支缺失');
   assert.match(view, /LegacyHead/, 'legacy dash 轴渲染分支缺失');
   assert.match(view, /headerColumnFont\(\)/, '整列统一字号 (forColumn)');

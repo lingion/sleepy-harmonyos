@@ -39,15 +39,17 @@ import { Span, verticalSegments } from '../utils/GridSeparatorGeometry';
 import { STORAGE_KEY_PERIOD_HEADER_STYLE,
   STORAGE_KEY_PERIOD_HEADER_LAYOUT, STORAGE_KEY_PERIOD_HEADER_HANGING,
   STORAGE_KEY_PERIOD_HEADER_SHOW_X, STORAGE_KEY_PERIOD_HEADER_HIDE_TIME,
-  STORAGE_KEY_PERIOD_HEADER_TIME_ALIGNMENT } from '../utils/PeriodHeaderFormatter';
+  STORAGE_KEY_PERIOD_HEADER_TIME_ALIGNMENT, STORAGE_KEY_PERIOD_HEADER_FONT_SCALE,
+  STORAGE_KEY_PERIOD_HEADER_WIDTH_SCALE } from '../utils/PeriodHeaderFormatter';
 import { localizedText } from '../utils/LocalizedText';
 import { HeaderSlotInput, HeaderMeasureFn, LegacyDashRowInk, LegacyDashColumn, LegacyDashColumnVertical,
   PeriodHeaderMetrics, PeriodHeaderPlacement, PeriodHeaderAdaptiveFont, HeaderRowConstraint,
-  PERIOD_HEADER_CARD_PAD_DP, HEADER_BASE_LABEL_SP, HEADER_BASE_TIME_SP, HEADER_MAX_LABEL_SP,
+  PERIOD_HEADER_CARD_PAD_DP, HEADER_BASE_LABEL_SP, HEADER_BASE_TIME_SP,
   HEADER_LABEL_WEIGHT, HEADER_TIME_WEIGHT, headerLabelFor,
   headerTimeFontSp, headerLabelFontSp, legacyRowInkFor, legacyDashColumnPx, legacyCenteredColumnPx,
   legacyColumnVerticalFit, threeLineWidthVp, legacyTimeWidthVp,
-  solveColumnPlacement, solvePlacement, computeHeaderFont, headerFontForColumn } from '../utils/PeriodHeaderGeometry';
+  solveColumnPlacement, solvePlacement, computeHeaderFont, headerFontForColumn,
+  PeriodHeaderSizeResult, periodHeaderColumnSizeVp } from '../utils/PeriodHeaderGeometry';
 import {
   findClusters, ConflictCluster, pruneConflictDefaultTop, conflictClusterKeyOfCluster,
   weekLaneRows, WeekLaneRow, memberToLayerRep, overrideAwareLayerOrder
@@ -270,6 +272,8 @@ export struct CardsGridView {
   @StorageProp(STORAGE_KEY_PERIOD_HEADER_HIDE_TIME) periodHeaderHideTime: boolean = false;
   /** legacy 时间对齐 dash / center */
   @StorageProp(STORAGE_KEY_PERIOD_HEADER_TIME_ALIGNMENT) periodHeaderTimeAlignment: string = 'dash';
+  @StorageProp(STORAGE_KEY_PERIOD_HEADER_FONT_SCALE) periodHeaderFontScale: number = 1;
+  @StorageProp(STORAGE_KEY_PERIOD_HEADER_WIDTH_SCALE) periodHeaderWidthScale: number = 1;
   /** 网格主体可用高度 (vp) — 自适应行高拟合输入, onAreaChange 捕获 */
   @State viewportH: number = 0;
   /** 捏放手势起始时刻的 row_scale — 手势中 next = base × event.scale */
@@ -1204,16 +1208,64 @@ export struct CardsGridView {
     return out;
   }
 
-  /** 时间列宽 — Android timeW = three/legacyWidthDp(...).coerceAtLeast(d(46)) (旧 68dp 硬钉是 Android 明令禁止的) */
-  private headerColWidth(): number {
+  /** 最矮一个非占位行的内容高 (vp, 已扣内边距) — periodHeaderColumnSizeVp 的 contentHeightDp 入参 */
+  private headerMinContentHeight(): number {
+    const scale: number = this.effScale();
+    const rows: RenderRow[] = this.renderRows();
+    let minH: number = 52 * scale;
+    for (let i = 0; i < rows.length; i++) {
+      if (!rows[i].isPlaceholder) {
+        minH = Math.min(minH, this.rowHeightAt(i));
+      }
+    }
+    return Math.max(minH - 2 * PERIOD_HEADER_CARD_PAD_DP * scale, 1);
+  }
+
+  /**
+   * 网格内容总宽 (vp, 节次栏 + 全部可见日列 + 列间距) — periodHeaderColumnSizeVp 的 totalWidthVp 入参,
+   * 只用来算宽度滑杆的上限 (占总宽的比例), 节次栏部分故意不调用 headerColWidth() 以免循环依赖,
+   * 改用未叠加宽度滑杆的基础列宽估算 (对取舍上限而言足够接近)。
+   */
+  private gridContentWidth(): number {
     const scale: number = this.effScale();
     const measure: HeaderMeasureFn = this.headerMeasure();
     const slots: HeaderSlotInput[] = this.headerSlots();
-    const raw: number = this.periodHeaderLayout === 'three_line'
+    const baseHeaderW: number = this.periodHeaderLayout === 'three_line'
       ? threeLineWidthVp(slots, this.periodHeaderStyle, scale, measure, this.periodHeaderHanging, this.periodHeaderShowX)
       : legacyTimeWidthVp(slots, this.periodHeaderStyle, scale, measure,
           this.periodHeaderShowX, this.periodHeaderHideTime, this.periodHeaderTimeAlignment === 'center');
-    return Math.max(raw, 46 * scale);
+    const headerW: number = Math.max(baseHeaderW, 46 * scale);
+    const dayCount: number = Math.max(this.visibleDays.length, 1);
+    const dayWidth: number = this.dayColW > 0 ? this.dayColW : headerW * 3;
+    return 16 * scale + headerW + dayWidth * dayCount;
+  }
+
+  /**
+   * 节次栏列宽与整列共用字号系数 — Android GridMetrics.gridHeaderColumn 同口径: 字号 (periodHeaderFontScale)
+   * 与宽度 (periodHeaderWidthScale) 两个用户滑杆在这里汇合, 由 periodHeaderColumnSizeVp 统一解出。
+   * 三行布局传入未缩放的 headerColumnBaseFont() 作为 threeLineFont; legacy 传 null。
+   */
+  private headerColumnSize(): PeriodHeaderSizeResult {
+    const scale: number = this.effScale();
+    const measure: HeaderMeasureFn = this.headerMeasure();
+    const slots: HeaderSlotInput[] = this.headerSlots();
+    const threeLineFont: PeriodHeaderAdaptiveFont | null = this.periodHeaderLayout === 'three_line'
+      ? this.headerColumnBaseFont() : null;
+    return periodHeaderColumnSizeVp(
+      slots, this.periodHeaderStyle, scale, measure, threeLineFont, this.periodHeaderHanging, this.periodHeaderShowX,
+      this.periodHeaderHideTime, this.periodHeaderTimeAlignment === 'center', this.headerMinContentHeight(),
+      this.gridContentWidth(), this.periodHeaderFontScale, this.periodHeaderWidthScale,
+    );
+  }
+
+  /** legacy 布局整列共用的文字系数 (三行布局的系数已经乘进 headerColumnFont() 的字号里, 这里固定 1) */
+  private headerColumnTextScale(): number {
+    return this.periodHeaderLayout === 'three_line' ? 1 : this.headerColumnSize().textScale;
+  }
+
+  /** 时间列宽 — periodHeaderColumnSizeVp 已内置 46×scale 下限 (旧 68dp 硬钉是 Android 明令禁止的) */
+  private headerColWidth(): number {
+    return this.headerColumnSize().widthDp;
   }
 
   /** legacy 列级 dash 轴 (vp, 相对卡内容框左缘, pad=0) — three_line/无行返回 -1 */
@@ -1231,21 +1283,14 @@ export struct CardsGridView {
     return geom.dashCenterX;
   }
 
-  /** 三行整列统一字号 — cardHeightSp = 最短非占位行高 − 2×pad×scale; cardWidthSp = 240 (Android 同字面量) */
-  private headerColumnFont(): PeriodHeaderAdaptiveFont | null {
+  /** 三行整列统一字号 (未叠加字号滑杆) — cardHeightSp = 最短非占位行高 − 2×pad×scale; cardWidthSp = 240 (Android 同字面量) */
+  private headerColumnBaseFont(): PeriodHeaderAdaptiveFont | null {
     if (this.periodHeaderLayout !== 'three_line') {
       return null;
     }
     const scale: number = this.effScale();
     const measure: HeaderMeasureFn = this.headerMeasure();
-    const rows: RenderRow[] = this.renderRows();
-    let minH: number = 52 * scale;
-    for (let i = 0; i < rows.length; i++) {
-      if (!rows[i].isPlaceholder) {
-        minH = Math.min(minH, this.rowHeightAt(i));
-      }
-    }
-    const contentH: number = Math.max(minH - 2 * PERIOD_HEADER_CARD_PAD_DP * scale, 1);
+    const contentH: number = this.headerMinContentHeight();
     const constraints: HeaderRowConstraint[] = this.headerSlots().map((s: HeaderSlotInput): HeaderRowConstraint => {
       const label: string = headerLabelFor(s.nodeStart, s.nodeEnd, this.periodHeaderStyle, this.periodHeaderShowX);
       const startW: number = measure(s.displayStart, headerTimeFontSp(scale), HEADER_TIME_WEIGHT);
@@ -1260,20 +1305,31 @@ export struct CardsGridView {
     return headerFontForColumn(240, contentH, constraints);
   }
 
-  /** 三行整列统一排布 — 基准 12sp 测量 × 16/12 投影 (Android columnPlacements 同口径) */
+  /** 三行整列统一字号 — 在 headerColumnBaseFont() 之上叠加字号滑杆解出的 textScale (Android
+   *  gridHeaderColumn: `font = baseFont?.scaledBy(size.textScale)`)。 */
+  private headerColumnFont(): PeriodHeaderAdaptiveFont | null {
+    const base: PeriodHeaderAdaptiveFont | null = this.headerColumnBaseFont();
+    return base !== null ? base.scaledBy(this.headerColumnSize().textScale) : null;
+  }
+
+  /** 三行整列统一排布 — 按整列共用的实际字号(已叠加字号滑杆)实测 (Android columnPlacements:
+   *  `font?.let { threeLineColumn(..., it, ...) }`, it = baseFont.scaledBy(size.textScale)) */
   private headerColumnPlacements(): PeriodHeaderPlacement[] | null {
     if (this.periodHeaderLayout !== 'three_line') {
       return null;
     }
     const scale: number = this.effScale();
     const measure: HeaderMeasureFn = this.headerMeasure();
-    const projection: number = HEADER_MAX_LABEL_SP / HEADER_BASE_LABEL_SP;
+    const font: PeriodHeaderAdaptiveFont | null = this.headerColumnFont();
+    if (font === null) {
+      return null;
+    }
     const metrics: PeriodHeaderMetrics[] = this.headerSlots().map((s: HeaderSlotInput): PeriodHeaderMetrics => {
       const label: string = headerLabelFor(s.nodeStart, s.nodeEnd, this.periodHeaderStyle, this.periodHeaderShowX);
       return new PeriodHeaderMetrics(
-        measure(s.displayStart, headerTimeFontSp(scale), HEADER_TIME_WEIGHT) * projection,
-        measure(s.displayEnd, headerTimeFontSp(scale), HEADER_TIME_WEIGHT) * projection,
-        measure(label, headerLabelFontSp(scale), HEADER_LABEL_WEIGHT) * projection,
+        measure(s.displayStart, font.timeSize * scale, HEADER_TIME_WEIGHT),
+        measure(s.displayEnd, font.timeSize * scale, HEADER_TIME_WEIGHT),
+        measure(label, font.labelSize * scale, HEADER_LABEL_WEIGHT),
         this.periodHeaderShowX && s.nodeStart === s.nodeEnd,
       );
     });
@@ -1766,8 +1822,8 @@ export struct CardsGridView {
     if (this.periodHeaderHideTime) {
       Stack({ alignContent: Alignment.Center }) {
         Text(this.headLabel(row))
-          .fontSize(HEADER_BASE_LABEL_SP * this.legacyHideScale(this.rowHeightAt(idx)) * this.effScale())
-          .lineHeight(HEADER_BASE_LABEL_SP * 1.25 * this.legacyHideScale(this.rowHeightAt(idx)) * this.effScale())
+          .fontSize(HEADER_BASE_LABEL_SP * this.legacyHideScale(this.rowHeightAt(idx)) * this.effScale() * this.headerColumnTextScale())
+          .lineHeight(HEADER_BASE_LABEL_SP * 1.25 * this.legacyHideScale(this.rowHeightAt(idx)) * this.effScale() * this.headerColumnTextScale())
           .fontWeight(HEADER_LABEL_WEIGHT)
           .fontColor(colors(this.isDark).onSurface)
           .maxLines(1);
@@ -1777,26 +1833,26 @@ export struct CardsGridView {
     } else {
       Stack({ alignContent: Alignment.TopStart }) {
         Text(this.headLabel(row))
-          .fontSize(HEADER_BASE_LABEL_SP * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale())
-          .lineHeight(HEADER_BASE_LABEL_SP * 1.25 * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale())
+          .fontSize(HEADER_BASE_LABEL_SP * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale() * this.headerColumnTextScale())
+          .lineHeight(HEADER_BASE_LABEL_SP * 1.25 * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale() * this.headerColumnTextScale())
           .fontWeight(HEADER_LABEL_WEIGHT)
           .fontColor(colors(this.isDark).onSurface)
           .maxLines(1)
           .position({ x: this.legacyLabelLeft(row), y: this.legacyFit(row, this.rowHeightAt(idx)).labelTopPx });
         Row() {
           Text(row.start)
-            .fontSize(HEADER_BASE_TIME_SP * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale())
-            .lineHeight(HEADER_BASE_TIME_SP * 1.25 * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale())
+            .fontSize(HEADER_BASE_TIME_SP * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale() * this.headerColumnTextScale())
+            .lineHeight(HEADER_BASE_TIME_SP * 1.25 * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale() * this.headerColumnTextScale())
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .maxLines(1);
           Text('-')
-            .fontSize(HEADER_BASE_TIME_SP * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale())
-            .lineHeight(HEADER_BASE_TIME_SP * 1.25 * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale())
+            .fontSize(HEADER_BASE_TIME_SP * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale() * this.headerColumnTextScale())
+            .lineHeight(HEADER_BASE_TIME_SP * 1.25 * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale() * this.headerColumnTextScale())
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .maxLines(1);
           Text(row.end)
-            .fontSize(HEADER_BASE_TIME_SP * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale())
-            .lineHeight(HEADER_BASE_TIME_SP * 1.25 * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale())
+            .fontSize(HEADER_BASE_TIME_SP * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale() * this.headerColumnTextScale())
+            .lineHeight(HEADER_BASE_TIME_SP * 1.25 * this.legacyFit(row, this.rowHeightAt(idx)).fontScale * this.effScale() * this.headerColumnTextScale())
             .fontColor(colors(this.isDark).onSurfaceVariant)
             .maxLines(1);
         }
@@ -1808,7 +1864,7 @@ export struct CardsGridView {
   }
 
   private legacyInk(row: RenderRow): LegacyDashRowInk {
-    return legacyRowInkFor(this.slotInputOf(row), this.headLabel(row), this.headerMeasure(), this.effScale());
+    return legacyRowInkFor(this.slotInputOf(row), this.headLabel(row), this.headerMeasure(), this.effScale() * this.headerColumnTextScale());
   }
 
   private slotInputOf(row: RenderRow): HeaderSlotInput {
@@ -1854,7 +1910,7 @@ export struct CardsGridView {
   private legacyHideScale(h: number): number {
     const scale: number = this.effScale();
     const contentH: number = h - 2 * PERIOD_HEADER_CARD_PAD_DP * scale;
-    const labelH: number = 14 * scale;
+    const labelH: number = 14 * scale * this.headerColumnTextScale();
     if (labelH > 0 && contentH >= 1 && contentH < labelH) {
       return Math.max(contentH / labelH, 0.6);
     }
