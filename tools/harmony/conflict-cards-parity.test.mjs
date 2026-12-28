@@ -28,6 +28,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
 const cards = read('entry/src/main/ets/components/ConflictCards.ets');
 const report = read('entry/src/main/ets/components/ConflictDetailReport.ets');
+const gridCardText = read('entry/src/main/ets/components/GridCardTextView.ets');
 const cardViewStart = cards.indexOf('struct ConflictCourseCardView');
 const cardView = cards.slice(cardViewStart, cards.indexOf('struct ConflictFlapCanvas'));
 const picker = cards.slice(cards.indexOf('export struct ConflictCoursePickerSheet'));
@@ -44,17 +45,45 @@ test('C2 描边由灰后色派生 (kt:1102 border(conflictBorderColor(effectiveB
   assert.match(cardView, /border\(\{ width: CARD_BORDER_DP, color: conflictBorderColor\(this\.bgEffective\(\)\) \}\)/);
 });
 
-test('C3 课名 10sp/13sp SemiBold; 副行 micro 9/11 + alpha0.8 色域 (kt:1113-1116, :1145-1148, Theme.kt:356/386)', () => {
-  assert.match(cardView, /\.fontSize\(10\)\s*\n\s*\.lineHeight\(13\)\s*\n\s*\.fontWeight\(600\)/);
-  assert.match(cardView, /\.fontSize\(9\)\s*\n\s*\.lineHeight\(11\)/);
-  assert.match(cardView, /withAlpha\(this\.fgEffective\(\), 0\.8\)/);
-  assert.ok(!/\.opacity\(0\.8\)/.test(cardView), 'sub alpha belongs to the text color, not component opacity');
+test('C3 课名 10sp/13sp SemiBold; 副行 micro 9/11 + alpha0.8 色域 (kt:1113-1116, :1145-1148, Theme.kt:356/386); ' +
+  '932c0c43c/#576 起课名/副行文字与冲突簇卡片共用 GridCardTextView', () => {
+  // 文字渲染已随 932c0c43c/#576(卡片文字可调字号/行数/位置)下沉到普通卡片与冲突簇卡片共用的
+  // GridCardTextView(字号在安卓 10sp/13sp、9sp/11sp 基准上叠乘 GridCardTextSpec.scale), 不再是
+  // ConflictCourseCardView 自己的 Text() 字面量; alpha0.8 仍在 ConflictCards 侧按原设计焊进色值
+  // (而非组件 opacity 修饰符, 冲突卡片灰显/描边派生链不能再叠一层透明度)。
+  assert.match(cardView, /GridCardTextView\(\{/, '课名/副行渲染必须走共享组件 GridCardTextView');
+  assert.match(cardView, /subColor: withAlpha\(this\.fgEffective\(\), 0\.8\)/);
+  assert.match(cardView, /subOpacity: 1/, 'alpha 已焊进 subColor, 组件级 opacity 必须关闭');
+  assert.match(gridCardText, /10 \* this\.nameScale \* this\.gridScale/);
+  assert.match(gridCardText, /13 \* this\.nameScale \* this\.gridScale/);
+  assert.match(gridCardText, /9 \* this\.subScale \* this\.gridScale/);
+  assert.match(gridCardText, /11 \* this\.subScale \* this\.gridScale/);
+  assert.match(gridCardText, /\.fontWeight\(600\)/);
 });
 
-test('C4 有副行 = 名字 Box weight(1f) 居中 + SpaceBetween; 无副行整卡居中 (kt:1108-1152)', () => {
-  assert.match(cardView, /justifyContent\(FlexAlign\.SpaceBetween\)/);
-  assert.match(cardView, /\.layoutWeight\(1\)\s*\n\s*\.justifyContent\(FlexAlign\.Center\)/);
-  assert.ok(!/Blank\(\)/.test(cardView.slice(cardView.indexOf('build()'))), 'Blank spacers replaced by weighted name box');
+test('C4 有副行/无副行的两段位置统一由 GridCardTextLayout.tops 解出 (对应安卓 kt:1108-1152 的两种排布); ' +
+  '冲突卡片把 GridCardTextSpec 的行数/位置真正传进去', () => {
+  // 2026-12-28 走查修复: nameLines/subLines 必须是 spec.maxLines 原始设置(安卓
+  // Text(maxLines = spec.maxLines) 同口径), 不能是本端预先按 estimatedLines/linesThatFit
+  // 算好的"能放几行"上限 — 那样会把上限误当实际行数喂给高度计算(课程名从居中跳到卡片顶端),
+  // 真实行数现在由 GridCardTextView 自己对测量结果收口(见 grid-card-text-layout.test.mjs
+  // 的 resolveMeasuredHeights)。
+  assert.match(cardView, /nameLines: this\.gridCardTextSpec\(\)\.name\.maxLines/, 'nameLines 必须是原始 maxLines 设置, 不是预估的"能放几行"');
+  assert.match(cardView, /subLines: this\.gridCardTextSpec\(\)\.sub\.maxLines/, 'subLines 必须是原始 maxLines 设置, 不是预估的"能放几行"');
+  assert.ok(!/estimatedLines\(|linesThatFit\(/.test(cardView), '冲突卡片不应再用行数估算喂高度计算');
+  assert.match(cardView, /innerW: this\.innerW\(\)/, 'GridCardTextView 需要真实宽度做文字测量, 不能只给高度');
+  assert.match(cardView, /nameX: this\.gridCardTextSpec\(\)\.name\.x/);
+  assert.match(cardView, /nameY: this\.gridCardTextSpec\(\)\.name\.y/);
+  assert.match(cardView, /subX: this\.gridCardTextSpec\(\)\.sub\.x/);
+  assert.match(cardView, /subY: this\.gridCardTextSpec\(\)\.sub\.y/);
+  assert.match(cardView, /middleNameAlign: this\.subText === '' \? TextAlign\.Center : TextAlign\.Start/,
+    '安卓 ConflictCard.kt:1122 有副行时课程名换行后一直左对齐(middleNameAlign=Start), 本端此前遗漏');
+  // 2026-12-28 走查修复: tops() 的高度入参从未缩放的 this.innerH 改成已乘 gridScale 的
+  // innerHScaled(与渲染时实际生效的字号/行高同一套单位, 见 GridCardTextView.ets 文件头
+  // "测量必须用渲染时实际生效的字号..." 一段), 不再是另一套布局, 只是单位换算。
+  assert.match(gridCardText, /tops\(innerHScaled, hs\.name, hs\.sub, this\.nameY, hasSub \? this\.subY : 1\)/,
+    '无副行时退化为安卓 subY=1f 的同一条路径, 不是另一套布局');
+  assert.ok(!/Blank\(\)/.test(cardView.slice(cardView.indexOf('build()'))), 'Blank spacers must not come back');
 });
 
 test('C5 颜色派生 = Compose luminance(gamma 线性) + alpha 参与 lerp (kt:143-149)', () => {

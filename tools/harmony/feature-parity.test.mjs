@@ -139,10 +139,15 @@ const routeAliases = {
   ScheduleDisplay: 'ScheduleDisplay',
   TableReminder: 'Reminder',
 };
-assert.equal(androidRoutes.length, 28);
+// 安卓路由数 28 → 29: 「卡片文字」设置页新增路由 GridTextSettings, 紧跟在 PeriodHeaderSettings
+// 后面, 鸿蒙侧对应新增 pages/GridTextSettingsPage.ets。
+assert.equal(androidRoutes.length, 29);
 assert.ok(androidRoutes.includes('CustomThemeEditor'));
 assert.match(fs.readFileSync('entry/src/main/ets/pages/AppearancePage.ets', 'utf8'), /url:\s*'pages\/CustomThemeEditorPage'/);
-assert.equal(pagesManifest.src.length, 25);
+// main_pages.json 新增 pages/GridTextSettingsPage 条目, 25 → 26。
+assert.equal(pagesManifest.src.length, 26);
+assert.ok(androidRoutes.includes('GridTextSettings'));
+assert.match(fs.readFileSync('entry/src/main/ets/pages/ScheduleDisplayPage.ets', 'utf8'), /pages\/GridTextSettingsPage/);
 for (const route of expectedPages) {
   const page = routeAliases[route] ?? route;
   const exists = mainPageFiles.includes(page) || fs.existsSync(`entry/src/main/ets/pages/${page}.ets`);

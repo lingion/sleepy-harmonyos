@@ -24,6 +24,9 @@ function loadGeometry() {
   src = src.replace(/export type HeaderMeasureFn[^;]+;/, '');
   src = src.replace(/export /g, '');
   // 去类型标注 (纯数据算法, 参数/返回值/变量标注可安全剥离)
+  // 函数类型参数 (PeriodHeaderColumnSizing 的 reservedWidthAt/drawnWidthAt) 整体剥除, 需先于下方通用剥离
+  src = src.replace(/: \(textScale: number\) => number/g, '');
+  src = src.replace(/: \(\(textScale: number\) => number\) \| null/g, '');
   src = src.replace(/: (number|string|boolean|HeaderMeasureFn|PeriodHeaderMetrics|PeriodHeaderPlacement|LegacyDashRowInk|LegacyDashColumnVertical|LegacyDashColumn|LegacyDashPlacement|PeriodHeaderAdaptiveFont|HeaderRowConstraint|HeaderSlotInput)(\[\])?(\s*\|\s*null)?/g, '');
   const stub = `const PeriodHeaderFormatter = {
     fullLabel: (n, s) => '第' + n + '节',
@@ -33,6 +36,7 @@ function loadGeometry() {
   // 直接把无分号字段声明补分号 (JS class fields 语法 Node 支持), private 修饰符剥离
   src = src.replace(/\bprivate /g, '');
   src = src.replace(/^(\s+)(startWidth|endWidth|labelWidth|showX|timeSize|labelSize)\s*$/gm, '$1$2;');
+  src = src.replace(/: (PeriodHeaderSizeResult)(\[\])?(\s*\|\s*null)?/g, '');
   const fn = new Function(stub + src + `
     return { PeriodHeaderMetrics, solvePlacement, solveColumnPlacement,
       computeHeaderFont, headerFontForColumn, headerFontForPreview,
@@ -128,17 +132,31 @@ test('列宽函数: three 投影 16/12 + 2pad; legacy hideTime 下限 36; 与 Ko
   assert.equal(G.legacyTimeWidthVp(slots, 'arabic', 1, measure, false, true, false), 36);
 });
 
-test('网格消费: 六键订阅 + 实测列宽 (禁 68 硬钉) + 双布局 Cell + 整列共享', () => {
+test('网格消费: 八键订阅 + 实测列宽/字号 (禁 68 硬钉) + 双布局 Cell + 整列共享', () => {
   const view = read('entry/src/main/ets/components/CourseTableView.ets');
   for (const key of ['STORAGE_KEY_PERIOD_HEADER_LAYOUT', 'STORAGE_KEY_PERIOD_HEADER_HANGING',
     'STORAGE_KEY_PERIOD_HEADER_SHOW_X', 'STORAGE_KEY_PERIOD_HEADER_HIDE_TIME',
-    'STORAGE_KEY_PERIOD_HEADER_TIME_ALIGNMENT']) {
+    'STORAGE_KEY_PERIOD_HEADER_TIME_ALIGNMENT', 'STORAGE_KEY_PERIOD_HEADER_FONT_SCALE',
+    'STORAGE_KEY_PERIOD_HEADER_WIDTH_SCALE']) {
     assert.ok(view.includes(key), `网格必须订阅 ${key} (Android SingleTimeHeadCell 直读 AppPrefs)`);
   }
   assert.ok(!/const TIME_W: number = 68/.test(view), '68dp 硬钉是 Android 明令禁止的 (禁硬钉 68dp)');
-  assert.match(view, /threeLineWidthVp\(slots/, 'three_line 列宽走共享函数');
-  assert.match(view, /legacyTimeWidthVp\(slots/, 'legacy 列宽走共享函数');
-  assert.match(view, /Math\.max\(raw, 46 \* scale\)/, 'coerceAtLeast(d(46))');
+  // 2026-12-28 走查修复: gridContentWidth() 原先为了避免循环依赖, 自己按
+  // threeLineWidthVp/legacyTimeWidthVp 重新估算一遍节次栏宽度再反推总宽(dayColW 不可用时
+  // 用这个估算兜底), 这条断言原来检查的就是"那份估算有没有复用共享函数"。现在 gridContentWidth()
+  // 直接读网格外层容器 onAreaChange 测得的真实总宽(与节次栏/日列怎么分宽无关), 不再需要任何
+  // 节次栏宽度估算, threeLineWidthVp/legacyTimeWidthVp 在这个文件里不再出现是预期行为,
+  // 不是遗漏——断言改成核对新的测宽/取总宽路径。
+  assert.match(view, /gridRowAreaW/, '网格外层容器必须把 onAreaChange 测得的真实宽度记下来');
+  assert.match(view, /resolveGridContentWidthVp\(this\.gridRowAreaW/,
+    '网格内容总宽必须直接用容器实测宽度, 不能从 dayColW 反推(会形成循环依赖, 见 commit 历史)');
+  assert.ok(!/const dayWidth: number = this\.dayColW/.test(view),
+    'gridContentWidth() 不得再从 dayColW 反推总宽');
+  // 932c0c43c/#576: 列宽/字号改由 periodHeaderColumnSizeVp 统一取舍 (46dp 下限并入 solve 的
+  // minWidthDp, 不再是单独的 Math.max(raw, 46*scale) 硬钉), 字号与宽度两个滑杆必须真正传入。
+  assert.match(view, /periodHeaderColumnSizeVp\(/, '列宽/字号必须走统一取舍函数 PeriodHeaderColumnSizing');
+  assert.match(view, /this\.periodHeaderFontScale, this\.periodHeaderWidthScale/,
+    '字号/宽度两个滑杆必须真正传进取舍函数, 不能只停在偏好读写层');
   assert.match(view, /ThreeLineHead|ThreeLineInk/, '三行渲染分支缺失');
   assert.match(view, /LegacyHead/, 'legacy dash 轴渲染分支缺失');
   assert.match(view, /headerColumnFont\(\)/, '整列统一字号 (forColumn)');
@@ -150,11 +168,17 @@ test('网格消费: 六键订阅 + 实测列宽 (禁 68 硬钉) + 双布局 Cell
 
 test('设置页预览: 同一宽度/字号函数 + hanging/showX/hideTime/center 全参传递', () => {
   const page = read('entry/src/main/ets/pages/PeriodHeaderSettingsPage.ets');
-  assert.match(page, /threeLineWidthVp\(slots, key, 1, measure, this\.hangingUnits, this\.showX\)/,
-    '预览宽度必须与网格同函数同参 (HeaderStylePreviews styleWidths)');
-  assert.match(page, /legacyTimeWidthVp\(slots, key, 1, measure, this\.showX, this\.hideTime, this\.timeAlignment === 'center'\)/);
-  assert.match(page, /headerFontForPreview\(maxW, 52\)/, '五样式统一字号 = max 宽 × 52 高 forPreview');
-  assert.match(page, /Math\.max\(raw, 46\)/, 'contentWidths coerceAtLeast(46)');
+  // 2026-12-28 走查修复: previewWidth/previewFont 原先各自按 scale=1 用 threeLineWidthVp/
+  // legacyTimeWidthVp 估算自然列宽, 再用 headerFontForPreview(maxW, 52) 只按高度算字号 —
+  // 两者都完全不认 periodHeaderFontScale/periodHeaderWidthScale 这两个滑杆, 拖动时 5 个
+  // 样式预览卡纹丝不动。现在改为走与网格完全相同的 periodHeaderColumnSizeVp 统一求解函数,
+  // 这条断言原来检查的就是"预览有没有复用共享的估算函数", 现在改成核对新的真实求解路径,
+  // 并核对两个滑杆真的传进去了(不是只停在偏好读写层)。
+  assert.match(page, /periodHeaderColumnSizeVp\(/, '预览列宽/字号必须走与网格相同的统一取舍函数');
+  assert.match(page, /this\.periodHeaderFontScale, this\.periodHeaderWidthScale/,
+    '预览必须真正传入字号/宽度两个滑杆, 拖动时要跟着变');
+  assert.doesNotMatch(page, /threeLineWidthVp|legacyTimeWidthVp|headerFontForPreview/,
+    '旧的按 scale=1 估算自然列宽/只按高度定字号的写法必须删除, 不能新旧两套并存');
   assert.match(page, /solvePlacement\(m, this\.hangingUnits\)/, '预览逐卡 solvePlacement');
   assert.ok(!page.includes('hangingOffset'), '旧 ±half 平移近似必须删除 (端点异锚模型)');
 });

@@ -6875,6 +6875,82 @@
     {
       "name": "import_replace_body",
       "value": "確定すると「%1$s」の授業は削除され、名前・開始日・時限が以下の内容に置き換わります。先に確認してください。"
+    },
+    {
+      "name": "grid_text_title",
+      "value": "カードの文字"
+    },
+    {
+      "name": "grid_text_course_name",
+      "value": "科目名"
+    },
+    {
+      "name": "grid_text_max_lines",
+      "value": "最大行数"
+    },
+    {
+      "name": "grid_text_vertical",
+      "value": "上下の位置"
+    },
+    {
+      "name": "grid_text_horizontal",
+      "value": "左右の位置"
+    },
+    {
+      "name": "grid_text_top",
+      "value": "上"
+    },
+    {
+      "name": "grid_text_middle",
+      "value": "中央"
+    },
+    {
+      "name": "grid_text_bottom",
+      "value": "下"
+    },
+    {
+      "name": "grid_text_left",
+      "value": "左"
+    },
+    {
+      "name": "grid_text_right",
+      "value": "右"
+    },
+    {
+      "name": "grid_text_sub_hidden",
+      "value": "グリッドカードの補足情報が「なし」になっています。教室か教員を選ぶと、ここで表示を調整できます。"
+    },
+    {
+      "name": "grid_text_sample_course",
+      "value": "微分積分学"
+    },
+    {
+      "name": "grid_text_sample_room",
+      "value": "A棟 301"
+    },
+    {
+      "name": "grid_text_sample_teacher",
+      "value": "李先生"
+    },
+    {
+      "name": "appearance_text_size",
+      "value": "文字サイズ"
+    },
+    {
+      "name": "appearance_header_width",
+      "value": "列の幅"
+    },
+    {
+      "name": "appearance_header_size_note",
+      "value": "文字は行の高さいっぱいまで大きくできます。グリッドの行を高くすると、さらに大きくできます。列の幅に収まらない場合は自動的に縮小されます。"
+    },
+    {
+      "name": "appearance_reset_defaults",
+      "value": "デフォルトに戻す"
+    },
+    {
+      "name": "appearance_reset_header_size",
+      "value": "文字サイズと列の幅をデフォルトに戻す"
     }
   ]
 }

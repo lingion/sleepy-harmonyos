@@ -6907,6 +6907,82 @@
     {
       "name": "import_replace_body",
       "value": "确认后，「%1$s」原有的课程会被删除，名称、开学日期和作息换成下面的内容。请先核对。"
+    },
+    {
+      "name": "grid_text_title",
+      "value": "卡片文字"
+    },
+    {
+      "name": "grid_text_course_name",
+      "value": "课程名称"
+    },
+    {
+      "name": "grid_text_max_lines",
+      "value": "最多显示行数"
+    },
+    {
+      "name": "grid_text_vertical",
+      "value": "上下位置"
+    },
+    {
+      "name": "grid_text_horizontal",
+      "value": "左右位置"
+    },
+    {
+      "name": "grid_text_top",
+      "value": "靠上"
+    },
+    {
+      "name": "grid_text_middle",
+      "value": "居中"
+    },
+    {
+      "name": "grid_text_bottom",
+      "value": "靠下"
+    },
+    {
+      "name": "grid_text_left",
+      "value": "靠左"
+    },
+    {
+      "name": "grid_text_right",
+      "value": "靠右"
+    },
+    {
+      "name": "grid_text_sub_hidden",
+      "value": "网格卡片副信息已设为“无”，选择教室或教师后可在这里调整它的样式。"
+    },
+    {
+      "name": "grid_text_sample_course",
+      "value": "高等数学"
+    },
+    {
+      "name": "grid_text_sample_room",
+      "value": "教学楼 A301"
+    },
+    {
+      "name": "grid_text_sample_teacher",
+      "value": "李老师"
+    },
+    {
+      "name": "appearance_text_size",
+      "value": "字号"
+    },
+    {
+      "name": "appearance_header_width",
+      "value": "栏宽"
+    },
+    {
+      "name": "appearance_header_size_note",
+      "value": "字号最大放到占满行高，调高网格行高后可以更大；栏宽放不下文字时会自动缩小。"
+    },
+    {
+      "name": "appearance_reset_defaults",
+      "value": "恢复默认"
+    },
+    {
+      "name": "appearance_reset_header_size",
+      "value": "恢复默认字号和栏宽"
     }
   ]
 }

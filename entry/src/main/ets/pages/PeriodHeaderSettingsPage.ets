@@ -29,21 +29,33 @@ import {
   getPeriodHeaderHanging, setPeriodHeaderHanging,
   isPeriodHeaderShowX, setPeriodHeaderShowX,
   isPeriodHeaderHideTime, setPeriodHeaderHideTime,
-  getPeriodHeaderTimeAlignment, setPeriodHeaderTimeAlignment
+  getPeriodHeaderTimeAlignment, setPeriodHeaderTimeAlignment,
+  getPeriodHeaderFontScale, setPeriodHeaderFontScale,
+  getPeriodHeaderWidthScale, setPeriodHeaderWidthScale,
+  PERIOD_HEADER_SIZE_RANGE_MIN, PERIOD_HEADER_SIZE_RANGE_MAX
 } from '../utils/PeriodHeaderFormatter';
 import { SettingsFlatCard, SettingToggleRow } from '../components/SettingsCards';
-import { SettingsLayout, SettingsGroupedList, SettingsGroupedContent } from '../components/SettingsLayout';
+import { SettingsLayout, SettingsGroupedList, SettingsGroupedContent, SettingsFooter } from '../components/SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { HeaderSlotInput, HeaderMeasureFn, PeriodHeaderAdaptiveFont, PeriodHeaderMetrics, PeriodHeaderPlacement,
   LegacyDashRowInk, LegacyDashColumnVertical, legacyRowInkFor, legacyColumnVerticalFit,
   PERIOD_HEADER_CARD_PAD_DP, HEADER_LABEL_WEIGHT, HEADER_TIME_WEIGHT,
   headerTimeFontSp, headerLabelFontSp, headerLabelFor,
-  threeLineWidthVp, legacyTimeWidthVp, headerFontForPreview, solvePlacement } from '../utils/PeriodHeaderGeometry';
+  HeaderRowConstraint, headerFontForColumn, periodHeaderColumnSizeVp, PeriodHeaderSizeResult,
+  solvePlacement } from '../utils/PeriodHeaderGeometry';
+import { GridPreviewEnvironment, currentOrSampleGridPreviewEnvironment, resolveContentWidthDp }
+  from '../utils/GridPreviewEnvironment';
+import { getGridScale } from '../utils/ScheduleDisplayPrefs';
 
 // 表头样式档位 — 与 Android HeaderStylePreviews (PeriodHeaderSettingsScreen.kt:194-200) 同序
 const STYLE_KEYS: string[] = ['arabic', 'chinese', 'financial', 'circled', 'roman'];
 const STYLE_CAPTIONS: string[] = ['1  2  3', '一  二  三', '壹  贰  叁', '①  ②  ③', 'Ⅰ  Ⅱ  Ⅲ'];
+
+/** 百分比文案 — 对齐安卓 GridTextSettingsScreen.kt percent(value) = "${(value*100).roundToInt()}%" */
+export function percentText(value: number): string {
+  return `${Math.round(value * 100)}%`;
+}
 
 /**
  * DisplayGroupShell — Android DisplaySettingsGroup(ScheduleDisplayGroups.kt:44-70) 双分支
@@ -104,6 +116,11 @@ struct PeriodHeaderSettingsPage {
   @State showX: boolean = false;
   @State hideTime: boolean = false;
   @State timeAlignment: string = 'dash';
+  @State periodHeaderFontScale: number = 1;
+  @State periodHeaderWidthScale: number = 1;
+  /** 网格整体缩放系数 — 与 GridTextSettingsPage.gridScale 同样读一次, 喂给预览的尺寸计算
+   *  (previewScale/previewTotalWidthDp, 932c0c43c/#576 走查补齐)。 */
+  private gridScalePref: number = 1;
   @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -125,6 +142,9 @@ struct PeriodHeaderSettingsPage {
       this.showX = isPeriodHeaderShowX(ctx);
       this.hideTime = isPeriodHeaderHideTime(ctx);
       this.timeAlignment = getPeriodHeaderTimeAlignment(ctx);
+      this.periodHeaderFontScale = getPeriodHeaderFontScale(ctx);
+      this.periodHeaderWidthScale = getPeriodHeaderWidthScale(ctx);
+      this.gridScalePref = getGridScale(ctx);
     } catch (e) {
       console.error('PeriodHeaderSettingsPage: load failed', e);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_op_failed')) });
@@ -167,7 +187,34 @@ struct PeriodHeaderSettingsPage {
     }
   }
 
-  // ─── 预览几何 — 与 Android HeaderStylePreviews 逐层相等 (同一 threeLineWidthDp/legacyTimeWidthDp/forPreview) ───
+  /** 字号/宽度两个滑杆 — 0.05 步进, 拖动改状态, 松手落库 (对齐安卓 SteppedDisplaySlider step=0.05f) */
+  private onFontScaleChange(value: number, mode: SliderChangeMode): void {
+    const snapped: number = Math.round(value * 20) / 20;
+    this.periodHeaderFontScale = snapped;
+    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+      setPeriodHeaderFontScale(getContext(this), snapped);
+    }
+  }
+
+  private onWidthScaleChange(value: number, mode: SliderChangeMode): void {
+    const snapped: number = Math.round(value * 20) / 20;
+    this.periodHeaderWidthScale = snapped;
+    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+      setPeriodHeaderWidthScale(getContext(this), snapped);
+    }
+  }
+
+  /** 恢复默认 — 字号/宽度两个滑杆归 1 (对齐安卓 appearance_reset_header_size) */
+  private resetHeaderSize(): void {
+    this.periodHeaderFontScale = 1;
+    this.periodHeaderWidthScale = 1;
+    setPeriodHeaderFontScale(getContext(this), 1);
+    setPeriodHeaderWidthScale(getContext(this), 1);
+  }
+
+  // ─── 预览几何 — 与 Android HeaderStylePreviews 逐层相等 (同一 periodHeaderColumnSizeVp 真实求解,
+  // 932c0c43c/#576 走查补齐: 原先按 scale=1 估算自然列宽/forPreview 高度驱动字号, 不认
+  // periodHeaderFontScale/periodHeaderWidthScale 这两个滑杆, 拖动时 5 个样式预览卡纹丝不动) ───
 
   /** 预览槽 — Android remember TimeSlot(label 12, 08:00-08:45, node 12) */
   private previewSlot(): HeaderSlotInput {
@@ -191,23 +238,84 @@ struct PeriodHeaderSettingsPage {
     return headerLabelFor(12, 12, styleKey, this.showX);
   }
 
-  /** 每样式卡宽 = 实测列宽 coerceAtLeast(46) — Android styleWidths/contentWidths 同式 */
-  private previewWidth(key: string): number {
-    const slots: HeaderSlotInput[] = [this.previewSlot()];
-    const measure: HeaderMeasureFn = this.previewMeasure();
-    const raw: number = this.headerLayout === 'three_line'
-      ? threeLineWidthVp(slots, key, 1, measure, this.hangingUnits, this.showX)
-      : legacyTimeWidthVp(slots, key, 1, measure, this.showX, this.hideTime, this.timeAlignment === 'center');
-    return Math.max(raw, 46);
+  /** 网格整体缩放 — 与 GridTextSettingsPage 同一个读法(aboutToAppear 读一次 getGridScale,
+   *  已按 0.7~1.3 clamp), 不再从网格快照里取(快照现在只存输入, 不存算好的 scale)。 */
+  private previewScale(): number {
+    return this.gridScalePref;
   }
 
-  /** 五样式统一字号 — max(styleWidths) 宽 × 52 高 forPreview (Android previewFont) */
-  private previewFont(): PeriodHeaderAdaptiveFont {
-    let maxW: number = 0;
-    for (const key of STYLE_KEYS) {
-      maxW = Math.max(maxW, this.previewWidth(key));
+  /** 列宽求解用的总宽(vp, 已乘 scale) — 优先取真实网格最近一次显示时的输入快照按当前 scale 现算;
+   *  网格从未显示过时按屏幕尺寸退回样例, 不再写死 360 这个与屏幕无关的游离常量
+   *  (currentOrSampleGridPreviewEnvironment, 932c0c43c/#576 走查补齐, 与 GridTextSettingsPage
+   *  共用同一个入口与同一套计算函数)。 */
+  private previewTotalWidthDp(): number {
+    const env: GridPreviewEnvironment = currentOrSampleGridPreviewEnvironment();
+    return resolveContentWidthDp(env, this.previewScale());
+  }
+
+  /** 列宽求解用的内容高度(vp) — 预览卡片本身固定画 52 高, 不随网格缩放(与下方 Builder 的
+   *  .height(52) 同值, 与既有 previewLegacyFit 的 52−2×pad 同口径, 不取真实网格行高):
+   *  这张 5 样式对照卡的高度是独立于当前课表行高的固定展示尺寸, 字号解算必须以"实际会画出来
+   *  的高度"为准, 否则解出的字号会在这张卡自己的 52 高里放不下或过小。 */
+  private previewContentHeightDp(): number {
+    return Math.max(52 - 2 * PERIOD_HEADER_CARD_PAD_DP, 1);
+  }
+
+  /** 三行布局整列默认字号(未按 fontScale/widthScale 收口前) — Android threeLineBaseFont 同算法,
+   *  按该样式自己的标签文字实测, cardWidthSp 固定 240 (与 CourseTableView.headerColumnBaseFont
+   *  同一常量)。legacy 布局不需要这个, 返回 null。 */
+  private previewBaseFont(key: string): PeriodHeaderAdaptiveFont | null {
+    if (this.headerLayout !== 'three_line') {
+      return null;
     }
-    return headerFontForPreview(maxW, 52);
+    const scale: number = this.previewScale();
+    const measure: HeaderMeasureFn = this.previewMeasure();
+    const s: HeaderSlotInput = this.previewSlot();
+    const startW: number = measure(s.displayStart, headerTimeFontSp(scale), HEADER_TIME_WEIGHT);
+    const endW: number = measure(s.displayEnd, headerTimeFontSp(scale), HEADER_TIME_WEIGHT);
+    const labelW: number = measure(this.previewLabelFor(key), headerLabelFontSp(scale), HEADER_LABEL_WEIGHT);
+    const c: HeaderRowConstraint = new HeaderRowConstraint();
+    c.timeMaxWidthSp = Math.max(startW, endW);
+    c.labelWidthSp = labelW;
+    c.inkWidthSp = c.timeMaxWidthSp + labelW;
+    return headerFontForColumn(240, this.previewContentHeightDp(), [c]);
+  }
+
+  /** 每样式真实求解结果 — periodHeaderColumnSizeVp 的直接产物, 与网格里实际使用的求解函数
+   *  完全一致, 真的会随 periodHeaderFontScale/periodHeaderWidthScale 滑杆变化。 */
+  private previewColumnSize(key: string): PeriodHeaderSizeResult {
+    const scale: number = this.previewScale();
+    const slots: HeaderSlotInput[] = [this.previewSlot()];
+    const measure: HeaderMeasureFn = this.previewMeasure();
+    const threeLineFont: PeriodHeaderAdaptiveFont | null = this.previewBaseFont(key);
+    return periodHeaderColumnSizeVp(
+      slots, key, scale, measure, threeLineFont, this.hangingUnits, this.showX,
+      this.hideTime, this.timeAlignment === 'center', this.previewContentHeightDp(),
+      this.previewTotalWidthDp(), this.periodHeaderFontScale, this.periodHeaderWidthScale,
+    );
+  }
+
+  /** 每样式卡宽 = 真实求解列宽(periodHeaderColumnSizeVp 内部已经按 PERIOD_HEADER_MIN_WIDTH_DP
+   *  封过下限, 不需要再额外 Math.max)。 */
+  private previewWidth(key: string): number {
+    return this.previewColumnSize(key).widthDp;
+  }
+
+  /** 五样式统一字号 — 以"当前选中样式"的真实求解字号为基准(与安卓 HeaderStylePreviews
+   *  用网格当前列宽统一外观的意图一致), 再取全部 5 个样式求解出的 textScale 最紧的那个,
+   *  保证任何样式在自己的列宽里都放得下。只有 three_line 布局才会用到(legacy 走
+   *  PreviewLegacyInk, 不调用这个方法), base 不可能是 null; 仍写一条防御式默认值,
+   *  避免把 null 泄漏到调用方当作可空处理。 */
+  private previewFont(): PeriodHeaderAdaptiveFont {
+    const base: PeriodHeaderAdaptiveFont | null = this.previewBaseFont(this.headerStyle);
+    if (base === null) {
+      return new PeriodHeaderAdaptiveFont(headerTimeFontSp(1), headerLabelFontSp(1));
+    }
+    let minScale: number = 1;
+    for (const key of STYLE_KEYS) {
+      minScale = Math.min(minScale, this.previewColumnSize(key).textScale);
+    }
+    return base.scaledBy(minScale);
   }
 
   /** 三行墨迹排布 — 有效字号实测 (Android sharedPlacement 未传 → 逐卡 solvePlacement) */
@@ -325,6 +433,23 @@ struct PeriodHeaderSettingsPage {
           selectedKey: this.headerLayout === 'three_line' ? 1 : 0,
           onSelect: (index: number): void => { this.selectLayout(index === 1 ? 'three_line' : 'legacy'); }
         });
+        Column() {
+          DisplayGroupShell() {
+            Column({ space: SettingsLayout.cardGap }) {
+              Text(`${getContext(this).resourceManager.getStringSync($r('app.string.appearance_text_size').id)} ${percentText(this.periodHeaderFontScale)}`)
+                .fontSize(SettingsLayout.itemStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
+              Slider({ value: this.periodHeaderFontScale, min: PERIOD_HEADER_SIZE_RANGE_MIN, max: PERIOD_HEADER_SIZE_RANGE_MAX, step: 0.05 })
+                .width('100%').height(40).selectedColor(colors(this.isDark).primary)
+                .onChange((value: number, mode: SliderChangeMode): void => { this.onFontScaleChange(value, mode); });
+              Text(`${getContext(this).resourceManager.getStringSync($r('app.string.appearance_header_width').id)} ${percentText(this.periodHeaderWidthScale)}`)
+                .fontSize(SettingsLayout.itemStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
+              Slider({ value: this.periodHeaderWidthScale, min: PERIOD_HEADER_SIZE_RANGE_MIN, max: PERIOD_HEADER_SIZE_RANGE_MAX, step: 0.05 })
+                .width('100%').height(40).selectedColor(colors(this.isDark).primary)
+                .onChange((value: number, mode: SliderChangeMode): void => { this.onWidthScaleChange(value, mode); });
+            }.width('100%').alignItems(HorizontalAlign.Start);
+          }
+          SettingsFooter({ text: $r('app.string.appearance_header_size_note') });
+        }.width('100%');
         DisplayGroupShell() {
           SettingToggleRow({
             label: $r('app.string.appearance_header_show_x'), checked: this.showX,
@@ -372,33 +497,50 @@ struct PeriodHeaderSettingsPage {
             onSelect: (index: number): void => { this.selectTimeAlignment(index === 1 ? 'center' : 'dash'); }
           });
         }
+        Button($r('app.string.appearance_reset_header_size'))
+          .fontSize(14).fontWeight(FontWeight.Medium)
+          .fontColor(colors(this.isDark).primary)
+          .backgroundColor(colors(this.isDark).surfaceContainerHigh)
+          .constraintSize({ minHeight: 40 })
+          .borderRadius(16)
+          .width('100%')
+          .onClick((): void => { this.resetHeaderSize(); });
       }.width('100%').padding(16);
     }
     .align(Alignment.TopStart).width('100%').height('100%').scrollBar(BarState.Off)
     .onDidScroll((): void => { this.scrollY = this.scroller.currentOffset().yOffset; });
   }
 
-  /** legacy 预览墨迹 — 与网格 LegacyHead 同一 dash 轴/垂直解 (卡高 52, gap 2) */
+  /** legacy 预览墨迹 — 与网格 LegacyHead 同一 dash 轴/垂直解 (卡高 52, gap 2)。字号随
+   *  previewLegacyScale(key) 变化(932c0c43c/#576 走查补齐: 原先字号固定 12/11sp, 不认
+   *  periodHeaderFontScale/periodHeaderWidthScale 这两个滑杆)。 */
   @Builder
   PreviewLegacyInk(key: string) {
     if (this.hideTime) {
       Text(this.previewLabelFor(key))
-        .fontSize(12).lineHeight(15).fontWeight(HEADER_LABEL_WEIGHT)
+        .fontSize(headerLabelFontSp(this.previewLegacyScale(key)))
+        .lineHeight(headerLabelFontSp(this.previewLegacyScale(key)) * 1.25)
+        .fontWeight(HEADER_LABEL_WEIGHT)
         .fontColor(colors(this.isDark).onSurface)
         .maxLines(1);
     } else {
       Stack({ alignContent: Alignment.TopStart }) {
         Text(this.previewLabelFor(key))
-          .fontSize(12).lineHeight(15).fontWeight(HEADER_LABEL_WEIGHT)
+          .fontSize(headerLabelFontSp(this.previewLegacyScale(key)))
+          .lineHeight(headerLabelFontSp(this.previewLegacyScale(key)) * 1.25)
+          .fontWeight(HEADER_LABEL_WEIGHT)
           .fontColor(colors(this.isDark).onSurface)
           .maxLines(1)
           .position({ x: this.previewLegacyLabelLeft(key), y: this.previewLegacyFit(key).labelTopPx });
         Row() {
-          Text('08:00').fontSize(11).lineHeight(13.75)
+          Text('08:00').fontSize(headerTimeFontSp(this.previewLegacyScale(key)))
+            .lineHeight(headerTimeFontSp(this.previewLegacyScale(key)) * 1.25)
             .fontColor(colors(this.isDark).onSurfaceVariant).maxLines(1);
-          Text('-').fontSize(11).lineHeight(13.75)
+          Text('-').fontSize(headerTimeFontSp(this.previewLegacyScale(key)))
+            .lineHeight(headerTimeFontSp(this.previewLegacyScale(key)) * 1.25)
             .fontColor(colors(this.isDark).onSurfaceVariant).maxLines(1);
-          Text('08:45').fontSize(11).lineHeight(13.75)
+          Text('08:45').fontSize(headerTimeFontSp(this.previewLegacyScale(key)))
+            .lineHeight(headerTimeFontSp(this.previewLegacyScale(key)) * 1.25)
             .fontColor(colors(this.isDark).onSurfaceVariant).maxLines(1);
         }
         .position({ x: this.previewLegacyTimeLeft(key), y: this.previewLegacyFit(key).timeTopPx });
@@ -408,8 +550,14 @@ struct PeriodHeaderSettingsPage {
     }
   }
 
+  /** legacy 预览的有效字号系数 = 真实求解出的 textScale(响应两个滑杆), previewLegacyInk/
+   *  previewLegacyFit/PreviewLegacyInk 的字号统一从这里取, 不再固定按 1。 */
+  private previewLegacyScale(key: string): number {
+    return this.previewColumnSize(key).textScale;
+  }
+
   private previewLegacyInk(key: string): LegacyDashRowInk {
-    return legacyRowInkFor(this.previewSlot(), this.previewLabelFor(key), this.previewMeasure(), 1);
+    return legacyRowInkFor(this.previewSlot(), this.previewLabelFor(key), this.previewMeasure(), this.previewLegacyScale(key));
   }
 
   private previewLegacyAxis(key: string): number {

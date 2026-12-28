@@ -14,10 +14,15 @@ const ts = require('typescript');
 
 const harmonyRoot = new URL('../../', import.meta.url);
 const harmony = (path) => readFileSync(new URL(path, harmonyRoot), 'utf8');
-// 工作树不在主检出旁边时, 用 SLEEPY_ANDROID_ROOT 指定安卓仓 (与 check-*.mjs 同名变量)
-const androidRoot = process.env.SLEEPY_ANDROID_ROOT
-  ? new URL(`file://${process.env.SLEEPY_ANDROID_ROOT.replace(/\/?$/, '/')}`)
-  : new URL('../../../../../sleepy/', import.meta.url);
+// 工作树不在主检出旁边时, 用 SLEEPY_ANDROID_ROOT 指定安卓仓 (与 check-*.mjs 同名变量)。
+// 走查修复: 默认值原先按相对路径从本文件向上找 5 层 `../../../../../sleepy/`, 只适配
+// "harmony 仓与 sleepy 仓同级" 这一种布局; 本仓常见的 worktree 布局(harmony 仓多一层
+// sleepy-worktrees/<name>/ 目录)下会反推到 /Users/sleepy/ 这种不存在的路径。改用与
+// feature-parity.test.mjs/glasmio-branch-closure-parity.test.mjs 同样的硬编码绝对路径
+// 兜底, 不再依赖"相对本文件向上几层"这种随目录深度变化的推算。
+const androidRoot = new URL(
+  `file://${(process.env.SLEEPY_ANDROID_ROOT ?? '/Users/lingion_k/sleepy').replace(/\/?$/, '/')}`,
+);
 const android = (path) => execFileSync('git', [
   '-C', androidRoot.pathname, 'show', `${process.env.SLEEPY_ANDROID_REVISION || 'github/main'}:${path}`,
 ], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });

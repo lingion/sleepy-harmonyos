@@ -19,6 +19,14 @@ import { KEY_PERIOD_HEADER_LAYOUT, KEY_PERIOD_HEADER_STYLE, KEY_PERIOD_HEADER_HA
 import { PrefsMirror } from './PrefsMirror';
 import { localizedText } from './LocalizedText';
 
+// period_header_font_scale / period_header_width_scale 是 932c0c43c(#576) 新增的左侧节次栏
+// 字号/宽度系数键, AppPrefs.ets 还没有导出这两个常量 (同一条「不许改」铁律), 键常量就近放本文件。
+export const KEY_PERIOD_HEADER_FONT_SCALE: string = 'period_header_font_scale';
+export const KEY_PERIOD_HEADER_WIDTH_SCALE: string = 'period_header_width_scale';
+/** 字号/宽度系数的合法范围 — 对齐 Android AppPrefs.kt PERIOD_HEADER_SIZE_RANGE = 0.7f..1.5f */
+export const PERIOD_HEADER_SIZE_RANGE_MIN: number = 0.7;
+export const PERIOD_HEADER_SIZE_RANGE_MAX: number = 1.5;
+
 // ─── 纯格式化 (Android PeriodHeaderFormatter.kt:5-38) ─────
 
 const CHINESE_LABELS: string[] = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六'];
@@ -145,6 +153,9 @@ export const STORAGE_KEY_PERIOD_HEADER_HANGING: string = 'sleepy_period_header_h
 export const STORAGE_KEY_PERIOD_HEADER_SHOW_X: string = 'sleepy_period_header_show_x';
 export const STORAGE_KEY_PERIOD_HEADER_HIDE_TIME: string = 'sleepy_period_header_hide_time';
 export const STORAGE_KEY_PERIOD_HEADER_TIME_ALIGNMENT: string = 'sleepy_period_header_time_alignment';
+/** 932c0c43c(#576) 新增: 左侧节次栏字号/宽度系数的广播键 */
+export const STORAGE_KEY_PERIOD_HEADER_FONT_SCALE: string = 'sleepy_period_header_font_scale';
+export const STORAGE_KEY_PERIOD_HEADER_WIDTH_SCALE: string = 'sleepy_period_header_width_scale';
 
 // ─── 读写层 — 与 Android AppPrefs.kt:838-893 逐函数对齐 ──
 
@@ -244,4 +255,30 @@ export function publishPeriodHeaderPrefs(context: Context): void {
   AppStorage.setOrCreate<boolean>(STORAGE_KEY_PERIOD_HEADER_SHOW_X, isPeriodHeaderShowX(context));
   AppStorage.setOrCreate<boolean>(STORAGE_KEY_PERIOD_HEADER_HIDE_TIME, isPeriodHeaderHideTime(context));
   AppStorage.setOrCreate<string>(STORAGE_KEY_PERIOD_HEADER_TIME_ALIGNMENT, getPeriodHeaderTimeAlignment(context));
+  AppStorage.setOrCreate<number>(STORAGE_KEY_PERIOD_HEADER_FONT_SCALE, getPeriodHeaderFontScale(context));
+  AppStorage.setOrCreate<number>(STORAGE_KEY_PERIOD_HEADER_WIDTH_SCALE, getPeriodHeaderWidthScale(context));
+}
+
+/** getPeriodHeaderFontScale — Android AppPrefs.kt getPeriodHeaderFontScale, clamp [0.7, 1.5], 默认 1 */
+export function getPeriodHeaderFontScale(context: Context): number {
+  return clampF(readPref<number>(context, KEY_PERIOD_HEADER_FONT_SCALE, 1), PERIOD_HEADER_SIZE_RANGE_MIN, PERIOD_HEADER_SIZE_RANGE_MAX);
+}
+
+/** setPeriodHeaderFontScale — Android AppPrefs.kt setPeriodHeaderFontScale, 写前 clamp */
+export function setPeriodHeaderFontScale(context: Context, value: number): void {
+  const clamped: number = clampF(value, PERIOD_HEADER_SIZE_RANGE_MIN, PERIOD_HEADER_SIZE_RANGE_MAX);
+  writePref(context, KEY_PERIOD_HEADER_FONT_SCALE, clamped);
+  AppStorage.setOrCreate<number>(STORAGE_KEY_PERIOD_HEADER_FONT_SCALE, clamped);
+}
+
+/** getPeriodHeaderWidthScale — Android AppPrefs.kt getPeriodHeaderWidthScale, clamp [0.7, 1.5], 默认 1 */
+export function getPeriodHeaderWidthScale(context: Context): number {
+  return clampF(readPref<number>(context, KEY_PERIOD_HEADER_WIDTH_SCALE, 1), PERIOD_HEADER_SIZE_RANGE_MIN, PERIOD_HEADER_SIZE_RANGE_MAX);
+}
+
+/** setPeriodHeaderWidthScale — Android AppPrefs.kt setPeriodHeaderWidthScale, 写前 clamp */
+export function setPeriodHeaderWidthScale(context: Context, value: number): void {
+  const clamped: number = clampF(value, PERIOD_HEADER_SIZE_RANGE_MIN, PERIOD_HEADER_SIZE_RANGE_MAX);
+  writePref(context, KEY_PERIOD_HEADER_WIDTH_SCALE, clamped);
+  AppStorage.setOrCreate<number>(STORAGE_KEY_PERIOD_HEADER_WIDTH_SCALE, clamped);
 }

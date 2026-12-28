@@ -13,7 +13,6 @@
  * (@StorageProp, 其内部即读 utils/AppPrefs.ets 的 KEY_CONFLICT_* 同名键,
  * 含 conflict_top_inset 旧键一次性迁移)。
  */
-import { estimatedLines, linesThatFit } from '../utils/WeekViewGeometry';
 import { CourseEntity, pickCourseColorWithGroupRows } from '../model/ScheduleData';
 import { colors, SleepyShapes } from '../theme/Theme';
 import { greyedBackground, greyedForeground, withAlpha } from '../utils/HolidayGrey';
@@ -28,6 +27,8 @@ import {
   STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED,
   STORAGE_KEY_COURSE_COLORLESS, STORAGE_KEY_GRID_USE_ALIAS,
 } from '../utils/AppPrefs';
+import { GridCardTextSpec, getGridCardText, STORAGE_KEY_GRID_CARD_TEXT_VERSION } from '../utils/GridCardTextSpec';
+import { GridCardTextView } from './GridCardTextView';
 import {
   STORAGE_KEY_GRID_SUB_INFO, CONFLICT_STYLE_RAIL,
   STORAGE_KEY_CONFLICT_STYLE, STORAGE_KEY_CONFLICT_STACK_INSET,
@@ -988,6 +989,7 @@ struct ConflictCourseCardView {
   @Prop isGrey: boolean = false;
   @Prop strike: boolean = false;
   @Prop useAlias: boolean = false;
+  @StorageProp(STORAGE_KEY_GRID_CARD_TEXT_VERSION) gridCardTextVersion: number = 0;
   onCardTap?: () => void;
   /** 长按 (kt:1103 noRippleCombinedClickable(onClick, onLongClick)) */
   onCardLongPress?: () => void;
@@ -1006,6 +1008,15 @@ struct ConflictCourseCardView {
     }
   }
 
+  private hostContext(): Context {
+    return this.getUIContext().getHostContext() as Context;
+  }
+
+  /** 网格卡片文字设置 — 对齐安卓 AppPrefs.getGridCardText, 与普通网格卡片 (CourseTableView) 共用同一份偏好 */
+  private gridCardTextSpec(): GridCardTextSpec {
+    return getGridCardText(this.hostContext());
+  }
+
   private nameText(): string {
     const c: CourseEntity | null = this.course;
     return c !== null ? courseDisplayName(c, this.useAlias) : '';
@@ -1021,80 +1032,44 @@ struct ConflictCourseCardView {
     return greyedForeground(this.fgHex, this.isGrey);
   }
 
-  /** 副行文字色 — kt:1147 effectiveFg.copy(alpha = Alpha.highContent = 0.8) (灰显时 0.6×0.8 叠乘) */
-  private fgSub(): string {
-    return withAlpha(this.fgEffective(), 0.8);
-  }
-
   /** 卡内可用宽高 = 外框减透明边 2 与内边距 4 的两侧 */
   private innerH(): number {
     return this.cardH - 12;
   }
 
-  private subLines(): number {
-    return this.subText === '' ? 0
-      : Math.min(estimatedLines(this.subText, 9, this.cardW - 12, 2), linesThatFit(this.innerH(), 11, 13, 2));
-  }
-
-  private nameLines(): number {
-    return linesThatFit(this.innerH(), 13, this.subLines() * 11, 6);
+  /** 卡内可用宽度, 与 innerH 同口径; 喂给 GridCardTextView 做真实文字测量的 constraintWidth
+   *  (932c0c43c/#576 修复: 不再用 estimatedLines/linesThatFit 预估行数当实际行数, 见
+   *  GridCardTextLayout.ets 的 resolveMeasuredHeights) */
+  private innerW(): number {
+    return this.cardW - 12;
   }
 
   build() {
     Column() {
       // 内容容器承载卡面属性 — ArkTS if 语句不能挂属性链, 分支包进 Column
       Column() {
-        if (this.subText === '') {
-          // 无副行: 名字整卡居中 — kt:1108-1121 labelSmall.copy(10sp/13sp, SemiBold), align(Center)
-          Text(this.nameText())
-            .fontSize(10)
-            .lineHeight(13)
-            .fontWeight(600)
-            .fontColor(this.fgEffective())
-            .textAlign(TextAlign.Center)
-            .maxLines(this.nameLines())
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .decoration({
-              type: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
-              color: this.fgEffective(),
-            })
-        } else {
-          // 有副行: 名字 Box weight(1f) 居中 + 副行贴底 — kt:1126-1152 SpaceBetween
-          Column() {
-            Column() {
-              Text(this.nameText())
-                .fontSize(10)
-                .lineHeight(13)
-                .fontWeight(600)
-                .fontColor(this.fgEffective())
-                .textAlign(TextAlign.Center)
-                .maxLines(this.nameLines())
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .decoration({
-                  type: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
-                  color: this.fgEffective(),
-                })
-            }
-              .width('100%')
-              .layoutWeight(1)
-              .justifyContent(FlexAlign.Center)
-            Text(this.subText)
-              .fontSize(9)
-              .lineHeight(11)
-              .fontColor(this.fgSub())
-              .textAlign(TextAlign.Center)
-              .maxLines(this.subLines())
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .decoration({
-                type: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
-                color: this.fgSub(),
-              })
-          }
-            .width('100%')
-            .height('100%')
-            .justifyContent(FlexAlign.SpaceBetween)
-            .alignItems(HorizontalAlign.Center)
-        }
+        GridCardTextView({
+          name: this.nameText(),
+          sub: this.subText,
+          color: this.fgEffective(),
+          subColor: withAlpha(this.fgEffective(), 0.8),
+          subOpacity: 1,
+          strike: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
+          gridScale: 1,
+          innerH: this.innerH(),
+          innerW: this.innerW(),
+          nameLines: this.gridCardTextSpec().name.maxLines,
+          subLines: this.gridCardTextSpec().sub.maxLines,
+          nameScale: this.gridCardTextSpec().name.scale,
+          subScale: this.gridCardTextSpec().sub.scale,
+          nameX: this.gridCardTextSpec().name.x,
+          nameY: this.gridCardTextSpec().name.y,
+          subX: this.gridCardTextSpec().sub.x,
+          subY: this.gridCardTextSpec().sub.y,
+          // 冲突卡带副信息时, 换行的课程名一直是行首对齐 (对齐安卓 ConflictCard.kt:1122
+          // middleNameAlign: 副信息为空时 Center, 否则 Start; 本端此前遗漏)
+          middleNameAlign: this.subText === '' ? TextAlign.Center : TextAlign.Start,
+        })
       }
         .width('100%')
         .height('100%')

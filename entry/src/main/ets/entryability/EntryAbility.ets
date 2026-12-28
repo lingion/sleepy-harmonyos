@@ -18,6 +18,7 @@ import {
 } from '../utils/LiveCard';
 import { ScheduleRepository } from '../model/ScheduleRepository';
 import { publishPeriodHeaderPrefs } from '../utils/PeriodHeaderFormatter';
+import { publishGridCardTextPrefs } from '../utils/GridCardTextSpec';
 import { publishViewportPolicyPrefs } from '../utils/TimetableViewportPolicy';
 import { hasPrivacyConsent, publishPrivacyConsentState, runConsentGatedStartup } from '../utils/PrivacyConsent';
 import { handleExternalImportWant, openExternalImportPage } from './ExternalImport';
@@ -112,6 +113,13 @@ export default class EntryAbility extends UIAbility {
       publishPeriodHeaderPrefs(this.context);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `publishPeriodHeaderPrefs failed: ${e}`);
+    }
+    // 网格卡片文字(课程名/副信息)设置的版本号冷启动发布一次, 使 CourseTableView/ConflictCards
+    // 的 @StorageProp 订阅者首帧就能收到变更通知 (932c0c43c/#576)。
+    try {
+      publishGridCardTextPrefs(this.context);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `publishGridCardTextPrefs failed: ${e}`);
     }
     try {
       publishViewportPolicyPrefs(this.context);

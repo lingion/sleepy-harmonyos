@@ -751,6 +751,31 @@ struct ScheduleDisplayPage {
           // Android AppearanceNavigationRow.kt:25-64 双分支:
           // Glasmio → SettingsGroupedList{SettingsListRow(showTopSeparator=false)};
           // classic → Row(surfaceContainer, shapes.medium 12) padding h16v16 + itemStyle + ChevronRight(onSurfaceVariant 24)
+          // 932c0c43c/#576: 「卡片文字」入口排在「节次表头」之前 (Android ScheduleDisplayScreen.kt:219-225)
+          if (this.glasmioSettings()) {
+            SettingsGroupedList() {
+              SettingsListRow({
+                title: $r('app.string.grid_text_title'),
+                hasOnClick: true, showTopSeparator: false,
+                onActivated: (): void => { router.pushUrl({ url: 'pages/GridTextSettingsPage' }); }
+              });
+            }
+          } else {
+            Row({ space: 12 }) {
+              Text($r('app.string.grid_text_title'))
+                .fontSize(SettingsLayout.itemStyle.fontSize).lineHeight(SettingsLayout.itemStyle.lineHeight)
+                .fontColor(colors(this.isDark).onSurface)
+                .layoutWeight(1);
+              Image($r('app.media.ic_chevron_right')).width(24).height(24)
+                .fillColor(colors(this.isDark).onSurfaceVariant);
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+            .borderRadius(SleepyShapes.medium)
+            .backgroundColor(colors(this.isDark).surfaceContainer)
+            .alignItems(VerticalAlign.Center)
+            .onClick((): void => { router.pushUrl({ url: 'pages/GridTextSettingsPage' }); });
+          }
           if (this.glasmioSettings()) {
             SettingsGroupedList() {
               SettingsListRow({
