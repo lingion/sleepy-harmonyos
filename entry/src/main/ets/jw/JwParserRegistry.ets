@@ -12,6 +12,7 @@ import { JwProtocol } from './JwProtocol';
 import { JwAhmuParser } from './JwAhmuParser';
 import { JwAicParser } from './JwAicParser';
 import { JwBannerParser } from './JwBannerParser';
+import { JwStudIpParser } from './JwStudIpParser';
 import { JwBfaParser } from './JwBfaParser';
 import { JwBjtuParser } from './JwBjtuParser';
 import { JwBnuzParser } from './JwBnuzParser';
@@ -221,6 +222,7 @@ export class JwParserRegistry {
     p.set(JwProtocol.TYPE_SCAU, 200);
     p.set(JwProtocol.TYPE_SG_ASSET, 210);
     p.set(JwProtocol.TYPE_BANNER, 220);
+    p.set(JwProtocol.TYPE_STUDIP, 230);
     const f: Map<string, (html: string) => JwParser> = JwParserRegistry.FACTORIES;
     f.set(JwProtocol.TYPE_SHUWEI_M, (html: string): JwParser => new JwShuweiParser(html));
     f.set(JwProtocol.TYPE_XATU_SHUWEI, (html: string): JwParser => new JwShuweiParser(html));
@@ -405,6 +407,7 @@ export class JwParserRegistry {
     f.set(JwProtocol.TYPE_SG_ASSET, (html: string): JwParser => new JwSgAssetParser(html));
     f.set(JwProtocol.TYPE_JW_HOME, (html: string): JwParser => new JwHomeParser(html));
     f.set(JwProtocol.TYPE_BANNER, (html: string): JwParser => new JwBannerParser(html));
+    f.set(JwProtocol.TYPE_STUDIP, (html: string): JwParser => new JwStudIpParser(html));
     const q: Set<string> = JwParserRegistry.QZ_HTML_TYPES;
     q.add(JwProtocol.TYPE_QZ_2017);
     q.add(JwProtocol.TYPE_QZ_2024);

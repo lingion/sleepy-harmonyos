@@ -39,7 +39,7 @@ import { JwChaoxingShareCapture } from '../../jw/JwChaoxingShareCapture';
 import { WISEDU_FETCH_JS, NUIT_FETCH_JS, KUST_FETCH_JS, NEU_FETCH_JS,
   YETHAN_FETCH_JS, CQU_FETCH_JS, CHAOXING_FETCH_JS, QZ_APP_FETCH_JS,
   BOYA_PP_FETCH_JS, WHUT_FETCH_JS, EAMS5_FETCH_JS, CLASSIC_EAMS_FETCH_JS,
-  BJTU_FETCH_JS, SEU_WISEDU_PATCH } from '../../jw/JwLoginFetchJs';
+  BJTU_FETCH_JS, SEU_WISEDU_PATCH, STUDIP_FETCH_JS } from '../../jw/JwLoginFetchJs';
 import { shouldUseZfNewFetch, scopeJwFetchScript } from '../../jw/JwFetchRouting';
 import { ZF_NEW_FETCH_JS } from '../../jw/JwZfNewFetchJs';
 import { CF_NEW_FETCH_JS } from '../../jw/JwCfNewFetchJs';
@@ -1017,6 +1017,8 @@ export struct JwWebViewLoginScreen {
     if (this.school.type === JwProtocol.TYPE_YETHAN) { this.evaluateFetch(YETHAN_FETCH_JS, FETCH_TIMEOUT_MS); return; }
     // CQU (重庆大学门户): JS 桥 fetch 四个 REST API, Bearer token 取自 localStorage。
     if (this.school.type === JwProtocol.TYPE_CQU) { this.evaluateFetch(CQU_FETCH_JS, FETCH_TIMEOUT_MS); return; }
+    // Stud.IP (德语区高校): 同源 fetch 自身 user id 再 fetch 课表 JSON, 复用 onWiseduResult 桥。
+    if (this.school.type === JwProtocol.TYPE_STUDIP) { this.evaluateFetch(STUDIP_FETCH_JS, FETCH_TIMEOUT_MS); return; }
     // 新青果 NTSS: FullCalendar getCalendarWeekDatas JSON, 逐周并行 POST 1..22 周合并 (cf_new)。
     if (this.school.type === JwProtocol.TYPE_CF_NEW) { this.evaluateFetch(CF_NEW_FETCH_JS, FETCH_TIMEOUT_MS); return; }
     // WHUT: 金智 jwapp 变体 — kcbcxby 微应用三段 fetch。

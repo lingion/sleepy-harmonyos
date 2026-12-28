@@ -1318,3 +1318,49 @@ export const SEU_WISEDU_PATCH: string =
   "  var selectedCode = selected && (selected.value || selected.getAttribute('value'));\n" +
   "  if (selectedCode) xnxq = String(selectedCode);\n" +
   "  var selects = document.querySelectorAll('select');";
+
+/** Stud.IP（德语区高校）核心 REST 课表抓取脚本。Android 真源逐字节同源移植。 */
+export const STUDIP_FETCH_JS: string =
+  "\n" +
+  "(function(){\n" +
+  "  function get(path) {\n" +
+  "    return fetch('/api.php/' + path, {credentials:'include'}).then(function(response){\n" +
+  "      if (!response.ok) throw new Error('STUDIP_HTTP_' + response.status);\n" +
+  "      return response.json();\n" +
+  "    });\n" +
+  "  }\n" +
+  "  function post(result) {\n" +
+  "    window.__sleepyBridge.onWiseduResult(JSON.stringify(result));\n" +
+  "  }\n" +
+  "  function selectedSemester() {\n" +
+  "    var chooser = document.querySelector('select[name=\"semester_id\"]');\n" +
+  "    return chooser ? chooser.value : new URLSearchParams(location.search).get('semester_id');\n" +
+  "  }\n" +
+  "  return Promise.resolve().then(function(){\n" +
+  "    var term = selectedSemester();\n" +
+  "    var validId = /^[a-f0-9]{32}$/;\n" +
+  "    if (!validId.test(term)) throw new Error('请进入 Stud.IP 个人课表并选择学期');\n" +
+  "    return get('user').then(function(user){\n" +
+  "      var id = user && (user.user_id || user.id ||\n" +
+  "        (user.attributes && (user.attributes.user_id || user.attributes.id)));\n" +
+  "      if (!validId.test(id)) throw new Error('请先登录 Stud.IP');\n" +
+  "      return Promise.all([get('semester/' + term), get('user/' + id + '/schedule/' + term)]);\n" +
+  "    }).then(function(values){\n" +
+  "      if (term !== selectedSemester()) throw new Error('所选学期已变化，请重新导入');\n" +
+  "      var semester = values[0];\n" +
+  "      var schedule = values[1];\n" +
+  "      if (!semester || semester.id !== term || !Number.isSafeInteger(semester.seminars_begin) ||\n" +
+  "          !Number.isSafeInteger(semester.seminars_end) || semester.seminars_begin <= 0 ||\n" +
+  "          semester.seminars_end <= semester.seminars_begin) throw new Error('无法确认所选学期的授课日期');\n" +
+  "      if (!schedule || typeof schedule !== 'object' || Object.keys(schedule).some(function(day){\n" +
+  "        return !/^[0-6]$/.test(day);\n" +
+  "      })) throw new Error('无法识别 Stud.IP 课表');\n" +
+  "      return {sleepyStudIp:true, schedule:schedule, semesterBegin:semester.seminars_begin,\n" +
+  "        semesterEnd:semester.seminars_end};\n" +
+  "    });\n" +
+  "  }).then(function(payload){\n" +
+  "    post({ok:true, data:JSON.stringify(payload)});\n" +
+  "  }, function(error){\n" +
+  "    post({ok:false, err:String(error)});\n" +
+  "  });\n" +
+  "})();\n";
