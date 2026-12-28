@@ -97,7 +97,7 @@ export function coercedGridCardTextSpec(spec: GridCardTextSpec): GridCardTextSpe
   );
 }
 
-// ─── grid_name_*/grid_sub_* 八键的读写层 (对齐 Android AppPrefs.kt「===== 网格卡片文字 =====」段) ──
+// ─── grid_name_* 与 grid_sub_* 八键的读写层 (对齐 Android AppPrefs.kt「===== 网格卡片文字 =====」段) ──
 // 键名/默认值与 Android AppPrefs.kt 逐项对齐 (KEY_GRID_NAME_* / KEY_GRID_SUB_*)。
 
 export const KEY_GRID_NAME_TEXT_SCALE: string = 'grid_name_text_scale';

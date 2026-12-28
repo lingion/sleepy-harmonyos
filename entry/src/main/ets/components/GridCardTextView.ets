@@ -30,10 +30,10 @@ import {
 function textAlignFromX(x: number): TextAlign {
   const a: string = align(x);
   if (a === 'left') {
-    return TextAlign.Left;
+    return TextAlign.Start;
   }
   if (a === 'right') {
-    return TextAlign.Right;
+    return TextAlign.End;
   }
   return TextAlign.Center;
 }
@@ -52,7 +52,7 @@ export struct GridCardTextView {
   @Prop subOpacity: number = 1;
   @Prop strike: TextDecorationType = TextDecorationType.None;
   /** 网格缩放 (effScale); 冲突卡片传 1(不随网格缩放) */
-  @Prop scale: number = 1;
+  @Prop gridScale: number = 1;
   /** 卡片内容可用高度, 未乘 scale 的逻辑单位 (与调用方 cardInnerH() 同口径) */
   @Prop innerH: number = 0;
   /** 卡片内容可用宽度, 未乘 scale 的逻辑单位, 与 innerH 同口径; 喂给文字测量的 constraintWidth */
@@ -119,8 +119,8 @@ export struct GridCardTextView {
 
     Stack({ alignContent: Alignment.TopStart }) {
       Text(this.name)
-        .fontSize(10 * this.nameScale * this.scale)
-        .lineHeight(13 * this.nameScale * this.scale)
+        .fontSize(10 * this.nameScale * this.gridScale)
+        .lineHeight(13 * this.nameScale * this.gridScale)
         .fontWeight(600)
         .textAlign(nameAlign)
         .fontColor(this.color)
@@ -129,20 +129,20 @@ export struct GridCardTextView {
         .decoration({ type: this.strike })
         .maxLines(this.nameLines)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width(nameBoxW * this.scale)
-        .position({ x: nameLeft * this.scale, y: t.name * this.scale });
+        .width(nameBoxW * this.gridScale)
+        .position({ x: nameLeft * this.gridScale, y: t.name * this.gridScale });
       if (hasSub) {
         Text(this.sub)
-          .fontSize(9 * this.subScale * this.scale)
-          .lineHeight(11 * this.subScale * this.scale)
+          .fontSize(9 * this.subScale * this.gridScale)
+          .lineHeight(11 * this.subScale * this.gridScale)
           .textAlign(textAlignFromX(this.subX))
           .fontColor(this.subColor)
           .decoration({ type: this.strike })
           .opacity(this.subOpacity)
           .maxLines(this.subLines)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width(subBoxW * this.scale)
-          .position({ x: subLeft * this.scale, y: t.sub * this.scale });
+          .width(subBoxW * this.gridScale)
+          .position({ x: subLeft * this.gridScale, y: t.sub * this.gridScale });
       }
     }
     .width('100%')

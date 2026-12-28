@@ -1056,7 +1056,7 @@ struct ConflictCourseCardView {
           subColor: withAlpha(this.fgEffective(), 0.8),
           subOpacity: 1,
           strike: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
-          scale: 1,
+          gridScale: 1,
           innerH: this.innerH(),
           innerW: this.innerW(),
           nameLines: spec.name.maxLines,

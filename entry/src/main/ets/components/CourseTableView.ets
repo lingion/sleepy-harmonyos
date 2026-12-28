@@ -1984,7 +1984,7 @@ export struct CardsGridView {
         subColor: greyedForeground(this.courseFg(course), this.isGreyDay(course.day)),
         subOpacity: 0.8,
         strike: this.cardStrike(course),
-        scale: this.effScale(),
+        gridScale: this.effScale(),
         innerH: this.cardInnerH(course),
         innerW: this.cardInnerW(),
         nameLines: spec.name.maxLines,

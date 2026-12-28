@@ -54,10 +54,10 @@ test('C3 课名 10sp/13sp SemiBold; 副行 micro 9/11 + alpha0.8 色域 (kt:1113
   assert.match(cardView, /GridCardTextView\(\{/, '课名/副行渲染必须走共享组件 GridCardTextView');
   assert.match(cardView, /subColor: withAlpha\(this\.fgEffective\(\), 0\.8\)/);
   assert.match(cardView, /subOpacity: 1/, 'alpha 已焊进 subColor, 组件级 opacity 必须关闭');
-  assert.match(gridCardText, /10 \* this\.nameScale \* this\.scale/);
-  assert.match(gridCardText, /13 \* this\.nameScale \* this\.scale/);
-  assert.match(gridCardText, /9 \* this\.subScale \* this\.scale/);
-  assert.match(gridCardText, /11 \* this\.subScale \* this\.scale/);
+  assert.match(gridCardText, /10 \* this\.nameScale \* this\.gridScale/);
+  assert.match(gridCardText, /13 \* this\.nameScale \* this\.gridScale/);
+  assert.match(gridCardText, /9 \* this\.subScale \* this\.gridScale/);
+  assert.match(gridCardText, /11 \* this\.subScale \* this\.gridScale/);
   assert.match(gridCardText, /\.fontWeight\(600\)/);
 });
 
