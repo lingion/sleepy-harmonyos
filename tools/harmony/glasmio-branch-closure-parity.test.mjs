@@ -81,16 +81,12 @@ test('GBK1 Android ImportSheet: 方法组仍双分支, 支持格式组两种风�
   assert.match(title, /color = SettingsLayout\.secondaryContentColor\(\)/);
 });
 
-test('GBK2 Android chrome 几何: PlainDisclosure 48/20 onSurfaceVariant, PlainInfo 44/22 primary, Isolated 默认 iconSize20', () => {
+test('GBK2 Android chrome 几何: PlainDisclosure 48/20 onSurfaceVariant, Isolated 默认 iconSize20', () => {
   const k = kt(`${KT_UI}/component/liquidglass/GlasmioChromeBridge.kt`);
-  const disc = k.slice(k.indexOf('internal fun GlasmioPlainDisclosureButton('), k.indexOf('internal fun GlasmioPlainInfoButton('));
+  const disc = k.slice(k.indexOf('internal fun GlasmioPlainDisclosureButton('), k.indexOf('internal fun GlasmioIsolatedIconButton('));
   assert.match(disc, /\.size\(48\.dp\)/);
   assert.match(disc, /size = 20\.dp/);
   assert.match(disc, /tint: Color = MaterialTheme\.colorScheme\.onSurfaceVariant/);
-  const info = k.slice(k.indexOf('internal fun GlasmioPlainInfoButton('), k.indexOf('internal fun GlasmioIsolatedIconButton('));
-  assert.match(info, /\.size\(44\.dp\)/);
-  assert.match(info, /size = 22\.dp/);
-  assert.match(info, /tint: Color = MaterialTheme\.colorScheme\.primary/);
   const iso = k.slice(k.indexOf('internal fun GlasmioIsolatedIconButton('));
   assert.match(iso, /iconSize: Dp = 20\.dp/);
   assert.match(iso, /tint: Color = MaterialTheme\.colorScheme\.onSurfaceVariant/);
