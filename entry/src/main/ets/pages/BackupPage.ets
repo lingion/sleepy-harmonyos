@@ -23,6 +23,7 @@ import {
 } from '../utils/AppPrefs';
 import { publishScheduleDisplayPrefs } from '../utils/ScheduleDisplayPrefs';
 import { publishPeriodHeaderPrefs } from '../utils/PeriodHeaderFormatter';
+import { publishGridCardTextPrefs } from '../utils/GridCardTextSpec';
 import { publishViewportPolicyPrefs } from '../utils/TimetableViewportPolicy';
 import { applyHighRefreshRate } from '../utils/HighRefreshRate';
 import { UndoManager } from '../model/UndoManager';
@@ -64,6 +65,7 @@ function republishRestoredPrefs(context: Context): void {
   publishHolidayGreyPrefs(context);
   publishScheduleDisplayPrefs(context);
   publishPeriodHeaderPrefs(context);
+  publishGridCardTextPrefs(context);
   publishViewportPolicyPrefs(context);
   UndoManager.applyDepthFromPrefs(context);
   applyHighRefreshRate(isHighRefresh(context));

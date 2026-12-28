@@ -50,6 +50,8 @@ import { HeaderSlotInput, HeaderMeasureFn, LegacyDashRowInk, LegacyDashColumn, L
   legacyColumnVerticalFit, threeLineWidthVp, legacyTimeWidthVp,
   solveColumnPlacement, solvePlacement, computeHeaderFont, headerFontForColumn,
   PeriodHeaderSizeResult, periodHeaderColumnSizeVp } from '../utils/PeriodHeaderGeometry';
+import { GridCardTextSpec, getGridCardText, STORAGE_KEY_GRID_CARD_TEXT_VERSION } from '../utils/GridCardTextSpec';
+import { GridCardTextView } from './GridCardTextView';
 import {
   findClusters, ConflictCluster, pruneConflictDefaultTop, conflictClusterKeyOfCluster,
   weekLaneRows, WeekLaneRow, memberToLayerRep, overrideAwareLayerOrder
@@ -274,6 +276,7 @@ export struct CardsGridView {
   @StorageProp(STORAGE_KEY_PERIOD_HEADER_TIME_ALIGNMENT) periodHeaderTimeAlignment: string = 'dash';
   @StorageProp(STORAGE_KEY_PERIOD_HEADER_FONT_SCALE) periodHeaderFontScale: number = 1;
   @StorageProp(STORAGE_KEY_PERIOD_HEADER_WIDTH_SCALE) periodHeaderWidthScale: number = 1;
+  @StorageProp(STORAGE_KEY_GRID_CARD_TEXT_VERSION) gridCardTextVersion: number = 0;
   /** 网格主体可用高度 (vp) — 自适应行高拟合输入, onAreaChange 捕获 */
   @State viewportH: number = 0;
   /** 捏放手势起始时刻的 row_scale — 手势中 next = base × event.scale */
@@ -1941,13 +1944,24 @@ export struct CardsGridView {
   }
 
   private cardSubLines(course: CourseEntity): number {
-    return this.subTextOf(course) === '' ? 0
-      : Math.min(estimatedLines(this.subTextOf(course), 9, this.dayColW * 0.92 / this.effScale() - 8, 2),
-        linesThatFit(this.cardInnerH(course), 11, 13, 2));
+    if (this.subTextOf(course) === '') {
+      return 0;
+    }
+    const spec: GridCardTextSpec = this.gridCardTextSpec();
+    return Math.min(
+      estimatedLines(this.subTextOf(course), 9 * spec.sub.scale, this.dayColW * 0.92 / this.effScale() - 8, spec.sub.maxLines),
+      linesThatFit(this.cardInnerH(course), 11 * spec.sub.scale, 13 * spec.name.scale, spec.sub.maxLines),
+    );
   }
 
   private cardNameLines(course: CourseEntity): number {
-    return linesThatFit(this.cardInnerH(course), 13, this.cardSubLines(course) * 11, 6);
+    const spec: GridCardTextSpec = this.gridCardTextSpec();
+    return linesThatFit(this.cardInnerH(course), 13 * spec.name.scale, this.cardSubLines(course) * 11 * spec.sub.scale, spec.name.maxLines);
+  }
+
+  /** 网格卡片文字设置 — 对齐安卓 AppPrefs.getGridCardText; gridCardTextVersion 只用来触发重渲染 */
+  private gridCardTextSpec(): GridCardTextSpec {
+    return getGridCardText(this.hostContext());
   }
 
   private cardStrike(course: CourseEntity): TextDecorationType {
@@ -1957,34 +1971,26 @@ export struct CardsGridView {
 
   @Builder
   CourseOverlayCard(course: CourseEntity) {
+    const spec: GridCardTextSpec = this.gridCardTextSpec();
     Column() {
-      Column() {
-        Text(courseDisplayName(course, this.useAlias))
-          .fontSize(10 * this.effScale())
-          .lineHeight(13 * this.effScale())
-          .fontWeight(600)
-          .textAlign(TextAlign.Center)
-          .fontColor(greyedForeground(this.courseFg(course), this.isGreyDay(course.day)))
-          // 字距唯一例外: 网格课程名保留 0.5, 窄列按词断行
-          .letterSpacing(0.5)
-          .decoration({ type: this.cardStrike(course) })
-          .maxLines(this.cardNameLines(course))
-          .textOverflow({ overflow: TextOverflow.Ellipsis });
-      }
-      .layoutWeight(1)
-      .width('100%')
-      .justifyContent(FlexAlign.Center);
-      if (this.subTextOf(course) !== '') {
-        Text(this.subTextOf(course))
-          .fontSize(9 * this.effScale())
-          .lineHeight(11 * this.effScale())
-          .textAlign(TextAlign.Center)
-          .fontColor(greyedForeground(this.courseFg(course), this.isGreyDay(course.day)))
-          .decoration({ type: this.cardStrike(course) })
-          .opacity(0.8)
-          .maxLines(this.cardSubLines(course))
-          .textOverflow({ overflow: TextOverflow.Ellipsis });
-      }
+      GridCardTextView({
+        name: courseDisplayName(course, this.useAlias),
+        sub: this.subTextOf(course),
+        color: greyedForeground(this.courseFg(course), this.isGreyDay(course.day)),
+        subColor: greyedForeground(this.courseFg(course), this.isGreyDay(course.day)),
+        subOpacity: 0.8,
+        strike: this.cardStrike(course),
+        scale: this.effScale(),
+        innerH: this.cardInnerH(course),
+        nameLines: this.cardNameLines(course),
+        subLines: this.cardSubLines(course),
+        nameScale: spec.name.scale,
+        subScale: spec.sub.scale,
+        nameX: spec.name.x,
+        nameY: spec.name.y,
+        subX: spec.sub.x,
+        subY: spec.sub.y,
+      })
     }
     .width('92%')
     .height(this.cardHOf(course))

@@ -190,9 +190,16 @@ export function setGridCardText(context: Context, value: GridCardTextSpec): void
   AppStorage.setOrCreate<number>(STORAGE_KEY_GRID_CARD_TEXT_VERSION, next);
 }
 
-/** publishGridCardTextVersion — 冷启动发布一次, 使渲染层 @StorageProp 订阅者有初值 (版本号从 1 开始, 0 代表未发布)。 */
-export function publishGridCardTextVersion(): void {
-  if (AppStorage.get<number>(STORAGE_KEY_GRID_CARD_TEXT_VERSION) === undefined) {
-    AppStorage.setOrCreate<number>(STORAGE_KEY_GRID_CARD_TEXT_VERSION, 1);
-  }
+/**
+ * publishGridCardTextPrefs — 版本号无条件 +1(未发布过按 0 起算, 首次发布即为 1): 冷启动需要
+ * 让 @StorageProp 订阅者有初值, 恢复备份后需要让它们知道偏好已换新值并重新渲染, 两种场景都是
+ * "通知一次", 与 setGridCardText 的版本号递增同一语义 — 不能只在未设置时才赋初值, 否则恢复
+ * 备份时版本号不变, 订阅者收不到通知(见 BackupPage.republishRestoredPrefs)。命名对齐
+ * publishPeriodHeaderPrefs/publishScheduleDisplayPrefs, 接入 EntryAbility.onCreate 与
+ * BackupPage.republishRestoredPrefs。[context] 本函数不需要读偏好, 仅为与其余 publish*Prefs
+ * 签名一致保留。
+ */
+export function publishGridCardTextPrefs(context: Context): void {
+  const next: number = (AppStorage.get<number>(STORAGE_KEY_GRID_CARD_TEXT_VERSION) ?? 0) + 1;
+  AppStorage.setOrCreate<number>(STORAGE_KEY_GRID_CARD_TEXT_VERSION, next);
 }
