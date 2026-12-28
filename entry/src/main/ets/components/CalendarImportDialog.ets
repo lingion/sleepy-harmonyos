@@ -82,6 +82,7 @@ import {
 } from '../utils/CalendarPrefs';
 import { CalendarAlarmScheduler } from '../utils/CalendarAlarmScheduler';
 import { getHolidayTransfers } from '../utils/AppPrefs';
+import { SettingsLayout } from './SettingsLayout';
 
 // ─── 常量 ────────────────────────────────────────────────────
 
@@ -582,7 +583,8 @@ export struct CalendarImportDialog {
         .width(22).height(22);
 
       Text($$.label)
-        .fontSize(16)
+        .fontSize(SettingsLayout.itemStyle.fontSize)
+        .lineHeight(SettingsLayout.itemStyle.lineHeight)
         .fontColor(colors(this.isDark).onSurface)
         .layoutWeight(1);
     }
@@ -774,13 +776,14 @@ export struct CalendarImportDialog {
                 .borderRadius(16)
                 .backgroundColor(colors(this.isDark).surfaceContainer);
             } else {
-              // 目标日历 — Android SingleChoiceDropdown(Material): title titleSmall14 +
+              // 目标日历 — Android SingleChoiceDropdown(Material): title itemStyle +
               // spacedBy8 + FilledTonalButton min56 secondaryContainer + titleMedium16 label +
               // trailing icon24 gap8 (ButtonDefaults Medium 档字节码实测)
               Column({ space: 8 }) {
                 Text($r('app.string.calendar_target_label'))
-                  .fontSize(14)
-                  .fontWeight(FontWeight.Medium)
+                  .fontSize(SettingsLayout.itemStyle.fontSize)
+                  .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                  .fontWeight(SettingsLayout.itemStyle.fontWeight)
                   .fontColor(colors(this.isDark).onSurface)
                   .width('100%');
 
@@ -813,7 +816,9 @@ export struct CalendarImportDialog {
               // 导入范围 — Surface(surfaceContainer, shapes.large16) + padding12 + spacedBy4
               Column({ space: 4 }) {
                 Text($r('app.string.calendar_range_label'))
-                  .fontSize(14)
+                  .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+                  .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+                  .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
                   .fontColor(colors(this.isDark).onSurface)
                   .width('100%');
                 this.RangeRow({ range: CalendarImportRange.NEXT_WEEK, label: getContext(this).resourceManager.getStringSync($r('app.string.calendar_range_week')), selected: this.range === CalendarImportRange.NEXT_WEEK });

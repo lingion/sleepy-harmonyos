@@ -20,6 +20,7 @@
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { http } from '@kit.NetworkKit';
+import { systemDateTime } from '@kit.BasicServicesKit';
 import {
   HolidayDateKind,
   HolidayOverrideEntry,
@@ -69,11 +70,20 @@ const yearFetchFailed: Map<number, boolean> = new Map();
 /** 断网时用静态表顶上的年份 → 顶上的时刻; 过了间隔再取时重新联网, 不让整个进程一直停在静态表 */
 const staticFallbackAt: Map<number, number> = new Map();
 const STATIC_FALLBACK_RETRY_MS: number = 10 * 60 * 1000;
+/** 静态表之外的年份拉取失败的单调时刻 (毫秒), 冷却期内不再发请求 */
+const yearFailedAt: Map<number, number> = new Map();
+const FAILURE_COOLDOWN_MS: number = 5 * 60 * 1000;
+
+/** 单调时钟, 不受改系统时间影响 */
+function monotonicMs(): number {
+  return systemDateTime.getUptime(systemDateTime.TimeType.ACTIVE);
+}
 
 // 另一个进程改过偏好文件后, 解析结果要跟着重读
 registerDiskReloadHook((): void => {
   entriesCache.clear();
   staticFallbackAt.clear();
+  yearFailedAt.clear();
 });
 
 function useStaticFallback(year: number): HolidayEntry[] {
@@ -193,8 +203,14 @@ export async function getYearEntries(context: Context, year: number): Promise<Ho
     entriesCache.set(year, disk);
     return disk;
   }
+  // 离线时提醒与勿扰重排会逐日逐表调用, 刚失败过就直接按不可用返回
+  const failedAt: number | undefined = yearFailedAt.get(year);
+  if (failedAt !== undefined && monotonicMs() - failedAt < FAILURE_COOLDOWN_MS) {
+    return [];
+  }
   const entries: HolidayEntry[] = await fetchEntries(year);
   if (entries.length > 0 || !isYearFetchFailed(year)) {
+    yearFailedAt.delete(year);
     // 成功(含空年份, loaded 标记保证空数据也算已缓存)才落盘; 网络失败不缓存失败态
     entriesCache.set(year, entries);
     staticFallbackAt.delete(year);
@@ -205,6 +221,7 @@ export async function getYearEntries(context: Context, year: number): Promise<Ho
   if (staticHolidayAvailableForYear(year)) {
     return useStaticFallback(year);
   }
+  yearFailedAt.set(year, monotonicMs());
   return entries;
 }
 
@@ -223,6 +240,7 @@ export async function refreshYearEntries(context: Context, year: number): Promis
   if (!isYearFetchFailed(year)) {
     entriesCache.set(year, fetched);
     staticFallbackAt.delete(year);
+    yearFailedAt.delete(year);
     writeDiskCache(context, year, fetched);
     return fetched;
   }

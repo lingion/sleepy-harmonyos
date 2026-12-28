@@ -323,7 +323,7 @@ test('TPS4 syncExternal: userOverride=false 时同步, 之后 true 不再覆盖 
 
 // ─────────────────────────── UI 结构 (源码断言) ───────────────────────────
 
-test('TPU1 弹窗存在 + 壳双分支: glass max320 confirm 槽 / Material 84% r28 标题24 text尾Spacer12', () => {
+test('TPU1 弹窗存在 + 壳双分支: glass max320 confirm 槽 / Material 84% r28 标题22 text尾Spacer12', () => {
   assert.ok(dialog.length > 0, 'MaterialTimePickerDialog.ets 必须存在');
   assert.match(dialog, /@StorageProp\(STORAGE_KEY_DOCK_THEME\) dockTheme: string = DOCK_THEME_CLASSIC;/);
   assert.match(dialog, /constraintSize\(\{ maxWidth: dialogShellMaxWidth\(true\) \}\)/);
@@ -331,7 +331,7 @@ test('TPU1 弹窗存在 + 壳双分支: glass max320 confirm 槽 / Material 84% 
   assert.match(dialog, /backgroundBlurStyle\(dialogShellBlur\(true\)\)/);
   assert.match(dialog, /\.width\(dialogShellWidth\(false\)\)/);
   assert.match(dialog, /borderRadius\(dialogShellRadius\(false\)\)/);
-  assert.match(dialog, /SleepyTypography\.headlineSmall\.fontSize/);
+  assert.match(dialog, /SleepyTypography\.titleLarge\.fontSize/);
   assert.match(dialog, /\.margin\(\{ top: 12 \}\)/); // kt Spacer(12) + actions()
   assert.match(dialog, /Column\(\{ space: 8 \}\)/); // kt text Column spacedBy(8)
 });
@@ -447,10 +447,10 @@ test('TPC1 TimePickerField: kt:536-538 初值 substringBefore/After ?: 8/0; kt:5
   assert.match(tp, /autoCancel: true/);
 });
 
-test('TPC2 ReminderScreen: kt:1289-1343 reminder_pick_time / action_confirm / action_cancel / 今日7明日22', () => {
+test('TPC2 ReminderScreen: reminder_pick_time / 安卓确认键 ok (鸿蒙 action_confirm 同文案) / action_cancel / 今日7明日22', () => {
   const k = kt('app/src/main/java/com/lingion/sleepy/ui/screen/mine/ReminderScreen.kt');
   assert.match(k, /R\.string\.reminder_pick_time/);
-  assert.match(k, /R\.string\.action_confirm/);
+  assert.match(k, /confirmText = stringResource\(R\.string\.ok\),[\s\S]{0,1500}?R\.string\.reminder_pick_time/);
   assert.match(k, /R\.string\.action_cancel/);
   assert.match(k, /if \(target == DailyReminderTimeTarget\.Today\) 7 else 22/);
   // 2026-12-17: 弹窗入参直接写在 openDailyTimePicker 的 builder: MaterialTimePickerDialog({...}) 里 (agc-runtime-contract C1)

@@ -312,9 +312,9 @@ struct WidgetGalleryPage {
         .accessibilityText(this.displayName(this.groups.find((group: GalleryGroup): boolean => group.variants[0].key === variant.key) as GalleryGroup));
       Row({ space: 8 }) {
         Text(this.displayName(this.groups.find((group: GalleryGroup): boolean => group.variants[0].key === variant.key) as GalleryGroup))
-          .fontSize(14)
-          .lineHeight(20)
-          .fontWeight(FontWeight.Medium)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor(colors(this.isDark).onSurface)
           .maxLines(2)
           .textAlign(TextAlign.Center)
@@ -359,9 +359,9 @@ struct WidgetGalleryPage {
     Column() {
       Row({ space: 8 }) {
         Text(this.baseName(group))
-          .fontSize(16)
-          .lineHeight(24)
-          .fontWeight(600)
+          .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+          .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+          .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
           .fontColor(colors(this.isDark).onSurface)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -408,9 +408,9 @@ struct WidgetGalleryPage {
         .objectFit(ImageFit.Contain)
         .accessibilityText(variant.title);
       Text(getContext(this).resourceManager.getStringSync(variant.title))
-        .fontSize(14)
-        .lineHeight(20)
-        .fontWeight(FontWeight.Medium)
+        .fontSize(SettingsLayout.itemStyle.fontSize)
+        .lineHeight(SettingsLayout.itemStyle.lineHeight)
+        .fontWeight(SettingsLayout.itemStyle.fontWeight)
         .fontColor(colors(this.isDark).onSurface)
         .maxLines(2)
         .textAlign(TextAlign.Center);

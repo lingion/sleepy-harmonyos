@@ -18,6 +18,7 @@ const routeFiles = new Map([
   ['CreateTable', 'pages/EditTablePage.ets'],
   ['EditTable', 'pages/EditTablePage.ets'],
   ['Appearance', 'pages/AppearancePage.ets'],
+  ['CustomThemeEditor', 'pages/CustomThemeEditorPage.ets'],
   ['PeriodHeaderSettings', 'pages/PeriodHeaderSettingsPage.ets'],
   ['General', 'pages/GeneralSettingsPage.ets'],
   ['ScheduleDisplay', 'pages/ScheduleDisplayPage.ets'],
@@ -41,7 +42,7 @@ const routeFiles = new Map([
 
 const androidRouteNames = [...androidNavHost.matchAll(/entry<SleepyRoute\.([A-Za-z]+)>/g)].map(match => match[1]);
 assert.deepEqual([...new Set(androidRouteNames)].sort(), [...routeFiles.keys()].sort());
-assert.equal(androidRouteNames.length, 27);
+assert.equal(androidRouteNames.length, 28);
 assert.equal(manifest.src.length, 25);
 
 assert.equal(new Set(manifest.src).size, manifest.src.length);

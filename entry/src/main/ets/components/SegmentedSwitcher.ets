@@ -18,7 +18,7 @@
  *   光学 lens 折射/lift 是 Android 玻璃专属, 鸿蒙对位 resting 色块 (平台差异如实记录)。
  */
 
-import { SleepyTypography, colors } from '../theme/Theme';
+import { SleepyShapes, SleepyTypography, colors } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 import { sleepyThumbSpring, intervalCoverage, sleepyColorLerp } from './SleepyMotion';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
@@ -40,6 +40,8 @@ export struct SegmentedSwitcher {
   @Prop containerHighest: boolean = false;
   /** Android occupiedHeight (kt:155/264): glass 外层占位高, 0 = 未传 → 48; classic 恒 44 忽略 */
   @Prop occupiedHeight: number = 0;
+  /** Android trackHeight: glass 轨道最小高, 0 = 未传 → 32; classic 恒 44 忽略 */
+  @Prop requestedTrackHeight: number = 0;
 
   @StorageProp(STORAGE_KEY_DOCK_THEME) dockTheme: string = DOCK_THEME_CLASSIC;
 
@@ -69,7 +71,7 @@ export struct SegmentedSwitcher {
     return this.dockTheme === DOCK_THEME_LIQUID_GLASS;
   }
 
-  /** glass visualHeight = max(32, 最高文字行高 + 2×verticalInset) (kt:255) */
+  /** glass visualHeight = max(trackHeight?:32, 最高文字行高 + 2×verticalInset) (kt:255) */
   private visualHeight(): number {
     if (!this.glass()) {
       return 44;
@@ -87,15 +89,16 @@ export struct SegmentedSwitcher {
         maxTextH = h;
       }
     }
-    return Math.max(32, maxTextH + 4);
+    return Math.max(this.requestedTrackHeight > 0 ? this.requestedTrackHeight : 32, maxTextH + 4);
   }
 
-  /** 外层高: glass = max(occupiedHeight?:48, visualHeight); classic 44 (kt:264) */
+  /** 外层高: glass = max(occupiedHeight?:trackHeight?:48, visualHeight); classic 44 (kt:264) */
   private outerHeight(): number {
     if (!this.glass()) {
       return 44;
     }
-    const occupied: number = this.occupiedHeight > 0 ? this.occupiedHeight : 48;
+    const fallback: number = this.requestedTrackHeight > 0 ? this.requestedTrackHeight : 48;
+    const occupied: number = this.occupiedHeight > 0 ? this.occupiedHeight : fallback;
     return Math.max(occupied, this.visualHeight());
   }
 
@@ -143,7 +146,7 @@ export struct SegmentedSwitcher {
   }
 
   private trackRadius(): number | string {
-    return this.glass() ? '50%' : 14;
+    return this.glass() ? '50%' : SleepyShapes.large;
   }
 
   private trackColor(): string {

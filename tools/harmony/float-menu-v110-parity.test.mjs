@@ -304,10 +304,9 @@ test('取色器标题参数化: Android titleRes 默认 course_color, widget 消
   assert.ok(keys.has('widget_background_color_custom'), 'widget 标题键必须存在 (widget 代理消费)');
   const addCourse = harmony('entry/src/main/ets/pages/AddCoursePage.ets');
   const themeEditor = harmony('entry/src/main/ets/pages/CustomThemeEditorPage.ets');
-  // 标题字号已按 M3 AlertDialogKt 字节码修为 headlineSmall token (24/32),
-  // 锚点随之改为 token 形态; 22 旧值禁止回潮。
-  const pickerA = addCourse.match(/ColorPickerDialog\(\) \{[\s\S]*?SleepyTypography\.headlineSmall\.fontSize/)?.[0] ?? '';
-  const pickerB = themeEditor.match(/ColorPickerDialog\(\) \{[\s\S]*?SleepyTypography\.headlineSmall\.fontSize/)?.[0] ?? '';
+  // 弹层标题统一为 titleLarge token (22/28), 锚点用 token 形态。
+  const pickerA = addCourse.match(/ColorPickerDialog\(\) \{[\s\S]*?SleepyTypography\.titleLarge\.fontSize/)?.[0] ?? '';
+  const pickerB = themeEditor.match(/ColorPickerDialog\(\) \{[\s\S]*?SleepyTypography\.titleLarge\.fontSize/)?.[0] ?? '';
   assert.ok(pickerA.includes("app.string.course_color"), 'AddCoursePage 取色器标题=course_color (默认口径)');
   assert.ok(pickerB.includes("app.string.custom_theme_pick_color"), 'CustomThemeEditorPage 取色的是主题色, 不沿用课程颜色标题');
 });

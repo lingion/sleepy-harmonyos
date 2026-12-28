@@ -122,10 +122,12 @@ export struct MaterialCalendarDialog {
 
   aboutToAppear(): void {
     const parsed = parseYmd(this.value);
-    const base = parsed !== null ? parsed : [this.today.getFullYear(), this.today.getMonth(), this.today.getDate()];
+    // 超出年范围的值不预选, 显示月回到今天 (对齐 Android DatePickerDefaults.YearRange 过滤)
+    const inRange: boolean = parsed !== null && parsed[0] >= CALENDAR_YEAR_MIN && parsed[0] <= CALENDAR_YEAR_MAX;
+    const base = parsed !== null && inRange ? parsed : [this.today.getFullYear(), this.today.getMonth(), this.today.getDate()];
     this.viewY = base[0];
     this.viewM = base[1];
-    if (parsed !== null) {
+    if (parsed !== null && inRange) {
       this.selY = parsed[0];
       this.selM = parsed[1];
       this.selD = parsed[2];
@@ -397,7 +399,7 @@ export struct MaterialCalendarDialog {
     return [0, 1, 2, 3, 4, 5, 6];
   }
 
-  /** 确认 = DatePickerResult 写回 (kt:487-494 ISO_LOCAL_DATE 语义, 调用方格式化 yyyy-MM-dd); 无选中 = 仅关闭 */
+  /** 确认 = DatePickerResult 写回 (kt:487-494 ISO_LOCAL_DATE 语义, 调用方格式化 yyyy-MM-dd); 无选中时确认键禁用 */
   private confirmPick(): void {
     if (this.selY >= 0 && this.onConfirm) {
       this.onConfirm({ year: this.selY, month: this.selM, day: this.selD });
@@ -427,6 +429,7 @@ export struct MaterialCalendarDialog {
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
             onConfirm: (): void => { this.confirmPick(); },
+            confirmEnabled: this.selY >= 0,
             dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
             onDismiss: (): void => { this.dismiss(); },
             isDark: this.isDark
@@ -446,15 +449,17 @@ export struct MaterialCalendarDialog {
         Column() {
           this.CalendarContent();
           // 动作区 = DialogButtonsPadding(0,0,6,8) (DatePickerDialog static{} :1809-1832)
+          // 叠加 DatePickerField 经典样式的水平内缩 12, 合计左 12 右 18
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.ok')),
             onConfirm: (): void => { this.confirmPick(); },
+            confirmEnabled: this.selY >= 0,
             dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
             onDismiss: (): void => { this.dismiss(); },
             isDark: this.isDark
           })
             .width('100%')
-            .padding({ right: 6, bottom: 8 });
+            .padding({ left: 12, right: 18, bottom: 8 });
         }
         .width(dialogShellWidth(false))
         .constraintSize({ maxWidth: dialogShellMaxWidth(false), maxHeight: 568 })

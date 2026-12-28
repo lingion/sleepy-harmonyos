@@ -78,23 +78,23 @@ test('O4 node/step/room 用 SleepyFilledTextField, start/end 用时间选择器,
   assert.doesNotMatch(occ, /\.fontSize\(11\)/);
 });
 
-test('O5 DateRow = large16 圆角 + labelMedium 标签 + bodyLarge 值 + Row space12 + 左列 weight(1) (kt:172-190)', () => {
+test('O5 DateRow = large16 圆角 + labelMedium 标签 + 行标题 14 常规值 + Row space12 + 左列 weight(1) (kt:172-190)', () => {
   const dateRow = occ.slice(occ.indexOf('DateRow() {'), occ.indexOf('private openDatePicker'));
   assert.match(dateRow, /Row\(\{ space: 12 \}\)/);
   assert.match(dateRow, /\.borderRadius\(SleepyShapes\.large\)/);
   assert.doesNotMatch(dateRow, /\.borderRadius\(14\)/);
   assert.match(dateRow, /SleepyTypography\.labelMedium\.fontSize/);
-  assert.match(dateRow, /SleepyTypography\.bodyLarge\.fontSize/);
+  assert.match(dateRow, /SettingsLayout\.itemStyle\.fontSize/);
   assert.match(dateRow, /\.layoutWeight\(1\)/);
   assert.match(dateRow, /\.width\(24\)\.height\(24\)/);
   assert.match(dateRow, /fillColor\(colors\(this\.isDark\)\.primary\)/);
 });
 
-test('O6 Checkbox 行文本 bodyLarge(16/24), 无 left8 间距 (kt:213-222)', () => {
+test('O6 Checkbox 行文本 行标题 14 常规, 无 left8 间距 (kt:213-222)', () => {
   const idx = occ.indexOf("app.string.occurrence_custom_time')");
   assert.ok(idx > 0);
   const seg = occ.slice(idx, idx + 400);
-  assert.match(seg, /\.fontSize\(SleepyTypography\.bodyLarge\.fontSize\)/);
+  assert.match(seg, /\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)/);
   assert.doesNotMatch(seg, /\.margin\(/);
 });
 
@@ -134,14 +134,14 @@ test('O8 保存按钮双分支: classic = min40 + large16 + h24v8 + labelLarge14
   assert.match(occ, /this\.busy \? \$r\('app\.string\.occurrence_busy'\) : \$r\('app\.string\.occurrence_save'\)\),\s*onConfirm/);
 });
 
-test('O9 决策弹窗双分支: classic M3(24/28/84%/headlineSmall底16/max300/Spacer16 text尾) + glass(320/34/h30v22-4/17-21/16-19/confirm槽/scrim0.2|0.48) (kt:99-121)', () => {
+test('O9 决策弹窗双分支: classic M3(24/28/84%/titleLarge 22 底16/max300/Spacer16 text尾) + glass(320/34/h30v22-4/17-21/16-19/confirm槽/scrim0.2|0.48) (kt:99-121)', () => {
   for (const name of ['QuestionDialog(', 'ConflictDialog()']) {
     const start = occ.indexOf(`@Builder\n  ${name}`);
     assert.ok(start > 0, `${name} 缺失`);
     const body = occ.slice(start, occ.indexOf('\n  }', occ.indexOf('.onClick(() => {', start)) + 4);
     // classic 分支 (M3 AlertDialog, 既有几何防回归)
     assert.match(body, /\.padding\(24\)/);
-    assert.match(body, /SleepyTypography\.headlineSmall\.fontSize/);
+    assert.match(body, /SleepyTypography\.titleLarge\.fontSize/);
     assert.match(body, /\.margin\(\{ bottom: 16 \}\)/);
     assert.match(body, /constraintSize\(\{ maxHeight: 300 \}\)/);
     assert.match(body, /SleepyTypography\.bodyMedium\.fontSize/);

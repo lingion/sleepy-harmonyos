@@ -149,7 +149,7 @@ test('PE7 保存两段式 = pendingSave 快照先建, confirmSave 消费快照�
   assert.doesNotMatch(confirm, /buildTimeJsonFromRows/);
 });
 
-test('PE8 保存/删除按钮 = classic min40 h24v8 large16 + glass Glasmio Large50 Capsule; disabled 0.12/0.38; 删除仅 !unsavedNew (kt:298-357)', () => {
+test('PE8 保存/删除按钮 = classic min40 h24v8 large16 + glass Glasmio Large50 Capsule (标签 14/20); disabled 0.12/0.38; 删除仅 !unsavedNew (kt:298-357)', () => {
   const saveBlock = edit.match(/\/\/ ── 保存按钮[\s\S]*?\/\/ ── 删除按钮/)?.[0] ?? '';
   assert.ok(saveBlock.length > 0);
   const saveSplit = saveBlock.indexOf('} else {');
@@ -169,8 +169,8 @@ test('PE8 保存/删除按钮 = classic min40 h24v8 large16 + glass Glasmio Larg
   assert.match(saveGlass, /\.constraintSize\(\{ minHeight: 50 \}\)/);
   assert.match(saveGlass, /\.padding\(\{ left: 20, right: 20 \}\)/);
   assert.match(saveGlass, /Row\(\{ space: 4 \}\)/);
-  assert.match(saveGlass, /\.fontSize\(17\)/);
-  assert.match(saveGlass, /\.lineHeight\(18\)/);
+  assert.match(saveGlass, /\.fontSize\(14\)/);
+  assert.match(saveGlass, /\.lineHeight\(20\)/);
   assert.match(saveGlass, /\.fontWeight\(510\)/);
   assert.match(saveGlass, /app\.media\.ic_check_rounded/);
   assert.match(saveGlass, /glasmioProminentContainer\(colors\(this\.isDark\)\.primary, this\.isDark\)/);
@@ -419,7 +419,7 @@ test('CT3 预览分区 = SettingsSectionTitle(theme_editor_preview) + top sectio
   assert.match(pv, /SleepyTypography\.labelLarge\.fontSize/);
   assert.match(pv, /app\.string\.schedule_week_prefix'\)\.id, 8/);
   assert.match(pv, /SleepyTypography\.labelMedium\.fontSize/);
-  assert.match(pv, /SleepyTypography\.titleSmall\.fontSize/);
+  assert.match(pv, /SettingsLayout\.cardTitleStyle\.fontSize/);
   assert.match(pv, /SleepyTypography\.labelSmall\.fontSize/);
   assert.match(pv, /SleepyTypography\.bodySmall\.fontSize/);
   assert.match(pv, /Text\('1-2'\)/);
@@ -469,12 +469,12 @@ test('CT5 随机/seed/表面参数逐值 (kt:337-352/569-582); hsvToHex=CustomSc
   assert.match(theme, /surfacePreviewHex\(this\.draftSurfaceHue, this\.draftSurfaceChroma\)/);
 });
 
-test('CT6 取色器 = 主题专用标题 classic headlineSmall24/32 底16 + 壳padding24 High28 84% + glass 壳 helper/confirm 槽 + SV200 large16 clip + hue48 幽灵 + DialogActionButtons (ColorPickerDialog.kt:58-152)', () => {
+test('CT6 取色器 = 主题专用标题 classic titleLarge22/28 底16 + 壳padding24 High28 84% + glass 壳 helper/confirm 槽 + SV200 large16 clip + hue48 幽灵 + DialogActionButtons (ColorPickerDialog.kt:58-152)', () => {
   const dlg = theme.match(/ColorPickerDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(dlg.length > 0);
   assert.match(dlg, /app\.string\.custom_theme_pick_color/);
-  assert.match(dlg, /SleepyTypography\.headlineSmall\.fontSize/);
-  assert.match(dlg, /SleepyTypography\.headlineSmall\.lineHeight/);
+  assert.match(dlg, /SleepyTypography\.titleLarge\.fontSize/);
+  assert.match(dlg, /SleepyTypography\.titleLarge\.lineHeight/);
   assert.match(dlg, /\.padding\(\{ bottom: 16 \}\)/);
   assert.match(dlg, /\.padding\(24\)/);
   assert.doesNotMatch(dlg, /\.fontSize\(22\)/);
@@ -509,12 +509,12 @@ test('CT6 取色器 = 主题专用标题 classic headlineSmall24/32 底16 + 壳p
   assert.match(theme, /rgba\(255, 255, 255, 0\.95\)/);
 });
 
-test('CT7 保存/删除按钮 = min40 h24v8 large16; save titleMedium16; delete icon18 labelLarge 仅编辑态 (kt:283-318)', () => {
+test('CT7 保存/删除按钮 = min40 h24v8 large16; save labelLarge14; delete icon18 labelLarge 仅编辑态 (kt:283-318)', () => {
   const save = theme.match(/Button\(\$r\('app\.string\.save'\)\)[\s\S]*?this\.saveTheme\(\); \}\);/)?.[0] ?? '';
   assert.ok(save.length > 0);
   assert.match(save, /\.constraintSize\(\{ minHeight: 40 \}\)/);
   assert.match(save, /\.padding\(\{ left: 24, right: 24, top: 8, bottom: 8 \}\)/);
-  assert.match(save, /SleepyTypography\.titleMedium\.fontSize/);
+  assert.match(save, /SleepyTypography\.labelLarge\.fontSize/);
   assert.match(save, /\.borderRadius\(SleepyShapes\.large\)/);
   assert.doesNotMatch(save, /\.height\(56\)/);
   const del = theme.match(/if \(this\.isEditing\) \{[\s\S]*?this\.showDeleteConfirm = true; \}\);/)?.[0] ?? '';
@@ -592,12 +592,12 @@ test('CN1 命名字段 = 浮动标签在字段内 min56 h16v8 medium12 Highest; 
 const addCourse = read('entry/src/main/ets/pages/AddCoursePage.ets');
 const widgetEdit = read('entry/src/main/ets/pages/WidgetEditPage.ets');
 
-test('AC-CP1 AddCourse 取色器壳 = classic headlineSmall24/32 底16 + padding24 High extraLarge 84% + glass 壳 helper/confirm 槽 + space12 (ColorPickerDialog.kt:58-152)', () => {
+test('AC-CP1 AddCourse 取色器壳 = classic titleLarge22/28 底16 + padding24 High extraLarge 84% + glass 壳 helper/confirm 槽 + space12 (ColorPickerDialog.kt:58-152)', () => {
   const dlg = addCourse.match(/ColorPickerDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(dlg.length > 0);
   assert.match(dlg, /app\.string\.course_color/);
-  assert.match(dlg, /SleepyTypography\.headlineSmall\.fontSize/);
-  assert.match(dlg, /SleepyTypography\.headlineSmall\.lineHeight/);
+  assert.match(dlg, /SleepyTypography\.titleLarge\.fontSize/);
+  assert.match(dlg, /SleepyTypography\.titleLarge\.lineHeight/);
   assert.match(dlg, /\.padding\(\{ bottom: 16 \}\)/);
   assert.match(dlg, /\.padding\(24\)/);
   assert.match(dlg, /surfaceContainerHigh/);
@@ -647,12 +647,12 @@ test('AC-CP2 AddCourse SV面板 = 200高 large16 clip(true); hue48 无逐件marg
   assert.match(addCourse, /rgba\(0, 0, 0, 0\.85\)/);
 });
 
-test('WE-CP1 WidgetEdit 取色器壳 = widget_background_color_custom classic headlineSmall24/32 底16 + padding24 High extraLarge 84% + glass 壳 helper/confirm 槽 + space12 (WidgetEditAppearanceSection.kt:395-397)', () => {
+test('WE-CP1 WidgetEdit 取色器壳 = widget_background_color_custom classic titleLarge22/28 底16 + padding24 High extraLarge 84% + glass 壳 helper/confirm 槽 + space12 (WidgetEditAppearanceSection.kt:395-397)', () => {
   const dlg = widgetEdit.match(/AppearanceColorPickerDialog\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(dlg.length > 0);
   assert.match(dlg, /app\.string\.widget_background_color_custom/);
-  assert.match(dlg, /SleepyTypography\.headlineSmall\.fontSize/);
-  assert.match(dlg, /SleepyTypography\.headlineSmall\.lineHeight/);
+  assert.match(dlg, /fontSize\(dialogTitleFontSize\(false\)\)/);
+  assert.match(dlg, /lineHeight\(dialogTitleLineHeight\(false\)\)/);
   assert.match(dlg, /\.padding\(\{ bottom: 16 \}\)/);
   assert.match(dlg, /\.padding\(24\)/);
   assert.match(dlg, /surfaceContainerHigh/);

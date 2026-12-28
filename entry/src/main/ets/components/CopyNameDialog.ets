@@ -13,7 +13,7 @@
  *   - 点遮罩 / 「取消」→ onDismiss
  *
  * 壳双分支 (kt:36-74): glass = GlassAlertDialog 原生几何 (宽max320/r34/h30v22-4/
- * 标题17/21SemiBold/正文16/19/scrim0.2|0.48), actions 放壳底部 confirm 槽;
+ * 标题17/21SemiBold/正文14/20/scrim0.2|0.48), actions 放壳底部 confirm 槽;
  * classic = Material 28/84%/24 padding/headlineSmall24, actions 放 text 尾 spacedBy20。
  * growWithContent = true (kt:46)。
  */

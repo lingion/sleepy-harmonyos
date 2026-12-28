@@ -610,8 +610,8 @@ test('Today/TwoDay cards carry appearance payload props and v110 render branches
   // 胶囊闸
   assert.match(todaySeg, /if \(this\.showCapsule === 1\)/);
   assert.match(twoDaySeg, /this\.windowsActive\(\) && this\.showCapsule === 1/);
-  // 字号: Today 单课行 13 / 栏内 10; TwoDay 10 / 9 (meta = name-2)
-  assert.match(todaySeg, /private rowNameFontNum\(\): number \{[\s\S]*?return 10;[\s\S]*?return 13;/);
+  // 字号: Today 单课行 11 / 栏内 10; TwoDay 10 / 9 (meta = name-2)
+  assert.match(todaySeg, /private rowNameFontNum\(\): number \{[\s\S]*?return 10;[\s\S]*?return 11;/);
   assert.match(twoDaySeg, /private twoDayNameFontNum\(\): number \{[\s\S]*?return 9;[\s\S]*?return 10;/);
   // TwoDay 列分隔线 onSurfaceVariant 0x20/0x26
   assert.match(twoDaySeg, /columnSeparatorHex\(this\.schemeOnSurfaceVariant\(\), this\.minimal === 1\)/);

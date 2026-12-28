@@ -11,7 +11,7 @@
  *   - Android 用 MediaStore 写公共 Downloads; 鸿蒙端用 picker 让用户自己选保存位置
  *   - WebDAV 口令用 HUKS AES-256-GCM 加密后落盘, 对应 Android 的 AndroidKeyStore AES/GCM
  *   - 本地/远端导入读入后先 BackupArchive.parse 预解析 + 100MB 上限(Android 检查在
- *     MigrationExecutor.import 内), 版本过新报 pg_backup_newer_version 本地化文案
+ *     MigrationExecutor.import 内), 版本过新报 settings_migration_import_newer 本地化文案
  */
 import { router, promptAction, LengthMetrics } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
@@ -302,6 +302,10 @@ struct BackupPage {
         done = getContext(this).resourceManager.getStringSync($r('app.string.pg_backup_settings_failed').id);
       } else if (report.tablesKept) {
         done = getContext(this).resourceManager.getStringSync($r('app.string.pg_backup_no_tables_kept').id);
+      }
+      if (report.ignoredModules.length > 0) {
+        done = done + '\n' + getContext(this).resourceManager.getStringSync(
+          $r('app.string.settings_migration_import_skipped').id, report.ignoredModules.join(', '));
       }
       promptAction.showToast({ message: done });
     } catch (e) {
@@ -598,9 +602,9 @@ struct BackupPage {
               Row({ space: SettingsLayout.controlGap }) {
                 Column({ space: SettingsLayout.descriptionGap }) {
                   Text($r('app.string.webdav_section_title'))
-                    .fontSize(SettingsLayout.headingStyle.fontSize)
-                    .lineHeight(SettingsLayout.headingStyle.lineHeight)
-                    .fontWeight(SettingsLayout.headingStyle.fontWeight)
+                    .fontSize(SettingsLayout.itemStyle.fontSize)
+                    .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                    .fontWeight(SettingsLayout.itemStyle.fontWeight)
                     .fontColor(colors(this.isDark).onSurface);
                   Text(this.webdavConfigured
                     ? getContext(this).resourceManager.getStringSync($r('app.string.webdav_configured_sub').id, this.savedServerUrl)
@@ -767,7 +771,7 @@ struct BackupPage {
 
           Scroll() {
             Column({ space: 12 }) {
-              Text($r('app.string.webdav_server_url')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              Text($r('app.string.webdav_server_url')).fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               TextInput({ text: this.webdavServerUrl })
                 .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
                 .backgroundColor(colors(this.isDark).surfaceContainerHighest)
@@ -776,7 +780,7 @@ struct BackupPage {
                 .type(InputType.URL)
                 .onChange((v: string): void => { this.webdavServerUrl = v; });
 
-              Text($r('app.string.webdav_directory')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              Text($r('app.string.webdav_directory')).fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               TextInput({ text: this.webdavDirectory })
                 .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
                 .backgroundColor(colors(this.isDark).surfaceContainerHighest)
@@ -784,14 +788,14 @@ struct BackupPage {
                 .onChange((v: string): void => { this.webdavDirectory = v; });
               Text($r('app.string.webdav_directory_hint')).fontSize(11).fontColor(colors(this.isDark).onSurfaceVariant);
 
-              Text($r('app.string.webdav_username')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              Text($r('app.string.webdav_username')).fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               TextInput({ text: this.webdavUsername })
                 .width('100%').height(56).fontSize(14).fontColor(colors(this.isDark).onSurface)
                 .backgroundColor(colors(this.isDark).surfaceContainerHighest)
                 .borderRadius(SleepyShapes.medium)
                 .onChange((v: string): void => { this.webdavUsername = v; });
 
-              Text($r('app.string.webdav_password')).fontSize(13).fontColor(colors(this.isDark).onSurfaceVariant);
+              Text($r('app.string.webdav_password')).fontSize(SettingsLayout.descriptionStyle.fontSize).fontColor(colors(this.isDark).onSurfaceVariant);
               Row({ space: 8 }) {
                 TextInput({ text: this.webdavPassword })
                   .type(this.webdavPasswordVisible ? InputType.Normal : InputType.Password)
@@ -1084,9 +1088,9 @@ struct BackupPage {
     Row({ space: SettingsLayout.controlGap }) {
       Column({ space: SettingsLayout.descriptionGap }) {
         Text(title)
-          .fontSize(SettingsLayout.headingStyle.fontSize)
-          .lineHeight(SettingsLayout.headingStyle.lineHeight)
-          .fontWeight(SettingsLayout.headingStyle.fontWeight)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor(colors(this.isDark).onSurface);
         Text(subtitle)
           .fontSize(SettingsLayout.descriptionStyle.fontSize)

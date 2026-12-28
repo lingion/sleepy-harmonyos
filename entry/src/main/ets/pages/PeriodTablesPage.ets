@@ -282,7 +282,7 @@ struct PeriodTablesPage {
     Row() {
       Column() {
         Text(periodTable.name)
-          .fontSize(14).lineHeight(20).fontWeight(FontWeight.Medium)
+          .fontSize(SleepyTypography.titleMedium.fontSize).lineHeight(SleepyTypography.titleMedium.lineHeight).fontWeight(600)
           .fontColor(colors(this.isDark).onSurface);
         Text(getContext(this).resourceManager.getStringSync($r('app.string.period_table_bound_count').id, this.boundCount(periodTable.id)))
           .fontSize(12)

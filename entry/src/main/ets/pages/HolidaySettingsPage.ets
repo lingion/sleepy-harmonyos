@@ -27,7 +27,7 @@ import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { CourseNotificationScheduler } from '../widgets/CourseNotificationScheduler';
 import { WidgetTableResolver } from '../widgets/WidgetTableResolver';
-import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes } from '../theme/Theme';
+import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes, SleepyTypography } from '../theme/Theme';
 import { DatePickerField } from '../components/DateTimePickers';
 import { MaterialCalendarDialog } from '../components/MaterialCalendarDialog';
 import { DialogActionButtons } from '../components/DialogActionButtons';
@@ -57,8 +57,7 @@ import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { TimeTableEntity } from '../model/ScheduleData';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
-import { SectionHeader } from '../components/SettingsCards';
-import { SettingsLayout, SettingsAlpha } from '../components/SettingsLayout';
+import { SettingsLayout, SettingsAlpha, SettingsSectionTitle } from '../components/SettingsLayout';
 import { DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
 import {
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
@@ -481,7 +480,7 @@ struct HolidaySettingsPage {
   TransferRow(dateKey: string, segmentId: string) {
     Row() {
       Text(`${this.slash(dateKey)} (${this.localDayName(this.dowOfDate(dateKey))})`)
-        .fontSize(16).lineHeight(24).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
+        .fontSize(SettingsLayout.itemStyle.fontSize).lineHeight(SettingsLayout.itemStyle.lineHeight).fontColor(colors(this.isDark).onSurface).layoutWeight(1);
       Image($r('app.media.ic_arrow_forward')).width(18).height(18).fillColor(colors(this.isDark).onSurfaceVariant);
       Column().width(10);
       Select(this.rowOptions(dateKey))
@@ -771,9 +770,9 @@ struct HolidaySettingsPage {
                 }
               });
             Text(`${this.year}`)
-              .fontSize(SettingsLayout.headingStyle.fontSize)
-              .lineHeight(SettingsLayout.headingStyle.lineHeight)
-              .fontWeight(SettingsLayout.headingStyle.fontWeight)
+              .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+              .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+              .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface)
               .margin({ left: 16, right: 16 });
             Row() {
@@ -800,9 +799,9 @@ struct HolidaySettingsPage {
           Column() {
             Row() {
               Text($r('app.string.holiday_data_source'))
-                .fontSize(SettingsLayout.headingStyle.fontSize)
-                .lineHeight(SettingsLayout.headingStyle.lineHeight)
-                .fontWeight(SettingsLayout.headingStyle.fontWeight)
+                .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+                .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+                .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
                 .fontColor(colors(this.isDark).onSurface);
               Text($r('app.string.holiday_source_label'))
                 .fontSize(SettingsLayout.descriptionStyle.fontSize)
@@ -836,13 +835,13 @@ struct HolidaySettingsPage {
           }.width('100%').padding({ left: 16, right: 16, top: 6, bottom: 6 })
            .borderRadius(this.cardRadius()).backgroundColor(colors(this.isDark).surfaceContainer);
 
-          // ── issue#44 调休说明卡 — Android kt:350-389: 卡内 heading(holiday_makeup_title)
+          // ── issue#44 调休说明卡 — Android kt:350-389: 卡内卡片标题(holiday_makeup_title)
           //    + subtitle + explanation, spacedBy(4); 无外置 SectionHeader; 只切"正在编辑哪张表" ──
           Column({ space: 4 }) {
             Text($r('app.string.holiday_makeup_title'))
-              .fontSize(SettingsLayout.headingStyle.fontSize)
-              .lineHeight(SettingsLayout.headingStyle.lineHeight)
-              .fontWeight(SettingsLayout.headingStyle.fontWeight)
+              .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+              .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+              .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface).width('100%');
             Text(this.activeTableId === 0
               ? $r('app.string.holiday_makeup_no_table') as ResourceStr
@@ -860,9 +859,9 @@ struct HolidaySettingsPage {
               // FilledTonalButton 值面 Medium 档 (min56 / titleMedium16 / 尾图标 24 gap8 / 全圆角)
               Column({ space: 8 }) {
                 Text($r('app.string.schedule_switch_table'))
-                  .fontSize(SettingsLayout.headingStyle.fontSize)
-                  .lineHeight(SettingsLayout.headingStyle.lineHeight)
-                  .fontWeight(FontWeight.Medium)
+                  .fontSize(SettingsLayout.itemStyle.fontSize)
+                  .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                  .fontWeight(SettingsLayout.itemStyle.fontWeight)
                   .fontColor(colors(this.isDark).onSurface).width('100%');
                 Select(this.tableOptions())
                   .selected(this.tableSelectedIndex())
@@ -895,9 +894,9 @@ struct HolidaySettingsPage {
               Row() {
                 Column({ space: SettingsLayout.descriptionGap }) {
                   Text(g.name.length > 0 ? holidayDisplayName(g.name) : this.slash(g.dates[0]))
-                    .fontSize(SettingsLayout.headingStyle.fontSize)
-                    .lineHeight(SettingsLayout.headingStyle.lineHeight)
-                    .fontWeight(SettingsLayout.headingStyle.fontWeight)
+                    .fontSize(SettingsLayout.itemStyle.fontSize)
+                    .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                    .fontWeight(SettingsLayout.itemStyle.fontWeight)
                     .fontColor(colors(this.isDark).onSurface);
                   Text(g.start === g.end ? this.slash(g.start) : `${this.slash(g.start)} – ${this.slash(g.end)}`)
                     .fontSize(SettingsLayout.descriptionStyle.fontSize)
@@ -933,15 +932,18 @@ struct HolidaySettingsPage {
               ForEach(this.dateManagementRows(), (row: HolidayDateRow) => {
                 Row() {
                   Column({ space: SettingsLayout.descriptionGap }) {
-                    Text(row.seg.name.length > 0 ? holidayDisplayName(row.seg.name) : this.segmentDateLabel(row.seg))
-                      .fontSize(SettingsLayout.headingStyle.fontSize)
-                      .lineHeight(SettingsLayout.headingStyle.lineHeight)
-                      .fontWeight(SettingsLayout.headingStyle.fontWeight)
+                    Text(row.seg.name.trim().length > 0 ? holidayDisplayName(row.seg.name) : this.segmentDateLabel(row.seg))
+                      .fontSize(SettingsLayout.itemStyle.fontSize)
+                      .lineHeight(SettingsLayout.itemStyle.lineHeight)
+                      .fontWeight(SettingsLayout.itemStyle.fontWeight)
                       .fontColor(colors(this.isDark).onSurface);
-                    Text(this.segmentDateLabel(row.seg))
-                      .fontSize(SettingsLayout.descriptionStyle.fontSize)
-                      .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
-                      .fontColor(colors(this.isDark).onSurfaceVariant);
+                    // 无名称时标题已是日期, 不再重复一行
+                    if (row.seg.name.trim().length > 0) {
+                      Text(this.segmentDateLabel(row.seg))
+                        .fontSize(SettingsLayout.descriptionStyle.fontSize)
+                        .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
+                        .fontColor(colors(this.isDark).onSurfaceVariant);
+                    }
                     Text(this.typeLabel(row.seg.type))
                       .fontSize(SettingsLayout.descriptionStyle.fontSize)
                       .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
@@ -953,7 +955,7 @@ struct HolidaySettingsPage {
                       .accessibilityText($r('app.string.holiday_transfer_edit_segment'));
                   }.width(48).height(48)
                    .onClick(() => { this.openSegmentEditor(row.seg); });
-                }.width('100%').padding({ top: 8, bottom: 8, left: 16, right: 16 })
+                }.width('100%').padding({ top: 12, bottom: 12, left: 16, right: 16 })
                  .alignItems(VerticalAlign.Center)
                  .borderRadius(this.cardRadius()).backgroundColor(colors(this.isDark).surfaceContainer);
               }, (row: HolidayDateRow) => JSON.stringify([row.key, row.seg]));
@@ -975,13 +977,13 @@ struct HolidaySettingsPage {
             if (this.expandedGroups.indexOf('maintenance') >= 0) {
               Column({ space: SettingsLayout.cardGap }) {
                 if (this.orphanEntries().length > 0) {
-                  // HolidayOrphanCard (kt:731-780): h16v12 + spacedBy(4) + headingStyle
+                  // HolidayOrphanCard (kt:731-780): h16v12 + spacedBy(4) + cardTitleStyle
                   // onSurfaceVariant + 行 v4 + bodyMedium14; 清除钮 48/large16 secondaryContainer
                   Column({ space: 4 }) {
                     Text($r('app.string.holiday_transfer_orphan_title'))
-                      .fontSize(SettingsLayout.headingStyle.fontSize)
-                      .lineHeight(SettingsLayout.headingStyle.lineHeight)
-                      .fontWeight(SettingsLayout.headingStyle.fontWeight)
+                      .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+                      .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+                      .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
                       .fontColor(colors(this.isDark).onSurfaceVariant).width('100%');
                     Text($r('app.string.holiday_transfer_orphan_hint'))
                       .fontSize(SettingsLayout.descriptionStyle.fontSize)
@@ -1008,17 +1010,17 @@ struct HolidaySettingsPage {
                    .backgroundColor(colors(this.isDark).surfaceContainer);
                 }
                 if (this.removedSegments().length > 0) {
-                  // kt:490-497: SectionHeader(holiday_removed_section) 在卡外, spacedBy(headerGap8);
-                  // HolidayRemovedCard (kt:891-935): h16v8, 行 v6, name bodyLarge16 / 日期 bodyMedium14
+                  // kt:490-497: SettingsSectionTitle(holiday_removed_section) 在卡外;
+                  // HolidayRemovedCard (kt:891-935): h16v8, 行 v6, name 与日期均 itemStyle
                   // 均 onSurfaceVariant, Spacer12 + 恢复钮 48/large16, 行间 hairline 分隔线
-                  Column({ space: SettingsLayout.headerGap }) {
-                    SectionHeader({ title: $r('app.string.holiday_removed_section') });
+                  Column() {
+                    SettingsSectionTitle({ title: $r('app.string.holiday_removed_section') });
                     Column() {
                       ForEach(this.removedSegments(), (seg: HolidayOverrideEntry, index: number) => {
                         Column() {
                           Row() {
                             Text(seg.name.length > 0 ? holidayDisplayName(seg.name) : this.slash(seg.start))
-                              .fontSize(16).lineHeight(24)
+                              .fontSize(SettingsLayout.itemStyle.fontSize).lineHeight(SettingsLayout.itemStyle.lineHeight)
                               .fontColor(colors(this.isDark).onSurfaceVariant)
                               .layoutWeight(1);
                             Text(this.segmentDateLabel(seg))
@@ -1068,9 +1070,9 @@ struct HolidaySettingsPage {
     Row() {
       Column({ space: SettingsLayout.descriptionGap }) {
         Text(title)
-          .fontSize(SettingsLayout.headingStyle.fontSize)
-          .lineHeight(SettingsLayout.headingStyle.lineHeight)
-          .fontWeight(SettingsLayout.headingStyle.fontWeight)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
+          .fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor(colors(this.isDark).onSurface);
         if (subtitle !== undefined) {
           Text(subtitle)
@@ -1107,7 +1109,7 @@ struct HolidaySettingsPage {
 
       if (this.glass()) {
         // glass 壳 — kt:955-1048 HolidayRangeEditDialog: NativeGlassAlertContent 几何,
-        // 标题默认 → glass 17/21 SemiBold; text = 滚动列 spacedBy12 (删除块仅 classic);
+        // 标题默认 → glass 17/21 SemiBold; text = 滚动列 spacedBy12;
         // confirm 槽 = DialogActionButtons(save/cancel/third=delete_range thirdDestructive,
         // kt:1027-1039), 自带 glass 分支与 inset16, 外面不再包 padding。
         Column() {
@@ -1157,7 +1159,7 @@ struct HolidaySettingsPage {
       } else {
       Column({ space: 12 }) {
         Text(this.editIsNew ? $r('app.string.holiday_add_title') : $r('app.string.holiday_edit_title'))
-          .fontSize(24).lineHeight(32)
+          .fontSize(SleepyTypography.titleLarge.fontSize).lineHeight(SleepyTypography.titleLarge.lineHeight)
           .fontColor(colors(this.isDark).onSurface)
           .width('100%');
 
@@ -1171,39 +1173,19 @@ struct HolidaySettingsPage {
         .flexShrink(1)
         .scrollBar(BarState.Off);
 
-        if (!this.editIsNew) {
-          // kt:1017-1024 删除 = DialogActionButtons(destructive) 单键 (classic 才在 text 内)
-          DialogActionButtons({
-            confirmText: getContext(this).resourceManager.getStringSync($r('app.string.holiday_delete_range')),
-            onConfirm: (): void => { this.deleteRange(); },
-            destructive: true,
-            isDark: this.isDark
-          })
-            .width('100%');
-        }
-
-        // kt:1040-1048 confirm=Button(save, enabled=datesValid) / dismiss=FilledTonalButton(cancel)
-        // M3 rc01 默认 Button: MinHeight=40 (ButtonSmallTokens, javap 实证), shape=CornerFull 胶囊,
-        // ContentPadding=h24v8, labelLarge14 Medium; AlertDialog FlowRow 尾对齐 spacedBy8
-      Row({ space: 8 }) {
-        Button($r('app.string.cancel'))
-          .fontSize(14).fontWeight(FontWeight.Medium)
-          .fontColor(colors(this.isDark).onSecondaryContainer)
-          .backgroundColor(colors(this.isDark).secondaryContainer)
-          .borderRadius(20)
-          .constraintSize({ minHeight: 40 })
-          .padding({ left: 24, right: 24, top: 8, bottom: 8 })
-          .onClick(() => { this.editTarget = null; });
-        Button($r('app.string.save'))
-          .fontSize(14).fontWeight(FontWeight.Medium)
-          .fontColor(colors(this.isDark).onPrimary)
-          .backgroundColor(colors(this.isDark).primary)
-          .borderRadius(20)
-          .constraintSize({ minHeight: 40 })
-          .padding({ left: 24, right: 24, top: 8, bottom: 8 })
-          .enabled(this.editDatesValid())
-          .onClick(() => { this.saveRange(); });
-      }.width('100%').justifyContent(FlexAlign.End);
+        // 经典样式的动作组放在滚动区之外, 参数与 glass 分支一致 (删除段 = 第三键)
+        DialogActionButtons({
+          confirmText: getContext(this).resourceManager.getStringSync($r('app.string.save')),
+          onConfirm: (): void => { this.saveRange(); },
+          confirmEnabled: this.editDatesValid(),
+          dismissText: getContext(this).resourceManager.getStringSync($r('app.string.cancel')),
+          onDismiss: (): void => { this.editTarget = null; },
+          thirdText: this.editIsNew ? '' : getContext(this).resourceManager.getStringSync($r('app.string.holiday_delete_range')),
+          onThird: (): void => { this.deleteRange(); },
+          thirdDestructive: true,
+          isDark: this.isDark
+        })
+          .width('100%');
       }
       .width('84%')
       .constraintSize({ maxWidth: dialogShellMaxWidth(false), maxHeight: '90%' })
@@ -1261,7 +1243,7 @@ struct HolidaySettingsPage {
             .checked(this.editType === TYPE_PUBLIC_HOLIDAY)
             .onChange((on: boolean) => { if (on) { this.editType = TYPE_PUBLIC_HOLIDAY; } });
           Text(getContext(this).resourceManager.getStringSync($r('app.string.holiday_type_holiday')))
-            .fontSize(14).fontColor(colors(this.isDark).onSurface).margin({ left: 12 });
+            .fontSize(SettingsLayout.itemStyle.fontSize).fontColor(colors(this.isDark).onSurface).margin({ left: 12 });
         }.width('100%').constraintSize({ minHeight: 48 });
 
         Row() {
@@ -1269,7 +1251,7 @@ struct HolidaySettingsPage {
             .checked(this.editType === TYPE_TRANSFER_WORKDAY)
             .onChange((on: boolean) => { if (on) { this.editType = TYPE_TRANSFER_WORKDAY; } });
           Text(getContext(this).resourceManager.getStringSync($r('app.string.holiday_type_workday')))
-            .fontSize(14).fontColor(colors(this.isDark).onSurface).margin({ left: 12 });
+            .fontSize(SettingsLayout.itemStyle.fontSize).fontColor(colors(this.isDark).onSurface).margin({ left: 12 });
         }.width('100%').constraintSize({ minHeight: 48 });
       }.width('100%');
 

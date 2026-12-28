@@ -1,5 +1,5 @@
 ﻿import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, commonEventManager } from '@kit.BasicServicesKit';
 import { i18n } from '@kit.LocalizationKit';
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -26,11 +26,14 @@ const TAG = 'EntryAbility';
 const DOMAIN = 0x0001;
 
 export default class EntryAbility extends UIAbility {
+  private timeChangeSubscriber: commonEventManager.CommonEventSubscriber | null = null;
+
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     ScheduleRepository.setDataChangedHook((): void => {
       reconcileLiveCardAfterDataChange();
     });
     hilog.info(DOMAIN, TAG, 'onCreate');
+    this.subscribeTimeChange();
     // 隐私政策同意闸门 (AGC 审核 1.1.0 用户隐私-问题1 / 《审核指南》7.5):
     // 未同意当前版本政策前不初始化 AGConnect、不联网检查更新、不申请通知权限;
     // 同意后由 MainPage 调 runConsentGatedStartup 补跑。
@@ -200,6 +203,55 @@ export default class EntryAbility extends UIAbility {
 
   onDestroy(): void {
     hilog.info(DOMAIN, TAG, 'onDestroy');
+    this.unsubscribeTimeChange();
+  }
+
+  // 动态订阅只在进程存活时收得到; 进程不在时的改动由下次回前台的重排覆盖。
+  private subscribeTimeChange(): void {
+    try {
+      const info: commonEventManager.CommonEventSubscribeInfo = {
+        events: [
+          commonEventManager.Support.COMMON_EVENT_TIME_CHANGED,
+          commonEventManager.Support.COMMON_EVENT_TIMEZONE_CHANGED
+        ]
+      };
+      const subscriber: commonEventManager.CommonEventSubscriber = commonEventManager.createSubscriberSync(info);
+      commonEventManager.subscribe(subscriber, (err: BusinessError, data: commonEventManager.CommonEventData): void => {
+        if (err && err.code) {
+          hilog.warn(DOMAIN, TAG, `time change event failed: ${err.code}`);
+          return;
+        }
+        this.handleTimeChange();
+      });
+      this.timeChangeSubscriber = subscriber;
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `subscribeTimeChange failed: ${e}`);
+    }
+  }
+
+  private unsubscribeTimeChange(): void {
+    if (this.timeChangeSubscriber === null) {
+      return;
+    }
+    try {
+      commonEventManager.unsubscribe(this.timeChangeSubscriber);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `unsubscribeTimeChange failed: ${e}`);
+    }
+    this.timeChangeSubscriber = null;
+  }
+
+  /**
+   * 改时间/改时区后, 已发布提醒的时刻与小组件内容都要重算 — 对齐 Android BootReceiver。
+   * scheduleAll 内部在提醒关闭时只撤不排; 三步各自兜错, 互不阻塞。
+   */
+  private handleTimeChange(): void {
+    this.refreshAllWidgets();
+    if (!hasPrivacyConsent(this.context)) {
+      return;
+    }
+    this.rescheduleNotifications();
+    this.reconcileLiveCard();
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {

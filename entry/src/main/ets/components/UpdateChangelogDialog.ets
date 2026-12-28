@@ -125,7 +125,7 @@ export struct UpdateChangelogDialog {
                 Text($r('app.string.about_update'))
                   .fontSize(SleepyTypography.titleLarge.fontSize)
                   .lineHeight(SleepyTypography.titleLarge.lineHeight)
-                  .fontWeight(FontWeight.Bold)
+                  .fontWeight(FontWeight.Normal)
                   .fontColor(colors(this.isDark).onSurface)
                   .width('100%');
                 // ── 正文 ──
@@ -161,10 +161,10 @@ export struct UpdateChangelogDialog {
           Column() {
             // ── 标题 ──
             Text($r('app.string.about_update'))
-              // kt:95 titleLarge.copy(Bold) = 22/28 Bold (非 headlineSmall — 本弹窗显式覆盖标题样式)
+              // kt:95 titleLarge 22/28 常规
               .fontSize(SleepyTypography.titleLarge.fontSize)
               .lineHeight(SleepyTypography.titleLarge.lineHeight)
-              .fontWeight(FontWeight.Bold)
+              .fontWeight(FontWeight.Normal)
               .fontColor(colors(this.isDark).onSurface)
               .width('100%')
               .padding({ top: 24, left: 24, right: 24 });

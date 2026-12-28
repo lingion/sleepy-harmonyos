@@ -34,6 +34,7 @@ import { withAlpha } from '../utils/HolidayGrey';
 import { suggestUniqueName } from './PeriodTablesPage';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { SleepyFilledTextField } from '../components/SleepyFilledTextField';
+import { SettingsLayout } from '../components/SettingsLayout';
 
 /**
  * prominent 容器 tint 档 — GlasmioChromeBridge.kt:433-441 tintColor≠Unspecified →
@@ -702,7 +703,9 @@ struct EditTablePage {
           // ── 基础信息 ──
           Column() {
             Text($r('app.string.edit_table_basic_info'))
-              .fontSize(14).fontWeight(600)
+              .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+              .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+              .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
               .fontColor(colors(this.isDark).onSurface);
             Column({ space: 12 }) {
               SleepyFilledTextField({
@@ -750,15 +753,18 @@ struct EditTablePage {
           Column() {
             // 折叠标题栏
             Row() {
-              Column() {
+              Column({ space: SettingsLayout.descriptionGap }) {
                 Text($r('app.string.edit_table_time_slots'))
-                  .fontSize(14).fontWeight(600)
+                  .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+                  .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+                  .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
                   .fontColor(colors(this.isDark).onSurface);
                 Text(getContext(this).resourceManager.getStringSync($r('app.string.n_periods').id, this.timeRows.length) + ' · ' +
                   (this.timeSlotsExpanded
                     ? getContext(this).resourceManager.getStringSync($r('app.string.collapse'))
                     : getContext(this).resourceManager.getStringSync($r('app.string.expand'))))
-                  .fontSize(12)
+                  .fontSize(SettingsLayout.descriptionStyle.fontSize)
+                  .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
                   .fontColor(colors(this.isDark).onSurfaceVariant);
               }.alignItems(HorizontalAlign.Start).layoutWeight(1);
 
@@ -807,7 +813,8 @@ struct EditTablePage {
           // ── 节假日规则入口 — 对齐 Android AppearanceNavigationRow(settings_holiday_title_rules) ──
           Row() {
             Text($r('app.string.settings_holiday_title_rules'))
-              .fontSize(14).fontWeight(FontWeight.Medium)
+              .fontSize(SettingsLayout.itemStyle.fontSize)
+              .lineHeight(SettingsLayout.itemStyle.lineHeight)
               .fontColor(colors(this.isDark).onSurface)
               .layoutWeight(1);
             Image($r('app.media.ic_chevron_right'))
@@ -838,7 +845,7 @@ struct EditTablePage {
           // ContentPadding h24v8 + Icon(Check 默认18) + Spacer8 + labelLarge14 ──
           // glass 分支 (EditTableScreen.kt:507-517 SleepyGlassActionButton → GlasmioProminentActionButton
           // Large=50, GlasmioChromeBridge.kt:458-499 + GlasmioButtonDefaults.LargeHeight=50 字节码):
-          // Capsule + hPad20 + Row spacedBy4 + Icon20(Rounded.Check kt:513) + labelLarge.copy(17/18 W510);
+          // Capsule + hPad20 + Row spacedBy4 + Icon20(Rounded.Check kt:513) + labelLarge.copy(14/20 W510);
           // tintColor 未传 → 主题默认玻璃 accent=primary, 内容按 prominent 亮度白/黑
           if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
             Button() {
@@ -847,8 +854,8 @@ struct EditTablePage {
                   .fillColor(glasmioProminentContent(colors(this.isDark).primary))
                   .width(20).height(20);
                 Text($r('app.string.edit_table_save'))
-                  .fontSize(17)
-                  .lineHeight(18)
+                  .fontSize(14)
+                  .lineHeight(20)
                   .fontWeight(510)
                   .fontColor(glasmioProminentContent(colors(this.isDark).primary));
               }
@@ -868,7 +875,7 @@ struct EditTablePage {
               Text($r('app.string.edit_table_save'))
                 .fontSize(14).fontColor(colors(this.isDark).onPrimary).fontWeight(FontWeight.Medium);
             }
-            .width('100%').constraintSize({ minHeight: 40 })
+            .width('100%').constraintSize({ minHeight: 48 })
             .justifyContent(FlexAlign.Center)
             .padding({ left: 24, right: 24, top: 8, bottom: 8 })
             .borderRadius(16)
@@ -887,8 +894,8 @@ struct EditTablePage {
                     .fillColor(glasmioProminentContent(colors(this.isDark).error))
                     .width(20).height(20);
                   Text($r('app.string.edit_table_delete'))
-                    .fontSize(17)
-                    .lineHeight(18)
+                    .fontSize(14)
+                    .lineHeight(20)
                     .fontWeight(510)
                     .fontColor(glasmioProminentContent(colors(this.isDark).error));
                 }
@@ -905,7 +912,7 @@ struct EditTablePage {
                 Image($r('app.media.ic_delete')).width(18).height(18).fillColor(colors(this.isDark).onErrorContainer);
                 Text($r('app.string.edit_table_delete')).fontSize(14).fontColor(colors(this.isDark).onErrorContainer).fontWeight(FontWeight.Medium);
               }
-              .width('100%').constraintSize({ minHeight: 40 })
+              .width('100%').constraintSize({ minHeight: 48 })
               .justifyContent(FlexAlign.Center)
               .padding({ left: 24, right: 24, top: 8, bottom: 8 })
               .borderRadius(16)
@@ -987,7 +994,7 @@ struct EditTablePage {
     Column() {
       if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
         // glass 壳 (EditTableScreen.kt:589-630): actions 在 confirm 槽 (kt:628),
-        // text 尾 Spacer12+actions 仅 classic (kt:622)
+        // text 尾 Spacer+actions 仅 classic (kt:622)
         Column() {
           Column() {
             Text($r('app.string.period_table_bind_preview_title'))
@@ -997,7 +1004,7 @@ struct EditTablePage {
               .fontColor(colors(this.isDark).onSurface)
               .width('100%')
               .margin({ bottom: dialogTitleGap(true) });
-            Column({ space: 8 }) {
+            Column({ space: SettingsLayout.descriptionGap }) {
               Text($r('app.string.period_table_bind_preview_body'))
                 .fontSize(dialogBodyFontSize(true))
                 .lineHeight(dialogBodyLineHeight(true))
@@ -1032,7 +1039,9 @@ struct EditTablePage {
       } else {
         Column() {
           Text($r('app.string.period_table_bind_preview_title'))
-            .fontSize(24)
+            .fontSize(dialogTitleFontSize(false))
+            .lineHeight(dialogTitleLineHeight(false))
+            .fontWeight(dialogTitleWeight(false))
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ top: 24, left: 24, right: 24 });
@@ -1089,7 +1098,7 @@ struct EditTablePage {
     Column() {
       if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
         // glass 壳 (EditTableScreen.kt:544-585): actions 在 confirm 槽 (kt:562),
-        // text 尾 Spacer12+actions 仅 classic (kt:577)
+        // text 尾 Spacer+actions 仅 classic (kt:577)
         Column() {
           Column() {
             Text($r('app.string.edit_table_delete_confirm'))
@@ -1099,7 +1108,7 @@ struct EditTablePage {
               .fontColor(colors(this.isDark).onSurface)
               .width('100%')
               .margin({ bottom: dialogTitleGap(true) });
-            Column({ space: 8 }) {
+            Column({ space: SettingsLayout.descriptionGap }) {
               Text(this.courseCount > 0
                 ? getContext(this).resourceManager.getStringSync($r('app.string.edit_table_delete_msg_count').id, this.name, this.courseCount)
                 : getContext(this).resourceManager.getStringSync($r('app.string.edit_table_delete_msg').id, this.name))
@@ -1135,7 +1144,9 @@ struct EditTablePage {
       } else {
         Column() {
           Text($r('app.string.edit_table_delete_confirm'))
-            .fontSize(24)
+            .fontSize(dialogTitleFontSize(false))
+            .lineHeight(dialogTitleLineHeight(false))
+            .fontWeight(dialogTitleWeight(false))
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ top: 24, left: 24, right: 24 });

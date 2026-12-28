@@ -462,7 +462,7 @@ struct DailyAgendaPage {
         .fontColor(colors(this.isDark).primary);
       Text(item.courseName)
         .fontSize(16)
-        .fontWeight(FontWeight.Medium)
+        .fontWeight(600)
         .fontColor(colors(this.isDark).onSurface);
       Text(item.room.trim() === '' ? $r('app.string.notif_room_unknown') : item.room)
         .fontSize(14)

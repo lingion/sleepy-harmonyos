@@ -6,8 +6,7 @@ import {
 } from '../theme/Theme';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ScheduleRepository } from '../model/ScheduleRepository';
-import { SettingsLayout } from '../components/SettingsLayout';
-import { SectionHeader } from '../components/SettingsCards';
+import { SettingsLayout, SettingsSectionTitle, MainTabTitle } from '../components/SettingsLayout';
 import { getVersionName } from '../utils/VersionUtils';
 import { DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import { withAlpha } from '../utils/HolidayGrey';
@@ -129,23 +128,13 @@ export struct MinePage {
   build() {
     Scroll() {
       Column({ space: SettingsLayout.sectionGap }) {
-        Column({ space: SleepySpacing.xxs }) {
-          Text($r('app.string.tab_mine'))
-            .fontSize(SleepyTypography.headlineMedium.fontSize)
-            .lineHeight(SleepyTypography.headlineMedium.lineHeight)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(colors(this.darkMode).onBackground);
-          Text($r('app.string.mine_subtitle'))
-            .fontSize(SleepyTypography.bodyMedium.fontSize)
-            .lineHeight(SleepyTypography.bodyMedium.lineHeight)
-            .fontColor(colors(this.darkMode).onSurfaceVariant);
-        }
-        .width('100%').alignItems(HorizontalAlign.Start);
+        MainTabTitle({ title: $r('app.string.tab_mine') })
+          .width('100%');
 
         this.StatsCard();
 
-        Column({ space: SettingsLayout.headerGap }) {
-          SectionHeader({ title: $r('app.string.settings_group_appearance_display') });
+        Column() {
+          SettingsSectionTitle({ title: $r('app.string.settings_group_appearance_display') });
           Column() {
             this.MineRow({ icon: 'palette', title: $r('app.string.mine_appearance'), detail: this.styleSummary(), url: 'pages/AppearancePage', showTopSeparator: false, highlighted: false });
             this.MineRow({ icon: 'view_week', title: $r('app.string.mine_schedule_settings'), detail: this.startViewSummary(), url: 'pages/ScheduleDisplayPage', showTopSeparator: true, highlighted: false });
@@ -157,8 +146,8 @@ export struct MinePage {
         }
         .width('100%');
 
-        Column({ space: SettingsLayout.headerGap }) {
-          SectionHeader({ title: $r('app.string.settings_group_schedule_reminders') });
+        Column() {
+          SettingsSectionTitle({ title: $r('app.string.settings_group_schedule_reminders') });
           Column() {
             this.MineRow({ icon: 'notifications', title: $r('app.string.reminder_title'), detail: this.reminderSummary(), url: 'pages/ReminderPage', showTopSeparator: false, highlighted: false });
             this.MineRow({ icon: 'date_range', title: $r('app.string.settings_holidays'), detail: '', url: 'pages/HolidaySettingsPage', showTopSeparator: true, highlighted: false });
@@ -171,8 +160,8 @@ export struct MinePage {
         }
         .width('100%');
 
-        Column({ space: SettingsLayout.headerGap }) {
-          SectionHeader({ title: $r('app.string.settings_group_general_data') });
+        Column() {
+          SettingsSectionTitle({ title: $r('app.string.settings_group_general_data') });
           Column() {
             this.MineRow({ icon: 'tune', title: $r('app.string.mine_general'), detail: this.languageSummary(), url: 'pages/GeneralSettingsPage', showTopSeparator: false, highlighted: false });
             this.MineRow({ icon: 'save_alt', title: $r('app.string.settings_backup'), detail: '', url: 'pages/BackupPage', showTopSeparator: true, highlighted: false });

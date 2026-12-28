@@ -213,7 +213,7 @@ struct CourseListPage {
         Scroll(this.scroller) {
           Column({ space: 12 }) {
             if (this.errorMessage.length > 0) {
-              Text(this.errorMessage).fontSize(13)
+              Text(this.errorMessage).fontSize(12)
                 .fontColor(colors(this.isDark).onErrorContainer).padding(12).width('100%')
                 .borderRadius(16).backgroundColor(colors(this.isDark).errorContainer);
             }

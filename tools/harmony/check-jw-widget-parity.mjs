@@ -57,12 +57,14 @@ const forms = JSON.parse(source('entry/src/main/resources/base/profile/form_conf
 const settingsLayoutAndroid = android('java/com/lingion/sleepy/ui/component/SettingsLayout.kt');
 const settingsCardsAndroid = android('java/com/lingion/sleepy/ui/component/SettingsCards.kt');
 assert.ok(settingsLayoutAndroid.includes('LocalMaterialOptionRowInset provides SettingsLayout.cardInset'));
-assert.ok(settingsCardsAndroid.includes('.padding(horizontal = LocalMaterialOptionRowInset.current, vertical = 8.dp)'));
+assert.match(settingsCardsAndroid, /\.heightIn\(min = SettingsLayout\.minRowHeight\)\s*\.padding\(horizontal = LocalMaterialOptionRowInset\.current\),/);
+assert.match(settingsCardsAndroid, /Column\(modifier = Modifier\.weight\(1f\)\.padding\(vertical = SettingsLayout\.rowInset\)/);
 const settingsLayoutHarmony = source('entry/src/main/ets/components/SettingsLayout.ets');
 const settingsCardsHarmony = source('entry/src/main/ets/components/SettingsCards.ets');
 assert.ok(settingsLayoutHarmony.includes("@Provide({allowOverride: 'settingsMaterialOptionRowInset'}) materialOptionRowInset: number = SettingsLayout.cardInset"));
 assert.ok(settingsCardsHarmony.includes("@Consume('settingsMaterialOptionRowInset') materialOptionRowInset: number = 0"));
-assert.ok(settingsCardsHarmony.includes('.padding({ left: this.horizontalInset(), right: this.horizontalInset(), top: SettingsLayout.toggleRowVerticalPadding, bottom: SettingsLayout.toggleRowVerticalPadding })'));
+assert.ok(settingsCardsHarmony.includes('.padding({ left: this.horizontalInset(), right: this.horizontalInset() })'));
+assert.match(settingsCardsHarmony, /\.layoutWeight\(1\)\s*\.padding\(\{ top: SettingsLayout\.rowInset, bottom: SettingsLayout\.rowInset \}\)/);
 assert.ok(settingsCardsHarmony.includes('return this.rowInset >= 0 ? this.rowInset : this.materialOptionRowInset;'));
 const variants = [...android('java/com/lingion/sleepy/widget/WidgetVariantInfo.kt')
   .matchAll(/WidgetVariantInfo\(\w+::class.java,\s+R.string.(\w+),\s+R.drawable.(\w+),\s*(\w+),\s*(\w+)\)/g)];

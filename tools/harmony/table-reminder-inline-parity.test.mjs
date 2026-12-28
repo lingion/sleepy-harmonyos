@@ -62,7 +62,7 @@ test('TR-K2 onOpenTableReminder 是死参数, 路由保留 (NavHost:457-463, Rem
   assert.match(nav, /entry<SleepyRoute\.TableReminder>/);
 });
 
-test('TR-K3 Content 双分支: Glasmio 行集+Footer / classic 副标题在顶+独立行 (kt:171-273)', () => {
+test('TR-K3 Content 双分支: 内嵌时两种风格都是说明在顶+行集, 独立页玻璃才用分组列表+页脚', () => {
   const src = kt(`${KT_UI}/screen/mine/TableReminderScreen.kt`);
   const content = src.slice(src.indexOf('internal fun TableReminderContent('));
   assert.match(content, /if \(SettingsLayout\.isGlasmioSettings\)/);
@@ -70,8 +70,10 @@ test('TR-K3 Content 双分支: Glasmio 行集+Footer / classic 副标题在顶+�
   assert.match(content, /showDisclosure = false/);
   assert.match(content, /onClickRole = Role\.Switch/);
   assert.match(content, /SettingsGroupedContent\(horizontalInset = 16\.dp, verticalInset = 12\.dp\)/);
-  assert.match(content, /SettingsFooter\(/);
-  assert.match(content, /FlClashGlassShape\(26f\) else SleepyTheme\.shapes\.large/);
+  assert.match(content, /if \(embeddedInGroup\) \{\s*Text\(\s*description,\s*modifier = Modifier\s*\.padding\(horizontal = SettingsLayout\.cardInset\)\s*\.padding\(bottom = SettingsLayout\.controlGap\),\s*style = SettingsLayout\.descriptionStyle,\s*color = colors\.onSurfaceVariant,\s*\)\s*rowsContent\(\)\s*\} else \{\s*SettingsGroupedList\(content = rowsContent\)/);
+  assert.match(content, /SettingsFooter\(description\)/);
+  assert.match(content, /SleepyTheme\.glassCardShape else SleepyTheme\.shapes\.large/);
+  assert.match(kt(`${KT_UI}/theme/Theme.kt`), /val glassCardShape = FlClashGlassShape\(26f\)/);
   assert.match(content, /onCheckedChange = null/);
 });
 
@@ -92,31 +94,37 @@ test('TR-H1 ReminderPage 内嵌卡槽位恒在(不受 masterEnabled 门控), Set
   assert.ok(!slot.includes('if (this.masterEnabled)'), '卡不得被总开关门控');
 });
 
-test('TR-H2 ReminderPage Content 双分支 + Glasmio 脚注 + classic 副标题在顶 (kt:171-273)', () => {
+test('TR-H2 ReminderPage Content 双分支, 说明都在顶部, 不再卡里套分组列表和页脚', () => {
   const content = reminder.slice(reminder.indexOf('TableReminderContent() {'), reminder.indexOf('TableReminderRows(embeddedInGroup'));
   assert.match(content, /if \(this\.glasmioSettings\(\)\)/);
-  assert.match(content, /SettingsGroupedList\(\)/);
-  assert.match(content, /SettingsFooter\(\{/);
-  assert.match(content, /table_reminder_subtitle/);
-  assert.match(content, /table_reminder_master_off/);
-  assert.match(content, /Column\(\{ space: SettingsLayout\.cardGap \}\)/);
+  assert.doesNotMatch(content, /SettingsGroupedList\(|SettingsFooter\(/);
+  const subtitle = reminder.slice(reminder.indexOf('private tableReminderSubtitle()'), reminder.indexOf('private isTablePending('));
+  assert.match(subtitle, /table_reminder_subtitle/);
+  assert.match(subtitle, /table_reminder_master_off/);
+  // 玻璃分支: 说明自带 cardInset 与底部 controlGap, 紧跟行集
+  assert.match(content, /\.padding\(\{ left: SettingsLayout\.cardInset, right: SettingsLayout\.cardInset, bottom: SettingsLayout\.controlGap \}\);\s*this\.TableReminderRows\(true\)/);
+  assert.equal((content.match(/Text\(this\.tableReminderSubtitle\(\)\)/g) ?? []).length, 2);
+  // 上下内距只由行提供, 外层列不再叠加间距
+  assert.doesNotMatch(content, /Column\(\{ space:/);
   assert.match(content, /Text\(this\.tableReminderSubtitle\(\)\)/);
   // classic 空态 = 纯文本, 无 padding 包裹
   const empty = content.slice(content.indexOf('table_reminder_empty'));
   assert.ok(!empty.slice(0, 300).includes('.padding({ top: 8'), 'classic 空态不得加 v8 padding');
 });
 
-test('TR-H3 行集: embedded 行 showTopSeparator 恒 true + Role.Switch + 无箭头; classic 行 26/16 圆角分支 (kt:222-243/194-216)', () => {
+test('TR-H3 行集: embedded 行 showTopSeparator 恒 true + Role.Switch + 无箭头; classic 行不再卡里套卡 (kt:222-243/194-216)', () => {
   const rowsStart = reminder.indexOf('TableReminderRows(embeddedInGroup: boolean) {');
   const rows = reminder.slice(rowsStart, reminder.indexOf('TableReminderEmptyText() {', rowsStart));
   assert.match(rows, /showTopSeparator: true,/);
   assert.match(rows, /showDisclosure: 0,/);
   assert.match(rows, /interactionRole: AccessibilityRoleType\.SWITCH/);
   assert.match(rows, /toggleableState: table\.reminderEnabled \? 2 : 1/);
-  assert.match(rows, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS\s*\n\s*\? SettingsLayout\.liquidGlassGroupShapeRadius\(\) : SleepyShapes\.large/);
-  assert.match(rows, /\.padding\(SettingsLayout\.cardInset\)/);
+  // 卡面、圆角与左右内距由外层 SettingsCard 提供, 行只留上下内距与最小高
+  assert.doesNotMatch(rows, /borderRadius|backgroundColor|SettingsLayout\.cardInset/);
+  assert.match(rows, /\.padding\(\{ top: SettingsLayout\.rowInset, bottom: SettingsLayout\.rowInset \}\)/);
+  assert.match(rows, /\.constraintSize\(\{ minHeight: SettingsLayout\.minRowHeight \}\)/);
   assert.match(rows, /Row\(\{ space: 12 \}\)/);
-  assert.match(rows, /\.fontWeight\(600\)/);
+  assert.match(rows, /\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   // Glasmio 空态容器 h16 v12
   assert.match(rows, /horizontalInset: 16,\s*\n\s*verticalInset: 12,/);
 });
@@ -160,9 +168,9 @@ test('TR-H9 SettingsCard 双分支 = Glasmio GroupedList+PreferenceEntry(26 经 
   assert.match(card, /if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\) \{\s*SettingsGroupedList\(\) \{\s*SettingsPreferenceEntry\(\{/);
   assert.match(card, /showTopSeparator: false/);
   assert.match(card, /AccordionGlassChevron/);
-  // Material 分支 (kt:121-151): large16 + cardInset/headerGap 内容内缩
+  // Material 分支: large16, 内容只有左右 cardInset, 上下内距由行自己提供
   assert.match(card, /\.borderRadius\(SleepyShapes\.large\)/);
-  assert.match(card, /top: SettingsLayout\.headerGap,\s*bottom: SettingsLayout\.cardInset/);
+  assert.match(card, /this\.content\(\)\s*\}\s*\.width\('100%'\)\s*\.alignItems\(HorizontalAlign\.Start\)\s*\.padding\(\{\s*left: SettingsLayout\.cardInset,\s*right: SettingsLayout\.cardInset\s*\}\)/);
   // Glasmio 26 圆角由 SettingsGroupedList 承载 (SettingsLayout groupShape Glasmio=26)
   const layoutSrc = read('entry/src/main/ets/components/SettingsLayout.ets');
   const list = layoutSrc.slice(layoutSrc.indexOf('export struct SettingsGroupedList'), layoutSrc.indexOf('export struct SettingsGroupedRowSurface'));
@@ -174,19 +182,28 @@ test('TR-H9 SettingsCard 双分支 = Glasmio GroupedList+PreferenceEntry(26 经 
   assert.match(flat, /hasContent: this\.hasOptions\(\)/);
   assert.match(flat, /GlassFlatChoices/);
   assert.match(flat, /\.borderRadius\(SleepyShapes\.large\)/);
-  assert.match(flat, /containerHighest: true/);
+  // 切换栏由 SettingsChoiceControl 承载, 卡内默认 Highest
+  assert.match(flat, /SettingsChoiceControl\(\{/);
+  assert.doesNotMatch(flat, /onPage: true/);
+  assert.match(cards, /containerHighest: !this\.onPage/);
   // kt 真源同构
   const ktCards = kt(`${KT_UI}/component/SettingsCards.kt`);
-  assert.match(ktCards, /val cardShape = if \(isLiquidGlass\) FlClashGlassShape\(26f\) else SleepyTheme\.shapes\.large/);
+  assert.match(ktCards, /val cardShape = if \(isLiquidGlass\) SleepyTheme\.glassCardShape else SleepyTheme\.shapes\.large/);
   assert.match(ktCards, /if \(SettingsLayout\.isGlasmioSettings\) \{\s*val stateDescription/);
 });
 
-test('TR-H10 SubDivider 在 Glasmio 分支不画线 (ReminderScreen.kt:1503-1506)', () => {
-  const sub = reminder.slice(reminder.indexOf('@Builder SubDivider()'));
-  assert.match(sub, /if \(!this\.glasmioSettings\(\)\)/);
+test('TR-H10 SubDivider: Glasmio 后接列表行时不画, 后接其他内容仍画 separatorColor', () => {
+  const sub = reminder.slice(reminder.indexOf('@Builder SubDivider(beforeListRow: boolean)'));
+  assert.match(sub, /if \(!\(this\.glasmioSettings\(\) && beforeListRow\)\)/);
+  assert.match(sub, /this\.glasmioSettings\(\)\s*\? SettingsLayout\.separatorColor\(this\.isDark\) : withAlpha\(colors\(this\.isDark\)\.outline, 0\.3\)/);
+  // 课前卡里三处后接输入行、形态切换和流体云多选, 其余三处后接列表行
+  assert.equal((reminder.match(/this\.SubDivider\(false\);/g) ?? []).length, 3);
+  assert.equal((reminder.match(/this\.SubDivider\(true\);/g) ?? []).length, 3);
   const ktReminder = kt(`${KT_UI}/screen/mine/ReminderScreen.kt`);
-  const ktSub = ktReminder.slice(ktReminder.indexOf('private fun SubDivider()'));
-  assert.match(ktSub, /if \(SettingsLayout\.isGlasmioSettings\) return/);
+  const ktSub = ktReminder.slice(ktReminder.indexOf('private fun SubDivider('));
+  assert.match(ktSub, /if \(glass && beforeListRow\) return/);
+  assert.match(ktSub, /color = if \(glass\) SettingsLayout\.separatorColor\(\)/);
+  assert.equal((ktReminder.match(/SubDivider\(beforeListRow = false\)/g) ?? []).length, 3);
 });
 
 test('TR-H11 dockTheme 初值回退链 = ui_style → dock_theme → classic (AppPrefs.kt:426-431)', () => {

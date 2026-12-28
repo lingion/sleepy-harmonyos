@@ -334,10 +334,9 @@ test('直接放在分组列表里的开关行与单选行显式给出左右内�
     for (const c of calls) assert.match(c, /rowInset: SettingsLayout\.cardInset/, `${f}\n${c}`);
   }
   assert.match(read('pages/WidgetSettingsPage.ets'), /SettingsGroupedList\(\) \{\s*SettingToggleRow\(\{\s*rowInset: SettingsLayout\.cardInset/);
-  // 液态玻璃的富内容分组已经内缩 20, 行不能再叠加一层
   const display = read('pages/ScheduleDisplayPage.ets');
-  assert.equal((display.match(/hasLeadingInset: \$\$\.hasLeadingInset \?\? true/g) ?? []).length, 2);
-  assert.match(display, /hasLeadingInset: false, showTopSeparator: day > 1/);
+  // 常用设置直接放进分组列表的九行自带左右内距; 折叠卡里的行由卡片提供
+  assert.equal((display.match(/rowInset: SettingsLayout\.cardInset/g) ?? []).length, 9);
 });
 
 test('说明文字左对齐, 不落到默认居中', () => {
@@ -359,7 +358,7 @@ test('说明文字左对齐, 不落到默认居中', () => {
   // 内容由外部传入的卡片外壳, 扫描看不到子项, 由外壳统一左对齐
   for (const [f, names] of [['components/SettingsLayout.ets', ['SettingsGroupedList', 'SettingsGroupedContent']],
     ['components/SettingsCards.ets', ['SettingsCard', 'SettingsFlatCard']], ['pages/ReminderPage.ets', ['ReminderCardShell']],
-    ['pages/ScheduleDisplayPage.ets', ['DisplayGroupShell']], ['pages/PeriodHeaderSettingsPage.ets', ['DisplayGroupShell']]]) {
+    ['pages/ScheduleDisplayPage.ets', ['DisplayBlock']], ['pages/PeriodHeaderSettingsPage.ets', ['DisplayGroupShell']]]) {
     for (const n of names) {
       const s = read(f).match(new RegExp(`^(?:export )?struct ${n} \\{[\\s\\S]*?^\\}`, 'm'))[0];
       const holders = [...s.matchAll(/^( *)Column\([^)]*\) \{\n(?:(?!^\1\}).*\n)*?\s*this\.content\(\)\n\1\}((?:\n\1 *\..*)*)/gm)];
@@ -367,7 +366,7 @@ test('说明文字左对齐, 不落到默认居中', () => {
       for (const h of holders) assert.match(h[2], /\.alignItems\(HorizontalAlign\.Start\)/, `${f} ${n}`);
     }
   }
-  assert.match(read('pages/GeneralSettingsPage.ets'), /this\.UndoEditorContent\(\)\s*\}\s*\.width\('100%'\)\s*\.alignItems\(HorizontalAlign\.Start\)/);
+  assert.match(read('pages/GeneralSettingsPage.ets'), /SettingsGroupedContent\(\{[^}]*this\.UndoEditorContent\(\);/);
 });
 
 test('可靠性文案按资源编号取值, 没有空的点击处理', () => {
@@ -488,11 +487,10 @@ test('提醒可靠性各行高度一致: 只有可点的行才留最小点击高
   assert.doesNotMatch(read('pages/ReminderPage.ets').split('reminderTransportText())')[1].slice(0, 2500), /minHeight: 44 \}/);
 });
 
-test('外观页"界面风格"标题与其他分组标题左边对齐', () => {
-  assert.match(read('components/DockThemeSelector.ets'), /appearance_section_dock_theme'\)\)[\s\S]{0,260}\.padding\(\{ left: SettingsLayout\.cardInset/);
-});
-
-test('液态玻璃下「界面风格」标题与其他分组用同一个标题组件', () => {
+test('外观页「界面风格」标题在两种主题下都用统一的分组标题组件, 左边对齐', () => {
   const s = code('components/DockThemeSelector.ets');
-  assert.match(s, /if \(this\.dockTheme === DOCK_THEME_LIQUID_GLASS\) \{\s*SettingsSectionTitle\(\{ title: \$r\('app\.string\.appearance_section_dock_theme'\) \}\);\s*\} else \{/);
+  assert.match(s, /build\(\) \{\s*Column\(\) \{\s*SettingsSectionTitle\(\{ title: \$r\('app\.string\.appearance_section_dock_theme'\) \}\);\s*SettingsChoiceControl\(/);
+  const layout = code('components/SettingsLayout.ets');
+  const title = layout.slice(layout.indexOf('export struct SettingsSectionTitle'));
+  assert.match(title.slice(0, title.indexOf('\n}')), /\.padding\(\{ left: SettingsLayout\.cardInset, right: SettingsLayout\.cardInset/);
 });

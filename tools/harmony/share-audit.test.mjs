@@ -2,6 +2,7 @@
 // 能执行的纯逻辑直接执行 .ets 源码, 原生接口用按 SDK 声明行为编写的替身;
 // 只能在界面里体现的约束用源码结构断言。
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import nodeCrypto from 'node:crypto';
 import nodeZlib from 'node:zlib';
@@ -177,7 +178,7 @@ test('标准实现生成的令牌能解码, 压缩后与解压后的上限都生
   assert.equal(await codec.decodeToken(seal('#sleepy-v1\n课表')), '#sleepy-v1\n课表');
   await assert.rejects(codec.decodeToken(seal('#sleepy-v1\n' + 'a'.repeat(524288))), /exceeds safety limit/);
   await assert.rejects(codec.encodeToken('#sleepy-v1\n' + nodeCrypto.randomBytes(70000).toString('base64')),
-    /exceeds share link limit/);
+    (error) => error.message === codec.SHARE_LINK_TOO_LARGE && /exceeds share link limit/.test(error.message));
 });
 
 // ── 导出页与分享弹窗 ────────────────────────────────────────────────
@@ -207,10 +208,11 @@ test('生成链接失败与写剪贴板失败使用不同提示, 六种语言齐
     assert.notEqual(map.get('share_link_generate_failed'), map.get('pg_copy_failed'));
     assert.notEqual(map.get('share_link_generate_failed'), map.get('cmp_copy_failed'));
   }
-  for (const [file, signature] of [['pages/ExportPage.ets', 'private async doShareWebLink()'],
-    ['components/ShareScheduleSheet.ets', 'private async shareWebLink()']]) {
+  for (const [file, signature, failure] of [
+    ['pages/ExportPage.ets', 'private async doShareWebLink()', /share_link_generate_failed/],
+    ['components/ShareScheduleSheet.ets', 'private async shareWebLink()', /exportFailed/]]) {
     const method = body(read(file), signature);
-    assert.match(method, /share_link_generate_failed/, file);
+    assert.match(method, failure, file);
     assert.doesNotMatch(method, /copy_failed/, file);
   }
 });
@@ -459,6 +461,9 @@ test('WebDAV 口令经密钥服务加密后能原样读回, 密钥丢失时要�
 
 // ───────────── 备份恢复: 按课表编号存放的偏好 ─────────────
 
+// 草稿编解码依赖整套解析器, 每个用例重新转译太慢, 只加载一次
+let draftModule = null;
+
 function loadBackupArchive({ local = [], failAt = '' } = {}) {
   const state = { tables: [...local], courses: [], periods: [], next: 100, tx: [], batch: [], transfers: new Map(), prefs: new Map(), cancelled: [], deleteArgs: [] };
   const fileOf = (name) => {
@@ -466,7 +471,7 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
     return state.prefs.get(name);
   };
   const db = {
-    importDraftDao: { deleteAll: async () => {}, upsert: async () => {}, getAll: async () => [] },
+    importDraftDao: { deleteAll: async () => {}, upsert: async (d) => { state.drafts?.push(d); }, getAll: async () => [] },
     async runInTransaction(work) {
       const before = [[...state.tables], [...state.courses], [...state.periods]];
       state.tx.push('begin');
@@ -481,30 +486,42 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
   // 删表与库外数据清理走仓库真实源码, 才能看出它在事务里动了哪些回滚不了的东西
   const repoSource = read('model/ScheduleRepository.ets');
   const realRepo = new Function('UndoManager', 'TableSideData', 'prefsContextOrNull', 'getHolidayTransfers',
-    'setHolidayTransfers', 'clearHolidayTransfers', 'CalendarAlarmScheduler', ts.transpileModule(
-      `class R {${['  async deleteTable(', '  async purgeTableSideData(', '  private async swapTableSideData(']
+    'setHolidayTransfers', 'clearHolidayTransfers', 'CalendarAlarmScheduler',
+    'getCurrentTableId', 'setCurrentTableId', 'clearCurrentTableId', ts.transpileModule(
+      `class R {${['  async deleteTable(', '  private async deleteAndHandOver(', '  async purgeTableSideData(', '  private async swapTableSideData(']
         .map((signature) => `${method(repoSource, signature)}\n  }`).join('\n')}\n}`,
       { compilerOptions: { target: 'ES2022' } }).outputText + '\nreturn R.prototype;')(
     { attachSideData: () => {} },
     class { constructor(tableId, transfers, alarms) { Object.assign(this, { tableId, transfers, alarms }); } },
     () => ({}), (_c, id) => state.transfers.get(id) ?? [], () => {}, clearHolidayTransfers,
-    class { async cancelForTables(ids) { state.cancelled.push(ids); return new Map(); } });
+    class { async cancelForTables(ids) { state.cancelled.push(ids); return new Map(); } },
+    () => null, () => {}, () => {});
   class ScheduleRepository {
     async getAllTables() { return [...state.tables]; }
     async getAllPeriodTables() { return [...state.periods]; }
-    constructor() { this.tableDao = { deleteById: async (id) => { state.tables = state.tables.filter((t) => t.id !== id); } }; }
+    constructor() {
+      this.database = db;
+      this.tableDao = {
+        deleteById: async (id) => { state.tables = state.tables.filter((t) => t.id !== id); },
+        getDefault: async () => state.tables.find((t) => t.isDefault) ?? null,
+        getAll: async () => [...state.tables],
+        setDefault: async (id) => { for (const t of state.tables) t.isDefault = t.id === id; },
+      };
+    }
     async captureForUndo() {}
     async cancelCalendarAlarms(id) { state.cancelled.push([id]); }
     notifyAllTables() {} notifyTable() {} notifyWidget() {}
     async deleteTable(...args) { state.deleteArgs.push(args); return realRepo.deleteTable.apply(this, args); }
+    deleteAndHandOver(id) { return realRepo.deleteAndHandOver.call(this, id); }
     purgeTableSideData(ids) { return realRepo.purgeTableSideData.call(this, ids); }
     swapTableSideData(entries) { return realRepo.swapTableSideData.call(this, entries); }
     async deletePeriodTable(id) { state.periods = state.periods.filter((t) => t.id !== id); }
+    async getCourses(id) { return state.courses.filter((c) => c.tableId === id); }
     async insertTable(t) { t.id = state.next++; state.tables.push(t); return t.id; }
     async insertPeriodTable(t) { t.id = state.next++; state.periods.push(t); return t.id; }
     async insertCourses(c) { if (failAt === 'courses') throw new Error('disk full'); state.courses.push(...c); }
   }
-  const load = makeLoader({
+  const native = {
     '@kit.ArkData': { preferences: { getPreferencesSync: (_c, o) => {
       const m = fileOf(o.name);
       return { getAllSync: () => Object.fromEntries(m), clearSync: () => m.clear(), putSync: (k, v) => m.set(k, v), flush: async () => {} };
@@ -521,7 +538,9 @@ function loadBackupArchive({ local = [], failAt = '' } = {}) {
       if (failAt === 'settings') throw new Error('prefs broken');
       state.transfers.set(id, v); fileOf('sleepy_prefs').set(`holiday_transfer_${id}`, JSON.stringify(v));
     } },
-  });
+  };
+  draftModule ??= makeLoader(native)('jw/JwImportDraft.ets');
+  const load = makeLoader({ ...native, '../jw/JwImportDraft': draftModule });
   return { api: load('pages/BackupArchive.ets'), codec: load('utils/MigrationPackage.ets'), state, fileOf, ScheduleRepository };
 }
 
@@ -549,6 +568,26 @@ test('覆盖恢复后当前课表与调休安排跟随新编号, 全部写库在
   assert.deepEqual(state.batch, ['begin', 'end']);
 });
 
+for (const mode of ['OVERWRITE', 'MERGE']) {
+  test(`${mode} 恢复后草稿的目标课表跟随新编号, 包内没有的课表改为新建导入`, async () => {
+    const { api, codec, state } = loadBackupArchive({ local: [{ id: 7, name: '本机' }] });
+    const stored = [];
+    state.drafts = stored;
+    const pack = codec.encodeBackupPackage({
+      periodTables: [], courses: [], timeTables: [{ id: 7, name: '乙', maxWeek: 20 }],
+      importDrafts: [
+        { id: 'a', payloadJson: '{"targetTableId":7,"tableName":"甲"}' },
+        { id: 'b', payloadJson: '{"targetTableId":99,"tableName":"丙"}' },
+      ],
+    }, { sleepy_prefs: {} }, 1).bytes;
+    await api.BackupArchive.importFrom(backupContext, pack, api.BackupImportMode[mode]);
+    const newId = state.tables.find((t) => t.name === '乙').id;
+    assert.notEqual(newId, 7);
+    assert.deepEqual(stored.map((d) => JSON.parse(d.payloadJson)),
+      [{ targetTableId: newId, tableName: '甲' }, { tableName: '丙' }]);
+  });
+}
+
 test('合并恢复不改本机当前课表, 也不把别人的调休安排写到本机同编号课表', async () => {
   const { api, codec, state, fileOf } = loadBackupArchive({ local: [{ id: 7, name: '本机' }] });
   fileOf('sleepy_prefs').set('current_selected_table_id', 7);
@@ -564,6 +603,148 @@ test('覆盖恢复中途失败时本机课表仍在', async () => {
   await assert.rejects(api.BackupArchive.importFrom(backupContext, packTwoTables(codec), api.BackupImportMode.OVERWRITE), /disk full/);
   assert.deepEqual(state.tables.map((t) => t.name), ['旧']);
   assert.deepEqual(state.batch, ['begin', 'end']);
+});
+
+// ───────────── 完整备份: 小组件外观与大尺寸周视图设置 ─────────────
+
+test('导出带上今日小组件外观与大尺寸周视图的节次列位置, 文件名与键名按安卓', async () => {
+  const { api, codec, fileOf } = loadBackupArchive();
+  fileOf('widget_today_appearance').set('12', 80).set('course_marker_12', true)
+    .set('remaining_capsule_12', false).set('bg_color_12', '#FF112233').set('custom_bg_colors', '#FF112233');
+  fileOf('widget_instance_prefs').set('widget_wide_grid_label_side_12', 'RIGHT');
+  const decoded = codec.decodeBackupPackage(await api.BackupArchive.exportAll(backupContext));
+  assert.deepEqual({ ...decoded.prefFiles.widget_today_appearance }, {
+    12: 80, course_marker_12: true, remaining_capsule_12: false, bg_color_12: '#FF112233', custom_bg_colors: '#FF112233',
+  });
+  assert.deepEqual({ ...decoded.prefFiles.widget_wide_grid }, { side_12: 'RIGHT' });
+});
+
+test('恢复安卓包时写回小组件外观, 节次列位置换成本机键, 认不出的值不写', async () => {
+  const { api, codec, fileOf, state } = loadBackupArchive();
+  const bytes = codec.encodeBackupPackage({ periodTables: [], timeTables: [], courses: [], importDrafts: [] }, {
+    widget_today_appearance: { 12: 60, course_marker_12: true },
+    widget_wide_grid: { side_12: 'RIGHT', side_13: 'UP', side_x: 'LEFT' },
+  }, 1).bytes;
+  await api.BackupArchive.importFrom(backupContext, bytes, api.BackupImportMode.OVERWRITE);
+  assert.equal(fileOf('widget_today_appearance').get('12'), 60);
+  assert.equal(fileOf('widget_today_appearance').get('course_marker_12'), true);
+  const instance = fileOf('widget_instance_prefs');
+  assert.equal(instance.get('widget_wide_grid_label_side_12'), 'RIGHT');
+  assert.ok(!instance.has('widget_wide_grid_label_side_13') && !instance.has('widget_wide_grid_label_side_x'));
+  assert.ok(!state.prefs.has('widget_wide_grid'), '鸿蒙不读的文件不落盘');
+});
+
+test('覆盖恢复的包里没有节次列位置时保留本机的, 有则按包内整体替换', async () => {
+  const restore = async (files) => {
+    const env = loadBackupArchive();
+    env.fileOf('widget_instance_prefs').set('widget_wide_grid_label_side_7', 'RIGHT');
+    // 有课表才算覆盖恢复
+    const full = env.codec.encodeBackupPackage({ periodTables: [], timeTables: [{ id: 1, name: 'a' }], courses: [],
+      importDrafts: [] }, files, 1).bytes;
+    await env.api.BackupArchive.importFrom(backupContext, full, env.api.BackupImportMode.OVERWRITE);
+    return env.fileOf('widget_instance_prefs');
+  };
+  assert.equal((await restore({})).get('widget_wide_grid_label_side_7'), 'RIGHT');
+  const replaced = await restore({ widget_wide_grid: { side_8: 'LEFT' } });
+  assert.ok(!replaced.has('widget_wide_grid_label_side_7'));
+  assert.equal(replaced.get('widget_wide_grid_label_side_8'), 'LEFT');
+});
+
+test('覆盖恢复的包只带一部分小组件数据时, 没带的显示设置保留本机的, 本机绑定不保留', async () => {
+  const { api, codec, fileOf } = loadBackupArchive();
+  fileOf('widget_instance_prefs').set('widget_wide_grid_label_side_7', 'RIGHT')
+    .set('widget_scroll_enabled_7', false).set('widget_compact_today_first_7', true)
+    .set('widget_table_binding_7', 99);
+  const bytes = codec.encodeBackupPackage({ periodTables: [], timeTables: [{ id: 1, name: 'a' }], courses: [],
+    importDrafts: [] }, { widget_scroll_prefs: { scroll_8: true } }, 1).bytes;
+  await api.BackupArchive.importFrom(backupContext, bytes, api.BackupImportMode.OVERWRITE);
+  const instance = fileOf('widget_instance_prefs');
+  assert.equal(instance.get('widget_scroll_enabled_8'), true);
+  assert.ok(!instance.has('widget_scroll_enabled_7'), '包里带了滚动设置就整体替换');
+  assert.equal(instance.get('widget_wide_grid_label_side_7'), 'RIGHT');
+  assert.equal(instance.get('widget_compact_today_first_7'), true);
+  assert.ok(!instance.has('widget_table_binding_7'), '旧课表已删, 绑定不能留');
+});
+
+// ───────────── 恢复结果与失败原因 ─────────────
+
+const emptyDb = { periodTables: [], timeTables: [], courses: [], importDrafts: [] };
+
+function withExtraModules(codec, zip, names) {
+  const base = zip.zipRead(codec.encodeBackupPackage(emptyDb, {}, 1).bytes);
+  return zip.zipStore([...base, ...names.map((name) => new zip.ZipEntry(`modules/${name}.json`, zip.utf8Encode('{}')))], 1);
+}
+
+test('认不出的模块按名字排序记进恢复结果, 安卓自己的模块名不算', async () => {
+  const { api, codec } = loadBackupArchive();
+  const zip = makeLoader({})('utils/MigrationZip.ets');
+  const bytes = withExtraModules(codec, zip, ['zeta', 'credentials', 'alpha']);
+  const report = await api.BackupArchive.importFrom(backupContext, bytes, api.BackupImportMode.MERGE);
+  assert.deepEqual([...report.ignoredModules], ['alpha', 'zeta']);
+});
+
+test('读取失败区分不是备份、版本更新与文件损坏', () => {
+  const { api, codec } = loadBackupArchive();
+  const zip = makeLoader({})('utils/MigrationZip.ets');
+  const pack = (entries) => zip.zipStore(entries.map(([n, t]) => new zip.ZipEntry(n, zip.utf8Encode(t))), 1);
+  const manifest = (version, format = 'sleepy-migration') => JSON.stringify({ format, version });
+  const reason = (bytes) => {
+    try {
+      api.BackupArchive.parse(bytes, backupContext);
+    } catch (e) {
+      return e.message;
+    }
+    return 'ok';
+  };
+  const good = codec.encodeBackupPackage(emptyDb, {}, 1).bytes;
+  const notBackup = 'settings_migration_import_not_backup';
+  const damaged = 'settings_migration_import_damaged';
+  assert.equal(reason(new Uint8Array(0)), notBackup);
+  assert.equal(reason(zip.utf8Encode('hello')), notBackup);
+  assert.equal(reason(zip.utf8Encode('{"format":"other"}')), notBackup);
+  assert.equal(reason(pack([['readme.txt', 'x']])), notBackup);
+  assert.equal(reason(pack([['manifest.json', manifest(1, 'other')]])), notBackup);
+  assert.equal(reason(pack([['manifest.json', manifest(2)]])), 'settings_migration_import_newer');
+  assert.equal(reason(zip.utf8Encode('{"format":"sleepy-backup","version":2}')), 'settings_migration_import_newer');
+  assert.equal(reason(good.subarray(0, good.length - 10)), damaged);
+  assert.equal(reason(pack([['manifest.json', '{']])), damaged);
+  assert.equal(reason(pack([['manifest.json', manifest(1)], ['modules/database.json', '[']])), damaged);
+});
+
+test('恢复成功时在结果下面另起一行列出忽略掉的内容, 没有忽略就不加', async () => {
+  const run = async (ignoredModules) => {
+    const toasts = [];
+    const body = method(read('pages/BackupPage.ets'), 'private async runImport(');
+    const Page = new Function('BackupArchive', 'republishRestoredPrefs', 'WidgetUpdater', 'promptAction', 'getContext', '$r',
+      ts.transpileModule(`class P {${body}\n  }\n}`, { compilerOptions: { target: 'ES2022' } }).outputText + '\nreturn P;')(
+      { importFrom: async () => ({ timeTables: 1, courses: 2, ignoredModules, settingsFailed: false, tablesKept: false }) },
+      () => {}, { refreshAll: async () => {} }, { showToast: (o) => toasts.push(o.message) },
+      () => ({ resourceManager: { getStringSync: (name, ...args) => `${name}(${args.join('|')})` } }),
+      (name) => ({ id: name.replace('app.string.', '') }));
+    const page = Object.assign(new Page(), { pendingImportBytes: new Uint8Array([1]), busy: false });
+    await page.runImport(0);
+    return toasts[0];
+  };
+  assert.equal(await run([]), 'settings_migration_import_done(1|2)');
+  assert.equal(await run(['alpha', 'zeta']),
+    'settings_migration_import_done(1|2)\nsettings_migration_import_skipped(alpha, zeta)');
+});
+
+test('恢复相关新文案六种语言与安卓一致', () => {
+  const root = process.env.SLEEPY_ANDROID_ROOT;
+  const pairs = [['base', 'values'], ['en_US', 'values-en'], ['zh_CN', 'values'], ['zh_TW', 'values-zh-rTW'],
+    ['es_ES', 'values-es'], ['ja_JP', 'values-ja']];
+  for (const [mine, theirs] of pairs) {
+    const harmony = new Map(JSON.parse(fs.readFileSync(
+      new URL(`../../entry/src/main/resources/${mine}/element/string.json`, import.meta.url))).string.map((v) => [v.name, v.value]));
+    const xml = execFileSync('git', ['-C', root, 'show', `github/main:app/src/main/res/${theirs}/strings.xml`],
+      { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    for (const key of ['settings_migration_import_skipped', 'settings_migration_import_not_backup',
+      'settings_migration_import_newer', 'settings_migration_import_damaged']) {
+      const value = xml.match(new RegExp(`name="${key}"[^>]*>([^<]*)<`))[1].replace(/\\(['"])/g, '$1');
+      assert.equal(harmony.get(key), value, `${mine} ${key}`);
+    }
+  }
 });
 
 // ───────────── 备份页 ─────────────
@@ -678,7 +859,7 @@ test('导入面板: 新建课表成功后关掉预览并通知页面, 复制提�
 test('导入面板: 弹窗卡片接住点击, 矮屏限高, 可用状态变化会重建行', () => {
   const s = read('components/ImportSheet.ets');
   assert.doesNotMatch(s, /HitTestMode\.Transparent|Blank\(\)\.height|fileIo\.readTextSync/);
-  assert.equal((s.match(/\.onClick\(\(\): void => \{\}\)/g) ?? []).length, 12, '六个弹窗各有两种外观');
+  assert.equal((s.match(/\.onClick\(\(\): void => \{\}\)/g) ?? []).length, 13, '六个弹窗各有两种外观, 导入目标询问框两种外观共用一个');
   assert.match(s, /this\.hostHeight - reserve/);
   assert.match(s, /ForEach\(\[this\.canImport\(\)\]/);
   assert.match(s, /ForEach\(\[`\$\{this\.textExpanded\}-\$\{this\.canImport\(\)\}`\]/);
@@ -1079,7 +1260,7 @@ test('课表提交后设置恢复出错, 只标记设置失败而不是整次导
 
 test('删除课表、弃置新表、删除日程与关闭闹钟选项都撤掉该课表的闹钟', () => {
   const repo = read('model/ScheduleRepository.ets');
-  assert.match(method(repo, '  async deleteTable('), /deleteById\(id\)[\s\S]*if \(purgeOutsideDb\)[\s\S]*await this\.purgeTableSideData\(\[id\]\)/);
+  assert.match(method(repo, '  async deleteTable('), /if \(purgeOutsideDb\) \{\s*await this\.deleteAndHandOver\(id\);[\s\S]*await this\.purgeTableSideData\(\[id\]\);\s*\} else \{/);
   assert.match(method(repo, '  private async swapTableSideData('), /scheduler\.cancelForTables\(\[entry\.tableId\]\)/);
   assert.match(method(repo, '  async discardNewTable('), /runInTransaction[\s\S]*await this\.cancelCalendarAlarms\(id\)/);
   assert.match(method(repo, '  private async cancelCalendarAlarms('), /new CalendarAlarmScheduler\(ctx\)\.cancelForTables\(\[id\]\)/);
@@ -1248,7 +1429,7 @@ test('内置节假日名称按语言显示, 未改名保存时写回原值', () 
     for (const loc of ['en_US', 'es_ES']) assert.doesNotMatch(of(localeContext(loc)).holidayDisplayName(n), HAN, n);
   }
   const page = read('pages/HolidaySettingsPage.ets');
-  assert.equal((page.match(/Text\((?:g|row\.seg|seg)\.name\.length > 0 \? holidayDisplayName\(/g) ?? []).length, 3);
+  assert.equal((page.match(/Text\((?:g|row\.seg|seg)\.name(?:\.trim\(\))?\.length > 0 \? holidayDisplayName\(/g) ?? []).length, 3);
   assert.match(page, /this\.editName = holidayDisplayName\(seg\.name\)/);
   assert.match(method(page, '  private saveRange('), /holidayNameToStore\(target\.name, this\.editName\)/);
 });

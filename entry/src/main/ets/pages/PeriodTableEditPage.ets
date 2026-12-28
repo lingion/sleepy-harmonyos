@@ -34,6 +34,7 @@ import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { withAlpha } from '../utils/HolidayGrey';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
 import { GlasmioIsolatedIconButton } from '../components/SettingsCards';
+import { SettingsLayout } from '../components/SettingsLayout';
 import {
   dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
@@ -755,7 +756,7 @@ struct PeriodTableEditPage {
               Row({ space: 8 }) {
                 Column() {
                   Text($r('app.string.edit_table_time_slots'))
-                    .fontSize(14).fontWeight(600)
+                    .fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight)
                     .fontColor(colors(this.isDark).onSurface);
                   Text(getContext(this).resourceManager.getStringSync($r('app.string.pg_period_slots_toggle').id, this.slotRows.length,
                     this.timeSlotsExpanded
@@ -810,7 +811,7 @@ struct PeriodTableEditPage {
             //    enabled = !saving → M3 disabled: 容器 onSurface@0.12, 内容 onSurface@0.38) ──
             // glass 分支 (kt:298-337 SleepyGlassActionButton → GlasmioProminentActionButton Large=50,
             // GlasmioChromeBridge.kt:458-499 + GlasmioButtonDefaults.LargeHeight=50 字节码):
-            // Capsule + hPad20 + Row spacedBy4 + Icon20(Rounded.Check kt:334) + 17/18 W510;
+            // Capsule + hPad20 + Row spacedBy4 + Icon20(Rounded.Check kt:334) + 14/20 W510;
             // saving 禁用 → GlassButtonsKt.disabledButtonColors 字节码 容器 onSurface@0.12/内容@0.38
             if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
               Button() {
@@ -821,8 +822,8 @@ struct PeriodTableEditPage {
                       : glasmioProminentContent(colors(this.isDark).primary))
                     .width(20).height(20);
                   Text($r('app.string.edit_table_save'))
-                    .fontSize(17)
-                    .lineHeight(18)
+                    .fontSize(14)
+                    .lineHeight(20)
                     .fontWeight(510)
                     .fontColor(this.saving
                       ? withAlpha(colors(this.isDark).onSurface, 0.38)
@@ -877,8 +878,8 @@ struct PeriodTableEditPage {
                       .fillColor(glasmioProminentContent(colors(this.isDark).error))
                       .width(20).height(20);
                     Text($r('app.string.period_table_delete_confirm'))
-                      .fontSize(17)
-                      .lineHeight(18)
+                      .fontSize(14)
+                      .lineHeight(20)
                       .fontWeight(510)
                       .fontColor(glasmioProminentContent(colors(this.isDark).error));
                   }
@@ -956,7 +957,7 @@ struct PeriodTableEditPage {
 
       if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
         // glass 壳 (PeriodTableEditScreen.kt:368-437): actions 在 confirm 槽 (kt:433),
-        // text 尾 Spacer12+actions 仅 classic (kt:426); 逐课行保留 caller bodySmall (kt:414-419)
+        // text 尾 Spacer+actions 仅 classic (kt:426); 逐课行保留 caller bodySmall (kt:414-419)
         Column() {
           Column() {
             Text($r('app.string.period_table_save_preview_title'))
@@ -966,7 +967,7 @@ struct PeriodTableEditPage {
               .fontColor(colors(this.isDark).onSurface)
               .width('100%')
               .margin({ bottom: dialogTitleGap(true) });
-            Column({ space: 8 }) {
+            Column({ space: SettingsLayout.descriptionGap }) {
               Text(getContext(this).resourceManager.getStringSync($r('app.string.period_table_preview_summary').id, this.pendingBoundCount,
                 this.pendingPreview?.changedCourses.length ?? 0, this.pendingPreview?.unchangedCount ?? 0))
                 .fontSize(dialogBodyFontSize(true))
@@ -1017,7 +1018,7 @@ struct PeriodTableEditPage {
       } else {
         Column() {
           Text($r('app.string.period_table_save_preview_title'))
-            .fontSize(24)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ top: 24, left: 24, right: 24 });
@@ -1038,7 +1039,7 @@ struct PeriodTableEditPage {
                   .maxLines(2)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .width('100%')
-                  .margin({ top: 8 });
+                  .margin({ top: SettingsLayout.descriptionGap });
               }, (change: PeriodCourseChange, index: number) => `${index}-${change.courseName}-${nodesTag(change.changedNodes, getContext(this))}`);
 
             if ((this.pendingPreview?.changedCourses.length ?? 0) > 8) {
@@ -1046,15 +1047,15 @@ struct PeriodTableEditPage {
                 .fontSize(12)
                 .fontColor(colors(this.isDark).onSurfaceVariant)
                 .width('100%')
-                .margin({ top: 8 });
+                .margin({ top: SettingsLayout.descriptionGap });
             }
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
           .padding({ top: 14, left: 24, right: 24 });
 
-          // kt:352-368: Spacer 12 + DialogActionButtons(confirm=preview_confirm, dismiss=cancel)
-          Row().height(12);
+          // kt:352-368: Spacer(descriptionGap) + DialogActionButtons(confirm=preview_confirm, dismiss=cancel)
+          Row().height(SettingsLayout.descriptionGap);
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.period_table_preview_confirm')),
             onConfirm: (): void => { this.confirmSave(); },
@@ -1086,7 +1087,7 @@ struct PeriodTableEditPage {
 
       if (dialogActionsInConfirmSlot(this.dockTheme === DOCK_THEME_LIQUID_GLASS)) {
         // glass 壳 (PeriodTableEditScreen.kt:441-478): actions 在 confirm 槽 (kt:475),
-        // text 尾 Spacer12+actions 仅 classic (kt:469)
+        // text 尾 Spacer+actions 仅 classic (kt:469)
         Column() {
           Column() {
             Text($r('app.string.period_table_delete_confirm'))
@@ -1096,7 +1097,7 @@ struct PeriodTableEditPage {
               .fontColor(colors(this.isDark).onSurface)
               .width('100%')
               .margin({ bottom: dialogTitleGap(true) });
-            Column({ space: 8 }) {
+            Column({ space: SettingsLayout.descriptionGap }) {
               Text(getContext(this).resourceManager.getStringSync($r('app.string.period_table_delete_msg_body').id, this.periodTable?.name ?? ''))
                 .fontSize(dialogBodyFontSize(true))
                 .lineHeight(dialogBodyLineHeight(true))
@@ -1144,7 +1145,7 @@ struct PeriodTableEditPage {
       } else {
         Column() {
           Text($r('app.string.period_table_delete_confirm'))
-            .fontSize(24)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ top: 24, left: 24, right: 24 });
@@ -1160,22 +1161,22 @@ struct PeriodTableEditPage {
                 .fontSize(14)
                 .fontColor(colors(this.isDark).onSurfaceVariant)
                 .width('100%')
-                .margin({ top: 8 });
+                .margin({ top: SettingsLayout.descriptionGap });
             }
             if (this.boundCount() > 0 && (this.periodTable?.comboScheduleJson ?? '').trim() !== '') {
               Text($r('app.string.period_table_delete_seasonal_hint'))
                 .fontSize(14)
                 .fontColor(colors(this.isDark).error)
                 .width('100%')
-                .margin({ top: 8 });
+                .margin({ top: SettingsLayout.descriptionGap });
             }
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
           .padding({ top: 14, left: 24, right: 24 });
 
-          // kt:414-431: Spacer 12 + DialogActionButtons(confirm=delete, dismiss=cancel, destructive)
-          Row().height(12);
+          // kt:414-431: Spacer(descriptionGap) + DialogActionButtons(confirm=delete, dismiss=cancel, destructive)
+          Row().height(SettingsLayout.descriptionGap);
           DialogActionButtons({
             confirmText: getContext(this).resourceManager.getStringSync($r('app.string.delete')),
             onConfirm: (): void => { this.deletePeriodTable(); },

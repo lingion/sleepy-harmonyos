@@ -26,7 +26,8 @@ import { SleepyFilledTextField } from '../components/SleepyFilledTextField';
 import { TimeTableUtils, parseTimeSlotRows, maxStandardNode, insertEdgeNode, updateEdgeNodeTimes,
   edgeCandidates, EdgeCandidate, effectiveCourseTime, timeToNode } from '../utils/TimeTableUtils';
 import { TimeSlotRow } from '../model/ScheduleData';
-import { SegmentedSwitcher } from '../components/SegmentedSwitcher';
+import { SettingsChoiceControl } from '../components/SettingsCards';
+import { SettingsLayout } from '../components/SettingsLayout';
 import { IntRangeSlider } from '../components/IntRangeSlider';
 import { DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from '../components/DockThemeSelector';
 import {
@@ -1545,7 +1546,7 @@ struct AddCoursePage {
       .backgroundColor(colors(this.isDark).background);
 
       if (this.errorMessage) {
-        Text(this.errorMessage).fontSize(13).fontColor(colors(this.isDark).error).padding(16);
+        Text(this.errorMessage).fontSize(12).fontColor(colors(this.isDark).error).padding(16);
       }
 
       // ── Kotlin LazyColumn (lines 200-492) — ArkUI List 等价 (落地跳转 scrollToIndex) ──
@@ -1574,21 +1575,21 @@ struct AddCoursePage {
 
         // Kotlin lines 323-339: 上课时段标题
         ListItem() {
-          // Android kt:840-856: Column h4 padding + spacedBy4;
-          // 标题 titleMedium16 SemiBold + 副标题 bodySmall12 (无额外 top margin)
-          Column({ space: 4 }) {
+          // 分组标题样式; 左内缩与卡内文字对齐
+          Column({ space: SettingsLayout.descriptionGap }) {
             Text($r('app.string.meeting_slots'))
-              .fontSize(SleepyTypography.titleMedium.fontSize)
-              .lineHeight(SleepyTypography.titleMedium.lineHeight)
-              .fontWeight(600)
-              .fontColor(colors(this.isDark).onSurface);
+              .fontSize(SettingsLayout.headingStyle.fontSize)
+              .lineHeight(SettingsLayout.headingStyle.lineHeight)
+              .fontWeight(this.dockTheme === DOCK_THEME_LIQUID_GLASS
+                ? FontWeight.Medium : SettingsLayout.headingStyle.fontWeight)
+              .fontColor(SettingsLayout.secondaryContentColor(this.isDark));
             Text($r('app.string.meeting_slots_sub'))
-              .fontSize(SleepyTypography.bodySmall.fontSize)
-              .lineHeight(SleepyTypography.bodySmall.lineHeight)
+              .fontSize(SettingsLayout.descriptionStyle.fontSize)
+              .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
               .fontColor(colors(this.isDark).onSurfaceVariant);
           }
           .width('100%')
-          .padding({ left: 4, right: 4 })
+          .padding({ left: SettingsLayout.cardInset, right: SettingsLayout.cardInset })
           .alignItems(HorizontalAlign.Start);
         }
 
@@ -1929,12 +1930,12 @@ struct AddCoursePage {
   @Builder
   ValidationCard() {
     // Android ValidationCard (kt:659-690): large16/LG26 + errorContainer + padding14 +
-    // spacedBy6; 标题 titleSmall14 SemiBold; 条目 bodySmall12; more labelSmall11
-    Column({ space: 6 }) {
+    // spacedBy4; 标题为卡片标题 14 半粗; 条目 bodySmall12; more labelSmall11
+    Column({ space: SettingsLayout.descriptionGap }) {
       Text($r('app.string.fix_issues_first'))
-        .fontSize(SleepyTypography.titleSmall.fontSize)
-        .lineHeight(SleepyTypography.titleSmall.lineHeight)
-        .fontWeight(600)
+        .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+        .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+        .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
         .fontColor(colors(this.isDark).onErrorContainer);
 
       ForEach(this.validationIssues.slice(0, 4), (issue: ValidationIssue): void => {
@@ -1984,17 +1985,17 @@ struct AddCoursePage {
   @Builder
   CardSection(kind: number, title: Resource, subtitle: Resource) {
     // Android CardSection (kt:1375-1402): extraLarge28 + surfaceContainer + padding16 +
-    // spacedBy12; 标题 titleMedium16 SemiBold, 副标题 bodySmall12, 标题组 spacedBy4
+    // spacedBy12; 标题为卡片标题 14 半粗, 副标题说明 12, 标题组 spacedBy4
     Column({ space: 12 }) {
-      Column({ space: 4 }) {
+      Column({ space: SettingsLayout.descriptionGap }) {
         Text(title)
-          .fontSize(SleepyTypography.titleMedium.fontSize)
-          .lineHeight(SleepyTypography.titleMedium.lineHeight)
-          .fontWeight(600)
+          .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+          .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+          .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
           .fontColor(colors(this.isDark).onSurface);
         Text(subtitle)
-          .fontSize(SleepyTypography.bodySmall.fontSize)
-          .lineHeight(SleepyTypography.bodySmall.lineHeight)
+          .fontSize(SettingsLayout.descriptionStyle.fontSize)
+          .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant);
       }.width('100%').alignItems(HorizontalAlign.Start);
 
@@ -2150,11 +2151,11 @@ struct AddCoursePage {
     Column({ space: 12 }) {
       // Kotlin lines 748-770: Title row with close button
       Row({ space: 8 }) {
-        Column({ space: 3 }) {
+        Column({ space: SettingsLayout.descriptionGap }) {
           Text(getContext(this).resourceManager.getStringSync($r('app.string.slot_n').id, this.blockIndex($$.blockId) + 1))
-            .fontSize(SleepyTypography.titleSmall.fontSize)
-            .lineHeight(SleepyTypography.titleSmall.lineHeight)
-            .fontWeight(600)
+            .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+            .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+            .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
             .fontColor(colors(this.isDark).onSurface);
           // Android MeetingBlockSummary 两行可扫读摘要
           Text(this.blockCalendarSummary(this.blockById($$.blockId)))
@@ -2274,14 +2275,11 @@ struct AddCoursePage {
           .margin({ top: 4 });
       }
 
-      // 单双周/按周次 — 4 态 SegmentedSwitcher (Android #491):
+      // 单双周/按周次 — 4 态分段控件 (Android #491):
       // 0=每周 1=单周 2=双周 3=按周次列实际指定的周。落库 type = this.blockById($$.blockId).weekType。
-      SegmentedSwitcher({
+      SettingsChoiceControl({
         labels: this.weekTypeLabels(),
         selectedIndex: this.blockById($$.blockId).weekType >= 0 && this.blockById($$.blockId).weekType <= 3 ? this.blockById($$.blockId).weekType : 0,
-        isDark: this.isDark,
-        // Android kt:1604: containerColor = surfaceContainerHighest (嵌 High 卡内降一级)
-        containerHighest: true,
         onSelect: (idx: number): void => {
           this.updateMeetingBlock($$.blockId, (next: MeetingBlockDraft): void => {
             if (idx === 3 && next.selectedWeeks.size === 0) {
@@ -2482,11 +2480,11 @@ struct AddCoursePage {
     Column() {
       // 栏头: 标题 + 摘要 + 箭头, 整行可点 (AccordionHeader 等价)
       Row({ space: 8 }) {
-        Column({ space: 2 }) {
+        Column({ space: SettingsLayout.descriptionGap }) {
           Text($r('app.string.irregular_options_section'))
-            .fontSize(SleepyTypography.bodyMedium.fontSize)
-            .lineHeight(SleepyTypography.bodyMedium.lineHeight)
-            .fontWeight(600)
+            .fontSize(SettingsLayout.cardTitleStyle.fontSize)
+            .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)
+            .fontWeight(SettingsLayout.cardTitleStyle.fontWeight)
             .fontColor(colors(this.isDark).onSurface);
           Text(this.irregularHeaderSummary(this.blockById($$.blockId)))
             .fontSize(SleepyTypography.labelSmall.fontSize)
@@ -2681,16 +2679,16 @@ struct AddCoursePage {
   @Builder
   SwitchRow($$: AddCourseSwitchRowParams) {
     // Android kt:1407-1438: Row SpaceBetween 垂直居中; 文本列 weight1 + end12 + spacedBy2;
-    // label bodyMedium14 / sub labelSmall11; 无外置 margin (间距由父 Column spacedBy12 提供)
+    // 行标题 14 / 说明 12; 无外置 margin (间距由父 Column spacedBy12 提供)
     Row() {
-      Column({ space: 2 }) {
+      Column({ space: SettingsLayout.descriptionGap }) {
         Text($$.label)
-          .fontSize(SleepyTypography.bodyMedium.fontSize)
-          .lineHeight(SleepyTypography.bodyMedium.lineHeight)
+          .fontSize(SettingsLayout.itemStyle.fontSize)
+          .lineHeight(SettingsLayout.itemStyle.lineHeight)
           .fontColor(colors(this.isDark).onSurface);
         Text($$.sub)
-          .fontSize(SleepyTypography.labelSmall.fontSize)
-          .lineHeight(SleepyTypography.labelSmall.lineHeight)
+          .fontSize(SettingsLayout.descriptionStyle.fontSize)
+          .lineHeight(SettingsLayout.descriptionStyle.lineHeight)
           .fontColor(colors(this.isDark).onSurfaceVariant);
       }
       .layoutWeight(1)
@@ -2860,8 +2858,8 @@ struct AddCoursePage {
           // M3 AlertDialog: 标题 headlineSmall24/32 + TitlePadding 底16;
           // 壳 DialogPadding24 + TextPadding 水平24 (kt:1981-2032)
           Text($r('app.string.irregular_node_pick'))
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .lineHeight(SleepyTypography.titleLarge.lineHeight)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ bottom: 16 });
@@ -3011,8 +3009,8 @@ struct AddCoursePage {
         Column() {
           // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24 (kt:2043-2085)
           Text(getContext(this).resourceManager.getStringByNameSync('irregular_node_new_title', this.newSlotNode))
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .lineHeight(SleepyTypography.titleLarge.lineHeight)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ bottom: 16 });
@@ -3158,8 +3156,8 @@ struct AddCoursePage {
         Column() {
           // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24 (kt:2087-2133)
           Text(getContext(this).resourceManager.getStringByNameSync('irregular_slot_edit_title', this.slotEditNode))
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .lineHeight(SleepyTypography.titleLarge.lineHeight)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ bottom: 16 });
@@ -3658,11 +3656,11 @@ struct AddCoursePage {
           Scroll() {
             Column() {
               // Android ColorPickerDialog title = course_color, M3 AlertDialog 标题
-              // headlineSmall24/32 (AlertDialogKt 字节码实证) + TitlePadding 底16;
+              // 统一 titleLarge22/28 + TitlePadding 底16;
               // 壳 DialogPadding 24 四边 + TextPadding 水平24 (非 precision-pointer)
               Text($r('app.string.course_color'))
-                .fontSize(SleepyTypography.headlineSmall.fontSize)
-                .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+                .fontSize(SleepyTypography.titleLarge.fontSize)
+                .lineHeight(SleepyTypography.titleLarge.lineHeight)
                 .fontColor(colors(this.isDark).onSurface)
                 .width('100%')
                 .padding({ bottom: 16 });
@@ -3948,8 +3946,8 @@ struct AddCoursePage {
         Column() {
           // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24
           Text($r('app.string.confirm_delete'))
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .lineHeight(SleepyTypography.titleLarge.lineHeight)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ bottom: 16 });
@@ -4036,8 +4034,8 @@ struct AddCoursePage {
       } else {
         Column() {
           Text($r('app.string.pg_discard_changes'))
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .lineHeight(SleepyTypography.titleLarge.lineHeight)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%');
           Text($r('app.string.pg_discard_confirm_body'))
@@ -4120,8 +4118,8 @@ struct AddCoursePage {
         Column() {
           // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24
           Text($r('app.string.occurrence_save_error_title'))
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .lineHeight(SleepyTypography.titleLarge.lineHeight)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ bottom: 16 });
@@ -4220,8 +4218,8 @@ struct AddCoursePage {
         Column() {
           // M3 AlertDialog: 标题 headlineSmall24/32 底16 + 壳 padding24 (kt:605-629)
           Text($r('app.string.group_color_confirm_title'))
-            .fontSize(SleepyTypography.headlineSmall.fontSize)
-            .lineHeight(SleepyTypography.headlineSmall.lineHeight)
+            .fontSize(SleepyTypography.titleLarge.fontSize)
+            .lineHeight(SleepyTypography.titleLarge.lineHeight)
             .fontColor(colors(this.isDark).onSurface)
             .width('100%')
             .padding({ bottom: 16 });

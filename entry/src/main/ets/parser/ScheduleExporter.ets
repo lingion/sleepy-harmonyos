@@ -12,8 +12,8 @@
  *   - parseLocalDate / addDays / addWeeks / formatDateCompact / icsTimestamp / hashCode
  */
 
-import { BreakOption, CourseEntity, SmartPeriodConfig, TimeSlotRow, TimeTableEntity } from '../model/ScheduleData';
-import { copyCourse, CourseOccurrences } from '../model/CourseOccurrence';
+import { CourseEntity, encodeSelectedWeeks, TimeTableEntity } from '../model/ScheduleData';
+import { CourseOccurrences } from '../model/CourseOccurrence';
 import { HolidayTransferOps } from '../utils/HolidayTransferOps';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
 
@@ -29,8 +29,10 @@ class ExportCourseData {
   type: number = 0;
   selectedWeeks?: string;
   color: string = '';
+  colorMode?: number;
   note?: string;
   alias?: string;
+  isIrregularNode?: boolean;
   groupId?: string;
   fixedDate?: string;
   startTime?: string;
@@ -92,11 +94,17 @@ function toExportCourse(c: CourseEntity): ExportCourseData {
     result.selectedWeeks = c.selectedWeeks;
   }
   result.color = c.color;
+  if (c.colorMode !== 0) {
+    result.colorMode = c.colorMode;
+  }
   if (c.note.length > 0) {
     result.note = c.note;
   }
   if (c.alias.length > 0) {
     result.alias = c.alias;
+  }
+  if (c.isIrregularNode) {
+    result.isIrregularNode = true;
   }
   if (c.groupId.length > 0) {
     result.groupId = c.groupId;
@@ -154,7 +162,12 @@ export function exportWakeUpShareText(table: TimeTableEntity, courses: CourseEnt
 
 // ─── ICS 日历导出 ──────────────────────────────────────────
 
-/** 导出 ICS 日历 */
+/**
+ * 导出 ICS 日历。
+ *
+ * 指定周次的课逐周写单次事件, 并用 X-SLEEPY-WEEKS 记下周集合供本应用还原;
+ * 其余课用每周或隔周 RRULE。X-SLEEPY-* 扩展字段与安卓端、网页端同名, 其他日历应用会忽略。
+ */
 export function exportIcs(table: TimeTableEntity, courses: CourseEntity[],
   transfers: HolidayTransferEntry[] = []): string {
   const lines: string[] = [];
@@ -163,20 +176,50 @@ export function exportIcs(table: TimeTableEntity, courses: CourseEntity[],
   lines.push('PRODID:-//Sleepy//课程表//ZH');
   lines.push('CALSCALE:GREGORIAN');
   lines.push('METHOD:PUBLISH');
-  lines.push(`X-WR-CALNAME:${table.name}`);
+  lines.push(`X-WR-CALNAME:${escapeIcs(table.name)}`);
+  lines.push(`X-SLEEPY-START-DATE:${table.startDate}`);
+  lines.push(`X-SLEEPY-MAX-WEEK:${table.maxWeek}`);
 
   const parsedStart: Date | null = parseLocalDate(table.startDate);
   if (parsedStart === null) {
     lines.push('END:VCALENDAR');
-    return lines.join('\n') + '\n';
+    return foldIcsLines(lines);
   }
   const start: Date = mondayOf(parsedStart);
   const nodeTimes: Map<number, [string, string]> = parseNodeTimes(table.timeJson);
-  const laterRuns: Set<CourseEntity> = new Set<CourseEntity>();
-  const exported: CourseEntity[] = transfers.length === 0
-    ? splitExplicitWeeks(courses, laterRuns) : expandTransferred(table, courses, transfers);
 
-  for (const c of exported) {
+  if (transfers.length > 0) {
+    // 调休后的实际日期逐次写出; 只有本来就指定日期的课带固定日期标记
+    for (const date of CourseOccurrences.dates(table, transfers)) {
+      const day: Date | null = parseLocalDate(date);
+      if (day === null) {
+        continue;
+      }
+      for (const c of HolidayTransferOps.coursesForDate(date, table.startDate, table.maxWeek, courses, transfers)) {
+        pushIcsEvent(lines, nodeTimes, c, day, '', `-${date}`,
+          c.fixedDate !== null ? `X-SLEEPY-FIXED-DATE:${date}` : '');
+      }
+    }
+    lines.push('END:VCALENDAR');
+    return foldIcsLines(lines);
+  }
+
+  for (const c of courses) {
+    const fixedDay: Date | null = c.fixedDate !== null ? parseLocalDate(c.fixedDate) : null;
+    if (fixedDay !== null) {
+      pushIcsEvent(lines, nodeTimes, c, fixedDay, '', `-${c.fixedDate}`, `X-SLEEPY-FIXED-DATE:${c.fixedDate}`);
+      continue;
+    }
+    const explicit: Set<number> | null = c.type === 3 ? c.explicitWeeks() : null;
+    if (explicit !== null) {
+      const marker: string = `X-SLEEPY-WEEKS:${escapeIcs(encodeSelectedWeeks(explicit))}`;
+      const weeks: number[] = Array.from(explicit).sort((a: number, b: number): number => a - b);
+      for (const week of weeks) {
+        pushIcsEvent(lines, nodeTimes, c, dateOfWeekDay(start, week, c.day), '', `-w${week}`, marker);
+      }
+      continue;
+    }
+    // 单双周按起止周奇偶选第一个实际发生周
     let firstWeek: number = c.startWeek;
     if (c.type === 1) {
       firstWeek = c.startWeek % 2 === 1 ? c.startWeek : c.startWeek + 1;
@@ -186,113 +229,90 @@ export function exportIcs(table: TimeTableEntity, courses: CourseEntity[],
     if (firstWeek > c.endWeek) {
       continue;
     }
-
-    const fixedDate: string | null = c.fixedDate;
-    const fixedParsed: Date | null = fixedDate !== null ? parseLocalDate(fixedDate) : null;
-    const startDate: Date = fixedParsed !== null
-      ? fixedParsed : addDays(addWeeks(start, firstWeek - 1), c.day - 1);
-    const endDate: Date = fixedParsed !== null
-      ? fixedParsed : addDays(addWeeks(start, c.endWeek - 1), c.day - 1);
-
-    const hasOwnTime: boolean = c.ownTime && c.startTime.trim().length > 0 && c.endTime.trim().length > 0;
-    let startTime: string;
-    let endTime: string;
-    if (hasOwnTime) {
-      startTime = compactTime(c.startTime);
-      endTime = compactTime(c.endTime);
-    } else {
-      startTime = nodeTimes.get(c.startNode)?.[0] ?? '080000';
-      endTime = nodeTimes.get(c.startNode + c.step - 1)?.[1] ?? '090000';
-    }
-
-    const startDateStr: string = formatDateCompact(startDate);
-    const endDateStr: string = formatDateCompact(endDate);
-    const dtStart: string = `${startDateStr}T${startTime}`;
-    const dtEnd: string = `${startDateStr}T${endTime}`;
     const byDay: string | null = dayToIcs(c.day);
     const interval: string = (c.type === 1 || c.type === 2) ? ';INTERVAL=2' : '';
-    const until: string = `;UNTIL=${endDateStr}T235959Z`;
-    const uidSuffix: string = fixedDate !== null ? `-${fixedDate}`
-      : (laterRuns.has(c) ? `-w${c.startWeek}` : '');
-
-    lines.push('BEGIN:VEVENT');
-    lines.push(`UID:${c.id}-${hashCode(c.courseName)}${uidSuffix}@sleepy`);
-    lines.push(`DTSTAMP:${icsTimestamp()}`);
-    lines.push(`DTSTART:${dtStart}`);
-    lines.push(`DTEND:${dtEnd}`);
-    if (fixedDate === null) {
-      if (byDay !== null) {
-        lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${byDay}${interval}${until}`);
-      } else {
-        lines.push(`RRULE:FREQ=WEEKLY${interval}${until}`);
-      }
-    }
-    lines.push(`SUMMARY:${escapeIcs(c.courseName)}`);
-    if (c.room.trim().length > 0) {
-      lines.push(`LOCATION:${escapeIcs(c.room)}`);
-    }
-    // 导入端按行号读: 第 2 行教室、第 3 行教师、第 4 行自定义时间; 后面还有内容时空字段要占位
-    const detail: string[] = [`第${c.startNode} - ${c.startNode + c.step - 1}节`,
-      c.room.trim().length > 0 ? escapeIcs(c.room) : '',
-      c.teacher.trim().length > 0 ? escapeIcs(c.teacher) : '',
-      hasOwnTime ? `${c.startTime}-${c.endTime}` : ''];
-    while (detail.length > 1 && detail[detail.length - 1].length === 0) {
-      detail.pop();
-    }
-    lines.push(`DESCRIPTION:${detail.join('\\n')}`);
-    lines.push('END:VEVENT');
+    const until: string = `;UNTIL=${formatDateCompact(dateOfWeekDay(start, c.endWeek, c.day))}T235959Z`;
+    const rrule: string = `RRULE:FREQ=WEEKLY${byDay !== null ? `;BYDAY=${byDay}` : ''}${interval}${until}`;
+    pushIcsEvent(lines, nodeTimes, c, dateOfWeekDay(start, firstWeek, c.day), rrule, '', '');
   }
   lines.push('END:VCALENDAR');
-  return lines.join('\n') + '\n';
+  return foldIcsLines(lines);
 }
 
-/**
- * 指定周次的课程按连续段拆成多条每周课, 否则 RRULE 会覆盖整个起止区间。
- * 第二段起记入 laterRuns, 用来区分同一课程的 UID。
- */
-function splitExplicitWeeks(courses: CourseEntity[], laterRuns: Set<CourseEntity>): CourseEntity[] {
-  const out: CourseEntity[] = [];
-  for (const c of courses) {
-    const explicit: Set<number> | null = c.type === 3 && c.fixedDate === null ? c.explicitWeeks() : null;
-    if (explicit === null) {
-      out.push(c);
-      continue;
-    }
-    const weeks: number[] = Array.from(explicit).sort((a: number, b: number): number => a - b);
-    let first: number = 0;
-    for (let i: number = 0; i < weeks.length; i++) {
-      if (i + 1 < weeks.length && weeks[i + 1] === weeks[i] + 1) {
-        continue;
+/** 写一个 VEVENT。rrule 与 extra 为空串时不写该行。 */
+function pushIcsEvent(lines: string[], nodeTimes: Map<number, [string, string]>, c: CourseEntity, date: Date,
+  rrule: string, uidSuffix: string, extra: string): void {
+  // 自定义时间的课用自身时间, 否则按节次号反查(作息表可能稀疏或含第 0 节)
+  const own: boolean = c.ownTime && c.startTime.trim().length > 0 && c.endTime.trim().length > 0;
+  const nodeStart: string | undefined = nodeTimes.get(c.startNode)?.[0];
+  const nodeEnd: string | undefined = nodeTimes.get(c.startNode + c.step - 1)?.[1];
+  let startTime: string = '080000';
+  let endTime: string = '090000';
+  let missing: boolean = false;
+  if (own) {
+    startTime = compactTime(c.startTime);
+    endTime = compactTime(c.endTime);
+  } else if (nodeStart !== undefined && nodeEnd !== undefined) {
+    startTime = nodeStart;
+    endTime = nodeEnd;
+  } else {
+    missing = true;
+  }
+  const ymd: string = formatDateCompact(date);
+  lines.push('BEGIN:VEVENT');
+  lines.push(`UID:${c.id}-${hashCode(c.courseName)}${uidSuffix}@sleepy`);
+  lines.push(`DTSTAMP:${icsTimestamp()}`);
+  lines.push(`DTSTART:${ymd}T${startTime}`);
+  lines.push(`DTEND:${ymd}T${endTime}`);
+  if (rrule.length > 0) {
+    lines.push(rrule);
+  }
+  lines.push(`SUMMARY:${escapeIcs(c.courseName)}`);
+  if (c.room.trim().length > 0) {
+    lines.push(`LOCATION:${escapeIcs(c.room)}`);
+  }
+  // 布局固定为 节次、教室、教师、自定义时间, 空项保留空行, 与 WakeUp 按行号读取一致
+  const ownTimeLine: string = own ? `\\n${c.startTime}-${c.endTime}` : '';
+  lines.push(`DESCRIPTION:第${c.startNode} - ${c.startNode + c.step - 1}节\\n${escapeIcs(c.room)}` +
+    `\\n${escapeIcs(c.teacher)}${ownTimeLine}`);
+  lines.push(`X-SLEEPY-TEACHER:${escapeIcs(c.teacher)}`);
+  lines.push(`X-SLEEPY-NOTE:${escapeIcs(c.note)}`);
+  if (own) {
+    lines.push('X-SLEEPY-OWN-TIME:TRUE');
+  }
+  // 占位时间不是真实作息, 再导入时不得收进节次表
+  if (missing) {
+    lines.push('X-SLEEPY-NO-TIME:TRUE');
+  }
+  if (extra.length > 0) {
+    lines.push(extra);
+  }
+  lines.push('END:VEVENT');
+}
+
+/** RFC 5545: 行尾 CRLF, 单行超过 75 字节时折行(续行以空格开头), 不拆开码点。 */
+function foldIcsLines(lines: string[]): string {
+  let out: string = '';
+  for (const line of lines) {
+    let bytes: number = 0;
+    for (const ch of line) {
+      const code: number = ch.codePointAt(0) ?? 0;
+      const size: number = code < 0x80 ? 1 : (code < 0x800 ? 2 : (code < 0x10000 ? 3 : 4));
+      if (bytes + size > 75) {
+        out += '\r\n ';
+        bytes = 1;
       }
-      const run: CourseEntity = copyCourse(c);
-      run.type = 0;
-      run.selectedWeeks = '';
-      run.startWeek = weeks[first];
-      run.endWeek = weeks[i];
-      if (first > 0) {
-        laterRuns.add(run);
-      }
-      out.push(run);
-      first = i + 1;
+      out += ch;
+      bytes += size;
     }
+    out += '\r\n';
   }
   return out;
 }
 
-/** 调休展开 — 对齐 Android exportIcs: 按 CourseOccurrences.dates 逐日取课并固定为单次事件 */
-function expandTransferred(table: TimeTableEntity, courses: CourseEntity[],
-  transfers: HolidayTransferEntry[]): CourseEntity[] {
-  const out: CourseEntity[] = [];
-  for (const date of CourseOccurrences.dates(table, transfers)) {
-    const rows: CourseEntity[] = HolidayTransferOps.coursesForDate(
-      date, table.startDate, table.maxWeek, courses, transfers);
-    for (const row of rows) {
-      const copy: CourseEntity = copyCourse(row);
-      copy.fixedDate = date;
-      out.push(copy);
-    }
-  }
-  return out;
+/** 学期第 week 周星期 day 的日期, start 为第一周的周一 */
+function dateOfWeekDay(start: Date, week: number, day: number): Date {
+  return addDays(addWeeks(start, week - 1), day - 1);
 }
 
 /** 学期起始日规范化为所在周一 (对齐 Android .with(DayOfWeek.MONDAY)) */
@@ -310,7 +330,7 @@ function compactTime(hhmm: string): string {
 // ─── ICS 辅助函数 ──────────────────────────────────────────
 
 function escapeIcs(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;').replace(/\n/g, '\\n');
+  return s.replace(/\r\n?/g, '\n').replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;').replace(/\n/g, '\\n');
 }
 
 function dayToIcs(day: number): string | null {

@@ -52,6 +52,7 @@ import {
 } from '../utils/SystemCalendarManager';
 import { exportWakeUpJson, exportIcs } from '../parser/ScheduleExporter';
 import { getHolidayTransfers } from '../utils/AppPrefs';
+import { periodExportOf } from '../parser/ExportSource';
 import {
   exportNativeFile,
   exportNativeShareText,
@@ -59,7 +60,7 @@ import {
   exportPeriodTableShareText,
   PeriodTableExport as PeriodTableExportModel
 } from '../parser/SleepyNativeExporter';
-import { encodeScheduleLink } from '../parser/SleepyShareLinkCodec';
+import { encodeScheduleLink, SHARE_LINK_TOO_LARGE } from '../parser/SleepyShareLinkCodec';
 import { safeExportFileName, writeTextToUri } from '../parser/TransferFile';
 import {
   buildXiaoaiPresetData,
@@ -244,7 +245,7 @@ struct ExportPage {
     if (period === null) {
       return null;
     }
-    return new PeriodTableExportModel(period.id, period.name, period.nodesPerDay, period.timeJson);
+    return periodExportOf(period);
   }
 
   /**
@@ -252,7 +253,7 @@ struct ExportPage {
    * (TimeTableEntity.kt:89-94): 绑定存在时 nodesPerDay/timeJson/smartConfigJson
    * 以绑定表的当日生效值覆盖; 未绑定原样返回。
    * 所有课表导出与分享入口都用它: 原始 table 的兼容列在绑定作息表改动后不会回写,
-   * 直接导出会带出过期节次时间。原生格式的 P 区块仍携带作息表基准时间。
+   * 直接导出会带出过期节次时间。原生格式的 P 区块同样取当日生效值。
    */
   private hydratedTable(): TimeTableEntity | null {
     const table: TimeTableEntity | null = this.currentTable();
@@ -518,7 +519,7 @@ struct ExportPage {
     const table: TimeTableEntity | null = this.hydratedTable();
     if (table === null) return;
     const content: string = exportNativeShareText(table.name, table.startDate, table.maxWeek,
-      table.nodesPerDay, table.timeJson, this.courses, null,
+      table.nodesPerDay, table.timeJson, this.courses, this.currentBoundPeriodExport(),
       table.importSourceJson, table.jwSchoolSourceJson);
     await this.copyExportText(content);
   }
@@ -541,7 +542,8 @@ struct ExportPage {
       );
     } catch (e) {
       console.error('ExportPage: encodeScheduleLink failed', e);
-      this.toastResource($r('app.string.share_link_generate_failed'));
+      this.toastResource((e as Error).message === SHARE_LINK_TOO_LARGE
+        ? $r('app.string.export_link_too_large') : $r('app.string.share_link_generate_failed'));
       return;
     }
     // 写剪贴板的成败由 copyLinkText 自己提示
@@ -639,7 +641,7 @@ struct ExportPage {
       Scroll(this.scroller) {
         Column({ space: 12 }) {
           if (this.errorMessage.length > 0) {
-            Text(this.errorMessage).fontSize(13)
+            Text(this.errorMessage).fontSize(12)
               .fontColor(colors(this.isDark).onErrorContainer).padding(12).width('100%')
               .borderRadius(16).backgroundColor(colors(this.isDark).errorContainer);
           }
@@ -700,17 +702,17 @@ struct ExportPage {
       Row() {
         Text(this.infoTitle())
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-          .fontSize(16).fontWeight(FontWeight.Bold)
+          .fontSize(14).fontWeight(600)
           .fontColor(colors(this.isDark).onPrimaryContainer)
           .layoutWeight(1);
         Image($r('app.media.ic_expand_more')).width(24).height(24)
           .fillColor(colors(this.isDark).onPrimaryContainer);
       }.width('100%').alignItems(VerticalAlign.Center);
       Text(this.infoSubtitle())
-        .fontSize(14).fontColor(colors(this.isDark).onPrimaryContainer)
+        .fontSize(12).fontColor(colors(this.isDark).onPrimaryContainer)
         .margin({ top: 4 });
     }
-    .width('100%').padding(20).borderRadius(SleepyShapes.large)
+    .width('100%').padding(16).borderRadius(SleepyShapes.large)
     .backgroundColor(colors(this.isDark).primaryContainer)
     .alignItems(HorizontalAlign.Start)
     .onClick((): void => { this.showTablePicker = true; });
@@ -843,7 +845,7 @@ struct ExportPage {
   @Builder PickerRow($$: PickerRowParams) {
     Row() {
       Column({ space: SettingsLayout.descriptionGap }) {
-        Text($$.title).fontSize(14).fontWeight(FontWeight.Medium)
+        Text($$.title).fontSize(SettingsLayout.itemStyle.fontSize).fontWeight(SettingsLayout.itemStyle.fontWeight)
           .fontColor($$.selected ? colors(this.isDark).onPrimaryContainer : colors(this.isDark).onSurface)
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis });
         if ($$.subtitle !== '' && $$.subtitle !== undefined && $$.subtitle !== null) {
@@ -865,7 +867,7 @@ struct ExportPage {
   @Builder ExportItem(icon: string, title: ResourceStr, subtitle: ResourceStr,
     showTopSeparator: boolean, onClick: () => void) {
     if (this.dockTheme === DOCK_THEME_LIQUID_GLASS) {
-      // kt:590-601 — Glasmio 分支 SettingsPreferenceEntry(裸 Icon 23 accent, 无 44 底板/无 600 字重/无 v14)
+      // kt ExportItem Glasmio 分支 SettingsPreferenceEntry(裸 Icon 23 accent, 无底板)
       SettingsPreferenceEntry({
         title: title,
         description: subtitle,
@@ -879,15 +881,12 @@ struct ExportPage {
       SettingsListRow({
         title: title,
         subtitle: subtitle,
-        // kt:625 标题 = SettingsLayout.headingStyle = titleSmall 14 + SemiBold(600)
-        titleFontWeight: SettingsLayout.headingStyle.fontWeight,
         showTopSeparator: showTopSeparator,
         onActivated: onClick,
         hasOnClick: true,
         leading: (): void => { this.ExportLeading(icon); },
         hasLeading: true,
-        showDisclosure: 0,
-        verticalPadding: 14
+        showDisclosure: 0
       });
     }
   }
@@ -910,23 +909,23 @@ struct ExportPage {
   }
 
   @Builder ExportLeading(icon: string) {
-    // kt:610-621 Box 44×44 medium12 primaryContainer, Icon 默认 24 tint onPrimaryContainer
+    // kt ExportItem: Box 28×28 small primaryContainer, Icon 18 tint onPrimaryContainer
     Row() {
       if (icon === 'code') {
-        Image($r('app.media.ic_code')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_code')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       } else if (icon === 'share') {
-        Image($r('app.media.ic_share')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_share')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       } else if (icon === 'link') {
-        Image($r('app.media.ic_link')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_link')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       } else if (icon === 'star') {
-        Image($r('app.media.ic_star')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_star')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       } else if (icon === 'smart_toy') {
-        Image($r('app.media.ic_smart_toy')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_smart_toy')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       } else {
-        Image($r('app.media.ic_calendar_month')).width(24).height(24).fillColor(colors(this.isDark).onPrimaryContainer);
+        Image($r('app.media.ic_calendar_month')).width(18).height(18).fillColor(colors(this.isDark).onPrimaryContainer);
       }
     }
-    .width(44).height(44).borderRadius(SleepyShapes.medium)
+    .width(28).height(28).borderRadius(SleepyShapes.small)
     .backgroundColor(colors(this.isDark).primaryContainer)
     .justifyContent(FlexAlign.Center);
   }

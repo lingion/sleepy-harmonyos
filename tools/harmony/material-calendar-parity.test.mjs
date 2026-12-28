@@ -55,7 +55,16 @@ const existsIn = (p) => fs.existsSync(path.join(ROOT, p));
 const androidRoot = process.env.SLEEPY_ANDROID_ROOT ?? '/Users/lingion_k/sleepy';
 const revision = execFileSync('git', ['-C', androidRoot, 'rev-parse', 'github/main'], { encoding: 'utf8' }).trim();
 const kt = (p) => execFileSync('git', ['-C', androidRoot, 'show', `${revision}:${p}`], { encoding: 'utf8' });
+const KT_UI = 'app/src/main/java/com/lingion/sleepy/ui';
 const KT_DTP = 'app/src/main/java/com/lingion/sleepy/ui/component/DateTimePickers.kt';
+/** 安卓 DatePickerField 函数段 */
+const ktDateField = () => {
+  const src = kt(KT_DTP);
+  const i = src.indexOf('fun DatePickerField(');
+  const j = src.indexOf('fun TimePickerField(');
+  assert.ok(i >= 0 && j > i, 'DatePickerField slice');
+  return src.slice(i, j);
+};
 const KT_GLASS = 'app/src/main/java/com/lingion/sleepy/ui/component/liquidglass/GlassOverlays.kt';
 
 const CAL_PATH = 'entry/src/main/ets/components/MaterialCalendarDialog.ets';
@@ -68,31 +77,36 @@ const dpField = dp.slice(0, dp.indexOf('export struct TimePickerField'));
 
 // ─────────────────────────── Android kt 真源 ───────────────────────────
 
-test('MCK1 kt:483 DatePickerDialog + kt:493 确认写回 ISO_LOCAL_DATE (yyyy-MM-dd)', () => {
-  const src = kt(KT_DTP);
-  const lines = src.split('\n');
-  assert.match(lines[482], /DatePickerDialog\(/);
-  assert.match(lines[492], /ISO_LOCAL_DATE/);
-  const field = src.slice(src.indexOf('fun DatePickerField('), src.indexOf('fun TimePickerField('));
-  assert.match(field, /onValueChange\(date\.format\(DateTimeFormatter\.ISO_LOCAL_DATE\)\)/);
+test('MCK1 DatePickerField: DatePickerDialog + 确认按 UTC 换算后写回 ISO_LOCAL_DATE (yyyy-MM-dd)', () => {
+  const field = ktDateField();
+  assert.match(field, /DatePickerDialog\(/);
+  assert.match(field, /atZone\(ZoneOffset\.UTC\)\.toLocalDate\(\)\s*onValueChange\(date\.format\(DateTimeFormatter\.ISO_LOCAL_DATE\)\)/);
 });
 
-test('MCK2 kt:498/:505 shape = if (nativeDialogActions) null else SleepyTheme.shapes.medium; kt:499/:510 maxLines 分支', () => {
-  const lines = kt(KT_DTP).split('\n');
-  assert.match(lines[497], /shape = if \(nativeDialogActions\) null else SleepyTheme\.shapes\.medium/);
-  assert.match(lines[504], /shape = if \(nativeDialogActions\) null else SleepyTheme\.shapes\.medium/);
-  assert.match(lines[498], /maxLines = if \(nativeDialogActions\) Int\.MAX_VALUE else 1/);
-  assert.match(lines[509], /maxLines = if \(nativeDialogActions\) Int\.MAX_VALUE else 1/);
-  assert.match(lines[498], /R\.string\.ok/);
-  assert.match(lines[509], /R\.string\.cancel/);
+test('MCK2 动作键走 DialogActionButtons: 经典按钮形状取全局按钮档 (large16), 文案 ok/cancel, 无选中时确认禁用', () => {
+  const field = ktDateField();
+  assert.match(field, /DialogActionButtons\(/);
+  assert.doesNotMatch(field, /TextButton\(|FilledTonalButton\(/);
+  assert.match(kt(`${KT_UI}/component/DialogActionButtons.kt`), /SleepyTheme\.Buttons\.shape/);
+  assert.match(kt(`${KT_UI}/theme/Theme.kt`), /val shape: CornerBasedShape\s*get\(\) = SleepyShapes\.large/);
+  // 经典按钮单行: 共享 BlockButton 仅 growWithContent 时放开行数, 日期弹窗不开启
+  assert.match(kt(`${KT_UI}/component/DialogActionButtons.kt`), /maxLines = if \(growWithContent\) Int\.MAX_VALUE else 1/);
+  assert.doesNotMatch(field, /growWithContent/);
+  assert.match(field, /confirmText = stringResource\(R\.string\.ok\)/);
+  assert.match(field, /dismissText = stringResource\(R\.string\.cancel\)/);
+  assert.match(field, /confirmEnabled = datePickerState\.selectedDateMillis != null/);
+  assert.match(field, /it\.year in DatePickerDefaults\.YearRange/);
 });
 
-test('MCK3 kt:506-509 Material dismiss colors = secondaryContainer/onSecondaryContainer (glass null → 原生动作组)', () => {
-  const lines = kt(KT_DTP).split('\n');
-  const block = lines.slice(505, 509).join('\n');
-  assert.match(block, /colors = if \(nativeDialogActions\) null else ButtonDefaults\.buttonColors/);
-  assert.match(block, /containerColor = MaterialTheme\.colorScheme\.secondaryContainer/);
-  assert.match(block, /contentColor = MaterialTheme\.colorScheme\.onSecondaryContainer/);
+test('MCK3 取消键配色 secondaryContainer/onSecondaryContainer (共享组件); 经典动作组水平内缩 12', () => {
+  const field = ktDateField();
+  assert.match(field, /DialogActionButtons\([\s\S]*?dismissText = stringResource\(R\.string\.cancel\)/);
+  const buttons = kt(`${KT_UI}/component/DialogActionButtons.kt`);
+  assert.match(buttons, /secondaryContainer/);
+  assert.match(buttons, /onSecondaryContainer/);
+  assert.match(readShared('entry/src/main/ets/components/DialogActionButtons.ets'),
+    /container: colors\(this\.isDark\)\.secondaryContainer,\s*content: colors\(this\.isDark\)\.onSecondaryContainer/);
+  assert.match(field, /modifier = if \(nativeActions\) Modifier else Modifier\.padding\(horizontal = 12\.dp\)/);
 });
 
 test('MCK4 GlassOverlays kt:304 FlClashGlassShape(34f) + kt:334 widthIn(max=360) + kt:336-338 NativeGlassAlertActionGroup', () => {
@@ -102,20 +116,28 @@ test('MCK4 GlassOverlays kt:304 FlClashGlassShape(34f) + kt:334 widthIn(max=360)
   assert.match(lines.slice(335, 338).join('\n'), /NativeGlassAlertActionGroup\(/);
 });
 
-test('MCK5 kt:275/:300/:374/:376/:399-401/:419/:421 GlassDate* 几何真值 (导航56h12 / body336 / 格40 / 今天1dp / Fixed3+335h12+16 / pill72×36 / 当前年1dp)', () => {
-  const lines = kt(KT_DTP).split('\n');
-  assert.match(lines[274], /height\(56\.dp\)\.padding\(horizontal = 12\.dp\)/);
-  assert.match(lines[299], /height\(336\.dp\)/);
-  assert.match(lines[373], /Modifier\.size\(40\.dp\)/);
-  assert.match(lines[375], /BorderStroke\(1\.dp, colors\.todayDateBorderColor\)/);
-  assert.match(lines[398], /GridCells\.Fixed\(3\)/);
-  assert.match(lines[399], /height\(335\.dp\)\.padding\(horizontal = 12\.dp\)/);
-  assert.match(lines[400], /spacedBy\(16\.dp\).*SpaceEvenly/);
-  assert.match(lines[418], /size\(width = 72\.dp, height = 36\.dp\)/);
-  assert.match(lines[420], /BorderStroke\(1\.dp, colors\.todayDateBorderColor\)/);
-  // 非本月不渲染 (kt:354 dateNumber in 1..month.lengthOfMonth())
-  const month = lines.slice(328, 389).join('\n');
+test('MCK5 GlassDate* 几何真值 (导航56h12 / body336 / 格40 / 今天1dp / Fixed3+335h12+16 / pill72×36 / 当前年1dp)', () => {
+  const src = kt(KT_DTP);
+  const slice = (from, to) => {
+    const i = src.indexOf(from);
+    const j = src.indexOf(to);
+    assert.ok(i >= 0 && j > i, `slice ${from}`);
+    return src.slice(i, j);
+  };
+  const calendarKt = slice('private fun GlassDateCalendar(', 'private fun GlassDateMonth(');
+  const month = slice('private fun GlassDateMonth(', 'private fun GlassDateYears(');
+  const years = slice('private fun GlassDateYears(', 'fun DatePickerField(');
+  assert.match(calendarKt, /height\(56\.dp\)\.padding\(horizontal = 12\.dp\)/);
+  assert.match(calendarKt, /height\(336\.dp\)/);
+  assert.match(month, /Modifier\.size\(40\.dp\)/);
+  assert.match(month, /date == today && !selected\) BorderStroke\(1\.dp, colors\.todayDateBorderColor\)/);
+  // 非本月不渲染
   assert.match(month, /if \(dateNumber in 1\.\.month\.lengthOfMonth\(\)\)/);
+  assert.match(years, /GridCells\.Fixed\(3\)/);
+  assert.match(years, /height\(335\.dp\)\.padding\(horizontal = 12\.dp\)/);
+  assert.match(years, /spacedBy\(16\.dp\).*SpaceEvenly/);
+  assert.match(years, /size\(width = 72\.dp, height = 36\.dp\)/);
+  assert.match(years, /year == currentYear && !selected\) BorderStroke\(1\.dp, colors\.todayDateBorderColor\)/);
 });
 
 // ─────────────────────────── 鸿蒙实现 ───────────────────────────
@@ -262,13 +284,16 @@ test('MC8 年网格: Fixed 3 列 + 335 高 h12 + 行距16 + pill 72×36 胶囊 +
   assert.match(pickBlock, /this\.yearsVisible = false;/);
 });
 
-test('MC9 动作按钮: 复用 DialogActionButtons ok/cancel 资源键, glass 壳底 confirm 槽 / classic 正文尾 DialogButtonsPadding(0,0,6,8)', () => {
+test('MC9 动作按钮: 复用 DialogActionButtons ok/cancel 资源键, glass 壳底 confirm 槽 / classic 正文尾 DialogButtonsPadding(0,0,6,8) 叠加水平内缩 12; 无选中时确认禁用', () => {
   assert.match(cal, /import \{ DialogActionButtons \} from '\.\/DialogActionButtons';/);
   const uses = cal.match(/DialogActionButtons\(\{/g) ?? [];
   assert.equal(uses.length, 2, 'glass/classic 各一处');
   assert.match(cal, /app\.string\.ok/);
   assert.match(cal, /app\.string\.cancel/);
-  assert.match(cal, /padding\(\{ right: 6, bottom: 8 \}\)/);
+  assert.match(cal, /padding\(\{ left: 12, right: 18, bottom: 8 \}\)/);
+  assert.equal((cal.match(/confirmEnabled: this\.selY >= 0/g) ?? []).length, 2);
+  // 超出年范围的字段值不预选
+  assert.match(cal, /parsed\[0\] >= CALENDAR_YEAR_MIN && parsed\[0\] <= CALENDAR_YEAR_MAX/);
   // glass: 动作组在壳底, 内容区不再重复渲染 (NativeGlassAlertActionGroup 语义)
   const glass = cal.indexOf('if (this.glass()) {');
   const classic = cal.indexOf('} else {', glass);

@@ -26,3 +26,14 @@ test('宽网格下发学期状态, 学期外无课时给文字提示', () => {
   assert.match(wide, /@LocalStorageProp\('semesterStatus'\)/);
   assert.match(wide, /this\.semesterOutEmpty\(\)[\s\S]*?semester_not_started[\s\S]*?today_semester_out_hint/);
 });
+
+test('宽网格学期内展示日没有课时, 竖排说明本周无课, 横排说明这几天没有课程', () => {
+  const cards = readFileSync(new URL('../../entry/src/main/ets/widgets/WidgetCards.ets', import.meta.url), 'utf8');
+  const wide = cards.slice(cards.indexOf('export struct WeekGridWideWidgetCard'));
+  assert.match(wide, /private shownDaysEmpty\(\): boolean \{\s*return this\.semesterStatus === 0\s*&& this\.parseDays\(\)\.every\(/);
+  assert.match(wide, /if \(this\.shownDaysEmpty\(\)\) \{\s*Text\(this\.vertical\(\) \? \$r\('app\.string\.widget_week_no_course'\) : \$r\('app\.string\.widget_wide_grid_no_course'\)\)/);
+  for (const locale of ['base', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP']) {
+    const strings = JSON.parse(readFileSync(new URL(`../../entry/src/main/resources/${locale}/element/string.json`, import.meta.url), 'utf8'));
+    assert.ok(strings.string.some((entry) => entry.name === 'widget_wide_grid_no_course' && entry.value !== ''), locale);
+  }
+});

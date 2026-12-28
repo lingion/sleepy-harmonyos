@@ -90,28 +90,26 @@ test('E1 分区结构 = settingsSection(sharing first → calendar_assistants), 
   assert.match(period, /this\.doExportPeriodJson\(\)/);
 });
 
-test('E2 ExportItem = headingStyle600 + v14 + leading 44 medium12 Icon24 (kt:583-629)', () => {
+test('E2 ExportItem = itemStyle + v12 + leading 28 small Icon18 (kt ExportItem)', () => {
   const item = fn(exp, '@Builder ExportItem(');
-  // kt:625 标题 SettingsLayout.headingStyle = titleSmall14 + SemiBold(600)
-  assert.match(item, /titleFontWeight: SettingsLayout\.headingStyle\.fontWeight/);
-  // kt:606 padding(horizontal16, vertical14); 无右侧箭头(leading 自绘)
-  assert.match(item, /verticalPadding: 14/);
+  // 标题走列表行默认 itemStyle, 上下留白走默认 rowVerticalPadding(12); 无右侧箭头(leading 自绘)
+  assert.doesNotMatch(item, /titleFontWeight:/);
+  assert.doesNotMatch(item, /verticalPadding:/);
   assert.match(item, /showDisclosure: 0/);
   const leading = fn(exp, '@Builder ExportLeading(');
-  // kt:610-621 Box 44×44 clip(medium12) primaryContainer, Icon 默认 24 tint onPrimaryContainer
-  assert.match(leading, /\.width\(44\)\.height\(44\)\.borderRadius\(SleepyShapes\.medium\)/);
+  assert.match(leading, /\.width\(28\)\.height\(28\)\.borderRadius\(SleepyShapes\.small\)/);
   assert.match(leading, /backgroundColor\(colors\(this\.isDark\)\.primaryContainer\)/);
-  const iconSizes = leading.match(/\.width\(24\)\.height\(24\)\.fillColor\(colors\(this\.isDark\)\.onPrimaryContainer\)/g) ?? [];
-  assert.equal(iconSizes.length, 6, '六个图标全部 24dp');
-  // 旧 20dp 图标禁止回潮
-  assert.doesNotMatch(leading, /\.width\(20\)\.height\(20\)/);
+  const iconSizes = leading.match(/\.width\(18\)\.height\(18\)\.fillColor\(colors\(this\.isDark\)\.onPrimaryContainer\)/g) ?? [];
+  assert.equal(iconSizes.length, 6, '六个图标全部 18dp');
+  // 旧 20dp / 24dp 图标禁止回潮
+  assert.doesNotMatch(leading, /\.width\((20|24)\)\.height\((20|24)\)/);
 });
 
-test('E3 InfoCard = primaryContainer large16 padding20, 标题16Bold + ExpandMore24 + 副标题14 gap4 (kt:191-241)', () => {
+test('E3 InfoCard = primaryContainer large16 padding16, 标题14半粗 + ExpandMore24 + 副标题12 gap4 (kt:191-241)', () => {
   const card = fn(exp, '@Builder InfoCard()');
-  assert.match(card, /\.padding\(20\)\.borderRadius\(SleepyShapes\.large\)/);
+  assert.match(card, /\.padding\(16\)\.borderRadius\(SleepyShapes\.large\)/);
   assert.match(card, /backgroundColor\(colors\(this\.isDark\)\.primaryContainer\)/);
-  assert.match(card, /\.fontSize\(16\)\.fontWeight\(FontWeight\.Bold\)/);
+  assert.match(card, /\.fontSize\(14\)\.fontWeight\(600\)/);
   assert.match(card, /ic_expand_more'\)\)\.width\(24\)\.height\(24\)/);
   assert.match(card, /\.margin\(\{ top: 4 \}\)/);
   // 副标题由经典卡片与液态玻璃行共用
@@ -145,11 +143,11 @@ test('E4 TablePicker = 共享弹窗壳 + 取消键 + 列表 max360 spacedBy2 (kt
 
   const row = fn(exp, '@Builder PickerRow(');
   // kt:530-565 clip(small8), 选中 primaryContainer/未选 surfaceContainer, v10 h8,
-  // 标题 bodyMedium+Medium maxLines2, 副标题 labelSmall11, 选中 Check18 primary
+  // 标题 itemStyle 常规 maxLines2, 副标题 labelSmall11, 选中 Check18 primary
   assert.match(row, /\.padding\(\{ top: 10, bottom: 10, left: 8, right: 8 \}\)/);
   assert.match(row, /\.borderRadius\(SleepyShapes\.small\)/);
   assert.match(row, /backgroundColor\(\$\$\.selected \? colors\(this\.isDark\)\.primaryContainer : colors\(this\.isDark\)\.surfaceContainer\)/);
-  assert.match(row, /\.fontSize\(14\)\.fontWeight\(FontWeight\.Medium\)/);
+  assert.match(row, /\.fontSize\(SettingsLayout\.itemStyle\.fontSize\)\.fontWeight\(SettingsLayout\.itemStyle\.fontWeight\)/);
   assert.match(row, /\.maxLines\(2\)/);
   assert.match(row, /\.fontSize\(11\)/);
   assert.match(row, /ic_check'\)\)\.width\(18\)\.height\(18\)/);

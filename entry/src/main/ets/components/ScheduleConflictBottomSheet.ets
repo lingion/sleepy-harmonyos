@@ -13,11 +13,12 @@
  *   - 点选仅记录待执行策略, 不写库; 下次保存才执行
  *   - 弹窗外点按 / 「取消」= 仅撤销本次作息改动, 其他字段草稿保留
  */
-import { colors } from '../theme/Theme';
+import { colors, SleepyTypography } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 import { DialogActionButtons } from './DialogActionButtons';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
 import { sheetGlassOuterInset, sheetTopRadius, sheetBottomRadius, sheetScrim, sheetBackground } from './GlassDialogShell';
+import { SettingsLayout } from './SettingsLayout';
 
 /**
  * 作息改动作用域策略 — 等同 Android
@@ -122,7 +123,9 @@ export struct ScheduleConflictBottomSheet {
               .alignItems(HorizontalAlign.Center);
               // kt:80-84 title = titleMedium16 SemiBold
               Text($r('app.string.schedule_conflict_dialog_title'))
-                .fontSize(16).fontWeight(600)
+                .fontSize(SleepyTypography.titleLarge.fontSize)
+                .lineHeight(SleepyTypography.titleLarge.lineHeight)
+                .fontWeight(FontWeight.Normal)
                 .fontColor(colors(this.isDark).onSurface)
                 .width('100%');
 
@@ -215,7 +218,8 @@ export struct ScheduleConflictBottomSheet {
   ConflictOptionBuilder($$: ConflictOptionParams) {
     Column() {
       Text($$.title)
-        .fontSize(16)
+        .fontSize(SettingsLayout.itemStyle.fontSize)
+        .lineHeight(SettingsLayout.itemStyle.lineHeight)
         .fontColor(colors(this.isDark).onSurface)
         .width('100%');
 

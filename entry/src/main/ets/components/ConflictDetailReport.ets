@@ -426,8 +426,9 @@ export struct ConflictReportSheet {
         } else {
           Column() {
             Text($r('app.string.conflict_detail_title'))
-              .fontSize(24)
-              .lineHeight(32)
+              .fontSize(dialogTitleFontSize(false))
+              .lineHeight(dialogTitleLineHeight(false))
+              .fontWeight(dialogTitleWeight(false))
               .fontColor(colors(this.isDark).onSurface)
               .width('100%')
               .margin({ bottom: 16 })

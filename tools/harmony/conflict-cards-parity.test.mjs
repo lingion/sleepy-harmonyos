@@ -159,14 +159,14 @@ test('C14 点选分流: N≥3 = onPickFromBadge(基准序位置) 会话轮换; �
   assert.match(picker, /if \(target >= 0\) \{\s*\n\s*this\.onPickFromBadge\(target\);/);
 });
 
-test('R1 冲突报告双分支: classic M3 居中壳(99/High/28/84%/24/24-32) + glass(320/34/h30v22-4/17-21/16-19/confirm槽) (OccurrenceSaveDialogs.kt:100-124)', () => {
+test('R1 冲突报告双分支: classic M3 居中壳(99/High/28/84%/24/22-28) + glass(320/34/h30v22-4/17-21/16-19/confirm槽) (OccurrenceSaveDialogs.kt:100-124)', () => {
   assert.match(reportSheet, /Stack\(\{ alignContent: Alignment\.Center \}\)/);
   // classic 分支保留 M3 几何
   assert.match(reportSheet, /\.width\('84%'\)/);
   assert.match(reportSheet, /borderRadius\(SleepyShapes\.extraLarge\)/);
   assert.match(reportSheet, /backgroundColor\(colors\(this\.isDark\)\.surfaceContainerHigh\)/);
   assert.match(reportSheet, /\.padding\(24\)/);
-  assert.match(reportSheet, /\.fontSize\(24\)\s*\n\s*\.lineHeight\(32\)/);
+  assert.match(reportSheet, /\.fontSize\(dialogTitleFontSize\(false\)\)\s*\.lineHeight\(dialogTitleLineHeight\(false\)\)\s*\.fontWeight\(dialogTitleWeight\(false\)\)/);
   // glass 分支 = GlassAlertDialog native 几何 + confirm 槽
   assert.match(reportSheet, /this\.dockTheme === DOCK_THEME_LIQUID_GLASS/);
   assert.match(reportSheet, /dialogShellMaxWidth\(true\)/);
