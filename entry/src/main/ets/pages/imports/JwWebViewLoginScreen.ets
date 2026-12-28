@@ -1023,7 +1023,9 @@ export struct JwWebViewLoginScreen {
     if (this.school.type === JwProtocol.TYPE_CF_NEW) { this.evaluateFetch(CF_NEW_FETCH_JS, FETCH_TIMEOUT_MS); return; }
     // WHUT: 金智 jwapp 变体 — kcbcxby 微应用三段 fetch。
     if (this.school.type === JwProtocol.TYPE_WHUT) { this.evaluateFetch(WHUT_FETCH_JS, FETCH_TIMEOUT_MS); return; }
-    // 超星综合教务: getMenuList 取学期 → queryKbForGrdb 个人课表 → getZclistByXnxq 节次时间。
+    // 超星综合教务: getMenuList 取学期 → queryKbForGrdb 个人课表 (无参, session 态);
+    // 该接口缺失或拒绝学生时, 改走课表页 queryKbForXsd 取参数 + sdpkkbList (学生端路径带 /xsd)
+    // → getZclistByXnxq 节次时间。(对齐安卓 43e56822c / PR #590)
     if (this.school.type === JwProtocol.TYPE_CHAOXING) { this.evaluateFetch(CHAOXING_FETCH_JS, FETCH_TIMEOUT_MS); return; }
     // 博雅研究生平台: term 列表取学期+开学日 → setting/current 节次时间 → 逐周 byStudent。
     if (this.school.type === JwProtocol.TYPE_BOYA_PP) { this.evaluateFetch(BOYA_PP_FETCH_JS, FETCH_TIMEOUT_MS); return; }
