@@ -70,6 +70,17 @@ export struct GridCardTextView {
    *  形参, 默认居中。冲突卡片在有副信息时传 Start(课程名换行后一直左对齐), 见 ConflictCards.ets。*/
   @Prop middleNameAlign: TextAlign = TextAlign.Center;
 
+  // 真实测量结果缓存(性能项 4 后半): 同一张卡片在未发生会影响测量结果的输入变化时(滚动、
+  // 其它课程变化触发的重渲染等), build() 仍会被调用, 但课程名/副信息的文字测量结果不变,
+  // 不必每次都重新调 getMeasureUtils().measureTextSize。按各自独立的输入拼缓存键, 两段
+  // 文字分开缓存, 因为 nameScale/subScale/nameLines/subLines 各自独立变化。
+  private subCacheKey: string = '';
+  private subCacheH: number = 0;
+  private subCacheW: number = 0;
+  private nameCacheKey: string = '';
+  private nameCacheH: number = 0;
+  private nameCacheW: number = 0;
+
   build() {
     const hasSub: boolean = this.sub !== '';
     const uic = this.getUIContext();
@@ -82,28 +93,40 @@ export struct GridCardTextView {
     let subHRaw: number = 0;
     let subW: number = 0;
     if (hasSub) {
-      const subSize: SizeOptions = mu.measureTextSize({
-        textContent: this.sub,
-        constraintWidth: measureW,
-        fontSize: 9 * this.subScale,
-        lineHeight: 11 * this.subScale,
-        maxLines: this.subLines,
-      });
-      subHRaw = uic.px2vp(Number(subSize.height));
-      subW = uic.px2vp(Number(subSize.width));
+      const subKey: string = `${this.sub}|${measureW}|${this.subScale}|${this.subLines}`;
+      if (this.subCacheKey !== subKey) {
+        const subSize: SizeOptions = mu.measureTextSize({
+          textContent: this.sub,
+          constraintWidth: measureW,
+          fontSize: 9 * this.subScale,
+          lineHeight: 11 * this.subScale,
+          maxLines: this.subLines,
+        });
+        this.subCacheKey = subKey;
+        this.subCacheH = uic.px2vp(Number(subSize.height));
+        this.subCacheW = uic.px2vp(Number(subSize.width));
+      }
+      subHRaw = this.subCacheH;
+      subW = this.subCacheW;
     }
 
-    const nameSize: SizeOptions = mu.measureTextSize({
-      textContent: this.name,
-      constraintWidth: measureW,
-      fontSize: 10 * this.nameScale,
-      fontWeight: 600,
-      lineHeight: 13 * this.nameScale,
-      letterSpacing: 0.5,
-      maxLines: this.nameLines,
-    });
-    const nameHRaw: number = uic.px2vp(Number(nameSize.height));
-    const nameW: number = uic.px2vp(Number(nameSize.width));
+    const nameKey: string = `${this.name}|${measureW}|${this.nameScale}|${this.nameLines}`;
+    if (this.nameCacheKey !== nameKey) {
+      const nameSize: SizeOptions = mu.measureTextSize({
+        textContent: this.name,
+        constraintWidth: measureW,
+        fontSize: 10 * this.nameScale,
+        fontWeight: 600,
+        lineHeight: 13 * this.nameScale,
+        letterSpacing: 0.5,
+        maxLines: this.nameLines,
+      });
+      this.nameCacheKey = nameKey;
+      this.nameCacheH = uic.px2vp(Number(nameSize.height));
+      this.nameCacheW = uic.px2vp(Number(nameSize.width));
+    }
+    const nameHRaw: number = this.nameCacheH;
+    const nameW: number = this.nameCacheW;
 
     const hs: GridCardTextMeasuredHeights = resolveMeasuredHeights(
       this.innerH, nameHRaw, subHRaw, hasSub, this.subLines, 13 * this.nameScale, 11 * this.subScale,
