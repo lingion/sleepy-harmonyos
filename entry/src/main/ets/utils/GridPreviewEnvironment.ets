@@ -41,10 +41,15 @@ export function getGridPreviewEnvironment(): GridPreviewEnvironment | null {
   return lastGridPreviewEnvironment;
 }
 
-/** 占 [periods] 节课的课程卡外高(vp, 已乘 scale) — 与 CardsGridView.cardHOf 对等重匀权行的结果同口径
- *  (cardHOf 的整格路径: rowHeightAt 累加后减末行 gap; 这里按匀权近似, 不处理长课间带/非整节课)。 */
+/** 占 [periods] 节课的课程卡外高(vp, 已乘 scale) — 与 CourseTableView.cardHOf 等权重行的结果同口径
+ *  (cardHOf 的整格路径: n 节连续等权重行, 行间 n-1 道间隙, 末行后面不含间隙 — 即
+ *  n × slotH + (n-1) × gapH; 不处理长课间带/非整节课, 这两项预览不涉及)。
+ *  此前写成 slotH × periods − gapH 是把 CourseTableView 里"行占距(pitch) = slotH + gapH"的
+ *  含义, 和安卓 rowHeight "本身含一份间隙"的含义混到了一起 — 本端 slotH() 不含间隙, 套安卓的
+ *  公式会在 periods ≥ 2 时算少一份间隙, 1 节课时反而多减了一份不存在的间隙。 */
 export function previewCardOuterHeightDp(env: GridPreviewEnvironment, periods: number): number {
-  return Math.max(env.slotHeightDp * periods - env.rowGapDp, 1);
+  const n: number = Math.max(periods, 1);
+  return Math.max(env.slotHeightDp * n + (n - 1) * env.rowGapDp, 1);
 }
 
 /** 课程卡外宽(vp, 已乘 scale) — 与真实卡片 92% 日列宽同口径(CourseTableView 卡片 .width('92%'))。 */
