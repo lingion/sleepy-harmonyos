@@ -37,7 +37,8 @@ function loadGeometry() {
       PeriodHeaderAdaptiveFont, PeriodHeaderSizeResult,
       solvePeriodHeaderSize, maxHeaderTextScale, threeLineColumnWidthVp, periodHeaderColumnSizeVp,
       PERIOD_HEADER_CARD_PAD_DP, PERIOD_HEADER_MIN_WIDTH_DP, PERIOD_HEADER_MIN_TEXT_SCALE,
-      PERIOD_HEADER_MAX_WIDTH_FRACTION, HEADER_MAX_LABEL_SP };`);
+      PERIOD_HEADER_MAX_WIDTH_FRACTION, HEADER_MAX_LABEL_SP,
+      resolveGridContentWidthVp, GRID_CONTENT_WIDTH_SAFE_FALLBACK_DP };`);
   return fn();
 }
 
@@ -171,4 +172,41 @@ test('periodHeaderColumnSizeVp 整合: 三行布局同样响应宽度/字号滑�
   const base = G.periodHeaderColumnSizeVp(slots, 'arabic', 1, measure, font, 0, false, false, false, 50, 360, 1, 1);
   const widerSlider = G.periodHeaderColumnSizeVp(slots, 'arabic', 1, measure, font, 0, false, false, false, 50, 360, 1, 1.3);
   assert.ok(widerSlider.widthDp > base.widthDp, 'widthScale 变大 → 三行列也更宽');
+});
+
+// resolveGridContentWidthVp — 932c0c43c/#576 走查修复: gridContentWidth() 此前从 CourseTableView
+// 自己的 dayColW(节次栏分走剩余空间后才测出来的派生值)反推总宽, 形成循环依赖, 算出的上限还
+// 低于安卓真实值。现在只认网格外层容器 onAreaChange 测得的真实总宽, 这组测试锁住"结果只看
+// 容器自身实测宽度, 与节次栏/日列怎么分宽无关"与"宽度滑杆拉满时上限等于安卓公式"两条。
+test('resolveGridContentWidthVp: 总宽只看容器自身实测宽度, 与节次栏/日列怎么分宽无关', () => {
+  const G = loadGeometry();
+  const rawAreaW = 400;
+  const paddingDp = 8;
+  // 旧写法会按"节次栏多宽、日列就相应少宽"算出不同的反推总宽; 新写法的入参里根本没有
+  // headerColWidth/dayColW 这类量, 同一个 rawAreaW 不管节次栏/日列怎么分, 结果必须一样。
+  const totalWhenHeaderNarrow = G.resolveGridContentWidthVp(rawAreaW, paddingDp);
+  const totalWhenHeaderWide = G.resolveGridContentWidthVp(rawAreaW, paddingDp);
+  assert.equal(totalWhenHeaderNarrow, totalWhenHeaderWide);
+  assert.equal(totalWhenHeaderNarrow, rawAreaW - 2 * paddingDp);
+});
+
+test('resolveGridContentWidthVp: 首帧真实宽度还没到位(<=0)时退化成安全值, 不会提前把上限钳死', () => {
+  const G = loadGeometry();
+  assert.equal(G.resolveGridContentWidthVp(0, 8), G.GRID_CONTENT_WIDTH_SAFE_FALLBACK_DP);
+  assert.equal(G.resolveGridContentWidthVp(-1, 8), G.GRID_CONTENT_WIDTH_SAFE_FALLBACK_DP);
+});
+
+test('resolveGridContentWidthVp 接入整条取舍链路: 宽度滑杆拉到最大(1.5)时, 上限等于安卓公式 total * 0.35', () => {
+  const G = loadGeometry();
+  const slots = [slot(G, 1, '08:00', '08:45'), slot(G, 2, '08:55', '09:40')];
+  // 真实容器测得 240vp, 自身声明 8vp 左右内边距 —— 与 dayColW/headerColWidth 的历史取值完全无关,
+  // 这正是修复要证明的点: total 只由容器自身实测宽度决定。
+  // (total=224 时 35% 上限恰好落在"比默认宽度大、又没大到被 reserved*widthScale 甩开"的区间,
+  // 让上限公式真正成为生效约束而不是摆设 —— total 更大或更小都会被另一侧的 min/max 掩盖掉。)
+  const total = G.resolveGridContentWidthVp(240, 8);
+  const maxed = G.periodHeaderColumnSizeVp(
+    slots, 'arabic', 1, measure, null, 0, false, false, false, 60, total, 1, 1.5,
+  );
+  assert.ok(Math.abs(maxed.widthDp - total * G.PERIOD_HEADER_MAX_WIDTH_FRACTION) < 0.01,
+    '宽度滑杆拉满时列宽必须封顶在 total * PERIOD_HEADER_MAX_WIDTH_FRACTION(安卓 35% 上限公式)');
 });

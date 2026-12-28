@@ -393,6 +393,25 @@ export const PERIOD_HEADER_MIN_TEXT_SCALE: number = 0.55;
 export const PERIOD_HEADER_MAX_WIDTH_FRACTION: number = 0.35;
 /** legacy 两行间距 (未乘网格缩放) — PeriodHeaderCellContent LEGACY_ROW_GAP_DP 同值。 */
 export const LEGACY_ROW_GAP_DP: number = 2;
+/** 真实宽度到位前(首帧)的安全回退值 — 大到不会成为 resolveGridContentWidthVp 的实际约束。 */
+export const GRID_CONTENT_WIDTH_SAFE_FALLBACK_DP: number = 100000;
+
+/**
+ * 网格内容总宽(节次栏 + 全部可见日列 + 列间距), 喂给 solvePeriodHeaderSize 的 totalWidthDp 入参。
+ *
+ * 对齐安卓 GridMetrics.kt:137 的 totalWidth = contentWidth(BoxWithConstraints 测得的 maxWidth,
+ * 是网格外层容器从父级拿到的真实可用宽度) — 只认容器自身实测的宽度, 减去它自己声明的左右内边距,
+ * 不从节次栏宽度或日列宽度反推(那样会形成循环依赖: 节次栏变宽 → 日列变窄 → 反推出的总宽跟着
+ * 变小 → 宽度滑杆的上限跟着变小, 932c0c43c/#576 走查修复前就是这个问题)。
+ * [rawAreaW] 尚未取得真实宽度(容器 onAreaChange 还没触发过)时传 0 或负数, 退化成
+ * [GRID_CONTENT_WIDTH_SAFE_FALLBACK_DP], 保证求解器不会在那一帧被过窄的上限钳死。
+ */
+export function resolveGridContentWidthVp(rawAreaW: number, paddingDp: number): number {
+  if (rawAreaW <= 0) {
+    return GRID_CONTENT_WIDTH_SAFE_FALLBACK_DP;
+  }
+  return Math.max(rawAreaW - 2 * paddingDp, 1);
+}
 /** 与 adaptiveHeaderLabelStyle/adaptiveHeaderTimeStyle 的行高一致: 字号 × 1.25 */
 const LEGACY_LABEL_LINE_SP: number = HEADER_BASE_LABEL_SP * 1.25;
 const LEGACY_TIME_LINE_SP: number = HEADER_BASE_TIME_SP * 1.25;

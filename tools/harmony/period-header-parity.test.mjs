@@ -141,8 +141,17 @@ test('网格消费: 八键订阅 + 实测列宽/字号 (禁 68 硬钉) + 双布�
     assert.ok(view.includes(key), `网格必须订阅 ${key} (Android SingleTimeHeadCell 直读 AppPrefs)`);
   }
   assert.ok(!/const TIME_W: number = 68/.test(view), '68dp 硬钉是 Android 明令禁止的 (禁硬钉 68dp)');
-  assert.match(view, /threeLineWidthVp\(slots/, 'three_line 列宽走共享函数');
-  assert.match(view, /legacyTimeWidthVp\(slots/, 'legacy 列宽走共享函数');
+  // 2026-12-28 走查修复: gridContentWidth() 原先为了避免循环依赖, 自己按
+  // threeLineWidthVp/legacyTimeWidthVp 重新估算一遍节次栏宽度再反推总宽(dayColW 不可用时
+  // 用这个估算兜底), 这条断言原来检查的就是"那份估算有没有复用共享函数"。现在 gridContentWidth()
+  // 直接读网格外层容器 onAreaChange 测得的真实总宽(与节次栏/日列怎么分宽无关), 不再需要任何
+  // 节次栏宽度估算, threeLineWidthVp/legacyTimeWidthVp 在这个文件里不再出现是预期行为,
+  // 不是遗漏——断言改成核对新的测宽/取总宽路径。
+  assert.match(view, /gridRowAreaW/, '网格外层容器必须把 onAreaChange 测得的真实宽度记下来');
+  assert.match(view, /resolveGridContentWidthVp\(this\.gridRowAreaW/,
+    '网格内容总宽必须直接用容器实测宽度, 不能从 dayColW 反推(会形成循环依赖, 见 commit 历史)');
+  assert.ok(!/const dayWidth: number = this\.dayColW/.test(view),
+    'gridContentWidth() 不得再从 dayColW 反推总宽');
   // 932c0c43c/#576: 列宽/字号改由 periodHeaderColumnSizeVp 统一取舍 (46dp 下限并入 solve 的
   // minWidthDp, 不再是单独的 Math.max(raw, 46*scale) 硬钉), 字号与宽度两个滑杆必须真正传入。
   assert.match(view, /periodHeaderColumnSizeVp\(/, '列宽/字号必须走统一取舍函数 PeriodHeaderColumnSizing');

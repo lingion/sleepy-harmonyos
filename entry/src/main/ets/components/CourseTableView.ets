@@ -47,9 +47,9 @@ import { HeaderSlotInput, HeaderMeasureFn, LegacyDashRowInk, LegacyDashColumn, L
   PERIOD_HEADER_CARD_PAD_DP, HEADER_BASE_LABEL_SP, HEADER_BASE_TIME_SP,
   HEADER_LABEL_WEIGHT, HEADER_TIME_WEIGHT, headerLabelFor,
   headerTimeFontSp, headerLabelFontSp, legacyRowInkFor, legacyDashColumnPx, legacyCenteredColumnPx,
-  legacyColumnVerticalFit, threeLineWidthVp, legacyTimeWidthVp,
+  legacyColumnVerticalFit,
   solveColumnPlacement, solvePlacement, computeHeaderFont, headerFontForColumn,
-  PeriodHeaderSizeResult, periodHeaderColumnSizeVp } from '../utils/PeriodHeaderGeometry';
+  PeriodHeaderSizeResult, periodHeaderColumnSizeVp, resolveGridContentWidthVp } from '../utils/PeriodHeaderGeometry';
 import { GridCardTextSpec, getGridCardText, STORAGE_KEY_GRID_CARD_TEXT_VERSION } from '../utils/GridCardTextSpec';
 import { GridCardTextView } from './GridCardTextView';
 import {
@@ -308,6 +308,13 @@ export struct CardsGridView {
   @State pickerOccurrenceMode: boolean = false;
   /** 冲突簇卡宽 (vp) — 每日 Stack onAreaChange 捯获, 各列同宽 */
   @State dayColW: number = 0;
+  /** 节次栏+全部日列+列间距的真实总宽 (vp, 含自身 {left,right}:8*scale 内边距) — 持栏 Row 的
+   *  onAreaChange 捕获(932c0c43c/#576 走查修复): gridContentWidth() 原先从 dayColW 反推总宽,
+   *  而 dayColW 本身又是 headerColWidth() 分走剩余空间后才测出来的, 形成循环依赖(节次栏变宽
+   *  → dayColW 变小 → gridContentWidth() 算出的总宽跟着变小 → 宽度滑杆的上限跟着变小,
+   *  且低于安卓 GridMetrics.kt:137 的 totalWidth, 用的是网格外层容器收到的真实总宽, 与
+   *  header/day 怎么分宽无关)。直接量外层容器自身的宽度, 不再依赖任何子级拆分结果。 */
+  @State private gridRowAreaW: number = 0;
   /** 渲染期槽位方案缓存 (随 layoutVersion 失效) — Android renderPlan remember 同义 */
   /** 行表输入的版本号: 读取方借它登记依赖, 输入变化时一起重算 */
   @State private layoutVersion: number = 0;
@@ -1226,21 +1233,23 @@ export struct CardsGridView {
 
   /**
    * 网格内容总宽 (vp, 节次栏 + 全部可见日列 + 列间距) — periodHeaderColumnSizeVp 的 totalWidthVp 入参,
-   * 只用来算宽度滑杆的上限 (占总宽的比例), 节次栏部分故意不调用 headerColWidth() 以免循环依赖,
-   * 改用未叠加宽度滑杆的基础列宽估算 (对取舍上限而言足够接近)。
+   * 只用来算宽度滑杆的上限 (占总宽的比例)。
+   *
+   * 直接读 gridRowAreaW(持栏 Row 自身的 onAreaChange 实测宽度, 减去它自己声明的
+   * {left,right}:8*scale 内边距), 对齐安卓 GridMetrics.kt:137 的 totalWidth = contentWidth
+   * (BoxWithConstraints 测得的 maxWidth, 是网格外层容器从父级拿到的真实可用宽度, 与 header/day
+   * 怎么分宽无关)。此前的写法从 dayColW 反推总宽, 而 dayColW 本身又是 headerColWidth() 分走
+   * 剩余空间后才测出来的, 节次栏变宽 → dayColW 变小 → 这里算出的总宽跟着变小 → 宽度滑杆的上限
+   * 跟着变小, 形成循环依赖且上限低于安卓真实值, 现已不再从任何子级拆分结果反推。
+   *
+   * 首帧(或横竖屏切换后的第一帧) gridRowAreaW 还是初值 0, 真实宽度要等 onAreaChange 回调才有;
+   * 这里退化成一个big enough 的安全值, 保证求解器不会在那一帧被过窄的上限钳死
+   * (安卓 BoxWithConstraints 首帧就能拿到 maxWidth, 本端 onAreaChange 天然晚一帧, 这是
+   * ArkUI 声明式布局与 Compose 的真实差异, 下一帧 gridRowAreaW 到位后会自动纠正)。
    */
   private gridContentWidth(): number {
     const scale: number = this.effScale();
-    const measure: HeaderMeasureFn = this.headerMeasure();
-    const slots: HeaderSlotInput[] = this.headerSlots();
-    const baseHeaderW: number = this.periodHeaderLayout === 'three_line'
-      ? threeLineWidthVp(slots, this.periodHeaderStyle, scale, measure, this.periodHeaderHanging, this.periodHeaderShowX)
-      : legacyTimeWidthVp(slots, this.periodHeaderStyle, scale, measure,
-          this.periodHeaderShowX, this.periodHeaderHideTime, this.periodHeaderTimeAlignment === 'center');
-    const headerW: number = Math.max(baseHeaderW, 46 * scale);
-    const dayCount: number = Math.max(this.visibleDays.length, 1);
-    const dayWidth: number = this.dayColW > 0 ? this.dayColW : headerW * 3;
-    return 16 * scale + headerW + dayWidth * dayCount;
+    return resolveGridContentWidthVp(this.gridRowAreaW, 8 * scale);
   }
 
   /**
@@ -1463,7 +1472,10 @@ export struct CardsGridView {
           }, (day: number) => `grid-${day}-${this.visibleDays.length}`);
         }
         .width('100%')
-        .padding({ left: 8 * this.effScale(), right: 8 * this.effScale() });
+        .padding({ left: 8 * this.effScale(), right: 8 * this.effScale() })
+        .onAreaChange((oldArea: Area, newArea: Area) => {
+          this.gridRowAreaW = newArea.width as number;
+        });
       }
       .align(Alignment.TopStart)
       .layoutWeight(1)
