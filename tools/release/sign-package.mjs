@@ -22,6 +22,12 @@ for (const key of ['app', 'out', 'material', 'agconnect']) {
   if (!args[key]) throw new Error(`缺少参数 --${key}`);
 }
 
+// 线上构建工具不再把第三方库写进隐私清单 pac.json, 这里按锁文件补齐。新增依赖时在此登记
+const SDK_INFO = {
+  '@hw-agconnect/hmcore': { author: { name: 'huawei' }, description: 'AppGalleryConnectSDK hmcore for OpenHarmony.' },
+};
+const lockFile = new URL('../../entry/oh-package-lock.json5', import.meta.url);
+
 const toolchains = path.join(args.deveco, 'sdk/default/openharmony/toolchains/lib');
 const java = path.join(args.deveco, 'jbr/Contents/Home/bin/java');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sleepy-sign-'));
@@ -51,9 +57,15 @@ try {
     ...optional, '--out-path', hap, '--force', 'true']);
 
   const app = at('unsigned.app');
-  const pac = fs.existsSync(at('app/pac.json')) ? ['--pac-json-path', at('app/pac.json')] : [];
+  const pac = JSON.parse(fs.readFileSync(at('app/pac.json'), 'utf8'));
+  const { packages } = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+  pac.dependencies = Object.values(packages).map(({ name, version }) => {
+    if (!SDK_INFO[name]) throw new Error(`第三方库 ${name} 未在 SDK_INFO 登记`);
+    return { author: SDK_INFO[name].author, name, description: SDK_INFO[name].description, version };
+  });
+  fs.writeFileSync(at('app/pac.json'), JSON.stringify(pac));
   tool('app_packing_tool.jar', ['--mode', 'app', '--hap-path', hap,
-    '--pack-info-path', at('app/pack.info'), ...pac, '--out-path', app, '--force', 'true']);
+    '--pack-info-path', at('app/pack.info'), '--pac-json-path', at('app/pac.json'), '--out-path', app, '--force', 'true']);
 
   const material = (name) => path.join(args.material, name);
   const password = fs.readFileSync(material('.p12pw'), 'utf8').trim();
