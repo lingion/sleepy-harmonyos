@@ -7,7 +7,7 @@
  *   上下位置 (0=靠上 1=靠下, grid_text_vertical)
  *   左右位置 (0=靠左 1=靠右, grid_text_horizontal)
  *
- * 持久层: utils/GridCardTextSpec.ets 的 grid_name_*/grid_sub_* 八键读写层
+ * 持久层: utils/GridCardTextSpec.ets 的 grid_name_* 与 grid_sub_* 八键读写层
  * (键名/默认值/范围与 Android AppPrefs.kt「===== 网格卡片文字 =====」段对齐)。
  * 副信息设为"无"(GRID_SUB_INFO_NONE) 时该组滑杆换成说明文案, 与 Android subInfo == "none" 分支同构。
  *
@@ -204,7 +204,7 @@ struct GridTextSettingsPage {
               subColor: m.textColor,
               subOpacity: 0.8,
               color: m.textColor,
-              scale: m.scale,
+              gridScale: m.scale,
               innerH: m.innerHeightDp,
               innerW: m.innerWidthDp,
               nameLines: Math.round(this.nameLines),

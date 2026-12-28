@@ -27,13 +27,24 @@ import {
   tops, GridCardTextTops, left, resolveMeasuredHeights, GridCardTextMeasuredHeights, align,
 } from '../utils/GridCardTextLayout';
 
+/** 两段文字的位置和宽度, 未乘 gridScale 的逻辑单位。 */
+class GridCardTextBoxes {
+  nameTop: number = 0;
+  nameLeft: number = 0;
+  nameBoxW: number = 1;
+  nameAlign: TextAlign = TextAlign.Center;
+  subTop: number = 0;
+  subLeft: number = 0;
+  subBoxW: number = 1;
+}
+
 function textAlignFromX(x: number): TextAlign {
   const a: string = align(x);
   if (a === 'left') {
-    return TextAlign.Left;
+    return TextAlign.Start;
   }
   if (a === 'right') {
-    return TextAlign.Right;
+    return TextAlign.End;
   }
   return TextAlign.Center;
 }
@@ -52,7 +63,7 @@ export struct GridCardTextView {
   @Prop subOpacity: number = 1;
   @Prop strike: TextDecorationType = TextDecorationType.None;
   /** 网格缩放 (effScale); 冲突卡片传 1(不随网格缩放) */
-  @Prop scale: number = 1;
+  @Prop gridScale: number = 1;
   /** 卡片内容可用高度, 未乘 scale 的逻辑单位 (与调用方 cardInnerH() 同口径) */
   @Prop innerH: number = 0;
   /** 卡片内容可用宽度, 未乘 scale 的逻辑单位, 与 innerH 同口径; 喂给文字测量的 constraintWidth */
@@ -70,18 +81,21 @@ export struct GridCardTextView {
    *  形参, 默认居中。冲突卡片在有副信息时传 Start(课程名换行后一直左对齐), 见 ConflictCards.ets。*/
   @Prop middleNameAlign: TextAlign = TextAlign.Center;
 
-  // 真实测量结果缓存(性能项 4 后半): 同一张卡片在未发生会影响测量结果的输入变化时(滚动、
-  // 其它课程变化触发的重渲染等), build() 仍会被调用, 但课程名/副信息的文字测量结果不变,
-  // 不必每次都重新调 getMeasureUtils().measureTextSize。按各自独立的输入拼缓存键, 两段
-  // 文字分开缓存, 因为 nameScale/subScale/nameLines/subLines 各自独立变化。
-  private subCacheKey: string = '';
-  private subCacheH: number = 0;
-  private subCacheW: number = 0;
-  private nameCacheKey: string = '';
-  private nameCacheH: number = 0;
-  private nameCacheW: number = 0;
+  /** measureBoxes() 结果缓存: build() 对同一次渲染会在多个属性(.textAlign/.width/.position 等)
+   *  各自调用一次 measureBoxes(), 必须整体按全部会影响结果的输入拼一个缓存键, 命中时直接复用
+   *  上一次算好的 GridCardTextBoxes, 不重复调用 measureTextSize 与后续的 tops/left 计算。 */
+  private boxesCacheKey: string = '';
+  private boxesCache: GridCardTextBoxes = new GridCardTextBoxes();
 
-  build() {
+  /** 测量两段文字并算出位置。build() 里只能有一个根组件, 测量语句必须放在普通方法里。 */
+  private measureBoxes(): GridCardTextBoxes {
+    const key: string = `${this.name}|${this.sub}|${this.innerW}|${this.innerH}|${this.nameScale}|` +
+      `${this.subScale}|${this.nameLines}|${this.subLines}|${this.nameX}|${this.nameY}|${this.subX}|` +
+      `${this.subY}|${this.middleNameAlign}`;
+    if (this.boxesCacheKey === key) {
+      return this.boxesCache;
+    }
+    const out: GridCardTextBoxes = new GridCardTextBoxes();
     const hasSub: boolean = this.sub !== '';
     const uic = this.getUIContext();
     const mu = uic.getMeasureUtils();
@@ -93,79 +107,74 @@ export struct GridCardTextView {
     let subHRaw: number = 0;
     let subW: number = 0;
     if (hasSub) {
-      const subKey: string = `${this.sub}|${measureW}|${this.subScale}|${this.subLines}`;
-      if (this.subCacheKey !== subKey) {
-        const subSize: SizeOptions = mu.measureTextSize({
-          textContent: this.sub,
-          constraintWidth: measureW,
-          fontSize: 9 * this.subScale,
-          lineHeight: 11 * this.subScale,
-          maxLines: this.subLines,
-        });
-        this.subCacheKey = subKey;
-        this.subCacheH = uic.px2vp(Number(subSize.height));
-        this.subCacheW = uic.px2vp(Number(subSize.width));
-      }
-      subHRaw = this.subCacheH;
-      subW = this.subCacheW;
+      const subSize: SizeOptions = mu.measureTextSize({
+        textContent: this.sub,
+        constraintWidth: measureW,
+        fontSize: 9 * this.subScale,
+        lineHeight: 11 * this.subScale,
+        maxLines: this.subLines,
+      });
+      subHRaw = uic.px2vp(Number(subSize.height));
+      subW = uic.px2vp(Number(subSize.width));
     }
 
-    const nameKey: string = `${this.name}|${measureW}|${this.nameScale}|${this.nameLines}`;
-    if (this.nameCacheKey !== nameKey) {
-      const nameSize: SizeOptions = mu.measureTextSize({
-        textContent: this.name,
-        constraintWidth: measureW,
-        fontSize: 10 * this.nameScale,
-        fontWeight: 600,
-        lineHeight: 13 * this.nameScale,
-        letterSpacing: 0.5,
-        maxLines: this.nameLines,
-      });
-      this.nameCacheKey = nameKey;
-      this.nameCacheH = uic.px2vp(Number(nameSize.height));
-      this.nameCacheW = uic.px2vp(Number(nameSize.width));
-    }
-    const nameHRaw: number = this.nameCacheH;
-    const nameW: number = this.nameCacheW;
+    const nameSize: SizeOptions = mu.measureTextSize({
+      textContent: this.name,
+      constraintWidth: measureW,
+      fontSize: 10 * this.nameScale,
+      fontWeight: 600,
+      lineHeight: 13 * this.nameScale,
+      letterSpacing: 0.5,
+      maxLines: this.nameLines,
+    });
+    const nameHRaw: number = uic.px2vp(Number(nameSize.height));
+    const nameW: number = uic.px2vp(Number(nameSize.width));
 
     const hs: GridCardTextMeasuredHeights = resolveMeasuredHeights(
       this.innerH, nameHRaw, subHRaw, hasSub, this.subLines, 13 * this.nameScale, 11 * this.subScale,
     );
     const t: GridCardTextTops = tops(this.innerH, hs.name, hs.sub, this.nameY, hasSub ? this.subY : 1);
     // 测得宽度当笔画范围的近似(见文件头注释); 块的外侧位置仍按安卓连续公式算
-    const nameLeft: number = left(measureW, nameW, 0, nameW, this.nameX);
-    const subLeft: number = hasSub ? left(measureW, subW, 0, subW, this.subX) : 0;
-    const nameAlign: TextAlign = this.nameX === 0.5 ? this.middleNameAlign : textAlignFromX(this.nameX);
+    out.nameLeft = left(measureW, nameW, 0, nameW, this.nameX);
+    out.subLeft = hasSub ? left(measureW, subW, 0, subW, this.subX) : 0;
+    out.nameAlign = this.nameX === 0.5 ? this.middleNameAlign : textAlignFromX(this.nameX);
     // 宽度为 0(空字符串等边界情形)时退避成 1, 避免 0 宽文本框彻底塌陷不可见
-    const nameBoxW: number = Math.max(nameW, 1);
-    const subBoxW: number = Math.max(subW, 1);
+    out.nameBoxW = Math.max(nameW, 1);
+    out.subBoxW = Math.max(subW, 1);
+    out.nameTop = t.name;
+    out.subTop = t.sub;
+    this.boxesCacheKey = key;
+    this.boxesCache = out;
+    return out;
+  }
 
+  build() {
     Stack({ alignContent: Alignment.TopStart }) {
       Text(this.name)
-        .fontSize(10 * this.nameScale * this.scale)
-        .lineHeight(13 * this.nameScale * this.scale)
+        .fontSize(10 * this.nameScale * this.gridScale)
+        .lineHeight(13 * this.nameScale * this.gridScale)
         .fontWeight(600)
-        .textAlign(nameAlign)
+        .textAlign(this.measureBoxes().nameAlign)
         .fontColor(this.color)
         // 字距唯一例外: 网格课程名保留 0.5, 窄列按词断行
         .letterSpacing(0.5)
         .decoration({ type: this.strike })
         .maxLines(this.nameLines)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width(nameBoxW * this.scale)
-        .position({ x: nameLeft * this.scale, y: t.name * this.scale });
-      if (hasSub) {
+        .width(this.measureBoxes().nameBoxW * this.gridScale)
+        .position({ x: this.measureBoxes().nameLeft * this.gridScale, y: this.measureBoxes().nameTop * this.gridScale });
+      if (this.sub !== '') {
         Text(this.sub)
-          .fontSize(9 * this.subScale * this.scale)
-          .lineHeight(11 * this.subScale * this.scale)
+          .fontSize(9 * this.subScale * this.gridScale)
+          .lineHeight(11 * this.subScale * this.gridScale)
           .textAlign(textAlignFromX(this.subX))
           .fontColor(this.subColor)
           .decoration({ type: this.strike })
           .opacity(this.subOpacity)
           .maxLines(this.subLines)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width(subBoxW * this.scale)
-          .position({ x: subLeft * this.scale, y: t.sub * this.scale });
+          .width(this.measureBoxes().subBoxW * this.gridScale)
+          .position({ x: this.measureBoxes().subLeft * this.gridScale, y: this.measureBoxes().subTop * this.gridScale });
       }
     }
     .width('100%')
