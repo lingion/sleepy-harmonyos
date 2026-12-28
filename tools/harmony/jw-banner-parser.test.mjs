@@ -13,6 +13,15 @@ const require = createRequire(new URL('../../package.json', import.meta.url));
 const ts = require('typescript');
 
 const cache = new Map();
+// ArkTS 系统 kit (如 '@kit.ArkData') 不是仓内相对路径, 在 Node 沙箱里不存在、也不可 npm 安装；
+// 用例只走到纯函数解析逻辑, 不会在模块顶层真正调用这些 kit API, 用空壳占位即可让依赖链装载。
+function kitStub() {
+  return new Proxy({}, { get: () => (() => undefined) });
+}
+function requireModule(name, fromDir) {
+  if (!name.startsWith('.') && !name.startsWith('/')) return kitStub();
+  return load(path.resolve(fromDir, name));
+}
 function load(relative) {
   const filename = path.resolve(root, 'entry/src/main/ets', relative);
   const file = filename.endsWith('.ets') ? filename : `${filename}.ets`;
@@ -23,7 +32,7 @@ function load(relative) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 }
   }).outputText;
   vm.runInThisContext(`(function(require,module,exports){${code}\n})`, { filename: file })(
-    (name) => load(path.resolve(path.dirname(file), name)), module, module.exports);
+    (name) => requireModule(name, path.dirname(file)), module, module.exports);
   return module.exports;
 }
 
