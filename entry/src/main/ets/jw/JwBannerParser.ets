@@ -43,8 +43,8 @@ const DAY_FIRST_PATTERN: RegExp = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/;
 const MONTH_FIRST_PATTERN: RegExp = /^([A-Za-z]{3})\s+(\d{1,2}),\s*(\d{4})$/;
 
 const MONTH_INDEX: Record<string, number> = {
-  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
-  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12
+  'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
+  'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12
 };
 
 interface BannerCourseDetail {

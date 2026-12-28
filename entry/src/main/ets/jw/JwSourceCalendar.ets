@@ -3,7 +3,6 @@ import { JwThuCapturePayload } from './JwThuparser';
 import { JwShsmuCaptureCalendar } from './JwShsmuCaptureCalendar';
 import { JwBannerParser } from './JwBannerParser';
 import { StudIpTeachingPeriod, studIpTeachingPeriod } from './JwStudIpParser';
-import { JwBannerParser } from './JwBannerParser';
 import { CalendarDate, parseSourceDate, mondayOf, jsonHas, jsonOptObject, jsonOptArray,
   jsonOptString, parseJsonOrNull, asJsonObject } from './JwParserSupport';
 
