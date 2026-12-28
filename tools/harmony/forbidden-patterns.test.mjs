@@ -237,3 +237,96 @@ test('加课胶囊与拖拽层共用同一列左缘, 不再另外扣边距', () 
   const capsule = grid.slice(grid.search(/\n\s*QuickAddCapsule\(\{/));
   assert.match(capsule.match(/\.position\(\{[\s\S]*?\}\)/)[0], /x: this\.quickAddLeft\(\),/);
 });
+
+// build()/@Builder 不能直接声明局部变量: ArkTS 把这两者当声明式界面描述解析, 不是普通函数体,
+// 直接写 const/let 编译不过。嵌套在 ForEach/事件回调等箭头函数里的局部变量是那个箭头函数
+// 自己的函数体, 不受这条限制, 不应误报; if/else 分支和 ArkUI 组件的尾随闭包(如
+// Column() { ... })仍然是同一段声明式界面描述的一部分, 没有另起一个函数作用域, 里面直接写
+// const/let 一样会被挡下来。
+function findDirectLocalDeclsInBuilders(text) {
+  const violations = [];
+  const starters = [
+    ...text.matchAll(/\bbuild\(\)\s*\{/g),
+    ...text.matchAll(/@Builder\b[^{(]*\([^)]*\)\s*\{/g),
+  ].map((m) => m.index + m[0].length - 1);
+  for (const openAt of starters) {
+    // stack[i] = 这一层 '{' 是否由紧邻的 "=>" 开启(箭头函数体, 是独立作用域, 跳过检查)
+    const stack = [true];
+    let i = openAt + 1;
+    for (; i < text.length && stack.length > 0; i++) {
+      const c = text[i];
+      if (c === '{') {
+        const before = text.slice(Math.max(0, i - 4), i).trimEnd();
+        stack.push(!before.endsWith('=>'));
+      } else if (c === '}') {
+        stack.pop();
+      } else if ((c === 'c' || c === 'l') && stack.every((inDirectScope) => inDirectScope)) {
+        // 只在"从 build()/@Builder 自身一路到当前位置, 没有经过任何箭头函数体"时才检查;
+        // 用 every 避免把处于箭头函数体内部的 const/let 误判成直接语句。前一个字符必须是
+        // 单词边界(行首/空白/分号/花括号), 避免 "direct"、"select" 这类词命中。
+        const prev = i === 0 ? '\n' : text[i - 1];
+        if (/[\s;{}(]/.test(prev) || prev === '\n') {
+          if (/^const[\s(]/.test(text.slice(i, i + 6)) || /^let[\s(]/.test(text.slice(i, i + 4))) {
+            violations.push(lineOf(text, i));
+          }
+        }
+      }
+    }
+  }
+  return violations;
+}
+
+test('build()/@Builder 不直接声明局部变量(const/let), 测量/定位等逻辑必须放进普通私有方法', () => {
+  const bad = files.flatMap(({ name, text }) => findDirectLocalDeclsInBuilders(text).map((line) => `${name}:${line}`));
+  assert.deepEqual(bad, []);
+});
+
+test('扫描函数自检: 能抓到 build() 里直接写的 const/let, 不误报 ForEach/事件回调/普通方法里的局部变量', () => {
+  const directConst = `
+  build() {
+    const spec = this.gridCardTextSpec();
+    Text(spec.name)
+  }
+`;
+  assert.equal(findDirectLocalDeclsInBuilders(directConst).length, 1);
+
+  const directLetInIf = `
+  @Builder
+  Row2() {
+    if (this.ok) {
+      let x = 1;
+      Text(String(x))
+    }
+  }
+`;
+  assert.equal(findDirectLocalDeclsInBuilders(directLetInIf).length, 1, 'if 分支内直接写的 let 仍要抓到');
+
+  const foreachCallback = `
+  @Builder
+  Preview() {
+    ForEach([1, 2], (periods) => {
+      const m = this.previewMetrics(periods);
+      Text(String(m))
+    });
+  }
+`;
+  assert.equal(findDirectLocalDeclsInBuilders(foreachCallback).length, 0, 'ForEach 回调里的局部变量不应误报');
+
+  const onClickCallback = `
+  build() {
+    Text('x').onClick(() => {
+      const y = 1;
+      this.doIt(y);
+    })
+  }
+`;
+  assert.equal(findDirectLocalDeclsInBuilders(onClickCallback).length, 0, '事件回调里的局部变量不应误报');
+
+  const normalMethod = `
+  private helper(): number {
+    const z = 1;
+    return z;
+  }
+`;
+  assert.equal(findDirectLocalDeclsInBuilders(normalMethod).length, 0, '普通方法(不是 build()/@Builder)里的局部变量不应误报');
+});
