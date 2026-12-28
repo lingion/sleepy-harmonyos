@@ -81,6 +81,9 @@ const BEFORE_CLASS_ID_SPACE = 900000;
  *   API 25 及以下 → 最多 30 个。
  * 超限时 publish 直接抛错, 因此排程前必须按剩余配额截断, 且截断要保「最早触发」的那批
  * (对齐 Android collectTableSlots 的先到先得 = 最早一次语义; 升序截断天然优先保今明两天)。
+ *
+ * 同一错误码还有第二种含义: 手机、平板、PC/2in1 上的普通应用须向华为申请代理提醒权益,
+ * 没有权益时上限视为 0, 第一条就抛 1700002 — 见 isAgentReminderDenied。
  */
 const AGENT_REMINDER_LIMIT_LEGACY = 30;
 const AGENT_REMINDER_LIMIT_API26 = 64;
@@ -89,6 +92,15 @@ const AGENT_REMINDER_LIMIT_API26 = 64;
 export function agentReminderLimit(): number {
   return deviceInfo.sdkApiVersion >= 26 ? AGENT_REMINDER_LIMIT_API26 : AGENT_REMINDER_LIMIT_LEGACY;
 }
+
+/**
+ * 系统是否没有给应用开放代理提醒: 报了条数超限, 但本轮一条没排上, 应用名下也没有有效提醒。
+ * 真正排满时至少有一项大于 0。
+ */
+export function isAgentReminderDenied(limitRejected: boolean, published: number, occupied: number): boolean {
+  return limitRejected && published === 0 && occupied === 0;
+}
+
 /** 每日摘要第 2 天起的通知 id 段 [1100, 1200); 第 1 天沿用 1001 */
 const NOTIFY_DAILY_AHEAD_BASE = 1100;
 /** 明日预告第 2 天起的通知 id 段 [1200, 1300); 第 1 天沿用 1002 */
@@ -155,6 +167,10 @@ export class ReminderScheduleOutcome {
   quotaSkipped: number = 0;
   /** 系统拒绝发布的原因是应用通知被关闭 */
   notificationDisabled: boolean = false;
+  /** 系统对发布请求返回过 1700002 */
+  limitRejected: boolean = false;
+  /** 应用没有代理提醒权益, 所有提醒都排不上 */
+  agentReminderDenied: boolean = false;
 }
 
 /**
@@ -174,6 +190,8 @@ export class CourseNotificationScheduler {
   private static tail: Promise<void> = Promise.resolve();
   /** 已排队但还没开始的整轮重排; 连续拨动开关时合并成一轮 */
   private static waiting: Promise<ReminderScheduleOutcome> | null = null;
+  /** 最近一轮重排的权益判定; 启动时已排过一轮, 提醒页打开即可读到 */
+  static agentReminderDenied: boolean = false;
 
   constructor(context: Context) {
     this.context = context;
@@ -208,6 +226,7 @@ export class CourseNotificationScheduler {
 
   private async scheduleAllNow(): Promise<ReminderScheduleOutcome> {
     this.outcome = new ReminderScheduleOutcome();
+    CourseNotificationScheduler.agentReminderDenied = false;
     // 六语言支持: 排程前先载入当前语言的字符串资源 (STR 字段 + 通知文案)
     initStr(this.context);
     // 节假日年数据预热 — 节假日判定闭包是同步的(见 HolidayReminderPolicy 头注释),
@@ -244,6 +263,11 @@ export class CourseNotificationScheduler {
     }
     if (isBeforeClassEnabled(this.context)) {
       await this.scheduleBeforeClassWindow();
+    }
+    if (this.outcome.limitRejected) {
+      this.outcome.agentReminderDenied = isAgentReminderDenied(
+        true, this.outcome.published, await this.countOwnValidReminders());
+      CourseNotificationScheduler.agentReminderDenied = this.outcome.agentReminderDenied;
     }
     return this.outcome;
   }
@@ -521,6 +545,7 @@ export class CourseNotificationScheduler {
   private recordPublishFailure(code: number): boolean {
     if (code === ERR_REMINDER_LIMIT) {
       this.outcome.quotaSkipped++;
+      this.outcome.limitRejected = true;
       return true;
     }
     this.outcome.failed++;
@@ -795,6 +820,7 @@ export class CourseNotificationScheduler {
       const code: number = (e as BusinessError).code ?? 0;
       if (code === ERR_REMINDER_LIMIT) {
         console.warn(`${TAG}: reminder quota exhausted at ${slot.courseName}, stop scheduling`);
+        this.outcome.limitRejected = true;
         return -2;
       }
       console.warn(`${TAG}: failed to schedule before-class reminder for ${slot.courseName}`, e);
