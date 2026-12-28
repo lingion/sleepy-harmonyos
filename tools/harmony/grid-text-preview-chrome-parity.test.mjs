@@ -28,18 +28,19 @@ test('Preview() 容器横向可滚动并居中, 不是固定不可滚的 Row', (
   assert.match(preview, /\.justifyContent\(FlexAlign\.Center\)/);
 });
 
-test('Preview() 卡片底色/文字色来自真实取色结果 (m.backgroundColor/m.textColor), 不是中性 surfaceContainerLow/onSurface', () => {
+test('Preview() 卡片底色/文字色来自真实取色结果 (previewMetrics().backgroundColor/textColor), 不是中性 surfaceContainerLow/onSurface', () => {
   const preview = member(source, '  Preview() {', ['\n  /**', '\n  private previewMetrics']);
-  assert.match(preview, /\.backgroundColor\(m\.backgroundColor\)/);
+  assert.match(preview, /\.backgroundColor\(this\.previewMetrics\(periods\)\.backgroundColor\)/);
   assert.doesNotMatch(preview, /GridCardTextView\(\{[\s\S]*?color: colors\(this\.isDark\)\.onSurface/);
   // 容器自身(非卡片)仍允许用 surfaceContainerLow 当底板色, 但卡片不能再用它
-  const cardBlock = preview.slice(preview.indexOf('Column() {'), preview.indexOf('.backgroundColor(m.backgroundColor)'));
+  const cardBlock = preview.slice(preview.indexOf('Column() {'),
+    preview.indexOf('.backgroundColor(this.previewMetrics(periods).backgroundColor)'));
   assert.doesNotMatch(cardBlock, /surfaceContainerLow/);
 });
 
 test('Preview() 卡片应用与真实课程卡同一份内边距 4×scale, 否则 innerH/innerW 换算出的文字位置会错位', () => {
   const preview = member(source, '  Preview() {', ['\n  /**', '\n  private previewMetrics']);
-  assert.match(preview, /\.padding\(4 \* m\.scale\)/);
+  assert.match(preview, /\.padding\(4 \* this\.previewMetrics\(periods\)\.scale\)/);
 });
 
 test('previewMetrics 底色/文字色走与真实周视图 courseBg/courseFg 相同的取色函数', () => {
@@ -53,4 +54,18 @@ test('previewMetrics 底色/文字色走与真实周视图 courseBg/courseFg 相
 test('两张样例卡各自独立的 groupId, 颜色不会被当成同一门课', () => {
   const metrics = member(source, '  private previewMetrics(periods: number): PreviewCardMetrics {', ['\n  @Builder']);
   assert.match(metrics, /`grid-text-preview-\$\{periods - 1\}`/);
+});
+
+test('ForEach 的界面生成函数里没有直接声明局部变量, 改为内联调用带缓存的 previewMetrics()', () => {
+  const preview = member(source, '  Preview() {', ['\n  /**', '\n  private previewMetrics']);
+  const generator = preview.slice(preview.indexOf('ForEach([1, 2], (periods: number) => {'),
+    preview.indexOf("}, (periods: number): string => `grid-text-preview-${periods}`);"));
+  assert.doesNotMatch(generator, /\n\s*const |\n\s*let /, 'ForEach 界面生成函数内不得直接声明 const/let');
+  assert.match(generator, /this\.previewMetrics\(periods\)/);
+});
+
+test('previewMetrics() 按输入缓存, 不会为同一张卡在多个属性里各自重算一遍', () => {
+  const metrics = member(source, '  private previewMetrics(periods: number): PreviewCardMetrics {', ['\n  @Builder']);
+  assert.match(metrics, /this\.previewMetricsCacheKey/);
+  assert.match(metrics, /this\.previewMetricsCache\b/);
 });

@@ -89,6 +89,9 @@ struct GridTextSettingsPage {
   @State gridCornerRatio: number = 1;
   /** 课程卡统一底色开关 — 预览样例卡与真实周视图同一套取色规则 (courseBg 同口径) */
   @StorageProp(STORAGE_KEY_COURSE_COLORLESS) courseColorless: boolean = false;
+  /** previewMetrics() 结果缓存 — 见该方法注释 */
+  private previewMetricsCacheKey: string = '';
+  private previewMetricsCache: PreviewCardMetrics = new PreviewCardMetrics();
   @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -195,18 +198,17 @@ struct GridTextSettingsPage {
     Scroll() {
       Row({ space: 12 }) {
         ForEach([1, 2], (periods: number) => {
-          const m: PreviewCardMetrics = this.previewMetrics(periods);
           Column() {
             GridCardTextView({
               name: getContext(this).resourceManager.getStringSync($r('app.string.grid_text_sample_course').id),
               sub: this.subInfo === GRID_SUB_INFO_NONE ? '' : getContext(this).resourceManager.getStringSync(
                 (this.subInfo === GRID_SUB_INFO_TEACHER ? $r('app.string.grid_text_sample_teacher') : $r('app.string.grid_text_sample_room')).id),
-              subColor: m.textColor,
+              subColor: this.previewMetrics(periods).textColor,
               subOpacity: 0.8,
-              color: m.textColor,
-              gridScale: m.scale,
-              innerH: m.innerHeightDp,
-              innerW: m.innerWidthDp,
+              color: this.previewMetrics(periods).textColor,
+              gridScale: this.previewMetrics(periods).scale,
+              innerH: this.previewMetrics(periods).innerHeightDp,
+              innerW: this.previewMetrics(periods).innerWidthDp,
               nameLines: Math.round(this.nameLines),
               subLines: this.subInfo === GRID_SUB_INFO_NONE ? 0 : Math.round(this.subLines),
               nameScale: this.nameScale,
@@ -219,11 +221,11 @@ struct GridTextSettingsPage {
           }
           // 真实课程卡同一套内边距 (CourseTableView.CourseOverlayCard: .padding(4*effScale)),
           // innerH/innerW 已按这份内边距折算; 不加这层 padding 文字位置会算错(多算出一圈空白)。
-          .width(m.outerWidthDp)
-          .height(m.outerHeightDp)
-          .padding(4 * m.scale)
-          .borderRadius(12 * m.scale * m.cornerRatio)
-          .backgroundColor(m.backgroundColor);
+          .width(this.previewMetrics(periods).outerWidthDp)
+          .height(this.previewMetrics(periods).outerHeightDp)
+          .padding(4 * this.previewMetrics(periods).scale)
+          .borderRadius(12 * this.previewMetrics(periods).scale * this.previewMetrics(periods).cornerRatio)
+          .backgroundColor(this.previewMetrics(periods).backgroundColor);
         }, (periods: number): string => `grid-text-preview-${periods}`);
       }
       .width('100%')
@@ -251,6 +253,14 @@ struct GridTextSettingsPage {
    * 复用 CourseOverlayCard 达到的效果, 本端用同一套取色规则换算到同样的结果(932c0c43c/#576 走查补齐)。
    */
   private previewMetrics(periods: number): PreviewCardMetrics {
+    // Preview() 对同一张样例卡会在多个属性(.width/.height/.padding/.borderRadius/
+    // GridCardTextView 的 color/subColor/gridScale/innerH/innerW)各自调用一次
+    // previewMetrics(periods), 按 periods 与全部会影响结果的输入拼一个缓存键, 命中时
+    // 直接复用, 不重复构造样例课程、取色或读取 GridPreviewEnvironment。
+    const key: string = `${periods}|${this.isDark}|${this.courseColorless}|${this.gridScale}|${this.gridCornerRatio}`;
+    if (this.previewMetricsCacheKey === key) {
+      return this.previewMetricsCache;
+    }
     const env: GridPreviewEnvironment | null = getGridPreviewEnvironment();
     const m: PreviewCardMetrics = new PreviewCardMetrics();
     const sample: CourseEntity = new CourseEntity({
@@ -268,6 +278,8 @@ struct GridTextSettingsPage {
       m.innerHeightDp = previewCardInnerHeightDp(env, periods);
       m.scale = env.scale;
       m.cornerRatio = env.cornerRatio;
+      this.previewMetricsCacheKey = key;
+      this.previewMetricsCache = m;
       return m;
     }
     // 网格从未真实显示过: 退回原有的写死近似值 (outer 110/70 为"未乘 scale 的逻辑单位" 基准,
@@ -278,6 +290,8 @@ struct GridTextSettingsPage {
     m.innerHeightDp = (70 * periods) - 8;
     m.scale = this.gridScale;
     m.cornerRatio = this.gridCornerRatio;
+    this.previewMetricsCacheKey = key;
+    this.previewMetricsCache = m;
     return m;
   }
 
