@@ -239,16 +239,57 @@ test('加课胶囊与拖拽层共用同一列左缘, 不再另外扣边距', () 
 });
 
 // build()/@Builder 不能直接声明局部变量: ArkTS 把这两者当声明式界面描述解析, 不是普通函数体,
-// 直接写 const/let 编译不过。嵌套在 ForEach/事件回调等箭头函数里的局部变量是那个箭头函数
-// 自己的函数体, 不受这条限制, 不应误报; if/else 分支和 ArkUI 组件的尾随闭包(如
-// Column() { ... })仍然是同一段声明式界面描述的一部分, 没有另起一个函数作用域, 里面直接写
-// const/let 一样会被挡下来。
+// 直接写 const/let 编译不过。ForEach/LazyForEach 的界面生成函数(第二个参数, 产出界面的那个
+// 回调)同样是声明式界面描述的一部分, 受同一条限制(GridTextSettingsPage 预览卡此前直接在这个
+// 回调里写 const m 没能通过 master 的 ArkTS 编译, 后改成调用带缓存的私有方法); 它的键值生成
+// 函数(通常紧随其后的第三个参数, 只返回一个字符串)不属于界面描述, 和事件回调、普通方法一样不
+// 受限制, 不应误报。其余嵌套在事件回调等箭头函数里的局部变量是那个箭头函数自己的函数体, 同样
+// 不受这条限制; if/else 分支和 ArkUI 组件的尾随闭包(如 Column() { ... })仍然是同一段声明式
+// 界面描述的一部分, 没有另起一个函数作用域, 里面直接写 const/let 一样会被挡下来。
+
+/** 找出 ForEach(...)/LazyForEach(...) 调用里, 界面生成函数(紧跟第一个顶层逗号之后的那个箭头
+ *  函数)函数体的起始花括号位置 — 这些花括号后续要被当成"直接声明式作用域"(等同 build()/
+ *  @Builder 自身), 而不是普通箭头函数体那样跳过检查。只认函数体带花括号的写法(本仓库写法
+ *  一律如此); 键值生成函数通常是表达式体(没有花括号), 天然不会被收进来。 */
+function findForEachItemGeneratorBraceStarts(text) {
+  const starts = new Set();
+  const callRe = /\b(?:ForEach|LazyForEach)\(/g;
+  let m;
+  while ((m = callRe.exec(text))) {
+    const openParenAt = m.index + m[0].length - 1;
+    let depth = 1;
+    let i = openParenAt + 1;
+    let firstTopLevelCommaAt = -1;
+    for (; i < text.length && depth > 0; i++) {
+      const c = text[i];
+      if (c === '(' || c === '[' || c === '{') {
+        depth++;
+      } else if (c === ')' || c === ']' || c === '}') {
+        depth--;
+      } else if (c === ',' && depth === 1 && firstTopLevelCommaAt < 0) {
+        firstTopLevelCommaAt = i;
+      }
+    }
+    if (firstTopLevelCommaAt < 0) {
+      continue; // 只有一个参数, 没有界面生成函数(不是本仓库写法, 跳过不当违规处理)
+    }
+    const callEnd = i; // 紧跟调用的右括号之后
+    const segment = text.slice(firstTopLevelCommaAt + 1, callEnd);
+    const arrow = segment.match(/=>\s*\{/);
+    if (arrow) {
+      starts.add(firstTopLevelCommaAt + 1 + arrow.index + arrow[0].length - 1);
+    }
+  }
+  return starts;
+}
+
 function findDirectLocalDeclsInBuilders(text) {
   const violations = [];
   const starters = [
     ...text.matchAll(/\bbuild\(\)\s*\{/g),
     ...text.matchAll(/@Builder\b[^{(]*\([^)]*\)\s*\{/g),
   ].map((m) => m.index + m[0].length - 1);
+  const itemGenStarts = findForEachItemGeneratorBraceStarts(text);
   for (const openAt of starters) {
     // stack[i] = 这一层 '{' 是否由紧邻的 "=>" 开启(箭头函数体, 是独立作用域, 跳过检查)
     const stack = [true];
@@ -257,7 +298,9 @@ function findDirectLocalDeclsInBuilders(text) {
       const c = text[i];
       if (c === '{') {
         const before = text.slice(Math.max(0, i - 4), i).trimEnd();
-        stack.push(!before.endsWith('=>'));
+        // ForEach/LazyForEach 的界面生成函数体即便紧跟 "=>" 也不跳过 — 它和 build() 自身
+        // 一样是声明式界面描述, 直接 const/let 一样编译不过。
+        stack.push(!before.endsWith('=>') || itemGenStarts.has(i));
       } else if (c === '}') {
         stack.pop();
       } else if ((c === 'c' || c === 'l') && stack.every((inDirectScope) => inDirectScope)) {
@@ -281,7 +324,7 @@ test('build()/@Builder 不直接声明局部变量(const/let), 测量/定位等�
   assert.deepEqual(bad, []);
 });
 
-test('扫描函数自检: 能抓到 build() 里直接写的 const/let, 不误报 ForEach/事件回调/普通方法里的局部变量', () => {
+test('扫描函数自检: 能抓到 build() 里直接写的 const/let, 不误报键值生成函数/事件回调/普通方法里的局部变量', () => {
   const directConst = `
   build() {
     const spec = this.gridCardTextSpec();
@@ -301,16 +344,64 @@ test('扫描函数自检: 能抓到 build() 里直接写的 const/let, 不误报
 `;
   assert.equal(findDirectLocalDeclsInBuilders(directLetInIf).length, 1, 'if 分支内直接写的 let 仍要抓到');
 
-  const foreachCallback = `
+  const foreachItemGenerator = `
   @Builder
   Preview() {
     ForEach([1, 2], (periods) => {
       const m = this.previewMetrics(periods);
       Text(String(m))
+    }, (periods) => \`grid-text-preview-\${periods}\`);
+  }
+`;
+  assert.equal(findDirectLocalDeclsInBuilders(foreachItemGenerator).length, 1,
+    'ForEach 界面生成函数同样是声明式界面描述, 直接写的 const 要抓到(此前 GridTextSettingsPage 预览卡这样写没能通过 master 编译)');
+
+  const lazyForeachItemGenerator = `
+  build() {
+    LazyForEach(this.dataSource, (item) => {
+      let h = this.heightOf(item);
+      Text(String(h))
+    }, (item) => item.id);
+  }
+`;
+  assert.equal(findDirectLocalDeclsInBuilders(lazyForeachItemGenerator).length, 1, 'LazyForEach 的界面生成函数同样要抓到');
+
+  const keyGeneratorWithBraces = `
+  build() {
+    ForEach(this.items, (item) => {
+      Text(item.name)
+    }, (item) => {
+      const key = \`item-\${item.id}\`;
+      return key;
     });
   }
 `;
-  assert.equal(findDirectLocalDeclsInBuilders(foreachCallback).length, 0, 'ForEach 回调里的局部变量不应误报');
+  assert.equal(findDirectLocalDeclsInBuilders(keyGeneratorWithBraces).length, 0,
+    '键值生成函数不是界面描述, 即便自己也带花括号函数体, 里面的局部变量不应误报');
+
+  const eventCallbackInsideItemGenerator = `
+  build() {
+    ForEach(this.items, (item) => {
+      Text(item.name).onClick(() => {
+        const picked = item.id;
+        this.onPick(picked);
+      })
+    }, (item) => item.id);
+  }
+`;
+  assert.equal(findDirectLocalDeclsInBuilders(eventCallbackInsideItemGenerator).length, 0,
+    '界面生成函数内部嵌套的事件回调仍然是独立函数作用域, 不应误报');
+
+  const objectLiteralDataSourceDoesNotConfuseBoundary = `
+  build() {
+    ForEach(this.rows.map((r) => ({ id: r.id, label: r.label })), (row) => {
+      const label = row.label;
+      Text(label)
+    }, (row) => row.id);
+  }
+`;
+  assert.equal(findDirectLocalDeclsInBuilders(objectLiteralDataSourceDoesNotConfuseBoundary).length, 1,
+    '第一个参数(数据源)里即便带对象字面量花括号, 也不应影响找到界面生成函数的边界');
 
   const onClickCallback = `
   build() {
