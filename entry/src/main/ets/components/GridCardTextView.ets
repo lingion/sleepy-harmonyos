@@ -21,13 +21,21 @@
  * 闪一下。两者都不如"量出来的宽度当块宽、块内再按文字对齐"稳妥, 因此退而求其次: 用测得宽度
  * 近似笔画范围, 块的位置 (left()) 仍然连续, 只是在块内有大片空白的换行文本上, 笔画边界与块
  * 边界会有亚像素级别的差异。默认值 0.5(居中)与安卓的果完全一致。
+ *
+ * 测量必须用渲染时实际生效的字号/行高/字距/宽度, 不能用未缩放的值再线性乘 gridScale 换算——
+ * 字号经 gridScale 缩放后, 字宽不是严格线性的(字体 hinting、像素取整都会让缩放后的字宽比
+ * "缩放前字宽 × gridScale"略窄), 用未缩放测量结果乘 gridScale 近似可能比渲染时实际占用的
+ * 宽度窄一点, 导致多折一行甚至被省略号截断。measureBoxes() 的输出因此已经是最终渲染坐标
+ * (含 gridScale), 调用方不用再乘。文本框宽度向测得宽度上取整到整数再加 1px 安全余量
+ * (抵消测量与渲染之间的取整误差), 但不超过可用宽度; left() 的笔画范围仍用测得的原始宽度,
+ * 不用取整后的框宽(框宽只用来居中/定位整个框, 笔画范围决定框内文字实际占用多宽)。
  */
 
 import {
   tops, GridCardTextTops, left, resolveMeasuredHeights, GridCardTextMeasuredHeights, align, subMaxHeight, clampedMaxLines,
 } from '../utils/GridCardTextLayout';
 
-/** 两段文字的位置和宽度, 未乘 gridScale 的逻辑单位。 */
+/** 两段文字的位置和宽度, 已经是最终渲染坐标(含 gridScale), 不是未乘 scale 的逻辑单位。 */
 class GridCardTextBoxes {
   nameTop: number = 0;
   nameLeft: number = 0;
@@ -94,7 +102,7 @@ export struct GridCardTextView {
   private measureBoxes(): GridCardTextBoxes {
     const key: string = `${this.name}|${this.sub}|${this.innerW}|${this.innerH}|${this.nameScale}|` +
       `${this.subScale}|${this.nameLines}|${this.subLines}|${this.nameX}|${this.nameY}|${this.subX}|` +
-      `${this.subY}|${this.middleNameAlign}`;
+      `${this.subY}|${this.middleNameAlign}|${this.gridScale}`;
     if (this.boxesCacheKey === key) {
       return this.boxesCache;
     }
@@ -102,16 +110,21 @@ export struct GridCardTextView {
     const hasSub: boolean = this.sub !== '';
     const uic = this.getUIContext();
     const mu = uic.getMeasureUtils();
-    // 防御: 尚未取得真实宽度的瞬间(如首帧)不喂 0 宽度给测量, 退化成不收缩的安全值
-    const measureW: number = this.innerW > 0 ? this.innerW : 1;
+    // 防御: 尚未取得真实宽度的瞬间(如首帧)不喂 0 宽度给测量, 退化成不收缩的安全值。
+    // 测量用渲染时实际生效的可用宽度(已乘 gridScale), 不是未缩放的逻辑宽度。
+    const measureW: number = (this.innerW > 0 ? this.innerW : 1) * this.gridScale;
+    const innerHScaled: number = this.innerH * this.gridScale;
 
     // 测量顺序与安卓一致: 先量副信息, 高度稍后在 resolveMeasuredHeights 里按 subMaxHeight 收口;
-    // 再用剩余高度量课程名。
-    const nameLineH: number = 13 * this.nameScale;
-    const subLineH: number = 11 * this.subScale;
+    // 再用剩余高度量课程名。字号/行高都用渲染时实际生效的值(含 gridScale), 与 build() 里
+    // Text 的 .fontSize/.lineHeight 完全一致, 测量结果才会是渲染时真正占用的宽高, 不是
+    // 未缩放结果再线性乘 gridScale 的近似值。letterSpacing 与渲染一致, 本来就不随 gridScale
+    // 缩放(课程名固定 0.5), 这里不用额外处理。
+    const nameLineH: number = 13 * this.nameScale * this.gridScale;
+    const subLineH: number = 11 * this.subScale * this.gridScale;
     // 副信息行数上限先按 subMaxHeight 的可用高度收口(不是设置值本身) —— 否则矮卡片把
     // subLines 拖到很大时, Text 本身会真的画出那么多行, 压住课程名甚至超出卡片。
-    const subAvail: number = subMaxHeight(this.innerH, this.subLines, nameLineH, subLineH);
+    const subAvail: number = subMaxHeight(innerHScaled, this.subLines, nameLineH, subLineH);
     const clampedSubLines: number = hasSub ? clampedMaxLines(this.subLines, subAvail, subLineH) : this.subLines;
     let subHRaw: number = 0;
     let subW: number = 0;
@@ -119,8 +132,8 @@ export struct GridCardTextView {
       const subSize: SizeOptions = mu.measureTextSize({
         textContent: this.sub,
         constraintWidth: measureW,
-        fontSize: 9 * this.subScale,
-        lineHeight: 11 * this.subScale,
+        fontSize: 9 * this.subScale * this.gridScale,
+        lineHeight: subLineH,
         maxLines: clampedSubLines,
       });
       subHRaw = uic.px2vp(Number(subSize.height));
@@ -130,14 +143,14 @@ export struct GridCardTextView {
     // 课程名行数上限用副信息测量后的剩余高度收口(与 resolveMeasuredHeights 的 out.sub 同口径:
     // 实际测得高度先夹到 subAvail 里, 再从整卡高度里扣掉)。
     const subActualH: number = Math.min(Math.max(subHRaw, 0), subAvail);
-    const nameAvail: number = Math.max(this.innerH - (hasSub ? subActualH : 0), 0);
+    const nameAvail: number = Math.max(innerHScaled - (hasSub ? subActualH : 0), 0);
     const clampedNameLines: number = clampedMaxLines(this.nameLines, nameAvail, nameLineH);
     const nameSize: SizeOptions = mu.measureTextSize({
       textContent: this.name,
       constraintWidth: measureW,
-      fontSize: 10 * this.nameScale,
+      fontSize: 10 * this.nameScale * this.gridScale,
       fontWeight: 600,
-      lineHeight: 13 * this.nameScale,
+      lineHeight: nameLineH,
       letterSpacing: 0.5,
       maxLines: clampedNameLines,
     });
@@ -145,16 +158,19 @@ export struct GridCardTextView {
     const nameW: number = uic.px2vp(Number(nameSize.width));
 
     const hs: GridCardTextMeasuredHeights = resolveMeasuredHeights(
-      this.innerH, nameHRaw, subHRaw, hasSub, this.subLines, nameLineH, subLineH,
+      innerHScaled, nameHRaw, subHRaw, hasSub, this.subLines, nameLineH, subLineH,
     );
-    const t: GridCardTextTops = tops(this.innerH, hs.name, hs.sub, this.nameY, hasSub ? this.subY : 1);
-    // 测得宽度当笔画范围的近似(见文件头注释); 块的外侧位置仍按安卓连续公式算
-    out.nameLeft = left(measureW, nameW, 0, nameW, this.nameX);
-    out.subLeft = hasSub ? left(measureW, subW, 0, subW, this.subX) : 0;
+    const t: GridCardTextTops = tops(innerHScaled, hs.name, hs.sub, this.nameY, hasSub ? this.subY : 1);
+    // 文本框宽度: 测得宽度向上取整到整像素再加 1px 安全余量, 但不超过可用宽度(见文件头注释
+    // 为什么不能直接用测得宽度)。left() 的笔画范围仍用测得的原始宽度 nameW/subW, 不用
+    // 取整后的框宽。
+    const nameBoxW: number = Math.min(Math.ceil(Math.max(nameW, 1)) + 1, measureW);
+    const subBoxW: number = Math.min(Math.ceil(Math.max(subW, 1)) + 1, measureW);
+    out.nameLeft = left(measureW, nameBoxW, 0, nameW, this.nameX);
+    out.subLeft = hasSub ? left(measureW, subBoxW, 0, subW, this.subX) : 0;
     out.nameAlign = this.nameX === 0.5 ? this.middleNameAlign : textAlignFromX(this.nameX);
-    // 宽度为 0(空字符串等边界情形)时退避成 1, 避免 0 宽文本框彻底塌陷不可见
-    out.nameBoxW = Math.max(nameW, 1);
-    out.subBoxW = Math.max(subW, 1);
+    out.nameBoxW = nameBoxW;
+    out.subBoxW = subBoxW;
     out.nameTop = t.name;
     out.subTop = t.sub;
     out.nameMaxLines = clampedNameLines;
@@ -177,8 +193,8 @@ export struct GridCardTextView {
         .decoration({ type: this.strike })
         .maxLines(this.measureBoxes().nameMaxLines)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width(this.measureBoxes().nameBoxW * this.gridScale)
-        .position({ x: this.measureBoxes().nameLeft * this.gridScale, y: this.measureBoxes().nameTop * this.gridScale });
+        .width(this.measureBoxes().nameBoxW)
+        .position({ x: this.measureBoxes().nameLeft, y: this.measureBoxes().nameTop });
       if (this.sub !== '') {
         Text(this.sub)
           .fontSize(9 * this.subScale * this.gridScale)
@@ -189,8 +205,8 @@ export struct GridCardTextView {
           .opacity(this.subOpacity)
           .maxLines(this.measureBoxes().subMaxLines)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width(this.measureBoxes().subBoxW * this.gridScale)
-          .position({ x: this.measureBoxes().subLeft * this.gridScale, y: this.measureBoxes().subTop * this.gridScale });
+          .width(this.measureBoxes().subBoxW)
+          .position({ x: this.measureBoxes().subLeft, y: this.measureBoxes().subTop });
       }
     }
     .width('100%')

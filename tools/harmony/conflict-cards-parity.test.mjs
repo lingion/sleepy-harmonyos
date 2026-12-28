@@ -78,7 +78,10 @@ test('C4 有副行/无副行的两段位置统一由 GridCardTextLayout.tops 解
   assert.match(cardView, /subY: this\.gridCardTextSpec\(\)\.sub\.y/);
   assert.match(cardView, /middleNameAlign: this\.subText === '' \? TextAlign\.Center : TextAlign\.Start/,
     '安卓 ConflictCard.kt:1122 有副行时课程名换行后一直左对齐(middleNameAlign=Start), 本端此前遗漏');
-  assert.match(gridCardText, /tops\(this\.innerH, hs\.name, hs\.sub, this\.nameY, hasSub \? this\.subY : 1\)/,
+  // 2026-12-28 走查修复: tops() 的高度入参从未缩放的 this.innerH 改成已乘 gridScale 的
+  // innerHScaled(与渲染时实际生效的字号/行高同一套单位, 见 GridCardTextView.ets 文件头
+  // "测量必须用渲染时实际生效的字号..." 一段), 不再是另一套布局, 只是单位换算。
+  assert.match(gridCardText, /tops\(innerHScaled, hs\.name, hs\.sub, this\.nameY, hasSub \? this\.subY : 1\)/,
     '无副行时退化为安卓 subY=1f 的同一条路径, 不是另一套布局');
   assert.ok(!/Blank\(\)/.test(cardView.slice(cardView.indexOf('build()'))), 'Blank spacers must not come back');
 });

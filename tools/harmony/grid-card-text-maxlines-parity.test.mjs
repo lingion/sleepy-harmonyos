@@ -18,7 +18,7 @@ test('clampedMaxLines 已导入并在 measureBoxes() 里被调用两次(课程�
 
 test('副信息的行数上限按 subMaxHeight 的可用高度收口, 不是直接用设置值 this.subLines', () => {
   const measureBoxes = source.slice(source.indexOf('private measureBoxes()'), source.indexOf('build() {'));
-  assert.match(measureBoxes, /subMaxHeight\(this\.innerH, this\.subLines,/);
+  assert.match(measureBoxes, /subMaxHeight\(innerHScaled, this\.subLines,/);
   assert.match(measureBoxes, /clampedSubLines: number = .*clampedMaxLines\(this\.subLines, subAvail,/);
   assert.doesNotMatch(measureBoxes, /maxLines:\s*this\.subLines\b/, '副信息测量不得再直接用设置值当行数上限');
 });
