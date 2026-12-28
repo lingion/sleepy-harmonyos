@@ -322,6 +322,13 @@ export struct CardsGridView {
   private bandVersion: number = -1;
   private bandCache: Set<number> = new Set<number>();
   private planCache: RenderSlotPlan = new RenderSlotPlan([], null);
+  /** 表头列尺寸缓存 (随 headerSizeCacheKey 失效) — headerColumnSize() 被 headerColWidth()/
+   *  headerColumnTextScale()/headerColumnFont()/headerColumnPlacements() 间接复用, 同一次
+   *  build() 里节次栏每一行的每个 Text 属性都会各自调用一次; periodHeaderColumnSizeVp 内部
+   *  还要为多个候选 textScale 反复对每一行文字做真实测量, 是本文件单次调用成本最高的函数,
+   *  必须按输入缓存, 不能让同一组输入被重复测量。*/
+  private headerSizeCacheKey: string = '';
+  private headerSizeCache: PeriodHeaderSizeResult = new PeriodHeaderSizeResult();
   /** 展开的占位行键集 ("HH:mm-HH:mm") — 会话级展开/折叠态 (Android expandedPlaceholders 同义) */
   @State expandedKeys: string[] = [];
   /** 捏合滚动补偿锚点 (视口策略接线) */
@@ -1259,15 +1266,29 @@ export struct CardsGridView {
    */
   private headerColumnSize(): PeriodHeaderSizeResult {
     const scale: number = this.effScale();
-    const measure: HeaderMeasureFn = this.headerMeasure();
     const slots: HeaderSlotInput[] = this.headerSlots();
     const threeLineFont: PeriodHeaderAdaptiveFont | null = this.periodHeaderLayout === 'three_line'
       ? this.headerColumnBaseFont() : null;
-    return periodHeaderColumnSizeVp(
-      slots, this.periodHeaderStyle, scale, measure, threeLineFont, this.periodHeaderHanging, this.periodHeaderShowX,
-      this.periodHeaderHideTime, this.periodHeaderTimeAlignment === 'center', this.headerMinContentHeight(),
-      this.gridContentWidth(), this.periodHeaderFontScale, this.periodHeaderWidthScale,
-    );
+    const contentH: number = this.headerMinContentHeight();
+    const totalW: number = this.gridContentWidth();
+    const slotsKey: string = slots.map((s: HeaderSlotInput): string =>
+      `${s.nodeStart}-${s.nodeEnd}-${s.displayStart}-${s.displayEnd}`).join(',');
+    const fontKey: string = threeLineFont !== null ? `${threeLineFont.timeSize}-${threeLineFont.labelSize}` : 'null';
+    const key: string = [
+      this.periodHeaderLayout, this.periodHeaderStyle, scale, this.periodHeaderHanging,
+      this.periodHeaderShowX ? 1 : 0, this.periodHeaderHideTime ? 1 : 0, this.periodHeaderTimeAlignment,
+      contentH, totalW, this.periodHeaderFontScale, this.periodHeaderWidthScale, slotsKey, fontKey,
+    ].join('|');
+    if (this.headerSizeCacheKey !== key) {
+      this.headerSizeCacheKey = key;
+      const measure: HeaderMeasureFn = this.headerMeasure();
+      this.headerSizeCache = periodHeaderColumnSizeVp(
+        slots, this.periodHeaderStyle, scale, measure, threeLineFont, this.periodHeaderHanging, this.periodHeaderShowX,
+        this.periodHeaderHideTime, this.periodHeaderTimeAlignment === 'center', contentH,
+        totalW, this.periodHeaderFontScale, this.periodHeaderWidthScale,
+      );
+    }
+    return this.headerSizeCache;
   }
 
   /** legacy 布局整列共用的文字系数 (三行布局的系数已经乘进 headerColumnFont() 的字号里, 这里固定 1) */
