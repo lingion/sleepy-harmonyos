@@ -24,7 +24,7 @@
  */
 
 import {
-  tops, GridCardTextTops, left, resolveMeasuredHeights, GridCardTextMeasuredHeights, align,
+  tops, GridCardTextTops, left, resolveMeasuredHeights, GridCardTextMeasuredHeights, align, subMaxHeight, clampedMaxLines,
 } from '../utils/GridCardTextLayout';
 
 /** 两段文字的位置和宽度, 未乘 gridScale 的逻辑单位。 */
@@ -36,6 +36,9 @@ class GridCardTextBoxes {
   subTop: number = 0;
   subLeft: number = 0;
   subBoxW: number = 1;
+  /** 收口后真正喂给 Text.maxLines 的行数上限(≤ 设置值), 不是设置值本身 */
+  nameMaxLines: number = 6;
+  subMaxLines: number = 2;
 }
 
 function textAlignFromX(x: number): TextAlign {
@@ -104,6 +107,12 @@ export struct GridCardTextView {
 
     // 测量顺序与安卓一致: 先量副信息, 高度稍后在 resolveMeasuredHeights 里按 subMaxHeight 收口;
     // 再用剩余高度量课程名。
+    const nameLineH: number = 13 * this.nameScale;
+    const subLineH: number = 11 * this.subScale;
+    // 副信息行数上限先按 subMaxHeight 的可用高度收口(不是设置值本身) —— 否则矮卡片把
+    // subLines 拖到很大时, Text 本身会真的画出那么多行, 压住课程名甚至超出卡片。
+    const subAvail: number = subMaxHeight(this.innerH, this.subLines, nameLineH, subLineH);
+    const clampedSubLines: number = hasSub ? clampedMaxLines(this.subLines, subAvail, subLineH) : this.subLines;
     let subHRaw: number = 0;
     let subW: number = 0;
     if (hasSub) {
@@ -112,12 +121,17 @@ export struct GridCardTextView {
         constraintWidth: measureW,
         fontSize: 9 * this.subScale,
         lineHeight: 11 * this.subScale,
-        maxLines: this.subLines,
+        maxLines: clampedSubLines,
       });
       subHRaw = uic.px2vp(Number(subSize.height));
       subW = uic.px2vp(Number(subSize.width));
     }
 
+    // 课程名行数上限用副信息测量后的剩余高度收口(与 resolveMeasuredHeights 的 out.sub 同口径:
+    // 实际测得高度先夹到 subAvail 里, 再从整卡高度里扣掉)。
+    const subActualH: number = Math.min(Math.max(subHRaw, 0), subAvail);
+    const nameAvail: number = Math.max(this.innerH - (hasSub ? subActualH : 0), 0);
+    const clampedNameLines: number = clampedMaxLines(this.nameLines, nameAvail, nameLineH);
     const nameSize: SizeOptions = mu.measureTextSize({
       textContent: this.name,
       constraintWidth: measureW,
@@ -125,13 +139,13 @@ export struct GridCardTextView {
       fontWeight: 600,
       lineHeight: 13 * this.nameScale,
       letterSpacing: 0.5,
-      maxLines: this.nameLines,
+      maxLines: clampedNameLines,
     });
     const nameHRaw: number = uic.px2vp(Number(nameSize.height));
     const nameW: number = uic.px2vp(Number(nameSize.width));
 
     const hs: GridCardTextMeasuredHeights = resolveMeasuredHeights(
-      this.innerH, nameHRaw, subHRaw, hasSub, this.subLines, 13 * this.nameScale, 11 * this.subScale,
+      this.innerH, nameHRaw, subHRaw, hasSub, this.subLines, nameLineH, subLineH,
     );
     const t: GridCardTextTops = tops(this.innerH, hs.name, hs.sub, this.nameY, hasSub ? this.subY : 1);
     // 测得宽度当笔画范围的近似(见文件头注释); 块的外侧位置仍按安卓连续公式算
@@ -143,6 +157,8 @@ export struct GridCardTextView {
     out.subBoxW = Math.max(subW, 1);
     out.nameTop = t.name;
     out.subTop = t.sub;
+    out.nameMaxLines = clampedNameLines;
+    out.subMaxLines = clampedSubLines;
     this.boxesCacheKey = key;
     this.boxesCache = out;
     return out;
@@ -159,7 +175,7 @@ export struct GridCardTextView {
         // 字距唯一例外: 网格课程名保留 0.5, 窄列按词断行
         .letterSpacing(0.5)
         .decoration({ type: this.strike })
-        .maxLines(this.nameLines)
+        .maxLines(this.measureBoxes().nameMaxLines)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width(this.measureBoxes().nameBoxW * this.gridScale)
         .position({ x: this.measureBoxes().nameLeft * this.gridScale, y: this.measureBoxes().nameTop * this.gridScale });
@@ -171,7 +187,7 @@ export struct GridCardTextView {
           .fontColor(this.subColor)
           .decoration({ type: this.strike })
           .opacity(this.subOpacity)
-          .maxLines(this.subLines)
+          .maxLines(this.measureBoxes().subMaxLines)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width(this.measureBoxes().subBoxW * this.gridScale)
           .position({ x: this.measureBoxes().subLeft * this.gridScale, y: this.measureBoxes().subTop * this.gridScale });

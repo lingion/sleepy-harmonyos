@@ -126,3 +126,63 @@ test('课程名放不下: 测量高度超过剩余空间时收口到剩余空间
   assert.ok(t.name >= 0 && t.name + h.name <= height);
   assert.ok(t.sub >= 0 && t.sub + h.sub <= height);
 });
+
+// clampedMaxLines: 喂给 measureTextSize/Text.maxLines 的行数上限必须按高度收口, 不能直接用
+// 设置值——矮卡片里课程名设置成 6 行时, 不收口会真的画出 6 行, 压住副信息并超出卡片边界。
+test('clampedMaxLines: 可用高度放得下设置值时原样返回, 放不下时按行高收口到能放下的行数', () => {
+  const G = load();
+  // 200 高、行高 13, 能放 15 行, 远超设置值 6, 原样返回设置值
+  assert.equal(G.clampedMaxLines(6, 200, 13), 6);
+  // 只有 40 高, 行高 13, 能放 3 行(floor(40/13)=3), 比设置值 6 小, 收口到 3
+  assert.equal(G.clampedMaxLines(6, 40, 13), 3);
+  // 可用高度比一行还矮时至少给 1 行, 不会收口到 0
+  assert.equal(G.clampedMaxLines(6, 5, 13), 1);
+});
+
+test('矮卡片 + 很长的课程名设置 6 行上限: 收口后两段顶边加高度既不重叠也不超出卡片', () => {
+  const G = load();
+  const height = 40; // 矮卡片
+  const nameLineH = 13;
+  const subLineH = 11;
+  const subSettingLines = 2;
+  const nameSettingLines = 6; // 用户把课程名行数上限拖到很大
+  // 先量副信息: 可用高度 = subMaxHeight, 行数上限按它收口
+  const subAvail = G.subMaxHeight(height, subSettingLines, nameLineH, subLineH);
+  const clampedSubLines = G.clampedMaxLines(subSettingLines, subAvail, subLineH);
+  // 假设副信息很长, 真的量满收口后的行数上限
+  const measuredSubH = clampedSubLines * subLineH;
+  // 再用剩余高度给课程名收口: 剩余高度 = 整卡高度 - 副信息实际高度
+  const nameAvail = Math.max(height - Math.min(measuredSubH, subAvail), 0);
+  const clampedNameLines = G.clampedMaxLines(nameSettingLines, nameAvail, nameLineH);
+  assert.ok(clampedNameLines < nameSettingLines, '矮卡片必须把 6 行收口到更少, 不能真的量出 6 行');
+  // 假设课程名很长, 真的量满收口后的行数上限(即最坏情形: 测量值顶满收口后的上限)
+  const measuredNameH = clampedNameLines * nameLineH;
+  const h = G.resolveMeasuredHeights(height, measuredNameH, measuredSubH, true, subSettingLines, nameLineH, subLineH);
+  const t = G.tops(height, h.name, h.sub, 0.5, 1);
+  // 两段顶边加高度都不越界, 且课程名顶边加高度不超过副信息顶边(不重叠)
+  assert.ok(t.name >= 0 && t.name + h.name <= height, '课程名不超出卡片');
+  assert.ok(t.sub >= 0 && t.sub + h.sub <= height, '副信息不超出卡片');
+  assert.ok(t.name + h.name <= t.sub + 1e-9, '课程名不会压住副信息(顶边+高度不超过副信息顶边)');
+});
+
+test('高卡片 + 一行课程名: 收口不改变已有行为, 仍在副信息上方居中', () => {
+  const G = load();
+  const height = 200; // 高卡片
+  const nameLineH = 13;
+  const subLineH = 11;
+  const nameSettingLines = 6;
+  const subSettingLines = 2;
+  const subAvail = G.subMaxHeight(height, subSettingLines, nameLineH, subLineH);
+  const clampedSubLines = G.clampedMaxLines(subSettingLines, subAvail, subLineH);
+  const measuredSubH = subLineH; // 真实测量: 副信息其实只有一行
+  const nameAvail = Math.max(height - Math.min(measuredSubH, subAvail), 0);
+  const clampedNameLines = G.clampedMaxLines(nameSettingLines, nameAvail, nameLineH);
+  // 高卡片放得下设置值, 收口不应该把上限缩小
+  assert.equal(clampedSubLines, subSettingLines);
+  assert.equal(clampedNameLines, nameSettingLines);
+  const measuredNameH = nameLineH; // 真实测量: 课程名其实只有一行
+  const h = G.resolveMeasuredHeights(height, measuredNameH, measuredSubH, true, subSettingLines, nameLineH, subLineH);
+  const t = G.tops(height, h.name, h.sub, 0.5, 1);
+  assert.equal(t.sub, height - measuredSubH);
+  assert.equal(t.name, Math.round((t.sub - measuredNameH) * 0.5));
+});

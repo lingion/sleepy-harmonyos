@@ -108,3 +108,24 @@ export function align(x: number): string {
   }
   return 'center';
 }
+
+/**
+ * 行数上限收口: 取「设置值」与「可用高度按行高能放下几行(向下取整)」中较小的一个, 至少 1 行。
+ *
+ * 对齐安卓 Text(maxLines=...) 带 Constraints.maxHeight 测量的效果——超出可用高度的行会被
+ * 省略号截断, 不会画出设置值允许的全部行数。ArkUI 的 measureTextSize/Text.maxLines 都只接受
+ * 一个行数, 没有"按高度收口"的等价参数, 必须先用这个函数算出真正喂给两处的行数上限, 不能让
+ * Text 本身按设置值(如 6 行)测量和渲染——矮卡片里稍长的课程名会画出远超卡片高度的行数,
+ * 压住副信息、超出卡片边界。
+ *
+ * 只当上限用: 调用方拿到这个值去测量, 实际占用的高度/行数仍由测量结果决定(可能比这个上限更少,
+ * 例如文字本来就很短), 这个函数不产出"实际行数"。
+ *
+ * @param settingMaxLines 用户设置的行数上限(GridCardTextSpec.maxLines)
+ * @param availableHeight 这一段文字实际可用的高度(课程名: 卡片高度; 副信息: subMaxHeight 的结果)
+ * @param lineHeight 这一段文字的行高(与测量时传入 measureTextSize 的 lineHeight 同值)
+ */
+export function clampedMaxLines(settingMaxLines: number, availableHeight: number, lineHeight: number): number {
+  const fit: number = Math.max(Math.floor(availableHeight / Math.max(lineHeight, 1)), 1);
+  return Math.min(Math.max(settingMaxLines, 1), fit);
+}
