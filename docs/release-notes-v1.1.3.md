@@ -37,11 +37,11 @@ Academic import now supports schools running Ellucian Banner or Stud.IP. A new *
 
 ### Reminders and calendar
 
-- When the system has not granted this app permission to post scheduled reminders, the Reminders page says so and explains that before-class reminders, the daily summary and the first-period alarm will not ring. It offers a button that adds your schedule to the system calendar instead, through the same calendar import used from the Export page.
+- When the system has not granted this app permission to post scheduled reminders, the Reminders page says so and explains that before-class reminders, the daily summary and the first-period alarm will not ring. Adding your schedule to the system calendar, through the same calendar import used from the Export page, can only replace before-class and first-period reminders; the daily summary and tomorrow's forecast have no alternative in this version.
 
 ## Known Limitations
 
-- The daily summary, tomorrow's forecast and other background reminders will not ring on their own in this version unless the system has granted the app permission to post scheduled reminders, as explained above; use the system calendar reminder option instead.
+- The daily summary and tomorrow's forecast will not ring on their own in this version unless the system has granted the app permission to post scheduled reminders, as explained above; the system calendar option only replaces before-class and first-period reminders, not the daily summary or tomorrow's forecast.
 - Widgets, notifications and academic logins have not been verified on a physical HarmonyOS device.
 - Ellucian Banner, Stud.IP and the Chaoxing fallback endpoint have not been verified with real accounts.
 
@@ -93,11 +93,11 @@ Academic import now supports schools running Ellucian Banner or Stud.IP. A new *
 
 ### 提醒与日历
 
-- 系统没有允许本应用发送定时提醒时，提醒页会说明原因，并提示课前提醒、每日摘要和第 1 节闹钟都不会响；页面上提供一个按钮，可以改用写入系统日历的提醒，走的是导出页里同一个日历导入功能。
+- 系统没有允许本应用发送定时提醒时，提醒页会说明原因，并提示课前提醒、每日摘要和第 1 节闹钟都不会响；把课表写入系统日历（走导出页里同一个日历导入功能）只能替代课前提醒和第 1 节闹钟，每日摘要和明日预告本版本没有替代方式。
 
 ## 已知限制
 
-- 本版本中，每日摘要、明日预告等后台提醒在系统没有允许本应用发送定时提醒时不会由应用自己响起，原因见上文；可以改用系统日历提醒。
+- 本版本中，每日摘要和明日预告在系统没有允许本应用发送定时提醒时不会由应用自己响起，原因见上文；写入系统日历只能替代课前提醒和第 1 节闹钟，不能替代每日摘要或明日预告。
 - 小组件、通知、教务登录尚未在鸿蒙真机上验证。
 - Ellucian Banner、Stud.IP 与超星的备用接口尚未用真实账号验证过。
 
