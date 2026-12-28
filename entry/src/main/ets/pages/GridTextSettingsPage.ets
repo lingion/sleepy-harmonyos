@@ -267,7 +267,10 @@ struct GridTextSettingsPage {
           .backgroundColor(this.previewMetrics(periods).backgroundColor);
         }, (periods: number): string => `grid-text-preview-${periods}`);
       }
-      .width('100%')
+      // 横向 Scroll 里的 Row 不能写死 width('100%'): 网格缩放调大、卡片比视口宽时, 固定宽度
+      // 会把超出部分直接裁掉, Scroll 也就没有多余内容可以滚动; 改用 minWidth 只兜底"内容比视口
+      // 窄时居中铺满", 内容变宽时 Row 能跟着撑开, Scroll 才滚得动。
+      .constraintSize({ minWidth: '100%' })
       .justifyContent(FlexAlign.Center);
     }
     .scrollable(ScrollDirection.Horizontal)
@@ -279,18 +282,6 @@ struct GridTextSettingsPage {
     .backgroundColor(colors(this.isDark).surfaceContainerLow);
   }
 
-  /**
-   * 预览卡尺寸, 优先取真实网格最近一次显示时的日列宽/行高(GridPreviewEnvironment, 932c0c43c/#576
-   * 「设置页预览与课表网格采用同一套尺寸」走查补齐) — 与安卓 rememberGridPreviewMetrics 同样,
-   * 网格已经显示过时预览与课表共用同一套数字, 不再各自按一个写死的近似值另算一遍。
-   * 网格还没显示过(冷启动直接进设置页)时取不到快照, 退回原有的屏幕无关近似值
-   * (outer 110×scale/70×periods×scale, inner 按同一外宽高换算), 与安卓 GridEnvironment.sample
-   * 的屏幕估算分工一致, 只是本端没有屏幕宽高可用时更简单地退化成固定近似值。
-   * 底色/文字色: 两张样例卡各自构造一个独立 groupId 的样例课程("grid-text-preview-0"/"-1"),
-   * 走与真实周视图 CourseTableView.courseBg/courseFg 完全相同的取色函数(pickCourseColorWithGroupRows
-   * + textColorOnHex), 而不是中性的 surfaceContainerLow/onSurface — 安卓 GridTextPreview 直接
-   * 复用 CourseOverlayCard 达到的效果, 本端用同一套取色规则换算到同样的结果(932c0c43c/#576 走查补齐)。
-   */
   /** 文字测量 — 与 PeriodHeaderSettingsPage.previewMeasure 同写法, 喂给 resolveHeaderColumnWidthDp */
   private previewHeaderMeasure(): HeaderMeasureFn {
     const mu = this.getUIContext().getMeasureUtils();
@@ -300,6 +291,19 @@ struct GridTextSettingsPage {
     };
   }
 
+  /**
+   * 预览卡尺寸, 优先取真实网格最近一次显示时的输入快照(GridPreviewEnvironment, 932c0c43c/#576
+   * 「设置页预览与课表网格采用同一套尺寸」走查补齐) — 与安卓 rememberGridPreviewMetrics 同样,
+   * 网格已经显示过时预览与课表共用同一套数字, 不再各自按一个写死的近似值另算一遍; 行高/间隙/
+   * 列宽/缩放都用 resolveSlotHeightDp/resolveRowGapDp/resolveHeaderColumnWidthDp/
+   * resolveDayColumnWidthDp 按当前设置现算, 日列宽随节次栏设置(样式/布局/字号/宽度滑杆等)变化。
+   * 网格还没显示过(冷启动直接进设置页)时, currentOrSampleGridPreviewEnvironment() 按屏幕尺寸
+   * 退回安全样例, 不再退回与屏幕无关的 110/70 固定近似值。
+   * 底色/文字色: 两张样例卡各自构造一个独立 groupId 的样例课程("grid-text-preview-0"/"-1"),
+   * 走与真实周视图 CourseTableView.courseBg/courseFg 完全相同的取色函数(pickCourseColorWithGroupRows
+   * + textColorOnHex), 而不是中性的 surfaceContainerLow/onSurface — 安卓 GridTextPreview 直接
+   * 复用 CourseOverlayCard 达到的效果, 本端用同一套取色规则换算到同样的结果(932c0c43c/#576 走查补齐)。
+   */
   private previewMetrics(periods: number): PreviewCardMetrics {
     // Preview() 对同一张样例卡会在多个属性(.width/.height/.padding/.borderRadius/
     // GridCardTextView 的 color/subColor/gridScale/innerH/innerW)各自调用一次

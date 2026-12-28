@@ -1347,7 +1347,6 @@ export struct CardsGridView {
     return geom.dashCenterX;
   }
 
-  /** 三行整列统一字号 (未叠加字号滑杆) — cardHeightSp = 最短非占位行高 − 2×pad×scale; cardWidthSp = 240 (Android 同字面量) */
   /** 三行布局整列基准字号 — 委托 PeriodHeaderGeometry.resolveHeaderColumnBaseFont(932c0c43c/#576
    *  走查补齐: 抽到纯函数后真实网格与设置页预览共用同一份实现, 这里不再重复)。 */
   private headerColumnBaseFont(): PeriodHeaderAdaptiveFont | null {
