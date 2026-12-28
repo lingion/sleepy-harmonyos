@@ -6859,6 +6859,82 @@
     {
       "name": "import_replace_body",
       "value": "Al confirmar, se eliminarán los cursos de «%1$s» y su nombre, fecha de inicio y horas pasarán a ser los siguientes. Revísalos antes."
+    },
+    {
+      "name": "grid_text_title",
+      "value": "Texto de la tarjeta"
+    },
+    {
+      "name": "grid_text_course_name",
+      "value": "Nombre del curso"
+    },
+    {
+      "name": "grid_text_max_lines",
+      "value": "Líneas máximas"
+    },
+    {
+      "name": "grid_text_vertical",
+      "value": "Posición vertical"
+    },
+    {
+      "name": "grid_text_horizontal",
+      "value": "Posición horizontal"
+    },
+    {
+      "name": "grid_text_top",
+      "value": "Arriba"
+    },
+    {
+      "name": "grid_text_middle",
+      "value": "Centro"
+    },
+    {
+      "name": "grid_text_bottom",
+      "value": "Abajo"
+    },
+    {
+      "name": "grid_text_left",
+      "value": "Izquierda"
+    },
+    {
+      "name": "grid_text_right",
+      "value": "Derecha"
+    },
+    {
+      "name": "grid_text_sub_hidden",
+      "value": "Los detalles de la tarjeta están en Ninguno. Elige Aula o Profesor para ajustar su estilo aquí."
+    },
+    {
+      "name": "grid_text_sample_course",
+      "value": "Cálculo"
+    },
+    {
+      "name": "grid_text_sample_room",
+      "value": "Edificio A 301"
+    },
+    {
+      "name": "grid_text_sample_teacher",
+      "value": "Prof. Li"
+    },
+    {
+      "name": "appearance_text_size",
+      "value": "Tamaño del texto"
+    },
+    {
+      "name": "appearance_header_width",
+      "value": "Ancho de la columna"
+    },
+    {
+      "name": "appearance_header_size_note",
+      "value": "El texto crece hasta llenar la altura de la fila; con filas más altas puede ser mayor. Se reduce automáticamente si no cabe en la columna."
+    },
+    {
+      "name": "appearance_reset_defaults",
+      "value": "Restablecer valores"
+    },
+    {
+      "name": "appearance_reset_header_size",
+      "value": "Restablecer tamaño del texto y ancho"
     }
   ]
 }

@@ -6859,6 +6859,82 @@
     {
       "name": "import_replace_body",
       "value": "確認後，「%1$s」原有的課程會被刪除，名稱、開學日期和作息換成下面的內容。請先核對。"
+    },
+    {
+      "name": "grid_text_title",
+      "value": "卡片文字"
+    },
+    {
+      "name": "grid_text_course_name",
+      "value": "課程名稱"
+    },
+    {
+      "name": "grid_text_max_lines",
+      "value": "最多顯示行數"
+    },
+    {
+      "name": "grid_text_vertical",
+      "value": "上下位置"
+    },
+    {
+      "name": "grid_text_horizontal",
+      "value": "左右位置"
+    },
+    {
+      "name": "grid_text_top",
+      "value": "靠上"
+    },
+    {
+      "name": "grid_text_middle",
+      "value": "置中"
+    },
+    {
+      "name": "grid_text_bottom",
+      "value": "靠下"
+    },
+    {
+      "name": "grid_text_left",
+      "value": "靠左"
+    },
+    {
+      "name": "grid_text_right",
+      "value": "靠右"
+    },
+    {
+      "name": "grid_text_sub_hidden",
+      "value": "網格卡片副資訊已設為「無」，選擇教室或教師後可在這裡調整它的樣式。"
+    },
+    {
+      "name": "grid_text_sample_course",
+      "value": "高等數學"
+    },
+    {
+      "name": "grid_text_sample_room",
+      "value": "教學樓 A301"
+    },
+    {
+      "name": "grid_text_sample_teacher",
+      "value": "李老師"
+    },
+    {
+      "name": "appearance_text_size",
+      "value": "字級"
+    },
+    {
+      "name": "appearance_header_width",
+      "value": "欄寬"
+    },
+    {
+      "name": "appearance_header_size_note",
+      "value": "字級最大放到占滿列高，調高網格列高後可以更大；欄寬放不下文字時會自動縮小。"
+    },
+    {
+      "name": "appearance_reset_defaults",
+      "value": "恢復預設"
+    },
+    {
+      "name": "appearance_reset_header_size",
+      "value": "恢復預設字級和欄寬"
     }
   ]
 }

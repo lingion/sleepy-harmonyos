@@ -6859,6 +6859,82 @@
     {
       "name": "import_replace_body",
       "value": "Once confirmed, the courses in “%1$s” are deleted and its name, start date and class times become the values below. Check them first."
+    },
+    {
+      "name": "grid_text_title",
+      "value": "Card text"
+    },
+    {
+      "name": "grid_text_course_name",
+      "value": "Course name"
+    },
+    {
+      "name": "grid_text_max_lines",
+      "value": "Maximum lines"
+    },
+    {
+      "name": "grid_text_vertical",
+      "value": "Vertical position"
+    },
+    {
+      "name": "grid_text_horizontal",
+      "value": "Horizontal position"
+    },
+    {
+      "name": "grid_text_top",
+      "value": "Top"
+    },
+    {
+      "name": "grid_text_middle",
+      "value": "Center"
+    },
+    {
+      "name": "grid_text_bottom",
+      "value": "Bottom"
+    },
+    {
+      "name": "grid_text_left",
+      "value": "Left"
+    },
+    {
+      "name": "grid_text_right",
+      "value": "Right"
+    },
+    {
+      "name": "grid_text_sub_hidden",
+      "value": "Grid card details are set to None. Choose Room or Teacher to adjust their style here."
+    },
+    {
+      "name": "grid_text_sample_course",
+      "value": "Calculus"
+    },
+    {
+      "name": "grid_text_sample_room",
+      "value": "Building A 301"
+    },
+    {
+      "name": "grid_text_sample_teacher",
+      "value": "Ms. Li"
+    },
+    {
+      "name": "appearance_text_size",
+      "value": "Text size"
+    },
+    {
+      "name": "appearance_header_width",
+      "value": "Column width"
+    },
+    {
+      "name": "appearance_header_size_note",
+      "value": "Text can grow until it fills the row height, so taller grid rows allow larger text. It shrinks automatically when the column is too narrow."
+    },
+    {
+      "name": "appearance_reset_defaults",
+      "value": "Reset to defaults"
+    },
+    {
+      "name": "appearance_reset_header_size",
+      "value": "Reset text size and column width"
     }
   ]
 }
