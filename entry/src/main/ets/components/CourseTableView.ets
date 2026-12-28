@@ -52,6 +52,7 @@ import { HeaderSlotInput, HeaderMeasureFn, LegacyDashRowInk, LegacyDashColumn, L
   PeriodHeaderSizeResult, periodHeaderColumnSizeVp, resolveGridContentWidthVp } from '../utils/PeriodHeaderGeometry';
 import { GridCardTextSpec, getGridCardText, STORAGE_KEY_GRID_CARD_TEXT_VERSION } from '../utils/GridCardTextSpec';
 import { GridCardTextView } from './GridCardTextView';
+import { GridPreviewEnvironment, publishGridPreviewEnvironment } from '../utils/GridPreviewEnvironment';
 import {
   findClusters, ConflictCluster, pruneConflictDefaultTop, conflictClusterKeyOfCluster,
   weekLaneRows, WeekLaneRow, memberToLayerRep, overrideAwareLayerOrder
@@ -1489,6 +1490,16 @@ export struct CardsGridView {
             .height(this.gridHeight())
             .onAreaChange((oldArea: Area, newArea: Area) => {
               this.dayColW = newArea.width as number;
+              // 发布真实网格尺寸快照 (设置页「卡片文字」预览消费, 932c0c43c/#576「设置页预览与
+              // 课表网格采用同一套尺寸」走查补齐): 与安卓 GridEnvironment.last 同样只在网格
+              // 真正测到新尺寸时才更新, 预览页按需读取, 不逐帧重算。
+              const env: GridPreviewEnvironment = new GridPreviewEnvironment();
+              env.slotHeightDp = this.slotH();
+              env.rowGapDp = this.gapH();
+              env.dayColWidthDp = this.dayColW;
+              env.scale = this.effScale();
+              env.cornerRatio = this.cornerRatioPref;
+              publishGridPreviewEnvironment(env);
             });
           }, (day: number) => `grid-${day}-${this.visibleDays.length}`);
         }

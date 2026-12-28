@@ -36,6 +36,20 @@ import { SettingsLayout, SettingsGroupedContent, SettingsFooter } from '../compo
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { GridCardTextView } from '../components/GridCardTextView';
 import { percentText } from './PeriodHeaderSettingsPage';
+import {
+  GridPreviewEnvironment, getGridPreviewEnvironment, previewCardOuterWidthDp, previewCardOuterHeightDp,
+  previewCardInnerWidthDp, previewCardInnerHeightDp,
+} from '../utils/GridPreviewEnvironment';
+
+/** Preview() 一次性取出的卡片尺寸, 避免同一张卡的外宽/外高/内宽/内高/缩放/圆角各自重算一遍。 */
+class PreviewCardMetrics {
+  outerWidthDp: number = 0;
+  outerHeightDp: number = 0;
+  innerWidthDp: number = 0;
+  innerHeightDp: number = 0;
+  scale: number = 1;
+  cornerRatio: number = 1;
+}
 
 function positionLabel(value: number, startKey: Resource, endKey: Resource, context: Context): string {
   const snapped: number = Math.round(value * 20) / 20;
@@ -171,6 +185,7 @@ struct GridTextSettingsPage {
   Preview() {
     Row({ space: 12 }) {
       ForEach([1, 2], (periods: number) => {
+        const m: PreviewCardMetrics = this.previewMetrics(periods);
         Stack() {
           GridCardTextView({
             name: getContext(this).resourceManager.getStringSync($r('app.string.grid_text_sample_course').id),
@@ -179,8 +194,9 @@ struct GridTextSettingsPage {
             subColor: colors(this.isDark).onSurface,
             subOpacity: 0.8,
             color: colors(this.isDark).onSurface,
-            scale: this.gridScale,
-            innerH: this.previewInnerH(periods),
+            scale: m.scale,
+            innerH: m.innerHeightDp,
+            innerW: m.innerWidthDp,
             nameLines: Math.round(this.nameLines),
             subLines: this.subInfo === GRID_SUB_INFO_NONE ? 0 : Math.round(this.subLines),
             nameScale: this.nameScale,
@@ -191,9 +207,9 @@ struct GridTextSettingsPage {
             subY: this.subY,
           });
         }
-        .width(110 * this.gridScale)
-        .height(70 * periods * this.gridScale)
-        .borderRadius(12 * this.gridScale * this.gridCornerRatio)
+        .width(m.outerWidthDp)
+        .height(m.outerHeightDp)
+        .borderRadius(12 * m.scale * m.cornerRatio)
         .backgroundColor(colors(this.isDark).surfaceContainerLow);
       }, (periods: number): string => `grid-text-preview-${periods}`);
     }
@@ -203,9 +219,35 @@ struct GridTextSettingsPage {
     .backgroundColor(colors(this.isDark).surfaceContainerLow);
   }
 
-  /** 预览卡内容可用高度 (逻辑单位, 未乘 scale, 与真实卡片 cardInnerH 同口径) */
-  private previewInnerH(periods: number): number {
-    return (70 * periods) - 8;
+  /**
+   * 预览卡尺寸, 优先取真实网格最近一次显示时的日列宽/行高(GridPreviewEnvironment, 932c0c43c/#576
+   * 「设置页预览与课表网格采用同一套尺寸」走查补齐) — 与安卓 rememberGridPreviewMetrics 同样,
+   * 网格已经显示过时预览与课表共用同一套数字, 不再各自按一个写死的近似值另算一遍。
+   * 网格还没显示过(冷启动直接进设置页)时取不到快照, 退回原有的屏幕无关近似值
+   * (outer 110×scale/70×periods×scale, inner 按同一外宽高换算), 与安卓 GridEnvironment.sample
+   * 的屏幕估算分工一致, 只是本端没有屏幕宽高可用时更简单地退化成固定近似值。
+   */
+  private previewMetrics(periods: number): PreviewCardMetrics {
+    const env: GridPreviewEnvironment | null = getGridPreviewEnvironment();
+    const m: PreviewCardMetrics = new PreviewCardMetrics();
+    if (env !== null) {
+      m.outerWidthDp = previewCardOuterWidthDp(env);
+      m.outerHeightDp = previewCardOuterHeightDp(env, periods);
+      m.innerWidthDp = previewCardInnerWidthDp(env);
+      m.innerHeightDp = previewCardInnerHeightDp(env, periods);
+      m.scale = env.scale;
+      m.cornerRatio = env.cornerRatio;
+      return m;
+    }
+    // 网格从未真实显示过: 退回原有的写死近似值 (outer 110/70 为"未乘 scale 的逻辑单位" 基准,
+    // 外框乘 this.gridScale 得到最终显示尺寸, inner 换算回未乘 scale 的逻辑单位与之前一致)。
+    m.outerWidthDp = 110 * this.gridScale;
+    m.outerHeightDp = 70 * periods * this.gridScale;
+    m.innerWidthDp = 110 - 8;
+    m.innerHeightDp = (70 * periods) - 8;
+    m.scale = this.gridScale;
+    m.cornerRatio = this.gridCornerRatio;
+    return m;
   }
 
   @Builder
