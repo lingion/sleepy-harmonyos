@@ -1045,7 +1045,6 @@ struct ConflictCourseCardView {
   }
 
   build() {
-    const spec: GridCardTextSpec = this.gridCardTextSpec();
     Column() {
       // 内容容器承载卡面属性 — ArkTS if 语句不能挂属性链, 分支包进 Column
       Column() {
@@ -1059,14 +1058,14 @@ struct ConflictCourseCardView {
           gridScale: 1,
           innerH: this.innerH(),
           innerW: this.innerW(),
-          nameLines: spec.name.maxLines,
-          subLines: spec.sub.maxLines,
-          nameScale: spec.name.scale,
-          subScale: spec.sub.scale,
-          nameX: spec.name.x,
-          nameY: spec.name.y,
-          subX: spec.sub.x,
-          subY: spec.sub.y,
+          nameLines: this.gridCardTextSpec().name.maxLines,
+          subLines: this.gridCardTextSpec().sub.maxLines,
+          nameScale: this.gridCardTextSpec().name.scale,
+          subScale: this.gridCardTextSpec().sub.scale,
+          nameX: this.gridCardTextSpec().name.x,
+          nameY: this.gridCardTextSpec().name.y,
+          subX: this.gridCardTextSpec().sub.x,
+          subY: this.gridCardTextSpec().sub.y,
           // 冲突卡带副信息时, 换行的课程名一直是行首对齐 (对齐安卓 ConflictCard.kt:1122
           // middleNameAlign: 副信息为空时 Center, 否则 Start; 本端此前遗漏)
           middleNameAlign: this.subText === '' ? TextAlign.Center : TextAlign.Start,

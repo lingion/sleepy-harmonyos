@@ -27,6 +27,17 @@ import {
   tops, GridCardTextTops, left, resolveMeasuredHeights, GridCardTextMeasuredHeights, align,
 } from '../utils/GridCardTextLayout';
 
+/** 两段文字的位置和宽度, 未乘 gridScale 的逻辑单位。 */
+class GridCardTextBoxes {
+  nameTop: number = 0;
+  nameLeft: number = 0;
+  nameBoxW: number = 1;
+  nameAlign: TextAlign = TextAlign.Center;
+  subTop: number = 0;
+  subLeft: number = 0;
+  subBoxW: number = 1;
+}
+
 function textAlignFromX(x: number): TextAlign {
   const a: string = align(x);
   if (a === 'left') {
@@ -70,7 +81,9 @@ export struct GridCardTextView {
    *  形参, 默认居中。冲突卡片在有副信息时传 Start(课程名换行后一直左对齐), 见 ConflictCards.ets。*/
   @Prop middleNameAlign: TextAlign = TextAlign.Center;
 
-  build() {
+  /** 测量两段文字并算出位置。build() 里只能有一个根组件, 测量语句必须放在普通方法里。 */
+  private measureBoxes(): GridCardTextBoxes {
+    const out: GridCardTextBoxes = new GridCardTextBoxes();
     const hasSub: boolean = this.sub !== '';
     const uic = this.getUIContext();
     const mu = uic.getMeasureUtils();
@@ -110,28 +123,33 @@ export struct GridCardTextView {
     );
     const t: GridCardTextTops = tops(this.innerH, hs.name, hs.sub, this.nameY, hasSub ? this.subY : 1);
     // 测得宽度当笔画范围的近似(见文件头注释); 块的外侧位置仍按安卓连续公式算
-    const nameLeft: number = left(measureW, nameW, 0, nameW, this.nameX);
-    const subLeft: number = hasSub ? left(measureW, subW, 0, subW, this.subX) : 0;
-    const nameAlign: TextAlign = this.nameX === 0.5 ? this.middleNameAlign : textAlignFromX(this.nameX);
+    out.nameLeft = left(measureW, nameW, 0, nameW, this.nameX);
+    out.subLeft = hasSub ? left(measureW, subW, 0, subW, this.subX) : 0;
+    out.nameAlign = this.nameX === 0.5 ? this.middleNameAlign : textAlignFromX(this.nameX);
     // 宽度为 0(空字符串等边界情形)时退避成 1, 避免 0 宽文本框彻底塌陷不可见
-    const nameBoxW: number = Math.max(nameW, 1);
-    const subBoxW: number = Math.max(subW, 1);
+    out.nameBoxW = Math.max(nameW, 1);
+    out.subBoxW = Math.max(subW, 1);
+    out.nameTop = t.name;
+    out.subTop = t.sub;
+    return out;
+  }
 
+  build() {
     Stack({ alignContent: Alignment.TopStart }) {
       Text(this.name)
         .fontSize(10 * this.nameScale * this.gridScale)
         .lineHeight(13 * this.nameScale * this.gridScale)
         .fontWeight(600)
-        .textAlign(nameAlign)
+        .textAlign(this.measureBoxes().nameAlign)
         .fontColor(this.color)
         // 字距唯一例外: 网格课程名保留 0.5, 窄列按词断行
         .letterSpacing(0.5)
         .decoration({ type: this.strike })
         .maxLines(this.nameLines)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width(nameBoxW * this.gridScale)
-        .position({ x: nameLeft * this.gridScale, y: t.name * this.gridScale });
-      if (hasSub) {
+        .width(this.measureBoxes().nameBoxW * this.gridScale)
+        .position({ x: this.measureBoxes().nameLeft * this.gridScale, y: this.measureBoxes().nameTop * this.gridScale });
+      if (this.sub !== '') {
         Text(this.sub)
           .fontSize(9 * this.subScale * this.gridScale)
           .lineHeight(11 * this.subScale * this.gridScale)
@@ -141,8 +159,8 @@ export struct GridCardTextView {
           .opacity(this.subOpacity)
           .maxLines(this.subLines)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width(subBoxW * this.gridScale)
-          .position({ x: subLeft * this.gridScale, y: t.sub * this.gridScale });
+          .width(this.measureBoxes().subBoxW * this.gridScale)
+          .position({ x: this.measureBoxes().subLeft * this.gridScale, y: this.measureBoxes().subTop * this.gridScale });
       }
     }
     .width('100%')

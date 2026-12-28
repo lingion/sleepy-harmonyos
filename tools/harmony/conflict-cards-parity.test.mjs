@@ -68,14 +68,14 @@ test('C4 有副行/无副行的两段位置统一由 GridCardTextLayout.tops 解
   // 算好的"能放几行"上限 — 那样会把上限误当实际行数喂给高度计算(课程名从居中跳到卡片顶端),
   // 真实行数现在由 GridCardTextView 自己对测量结果收口(见 grid-card-text-layout.test.mjs
   // 的 resolveMeasuredHeights)。
-  assert.match(cardView, /nameLines: spec\.name\.maxLines/, 'nameLines 必须是原始 maxLines 设置, 不是预估的"能放几行"');
-  assert.match(cardView, /subLines: spec\.sub\.maxLines/, 'subLines 必须是原始 maxLines 设置, 不是预估的"能放几行"');
+  assert.match(cardView, /nameLines: this\.gridCardTextSpec\(\)\.name\.maxLines/, 'nameLines 必须是原始 maxLines 设置, 不是预估的"能放几行"');
+  assert.match(cardView, /subLines: this\.gridCardTextSpec\(\)\.sub\.maxLines/, 'subLines 必须是原始 maxLines 设置, 不是预估的"能放几行"');
   assert.ok(!/estimatedLines\(|linesThatFit\(/.test(cardView), '冲突卡片不应再用行数估算喂高度计算');
   assert.match(cardView, /innerW: this\.innerW\(\)/, 'GridCardTextView 需要真实宽度做文字测量, 不能只给高度');
-  assert.match(cardView, /nameX: spec\.name\.x/);
-  assert.match(cardView, /nameY: spec\.name\.y/);
-  assert.match(cardView, /subX: spec\.sub\.x/);
-  assert.match(cardView, /subY: spec\.sub\.y/);
+  assert.match(cardView, /nameX: this\.gridCardTextSpec\(\)\.name\.x/);
+  assert.match(cardView, /nameY: this\.gridCardTextSpec\(\)\.name\.y/);
+  assert.match(cardView, /subX: this\.gridCardTextSpec\(\)\.sub\.x/);
+  assert.match(cardView, /subY: this\.gridCardTextSpec\(\)\.sub\.y/);
   assert.match(cardView, /middleNameAlign: this\.subText === '' \? TextAlign\.Center : TextAlign\.Start/,
     '安卓 ConflictCard.kt:1122 有副行时课程名换行后一直左对齐(middleNameAlign=Start), 本端此前遗漏');
   assert.match(gridCardText, /tops\(this\.innerH, hs\.name, hs\.sub, this\.nameY, hasSub \? this\.subY : 1\)/,

@@ -1975,7 +1975,6 @@ export struct CardsGridView {
 
   @Builder
   CourseOverlayCard(course: CourseEntity) {
-    const spec: GridCardTextSpec = this.gridCardTextSpec();
     Column() {
       GridCardTextView({
         name: courseDisplayName(course, this.useAlias),
@@ -1987,14 +1986,14 @@ export struct CardsGridView {
         gridScale: this.effScale(),
         innerH: this.cardInnerH(course),
         innerW: this.cardInnerW(),
-        nameLines: spec.name.maxLines,
-        subLines: spec.sub.maxLines,
-        nameScale: spec.name.scale,
-        subScale: spec.sub.scale,
-        nameX: spec.name.x,
-        nameY: spec.name.y,
-        subX: spec.sub.x,
-        subY: spec.sub.y,
+        nameLines: this.gridCardTextSpec().name.maxLines,
+        subLines: this.gridCardTextSpec().sub.maxLines,
+        nameScale: this.gridCardTextSpec().name.scale,
+        subScale: this.gridCardTextSpec().sub.scale,
+        nameX: this.gridCardTextSpec().name.x,
+        nameY: this.gridCardTextSpec().name.y,
+        subX: this.gridCardTextSpec().sub.x,
+        subY: this.gridCardTextSpec().sub.y,
       })
     }
     .width('92%')
