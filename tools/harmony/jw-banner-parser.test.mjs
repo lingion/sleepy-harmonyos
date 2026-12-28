@@ -135,6 +135,15 @@ test('confidence 与 matchedFeatures 要求两张锚点表同时命中', () => {
   assert.equal(new JwBannerParser('<html><body>not banner at all</body></html>').confidence(), 0);
 });
 
+test('表格 summary 的大小写不影响识别', () => {
+  const html = (detail('Science', 'Registered on Aug 01, 2023') + meetings(lecture))
+    .replace(/summary="[^"]*"/g, (text) => text.replace(/[a-z]+/g, (word) => word === 'summary' ? word : word.toUpperCase()));
+  assert.match(html, /summary="[^"a-z]*SCHEDULED MEETING TIMES[^"a-z]*"/);
+  const parser = new JwBannerParser(html);
+  assert.equal(parser.confidence(), 90);
+  assert.deepEqual(parser.generateCourseList().map((c) => c.day), [1, 3, 5]);
+});
+
 test('缺表的课程不会偷走后一门课的行', () => {
   const lab = lecture.replace('MWF', 'T').replace('Hall', 'Lab');
   const html = detail('Missing') + detail('Science') + meetings(lecture + lab);

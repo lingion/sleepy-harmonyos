@@ -35,8 +35,6 @@ import { SimpleHtmlElement, parseHtml } from './SimpleHtml';
 
 const COURSE_DETAIL_FRAGMENT: string = 'schedule course detail';
 const MEETING_TIMES_FRAGMENT: string = 'scheduled meeting times';
-const COURSE_DETAIL_SELECTOR: string = 'table[summary*="' + COURSE_DETAIL_FRAGMENT + '"]';
-const MEETING_TIMES_SELECTOR: string = 'table[summary*="' + MEETING_TIMES_FRAGMENT + '"]';
 const WEEKDAYS: string = 'MTWRFSU';
 const MAX_WEEKS: number = 366;
 
@@ -291,6 +289,15 @@ function parseRow(course: BannerCourseDetail, cells: string[]): BannerMeeting[] 
   return result;
 }
 
+/** 表格 summary 是否含指定片段；与安卓 Jsoup 的 [attr*=val] 一致，不区分大小写。 */
+function summaryContains(node: SimpleHtmlElement, fragment: string): boolean {
+  return attr(node, 'summary').toLowerCase().indexOf(fragment) >= 0;
+}
+
+function hasSummaryTable(doc: SimpleHtmlElement, fragment: string): boolean {
+  return selectAll(doc, 'table').some((table: SimpleHtmlElement) => summaryContains(table, fragment));
+}
+
 /** 对齐 Kotlin readMeetings：按文档序遍历 course-detail / meeting-times 两种表。 */
 function readMeetings(doc: SimpleHtmlElement): BannerMeeting[] {
   const meetings: BannerMeeting[] = [];
@@ -300,12 +307,11 @@ function readMeetings(doc: SimpleHtmlElement): BannerMeeting[] {
     if (node.tag !== 'table') {
       continue;
     }
-    const summary: string = attr(node, 'summary');
-    if (summary.indexOf(COURSE_DETAIL_FRAGMENT) >= 0) {
+    if (summaryContains(node, COURSE_DETAIL_FRAGMENT)) {
       current = parseDetail(node);
       continue;
     }
-    if (summary.indexOf(MEETING_TIMES_FRAGMENT) < 0) {
+    if (!summaryContains(node, MEETING_TIMES_FRAGMENT)) {
       continue;
     }
     if (current === null) {
@@ -398,8 +404,8 @@ export class JwBannerParser extends JwParser {
 
   confidence(): number {
     const doc: SimpleHtmlElement = this.document();
-    const hasCourse: boolean = selectAll(doc, COURSE_DETAIL_SELECTOR).length > 0;
-    const hasMeeting: boolean = selectAll(doc, MEETING_TIMES_SELECTOR).length > 0;
+    const hasCourse: boolean = hasSummaryTable(doc, COURSE_DETAIL_FRAGMENT);
+    const hasMeeting: boolean = hasSummaryTable(doc, MEETING_TIMES_FRAGMENT);
     if (hasCourse && hasMeeting) {
       return 90;
     }
@@ -412,10 +418,10 @@ export class JwBannerParser extends JwParser {
   matchedFeatures(): string[] {
     const doc: SimpleHtmlElement = this.document();
     const features: string[] = [];
-    if (selectAll(doc, COURSE_DETAIL_SELECTOR).length > 0) {
+    if (hasSummaryTable(doc, COURSE_DETAIL_FRAGMENT)) {
       features.push('banner:course-detail-table');
     }
-    if (selectAll(doc, MEETING_TIMES_SELECTOR).length > 0) {
+    if (hasSummaryTable(doc, MEETING_TIMES_FRAGMENT)) {
       features.push('banner:meeting-times-table');
     }
     return features;
