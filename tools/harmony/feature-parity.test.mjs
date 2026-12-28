@@ -139,10 +139,12 @@ const routeAliases = {
   ScheduleDisplay: 'ScheduleDisplay',
   TableReminder: 'Reminder',
 };
-assert.equal(androidRoutes.length, 28);
+assert.equal(androidRoutes.length, 29);
 assert.ok(androidRoutes.includes('CustomThemeEditor'));
 assert.match(fs.readFileSync('entry/src/main/ets/pages/AppearancePage.ets', 'utf8'), /url:\s*'pages\/CustomThemeEditorPage'/);
-assert.equal(pagesManifest.src.length, 25);
+assert.equal(pagesManifest.src.length, 26);
+assert.ok(androidRoutes.includes('GridTextSettings'));
+assert.match(fs.readFileSync('entry/src/main/ets/pages/ScheduleDisplayPage.ets', 'utf8'), /pages\/GridTextSettingsPage/);
 for (const route of expectedPages) {
   const page = routeAliases[route] ?? route;
   const exists = mainPageFiles.includes(page) || fs.existsSync(`entry/src/main/ets/pages/${page}.ets`);
