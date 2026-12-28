@@ -137,6 +137,11 @@ export class PeriodHeaderAdaptiveFont {
   get lineHeightSp(): number {
     return Math.max(this.timeSize * 1.25, this.timeSize + 1);
   }
+
+  /** 按用户的字号系数整体缩放 (Android PeriodHeaderAdaptiveFont.scaledBy) */
+  scaledBy(factor: number): PeriodHeaderAdaptiveFont {
+    return factor === 1 ? this : new PeriodHeaderAdaptiveFont(this.timeSize * factor, this.labelSize * factor);
+  }
 }
 
 export class HeaderRowConstraint {
@@ -345,10 +350,11 @@ export function threeLineWidthVp(
 /** legacy 列宽 — dash 轴几何 + 2×pad×scale */
 export function legacyLineWidthVp(
   slots: HeaderSlotInput[], headerStyle: string, scale: number, measure: HeaderMeasureFn, showX: boolean = false,
+  textScale: number = 1,
 ): number {
   const rows: LegacyDashRowInk[] = slots.filter((s: HeaderSlotInput): boolean => !s.isPlaceholder)
     .map((slot: HeaderSlotInput): LegacyDashRowInk =>
-      legacyRowInkFor(slot, headerLabelFor(slot.nodeStart, slot.nodeEnd, headerStyle, showX), measure, scale));
+      legacyRowInkFor(slot, headerLabelFor(slot.nodeStart, slot.nodeEnd, headerStyle, showX), measure, scale * textScale));
   return legacyDashColumnPx(rows, 0).columnWidthPx + 2 * PERIOD_HEADER_CARD_PAD_DP * scale;
 }
 
@@ -356,20 +362,142 @@ export function legacyLineWidthVp(
 export function legacyTimeWidthVp(
   slots: HeaderSlotInput[], headerStyle: string, scale: number, measure: HeaderMeasureFn,
   showX: boolean = false, hideTime: boolean = false, centerTime: boolean = false,
+  textScale: number = 1, hiddenTimeMinWidth: number = 36,
 ): number {
   if (!hideTime) {
     if (centerTime) {
       const rows: LegacyDashRowInk[] = slots.filter((s: HeaderSlotInput): boolean => !s.isPlaceholder)
         .map((slot: HeaderSlotInput): LegacyDashRowInk =>
-          legacyRowInkFor(slot, headerLabelFor(slot.nodeStart, slot.nodeEnd, headerStyle, showX), measure, scale));
+          legacyRowInkFor(slot, headerLabelFor(slot.nodeStart, slot.nodeEnd, headerStyle, showX), measure, scale * textScale));
       return legacyCenteredColumnPx(rows, 0).columnWidthPx + 2 * PERIOD_HEADER_CARD_PAD_DP * scale;
     }
-    return legacyLineWidthVp(slots, headerStyle, scale, measure, showX);
+    return legacyLineWidthVp(slots, headerStyle, scale, measure, showX, textScale);
   }
   let maxLabel: number = 0;
   for (const slot of slots) {
     const label: string = headerLabelFor(slot.nodeStart, slot.nodeEnd, headerStyle, showX);
-    maxLabel = Math.max(maxLabel, measure(label, headerLabelFontSp(scale), HEADER_LABEL_WEIGHT));
+    maxLabel = Math.max(maxLabel, measure(label, headerLabelFontSp(scale * textScale), HEADER_LABEL_WEIGHT));
   }
-  return Math.max(maxLabel + 2 * PERIOD_HEADER_CARD_PAD_DP * scale, 36 * scale);
+  return Math.max(maxLabel + 2 * PERIOD_HEADER_CARD_PAD_DP * scale, hiddenTimeMinWidth * scale);
+}
+
+// ─── 节次栏列宽/字号取舍 (Android PeriodHeaderColumnSizing — 932c0c43c/#576) ──
+// 字号/宽度两个用户滑杆在这里汇合: 列宽从预留宽度算起, 字号由行高和列宽共同收口,
+// 任何取值下实际文字都放得进列宽, 不截断 (见 Android PeriodHeaderColumnSizing.solve 文档注释)。
+
+/** 默认列宽下限 (未乘网格缩放)。 */
+export const PERIOD_HEADER_MIN_WIDTH_DP: number = 46;
+/** 收窄列宽时文字最多缩到默认的这个比例。 */
+export const PERIOD_HEADER_MIN_TEXT_SCALE: number = 0.55;
+/** 加宽后最多占网格总宽的比例。 */
+export const PERIOD_HEADER_MAX_WIDTH_FRACTION: number = 0.35;
+/** legacy 两行间距 (未乘网格缩放) — PeriodHeaderCellContent LEGACY_ROW_GAP_DP 同值。 */
+export const LEGACY_ROW_GAP_DP: number = 2;
+/** 与 adaptiveHeaderLabelStyle/adaptiveHeaderTimeStyle 的行高一致: 字号 × 1.25 */
+const LEGACY_LABEL_LINE_SP: number = HEADER_BASE_LABEL_SP * 1.25;
+const LEGACY_TIME_LINE_SP: number = HEADER_BASE_TIME_SP * 1.25;
+
+/** 列宽/字号取舍的结果。 */
+export class PeriodHeaderSizeResult {
+  widthDp: number = 0;
+  textScale: number = 0;
+}
+
+/** solve — Android PeriodHeaderColumnSizing.solve 同算法, 单位 vp */
+export function solvePeriodHeaderSize(
+  fontScale: number, widthScale: number, maxTextScale: number,
+  minWidthDp: number, horizontalPadDp: number, totalWidthDp: number,
+  reservedWidthAt: (textScale: number) => number,
+  drawnWidthAt: ((textScale: number) => number) | null = null,
+): PeriodHeaderSizeResult {
+  const fitting: number = maxTextScale >= 0.999 ? 1 : maxTextScale;
+  const drawn: number = Math.min(fitting * fontScale, Math.max(fitting, maxTextScale));
+  const drawnFn: (textScale: number) => number = drawnWidthAt !== null ? drawnWidthAt : reservedWidthAt;
+  const drawnWidth: number = drawnFn(drawn);
+  const reserveScale: number = fontScale <= 1 ? fontScale : Math.max(1, drawn);
+  const reserved: number = Math.max(Math.max(reservedWidthAt(reserveScale), drawnWidth), minWidthDp);
+  const defaultWidth: number = Math.max(reserveScale === 1 ? reserved : reservedWidthAt(1), minWidthDp);
+  const widest: number = Math.max(totalWidthDp * PERIOD_HEADER_MAX_WIDTH_FRACTION, defaultWidth);
+  const text: number = Math.max(drawnWidth - horizontalPadDp, 0);
+  const narrowest: number = horizontalPadDp + text * Math.min(1, PERIOD_HEADER_MIN_TEXT_SCALE / drawn);
+  let width: number = reserved * widthScale;
+  width = Math.min(width, widest);
+  width = Math.max(width, narrowest);
+  const room: number = width - horizontalPadDp;
+  const shrink: number = room < text ? room / text : 1;
+  const out: PeriodHeaderSizeResult = new PeriodHeaderSizeResult();
+  out.widthDp = width;
+  out.textScale = drawn * shrink;
+  return out;
+}
+
+/**
+ * maxTextScale — 行高装得下的最大文字系数 (Android PeriodHeaderColumnSizing.maxTextScale)。
+ * [threeLineLabelSp] 传三行布局的默认标签字号, legacy 传 null。
+ */
+export function maxHeaderTextScale(
+  contentHeightDp: number, scale: number, systemFontScale: number,
+  threeLineLabelSp: number | null, hideTime: boolean,
+): number {
+  const spPerDp: number = scale * systemFontScale;
+  if (threeLineLabelSp !== null) {
+    const heightSp: number = contentHeightDp / spPerDp;
+    const labelSpForHeight: number = (Math.max(heightSp, 1) + 2.5) / 3.75;
+    return labelSpForHeight / threeLineLabelSp;
+  }
+  if (hideTime) {
+    return contentHeightDp / (LEGACY_LABEL_LINE_SP * spPerDp);
+  }
+  const lines: number = (LEGACY_LABEL_LINE_SP + LEGACY_TIME_LINE_SP) * spPerDp;
+  const withGap: number = (contentHeightDp - LEGACY_ROW_GAP_DP * scale) / lines;
+  return withGap >= 1 ? withGap : Math.min(1, contentHeightDp / lines);
+}
+
+/**
+ * 三行布局按实际绘制字号实测的整列列宽 (Android GridMetrics drawnWidthAt 的 threeLineColumn 分支) —
+ * 列内各行按 solveColumnPlacement 对齐后共用同一个 contentWidth, 取第一行即可。
+ */
+export function threeLineColumnWidthVp(
+  slots: HeaderSlotInput[], headerStyle: string, scale: number, measure: HeaderMeasureFn,
+  font: PeriodHeaderAdaptiveFont, hangingUnits: number = 0, showX: boolean = false,
+): number {
+  const rows: PeriodHeaderMetrics[] = slots.filter((s: HeaderSlotInput): boolean => !s.isPlaceholder)
+    .map((slot: HeaderSlotInput): PeriodHeaderMetrics => {
+      const label: string = headerLabelFor(slot.nodeStart, slot.nodeEnd, headerStyle, showX);
+      const startW: number = measure(slot.displayStart, font.timeSize * scale, HEADER_TIME_WEIGHT);
+      const endW: number = measure(slot.displayEnd, font.timeSize * scale, HEADER_TIME_WEIGHT);
+      const labelW: number = measure(label, font.labelSize * scale, HEADER_LABEL_WEIGHT);
+      return new PeriodHeaderMetrics(startW, endW, labelW, showX && slot.nodeStart === slot.nodeEnd);
+    });
+  if (rows.length === 0) {
+    return 2 * PERIOD_HEADER_CARD_PAD_DP * scale;
+  }
+  const placements: PeriodHeaderPlacement[] = solveColumnPlacement(rows, hangingUnits);
+  return placements[0].contentWidth + 2 * PERIOD_HEADER_CARD_PAD_DP * scale;
+}
+
+/**
+ * periodHeaderColumnSizeVp — Android periodHeaderColumnSize 的顶层入口: 解出列宽与整列共用的字号系数。
+ * [threeLineFont] 三行布局的整列默认字号 (headerFontForColumn 的结果); legacy 传 null。
+ * [contentHeightDp] 最矮一行的内容高 (已扣内边距); [systemFontScale] 系统字体放大倍率, 默认 1。
+ */
+export function periodHeaderColumnSizeVp(
+  slots: HeaderSlotInput[], headerStyle: string, scale: number, measure: HeaderMeasureFn,
+  threeLineFont: PeriodHeaderAdaptiveFont | null, hangingUnits: number, showX: boolean,
+  hideTime: boolean, centerTime: boolean, contentHeightDp: number, totalWidthVp: number,
+  fontScale: number, widthScale: number, systemFontScale: number = 1,
+): PeriodHeaderSizeResult {
+  const maxTextScale: number = maxHeaderTextScale(
+    contentHeightDp, scale, systemFontScale, threeLineFont !== null ? threeLineFont.labelSize : null, hideTime,
+  );
+  const minWidthDp: number = PERIOD_HEADER_MIN_WIDTH_DP * scale;
+  const horizontalPadDp: number = 2 * PERIOD_HEADER_CARD_PAD_DP * scale;
+  const reservedWidthAt = (textScale: number): number => threeLineFont !== null
+    ? threeLineWidthVp(slots, headerStyle, scale, measure, hangingUnits, showX, HEADER_MAX_LABEL_SP * textScale)
+    : legacyTimeWidthVp(slots, headerStyle, scale, measure, showX, hideTime, centerTime, textScale, 0);
+  const baseFont: PeriodHeaderAdaptiveFont = threeLineFont !== null ? threeLineFont : new PeriodHeaderAdaptiveFont(0, 0);
+  const drawnWidthAt = (textScale: number): number => threeLineFont !== null
+    ? threeLineColumnWidthVp(slots, headerStyle, scale, measure, baseFont.scaledBy(textScale), hangingUnits, showX)
+    : legacyTimeWidthVp(slots, headerStyle, scale, measure, showX, hideTime, centerTime, textScale, 0);
+  return solvePeriodHeaderSize(fontScale, widthScale, maxTextScale, minWidthDp, horizontalPadDp, totalWidthVp, reservedWidthAt, drawnWidthAt);
 }

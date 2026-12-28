@@ -24,6 +24,9 @@ function loadGeometry() {
   src = src.replace(/export type HeaderMeasureFn[^;]+;/, '');
   src = src.replace(/export /g, '');
   // 去类型标注 (纯数据算法, 参数/返回值/变量标注可安全剥离)
+  // 函数类型参数 (PeriodHeaderColumnSizing 的 reservedWidthAt/drawnWidthAt) 整体剥除, 需先于下方通用剥离
+  src = src.replace(/: \(textScale: number\) => number/g, '');
+  src = src.replace(/: \(\(textScale: number\) => number\) \| null/g, '');
   src = src.replace(/: (number|string|boolean|HeaderMeasureFn|PeriodHeaderMetrics|PeriodHeaderPlacement|LegacyDashRowInk|LegacyDashColumnVertical|LegacyDashColumn|LegacyDashPlacement|PeriodHeaderAdaptiveFont|HeaderRowConstraint|HeaderSlotInput)(\[\])?(\s*\|\s*null)?/g, '');
   const stub = `const PeriodHeaderFormatter = {
     fullLabel: (n, s) => '第' + n + '节',
@@ -33,6 +36,7 @@ function loadGeometry() {
   // 直接把无分号字段声明补分号 (JS class fields 语法 Node 支持), private 修饰符剥离
   src = src.replace(/\bprivate /g, '');
   src = src.replace(/^(\s+)(startWidth|endWidth|labelWidth|showX|timeSize|labelSize)\s*$/gm, '$1$2;');
+  src = src.replace(/: (PeriodHeaderSizeResult)(\[\])?(\s*\|\s*null)?/g, '');
   const fn = new Function(stub + src + `
     return { PeriodHeaderMetrics, solvePlacement, solveColumnPlacement,
       computeHeaderFont, headerFontForColumn, headerFontForPreview,
