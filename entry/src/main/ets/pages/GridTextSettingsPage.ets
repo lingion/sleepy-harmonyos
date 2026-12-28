@@ -31,15 +31,22 @@ import {
   GRID_NAME_LINES_RANGE_MIN, GRID_NAME_LINES_RANGE_MAX,
   GRID_SUB_LINES_RANGE_MIN, GRID_SUB_LINES_RANGE_MAX,
 } from '../utils/GridCardTextSpec';
-import { getGridSubInfo, getGridScale, getGridCornerRatio, GRID_SUB_INFO_NONE, GRID_SUB_INFO_TEACHER } from '../utils/ScheduleDisplayPrefs';
+import { getGridSubInfo, getGridScale, getGridCornerRatio, GRID_SUB_INFO_NONE, GRID_SUB_INFO_TEACHER,
+  isGridAdaptiveHeight, isGridLongBreakSpacing, getGridRowScale } from '../utils/ScheduleDisplayPrefs';
 import { SettingsLayout, SettingsGroupedContent, SettingsFooter } from '../components/SettingsLayout';
 import { SleepySubpageScaffold } from '../components/SleepySubpageScaffold';
 import { GridCardTextView } from '../components/GridCardTextView';
 import { percentText } from './PeriodHeaderSettingsPage';
 import {
-  GridPreviewEnvironment, getGridPreviewEnvironment, previewCardOuterWidthDp, previewCardOuterHeightDp,
-  previewCardInnerWidthDp, previewCardInnerHeightDp,
+  GridPreviewEnvironment, currentOrSampleGridPreviewEnvironment, resolveSlotHeightDp, resolveRowGapDp,
+  resolveContentWidthDp, resolveDayColumnWidthDp, resolveHeaderSlots, resolveHeaderMinContentHeightDp,
+  previewCardOuterWidthDp, previewCardOuterHeightDp, previewCardInnerWidthDp, previewCardInnerHeightDp,
 } from '../utils/GridPreviewEnvironment';
+import { HeaderMeasureFn, HeaderSlotInput, resolveHeaderColumnWidthDp } from '../utils/PeriodHeaderGeometry';
+import {
+  getPeriodHeaderStyle, getPeriodHeaderLayout, getPeriodHeaderHanging, isPeriodHeaderShowX,
+  isPeriodHeaderHideTime, getPeriodHeaderTimeAlignment, getPeriodHeaderFontScale, getPeriodHeaderWidthScale,
+} from '../utils/PeriodHeaderFormatter';
 import { CourseEntity, pickCourseColorWithGroupRows } from '../model/ScheduleData';
 import { CourseHueStore, textColorOnHex } from '../utils/CourseColorUtil';
 import { STORAGE_KEY_COURSE_COLORLESS } from '../utils/AppPrefs';
@@ -89,6 +96,26 @@ struct GridTextSettingsPage {
   @State gridCornerRatio: number = 1;
   /** 课程卡统一底色开关 — 预览样例卡与真实周视图同一套取色规则 (courseBg 同口径) */
   @StorageProp(STORAGE_KEY_COURSE_COLORLESS) courseColorless: boolean = false;
+  /**
+   * 预览卡尺寸要用到的其余只读输入 — 本页未提供这些设置项的滑杆, aboutToAppear 读一次即可
+   * (与 gridScale/gridCornerRatio 同样的既有约定: 只有本页自己的滑杆才需要 @State 实时联动,
+   * 跨设置页实时联动超出本次走查范围)。
+   */
+  private rowScalePref: number = 1;
+  private adaptiveHeightPref: boolean = false;
+  private longBreakPref: boolean = false;
+  /** 节次栏设置 (PeriodHeaderSettingsPage 的六项 + 两个滑杆) — 预览卡宽度算的是日列宽,
+   *  日列宽 = (内容总宽 − 节次栏宽度) / 可见天数, 节次栏宽度随这些设置变化。 */
+  private periodHeaderStyle: string = 'arabic';
+  private periodHeaderLayout: string = 'legacy';
+  private periodHeaderHanging: number = 0;
+  private periodHeaderShowX: boolean = false;
+  private periodHeaderHideTime: boolean = false;
+  private periodHeaderTimeAlignment: string = 'dash';
+  private periodHeaderFontScale: number = 1;
+  private periodHeaderWidthScale: number = 1;
+  /** 可见天数 — 日列宽按可见天数均分内容总宽减节次栏宽度后的剩余宽度 */
+  private visibleDayCount: number = 7;
   /** previewMetrics() 结果缓存 — 见该方法注释 */
   private previewMetricsCacheKey: string = '';
   private previewMetricsCache: PreviewCardMetrics = new PreviewCardMetrics();
@@ -116,6 +143,18 @@ struct GridTextSettingsPage {
       this.subInfo = getGridSubInfo(ctx);
       this.gridScale = getGridScale(ctx);
       this.gridCornerRatio = getGridCornerRatio(ctx);
+      this.rowScalePref = getGridRowScale(ctx);
+      this.adaptiveHeightPref = isGridAdaptiveHeight(ctx);
+      this.longBreakPref = isGridLongBreakSpacing(ctx);
+      this.periodHeaderStyle = getPeriodHeaderStyle(ctx);
+      this.periodHeaderLayout = getPeriodHeaderLayout(ctx);
+      this.periodHeaderHanging = getPeriodHeaderHanging(ctx);
+      this.periodHeaderShowX = isPeriodHeaderShowX(ctx);
+      this.periodHeaderHideTime = isPeriodHeaderHideTime(ctx);
+      this.periodHeaderTimeAlignment = getPeriodHeaderTimeAlignment(ctx);
+      this.periodHeaderFontScale = getPeriodHeaderFontScale(ctx);
+      this.periodHeaderWidthScale = getPeriodHeaderWidthScale(ctx);
+      this.visibleDayCount = Math.max(AppPrefs.getVisibleDays().size, 1);
     } catch (e) {
       console.error('GridTextSettingsPage: load failed', e);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_op_failed')) });
@@ -252,16 +291,24 @@ struct GridTextSettingsPage {
    * + textColorOnHex), 而不是中性的 surfaceContainerLow/onSurface — 安卓 GridTextPreview 直接
    * 复用 CourseOverlayCard 达到的效果, 本端用同一套取色规则换算到同样的结果(932c0c43c/#576 走查补齐)。
    */
+  /** 文字测量 — 与 PeriodHeaderSettingsPage.previewMeasure 同写法, 喂给 resolveHeaderColumnWidthDp */
+  private previewHeaderMeasure(): HeaderMeasureFn {
+    const mu = this.getUIContext().getMeasureUtils();
+    return (text: string, fontSize: number, fontWeight: number): number => {
+      const size: SizeOptions = mu.measureTextSize({ textContent: text, fontSize: fontSize, fontWeight: fontWeight });
+      return px2vp(Number(size.width));
+    };
+  }
+
   private previewMetrics(periods: number): PreviewCardMetrics {
     // Preview() 对同一张样例卡会在多个属性(.width/.height/.padding/.borderRadius/
     // GridCardTextView 的 color/subColor/gridScale/innerH/innerW)各自调用一次
     // previewMetrics(periods), 按 periods 与全部会影响结果的输入拼一个缓存键, 命中时
-    // 直接复用, 不重复构造样例课程、取色或读取 GridPreviewEnvironment。
+    // 直接复用, 不重复构造样例课程、取色或重算一遍网格尺寸。
     const key: string = `${periods}|${this.isDark}|${this.courseColorless}|${this.gridScale}|${this.gridCornerRatio}`;
     if (this.previewMetricsCacheKey === key) {
       return this.previewMetricsCache;
     }
-    const env: GridPreviewEnvironment | null = getGridPreviewEnvironment();
     const m: PreviewCardMetrics = new PreviewCardMetrics();
     const sample: CourseEntity = new CourseEntity({
       groupId: `grid-text-preview-${periods - 1}`, courseName: '', color: '',
@@ -271,24 +318,32 @@ struct GridTextSettingsPage {
     m.backgroundColor = pickCourseColorWithGroupRows(
       sample, [sample], this.isDark, this.courseColorless, neutral, CourseHueStore.hueFor(sample.groupId));
     m.textColor = textColorOnHex(m.backgroundColor, this.isDark, colors(this.isDark).onSurface);
-    if (env !== null) {
-      m.outerWidthDp = previewCardOuterWidthDp(env);
-      m.outerHeightDp = previewCardOuterHeightDp(env, periods);
-      m.innerWidthDp = previewCardInnerWidthDp(env);
-      m.innerHeightDp = previewCardInnerHeightDp(env, periods);
-      m.scale = env.scale;
-      m.cornerRatio = env.cornerRatio;
-      this.previewMetricsCacheKey = key;
-      this.previewMetricsCache = m;
-      return m;
-    }
-    // 网格从未真实显示过: 退回原有的写死近似值 (outer 110/70 为"未乘 scale 的逻辑单位" 基准,
-    // 外框乘 this.gridScale 得到最终显示尺寸, inner 换算回未乘 scale 的逻辑单位与之前一致)。
-    m.outerWidthDp = 110 * this.gridScale;
-    m.outerHeightDp = 70 * periods * this.gridScale;
-    m.innerWidthDp = 110 - 8;
-    m.innerHeightDp = (70 * periods) - 8;
-    m.scale = this.gridScale;
+
+    // 卡片宽高: 优先取真实网格最近一次显示时的输入快照, 从未显示过时按屏幕尺寸退回样例
+    // (currentOrSampleGridPreviewEnvironment, 932c0c43c/#576 走查补齐) — 行高/间隙/列宽/缩放/
+    // 圆角都按当前设置现算, 与真实网格共用同一套计算函数, 不另写一份近似值。
+    const env: GridPreviewEnvironment = currentOrSampleGridPreviewEnvironment();
+    const scale: number = this.gridScale;
+    const slotHeightDp: number = resolveSlotHeightDp(
+      env, scale, this.rowScalePref, this.adaptiveHeightPref, this.longBreakPref);
+    const rowGapDp: number = resolveRowGapDp(scale);
+    // 日列宽 = 内容总宽减节次栏宽度后按可见天数均分; 节次栏宽度用与真实网格相同的
+    // resolveHeaderColumnWidthDp 求解, 随节次栏设置(样式/布局/字号/宽度滑杆等)变化。
+    const contentHeightDp: number = resolveHeaderMinContentHeightDp(env, slotHeightDp, scale);
+    const totalWidthDp: number = resolveContentWidthDp(env, scale);
+    const headerWidthDp: number = resolveHeaderColumnWidthDp(
+      resolveHeaderSlots(env), this.periodHeaderLayout, this.periodHeaderStyle, scale,
+      this.previewHeaderMeasure(), this.periodHeaderHanging, this.periodHeaderShowX, this.periodHeaderHideTime,
+      this.periodHeaderTimeAlignment === 'center', contentHeightDp, totalWidthDp,
+      this.periodHeaderFontScale, this.periodHeaderWidthScale,
+    );
+    const dayColumnWidthDp: number = resolveDayColumnWidthDp(env, scale, headerWidthDp, this.visibleDayCount);
+
+    m.outerWidthDp = previewCardOuterWidthDp(dayColumnWidthDp);
+    m.outerHeightDp = previewCardOuterHeightDp(slotHeightDp, rowGapDp, periods);
+    m.innerWidthDp = previewCardInnerWidthDp(m.outerWidthDp, scale);
+    m.innerHeightDp = previewCardInnerHeightDp(m.outerHeightDp, scale);
+    m.scale = scale;
     m.cornerRatio = this.gridCornerRatio;
     this.previewMetricsCacheKey = key;
     this.previewMetricsCache = m;

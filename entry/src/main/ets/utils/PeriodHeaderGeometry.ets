@@ -520,3 +520,48 @@ export function periodHeaderColumnSizeVp(
     : legacyTimeWidthVp(slots, headerStyle, scale, measure, showX, hideTime, centerTime, textScale, 0);
   return solvePeriodHeaderSize(fontScale, widthScale, maxTextScale, minWidthDp, horizontalPadDp, totalWidthVp, reservedWidthAt, drawnWidthAt);
 }
+
+/**
+ * resolveHeaderColumnBaseFont — 三行布局整列基准字号(未叠加字号滑杆的 textScale), 与
+ * CourseTableView.headerColumnBaseFont 同口径; legacy 布局不需要, 直接返回 null。
+ * 真实网格与设置页预览共用这一份, 不另写一份(932c0c43c/#576 走查补齐: 此前只有 CourseTableView
+ * 私有方法这一份实现, 设置页预览读不到, 只能各自按近似值瞎算)。
+ */
+export function resolveHeaderColumnBaseFont(
+  slots: HeaderSlotInput[], layout: string, style: string, scale: number, measure: HeaderMeasureFn,
+  showX: boolean, contentHeightDp: number,
+): PeriodHeaderAdaptiveFont | null {
+  if (layout !== 'three_line') {
+    return null;
+  }
+  const constraints: HeaderRowConstraint[] = slots.map((s: HeaderSlotInput): HeaderRowConstraint => {
+    const label: string = headerLabelFor(s.nodeStart, s.nodeEnd, style, showX);
+    const startW: number = measure(s.displayStart, headerTimeFontSp(scale), HEADER_TIME_WEIGHT);
+    const endW: number = measure(s.displayEnd, headerTimeFontSp(scale), HEADER_TIME_WEIGHT);
+    const labelW: number = measure(label, headerLabelFontSp(scale), HEADER_LABEL_WEIGHT);
+    const c: HeaderRowConstraint = new HeaderRowConstraint();
+    c.timeMaxWidthSp = Math.max(startW, endW);
+    c.labelWidthSp = labelW;
+    c.inkWidthSp = c.timeMaxWidthSp + labelW;
+    return c;
+  });
+  return headerFontForColumn(240, contentHeightDp, constraints);
+}
+
+/**
+ * resolveHeaderColumnWidthDp — 节次栏真实列宽(vp, 已乘 scale), 与 CourseTableView.headerColWidth
+ * 同口径: 内部用 resolveHeaderColumnBaseFont 求三行布局的基准字号, 再喂给 periodHeaderColumnSizeVp。
+ * 只要列宽本身(不要连带的 textScale)时用这个, 真实网格与设置页预览共用。
+ */
+export function resolveHeaderColumnWidthDp(
+  slots: HeaderSlotInput[], layout: string, style: string, scale: number, measure: HeaderMeasureFn,
+  hanging: number, showX: boolean, hideTime: boolean, timeAlignmentCenter: boolean,
+  contentHeightDp: number, totalWidthDp: number, fontScale: number, widthScale: number,
+): number {
+  const threeLineFont: PeriodHeaderAdaptiveFont | null =
+    resolveHeaderColumnBaseFont(slots, layout, style, scale, measure, showX, contentHeightDp);
+  return periodHeaderColumnSizeVp(
+    slots, style, scale, measure, threeLineFont, hanging, showX, hideTime, timeAlignmentCenter,
+    contentHeightDp, totalWidthDp, fontScale, widthScale,
+  ).widthDp;
+}

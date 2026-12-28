@@ -44,7 +44,9 @@ import { HeaderSlotInput, HeaderMeasureFn, PeriodHeaderAdaptiveFont, PeriodHeade
   headerTimeFontSp, headerLabelFontSp, headerLabelFor,
   HeaderRowConstraint, headerFontForColumn, periodHeaderColumnSizeVp, PeriodHeaderSizeResult,
   solvePlacement } from '../utils/PeriodHeaderGeometry';
-import { GridPreviewEnvironment, getGridPreviewEnvironment } from '../utils/GridPreviewEnvironment';
+import { GridPreviewEnvironment, currentOrSampleGridPreviewEnvironment, resolveContentWidthDp }
+  from '../utils/GridPreviewEnvironment';
+import { getGridScale } from '../utils/ScheduleDisplayPrefs';
 
 // 表头样式档位 — 与 Android HeaderStylePreviews (PeriodHeaderSettingsScreen.kt:194-200) 同序
 const STYLE_KEYS: string[] = ['arabic', 'chinese', 'financial', 'circled', 'roman'];
@@ -116,6 +118,9 @@ struct PeriodHeaderSettingsPage {
   @State timeAlignment: string = 'dash';
   @State periodHeaderFontScale: number = 1;
   @State periodHeaderWidthScale: number = 1;
+  /** 网格整体缩放系数 — 与 GridTextSettingsPage.gridScale 同样读一次, 喂给预览的尺寸计算
+   *  (previewScale/previewTotalWidthDp, 932c0c43c/#576 走查补齐)。 */
+  private gridScalePref: number = 1;
   @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -139,6 +144,7 @@ struct PeriodHeaderSettingsPage {
       this.timeAlignment = getPeriodHeaderTimeAlignment(ctx);
       this.periodHeaderFontScale = getPeriodHeaderFontScale(ctx);
       this.periodHeaderWidthScale = getPeriodHeaderWidthScale(ctx);
+      this.gridScalePref = getGridScale(ctx);
     } catch (e) {
       console.error('PeriodHeaderSettingsPage: load failed', e);
       promptAction.showToast({ message: getContext(this).resourceManager.getStringSync($r('app.string.pg_op_failed')) });
@@ -232,18 +238,19 @@ struct PeriodHeaderSettingsPage {
     return headerLabelFor(12, 12, styleKey, this.showX);
   }
 
-  /** 网格整体缩放 — 读最近一次真实网格发布的快照, 网格从未显示过时退回 1。 */
+  /** 网格整体缩放 — 与 GridTextSettingsPage 同一个读法(aboutToAppear 读一次 getGridScale,
+   *  已按 0.7~1.3 clamp), 不再从网格快照里取(快照现在只存输入, 不存算好的 scale)。 */
   private previewScale(): number {
-    const env: GridPreviewEnvironment | null = getGridPreviewEnvironment();
-    return env !== null ? env.scale : 1;
+    return this.gridScalePref;
   }
 
-  /** 列宽求解用的总宽(vp, 已乘 scale) — 取最近一次真实网格发布的总宽; 网格从未显示过时退回
-   *  一个覆盖常见机型宽度的安全近似值(与安卓 GridEnvironment.sample 的屏幕估算分工一致,
-   *  本端没有屏幕宽高可用时更简单地退化成固定近似值)。 */
+  /** 列宽求解用的总宽(vp, 已乘 scale) — 优先取真实网格最近一次显示时的输入快照按当前 scale 现算;
+   *  网格从未显示过时按屏幕尺寸退回样例, 不再写死 360 这个与屏幕无关的游离常量
+   *  (currentOrSampleGridPreviewEnvironment, 932c0c43c/#576 走查补齐, 与 GridTextSettingsPage
+   *  共用同一个入口与同一套计算函数)。 */
   private previewTotalWidthDp(): number {
-    const env: GridPreviewEnvironment | null = getGridPreviewEnvironment();
-    return env !== null && env.totalContentWidthDp > 0 ? env.totalContentWidthDp : 360;
+    const env: GridPreviewEnvironment = currentOrSampleGridPreviewEnvironment();
+    return resolveContentWidthDp(env, this.previewScale());
   }
 
   /** 列宽求解用的内容高度(vp) — 预览卡片本身固定画 52 高, 不随网格缩放(与下方 Builder 的

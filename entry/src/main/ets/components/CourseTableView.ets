@@ -49,7 +49,8 @@ import { HeaderSlotInput, HeaderMeasureFn, LegacyDashRowInk, LegacyDashColumn, L
   headerTimeFontSp, headerLabelFontSp, legacyRowInkFor, legacyDashColumnPx, legacyCenteredColumnPx,
   legacyColumnVerticalFit,
   solveColumnPlacement, solvePlacement, computeHeaderFont, headerFontForColumn,
-  PeriodHeaderSizeResult, periodHeaderColumnSizeVp, resolveGridContentWidthVp } from '../utils/PeriodHeaderGeometry';
+  PeriodHeaderSizeResult, periodHeaderColumnSizeVp, resolveGridContentWidthVp,
+  resolveHeaderColumnBaseFont } from '../utils/PeriodHeaderGeometry';
 import { GridCardTextSpec, getGridCardText, STORAGE_KEY_GRID_CARD_TEXT_VERSION } from '../utils/GridCardTextSpec';
 import { GridCardTextView } from './GridCardTextView';
 import { GridPreviewEnvironment, publishGridPreviewEnvironment } from '../utils/GridPreviewEnvironment';
@@ -1347,25 +1348,13 @@ export struct CardsGridView {
   }
 
   /** 三行整列统一字号 (未叠加字号滑杆) — cardHeightSp = 最短非占位行高 − 2×pad×scale; cardWidthSp = 240 (Android 同字面量) */
+  /** 三行布局整列基准字号 — 委托 PeriodHeaderGeometry.resolveHeaderColumnBaseFont(932c0c43c/#576
+   *  走查补齐: 抽到纯函数后真实网格与设置页预览共用同一份实现, 这里不再重复)。 */
   private headerColumnBaseFont(): PeriodHeaderAdaptiveFont | null {
-    if (this.periodHeaderLayout !== 'three_line') {
-      return null;
-    }
-    const scale: number = this.effScale();
-    const measure: HeaderMeasureFn = this.headerMeasure();
-    const contentH: number = this.headerMinContentHeight();
-    const constraints: HeaderRowConstraint[] = this.headerSlots().map((s: HeaderSlotInput): HeaderRowConstraint => {
-      const label: string = headerLabelFor(s.nodeStart, s.nodeEnd, this.periodHeaderStyle, this.periodHeaderShowX);
-      const startW: number = measure(s.displayStart, headerTimeFontSp(scale), HEADER_TIME_WEIGHT);
-      const endW: number = measure(s.displayEnd, headerTimeFontSp(scale), HEADER_TIME_WEIGHT);
-      const labelW: number = measure(label, headerLabelFontSp(scale), HEADER_LABEL_WEIGHT);
-      const c: HeaderRowConstraint = new HeaderRowConstraint();
-      c.timeMaxWidthSp = Math.max(startW, endW);
-      c.labelWidthSp = labelW;
-      c.inkWidthSp = c.timeMaxWidthSp + labelW;
-      return c;
-    });
-    return headerFontForColumn(240, contentH, constraints);
+    return resolveHeaderColumnBaseFont(
+      this.headerSlots(), this.periodHeaderLayout, this.periodHeaderStyle, this.effScale(),
+      this.headerMeasure(), this.periodHeaderShowX, this.headerMinContentHeight(),
+    );
   }
 
   /** 三行整列统一字号 — 在 headerColumnBaseFont() 之上叠加字号滑杆解出的 textScale (Android
