@@ -428,8 +428,11 @@ export struct JwWebViewLoginScreen {
     this.isWebReady = true;
   }
 
-  /** Android captureNavigationHint: 仅 THU 与新青果显示专用动线。 */
+  /** Android captureNavigationHint: THU、新青果、Stud.IP 显示专用动线 (对齐 43e56822c 之后的 github/main)。 */
   private captureNavigationHint(): string {
+    if (this.school.type === JwProtocol.TYPE_STUDIP) {
+      return getContext(this).resourceManager.getStringSync($r('app.string.jw_nav_hint_studip'));
+    }
     if (this.school.type === JwProtocol.TYPE_THU) {
       return getContext(this).resourceManager.getStringSync($r('app.string.jw_nav_hint_thu'));
     }

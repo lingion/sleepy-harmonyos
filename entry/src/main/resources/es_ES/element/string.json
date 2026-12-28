@@ -2137,6 +2137,10 @@
       "value": "Abra Horario docente en Control principal, o Formato 2 en Horario de clase. Realice la búsqueda y después importe."
     },
     {
+      "name": "jw_nav_hint_studip",
+      "value": "Elige el semestre en tu horario. Las clases se importan semanalmente durante el periodo lectivo. Revisa las clases quincenales y las cancelaciones."
+    },
+    {
       "name": "jw_nav_hint_thu",
       "value": "Abra el horario general en el sistema de cursos, elija el semestre y toque Importar esta página"
     },

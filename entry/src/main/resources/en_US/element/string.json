@@ -2137,6 +2137,10 @@
       "value": "Open Teaching Schedule under Master, or Format 2 under Class Timetable. Search, then import."
     },
     {
+      "name": "jw_nav_hint_studip",
+      "value": "Select a semester in your timetable. Classes are imported weekly for the teaching period. Check alternating weeks and cancellations."
+    },
+    {
       "name": "jw_nav_hint_thu",
       "value": "Open the course system’s Overall Timetable, select the semester, then tap Import This Page"
     },
