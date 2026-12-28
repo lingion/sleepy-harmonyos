@@ -1,12 +1,12 @@
 # Sleepy 鸿蒙版常见问题
 
-> 本文件内容的版本基线为 HarmonyOS v1.1.3（准备提交华为应用市场审核）。内容核对日期：2026-12-28。功能以 [v1.1.3 源码](https://github.com/lingion/sleepy-harmonyos/tree/v1.1.3)和该版本 HAP 为准；当前已在华为应用市场上架的版本为 v1.1.0.3，发布于 2026-12-24 UTC。
+> 本文件内容的版本基线为 HarmonyOS v1.1.3；安装包已发布在 GitHub Releases，应用市场的上架情况以应用市场页面为准。内容核对日期：2026-12-28。功能以 [v1.1.3 源码](https://github.com/lingion/sleepy-harmonyos/tree/v1.1.3)和该版本 HAP 为准；当前已在华为应用市场上架的版本为 v1.1.0.3，发布于 2026-12-24 UTC。
 
 ## 安装与版本
 
 ### 应用市场能搜到吗？
 
-可以。鸿蒙版 v1.1.0.3 已在华为应用市场上架；v1.1.3 准备提交审核，上架前可以从 [Releases](https://github.com/lingion/sleepy-harmonyos/releases/latest) 下载 `sleepy-harmonyos-v1.1.3-signed.hap`，或者自己从源码构建。
+可以。鸿蒙版 v1.1.0.3 已在华为应用市场上架；v1.1.3 的安装包已发布在 GitHub Releases，应用市场的上架情况以应用市场页面为准，可以从 [Releases](https://github.com/lingion/sleepy-harmonyos/releases/latest) 下载 `sleepy-harmonyos-v1.1.3-signed.hap`，或者自己从源码构建。
 
 ### 下载的 HAP 为什么装不上？
 

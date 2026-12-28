@@ -26,7 +26,7 @@
 ---
 
 > [!IMPORTANT]
-> **安装渠道**：Sleepy HarmonyOS 版已在华为应用市场（AppGallery）上架（v1.1.0.3，覆盖**全球 199 个国家/地区**）。v1.1.3 准备提交审核，上架前可从 [GitHub Release v1.1.3](https://github.com/lingion/sleepy-harmonyos/releases/tag/v1.1.3) 下载已签名 `.hap` 侧载，或源码构建安装，见下方[构建 & 安装](#构建--安装)。包名 `com.lingion.sleepy`，要求 HarmonyOS NEXT（SDK 6.0.1(21) 起，phone / tablet / 2in1）。
+> **安装渠道**：Sleepy HarmonyOS 版已在华为应用市场（AppGallery）上架（v1.1.0.3，覆盖**全球 199 个国家/地区**）。v1.1.3 的安装包已发布在 [GitHub Release v1.1.3](https://github.com/lingion/sleepy-harmonyos/releases/tag/v1.1.3)，应用市场的上架情况以应用市场页面为准；可下载已签名 `.hap` 侧载，或源码构建安装，见下方[构建 & 安装](#构建--安装)。包名 `com.lingion.sleepy`，要求 HarmonyOS NEXT（SDK 6.0.1(21) 起，phone / tablet / 2in1）。
 
 > **同属一个产品**：本仓库是 Sleepy 的 HarmonyOS 原生实现。Android 原生版在独立仓库 [lingion/sleepy](https://github.com/lingion/sleepy) 维护（Kotlin + Jetpack Compose），iOS 原生版在 [lingion/sleepy-ios](https://github.com/lingion/sleepy-ios)（Swift + SwiftUI + WidgetKit），网页版在 [lingion/sleepy-web](https://github.com/lingion/sleepy-web)。跨平台迁移可选择双方版本支持的 WakeUp JSON / ICS 等交换格式，并核对导入结果；本仓版本号跟随 Android 线上最新发布对齐。
 

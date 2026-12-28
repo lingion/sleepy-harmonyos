@@ -47,10 +47,10 @@ Academic import now supports schools running Ellucian Banner or Stud.IP. A new *
 
 ## Verification
 
-- Tests: @@TESTS@@
+- Tests: 1,376 Node tests passed, 0 failed.
 - Build: versionName 1.1.3, versionCode 10105
-- Signed app package: @@APP_SIZE@@ bytes, SHA-256 `@@APP_SHA@@`
-- Signed HAP: @@HAP_SIZE@@ bytes, SHA-256 `@@HAP_SHA@@`
+- Signed app package: 7,930,872 bytes, SHA-256 `d78d70fb7450d00e11f7c498b00b71ce5ce7900933400a235a45abf3317b17dc`
+- Signed HAP: 21,137,042 bytes, SHA-256 `f66153f3d7a0e5b76e4190b41a38e0f9e4ea9e714d3c891b39f119c58ad4546c`
 
 ---
 
@@ -103,7 +103,7 @@ Academic import now supports schools running Ellucian Banner or Stud.IP. A new *
 
 ## 验证
 
-- 测试：@@TESTS@@
+- 测试：1376 项 Node 测试全部通过。
 - 构建：versionName 1.1.3，versionCode 10105
-- 签名 App 包：@@APP_SIZE@@ 字节，SHA-256 `@@APP_SHA@@`
-- 签名 HAP：@@HAP_SIZE@@ 字节，SHA-256 `@@HAP_SHA@@`
+- 签名 App 包：7,930,872 字节，SHA-256 `d78d70fb7450d00e11f7c498b00b71ce5ce7900933400a235a45abf3317b17dc`
+- 签名 HAP：21,137,042 字节，SHA-256 `f66153f3d7a0e5b76e4190b41a38e0f9e4ea9e714d3c891b39f119c58ad4546c`
