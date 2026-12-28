@@ -3,14 +3,7 @@
 // - #579 Ellucian Banner (McGill / Saint Mary's University 候选学校)
 // - #580 Stud.IP (Leibniz Universität Hannover / University of Oldenburg 候选学校)
 // - #590 超星综合教务新增的四个接口路径核对参考仓库
-// #578（港澳台名录核实新增的 GarytheNoob/hku-timetable-exporter、
-// TOHgoto/cuhk-timetable-exporter）未补入本端：两者在安卓自己的 ATTRIBUTIONS.json
-// 里都是 kind:"research"、明确标注"未复制代码"的名录核实调研，不对应任何本端
-// schools.json 里已收录且可路由的学校/协议；安卓应用内也没有任何界面展示这两条
-// （Android 的 strings.xml 里根本没有等价的"按学校致谢"字符串，about_license_body
-// 这类文案是本端自己的设计，官网 https://sleepy.is-my.app/licenses/ 才是安卓的
-// 致谢入口）。把纯调研、无代码复用、无对应学校的条目塞进"本应用部分教务导入适配
-// 参考了以下开源项目的公开实现"这句开场白下面会不实陈述，因此不补。
+// - #578 香港高校课表导出流程调研查阅的两个仓库（单独一句，不写成导入适配的参考实现）
 // 运行：node --test tools/harmony/jw-acknowledgements-i18n.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -30,13 +23,14 @@ const expectedRepos = [
   'minervaclient/minervaclient', 'Glavin001/Self-Service', 'ralacher/banner-notifications',
   'tleilax/studip-trunk', 'tareksander/Stud.IP-App', 'elan-ev/StudIPAndroidApp', 'RedstoneMedia/stud-ip-scraper',
   'Kelejun/XATUHelper', 'HaoZai000/edu-ai-dock', 'tabew/hbut-jw-bot-plugin', 'annoc/AISchedule',
+  'GarytheNoob/hku-timetable-exporter', 'TOHgoto/cuhk-timetable-exporter',
 ];
 const expectedLicenseTokens = [
   'BSD-2-Clause', 'GPL-2.0-or-later', 'GPL-3.0', 'Apache-2.0', 'All rights reserved', 'No license declared',
 ];
 
 for (const locale of locales) {
-  test(`${locale} 的致谢文案含安卓 #579/#580/#590 新增的全部仓库名`, () => {
+  test(`${locale} 的致谢文案含安卓 #578/#579/#580/#590 新增的全部仓库名`, () => {
     const body = licenseBody(locale);
     for (const repo of expectedRepos) {
       assert.ok(body.includes(repo), `${locale} 的 about_license_body 缺少 ${repo}`);
