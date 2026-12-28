@@ -1,6 +1,7 @@
 import { JwProtocol } from './JwProtocol';
 import { JwThuCapturePayload } from './JwThuparser';
 import { JwShsmuCaptureCalendar } from './JwShsmuCaptureCalendar';
+import { JwBannerParser } from './JwBannerParser';
 import { CalendarDate, parseSourceDate, mondayOf, jsonHas, jsonOptObject, jsonOptArray,
   jsonOptString, parseJsonOrNull, asJsonObject } from './JwParserSupport';
 
@@ -180,7 +181,14 @@ export class JwSourceCalendar {
       return monday === null ? '' : formatCalendarDate(monday);
     }
     let declared: string | null = null;
-    if (type === JwProtocol.TYPE_CCIBE) {
+    if (type === JwProtocol.TYPE_BANNER) {
+      try {
+        const termStartDate: string = new JwBannerParser(source).termStartDate;
+        declared = termStartDate.length === 0 ? null : termStartDate;
+      } catch (e) {
+        declared = null;
+      }
+    } else if (type === JwProtocol.TYPE_CCIBE) {
       const parsed: Object | null = parseJsonOrNull(source);
       if (parsed !== null) {
         const root: Record<string, Object> | null = asJsonObject(parsed);
