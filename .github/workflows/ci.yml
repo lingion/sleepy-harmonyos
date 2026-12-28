@@ -7,6 +7,11 @@ on:
     branches: [master]
     paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
+    inputs:
+      release_package:
+        description: 构建送审用的未签名正式包
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -73,3 +78,33 @@ jobs:
           path: entry/build/default/outputs/default/*.hap
           if-no-files-found: error
           retention-days: 7
+
+  # 送审包只在手动触发时构建。签名材料和 agconnect-services.json 不入库,
+  # 下载产物后在本机用 tools/release/sign-package.mjs 补入配置并签名
+  release-package:
+    name: Unsigned release package
+    if: github.event_name == 'workflow_dispatch' && inputs.release_package
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install system libraries
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libgl1-mesa-dev
+      - uses: ErBWs/setup-ohos@d32b6817db12370fe242ca767019d62c311347e4 # v2
+        with:
+          version: 6.1.0.818
+          cache: true
+      - name: Build
+        run: |
+          export DEVECO_SDK_HOME="$HOS_SDK_HOME"
+          node tools/ci/strip-signing.mjs
+          ohpm install --all
+          "$(type -P hvigorw)" assembleApp --mode project -p product=default -p buildMode=release --no-daemon
+          find build entry/build -name '*.app' -o -name '*.hap' | xargs ls -l
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sleepy-harmony-unsigned-release
+          path: build/outputs/default/*.app
+          if-no-files-found: error
+          retention-days: 14
