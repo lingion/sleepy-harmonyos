@@ -16,10 +16,10 @@
  * 拖不动。
  *
  * 预览: 用真实渲染组件 components/GridCardTextView.ets(与网格/冲突卡片同一份实现)+ 示例课程文字,
- * 网格缩放/圆角系数读当前 ScheduleDisplayPrefs。
- * 平台差异: 安卓预览卡片的宽高取自 rememberGridPreviewMetrics(与真实网格的日列宽、行高完全同源);
- * 这里用固定的代表性宽高(按网格缩放系数等比), 不逐帧重算真实网格布局 — 字号/行数/位置三项设置的
- * 视觉效果不受影响, 只是卡片本身的宽高比例与当前实际网格不完全一致, 已在 docs 里说明。
+ * 卡片宽高优先取 GridPreviewEnvironment(真实网格最近一次显示时发布的日列宽/行高快照), 网格从未
+ * 显示过时退回屏幕无关的近似值; 卡片底色/文字色与真实周视图同一套取色规则(pickCourseColorWithGroupRows
+ * + textColorOnHex, 两张样例卡各自独立的 groupId 对应不同课色), 容器横向可滚动并居中, 与安卓
+ * GridTextPreview 直接复用 CourseOverlayCard 效果等价(932c0c43c/#576 走查补齐)。
  */
 import { router, promptAction } from '@kit.ArkUI';
 import { Context } from '@kit.AbilityKit';
@@ -40,6 +40,9 @@ import {
   GridPreviewEnvironment, getGridPreviewEnvironment, previewCardOuterWidthDp, previewCardOuterHeightDp,
   previewCardInnerWidthDp, previewCardInnerHeightDp,
 } from '../utils/GridPreviewEnvironment';
+import { CourseEntity, pickCourseColorWithGroupRows } from '../model/ScheduleData';
+import { CourseHueStore, textColorOnHex } from '../utils/CourseColorUtil';
+import { STORAGE_KEY_COURSE_COLORLESS } from '../utils/AppPrefs';
 
 /** Preview() 一次性取出的卡片尺寸, 避免同一张卡的外宽/外高/内宽/内高/缩放/圆角各自重算一遍。 */
 class PreviewCardMetrics {
@@ -49,6 +52,10 @@ class PreviewCardMetrics {
   innerHeightDp: number = 0;
   scale: number = 1;
   cornerRatio: number = 1;
+  /** 样例课程底色 — 与真实周视图 CourseTableView.courseBg 同一套取色规则 */
+  backgroundColor: string = '';
+  /** 样例课程文字色 — 与真实周视图 CourseTableView.courseFg 同一套取色规则 */
+  textColor: string = '';
 }
 
 function positionLabel(value: number, startKey: Resource, endKey: Resource, context: Context): string {
@@ -80,6 +87,8 @@ struct GridTextSettingsPage {
   @State subInfo: string = 'room';
   @State gridScale: number = 1;
   @State gridCornerRatio: number = 1;
+  /** 课程卡统一底色开关 — 预览样例卡与真实周视图同一套取色规则 (courseBg 同口径) */
+  @StorageProp(STORAGE_KEY_COURSE_COLORLESS) courseColorless: boolean = false;
   @State scrollY: number = 0;
   @StorageProp(STORAGE_KEY_IS_DARK) isDark: boolean = false;
   @StorageProp(STORAGE_KEY_THEME) private themeKey4Refresh: string = 'default';
@@ -183,36 +192,46 @@ struct GridTextSettingsPage {
   /** 两张样例卡 (一节课/两节课), 用真实渲染组件 GridCardTextView, 与网格/冲突卡片同一份实现。 */
   @Builder
   Preview() {
-    Row({ space: 12 }) {
-      ForEach([1, 2], (periods: number) => {
-        const m: PreviewCardMetrics = this.previewMetrics(periods);
-        Stack() {
-          GridCardTextView({
-            name: getContext(this).resourceManager.getStringSync($r('app.string.grid_text_sample_course').id),
-            sub: this.subInfo === GRID_SUB_INFO_NONE ? '' : getContext(this).resourceManager.getStringSync(
-              (this.subInfo === GRID_SUB_INFO_TEACHER ? $r('app.string.grid_text_sample_teacher') : $r('app.string.grid_text_sample_room')).id),
-            subColor: colors(this.isDark).onSurface,
-            subOpacity: 0.8,
-            color: colors(this.isDark).onSurface,
-            scale: m.scale,
-            innerH: m.innerHeightDp,
-            innerW: m.innerWidthDp,
-            nameLines: Math.round(this.nameLines),
-            subLines: this.subInfo === GRID_SUB_INFO_NONE ? 0 : Math.round(this.subLines),
-            nameScale: this.nameScale,
-            subScale: this.subScale,
-            nameX: this.nameX,
-            nameY: this.nameY,
-            subX: this.subX,
-            subY: this.subY,
-          });
-        }
-        .width(m.outerWidthDp)
-        .height(m.outerHeightDp)
-        .borderRadius(12 * m.scale * m.cornerRatio)
-        .backgroundColor(colors(this.isDark).surfaceContainerLow);
-      }, (periods: number): string => `grid-text-preview-${periods}`);
+    Scroll() {
+      Row({ space: 12 }) {
+        ForEach([1, 2], (periods: number) => {
+          const m: PreviewCardMetrics = this.previewMetrics(periods);
+          Column() {
+            GridCardTextView({
+              name: getContext(this).resourceManager.getStringSync($r('app.string.grid_text_sample_course').id),
+              sub: this.subInfo === GRID_SUB_INFO_NONE ? '' : getContext(this).resourceManager.getStringSync(
+                (this.subInfo === GRID_SUB_INFO_TEACHER ? $r('app.string.grid_text_sample_teacher') : $r('app.string.grid_text_sample_room')).id),
+              subColor: m.textColor,
+              subOpacity: 0.8,
+              color: m.textColor,
+              scale: m.scale,
+              innerH: m.innerHeightDp,
+              innerW: m.innerWidthDp,
+              nameLines: Math.round(this.nameLines),
+              subLines: this.subInfo === GRID_SUB_INFO_NONE ? 0 : Math.round(this.subLines),
+              nameScale: this.nameScale,
+              subScale: this.subScale,
+              nameX: this.nameX,
+              nameY: this.nameY,
+              subX: this.subX,
+              subY: this.subY,
+            });
+          }
+          // 真实课程卡同一套内边距 (CourseTableView.CourseOverlayCard: .padding(4*effScale)),
+          // innerH/innerW 已按这份内边距折算; 不加这层 padding 文字位置会算错(多算出一圈空白)。
+          .width(m.outerWidthDp)
+          .height(m.outerHeightDp)
+          .padding(4 * m.scale)
+          .borderRadius(12 * m.scale * m.cornerRatio)
+          .backgroundColor(m.backgroundColor);
+        }, (periods: number): string => `grid-text-preview-${periods}`);
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.Center);
     }
+    .scrollable(ScrollDirection.Horizontal)
+    .scrollBar(BarState.Off)
+    .align(Alignment.Center)
     .width('100%')
     .padding(12)
     .borderRadius(SleepyShapes.medium)
@@ -226,10 +245,22 @@ struct GridTextSettingsPage {
    * 网格还没显示过(冷启动直接进设置页)时取不到快照, 退回原有的屏幕无关近似值
    * (outer 110×scale/70×periods×scale, inner 按同一外宽高换算), 与安卓 GridEnvironment.sample
    * 的屏幕估算分工一致, 只是本端没有屏幕宽高可用时更简单地退化成固定近似值。
+   * 底色/文字色: 两张样例卡各自构造一个独立 groupId 的样例课程("grid-text-preview-0"/"-1"),
+   * 走与真实周视图 CourseTableView.courseBg/courseFg 完全相同的取色函数(pickCourseColorWithGroupRows
+   * + textColorOnHex), 而不是中性的 surfaceContainerLow/onSurface — 安卓 GridTextPreview 直接
+   * 复用 CourseOverlayCard 达到的效果, 本端用同一套取色规则换算到同样的结果(932c0c43c/#576 走查补齐)。
    */
   private previewMetrics(periods: number): PreviewCardMetrics {
     const env: GridPreviewEnvironment | null = getGridPreviewEnvironment();
     const m: PreviewCardMetrics = new PreviewCardMetrics();
+    const sample: CourseEntity = new CourseEntity({
+      groupId: `grid-text-preview-${periods - 1}`, courseName: '', color: '',
+      day: 1, startNode: 1, step: periods, startWeek: 1, endWeek: 1,
+    });
+    const neutral: string = colors(this.isDark).secondaryContainer;
+    m.backgroundColor = pickCourseColorWithGroupRows(
+      sample, [sample], this.isDark, this.courseColorless, neutral, CourseHueStore.hueFor(sample.groupId));
+    m.textColor = textColorOnHex(m.backgroundColor, this.isDark, colors(this.isDark).onSurface);
     if (env !== null) {
       m.outerWidthDp = previewCardOuterWidthDp(env);
       m.outerHeightDp = previewCardOuterHeightDp(env, periods);
