@@ -33,7 +33,7 @@ import {
 } from '../utils/TimetableViewportPolicy';
 import {
   weekBadgeText, weekLaneHidesSide, weekLaneScale, weekLaneWidth, weekStripCellInner, weekStripMinHeight,
-  estimatedLines, linesThatFit } from '../utils/WeekViewGeometry';
+} from '../utils/WeekViewGeometry';
 import { MealBreakDetector } from '../utils/MealBreakDetector';
 import { Span, verticalSegments } from '../utils/GridSeparatorGeometry';
 import { STORAGE_KEY_PERIOD_HEADER_STYLE,
@@ -1943,20 +1943,12 @@ export struct CardsGridView {
     return this.cardHOf(course) / this.effScale() - 8;
   }
 
-  private cardSubLines(course: CourseEntity): number {
-    if (this.subTextOf(course) === '') {
-      return 0;
-    }
-    const spec: GridCardTextSpec = this.gridCardTextSpec();
-    return Math.min(
-      estimatedLines(this.subTextOf(course), 9 * spec.sub.scale, this.dayColW * 0.92 / this.effScale() - 8, spec.sub.maxLines),
-      linesThatFit(this.cardInnerH(course), 11 * spec.sub.scale, 13 * spec.name.scale, spec.sub.maxLines),
-    );
-  }
-
-  private cardNameLines(course: CourseEntity): number {
-    const spec: GridCardTextSpec = this.gridCardTextSpec();
-    return linesThatFit(this.cardInnerH(course), 13 * spec.name.scale, this.cardSubLines(course) * 11 * spec.sub.scale, spec.name.maxLines);
+  /** 卡片内容可用宽度, 未乘 scale 的逻辑单位, 与 cardInnerH 同口径; 喂给 GridCardTextView 做
+   *  真实文字测量的 constraintWidth(932c0c43c/#576 修复: 原先这里只用来估算"能放几行",
+   *  现在行数/高度改由 GridCardTextView 自己对实际测量结果收口, 不再需要 estimatedLines/
+   *  linesThatFit 预估, 预估值会把"最多能放几行"的上限误当实际行数, 见 GridCardTextLayout.ets) */
+  private cardInnerW(): number {
+    return this.dayColW * 0.92 / this.effScale() - 8;
   }
 
   /** 网格卡片文字设置 — 对齐安卓 AppPrefs.getGridCardText; gridCardTextVersion 只用来触发重渲染 */
@@ -1982,8 +1974,9 @@ export struct CardsGridView {
         strike: this.cardStrike(course),
         scale: this.effScale(),
         innerH: this.cardInnerH(course),
-        nameLines: this.cardNameLines(course),
-        subLines: this.cardSubLines(course),
+        innerW: this.cardInnerW(),
+        nameLines: spec.name.maxLines,
+        subLines: spec.sub.maxLines,
         nameScale: spec.name.scale,
         subScale: spec.sub.scale,
         nameX: spec.name.x,

@@ -13,7 +13,6 @@
  * (@StorageProp, 其内部即读 utils/AppPrefs.ets 的 KEY_CONFLICT_* 同名键,
  * 含 conflict_top_inset 旧键一次性迁移)。
  */
-import { estimatedLines, linesThatFit } from '../utils/WeekViewGeometry';
 import { CourseEntity, pickCourseColorWithGroupRows } from '../model/ScheduleData';
 import { colors, SleepyShapes } from '../theme/Theme';
 import { greyedBackground, greyedForeground, withAlpha } from '../utils/HolidayGrey';
@@ -1038,20 +1037,11 @@ struct ConflictCourseCardView {
     return this.cardH - 12;
   }
 
-  private subLines(): number {
-    if (this.subText === '') {
-      return 0;
-    }
-    const spec: GridCardTextSpec = this.gridCardTextSpec();
-    return Math.min(
-      estimatedLines(this.subText, 9 * spec.sub.scale, this.cardW - 12, spec.sub.maxLines),
-      linesThatFit(this.innerH(), 11 * spec.sub.scale, 13 * spec.name.scale, spec.sub.maxLines),
-    );
-  }
-
-  private nameLines(): number {
-    const spec: GridCardTextSpec = this.gridCardTextSpec();
-    return linesThatFit(this.innerH(), 13 * spec.name.scale, this.subLines() * 11 * spec.sub.scale, spec.name.maxLines);
+  /** 卡内可用宽度, 与 innerH 同口径; 喂给 GridCardTextView 做真实文字测量的 constraintWidth
+   *  (932c0c43c/#576 修复: 不再用 estimatedLines/linesThatFit 预估行数当实际行数, 见
+   *  GridCardTextLayout.ets 的 resolveMeasuredHeights) */
+  private innerW(): number {
+    return this.cardW - 12;
   }
 
   build() {
@@ -1068,14 +1058,18 @@ struct ConflictCourseCardView {
           strike: this.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
           scale: 1,
           innerH: this.innerH(),
-          nameLines: this.nameLines(),
-          subLines: this.subLines(),
+          innerW: this.innerW(),
+          nameLines: spec.name.maxLines,
+          subLines: spec.sub.maxLines,
           nameScale: spec.name.scale,
           subScale: spec.sub.scale,
           nameX: spec.name.x,
           nameY: spec.name.y,
           subX: spec.sub.x,
           subY: spec.sub.y,
+          // 冲突卡带副信息时, 换行的课程名一直是行首对齐 (对齐安卓 ConflictCard.kt:1122
+          // middleNameAlign: 副信息为空时 Center, 否则 Start; 本端此前遗漏)
+          middleNameAlign: this.subText === '' ? TextAlign.Center : TextAlign.Start,
         })
       }
         .width('100%')
