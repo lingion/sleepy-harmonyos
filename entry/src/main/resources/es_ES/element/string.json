@@ -6937,6 +6937,10 @@
       "value": "Los detalles de la tarjeta están en Ninguno. Elige Aula o Profesor para ajustar su estilo aquí."
     },
     {
+      "name": "grid_text_scope",
+      "value": "Estos ajustes solo afectan a la cuadrícula de la aplicación, no a los widgets de la pantalla de inicio."
+    },
+    {
       "name": "grid_text_sample_course",
       "value": "Cálculo"
     },

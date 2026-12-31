@@ -6937,6 +6937,10 @@
       "value": "网格卡片副信息已设为“无”，选择教室或教师后可在这里调整它的样式。"
     },
     {
+      "name": "grid_text_scope",
+      "value": "这里的设置只影响应用内的课表网格，不改变桌面小组件。"
+    },
+    {
       "name": "grid_text_sample_course",
       "value": "高等数学"
     },

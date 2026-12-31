@@ -51,7 +51,7 @@ import { HeaderSlotInput, HeaderMeasureFn, LegacyDashRowInk, LegacyDashColumn, L
   solveColumnPlacement, solvePlacement, computeHeaderFont,
   PeriodHeaderSizeResult, periodHeaderColumnSizeVp, resolveGridContentWidthVp,
   resolveHeaderColumnBaseFont } from '../utils/PeriodHeaderGeometry';
-import { GridCardTextSpec, getGridCardText, STORAGE_KEY_GRID_CARD_TEXT_VERSION } from '../utils/GridCardTextSpec';
+import { GridCardTextSpec, defaultGridCardTextSpec, getGridCardText, STORAGE_KEY_GRID_CARD_TEXT_VERSION } from '../utils/GridCardTextSpec';
 import { GridCardTextView } from './GridCardTextView';
 import { GridPreviewEnvironment, publishGridPreviewEnvironment } from '../utils/GridPreviewEnvironment';
 import {
@@ -2010,7 +2010,8 @@ export struct CardsGridView {
 
   /** 网格卡片文字设置 — 对齐安卓 AppPrefs.getGridCardText; gridCardTextVersion 只用来触发重渲染 */
   private gridCardTextSpec(): GridCardTextSpec {
-    return getGridCardText(this.hostContext());
+    // 必须真正读到版本号: ArkUI 只刷新渲染时读过该变量的节点, 只声明不读, 改了设置卡片也不会变
+    return this.gridCardTextVersion >= 0 ? getGridCardText(this.hostContext()) : defaultGridCardTextSpec();
   }
 
   private cardStrike(course: CourseEntity): TextDecorationType {

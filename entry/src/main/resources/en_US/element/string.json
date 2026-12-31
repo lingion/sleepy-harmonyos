@@ -6937,6 +6937,10 @@
       "value": "Grid card details are set to None. Choose Room or Teacher to adjust their style here."
     },
     {
+      "name": "grid_text_scope",
+      "value": "These settings only affect the timetable grid in the app, not home screen widgets."
+    },
+    {
       "name": "grid_text_sample_course",
       "value": "Calculus"
     },

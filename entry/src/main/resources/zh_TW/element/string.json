@@ -6937,6 +6937,10 @@
       "value": "網格卡片副資訊已設為「無」，選擇教室或教師後可在這裡調整它的樣式。"
     },
     {
+      "name": "grid_text_scope",
+      "value": "這裡的設定只影響應用程式內的課表網格，不會改變桌面小工具。"
+    },
+    {
       "name": "grid_text_sample_course",
       "value": "高等數學"
     },

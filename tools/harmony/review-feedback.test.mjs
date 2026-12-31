@@ -27,6 +27,14 @@ test('模糊材质都带应用的深浅色: 漏传时深色模式下弹窗和底
     /colorMode: isDark \? ThemeColorMode\.DARK : ThemeColorMode\.LIGHT/);
 });
 
+test('卡片文字设置改完, 课表网格和冲突卡都会刷新', () => {
+  for (const p of ['components/CourseTableView.ets', 'components/ConflictCards.ets']) {
+    const body = /private gridCardTextSpec\(\)[^{]*\{([\s\S]*?)\n  \}/.exec(read(p));
+    assert.ok(body, p);
+    assert.match(body[1], /this\.gridCardTextVersion/, `${p}: 取设置时没有读版本号, 界面不会刷新`);
+  }
+});
+
 test('从现有课表加课: 只有当前一张课表时说明原因, 不说成没有课表', () => {
   const sheet = read('components/ImportSheet.ets');
   assert.match(sheet, /this\.onlyCurrentTable = tables\.length > 0 && this\.existingSources\.length === 0;/);
