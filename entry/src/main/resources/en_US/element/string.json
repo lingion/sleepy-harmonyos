@@ -4409,12 +4409,24 @@
       "value": "Reminders are only scheduled a few days ahead (up to 7) and renewed when you open the app. If the app stays closed for long, reminders stop."
     },
     {
+      "name": "reminder_summary_use_calendar",
+      "value": "Send daily summaries from the calendar"
+    },
+    {
+      "name": "reminder_summary_in_calendar",
+      "value": "Daily summaries are in the system calendar, which will remind you on time. The next few days are added each time you open the app."
+    },
+    {
+      "name": "reminder_summary_calendar_name",
+      "value": "Sleepy daily summary"
+    },
+    {
       "name": "reminder_agent_denied",
-      "value": "The system has not allowed this app to send scheduled reminders, so class reminders, daily summaries and the first-class alarm will not go off. You can add your classes to the system calendar and let it remind you."
+      "value": "The system does not allow this app to send scheduled reminders, so class reminders, daily summaries and the first-class alarm will not go off. Daily summaries and class reminders can each be sent by the system calendar instead."
     },
     {
       "name": "reminder_use_system_calendar",
-      "value": "Use system calendar reminders"
+      "value": "Send class reminders from the calendar"
     },
     {
       "name": "reminder_none_selected",
@@ -6686,7 +6698,7 @@
     },
     {
       "name": "calendar_permission_reason",
-      "value": "Used to add the classes you select to your system calendar and to list your writable calendars when needed."
+      "value": "Used to add the classes you select and your daily summaries to the system calendar, and to list your writable calendars when needed."
     },
     {
       "name": "conflict_week_single",

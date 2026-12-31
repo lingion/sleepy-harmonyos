@@ -83,6 +83,17 @@ export function isTomorrowReminderEnabled(context: Context): boolean {
   return readPref(context, KEY_TOMORROW_REMINDER_ENABLED, DEFAULT_TOMORROW_REMINDER_ENABLED);
 }
 
+/** 用户是否已把每日摘要改由系统日历提醒; 鸿蒙独有, 默认关闭 */
+const KEY_SUMMARY_VIA_CALENDAR: string = 'summary_via_calendar';
+
+export function isSummaryViaCalendar(context: Context): boolean {
+  return readPref(context, KEY_SUMMARY_VIA_CALENDAR, false);
+}
+
+export function setSummaryViaCalendar(context: Context, enabled: boolean): void {
+  writePref(context, KEY_SUMMARY_VIA_CALENDAR, enabled);
+}
+
 /** 写明日预告开关 — 对齐 Android AppPrefs.setTomorrowReminderEnabled(ctx, enabled) */
 export function setTomorrowReminderEnabled(context: Context, enabled: boolean): void {
   writePref(context, KEY_TOMORROW_REMINDER_ENABLED, enabled);

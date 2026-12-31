@@ -42,7 +42,7 @@
  */
 
 import { calendarManager } from '@kit.CalendarKit';
-import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
+import { abilityAccessCtrl, common, PermissionRequestResult, Permissions } from '@kit.AbilityKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { systemDateTime } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
@@ -435,12 +435,12 @@ export const CALENDAR_PERMISSIONS: Permissions[] = [
 /**
  * 是否已授予日历读写权限。
  *
- * 鸿蒙拿 tokenId 的路径: UIAbilityContext.abilityInfo.applicationInfo.accessTokenId。
+ * 鸿蒙拿 tokenId 的路径: Context.applicationInfo.accessTokenId (后台重排时没有 UIAbilityContext)。
  * 拿不到就返回 false(调用方应先 requestPermissionsFromUser)。
  */
-export function hasCalendarPermissions(context: common.UIAbilityContext): boolean {
+export function hasCalendarPermissions(context: common.Context): boolean {
   try {
-    const tokenId: number = context.abilityInfo.applicationInfo.accessTokenId;
+    const tokenId: number = context.applicationInfo.accessTokenId;
     const atManager: abilityAccessCtrl.AtManager = abilityAccessCtrl.createAtManager();
     for (const name of CALENDAR_PERMISSIONS) {
       const status: abilityAccessCtrl.GrantStatus = atManager.checkAccessTokenSync(tokenId, name);
@@ -451,6 +451,22 @@ export function hasCalendarPermissions(context: common.UIAbilityContext): boolea
     console.error(`${TAG}: hasCalendarPermissions failed`, e);
     return false;
   }
+}
+
+/** 请求日历读写权限, 返回最终是否已授予。用户拒绝过之后系统不再弹授权框, 此时改开系统的权限设置面板 */
+export async function requestCalendarPermissions(context: common.UIAbilityContext): Promise<boolean> {
+  if (hasCalendarPermissions(context)) return true;
+  try {
+    const atManager: abilityAccessCtrl.AtManager = abilityAccessCtrl.createAtManager();
+    const result: PermissionRequestResult = await atManager.requestPermissionsFromUser(context, CALENDAR_PERMISSIONS);
+    const shown: boolean[] = result.dialogShownResults ?? [];
+    if (!hasCalendarPermissions(context) && shown.length > 0 && shown.indexOf(true) < 0) {
+      await atManager.requestPermissionOnSetting(context, CALENDAR_PERMISSIONS);
+    }
+  } catch (e) {
+    console.error(`${TAG}: request calendar permission failed`, e);
+  }
+  return hasCalendarPermissions(context);
 }
 
 // ─── 主体 ────────────────────────────────────────────────────

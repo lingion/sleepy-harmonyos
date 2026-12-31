@@ -18,7 +18,7 @@
  * systemShare 文件分享面板, 失败回退分享文本(平台差异, 见 saveExportFile)。
  */
 import { router, promptAction } from '@kit.ArkUI';
-import { common, abilityAccessCtrl, PermissionRequestResult } from '@kit.AbilityKit';
+import { common } from '@kit.AbilityKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { picker } from '@kit.CoreFileKit';
 import { systemShare } from '@kit.ShareKit';
@@ -46,9 +46,8 @@ import {
 } from '../components/SettingsLayout';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from '../components/DockThemeSelector';
 import {
-  CALENDAR_PERMISSIONS,
   SystemCalendarManager,
-  hasCalendarPermissions
+  requestCalendarPermissions
 } from '../utils/SystemCalendarManager';
 import { exportWakeUpJson, exportIcs } from '../parser/ScheduleExporter';
 import { getHolidayTransfers } from '../utils/AppPrefs';
@@ -380,25 +379,8 @@ struct ExportPage {
    */
   private async openCalendarImport(): Promise<void> {
     const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
-    if (!hasCalendarPermissions(ctx)) {
-      try {
-        const atManager: abilityAccessCtrl.AtManager = abilityAccessCtrl.createAtManager();
-        const result: PermissionRequestResult =
-          await atManager.requestPermissionsFromUser(ctx, CALENDAR_PERMISSIONS);
-        // 用户拒绝过之后系统不再弹授权框, 再点此项会毫无反应; 改为打开系统的权限设置面板
-        const shown: boolean[] = result.dialogShownResults ?? [];
-        if (!hasCalendarPermissions(ctx) && shown.length > 0 && shown.indexOf(true) < 0) {
-          await atManager.requestPermissionOnSetting(ctx, CALENDAR_PERMISSIONS);
-        }
-      } catch (e) {
-        console.error('ExportPage: request calendar permission failed', e);
-      }
-      // 授权回调后复查一次(用户在系统弹窗里可能已授权)
-      if (!hasCalendarPermissions(ctx)) {
-        // kt:157-164 拒绝 → 停留本页, 静默, 下次点击重试 (无任何 toast)
-        return;
-      }
-    }
+    // kt:157-164 拒绝 → 停留本页, 静默, 下次点击重试 (无任何 toast)
+    if (!await requestCalendarPermissions(ctx)) return;
     // 载入当前课表的课程再打开(与 Android loadCoursesForCurrentTarget 一致)
     if (!await this.coursesReady()) {
       return;

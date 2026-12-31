@@ -30,7 +30,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { liveViewManager } from '@kit.LiveViewKit';
 import { openAppDetails } from '../utils/AppDetailsSettings';
 import { AppPrefs, BEFORE_CLASS_MODE_BANNER, BEFORE_CLASS_MODE_FLUID, getCurrentTableId } from '../utils/AppPrefs';
-import { ReminderPrefs } from '../utils/ReminderPrefs';
+import { ReminderPrefs, setSummaryViaCalendar } from '../utils/ReminderPrefs';
+import { requestCalendarPermissions } from '../utils/SystemCalendarManager';
 import { HolidayReminderPolicy } from '../widgets/HolidayReminderPolicy';
 import { ClassDndScheduler } from '../widgets/ClassDndScheduler';
 import { SleepyThemeContext, colors, STORAGE_KEY_IS_DARK, STORAGE_KEY_THEME, SleepyShapes, SleepyTypography } from '../theme/Theme';
@@ -195,6 +196,7 @@ struct ReminderPage {
   @State notificationError: string = '';
   /** 系统没有给应用开放代理提醒, 任何提醒都不会响 */
   @State reminderDenied: boolean = false;
+  @State summaryInCalendar: boolean = false;
   /** 投放闸门拦截弹窗正文; 空串 = 弹窗关闭 */
   @State fluidGateMessage: string = '';
   /** 真实课表预览数据 — 对齐 Android 的 schedulePreview state */
@@ -259,6 +261,7 @@ struct ReminderPage {
     }
     this.readPrefs();
     this.reminderDenied = this.masterEnabled && CourseNotificationScheduler.agentReminderDenied;
+    this.summaryInCalendar = CourseNotificationScheduler.summaryInCalendar;
     this.refreshReliability();
   }
 
@@ -536,6 +539,7 @@ struct ReminderPage {
       const outcome: ReminderScheduleOutcome = await scheduler.scheduleAll();
       this.notificationError = this.describeOutcome(outcome);
       this.reminderDenied = outcome.agentReminderDenied;
+      this.summaryInCalendar = outcome.summaryInCalendar;
     } catch (e) {
       console.error('ReminderPage: applyNotifications failed', e);
       this.notificationError = this.pageString($r('app.string.reminder_schedule_failed'));
@@ -556,6 +560,20 @@ struct ReminderPage {
       return this.pageString($r('app.string.reminder_schedule_failed'));
     }
     return '';
+  }
+
+  /** 每日摘要改由系统日历提醒: 取得日历权限后重排一次, 结果由 summaryInCalendar 反映 */
+  private async enableSummaryCalendar(): Promise<void> {
+    const ctx: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+    if (!await requestCalendarPermissions(ctx)) {
+      this.notificationError = this.pageString($r('app.string.calendar_permission_denied'));
+      return;
+    }
+    setSummaryViaCalendar(ctx, true);
+    await this.applyNotifications();
+    if (this.reminderDenied && !this.summaryInCalendar) {
+      this.notificationError = this.pageString($r('app.string.reminder_schedule_failed'));
+    }
   }
 
   /** 总开关之下是否真的选了某一种提醒 */
@@ -1048,6 +1066,19 @@ struct ReminderPage {
             Column({ space: 8 }) {
               Text($r('app.string.reminder_agent_denied')).width('100%').fontSize(13)
                 .fontColor(colors(this.isDark).onErrorContainer);
+              if (this.dailyEnabled && (this.todayEnabled || this.tomorrowEnabled)) {
+                if (this.summaryInCalendar) {
+                  Text($r('app.string.reminder_summary_in_calendar')).width('100%').fontSize(13)
+                    .fontColor(colors(this.isDark).onErrorContainer);
+                } else {
+                  Button($r('app.string.reminder_summary_use_calendar'))
+                    .width('100%').constraintSize({ minHeight: 40 })
+                    .fontSize(14).fontWeight(FontWeight.Medium).borderRadius(SleepyShapes.large)
+                    .padding({ left: 24, right: 24, top: 8, bottom: 8 })
+                    .fontColor(colors(this.isDark).onPrimary).backgroundColor(colors(this.isDark).primary)
+                    .onClick((): void => { this.enableSummaryCalendar(); });
+                }
+              }
               Button($r('app.string.reminder_use_system_calendar'))
                 .width('100%').constraintSize({ minHeight: 40 })
                 .fontSize(14).fontWeight(FontWeight.Medium).borderRadius(SleepyShapes.large)

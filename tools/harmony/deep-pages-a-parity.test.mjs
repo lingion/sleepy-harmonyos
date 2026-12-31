@@ -213,7 +213,7 @@ test('E7 日历权限拒绝静默 + 小爱错误映射 (kt:153-164/:746-792)', (
   // kt:157-164 拒绝 → 停留本页, 无任何 toast
   assert.doesNotMatch(perm, /showToast/);
   assert.doesNotMatch(perm, /pg_calendar_perm_denied_hm/);
-  assert.match(perm, /requestPermissionsFromUser/);
+  assert.match(perm, /await requestCalendarPermissions\(ctx\)/);
   assert.match(perm, /this\.showCalendarImport = true/);
 
   const xiaoai = fn(exp, 'private async launchXiaoaiImport()');

@@ -39,7 +39,10 @@ import {
   isBeforeClassEnabled, getBeforeClassMinutes, isDailyReminderEnabled,
   getDailyReminderTime, isReminderEnabled, getHolidayTransfers
 } from '../utils/AppPrefs';
-import { isTomorrowReminderEnabled, getTomorrowReminderTime, isTodayReminderEnabled } from '../utils/ReminderPrefs';
+import {
+  isTomorrowReminderEnabled, getTomorrowReminderTime, isTodayReminderEnabled, isSummaryViaCalendar
+} from '../utils/ReminderPrefs';
+import { SummaryCalendarItem, syncSummaryCalendar } from '../utils/SummaryCalendarReminder';
 import { WidgetTableResolver } from './WidgetTableResolver';
 import { coursesForDate, courseStartTime } from './ReminderPreview';
 import { HolidayTransferEntry } from '../utils/WeekDisplayResolver';
@@ -171,6 +174,8 @@ export class ReminderScheduleOutcome {
   limitRejected: boolean = false;
   /** 应用没有代理提醒权益, 所有提醒都排不上 */
   agentReminderDenied: boolean = false;
+  /** 没有权益, 但每日摘要已写进系统日历, 由日历提醒 */
+  summaryInCalendar: boolean = false;
 }
 
 /**
@@ -185,6 +190,8 @@ class SummaryNotificationContent {
 export class CourseNotificationScheduler {
   private context: Context;
   private outcome: ReminderScheduleOutcome = new ReminderScheduleOutcome();
+  /** 本轮应响的全部摘要, 没有代理提醒权益时改写进系统日历 */
+  private summaryItems: SummaryCalendarItem[] = [];
 
   /** 重排队列: 撤旧与排新跨多次异步调用, 两轮交错会留下重复提醒 */
   private static tail: Promise<void> = Promise.resolve();
@@ -192,6 +199,8 @@ export class CourseNotificationScheduler {
   private static waiting: Promise<ReminderScheduleOutcome> | null = null;
   /** 最近一轮重排的权益判定; 启动时已排过一轮, 提醒页打开即可读到 */
   static agentReminderDenied: boolean = false;
+  /** 最近一轮重排是否已把每日摘要写进系统日历 */
+  static summaryInCalendar: boolean = false;
 
   constructor(context: Context) {
     this.context = context;
@@ -219,14 +228,21 @@ export class CourseNotificationScheduler {
   /** 取消所有通知。原 Kotlin: cancelAll() */
   cancelAll(): Promise<void> {
     const run: Promise<void> =
-      CourseNotificationScheduler.tail.then((): Promise<void> => this.cancelAllNow());
+      CourseNotificationScheduler.tail.then(async (): Promise<void> => {
+        await this.cancelAllNow();
+        this.outcome = new ReminderScheduleOutcome();
+        this.summaryItems = [];
+        await this.syncCalendarFallback();
+      });
     CourseNotificationScheduler.tail = run.then((): void => {}, (): void => {});
     return run;
   }
 
   private async scheduleAllNow(): Promise<ReminderScheduleOutcome> {
     this.outcome = new ReminderScheduleOutcome();
+    this.summaryItems = [];
     CourseNotificationScheduler.agentReminderDenied = false;
+    CourseNotificationScheduler.summaryInCalendar = false;
     // 六语言支持: 排程前先载入当前语言的字符串资源 (STR 字段 + 通知文案)
     initStr(this.context);
     // 节假日年数据预热 — 节假日判定闭包是同步的(见 HolidayReminderPolicy 头注释),
@@ -247,7 +263,10 @@ export class CourseNotificationScheduler {
     }
     await this.cancelAllNow();
 
-    if (!isReminderEnabled(this.context)) return this.outcome;
+    if (!isReminderEnabled(this.context)) {
+      await this.syncCalendarFallback();
+      return this.outcome;
+    }
 
     if (isDailyReminderEnabled(this.context)) {
       // 对齐 Android CourseNotificationScheduler.scheduleAll() 第 132-136 行:
@@ -269,7 +288,20 @@ export class CourseNotificationScheduler {
         true, this.outcome.published, await this.countOwnValidReminders());
       CourseNotificationScheduler.agentReminderDenied = this.outcome.agentReminderDenied;
     }
+    await this.syncCalendarFallback();
     return this.outcome;
+  }
+
+  /**
+   * 用户启用系统日历提醒后, 每轮重排都对账一次: 没有权益时写入本轮摘要,
+   * 有权益或提醒已关闭时清空, 避免同一条摘要响两次。
+   */
+  private async syncCalendarFallback(): Promise<void> {
+    if (!isSummaryViaCalendar(this.context)) return;
+    const items: SummaryCalendarItem[] = this.outcome.agentReminderDenied ? this.summaryItems : [];
+    const synced: boolean = await syncSummaryCalendar(this.context, items);
+    this.outcome.summaryInCalendar = synced && this.outcome.agentReminderDenied;
+    CourseNotificationScheduler.summaryInCalendar = this.outcome.summaryInCalendar;
   }
 
   private async cancelAllNow(): Promise<void> {
@@ -475,6 +507,7 @@ export class CourseNotificationScheduler {
       const now: Date = new Date();
       const days: number = isBeforeClassEnabled(this.context) ? SUMMARY_DAYS_SHARED : SUMMARY_DAYS_ALONE;
       let index: number = 0;
+      let stopped: boolean = false;
       // 今天已过点就从明天起排, 仍排满 days 条
       for (let offset = 0; index < days && offset <= days; offset++) {
         const fireAt: Date = new Date(
@@ -499,6 +532,13 @@ export class CourseNotificationScheduler {
         }
         const summary: SummaryNotificationContent =
           await this.buildSummaryContent(active, targetDate, isTomorrow);
+        const item: SummaryCalendarItem = new SummaryCalendarItem();
+        item.startEpochMs = fireAt.getTime();
+        item.title = summary.title;
+        item.content = summary.content;
+        this.summaryItems.push(item);
+        // 系统已拒绝时不再发布, 但余下各天仍要收集, 供系统日历使用
+        if (stopped) continue;
         const request: reminderAgentManager.ReminderRequestCalendar = {
           reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_CALENDAR,
           dateTime: reminderLocalDateTime(fireAt.getTime()),
@@ -510,7 +550,7 @@ export class CourseNotificationScheduler {
           tapDismissed: true,
           wantAgent: this.buildAgendaWantAgent(targetDate)
         };
-        if (!await this.publishSummary(request, label)) return;
+        stopped = !await this.publishSummary(request, label);
       }
       console.info(`${TAG}: ${label} scheduled at ${hour}:${String(minute).padStart(2, '0')}`);
     } catch (e) {

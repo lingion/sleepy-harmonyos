@@ -4409,12 +4409,24 @@
       "value": "提醒只提前排好未来几天 (最多 7 天), 打开应用时续排; 长时间不打开应用, 提醒会停止。"
     },
     {
+      "name": "reminder_summary_use_calendar",
+      "value": "每日摘要改由系统日历提醒"
+    },
+    {
+      "name": "reminder_summary_in_calendar",
+      "value": "每日摘要已写入系统日历，到时间由系统日历提醒。每次打开应用会续排未来几天。"
+    },
+    {
+      "name": "reminder_summary_calendar_name",
+      "value": "Sleepy 每日摘要"
+    },
+    {
       "name": "reminder_agent_denied",
-      "value": "系统没有允许本应用发送定时提醒，课前提醒、每日摘要和第 1 节闹钟都不会响。可以把课程添加到系统日历，由系统日历提醒上课。"
+      "value": "系统没有允许本应用发送定时提醒，课前提醒、每日摘要和第 1 节闹钟都不会响。每日摘要和上课提醒可以分别改由系统日历发出。"
     },
     {
       "name": "reminder_use_system_calendar",
-      "value": "改用系统日历提醒"
+      "value": "上课提醒改用系统日历"
     },
     {
       "name": "reminder_none_selected",
@@ -6686,7 +6698,7 @@
     },
     {
       "name": "calendar_permission_reason",
-      "value": "用于把你选定的课程写入系统日历，并在你需要时读取可写日历列表。"
+      "value": "用于把你选定的课程和每日摘要写入系统日历，并在你需要时读取可写日历列表。"
     },
     {
       "name": "conflict_week_single",

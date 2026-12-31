@@ -4409,12 +4409,24 @@
       "value": "Los avisos solo se programan con unos días de antelación (7 como máximo) y se renuevan al abrir la app. Si no la abres durante mucho tiempo, dejan de llegar."
     },
     {
+      "name": "reminder_summary_use_calendar",
+      "value": "Enviar los resúmenes desde el calendario"
+    },
+    {
+      "name": "reminder_summary_in_calendar",
+      "value": "Los resúmenes diarios están en el calendario del sistema, que te avisará a la hora elegida. Al abrir la aplicación se añaden los próximos días."
+    },
+    {
+      "name": "reminder_summary_calendar_name",
+      "value": "Resumen diario de Sleepy"
+    },
+    {
       "name": "reminder_agent_denied",
-      "value": "El sistema no permite que esta app envíe recordatorios programados, por lo que no sonarán los avisos de clase, el resumen diario ni la alarma de la primera clase. Puedes añadir tus clases al calendario del sistema para que te avise."
+      "value": "El sistema no permite que esta aplicación envíe recordatorios programados, por lo que no sonarán los avisos de clase, los resúmenes diarios ni la alarma de la primera clase. El calendario del sistema puede enviar los resúmenes diarios y los avisos de clase."
     },
     {
       "name": "reminder_use_system_calendar",
-      "value": "Usar recordatorios del calendario"
+      "value": "Enviar los avisos de clase desde el calendario"
     },
     {
       "name": "reminder_none_selected",
@@ -6686,7 +6698,7 @@
     },
     {
       "name": "calendar_permission_reason",
-      "value": "Se usa para añadir las clases que elijas al calendario del sistema y para mostrar los calendarios editables cuando haga falta."
+      "value": "Se usa para añadir al calendario del sistema las clases que elijas y los resúmenes diarios, y para mostrar los calendarios editables cuando haga falta."
     },
     {
       "name": "conflict_week_single",
