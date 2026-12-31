@@ -41,7 +41,8 @@ import {
 import {
   dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap, dialogBodyFontSize,
-  dialogBodyLineHeight, dialogContentPadding, dialogActionsPadding
+  dialogBodyLineHeight, dialogContentPadding, dialogActionsPadding,
+  dialogBlurOptions
 } from '../components/GlassDialogShell';
 import { DialogActionButtons } from '../components/DialogActionButtons';
 
@@ -743,7 +744,7 @@ struct BackupPage {
       .onClick((): void => {})
       .borderRadius(dialogShellRadius(this.isGlass()))
       .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
-      .backgroundBlurStyle(dialogShellBlur(this.isGlass()));
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()), dialogBlurOptions(this.isDark));
     }
     .width('100%').height('100%');
   }
@@ -880,7 +881,7 @@ struct BackupPage {
       .onClick((): void => {})
       .borderRadius(dialogShellRadius(this.isGlass()))
       .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
-      .backgroundBlurStyle(dialogShellBlur(this.isGlass()));
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()), dialogBlurOptions(this.isDark));
     }
     .width('100%').height('100%');
   }
@@ -936,7 +937,7 @@ struct BackupPage {
       .onClick((): void => {})
       .borderRadius(dialogShellRadius(this.isGlass()))
       .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
-      .backgroundBlurStyle(dialogShellBlur(this.isGlass()));
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()), dialogBlurOptions(this.isDark));
     }
     .width('100%').height('100%');
   }
@@ -989,7 +990,7 @@ struct BackupPage {
       .onClick((): void => {})
       .borderRadius(dialogShellRadius(this.isGlass()))
       .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
-      .backgroundBlurStyle(dialogShellBlur(this.isGlass()));
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()), dialogBlurOptions(this.isDark));
     }
     .width('100%').height('100%');
   }
@@ -1076,7 +1077,7 @@ struct BackupPage {
       .onClick((): void => {})
       .borderRadius(dialogShellRadius(this.isGlass()))
       .backgroundColor(dialogShellBackground(this.isGlass(), this.isDark))
-      .backgroundBlurStyle(dialogShellBlur(this.isGlass()));
+      .backgroundBlurStyle(dialogShellBlur(this.isGlass()), dialogBlurOptions(this.isDark));
     }
     .width('100%').height('100%');
   }

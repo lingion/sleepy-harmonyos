@@ -49,6 +49,7 @@ import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } f
 import {
   dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
   dialogContentPadding, dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+  dialogBlurOptions
 } from './GlassDialogShell';
 
 // ─── 渲染项 (build DSL 内不声明局部变量, 几何全部经私有类承载) ──
@@ -1301,7 +1302,7 @@ export struct ConflictCoursePickerSheet {
           .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
           .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
           .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
-          .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+          .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS), dialogBlurOptions(this.isDark))
           // 本弹窗没有动作按钮, 玻璃档底边距与顶边距取齐
           .padding(this.dockTheme === DOCK_THEME_LIQUID_GLASS
             ? { left: 30, right: 30, top: 22, bottom: 22 } : dialogContentPadding(false))

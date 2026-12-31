@@ -10,7 +10,7 @@ import { colors } from '../theme/Theme';
 import { chainGroups, conflictClusterKeyOfCluster, ConflictCluster, findClusters } from './ConflictLayout';
 import { AppPrefs } from '../utils/AppPrefs';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
-import { sheetGlassOuterInset, sheetTopRadius, sheetBottomRadius, sheetScrim, sheetBackground } from './GlassDialogShell';
+import { sheetGlassOuterInset, sheetTopRadius, sheetBottomRadius, sheetScrim, sheetBackground, dialogBlurOptions } from './GlassDialogShell';
 import { SettingsLayout } from './SettingsLayout';
 
 /** 明细行参数 — 单个对象才能随课程刷新 */
@@ -277,7 +277,7 @@ export struct CourseDetailSheet {
         .clip(true)
         // GlassModalBottomSheet glass: 透明载体 (kt:398) / classic surfaceContainerLow
         .backgroundColor(sheetBackground(this.glass(), this.isDark))
-        .backgroundBlurStyle(this.glass() ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
+        .backgroundBlurStyle(this.glass() ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE, dialogBlurOptions(this.isDark))
         // glass NativeGlassSheetShape 顶36底20 (kt:412-415) / classic 顶28底0
         .borderRadius({
           topLeft: sheetTopRadius(this.glass()), topRight: sheetTopRadius(this.glass()),

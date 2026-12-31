@@ -38,7 +38,8 @@ import { releaseBackLayers, syncBackLayer } from '../utils/BackLayers';
 import {
   dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap, dialogContentPadding,
-  dialogActionsPadding
+  dialogActionsPadding,
+  dialogBlurOptions
 } from '../components/GlassDialogShell';
 import { DialogActionButtons } from '../components/DialogActionButtons';
 import { PageStateView } from '../components/PageStateView';
@@ -1453,7 +1454,7 @@ export struct SchedulePage {
       .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
       .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
       .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
-      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS), dialogBlurOptions(this.isDark))
       .onClick((): void => {});
     }
     .width('100%')
@@ -1610,7 +1611,7 @@ export struct SchedulePage {
       .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
       .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
       .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
-      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS), dialogBlurOptions(this.isDark))
       .onClick((): void => {});
     }
     .width('100%')

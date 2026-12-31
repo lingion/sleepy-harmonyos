@@ -17,7 +17,7 @@ import { colors, SleepyTypography } from '../theme/Theme';
 import { withAlpha } from '../utils/HolidayGrey';
 import { DialogActionButtons } from './DialogActionButtons';
 import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } from './DockThemeSelector';
-import { sheetGlassOuterInset, sheetTopRadius, sheetBottomRadius, sheetScrim, sheetBackground } from './GlassDialogShell';
+import { sheetGlassOuterInset, sheetTopRadius, sheetBottomRadius, sheetScrim, sheetBackground, dialogBlurOptions } from './GlassDialogShell';
 import { SettingsLayout } from './SettingsLayout';
 
 /**
@@ -192,7 +192,7 @@ export struct ScheduleConflictBottomSheet {
           .scrollBar(BarState.Off)
           // GlassModalBottomSheet glass: 容器透明 (kt:398) / classic surfaceContainerLow
           .backgroundColor(sheetBackground(this.glass(), this.isDark))
-          .backgroundBlurStyle(this.glass() ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
+          .backgroundBlurStyle(this.glass() ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE, dialogBlurOptions(this.isDark))
           // glass NativeGlassSheetShape 顶36底20 (kt:412-415) / classic ExpandedShape 顶28底0
           .borderRadius({
             topLeft: sheetTopRadius(this.glass()), topRight: sheetTopRadius(this.glass()),

@@ -13,6 +13,7 @@
  *   - 按压回缩 SleepyPressScale (SleepyMotion.kt:43; Android NoRippleClickable.kt:31);
  *   - 文字字重选中 SemiBold (kt:327-329)。
  */
+import { dialogBlurOptions } from './GlassDialogShell';
 import { colors } from '../theme/Theme';
 import { selectionColors, SelectionColors } from '../theme/SelectionColors';
 import {
@@ -339,7 +340,7 @@ export struct PillNavigationBar {
       }
     })
     .backgroundColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? Color.Transparent : colors(this.isDark).surfaceContainer)
-    .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
+    .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE, dialogBlurOptions(this.isDark))
     }
     .width('100%')
     .backgroundColor(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? Color.Transparent : colors(this.isDark).surfaceContainer)
@@ -362,7 +363,7 @@ export struct PillNavigationBar {
         .borderRadius(NavDockSpec.capsuleHeight / 2)
         .backgroundColor(colors(this.isDark).surfaceContainer)
         .opacity(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 0.65 : 0.86)
-        .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
+        .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE, dialogBlurOptions(this.isDark))
         .shadow({ radius: 12, color: '#40000000', offsetY: 2 })
       // thumb 色块包住整个座位 (kt:437-450): 56x56, y=7 起, 弹簧滑移到选中座位
       Row()

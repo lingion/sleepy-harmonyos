@@ -30,7 +30,8 @@ import {
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogContentPadding, dialogShellBackground, dialogShellBlur,
-  dialogBodyFontSize, dialogBodyLineHeight
+  dialogBodyFontSize, dialogBodyLineHeight,
+  dialogBlurOptions
 } from './GlassDialogShell';
 import {
   applyNewTableImport, applyTableReplace, usableComboScheduleJson, OverlapPreview, newlyOverlappedDays,
@@ -1041,7 +1042,7 @@ export struct ImportSheet {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {
@@ -1484,7 +1485,7 @@ export struct ImportSheet {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {
@@ -1679,7 +1680,7 @@ export struct ImportSheet {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {
@@ -2026,7 +2027,7 @@ export struct ImportSheet {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {
@@ -2286,7 +2287,7 @@ export struct ImportSheet {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {
@@ -2385,7 +2386,7 @@ export struct ImportSheet {
       .constraintSize({ maxWidth: dialogShellMaxWidth(this.glass()) })
       .borderRadius(dialogShellRadius(this.glass()))
       .backgroundColor(dialogShellBackground(this.glass(), this.isDark))
-      .backgroundBlurStyle(dialogShellBlur(this.glass()))
+      .backgroundBlurStyle(dialogShellBlur(this.glass()), dialogBlurOptions(this.isDark))
       .margin({ left: this.glass() ? 24 : 0, right: this.glass() ? 24 : 0 })
       .onClick((): void => {});
     }
@@ -2474,7 +2475,7 @@ export struct ImportSheet {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {

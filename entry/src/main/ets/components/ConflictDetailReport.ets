@@ -27,7 +27,8 @@ import {
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
-  dialogShellBackground, dialogShellBlur
+  dialogShellBackground, dialogShellBlur,
+  dialogBlurOptions
 } from './GlassDialogShell';
 
 /** 一条冲突明细 — 哪两门课、星期几、节次交集、周次交集、分钟级重叠区间与时长 */
@@ -420,7 +421,7 @@ export struct ConflictReportSheet {
             .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
             .borderRadius(dialogShellRadius(true))
             .backgroundColor(dialogShellBackground(true, this.isDark))
-            .backgroundBlurStyle(dialogShellBlur(true))
+            .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
             .margin({ left: 24, right: 24 })
             .onClick((): void => {})
         } else {

@@ -49,7 +49,8 @@ import {
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
-  dialogShellBackground, dialogShellBlur
+  dialogShellBackground, dialogShellBlur,
+  dialogBlurOptions
 } from './GlassDialogShell';
 import { withAlpha } from '../utils/HolidayGrey';
 import { CourseEntity, TimeTableEntity } from '../model/ScheduleData';
@@ -698,7 +699,7 @@ export struct CalendarImportDialog {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {
@@ -1063,7 +1064,7 @@ export struct CalendarImportDialog {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {
@@ -1161,7 +1162,7 @@ export struct CalendarImportDialog {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {

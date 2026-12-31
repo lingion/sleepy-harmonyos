@@ -49,7 +49,8 @@ import {
   sheetBackground, sheetBottomRadius, sheetGlassOuterInset, sheetTopRadius,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
-  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
+  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot,
+  dialogBlurOptions
 } from './GlassDialogShell';
 import { SettingsLayout } from './SettingsLayout';
 
@@ -675,7 +676,7 @@ export struct OccurrenceEditorSheet {
         .margin({ bottom: sheetGlassOuterInset(this.dockTheme === DOCK_THEME_LIQUID_GLASS) })
         .clip(true)
         .backgroundColor(sheetBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
-        .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
+        .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE, dialogBlurOptions(this.isDark))
         .borderRadius({
           topLeft: sheetTopRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS), topRight: sheetTopRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS),
           bottomLeft: sheetBottomRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS), bottomRight: sheetBottomRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS)
@@ -895,7 +896,7 @@ export struct OccurrenceEditorSheet {
         .width('100%')
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
         // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗
@@ -1000,7 +1001,7 @@ export struct OccurrenceEditorSheet {
         .width('100%')
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
         // 卡片自己收下点击, 不能漏给遮罩, 否则点内容区会误关弹窗

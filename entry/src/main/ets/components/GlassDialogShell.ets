@@ -102,6 +102,14 @@ export function dialogShellBlur(glass: boolean): BlurStyle {
 }
 
 /**
+ * 模糊材质的深浅必须跟随应用主题。不传时按系统深浅取色, 应用单独设为深色时
+ * 会得到浅灰底配近白文字, 看不清内容。
+ */
+export function dialogBlurOptions(isDark: boolean): BackgroundBlurStyleOptions {
+  return { colorMode: isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT };
+}
+
+/**
  * glass 动作槽位: nativeActions=true 时 DialogActionButtons 放壳底部 confirm 槽
  * (自带 inset16), text 区不再重复渲染; Material 放 text 尾 (Spacer 16/20 由调用方按 kt 传)。
  */

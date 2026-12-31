@@ -28,7 +28,8 @@ import {
   dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
-  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
+  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot,
+  dialogBlurOptions
 } from '../components/GlassDialogShell';
 import { withAlpha } from '../utils/HolidayGrey';
 import { suggestUniqueName } from './PeriodTablesPage';
@@ -1031,7 +1032,7 @@ struct EditTablePage {
         .width(dialogShellWidth(true))
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
         // 卡片空白处认领点击, 不让遮罩误关弹窗
@@ -1136,7 +1137,7 @@ struct EditTablePage {
         .width(dialogShellWidth(true))
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
         // 卡片空白处认领点击, 不让遮罩误关弹窗

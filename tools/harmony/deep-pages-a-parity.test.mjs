@@ -365,7 +365,7 @@ test('B8 导入确认弹窗 = 取消/覆盖/合并走共享按钮组, 覆盖为�
   assert.match(dlg, /\.fontSize\(dialogTitleFontSize\(this\.isGlass\(\)\)\)/);
   assert.match(dlg, /\.padding\(dialogContentPadding\(this\.isGlass\(\)\)\)/);
   assert.match(dlg, /\.borderRadius\(dialogShellRadius\(this\.isGlass\(\)\)\)/);
-  assert.match(dlg, /\.backgroundBlurStyle\(dialogShellBlur\(this\.isGlass\(\)\)\)/);
+  assert.match(dlg, /\.backgroundBlurStyle\(dialogShellBlur\(this\.isGlass\(\)\), dialogBlurOptions\(this\.isDark\)\)/);
   assert.match(dlg, /backgroundColor\(dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
   assert.match(dlg, /DialogActionButtons\(\{/);
   assert.match(dlg, /confirmText: [^\n]*settings_migration_import_merge/);

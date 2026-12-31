@@ -328,7 +328,7 @@ test('TPU1 弹窗存在 + 壳双分支: glass max320 confirm 槽 / Material 84% 
   assert.match(dialog, /@StorageProp\(STORAGE_KEY_DOCK_THEME\) dockTheme: string = DOCK_THEME_CLASSIC;/);
   assert.match(dialog, /constraintSize\(\{ maxWidth: dialogShellMaxWidth\(true\) \}\)/);
   assert.match(dialog, /backgroundColor\(dialogShellBackground\(true, this\.isDark\)\)/);
-  assert.match(dialog, /backgroundBlurStyle\(dialogShellBlur\(true\)\)/);
+  assert.match(dialog, /backgroundBlurStyle\(dialogShellBlur\(true\), dialogBlurOptions\(this\.isDark\)\)/);
   assert.match(dialog, /\.width\(dialogShellWidth\(false\)\)/);
   assert.match(dialog, /borderRadius\(dialogShellRadius\(false\)\)/);
   assert.match(dialog, /SleepyTypography\.titleLarge\.fontSize/);

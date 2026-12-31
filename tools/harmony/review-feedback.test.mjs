@@ -1,0 +1,28 @@
+// 应用市场审核反馈的回归测试: 每条对应一个用户能看到的现象
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = new URL('../../', import.meta.url).pathname;
+const ETS = path.join(ROOT, 'entry/src/main/ets');
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (
+  e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.ets') ? [path.join(d, e.name)] : []));
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/.*$/gm, '$1');
+const read = (p) => strip(fs.readFileSync(path.join(ETS, p), 'utf8'));
+
+test('模糊材质都带应用的深浅色: 漏传时深色模式下弹窗和底栏是浅灰底', () => {
+  let count = 0;
+  const bad = [];
+  for (const f of walk(ETS)) {
+    for (const line of strip(fs.readFileSync(f, 'utf8')).split('\n')) {
+      if (!line.includes('.backgroundBlurStyle(')) continue;
+      count += 1;
+      if (!/dialogBlurOptions\(/.test(line)) bad.push(`${path.relative(ETS, f)}: ${line.trim()}`);
+    }
+  }
+  assert.ok(count > 0);
+  assert.deepEqual(bad, []);
+  assert.match(read('components/GlassDialogShell.ets'),
+    /colorMode: isDark \? ThemeColorMode\.DARK : ThemeColorMode\.LIGHT/);
+});

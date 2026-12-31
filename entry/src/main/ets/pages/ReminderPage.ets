@@ -61,7 +61,8 @@ import {
 import {
   dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap, dialogContentPadding,
-  dialogBodyFontSize, dialogBodyLineHeight, dialogActionsPadding
+  dialogBodyFontSize, dialogBodyLineHeight, dialogActionsPadding,
+  dialogBlurOptions
 } from '../components/GlassDialogShell';
 import { DialogActionButtons } from '../components/DialogActionButtons';
 import { MaterialTimePickerDialog } from '../components/MaterialTimePickerDialog';
@@ -926,7 +927,7 @@ struct ReminderPage {
       .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
       .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
       .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
-      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+      .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS), dialogBlurOptions(this.isDark))
       .onClick((): void => {});
     }
     .width('100%')

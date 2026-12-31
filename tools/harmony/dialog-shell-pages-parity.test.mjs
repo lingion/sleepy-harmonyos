@@ -82,7 +82,7 @@ function assertGlassShell(dlg, label) {
   assert.match(dlg, /constraintSize\(\{ maxWidth: dialogShellMaxWidth\(true\) \}\)/, label);
   assert.match(dlg, /\.borderRadius\(dialogShellRadius\(true\)\)/, label);
   assert.match(dlg, /backgroundColor\(dialogShellBackground\(true, this\.isDark\)\)/, label);
-  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\)\)/, label);
+  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\), dialogBlurOptions\(this\.isDark\)\)/, label);
   assert.match(dlg, /padding\(dialogContentPadding\(true\)\)/, label);
   assert.match(dlg, /fontSize\(dialogTitleFontSize\(true\)\)/, label);
   assert.match(dlg, /lineHeight\(dialogTitleLineHeight\(true\)\)/, label);
