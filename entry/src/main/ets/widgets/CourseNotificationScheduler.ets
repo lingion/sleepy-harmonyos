@@ -293,14 +293,15 @@ export class CourseNotificationScheduler {
   }
 
   /**
-   * 用户启用系统日历提醒后, 每轮重排都对账一次: 没有权益时写入本轮摘要,
-   * 有权益或提醒已关闭时清空, 避免同一条摘要响两次。
+   * 用户启用系统日历提醒后, 每轮重排都对账一次: 没有权益或通知被关闭时写入本轮摘要,
+   * 应用自己能提醒或提醒已关闭时清空, 避免同一条摘要响两次。
    */
   private async syncCalendarFallback(): Promise<void> {
     if (!isSummaryViaCalendar(this.context)) return;
-    const items: SummaryCalendarItem[] = this.outcome.agentReminderDenied ? this.summaryItems : [];
+    const needed: boolean = this.outcome.agentReminderDenied || this.outcome.notificationDisabled;
+    const items: SummaryCalendarItem[] = needed ? this.summaryItems : [];
     const synced: boolean = await syncSummaryCalendar(this.context, items);
-    this.outcome.summaryInCalendar = synced && this.outcome.agentReminderDenied;
+    this.outcome.summaryInCalendar = synced && needed;
     CourseNotificationScheduler.summaryInCalendar = this.outcome.summaryInCalendar;
   }
 

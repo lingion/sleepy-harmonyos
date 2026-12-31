@@ -47,7 +47,6 @@ test('只有用户启用后才写日历, 有权益时清空以免重复提醒', 
   const body = scheduler.slice(scheduler.indexOf('private async syncCalendarFallback('), scheduler.indexOf('private async cancelAllNow('));
   assert.match(body, /if \(!isSummaryViaCalendar\(this\.context\)\) return;/);
   assert.match(page, /requestCalendarPermissions\(ctx\)[\s\S]{0,300}setSummaryViaCalendar\(ctx, true\);\s*await this\.applyNotifications\(\)/);
-  assert.match(body, /agentReminderDenied \? this\.summaryItems : \[\]/);
   assert.match(source, /reminderTime: \[0\]/);
 });
 
@@ -76,4 +75,22 @@ test('摘要日历不能作为导入课程的目标, 否则对账会删掉导入
   assert.deepEqual(await load([summary]), ['created'], '只剩摘要日历时另建一个导入用的日历');
   assert.match(systemCalendar, /export const SUMMARY_CALENDAR_ACCOUNT: string = 'SleepyDailySummary';/);
   assert.match(source, /getAccount\(\)\.name === SUMMARY_CALENDAR_ACCOUNT/);
+});
+
+test('通知被关闭时摘要仍留在系统日历, 有权益且通知正常时才清空', async () => {
+  const sync = async (outcome) => {
+    let written = null;
+    const host = runMethod(scheduler, 'private async syncCalendarFallback(', 'private async cancelAllNow(', {
+      isSummaryViaCalendar: () => true,
+      syncSummaryCalendar: async (_context, items) => { written = items; return true; },
+      CourseNotificationScheduler: {}
+    });
+    host.outcome = outcome;
+    host.summaryItems = ['摘要'];
+    await host.syncCalendarFallback();
+    return [written, host.outcome.summaryInCalendar];
+  };
+  assert.deepEqual(await sync({ agentReminderDenied: false, notificationDisabled: true }), [['摘要'], true]);
+  assert.deepEqual(await sync({ agentReminderDenied: true, notificationDisabled: false }), [['摘要'], true]);
+  assert.deepEqual(await sync({ agentReminderDenied: false, notificationDisabled: false }), [[], false]);
 });
