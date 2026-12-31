@@ -257,7 +257,7 @@
 language        = ArkTS（严格模式）
 ui              = ArkUI 声明式 + ArkTS 服务卡片
 runtime         = StageModel (modelVersion 5.0.0)
-sdk             = 6.0.1(21)，编译 6.0.1.112
+sdk             = 最低与目标 6.0.1(21)，编译需 6.1.0(23) 及以上（线上为 6.1.0.818）
 storage         = relationalStore + preferences
 widgets         = form_provider / FormExtensionAbility
 notifications   = reminderAgentManager
@@ -303,7 +303,7 @@ Sleepy/                                      # 仓库根目录
 
 ### 前置
 
-安装 DevEco Studio 6（含 SDK 6.0.1(21) 与内置 Node.js）。真机安装需要 `hdc`（DevEco 自带）。
+安装带 HarmonyOS SDK 6.1.0(23) 或更高版本的 DevEco Studio（含内置 Node.js）；底栏的系统玻璃接口从该版本开始提供，低版本 SDK 无法编译。真机安装需要 `hdc`（DevEco 自带）。
 
 ### 编译
 

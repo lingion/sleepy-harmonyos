@@ -21,6 +21,7 @@ import {
   sleepyPopupTransition, intervalCoverage, sleepyColorLerp
 } from './SleepyMotion';
 import { NavIconMotionKey } from './NavIconMotion';
+import { NativeGlassTabBar, nativeGlassDockAvailable } from './NativeGlassTabBar';
 import { readPref, KEY_UI_STYLE, KEY_DOCK_THEME } from '../utils/AppPrefs';
 import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } from './DockThemeSelector';
 
@@ -108,6 +109,8 @@ export struct PillNavigationBar {
   private lastSelectedIndex: number = 0;
   private sweepStartTime: number = 0;
   private sweepTimerId: number = -1;
+  /** 设备能力在运行期间不变, 只查一次 */
+  private readonly nativeGlass: boolean = nativeGlassDockAvailable();
   private readonly sweepDurationMs: number = 300;
 
   aboutToDisappear(): void {
@@ -226,7 +229,18 @@ export struct PillNavigationBar {
   }
 
   build() {
-    if (this.dock) {
+    if (this.dock && this.dockTheme === DOCK_THEME_LIQUID_GLASS && this.nativeGlass) {
+      NativeGlassTabBar({
+        selectedIndex: this.selectedIndex,
+        items: this.items,
+        isDark: this.isDark,
+        onSelect: (index: number): void => {
+          if (this.onSelect) {
+            this.onSelect(index);
+          }
+        }
+      });
+    } else if (this.dock) {
       this.DockBody();
     } else {
       this.FixedBody();

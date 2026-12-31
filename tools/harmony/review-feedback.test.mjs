@@ -60,3 +60,20 @@ test('底栏色块滑移单调到位: 不冲过目标, 终点不偏', () => {
   assert.equal(thumbs.length, 2);
   for (const t of thumbs) assert.doesNotMatch(t, /\.animation$/);
 });
+
+test('悬浮底栏玻璃主题用系统原生控件, 低版本不触碰新接口', () => {
+  const nav = read('components/PillNavigationBar.ets');
+  assert.match(nav, /this\.dock && this\.dockTheme === DOCK_THEME_LIQUID_GLASS && this\.nativeGlass\) \{\s*NativeGlassTabBar\(/);
+  const native = read('components/NativeGlassTabBar.ets');
+  assert.match(native, /import lazy \{ hdsMaterial \} from '@kit\.UIDesignKit';/);
+  assert.match(native, /WithTheme\(\{ colorMode: this\.isDark \? ThemeColorMode\.DARK : ThemeColorMode\.LIGHT \}\)/);
+  for (const need of ['.vertical(false)', '.barOverlap(true)', 'barPosition: BarPosition.End']) assert.ok(native.includes(need), need);
+  for (const fn of ['export function nativeGlassDockAvailable()', 'applyNormalAttribute(']) {
+    const rest = native.slice(native.indexOf(fn));
+    const guard = rest.indexOf('deviceInfo.sdkApiVersion < NATIVE_GLASS_MIN_API');
+    const use = Math.min(...['hdsMaterial.', 'instance.'].map((k) => rest.indexOf(k)).filter((i) => i >= 0));
+    assert.ok(guard > 0 && guard < use, `${fn}: 必须先判断版本`);
+  }
+  // 局部深浅色要有 dark 资源目录才会生效
+  assert.ok(fs.existsSync(path.join(ROOT, 'entry/src/main/resources/dark/element/color.json')));
+});
