@@ -14,7 +14,8 @@ import {
   dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim, dialogShellBackground,
   dialogShellBlur, dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
-  sheetScrim, sheetBackground, sheetBottomRadius, sheetGlassOuterInset, sheetTopRadius
+  sheetScrim, sheetBackground, sheetBottomRadius, sheetGlassOuterInset, sheetTopRadius,
+  dialogBlurOptions
 } from './GlassDialogShell';
 import { SleepyDatabase } from '../database/SleepyDatabase';
 import { ImportDraftEntity } from '../model/ImportDraftData';
@@ -209,7 +210,7 @@ export struct ImportDraftSheet {
     .margin({ bottom: sheetGlassOuterInset(this.dockTheme === DOCK_THEME_LIQUID_GLASS) })
     .clip(true)
     .backgroundColor(sheetBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
-    .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE)
+    .backgroundBlurStyle(this.dockTheme === DOCK_THEME_LIQUID_GLASS ? BlurStyle.COMPONENT_THICK : BlurStyle.NONE, dialogBlurOptions(this.isDark))
     .borderRadius({
       topLeft: sheetTopRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS), topRight: sheetTopRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS),
       bottomLeft: sheetBottomRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS), bottomRight: sheetBottomRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS)
@@ -310,7 +311,7 @@ export struct ImportDraftSheet {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {

@@ -11,7 +11,8 @@ import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } f
 import {
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleGap, dialogBodyFontSize, dialogBodyLineHeight,
-  dialogShellBackground, dialogShellBlur
+  dialogShellBackground, dialogShellBlur,
+  dialogBlurOptions
 } from './GlassDialogShell';
 
 // ─── 更新状态 ─────────────────────────────────────────────────
@@ -150,7 +151,7 @@ export struct UpdateChangelogDialog {
             .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
             .borderRadius(dialogShellRadius(true))
             .backgroundColor(dialogShellBackground(true, this.isDark))
-            .backgroundBlurStyle(dialogShellBlur(true))
+            .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
             // 面板自己接住点击, 否则点正文会落到遮罩上直接关掉弹窗
             .onClick((): void => {});
           }

@@ -80,7 +80,8 @@ import {
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight,
-  dialogContentPadding, dialogShellBackground, dialogShellBlur
+  dialogContentPadding, dialogShellBackground, dialogShellBlur,
+  dialogBlurOptions
 } from '../../components/GlassDialogShell';
 
 // ─── Stage 枚举（对应 Kotlin sealed class Stage）───────
@@ -1624,7 +1625,7 @@ struct JwImportPage {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {
@@ -2259,7 +2260,7 @@ struct JwImportPage {
             .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
             .borderRadius(dialogShellRadius(true))
             .backgroundColor(dialogShellBackground(true, this.isDark))
-            .backgroundBlurStyle(dialogShellBlur(true))
+            .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
             .margin({ left: 24, right: 24 })
             .onClick((): void => {});
           } else {
@@ -2332,7 +2333,7 @@ struct JwImportPage {
           .padding(this.glass() ? 0 : 24)
           .borderRadius(this.glass() ? dialogShellRadius(true) : SleepyShapes.extraLarge)
           .backgroundColor(this.glass() ? dialogShellBackground(true, this.isDark) : this.colors().surfaceContainerHigh)
-          .backgroundBlurStyle(this.glass() ? dialogShellBlur(true) : BlurStyle.NONE)
+          .backgroundBlurStyle(this.glass() ? dialogShellBlur(true) : BlurStyle.NONE, dialogBlurOptions(this.isDark))
           .margin(this.glass() ? { left: 24, right: 24 } : 0)
           .onClick((): void => {})
         }
@@ -2402,7 +2403,7 @@ struct JwImportPage {
             .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
             .borderRadius(dialogShellRadius(true))
             .backgroundColor(dialogShellBackground(true, this.isDark))
-            .backgroundBlurStyle(dialogShellBlur(true))
+            .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
             .margin({ left: 24, right: 24 })
             .onClick((): void => {});
           } else {
@@ -2507,7 +2508,7 @@ struct JwImportPage {
             .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
             .borderRadius(dialogShellRadius(true))
             .backgroundColor(dialogShellBackground(true, this.isDark))
-            .backgroundBlurStyle(dialogShellBlur(true))
+            .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
             .margin({ left: 24, right: 24 })
             .onClick((): void => {});
           } else {
@@ -2618,7 +2619,7 @@ struct JwImportPage {
             .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
             .borderRadius(dialogShellRadius(true))
             .backgroundColor(dialogShellBackground(true, this.isDark))
-            .backgroundBlurStyle(dialogShellBlur(true))
+            .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
             .margin({ left: 24, right: 24 })
             .onClick((): void => {});
           } else {
@@ -2703,7 +2704,7 @@ struct JwImportPage {
           .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
           .borderRadius(dialogShellRadius(true))
           .backgroundColor(dialogShellBackground(true, this.isDark))
-          .backgroundBlurStyle(dialogShellBlur(true))
+          .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
           .margin({ left: 24, right: 24 })
           .onClick((): void => {});
           } else {
@@ -2818,7 +2819,7 @@ struct JwImportPage {
             .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
             .borderRadius(dialogShellRadius(true))
             .backgroundColor(dialogShellBackground(true, this.isDark))
-            .backgroundBlurStyle(dialogShellBlur(true))
+            .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
             .margin({ left: 24, right: 24 })
             .onClick((): void => {});
           } else {

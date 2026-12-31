@@ -114,7 +114,7 @@ test('AC6 删除/saveError/组色确认 = classic titleLarge 22 常规标题底1
     assert.match(dlg, /constraintSize\(\{ maxWidth: dialogShellMaxWidth\(true\) \}\)/, name);
     assert.match(dlg, /\.borderRadius\(dialogShellRadius\(true\)\)/, name);
     assert.match(dlg, /backgroundColor\(dialogShellBackground\(true, this\.isDark\)\)/, name);
-    assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\)\)/, name);
+    assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\), dialogBlurOptions\(this\.isDark\)\)/, name);
     assert.match(dlg, /padding\(dialogContentPadding\(true\)\)/, name);
     assert.match(dlg, /fontSize\(dialogTitleFontSize\(true\)\)/, name);
     assert.match(dlg, /lineHeight\(dialogTitleLineHeight\(true\)\)/, name);

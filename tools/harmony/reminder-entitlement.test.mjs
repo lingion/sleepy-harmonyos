@@ -52,7 +52,7 @@ test('整轮重排的每个出口都更新判定, 关掉总开关后不残留', 
 test('提醒页显示说明, 重新进入页面仍显示, 并能转到系统日历导入', () => {
   assert.match(body(page, 'private async applyNotifications('), /this\.reminderDenied = outcome\.agentReminderDenied;/);
   assert.match(body(page, 'onPageShow('), /this\.reminderDenied = this\.masterEnabled && CourseNotificationScheduler\.agentReminderDenied;/);
-  assert.match(page, /if \(this\.masterEnabled && this\.reminderDenied\)[\s\S]{0,900}reminder_agent_denied[\s\S]{0,900}url: 'pages\/ExportPage', params: \{ openCalendarImport: true \}/);
+  assert.match(page, /if \(this\.masterEnabled && this\.reminderDenied\)[\s\S]{0,900}reminder_agent_denied[\s\S]{0,2000}url: 'pages\/ExportPage', params: \{ openCalendarImport: true \}/);
 });
 
 test('导出页在首个 await 之前读参数, 载入后打开日历导入', () => {

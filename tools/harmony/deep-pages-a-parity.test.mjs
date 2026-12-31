@@ -213,7 +213,7 @@ test('E7 日历权限拒绝静默 + 小爱错误映射 (kt:153-164/:746-792)', (
   // kt:157-164 拒绝 → 停留本页, 无任何 toast
   assert.doesNotMatch(perm, /showToast/);
   assert.doesNotMatch(perm, /pg_calendar_perm_denied_hm/);
-  assert.match(perm, /requestPermissionsFromUser/);
+  assert.match(perm, /await requestCalendarPermissions\(ctx\)/);
   assert.match(perm, /this\.showCalendarImport = true/);
 
   const xiaoai = fn(exp, 'private async launchXiaoaiImport()');
@@ -365,7 +365,7 @@ test('B8 导入确认弹窗 = 取消/覆盖/合并走共享按钮组, 覆盖为�
   assert.match(dlg, /\.fontSize\(dialogTitleFontSize\(this\.isGlass\(\)\)\)/);
   assert.match(dlg, /\.padding\(dialogContentPadding\(this\.isGlass\(\)\)\)/);
   assert.match(dlg, /\.borderRadius\(dialogShellRadius\(this\.isGlass\(\)\)\)/);
-  assert.match(dlg, /\.backgroundBlurStyle\(dialogShellBlur\(this\.isGlass\(\)\)\)/);
+  assert.match(dlg, /\.backgroundBlurStyle\(dialogShellBlur\(this\.isGlass\(\)\), dialogBlurOptions\(this\.isDark\)\)/);
   assert.match(dlg, /backgroundColor\(dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
   assert.match(dlg, /DialogActionButtons\(\{/);
   assert.match(dlg, /confirmText: [^\n]*settings_migration_import_merge/);

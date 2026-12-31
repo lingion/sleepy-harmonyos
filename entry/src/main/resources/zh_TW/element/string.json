@@ -197,6 +197,10 @@
       "value": "沒有其他可用課表，請先新增課表"
     },
     {
+      "name": "add_course_only_current",
+      "value": "這裡列出目前課表以外的課表。你現在只有這一張，請先新增或匯入另一張課表。"
+    },
+    {
       "name": "add_course_title",
       "value": "新增課程"
     },
@@ -4409,12 +4413,24 @@
       "value": "提醒只提前排好未來幾天 (最多 7 天), 打開應用程式時續排; 長時間不打開應用程式, 提醒會停止。"
     },
     {
+      "name": "reminder_summary_use_calendar",
+      "value": "每日摘要改由系統日曆提醒"
+    },
+    {
+      "name": "reminder_summary_in_calendar",
+      "value": "每日摘要已寫入系統日曆，到時間由系統日曆提醒。每次開啟應用會續排未來幾天。"
+    },
+    {
+      "name": "reminder_summary_calendar_name",
+      "value": "Sleepy 每日摘要"
+    },
+    {
       "name": "reminder_agent_denied",
-      "value": "系統沒有允許本應用程式傳送定時提醒，課前提醒、每日摘要和第 1 節鬧鐘都不會響。可以把課程加入系統日曆，由系統日曆提醒上課。"
+      "value": "系統沒有允許本應用傳送定時提醒，課前提醒、每日摘要和第 1 節鬧鐘都不會響。每日摘要和上課提醒可以分別改由系統日曆發出。"
     },
     {
       "name": "reminder_use_system_calendar",
-      "value": "改用系統日曆提醒"
+      "value": "上課提醒改用系統日曆"
     },
     {
       "name": "reminder_none_selected",
@@ -6686,7 +6702,7 @@
     },
     {
       "name": "calendar_permission_reason",
-      "value": "用於將你選定的課程寫入系統行事曆，並在你需要時讀取可寫入的行事曆清單。"
+      "value": "用於將你選定的課程和每日摘要寫入系統日曆，並在你需要時讀取可寫入的日曆清單。"
     },
     {
       "name": "conflict_week_single",
@@ -6919,6 +6935,10 @@
     {
       "name": "grid_text_sub_hidden",
       "value": "網格卡片副資訊已設為「無」，選擇教室或教師後可在這裡調整它的樣式。"
+    },
+    {
+      "name": "grid_text_scope",
+      "value": "這裡的設定只影響應用程式內的課表網格，不會改變桌面小工具。"
     },
     {
       "name": "grid_text_sample_course",

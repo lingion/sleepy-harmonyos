@@ -23,7 +23,8 @@ import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } f
 import {
   dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
-  dialogContentPadding, dialogShellBackground, dialogShellBlur
+  dialogContentPadding, dialogShellBackground, dialogShellBlur,
+  dialogBlurOptions
 } from './GlassDialogShell';
 
 @Component
@@ -183,7 +184,7 @@ export struct CopyNameDialog {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {

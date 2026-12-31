@@ -66,7 +66,8 @@ import {
   dialogShellBlur,
   dialogShellRadius,
   dialogShellScrim,
-  dialogShellWidth, dialogShellMaxWidth
+  dialogShellWidth, dialogShellMaxWidth,
+  dialogBlurOptions
 } from './GlassDialogShell';
 
 /** 年范围 1900..2100 (DatePickerDefaults static{} :1740/:1741) */
@@ -440,7 +441,7 @@ export struct MaterialCalendarDialog {
         .constraintSize({ maxWidth: calendarShellMaxWidth(), maxHeight: 568 })
         .borderRadius(dialogShellRadius(this.glass()))
         .backgroundColor(dialogShellBackground(this.glass(), this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(this.glass()))
+        .backgroundBlurStyle(dialogShellBlur(this.glass()), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {
@@ -465,7 +466,7 @@ export struct MaterialCalendarDialog {
         .constraintSize({ maxWidth: dialogShellMaxWidth(false), maxHeight: 568 })
         .borderRadius(dialogShellRadius(this.glass()))
         .backgroundColor(dialogShellBackground(this.glass(), this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(this.glass()))
+        .backgroundBlurStyle(dialogShellBlur(this.glass()), dialogBlurOptions(this.isDark))
         .onClick((): void => {});
       }
     }

@@ -200,6 +200,7 @@ struct GridTextSettingsPage {
     Scroll(this.scroller) {
       Column({ space: SettingsLayout.cardGap }) {
         this.Preview();
+        SettingsFooter({ text: $r('app.string.grid_text_scope') });
         Text($r('app.string.grid_text_course_name'))
           .fontSize(SettingsLayout.cardTitleStyle.fontSize)
           .lineHeight(SettingsLayout.cardTitleStyle.lineHeight)

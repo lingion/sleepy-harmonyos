@@ -42,7 +42,7 @@
  */
 
 import { calendarManager } from '@kit.CalendarKit';
-import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
+import { abilityAccessCtrl, common, PermissionRequestResult, Permissions } from '@kit.AbilityKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { systemDateTime } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
@@ -56,6 +56,8 @@ import { calendarStableHash, FirstPeriodAlarmRow } from './CalendarAlarmSchedule
 import resourceManager from '@ohos.resourceManager';
 
 const TAG: string = 'SystemCalendarManager';
+/** 每日摘要专用日历的账户名; 该日历会整体对账, 不能存放导入的课程 */
+export const SUMMARY_CALENDAR_ACCOUNT: string = 'SleepyDailySummary';
 
 /** 事件描述里的 Sleepy 标记前缀 — 对齐 Android SLEEPY_MARKER_PREFIX */
 export const SLEEPY_MARKER_PREFIX: string = 'Sleepy import key:';
@@ -435,12 +437,12 @@ export const CALENDAR_PERMISSIONS: Permissions[] = [
 /**
  * 是否已授予日历读写权限。
  *
- * 鸿蒙拿 tokenId 的路径: UIAbilityContext.abilityInfo.applicationInfo.accessTokenId。
+ * 鸿蒙拿 tokenId 的路径: Context.applicationInfo.accessTokenId (后台重排时没有 UIAbilityContext)。
  * 拿不到就返回 false(调用方应先 requestPermissionsFromUser)。
  */
-export function hasCalendarPermissions(context: common.UIAbilityContext): boolean {
+export function hasCalendarPermissions(context: common.Context): boolean {
   try {
-    const tokenId: number = context.abilityInfo.applicationInfo.accessTokenId;
+    const tokenId: number = context.applicationInfo.accessTokenId;
     const atManager: abilityAccessCtrl.AtManager = abilityAccessCtrl.createAtManager();
     for (const name of CALENDAR_PERMISSIONS) {
       const status: abilityAccessCtrl.GrantStatus = atManager.checkAccessTokenSync(tokenId, name);
@@ -451,6 +453,22 @@ export function hasCalendarPermissions(context: common.UIAbilityContext): boolea
     console.error(`${TAG}: hasCalendarPermissions failed`, e);
     return false;
   }
+}
+
+/** 请求日历读写权限, 返回最终是否已授予。用户拒绝过之后系统不再弹授权框, 此时改开系统的权限设置面板 */
+export async function requestCalendarPermissions(context: common.UIAbilityContext): Promise<boolean> {
+  if (hasCalendarPermissions(context)) return true;
+  try {
+    const atManager: abilityAccessCtrl.AtManager = abilityAccessCtrl.createAtManager();
+    const result: PermissionRequestResult = await atManager.requestPermissionsFromUser(context, CALENDAR_PERMISSIONS);
+    const shown: boolean[] = result.dialogShownResults ?? [];
+    if (!hasCalendarPermissions(context) && shown.length > 0 && shown.indexOf(true) < 0) {
+      await atManager.requestPermissionOnSetting(context, CALENDAR_PERMISSIONS);
+    }
+  } catch (e) {
+    console.error(`${TAG}: request calendar permission failed`, e);
+  }
+  return hasCalendarPermissions(context);
 }
 
 // ─── 主体 ────────────────────────────────────────────────────
@@ -483,12 +501,14 @@ export class SystemCalendarManager {
    * 一个都没有时, 尝试建一个 "Sleepy" 本地日历
    * (对齐 Android 的 LocalCalendarFallback.insert)。
    * 系统读取失败会抛出, 由调用方提示, 不能当成"没有可写日历"。
+   * 每日摘要专用日历不列入: 对账时会删除其中的其他事件。
    */
   async writableCalendars(): Promise<SystemCalendarInfo[]> {
     const all: calendarManager.Calendar[] = await this.manager.getAllCalendars();
     const infos: SystemCalendarInfo[] = [];
     for (const cal of all) {
       const account: calendarManager.CalendarAccount = cal.getAccount();
+      if (account.name === SUMMARY_CALENDAR_ACCOUNT) continue;
       const display: string = (account.displayName && account.displayName.length > 0)
         ? account.displayName : account.name;
       infos.push(new SystemCalendarInfo(cal.id, display, account.name, account.type));

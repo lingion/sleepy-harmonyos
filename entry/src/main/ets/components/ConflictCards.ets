@@ -27,7 +27,7 @@ import {
   STORAGE_KEY_COURSE_COLOR_MODE, STORAGE_KEY_COURSE_COLOR_SEED,
   STORAGE_KEY_COURSE_COLORLESS, STORAGE_KEY_GRID_USE_ALIAS,
 } from '../utils/AppPrefs';
-import { GridCardTextSpec, getGridCardText, STORAGE_KEY_GRID_CARD_TEXT_VERSION } from '../utils/GridCardTextSpec';
+import { GridCardTextSpec, defaultGridCardTextSpec, getGridCardText, STORAGE_KEY_GRID_CARD_TEXT_VERSION } from '../utils/GridCardTextSpec';
 import { GridCardTextView } from './GridCardTextView';
 import {
   STORAGE_KEY_GRID_SUB_INFO, CONFLICT_STYLE_RAIL,
@@ -49,6 +49,7 @@ import { STORAGE_KEY_DOCK_THEME, DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS } f
 import {
   dialogShellScrim, dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellBackground, dialogShellBlur,
   dialogContentPadding, dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+  dialogBlurOptions
 } from './GlassDialogShell';
 
 // ─── 渲染项 (build DSL 内不声明局部变量, 几何全部经私有类承载) ──
@@ -1014,7 +1015,8 @@ struct ConflictCourseCardView {
 
   /** 网格卡片文字设置 — 对齐安卓 AppPrefs.getGridCardText, 与普通网格卡片 (CourseTableView) 共用同一份偏好 */
   private gridCardTextSpec(): GridCardTextSpec {
-    return getGridCardText(this.hostContext());
+    // 必须真正读到版本号: ArkUI 只刷新渲染时读过该变量的节点, 只声明不读, 改了设置卡片也不会变
+    return this.gridCardTextVersion >= 0 ? getGridCardText(this.hostContext()) : defaultGridCardTextSpec();
   }
 
   private nameText(): string {
@@ -1301,7 +1303,7 @@ export struct ConflictCoursePickerSheet {
           .margin({ left: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0, right: this.dockTheme === DOCK_THEME_LIQUID_GLASS ? 24 : 0 })
           .borderRadius(dialogShellRadius(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
           .backgroundColor(dialogShellBackground(this.dockTheme === DOCK_THEME_LIQUID_GLASS, this.isDark))
-          .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS))
+          .backgroundBlurStyle(dialogShellBlur(this.dockTheme === DOCK_THEME_LIQUID_GLASS), dialogBlurOptions(this.isDark))
           // 本弹窗没有动作按钮, 玻璃档底边距与顶边距取齐
           .padding(this.dockTheme === DOCK_THEME_LIQUID_GLASS
             ? { left: 30, right: 30, top: 22, bottom: 22 } : dialogContentPadding(false))

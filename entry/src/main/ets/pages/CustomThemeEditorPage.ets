@@ -35,7 +35,8 @@ import {
   dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
-  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
+  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot,
+  dialogBlurOptions
 } from '../components/GlassDialogShell';
 import {
   CustomTheme,
@@ -808,7 +809,7 @@ struct CustomThemeEditorPage {
         .width(dialogShellWidth(true))
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
@@ -1046,7 +1047,7 @@ struct CustomThemeEditorPage {
         .width(dialogShellWidth(true))
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
@@ -1131,7 +1132,7 @@ struct CustomThemeEditorPage {
         .width(dialogShellWidth(true))
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .borderRadius(dialogShellRadius(true))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});

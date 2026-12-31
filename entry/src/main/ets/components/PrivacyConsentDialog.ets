@@ -11,7 +11,8 @@ import { DOCK_THEME_CLASSIC, DOCK_THEME_LIQUID_GLASS, STORAGE_KEY_DOCK_THEME } f
 import {
   dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleGap, dialogBodyFontSize, dialogBodyLineHeight,
-  dialogShellBackground, dialogShellBlur
+  dialogShellBackground, dialogShellBlur,
+  dialogBlurOptions
 } from './GlassDialogShell';
 
 @Component
@@ -100,7 +101,7 @@ export struct PrivacyConsentDialog {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 });
       } else {
         Column() {

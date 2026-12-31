@@ -82,7 +82,8 @@ import { DialogActionButtons } from './DialogActionButtons';
 import {
   dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogShellBackground, dialogShellBlur, dialogContentPadding,
-  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap
+  dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
+  dialogBlurOptions
 } from './GlassDialogShell';
 import { TimePickerAnalogState, TpAnimDriver } from './TimePickerAnalogState';
 import {
@@ -635,7 +636,7 @@ export struct MaterialTimePickerDialog {
         .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
         .borderRadius(dialogShellRadius(true))
         .backgroundColor(dialogShellBackground(true, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(true))
+        .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
         .margin({ left: 24, right: 24 })
         .onClick((): void => {});
       } else {
@@ -680,7 +681,7 @@ export struct MaterialTimePickerDialog {
         .constraintSize({ maxWidth: dialogShellMaxWidth(false) })
         .borderRadius(dialogShellRadius(false))
         .backgroundColor(dialogShellBackground(false, this.isDark))
-        .backgroundBlurStyle(dialogShellBlur(false))
+        .backgroundBlurStyle(dialogShellBlur(false), dialogBlurOptions(this.isDark))
         .onClick((): void => {});
       }
     }

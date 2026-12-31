@@ -218,7 +218,7 @@ test('PE9 预览弹窗 = DialogActionButtons(confirm/cancel) + classic shell28 H
   assert.match(dlg, /constraintSize\(\{ maxWidth: dialogShellMaxWidth\(true\) \}\)/);
   assert.match(dlg, /\.borderRadius\(dialogShellRadius\(true\)\)/);
   assert.match(dlg, /backgroundColor\(dialogShellBackground\(true, this\.isDark\)\)/);
-  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\)\)/);
+  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\), dialogBlurOptions\(this\.isDark\)\)/);
   assert.match(dlg, /padding\(dialogContentPadding\(true\)\)/);
   assert.match(dlg, /fontSize\(dialogTitleFontSize\(true\)\)/);
   assert.match(dlg, /margin\(\{ bottom: dialogTitleGap\(true\) \}\)/);
@@ -248,7 +248,7 @@ test('PE10 删除弹窗 = DialogActionButtons destructive + body/bound_hint 键 
   assert.match(dlg, /\.width\(dialogShellWidth\(true\)\)/);
   assert.match(dlg, /\.borderRadius\(dialogShellRadius\(true\)\)/);
   assert.match(dlg, /backgroundColor\(dialogShellBackground\(true, this\.isDark\)\)/);
-  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\)\)/);
+  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\), dialogBlurOptions\(this\.isDark\)\)/);
   assert.match(dlg, /padding\(dialogContentPadding\(true\)\)/);
   assert.match(dlg, /backgroundColor\(dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
   const dlgGlass = dlg.slice(dlg.indexOf('dialogActionsInConfirmSlot'), dlg.indexOf('} else {'));
@@ -491,7 +491,7 @@ test('CT6 取色器 = 主题专用标题 classic titleLarge22/28 底16 + 壳padd
   assert.match(dlg, /constraintSize\(\{ maxWidth: dialogShellMaxWidth\(true\) \}\)/);
   assert.match(dlg, /\.borderRadius\(dialogShellRadius\(true\)\)/);
   assert.match(dlg, /backgroundColor\(dialogShellBackground\(true, this\.isDark\)\)/);
-  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\)\)/);
+  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\), dialogBlurOptions\(this\.isDark\)\)/);
   assert.match(dlg, /padding\(dialogContentPadding\(true\)\)/);
   assert.match(dlg, /fontSize\(dialogTitleFontSize\(true\)\)/);
   assert.match(dlg, /margin\(\{ bottom: dialogTitleGap\(true\) \}\)/);
@@ -554,7 +554,7 @@ test('CT9 删除确认 = DialogActionButtons destructive + classic shell28 84% H
   assert.match(dlg, /\.width\(dialogShellWidth\(true\)\)/);
   assert.match(dlg, /\.borderRadius\(dialogShellRadius\(true\)\)/);
   assert.match(dlg, /backgroundColor\(dialogShellBackground\(true, this\.isDark\)\)/);
-  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\)\)/);
+  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\), dialogBlurOptions\(this\.isDark\)\)/);
   assert.match(dlg, /padding\(dialogContentPadding\(true\)\)/);
   assert.match(dlg, /backgroundColor\(dialogShellScrim\(this\.dockTheme === DOCK_THEME_LIQUID_GLASS, this\.isDark\)\)/);
   const dlgGlass = dlg.slice(dlg.indexOf('dialogActionsInConfirmSlot'), dlg.indexOf('} else {'));
@@ -613,7 +613,7 @@ test('AC-CP1 AddCourse 取色器壳 = classic titleLarge22/28 底16 + padding24 
   assert.match(dlg, /constraintSize\(\{ maxWidth: dialogShellMaxWidth\(true\) \}\)/);
   assert.match(dlg, /\.borderRadius\(dialogShellRadius\(true\)\)/);
   assert.match(dlg, /backgroundColor\(dialogShellBackground\(true, this\.isDark\)\)/);
-  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\)\)/);
+  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\), dialogBlurOptions\(this\.isDark\)\)/);
   assert.match(dlg, /padding\(dialogContentPadding\(true\)\)/);
   assert.match(dlg, /fontSize\(dialogTitleFontSize\(true\)\)/);
   assert.match(dlg, /margin\(\{ bottom: dialogTitleGap\(true\) \}\)/);
@@ -668,7 +668,7 @@ test('WE-CP1 WidgetEdit 取色器壳 = widget_background_color_custom classic ti
   assert.match(dlg, /constraintSize\(\{ maxWidth: dialogShellMaxWidth\(true\) \}\)/);
   assert.match(dlg, /\.borderRadius\(dialogShellRadius\(true\)\)/);
   assert.match(dlg, /backgroundColor\(dialogShellBackground\(true, this\.isDark\)\)/);
-  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\)\)/);
+  assert.match(dlg, /backgroundBlurStyle\(dialogShellBlur\(true\), dialogBlurOptions\(this\.isDark\)\)/);
   assert.match(dlg, /padding\(dialogContentPadding\(true\)\)/);
   assert.match(dlg, /fontSize\(dialogTitleFontSize\(true\)\)/);
   assert.match(dlg, /margin\(\{ bottom: dialogTitleGap\(true\) \}\)/);

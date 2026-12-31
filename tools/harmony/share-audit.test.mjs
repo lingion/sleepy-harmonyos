@@ -308,7 +308,8 @@ test('拉起小爱失败按系统错误码判断未安装; 返回键先关页内
   assert.match(page, /ABILITY_NO_MATCH: number = 16000019/);
   assert.match(launch, /code === ABILITY_NOT_EXIST \|\| code === ABILITY_NO_MATCH/);
   assert.match(body(page, 'onBackPress()'), /this\.showTablePicker = false/);
-  const calendar = body(page, 'private async openCalendarImport()');
+  assert.match(body(page, 'private async openCalendarImport()'), /await requestCalendarPermissions\(ctx\)/);
+  const calendar = body(read('utils/SystemCalendarManager.ets'), 'export async function requestCalendarPermissions(');
   assert.match(calendar, /dialogShownResults/);
   assert.match(calendar, /requestPermissionOnSetting/);
 });
@@ -914,7 +915,7 @@ function makeCalendarHost() {
     './WeekDisplayResolver': {}
   });
   host.api = load('utils/SystemCalendarManager');
-  host.mgr = new host.api.SystemCalendarManager({ abilityInfo: { applicationInfo: { accessTokenId: 1 } } });
+  host.mgr = new host.api.SystemCalendarManager({ applicationInfo: { accessTokenId: 1 } });
   const now = new Date();
   host.course = { id: 7, courseName: '高等数学', teacher: '', note: '', room: 'A101', startNode: 1, step: 2,
     startTime: '08:00', endTime: '09:40', isIrregularTime: true, fixedDate: null, date: host.api.formatCalendarDate(now) };

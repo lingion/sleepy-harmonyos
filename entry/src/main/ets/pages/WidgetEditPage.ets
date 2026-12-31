@@ -12,7 +12,8 @@ import {
   dialogShellWidth, dialogShellMaxWidth, dialogShellRadius, dialogShellScrim,
   dialogTitleFontSize, dialogTitleLineHeight, dialogTitleWeight, dialogTitleGap,
   dialogBodyFontSize, dialogBodyLineHeight, dialogContentPadding,
-  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot
+  dialogShellBackground, dialogShellBlur, dialogActionsInConfirmSlot,
+  dialogBlurOptions
 } from '../components/GlassDialogShell';
 import { WidgetUpdater } from '../widgets/WidgetUpdater';
 import { SleepyDatabase } from '../database/SleepyDatabase';
@@ -1122,7 +1123,7 @@ struct WidgetEditPage {
           .width(dialogShellWidth(true))
           .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
           .backgroundColor(dialogShellBackground(true, this.isDark))
-          .backgroundBlurStyle(dialogShellBlur(true))
+          .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
           .borderRadius(dialogShellRadius(true))
           .onClick((): void => {});
         } else {
@@ -1215,7 +1216,7 @@ struct WidgetEditPage {
           .width(dialogShellWidth(true))
           .constraintSize({ maxWidth: dialogShellMaxWidth(true) })
           .backgroundColor(dialogShellBackground(true, this.isDark))
-          .backgroundBlurStyle(dialogShellBlur(true))
+          .backgroundBlurStyle(dialogShellBlur(true), dialogBlurOptions(this.isDark))
           .borderRadius(dialogShellRadius(true))
           .onClick((): void => {});
         } else {
