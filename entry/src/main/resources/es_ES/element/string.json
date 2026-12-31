@@ -197,6 +197,10 @@
       "value": "No hay otros horarios. Añade un horario primero."
     },
     {
+      "name": "add_course_only_current",
+      "value": "Aquí aparecen los horarios distintos del actual. Solo tienes este; crea o importa otro primero."
+    },
+    {
       "name": "add_course_title",
       "value": "Añadir curso"
     },

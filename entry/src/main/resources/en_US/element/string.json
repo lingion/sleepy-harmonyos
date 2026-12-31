@@ -197,6 +197,10 @@
       "value": "No other timetables available. Add a timetable first."
     },
     {
+      "name": "add_course_only_current",
+      "value": "This list shows timetables other than the current one. You only have this one, so create or import another first."
+    },
+    {
       "name": "add_course_title",
       "value": "Add Course"
     },

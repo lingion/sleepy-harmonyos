@@ -197,6 +197,10 @@
       "value": "沒有其他可用課表，請先新增課表"
     },
     {
+      "name": "add_course_only_current",
+      "value": "這裡列出目前課表以外的課表。你現在只有這一張，請先新增或匯入另一張課表。"
+    },
+    {
       "name": "add_course_title",
       "value": "新增課程"
     },

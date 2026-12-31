@@ -161,6 +161,8 @@ export struct ImportSheet {
   @State showExistingTables: boolean = false;
   /** 源表列表 — 行点按时从仓层加载, filter(id != targetTableId) */
   @State existingSources: TimeTableEntity[] = [];
+  /** 库里有课表, 但只有正在加课的这一张: 提示文案要说明原因, 不能说成没有课表 */
+  @State onlyCurrentTable: boolean = false;
   /** 确认对话框本地行缓存 (Android: rows remember(timeJson)) */
   @State confirmRows: TimeSlotRow[] = [];
   /** 确认对话框智慧节次配置 (TimeSlotEditor onSmartConfigChange 写回) */
@@ -868,6 +870,7 @@ export struct ImportSheet {
       const repo = new ScheduleRepository(await SleepyDatabase.init(getContext(this)));
       const tables: TimeTableEntity[] = await repo.getAllTables();
       this.existingSources = tables.filter((t: TimeTableEntity): boolean => t.id !== this.targetTableId);
+      this.onlyCurrentTable = tables.length > 0 && this.existingSources.length === 0;
       this.showExistingTables = true;
     } catch (e) {
       console.error('ImportSheet: openExistingTables failed', e);
@@ -2433,7 +2436,7 @@ export struct ImportSheet {
             Scroll() {
               Column() {
                 if (this.existingSources.length === 0) {
-                  Text($r('app.string.add_course_no_source'))
+                  Text(this.onlyCurrentTable ? $r('app.string.add_course_only_current') : $r('app.string.add_course_no_source'))
                     .fontSize(dialogBodyFontSize(true))
                     .lineHeight(dialogBodyLineHeight(true))
                     .fontColor(colors(this.isDark).onSurfaceVariant).padding(16);
@@ -2484,7 +2487,7 @@ export struct ImportSheet {
         Scroll() {
           Column() {
             if (this.existingSources.length === 0) {
-              Text($r('app.string.add_course_no_source')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).padding(16);
+              Text(this.onlyCurrentTable ? $r('app.string.add_course_only_current') : $r('app.string.add_course_no_source')).fontSize(12).fontColor(colors(this.isDark).onSurfaceVariant).padding(16);
             }
             ForEach(this.existingSources, (t: TimeTableEntity, idx: number) => {
               // Android TextButton fillMaxWidth: min40 + h12 padding, primary 文字无底

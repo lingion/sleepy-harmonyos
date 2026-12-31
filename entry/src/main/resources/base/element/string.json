@@ -205,6 +205,10 @@
       "value": "没有其他可用课表，请先添加课表"
     },
     {
+      "name": "add_course_only_current",
+      "value": "这里列出当前课表以外的课表。你现在只有这一张，请先新建或导入另一张课表。"
+    },
+    {
       "name": "add_course_title",
       "value": "添加课程"
     },

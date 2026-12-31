@@ -26,3 +26,10 @@ test('模糊材质都带应用的深浅色: 漏传时深色模式下弹窗和底
   assert.match(read('components/GlassDialogShell.ets'),
     /colorMode: isDark \? ThemeColorMode\.DARK : ThemeColorMode\.LIGHT/);
 });
+
+test('从现有课表加课: 只有当前一张课表时说明原因, 不说成没有课表', () => {
+  const sheet = read('components/ImportSheet.ets');
+  assert.match(sheet, /this\.onlyCurrentTable = tables\.length > 0 && this\.existingSources\.length === 0;/);
+  const uses = sheet.match(/this\.onlyCurrentTable \? \$r\('app\.string\.add_course_only_current'\) : \$r\('app\.string\.add_course_no_source'\)/g);
+  assert.equal(uses?.length, 2, '玻璃与 Material 两套弹窗都要区分');
+});
