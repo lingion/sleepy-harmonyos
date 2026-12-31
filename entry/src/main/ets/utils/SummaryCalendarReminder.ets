@@ -7,10 +7,9 @@
  */
 import { calendarManager } from '@kit.CalendarKit';
 import { common } from '@kit.AbilityKit';
-import { hasCalendarPermissions } from './SystemCalendarManager';
+import { hasCalendarPermissions, SUMMARY_CALENDAR_ACCOUNT } from './SystemCalendarManager';
 
 const TAG: string = 'SummaryCalendarReminder';
-const ACCOUNT_NAME: string = 'SleepyDailySummary';
 /** 事件时长; 零时长事件在日历里不可见 */
 const EVENT_DURATION_MS: number = 5 * 60 * 1000;
 /** 已响过的事件保留一天: 立即删除会把还没看的提醒一起撤掉 */
@@ -61,7 +60,7 @@ export async function syncSummaryCalendar(context: common.Context, wanted: Summa
     const manager: calendarManager.CalendarManager = calendarManager.getCalendarManager(context);
     let calendar: calendarManager.Calendar | null = null;
     for (const candidate of await manager.getAllCalendars()) {
-      if (candidate.getAccount().name === ACCOUNT_NAME) {
+      if (candidate.getAccount().name === SUMMARY_CALENDAR_ACCOUNT) {
         calendar = candidate;
         break;
       }
@@ -69,7 +68,7 @@ export async function syncSummaryCalendar(context: common.Context, wanted: Summa
     if (calendar === null) {
       if (wanted.length === 0) return true;
       const account: calendarManager.CalendarAccount = {
-        name: ACCOUNT_NAME,
+        name: SUMMARY_CALENDAR_ACCOUNT,
         type: calendarManager.CalendarType.LOCAL,
         displayName: context.resourceManager.getStringByNameSync('reminder_summary_calendar_name')
       };

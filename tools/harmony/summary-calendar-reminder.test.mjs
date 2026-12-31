@@ -8,6 +8,7 @@ const read = (p) => readFileSync(new URL(`../../entry/src/main/${p}`, import.met
 const source = read('ets/utils/SummaryCalendarReminder.ets');
 const scheduler = read('ets/widgets/CourseNotificationScheduler.ets');
 const page = read('ets/pages/ReminderPage.ets');
+const systemCalendar = read('ets/utils/SystemCalendarManager.ets');
 
 const pure = source.slice(source.indexOf('const KEEP_PAST_MS'), source.indexOf('/** 把日历对账到 wanted'));
 const plan = new Function(`${stripTypeScriptTypes(pure).replaceAll('export ', '')}; return planSummaryCalendar;`)();
@@ -45,7 +46,34 @@ test('被系统拒绝后仍收集余下各天的摘要', () => {
 test('只有用户启用后才写日历, 有权益时清空以免重复提醒', () => {
   const body = scheduler.slice(scheduler.indexOf('private async syncCalendarFallback('), scheduler.indexOf('private async cancelAllNow('));
   assert.match(body, /if \(!isSummaryViaCalendar\(this\.context\)\) return;/);
-  assert.match(body, /agentReminderDenied \? this\.summaryItems : \[\]/);
   assert.match(page, /requestCalendarPermissions\(ctx\)[\s\S]{0,300}setSummaryViaCalendar\(ctx, true\);\s*await this\.applyNotifications\(\)/);
+  assert.match(body, /agentReminderDenied \? this\.summaryItems : \[\]/);
   assert.match(source, /reminderTime: \[0\]/);
+});
+
+// 取出真实方法放进空类里执行, 依赖由参数注入
+const runMethod = (source, start, end, deps) => {
+  const method = stripTypeScriptTypes(`class Host { ${source.slice(source.indexOf(start), source.indexOf(end))} }`
+    .replace('private async', 'async'));
+  return new Function(...Object.keys(deps), `${method}; return new Host();`)(...Object.values(deps));
+};
+
+test('摘要日历不能作为导入课程的目标, 否则对账会删掉导入的课', async () => {
+  const calendar = (id, name) => ({ id, getAccount: () => ({ name, type: 'local', displayName: name }) });
+  const load = async (calendars) => {
+    const host = runMethod(systemCalendar, 'async writableCalendars()', '/** 没有可用日历时建一个本地日历', {
+      SUMMARY_CALENDAR_ACCOUNT: 'SleepyDailySummary',
+      SystemCalendarInfo: class { constructor(id) { this.id = id; } },
+      calendarTypeRank: () => 0
+    });
+    host.manager = { getAllCalendars: async () => calendars };
+    host.calendarCache = new Map();
+    host.ensureLocalCalendar = async () => ['created'];
+    return host.writableCalendars();
+  };
+  const summary = calendar(1, 'SleepyDailySummary');
+  assert.deepEqual((await load([summary, calendar(2, 'phone')])).map((c) => c.id), [2]);
+  assert.deepEqual(await load([summary]), ['created'], '只剩摘要日历时另建一个导入用的日历');
+  assert.match(systemCalendar, /export const SUMMARY_CALENDAR_ACCOUNT: string = 'SleepyDailySummary';/);
+  assert.match(source, /getAccount\(\)\.name === SUMMARY_CALENDAR_ACCOUNT/);
 });

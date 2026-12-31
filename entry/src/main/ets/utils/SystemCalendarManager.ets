@@ -56,6 +56,8 @@ import { calendarStableHash, FirstPeriodAlarmRow } from './CalendarAlarmSchedule
 import resourceManager from '@ohos.resourceManager';
 
 const TAG: string = 'SystemCalendarManager';
+/** 每日摘要专用日历的账户名; 该日历会整体对账, 不能存放导入的课程 */
+export const SUMMARY_CALENDAR_ACCOUNT: string = 'SleepyDailySummary';
 
 /** 事件描述里的 Sleepy 标记前缀 — 对齐 Android SLEEPY_MARKER_PREFIX */
 export const SLEEPY_MARKER_PREFIX: string = 'Sleepy import key:';
@@ -499,12 +501,14 @@ export class SystemCalendarManager {
    * 一个都没有时, 尝试建一个 "Sleepy" 本地日历
    * (对齐 Android 的 LocalCalendarFallback.insert)。
    * 系统读取失败会抛出, 由调用方提示, 不能当成"没有可写日历"。
+   * 每日摘要专用日历不列入: 对账时会删除其中的其他事件。
    */
   async writableCalendars(): Promise<SystemCalendarInfo[]> {
     const all: calendarManager.Calendar[] = await this.manager.getAllCalendars();
     const infos: SystemCalendarInfo[] = [];
     for (const cal of all) {
       const account: calendarManager.CalendarAccount = cal.getAccount();
+      if (account.name === SUMMARY_CALENDAR_ACCOUNT) continue;
       const display: string = (account.displayName && account.displayName.length > 0)
         ? account.displayName : account.name;
       infos.push(new SystemCalendarInfo(cal.id, display, account.name, account.type));
