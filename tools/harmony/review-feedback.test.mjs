@@ -41,3 +41,22 @@ test('从现有课表加课: 只有当前一张课表时说明原因, 不说成�
   const uses = sheet.match(/this\.onlyCurrentTable \? \$r\('app\.string\.add_course_only_current'\) : \$r\('app\.string\.add_course_no_source'\)/g);
   assert.equal(uses?.length, 2, '玻璃与 Material 两套弹窗都要区分');
 });
+
+test('底栏色块滑移单调到位: 不冲过目标, 终点不偏', () => {
+  const body = /export function sweepEase\(u: number\): number \{([\s\S]*?)\n\}/.exec(read('components/SleepyMotion.ets'));
+  const ease = new Function('u', body[1].replace(/: number/g, ''));
+  let last = 0;
+  for (let i = 0; i <= 100; i += 1) {
+    const v = ease(i / 100);
+    assert.ok(v >= last && v <= 1, `u=${i / 100} v=${v}`);
+    last = v;
+  }
+  assert.equal(ease(0), 0);
+  assert.equal(ease(1), 1);
+  const nav = read('components/PillNavigationBar.ets');
+  assert.match(nav, /this\.sweepProgress = fromProgress \+ displacement \* sweepEase\(capped\);/);
+  // 色块自身再挂 animation 会与逐帧位移叠加
+  const thumbs = nav.match(/\.offset\(\{\s*x: this\.currentSweepCenter\(\)[^}]*\}\)\s*\.?\w*/g);
+  assert.equal(thumbs.length, 2);
+  for (const t of thumbs) assert.doesNotMatch(t, /\.animation$/);
+});

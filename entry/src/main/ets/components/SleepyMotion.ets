@@ -39,6 +39,12 @@ export function sleepyThumbSpring(): ICurve {
   return curves.springCurve(0, 1, SLEEPY_SPRING_STIFFNESS_HIGH, 200);
 }
 
+/** 底栏色块滑移进度: 先快后慢, 始终单调且终点正好为 1, 不会冲过目标再弹回 */
+export function sweepEase(u: number): number {
+  const rest: number = 1 - Math.min(Math.max(u, 0), 1);
+  return 1 - rest * rest * rest;
+}
+
 /** 区间覆盖率 0..1 (PillNavigationBar.kt:342-347 同式移植) */
 export function intervalCoverage(aStart: number, aEnd: number,
   bStart: number, bEnd: number): number {

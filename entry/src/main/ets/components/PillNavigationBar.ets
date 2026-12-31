@@ -17,7 +17,7 @@ import { dialogBlurOptions } from './GlassDialogShell';
 import { colors } from '../theme/Theme';
 import { selectionColors, SelectionColors } from '../theme/SelectionColors';
 import {
-  SLEEPY_PRESS_SCALE, SLEEPY_SPRING_STIFFNESS_HIGH, sleepyThumbSpring,
+  SLEEPY_PRESS_SCALE, sleepyThumbSpring, sweepEase,
   sleepyPopupTransition, intervalCoverage, sleepyColorLerp
 } from './SleepyMotion';
 import { NavIconMotionKey } from './NavIconMotion';
@@ -109,8 +109,6 @@ export struct PillNavigationBar {
   private sweepStartTime: number = 0;
   private sweepTimerId: number = -1;
   private readonly sweepDurationMs: number = 300;
-  private readonly sweepStiffness: number = SLEEPY_SPRING_STIFFNESS_HIGH;
-  private readonly sweepDamping: number = 200;
 
   aboutToDisappear(): void {
     this.clearSweepTimer();
@@ -171,21 +169,19 @@ export struct PillNavigationBar {
   }
 
   /**
-   * springCurve 不提供逐帧回调; Android thumbCenter 需要驱动扫色插值,
-   * 因此用同参数手摆 NoBouncy spring 并同步 sweepProgress。
+   * 逐帧推进色块中心, 同一个值同时驱动位移和图标文字扫色。
+   * 位移只由这里驱动, 色块上不能再挂 .animation, 否则两套动画叠加后落点会偏。
    */
   private startSweep(fromProgress: number, toProgress: number): void {
     this.clearSweepTimer();
     const displacement: number = toProgress - fromProgress;
-    const initialVelocity: number = displacement * this.sweepStiffness / this.sweepDamping;
     this.sweepStartTime = Date.now();
     this.sweepProgress = fromProgress;
     this.sweepTimerId = setInterval((): void => {
       const elapsedSeconds: number = (Date.now() - this.sweepStartTime) / 1000;
       const u: number = elapsedSeconds * 1000 / this.sweepDurationMs;
       const capped: number = u >= 1 ? 1 : u;
-      this.sweepProgress = fromProgress + displacement * capped +
-        initialVelocity * (1 - capped) * capped * this.sweepDurationMs / 1000;
+      this.sweepProgress = fromProgress + displacement * sweepEase(capped);
       if (u >= 1) {
         // 回到静止态, 之后宽度变化时指示器按新槽位重算
         this.sweepProgress = -1;
@@ -254,7 +250,6 @@ export struct PillNavigationBar {
           x: this.currentSweepCenter() - MaterialNavSpec.indicatorWidth / 2,
           y: this.materialIndicatorTop()
         })
-        .animation({ curve: sleepyThumbSpring() })
       Row({ space: 0 }) {
         ForEach(this.items, (item: NavItem, index: number) => {
           Column() {
@@ -375,7 +370,6 @@ export struct PillNavigationBar {
           x: this.currentSweepCenter() - NavDockSpec.itemSeat / 2,
           y: 7
         })
-        .animation({ curve: sleepyThumbSpring() })
       // 座位行 — spacedBy(itemGap) 水平居中 (kt:451-455)
       Row({ space: NavDockSpec.itemGap }) {
         ForEach(this.items, (item: NavItem, index: number) => {
